@@ -848,6 +848,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]
@@ -872,6 +873,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]
@@ -900,6 +902,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -926,6 +929,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]

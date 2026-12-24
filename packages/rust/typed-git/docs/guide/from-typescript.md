@@ -20,13 +20,15 @@ says it in Rust's idiom. This page maps one to the other.
 | `git.at(dir)` | `git.at(dir)` |
 | a call's last argument, `{ env, timeoutMs, maxOutputBytes }` | `git.with_call(&CallOptions::new().env(…).timeout(…)).verb(…)` |
 | `git.configGet(key, { scope: 'local' })` | `git.config_get(key, Some(ConfigScope::Local))` |
+| `{ config: [['core.quotePath', 'false']] }`, on the client or a call | `.with_config("core.quotePath", "false")`, `CallOptions::config(…)` |
+| `{ env: { K: undefined } }` | `.with_env_removed("K")` |
+| `{ backend: cliBackend({ processGroup: true }) }`, or a call's `processGroup` (`AsyncGit` only) | `.with_process_group(&groups)`, `CallOptions::process_group(&groups)` |
 
-The Rust client also takes, on the client or per call, what the twin's
-client does not: `-c` settings (`with_config`, `CallOptions::config`),
-environment removal (`with_env_removed`), and command-seam's process group
-and kill grace. A client-level timeout or output cap is the default for every
-call; a `CallOptions` value replaces it. Both clients cap each output stream
-at 256 MiB when nothing sets a cap, and neither has a default timeout.
+The Rust client also takes command-seam's kill grace (`with_kill_grace`),
+which the twin does not have. A client-level timeout or output cap is the
+default for every call; a `CallOptions` value replaces it. Both clients cap
+each output stream at 256 MiB when nothing sets a cap, and neither has a
+default timeout.
 
 A verb with one optional argument takes an `Option` (`branches(None)`); a
 verb with two or more takes a `<Method>Options` struct built with `new()` and
@@ -78,7 +80,7 @@ command-seam kind for a run whose output could not all be read, and
 | `{ status: 'clean', fastForward, alreadyUpToDate }` | `MergeOutcome::Clean { fast_forward, already_up_to_date }` (`RebaseOutcome::Clean { already_up_to_date }`) |
 | `{ status: 'conflict', conflicts, rerereReplayed? }` | `MergeOutcome::Conflict(IntegrationConflict { conflicts, rerere_replayed, .. })`; `rerere_replayed` is empty where the twin leaves the key out |
 | `worktreeAdd(path, { branch, resetBranch, startPoint, detach })` | `worktree_add(path, &WorktreeAddOptions::new().branch(b).reset_branch(true).start_point(s).detach(true))` |
-| `worktreeAdd(path, opts)` with `core.hooksPath` set through the call's `env` (`gitConfigEnv`) | `WorktreeAddOptions::hooks_path(dir)` (Rust only), or `with_call(&CallOptions::new().config("core.hooksPath", dir))` |
+| `worktreeAdd(path, { hooksPath })` | `WorktreeAddOptions::hooks_path(dir)` |
 | `worktreeRemove(path, { force })`, `worktreeMove(from, to, { force })` | `worktree_remove(path, force)`, `worktree_move(from, to, force)` |
 | `worktreeLock(path, { reason })`, `worktreeUnlock(path)` | `worktree_lock(path, Some(reason))`, `worktree_unlock(path)` |
 | `worktreePrune({ dryRun, expire, strict })` → `PrunedWorktree[]` | `worktree_prune(&WorktreePruneOptions::new().dry_run(true).expire(t).strict(true))` → `Vec<PrunedWorktree>`; `strict` fails as unreadable on a line it cannot read, as the twin throws; `GitFailure::unreadable()` is the twin's `failure.unreadable` |
@@ -352,8 +354,7 @@ composition:
 
 | Only in Rust | Why | In TypeScript |
 |---|---|---|
-| `with_config`, `CallOptions::config`, `with_env_removed`, process groups, kill grace | the client's own settings | a call's `env` (`gitConfigEnv`) |
-| `WorktreeAddOptions::hooks_path` | one `-c core.hooksPath` for the add alone | `worktreeCreate`'s `hooksPath`, or `gitConfigEnv` |
+| `with_kill_grace`, `CallOptions::kill_grace` | command-seam's own limit | — |
 | `DiffEntry::kind()`, `score()` | reads the status token into an enum and a number | `entry.status` |
 | `clone_repo` | a method named `clone` would hide `Clone::clone` | `clone` |
 

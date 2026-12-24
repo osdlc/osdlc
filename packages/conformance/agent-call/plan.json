@@ -4002,6 +4002,248 @@
           }
         },
         {
+          "name": "codex: an mcp server name codex cannot take is skipped",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv"
+                  },
+                  "my.docs": {
+                    "command": "a"
+                  },
+                  "my docs": {
+                    "command": "b"
+                  },
+                  "docs-2_x": {
+                    "command": "c"
+                  }
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--output-last-message",
+              "__AGENT_CALL_TMP__/last-message.txt",
+              "--color",
+              "never",
+              "--skip-git-repo-check",
+              "-c",
+              "mcp_servers.docs.command=\"srv\"",
+              "-c",
+              "mcp_servers.docs-2_x.command=\"c\"",
+              "-"
+            ],
+            "stdin": "Say hi.",
+            "env": {},
+            "outputFormat": "json",
+            "tempFiles": [
+              {
+                "name": "last-message.txt",
+                "content": "",
+                "readBack": true
+              }
+            ],
+            "notes": [
+              {
+                "field": "output.format",
+                "support": "approximated",
+                "detail": "codex emits JSONL events; aggregated into a single result"
+              },
+              {
+                "field": "mcp.servers",
+                "support": "approximated",
+                "detail": "rendered as -c mcp_servers.* config overrides; skipped (codex takes only ASCII letters, digits, - and _ in a server name): my.docs, my docs"
+              }
+            ],
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv"
+                  },
+                  "my.docs": {
+                    "command": "a"
+                  },
+                  "my docs": {
+                    "command": "b"
+                  },
+                  "docs-2_x": {
+                    "command": "c"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "codex: no mcp server name codex can take",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "@acme/docs": {
+                    "command": "srv"
+                  }
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--output-last-message",
+              "__AGENT_CALL_TMP__/last-message.txt",
+              "--color",
+              "never",
+              "--skip-git-repo-check",
+              "-"
+            ],
+            "stdin": "Say hi.",
+            "env": {},
+            "outputFormat": "json",
+            "tempFiles": [
+              {
+                "name": "last-message.txt",
+                "content": "",
+                "readBack": true
+              }
+            ],
+            "notes": [
+              {
+                "field": "output.format",
+                "support": "approximated",
+                "detail": "codex emits JSONL events; aggregated into a single result"
+              },
+              {
+                "field": "mcp.servers",
+                "support": "dropped",
+                "detail": "skipped (codex takes only ASCII letters, digits, - and _ in a server name): @acme/docs"
+              }
+            ],
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "@acme/docs": {
+                    "command": "srv"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "codex: mcp table keys that are not bare",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "env": {
+                      "A.B": "1",
+                      "A B": "2",
+                      "A-B_1": "3",
+                      "": "4",
+                      "\"é": "5"
+                    },
+                    "nested": [
+                      {
+                        "k.v": {
+                          "x y": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--output-last-message",
+              "__AGENT_CALL_TMP__/last-message.txt",
+              "--color",
+              "never",
+              "--skip-git-repo-check",
+              "-c",
+              "mcp_servers.docs.command=\"srv\"",
+              "-c",
+              "mcp_servers.docs.env={\"A.B\" = \"1\", \"A B\" = \"2\", A-B_1 = \"3\", \"\" = \"4\", \"\\\"é\" = \"5\"}",
+              "-c",
+              "mcp_servers.docs.nested=[{\"k.v\" = {\"x y\" = true}}]",
+              "-"
+            ],
+            "stdin": "Say hi.",
+            "env": {},
+            "outputFormat": "json",
+            "tempFiles": [
+              {
+                "name": "last-message.txt",
+                "content": "",
+                "readBack": true
+              }
+            ],
+            "notes": [
+              {
+                "field": "output.format",
+                "support": "approximated",
+                "detail": "codex emits JSONL events; aggregated into a single result"
+              },
+              {
+                "field": "mcp.servers",
+                "support": "approximated",
+                "detail": "rendered as -c mcp_servers.* config overrides"
+              }
+            ],
+            "spec": {
+              "prompt": "Say hi.",
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "env": {
+                      "A.B": "1",
+                      "A B": "2",
+                      "A-B_1": "3",
+                      "": "4",
+                      "\"é": "5"
+                    },
+                    "nested": [
+                      {
+                        "k.v": {
+                          "x y": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "codex: mcp.strict",
           "input": {
             "agent": "codex",

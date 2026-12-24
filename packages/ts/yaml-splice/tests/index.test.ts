@@ -55,6 +55,12 @@ describe('the values a Set writes', () => {
     expect(editYaml(enc('a: 1\n'), [{ Set: { key: 'a', value: 1n } }]).changed).toBe(false)
   })
 
+  test('a value that differs but is written as the bytes there is not a change', () => {
+    const out = editYaml(enc('a: -0\n'), [{ Set: { key: 'a', value: -0 } }])
+    expect(bytesToString(out.bytes)).toBe('a: -0\n')
+    expect(out.changed).toBe(false)
+  })
+
   test('a Map keeps its order', () => {
     expect(
       set(
@@ -117,6 +123,12 @@ describe('parseYaml', () => {
     expect(bytesToString(out.bytes)).toBe('a: "3"\n')
   })
 
+  test('a NUL is refused, not read as text', () => {
+    for (const src of ['a: 1\0', 'a: 1\n\0b: 2\n', 'a: "x\0y"\n']) {
+      expect(() => parseYaml(src)).toThrow(expect.objectContaining({ kind: 'invalid_yaml' }))
+    }
+  })
+
   test('an empty document is null', () => {
     expect(parseYaml('# nothing\n')).toBeNull()
   })
@@ -170,6 +182,11 @@ describe('parseYaml', () => {
         ['b', [1n]],
       ]),
     )
+  })
+
+  test('an alias names the latest node with its anchor, one inside an earlier node too', () => {
+    // The crate's tests hold the same case.
+    expect(parseYaml('- &x [1, &x 2]\n- *x\n- &x 3\n- *x\n')).toEqual([[1n, 2n], 2n, 3n, 3n])
   })
 
   test('a scalar key reads as its text', () => {

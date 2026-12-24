@@ -28,6 +28,17 @@ The spec does not say how a value is written, so the family follows the most use
 YAML writer, which keeps files written from any implementation byte-identical. Line width 0
 turns off folding, so an edit never rewraps a long string.
 
+Three kinds of string are written another way:
+
+- One that holds U+FEFF is double-quoted, with it escaped as `\ufeff`. `yaml` writes it plain,
+  where YAML 1.2.2 does not allow it (5.2), and a reader drops one at the start of a document as a
+  byte-order mark.
+- One with a line break, inside a flow collection, is written on one line, with the break as `\n`.
+  `yaml` breaks a long one over several lines.
+- As an item of a block sequence, one with a line that starts with `---`, `...` or `%`, or one that
+  starts with a line break, may be written as a block scalar where `yaml` writes it plain, or with
+  another indentation.
+
 ## Rule
 
 ### Reading
@@ -68,8 +79,10 @@ Each is deliberate and has cases:
   keys read as the same text (`key_collision`: `1` and `'1'`, `1` and `1.0`): a mapping with
   string keys cannot hold both, and keeping one would lose the other.
 - **Merge keys are not applied.** `<<` is a YAML 1.1 feature with no meaning in 1.2, so it reads
-  as a plain key. A path through it, and removing or renaming a key in a mapping that has one,
-  are refused, because a reader that applies 1.1 merges would see a different result.
+  as a plain key. A path through it is refused, and so is removing or renaming a key by path in a
+  mapping below the root that has a `<<` and does not hold the key itself, because a reader that
+  applies 1.1 merges may see that key. At the root such a key is absent like any other. A key the mapping does hold is removed or renamed like any other; the merged mapping's
+  key of the same name, if it has one, then shows to such a reader.
 - **The alias limit** above.
 
 ## Where the implementations stand
@@ -87,10 +100,15 @@ Both pass every case of every section, with no skips.
 
 Known gaps, found by comparing the two outside the cases, and open:
 
-| Gap                                                                                                                     | Rust 0.5 | TypeScript 0.5 |
-| ----------------------------------------------------------------------------------------------------------------------- | -------- | -------------- |
-| A lone carriage return as a line break (`b-break`) is refused, from the `yaml` package                                  | Reads it | Refuses it     |
-| A tab between `:` and a value (`a:\t1`) is refused, from `saphyr-parser`                                                | Refuses  | Reads it       |
-| Writing a double-quoted string, the fold decision counts code points where `yaml` counts UTF-16 units                   | Differs  | Differs        |
-| A nested edit counts indent columns in UTF-8 bytes, so a key after a non-ASCII anchor name is refused (`InvalidResult`) | Refuses  | Refuses        |
-| A multi-line double-quoted string `Set` into a flow mapping is written with continuation lines at column 0              | Writes   | Refuses        |
+| Gap                                                                                                                                                         | Rust 0.5              | TypeScript 0.5 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------- |
+| A lone carriage return as a line break (`b-break`) is refused, or read as text at the end of the document, from the `yaml` package                          | Reads it              | Refuses it     |
+| A lone surrogate escape (`"\ud83d"`) names no character, and is read as a lone surrogate, from the `yaml` package                                           | Refuses it            | Reads it       |
+| A tab between `:` and a value (`a:\t1`) is refused, from `saphyr-parser`                                                                                    | Refuses it            | Reads it       |
+| A surrogate pair written as two escapes (`"\ud83d\ude00"`) is refused, from `saphyr-parser`                                                                 | Refuses it            | Reads it       |
+| A flow collection right after the `:` of a plain key (`{a:[1]}`) is refused, from `saphyr-parser`                                                           | Refuses it            | Reads it       |
+| A flow mapping with a comma, as the value of a pair in a flow sequence (`[a: {b: 1, c: 2}]`), is refused, from `saphyr-parser`                              | Refuses it            | Reads it       |
+| A tab after the `?` of an explicit key is refused, from `saphyr-parser`                                                                                     | Refuses it            | Reads it       |
+| A lone `?` in a flow collection (`[?]`) is a key with no text                                                                                               | Reads the string `?`  | Reads it       |
+| A line of spaces alone past the indentation that ends a block scalar with an indentation indicator (`\|2`) is content, and is dropped by the `yaml` package | Reads it              | Drops it       |
+| A comment right after the `:` of a quoted flow key (`{"a":# c`) has no blank before it, so it is not one                                                    | Reads it as a comment | Refuses it     |

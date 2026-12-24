@@ -117,17 +117,18 @@ its first prompt.
 | Operation | Notes |
 |---|---|
 | `profiles` | `$SHELL` (the default), `/etc/shells`, then well-known shells on `PATH`. The first path for each id wins. `HostConfig::extra_profiles` adds profiles and replaces a detected one with the same id. |
-| `spawn` | A `profile` (login shell: `-l`) or a `command` + `args`, at `cols`×`rows` (80×24 when unset). `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM` from config, `LANG=en_US.UTF-8` when unset or empty. Then the profile env, the request env and `EnvPolicy` apply. `SpawnPolicy` can refuse the merged argv and cwd (`check`) or the env of the request (`check_env`). The args of a profile come first. The `args` of the request are appended only if the profile `takes_args`. |
+| `spawn` | A `profile` (login shell: `-l`) or a `command` + `args`, at `cols`×`rows` (80×24 when unset). `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM` from config, `LANG=en_US.UTF-8` when unset or empty. A variable of the host process that is not UTF-8 is left out. Then the profile env, the request env and `EnvPolicy` apply. `SpawnPolicy` can refuse the merged argv and cwd (`check`) or the env of the request (`check_env`). The args of a profile come first. The `args` of the request are appended only if the profile `takes_args`. |
 | `attach` | Returns `{attachment, snapshot, seq, cols, rows, exit}`. Frames follow on the `FrameSink`. |
-| `write` | Raw stdin. `from: Some(attachment)` counts as input. |
+| `write` | Raw stdin. `from: Some(attachment)` counts as input. Blocks while the program leaves a full PTY buffer unread, so do not call it from the thread that acks. |
 | `resize` / `focus` | See size ownership. |
 | `ack` | Bytes the client has processed since its last ack. |
 | `detach`, `kill`, `list`, `stats` | `kill(None)` sends SIGHUP to the process group. If the child outlives `HostConfig::sigkill_timeout` (2 s), it then sends SIGKILL. `kill(Some(sig))` sends that signal only. Killing an exited session forgets it. Dropping the host sends SIGKILL to every session. |
 
 ### Size ownership
 
-The attachment with the latest focus or input owns the PTY size (as the `latest` setting of tmux does). Before any focus or input, the earliest attachment owns it. Other attachments store the size they report. When one takes focus, its size is applied and the
-rest receive `Resized`. If a non-owner reports another size, it is sent `Resized` with the size of the PTY. So a
+The attachment with the latest focus or input owns the PTY size (as the `latest` setting of tmux does). Before any focus or input, the earliest attachment owns it. Other attachments store the size they report. When one takes focus, its size is applied and every
+attachment receives `Resized`, the new owner too, as it was drawing at the old size. When the owner itself reports a
+new size, only the others receive it. If a non-owner reports another size, it is sent `Resized` with the size of the PTY. So a
 second window renders at the size of the owner. The owner is also the flow-control primary.
 
 ### Flow control
@@ -144,7 +145,9 @@ child that is blocked on a full PTY can exit.
 
 An attachment whose sink returns `Delivery::Lagging` drops frames until the next flush (or, at
 session end, before `Exit`). The host then resyncs it with one `Output` frame: `ESC c` plus a fresh
-snapshot, whose `seq` is where the stream resumes.
+snapshot, whose `seq` is where the stream resumes. If a `Resized` frame was among the dropped, the
+current size is sent first. Other dropped frames (title, working directory, command marks, bell) are not
+repeated; `list` has the latest title and working directory.
 
 ### Screen model
 
@@ -154,7 +157,7 @@ snapshot, whose `seq` is where the stream resumes.
 - the scrollback (10,000 lines),
 - the visible screen,
 - the cursor,
-- the input modes,
+- the input modes, and the modes for line wrap, insert and line feed,
 - under a full-screen program, the alternate screen behind `CSI ? 1049 h`.
 
 It restores the state that a program relies on between redraws:
@@ -165,9 +168,14 @@ It restores the state that a program relies on between redraws:
 - the G0..G3 charsets and the active one (G0 or G1; `Term` ignores `ESC n`/`ESC o`),
 - the saved cursor.
 
+The stream can be cut anywhere, so the snapshot ends with what a program has begun and not finished: the
+start of an escape sequence or a UTF-8 character, or an open `CSI ? 2026 h` synchronized update. The first
+`Output` frame goes on from there. Write the two to the terminal with nothing in between.
+
 `Term` keeps the region, tab stops and active charset private, so a second parser over the same
-bytes mirrors them. Not restored: a pending wrap at the last column, origin mode, and a tab stop set
-inside an open `CSI ? 2026 h` synchronized update (`Term` buffers it, so the column is stale).
+bytes mirrors them. Not restored: a pending wrap at the last column, origin mode, the cursor's shape,
+underline colors, hyperlinks, the character that `CSI b` repeats, and a tab stop set inside a `CSI ? 2026 h` synchronized update (`Term`
+buffers it, so the column is stale).
 
 `cargo bench -p terminal-host --bench screen` times the PTY read rate (`cat` of 100 MB through
 `portable-pty`) next to the feed rate of the model over the same bytes.
@@ -247,12 +255,13 @@ that has none yet. A `TerminalHttp` is built in one of two modes.
 | `POST /api/terminal/profiles`, `list` | none | JSON |
 | `POST /api/terminal/spawn` | `SpawnRequest` JSON | `SessionInfo` |
 | `POST /api/terminal/resize`, `focus`, `ack`, `detach`, `kill`, `stats` | JSON: `{id, attachmentId, ...}`, `kill` `{id, signal?}`, `stats` `{id}` | 204, or `stats` JSON |
-| `POST /api/terminal/write?id=&attachment=` | raw stdin bytes | 204 |
+| `POST /api/terminal/write?id=&attachment=` | raw stdin bytes, at most 2 MB (axum's default limit) | 204 |
 | `GET /api/terminal/attach?id=` | WebSocket upgrade | see below |
 | `GET /api/terminal/token` | none, and no token needed | `{"token": ...}`; mounted only in token mode after `TerminalHttp::expose_token(origins)`; an `Origin`, when sent, must be one of `origins` exactly |
 
 The socket is the attachment. It carries the attach reply first, then one frame for each server
-message. The client sends `Input`, `Resize` and `Ack` frames. Closing the socket detaches. An
+message. The client sends `Input`, `Resize` and `Ack` frames. Input and resizes apply in order. An ack
+applies at once, also while an input before it waits for the program to read. More than 64 MiB of waiting input closes the socket (with 1009, though a client still sending may see a reset). Closing the socket detaches. An
 unknown session is a 404 before the upgrade.
 
 In token mode, every request must pass these checks, in order, before any handler runs.

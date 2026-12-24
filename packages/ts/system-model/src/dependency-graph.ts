@@ -1,5 +1,6 @@
 /** The pure half: manifests in, dependency graph out. No I/O. */
 
+import { SYNTHETIC_IDS } from './containment.ts'
 import {
   byteCompare,
   type DependencyGraph,
@@ -34,7 +35,9 @@ export function buildDependencyGraph(
 ): DependencyGraph {
   const warnings: string[] = []
   const nodes: GraphNode[] = []
-  const usedIds = new Set<string>()
+  // Kept free for `applyContainment`: nothing checks a manifest's name, so one
+  // could be `repo:root`.
+  const usedIds = new Set<string>(SYNTHETIC_IDS)
   /** `${ecosystem}:${name}` → node id, for edge resolution. */
   const byName = new Map<string, string>()
 

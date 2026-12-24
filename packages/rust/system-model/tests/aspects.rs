@@ -144,3 +144,19 @@ fn aspects_come_back_ordered_by_tier_then_id() {
         }
     }
 }
+
+#[test]
+fn an_mts_or_cts_entry_point_is_typescript() {
+    for main in ["src/index.mts", "src/index.cts", "dist/index.d.mts"] {
+        let mut manifest = at("packages/pkg-a").clone();
+        manifest.entry.main = Some(main.to_string());
+        assert_eq!(
+            scan_aspects(&manifest),
+            vec![aspect(
+                "typescript",
+                1,
+                vec![evidence("manifest", 1, "package.json#main", main)]
+            )]
+        );
+    }
+}

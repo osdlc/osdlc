@@ -88,9 +88,6 @@ export interface MapEntry {
 }
 
 const isLeaf = (e: Ev): boolean => e.kind === 'scalar' || e.kind === 'alias'
-const isBlockStyle = (e: Ev): boolean => e.style === 'literal' || e.style === 'folded'
-const isEmptyBlockScalar = (e: Ev): boolean =>
-  e.kind === 'scalar' && isBlockStyle(e) && e.start === e.end
 
 /** The largest of `xs`, or `fallback` for none. A loop, not `Math.max(...xs)`,
  * which overflows the stack on a collection of about 100,000 items. */
@@ -135,27 +132,13 @@ export function mapEntries(
     const keyRange = { start: keyEv.start, end: keyEv.end }
     const valueIdx = i + 1
     if (valueIdx >= events.length) break
-    let valueStart = (events[valueIdx] as Ev).start
+    const valueStart = (events[valueIdx] as Ev).start
     const after = skipNode(events, valueIdx)
     const subtree = events.slice(valueIdx, after)
-    let valueScalarEnd = maxOf(
+    const valueScalarEnd = maxOf(
       subtree.filter(isLeaf).map((e) => scalarEnd(src, e)),
       valueStart,
     )
-    // An empty block scalar (`a: |` and no content) has an empty span at the
-    // next token. Its source is the header after the `:`, up to a comment.
-    if (subtree.length === 1 && isEmptyBlockScalar(subtree[0] as Ev)) {
-      let s = assignEnd(src, keyRange.end, valueStart)
-      while (s < src.length && (src[s] === ' ' || src[s] === '\t')) s++
-      let e = s
-      while (e < src.length && src[e] !== '\r' && src[e] !== '\n') {
-        if (src[e] === '#' && (src[e - 1] === ' ' || src[e - 1] === '\t')) break
-        e++
-      }
-      while (e > s && (src[e - 1] === ' ' || src[e - 1] === '\t')) e--
-      valueStart = s
-      valueScalarEnd = e
-    }
     const valueEventEnd = maxOf(
       subtree.map((e) => e.end),
       valueStart,
@@ -192,8 +175,7 @@ export interface ItemSpan {
 /**
  * The items of the block sequence that starts at event `seqIdx`, bounded like
  * {@link mapEntries}. `undefined` for a shape whose spans are not known: an
- * item with no value, an empty block scalar, or an item whose `-` is not
- * found.
+ * item with no value, or one whose `-` is not found.
  */
 export function seqItems(
   events: readonly Ev[],
@@ -251,14 +233,24 @@ export interface FlowElem {
   readonly key: { readonly text: string; readonly range: Range } | undefined
   /** The event that starts the value. */
   readonly valueIdx: number
-  /** The value: the scalar, or the collection with its brackets. */
+  /**
+   * The value: the scalar, or the collection with its brackets. Empty, at the
+   * end of the key, for a key with no `:` (`{a, b: 1}`).
+   */
   readonly valueRange: Range
 }
+
+/** Whether an element is a key with no `:` and no value. */
+export const isBareKey = (e: FlowElem): boolean =>
+  e.key !== undefined &&
+  e.valueRange.start === e.key.range.end &&
+  e.valueRange.end === e.key.range.end
 
 /**
  * The elements of the flow collection that starts at event `openIdx`.
  * `undefined` for a shape whose spans are not known: a key that is not a
- * scalar, a pair written inside a flow sequence, or an element with no value.
+ * scalar, a pair written inside a flow sequence, or a `:` with no value after
+ * it (`{a: , b: 1}`).
  */
 export function flowElems(
   events: readonly Ev[],
@@ -283,6 +275,12 @@ export function flowElems(
     const after = skipNode(events, valueIdx)
     const start = first.start
     const empty = first.kind === 'scalar' && first.start === first.end
+    // A key with no `:`: its empty value sits right after it.
+    if (empty && start === key?.range.end && src[start] !== ':') {
+      out.push({ key, valueIdx, valueRange: { start, end: start } })
+      i = after
+      continue
+    }
     const nestedPair = !isMap && first.kind === 'mapStart' && src[start] !== '{'
     if (empty || nestedPair) return undefined
     const end = maxOf(
@@ -296,9 +294,28 @@ export function flowElems(
 }
 
 /**
+ * Whether the text between two scalars of a flow collection holds a comment: a
+ * `#` after a blank, a line break or an indicator, the `:` included, as in the
+ * crate. Any other `#` in an anchor or a tag (`&a#b`) is part of its name.
+ */
+export const hasComment = (between: string): boolean => /(?:^|[ \t\r\n,:[\]{}])#/.test(between)
+
+/** Whether a comment sits inside an element's value: a `#` outside its scalars. */
+export function flowValueHasComment(events: readonly Ev[], src: string, elem: FlowElem): boolean {
+  const hasHash = (from: number, to: number): boolean => hasComment(src.slice(from, to))
+  let pos = elem.valueRange.start
+  for (const ev of events.slice(elem.valueIdx, skipNode(events, elem.valueIdx))) {
+    if (!isLeaf(ev)) continue
+    if (hasHash(pos, ev.start)) return true
+    pos = Math.max(pos, scalarEnd(src, ev))
+  }
+  return hasHash(pos, elem.valueRange.end)
+}
+
+/**
  * The offset of the `-` that starts the sequence item whose value starts at
- * `start`. The value may be on a later line, after comment lines, a block
- * scalar header, an anchor or a tag.
+ * `start`. The value may be on a later line, after comment lines, an anchor or
+ * a tag.
  */
 function dashBefore(src: string, start: number): number | undefined {
   let ls = lineStart(src, start)
@@ -311,19 +328,15 @@ function dashBefore(src: string, start: number): number | undefined {
     line = trimEndChars(src.slice(ls, end), '\r')
     earlier = true
   }
-  if (earlier) {
-    const i = line.indexOf(' #')
-    if (i >= 0) line = line.slice(0, i)
-  }
+  const comment = line.search(/[ \t]#/)
+  if (comment >= 0) line = line.slice(0, comment)
   let head = trimEnd(line)
-  // Properties, and on an earlier line a block scalar header, sit between the
-  // `-` and the value.
+  // An anchor and a tag sit between the `-` and the value.
   for (;;) {
     const cut = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\t'))
     if (cut < 0) break
     const token = head.slice(cut + 1)
-    const header = earlier && (token.startsWith('|') || token.startsWith('>'))
-    if (!(header || token.startsWith('&') || token.startsWith('!'))) break
+    if (!(token.startsWith('&') || token.startsWith('!'))) break
     head = trimEnd(head.slice(0, cut))
   }
   const before = head.slice(0, -1)
@@ -335,15 +348,35 @@ function dashBefore(src: string, start: number): number | undefined {
  * The offset just past a scalar or alias event's source. The parser's span
  * end is corrected for two styles: a quoted scalar's runs on over the comment
  * after it, and a block scalar's over the line breaks and blank lines after
- * it.
+ * it. A block scalar with no content ends with its header (`|`, `>-`, `|2+`),
+ * so a comment after the header is not part of it.
  */
 export function scalarEnd(src: string, ev: Ev): number {
   if (ev.style === 'single' || ev.style === 'double') {
     const end = closingQuoteEnd(src, ev.start, ev.style === 'single' ? "'" : '"')
     return end !== undefined && end <= ev.end ? end : ev.end
   }
-  if (ev.style === 'literal' || ev.style === 'folded') return blockScalarEnd(src, ev.start, ev.end)
+  if (ev.style === 'literal' || ev.style === 'folded') {
+    if (/(?:^|\n)[ \t]+\n*$/.test(ev.text)) return spacesEnd(src, ev.start, ev.end)
+    const end = blockScalarEnd(src, ev.start, ev.end)
+    return src.slice(ev.start, end).includes('\n') ? end : ev.start + blockHeader(src, ev).length
+  }
   return ev.end
+}
+
+/** The header token a block scalar's source starts with: `|` or `>` and its indicators. */
+export const blockHeader = (src: string, ev: Ev): string =>
+  /^[|>][-+0-9]*/.exec(src.slice(ev.start, ev.end))?.[0] ?? ''
+
+/**
+ * The end of the last line of a block scalar whose text ends in a line of
+ * spaces alone. Such a line is content, though it looks blank in the source.
+ * `end` can be part-way into the next key's line.
+ */
+function spacesEnd(src: string, start: number, end: number): number {
+  let at = end < src.length ? Math.max(src.lastIndexOf('\n', end - 1) + 1, start) : end
+  while (at > start && '\r\n'.includes(src[at - 1] as string)) at--
+  return at
 }
 
 /**

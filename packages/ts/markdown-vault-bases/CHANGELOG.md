@@ -26,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   - The usage text for a wrong command line prints on stderr, `views` reports an invalid base as `query` does, and the usage line of `filter` lists `--this`.
   - SECURITY.md says that a regular expression in a base or a filter can take unbounded time.
 
-## [0.2.1]
+## [0.2.1] - 2026-12-23
 
 First public release, as `@osdlc/markdown-vault-bases`. It was `@osdlc/markdown-vault-query`, which
 was never published; the code is the same, and the version keeps its history.
