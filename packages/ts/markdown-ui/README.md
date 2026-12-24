@@ -175,7 +175,7 @@ Install plugins one of two ways:
 
 ## Exports
 
-A layer has no `exports` map. Import by path. Nuxt also auto-imports the composables and utils inside your app.
+A layer has no `exports` map. Import by path. Nuxt also auto-imports the composables and utils inside your app. The doc comment of each composable, utility and type says what it is and when to use it.
 
 | Path | Holds |
 | ---- | ----- |
