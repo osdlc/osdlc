@@ -22,7 +22,7 @@ All notable changes to this package are recorded here. The format follows Keep a
   - `<system-model-graph>` follows a switch of `data-theme` on the page, takes a `height` of `480px` as well as `480`, falls back to 480 for one that is not a positive number, and says so when `data` is missing.
   - Counts from 999,950 to 999,999 are shown as 1.0M, not 1000.0k.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-22
 
 First public release. Vue components that draw the view models of `@osdlc/system-model-views`, a
 treemap SVG renderer, and a custom element. Every public item is experimental.
