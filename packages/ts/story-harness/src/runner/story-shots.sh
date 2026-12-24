@@ -9,8 +9,8 @@
 # <package dir> holds `storybook-static/` (build it first) and the baselines in
 # `.storybook/baselines/`. `--include` / `--exclude` are story id prefixes.
 # `--update` rewrites the baselines instead of comparing, and prunes baselines
-# of stories that no longer exist (only those the filter covers). Commit what
-# it writes.
+# of stories that no longer exist or are now skipped (only those the filter
+# covers). Commit what it writes.
 #
 # `--a11y` runs the accessibility check instead: axe-core over every enrolled
 # story in light and dark, failing on any WCAG 2.2 A or AA violation unless a
@@ -212,16 +212,8 @@ docker run --rm --platform "$PLATFORM" --ipc=host \
       # filter are left alone. A failed run keeps what it wrote and deletes
       # nothing.
       if [[ $status -eq 0 ]]; then
-        IFS=, read -ra includes <<< "$STORY_INCLUDE"
-        IFS=, read -ra excludes <<< "$STORY_EXCLUDE"
-        for file in /baselines/*.png; do
-          [[ -e "$file" ]] || continue
-          name="$(basename "$file")"
-          covered=$(( ${#includes[@]} == 0 ))
-          for p in "${includes[@]+"${includes[@]}"}"; do [[ "$name" == "$p"* ]] && covered=1; done
-          for p in "${excludes[@]+"${excludes[@]}"}"; do [[ "$name" == "$p"* ]] && covered=0; done
-          if [[ $covered -eq 1 ]] && ! grep -qxF "$name" /work/shots.txt; then rm -f "$file"; fi
-        done
+        source ./prune.sh
+        prune_baselines /baselines /work/shots.txt "$STORY_INCLUDE" "$STORY_EXCLUDE"
       fi
     fi
     if [[ "$MODE" == "a11y" || "$MODE" == "walk" ]]; then

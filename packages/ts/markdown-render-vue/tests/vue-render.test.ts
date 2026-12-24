@@ -3,8 +3,10 @@
  * The hast→VNode walker's routing table, tested in isolation: pure functions,
  * no DOM, no component instance.
  *
- * The one mounted suite at the bottom covers how `MarkdownRender` hands the
- * injected `NoteSource` to the pipeline, which no pure function can show.
+ * The mounted suites at the bottom cover what no pure function can show: how
+ * keys behave across a re-render, how `MarkdownRender` hands the injected
+ * `NoteSource` and its options to the pipeline, and that the walker draws the
+ * markup the string renderer writes.
  */
 
 import { markdownVue, vue } from './setup-dom.ts'
@@ -12,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { App, PropType, VNode } from 'vue'
 import type { ComponentMap, HastNode, RenderContext } from '../src/render.ts'
 import type { NoteSource } from '../src/context.ts'
-import type { LinkResolution } from '@osdlc/markdown-render'
+import { renderToHtml, type LinkResolution } from '@osdlc/markdown-render'
 
 import { numericLine } from '../src/render.ts'
 const { attrName, classList, matchOverride, routeKeys, toVueProps } = markdownVue
@@ -65,6 +67,25 @@ describe('attrName', () => {
     expect(attrName('width')).toBe('width')
     expect(attrName('colSpan')).toBe('colspan')
   })
+
+  test('a data property hyphenates at every capital, adjacent ones included', () => {
+    expect(attrName('dataABC')).toBe('data-a-b-c')
+    expect(attrName('dataX1Y')).toBe('data-x1-y')
+  })
+
+  test('dash-cased and namespaced SVG attribute names are spelled as SVG does', () => {
+    expect(attrName('strokeWidth')).toBe('stroke-width')
+    expect(attrName('strokeLineCap')).toBe('stroke-linecap')
+    expect(attrName('strokeDashArray')).toBe('stroke-dasharray')
+    expect(attrName('xLinkHref')).toBe('xlink:href')
+    expect(attrName('xmlSpace')).toBe('xml:space')
+    expect(attrName('xmlnsXLink')).toBe('xmlns:xlink')
+  })
+
+  test('a script URL is refused under its namespaced name too', () => {
+    expect(toVueProps({ xLinkHref: 'javascript:alert(1)' })).toEqual({})
+    expect(toVueProps({ xLinkHref: '#shape' })).toEqual({ 'xlink:href': '#shape' })
+  })
 })
 
 describe('toVueProps', () => {
@@ -93,6 +114,11 @@ describe('toVueProps', () => {
     expect(props).not.toHaveProperty('disabled')
     expect(props).not.toHaveProperty('title')
     expect(props.checked).toBe(true)
+  })
+
+  test('a bare download attribute does not name the file "true"', () => {
+    expect(toVueProps({ download: true }).download).toBe('')
+    expect(toVueProps({ download: 'notes.csv' }).download).toBe('notes.csv')
   })
 
   test('undefined properties produce an empty prop set', () => {
@@ -450,5 +476,52 @@ describe('MarkdownRender: options that the processor captures', () => {
     options.value = { comments: true }
     await settle(host, () => !(host.textContent ?? '').includes('secret'))
     expect(host.textContent).not.toContain('secret')
+  })
+})
+
+describe('the walker draws the markup the string renderer writes', () => {
+  let app: App | null = null
+
+  afterEach(() => {
+    app?.unmount()
+    app = null
+  })
+
+  /** An element as plain data, attributes sorted. */
+  function shape(el: Element): unknown {
+    return {
+      tag: el.tagName,
+      namespace: el.namespaceURI,
+      attributes: [...el.attributes].map((a) => `${a.name}=${a.value}`).sort(),
+      children: [...el.childNodes].map((n) => (n instanceof Element ? shape(n) : n.nodeValue)),
+    }
+  }
+
+  const SAMPLES: Record<string, string> = {
+    svg:
+      '<svg viewBox="0 0 10 10" width="10" xml:space="preserve">' +
+      '<defs><linearGradient id="g" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0" stop-color="red" stop-opacity=".5"/></linearGradient></defs>' +
+      '<path d="M0 0" stroke-width="2" stroke-linecap="round" fill-rule="evenodd" clip-path="url(#c)"/>' +
+      '<use xlink:href="#a"/><text text-anchor="middle" font-size="3">x</text></svg>',
+    data: '<div data-a-b-c="1" data-foo-bar="2" data-x1-y="3" data-foo-2="4">x</div>',
+    links: '<p><a href="/x" download hreflang="en" rel="noopener nofollow">a</a></p>',
+    lists: '<ol start="3" reversed><li value="5">x</li></ol>',
+    form: '<label for="x" aria-labelledby="a b" tabindex="-1" spellcheck="false">l</label>',
+  }
+
+  test.each(Object.entries(SAMPLES))('%s', async (_name, source) => {
+    const options = { sanitize: false } as const
+    const want = document.createElement('div')
+    want.innerHTML = await renderToHtml(source, options)
+    const host = document.createElement('div')
+    app = vue.createApp({
+      render: () => vue.h(markdownVue.MarkdownRender, { source, options } as never),
+    })
+    app.mount(host)
+    for (let i = 0; i < 100 && !host.firstElementChild?.childNodes.length; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 2))
+    }
+    expect([...host.firstElementChild!.children].map(shape)).toEqual([...want.children].map(shape))
   })
 })

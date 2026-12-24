@@ -15,8 +15,9 @@
  * The trusted publisher names the repository in the package's
  * `repository.url`, the workflow `--workflow` (default packages-publish.yml)
  * and, when given, `--environment`. A package already on npm is not published
- * again, and one that already has a trusted publisher is left as it is, so a
- * re-run is safe. Run it logged in to npm as an owner of the package's scope.
+ * again, and one whose trusted publisher npm lists is left as it is, so a
+ * re-run is safe. npm can refuse to list it without a one-time password; then
+ * `stage` tries to add one, and looks again when that fails. Run it logged in to npm as an owner of the package's scope.
  * `npm trust` needs two-factor authentication on the account, and npm asks for
  * a one-time password or a browser login. npm runs through npx at a pinned
  * version, because `npm trust` needs 11.15 or later. A dry run publishes
@@ -30,6 +31,7 @@ import { join, resolve } from 'node:path'
 import { spawnRunner, type CommandResult } from '@osdlc/command-seam'
 
 import { OSDLC } from './config.ts'
+import { loginLine, npmLogin } from './logins.ts'
 import { stream } from './run.ts'
 
 /** The version a placeholder is published at. npm reserves `0.0.0-stage`. */
@@ -49,14 +51,18 @@ export interface StageTarget {
   repository: string
 }
 
-/** `owner/repo` of a GitHub repository URL in any form npm accepts, or null. */
+/**
+ * `owner/repo` of a GitHub repository URL in the forms npm accepts, or null:
+ * an https, ssh, git or `git@` URL, with or without `.git`, a trailing slash, a
+ * `/tree/<branch>` path or a `#<ref>`, and the `owner/repo` shorthand.
+ */
 export function githubRepository(url: string): string | null {
   const m =
-    /^(?:git\+)?(?:https?:\/\/|ssh:\/\/git@|git@|git:\/\/)?(?:www\.)?github\.com[/:]([^/]+)\/([^/#]+?)(?:\.git)?(?:#.*)?$/.exec(
+    /^(?:git\+)?(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?|git@)?(?:www\.)?github\.com[/:]([^/]+)\/([^/#]+?)(?:\.git)?(?:\/(?:tree\/[^#]*)?)?(?:#.*)?$/i.exec(
       url,
     )
   if (m !== null) return `${m[1]}/${m[2]}`
-  const short = /^(?:github:)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(url)
+  const short = /^(?:github:)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:#.*)?$/.exec(url)
   return short === null ? null : `${short[1]}/${short[2]}`
 }
 
@@ -103,6 +109,14 @@ export function trustArgs(
   ]
 }
 
+/**
+ * True when the result of `npm trust list --json` names a trusted publisher.
+ * npm prints one JSON object for each, not an array, and nothing when there is
+ * none. A failure prints an object too, so the exit code counts.
+ */
+export const listsPublisher = (r: Pick<CommandResult, 'exitCode' | 'stdout'>): boolean =>
+  r.exitCode === 0 && r.stdout.includes('{')
+
 /** What {@link stage} takes besides the packages. */
 export interface StageOptions {
   dryRun?: boolean | undefined
@@ -114,7 +128,7 @@ export interface StageOptions {
 }
 
 /** Runs npm at the pinned version in `cwd` and returns its result. */
-function npm(args: string[], cwd: string): CommandResult {
+export function npm(args: string[], cwd: string): CommandResult {
   return spawnRunner('npx').run(['-y', NPM, ...args], { cwd })
 }
 
@@ -242,13 +256,13 @@ export function stage(dirs: string[], options: StageOptions = {}): number {
     readTarget(resolve(root, d), options.scope === undefined ? OSDLC.scope : options.scope),
   )
 
-  const who = npm(['whoami'], root)
-  const loggedIn = who.exitCode === 0
+  const login = npmLogin(root)
+  const loggedIn = login.ok
   if (!loggedIn && !dryRun) {
-    console.error(`npm whoami failed; run \`npm login\` first.\n${who.stderr}`)
+    console.error(`Nothing was published.\n${loginLine(login)}`)
     return 1
   }
-  console.log(`npm user: ${loggedIn ? who.stdout.trim() : '(not logged in)'}`)
+  console.log(loginLine(login))
   if (dryRun) console.log('Dry run: nothing is published or changed on npm.')
 
   let failed = false
@@ -264,12 +278,18 @@ export function stage(dirs: string[], options: StageOptions = {}): number {
       continue
     }
 
+    const list = () => npm(['trust', 'list', name, '--json'], root)
     if (existed && loggedIn) {
-      const list = npm(['trust', 'list', name, '--json'], root)
-      if (list.exitCode === 0 && (JSON.parse(list.stdout || '[]') as unknown[]).length > 0) {
+      const r = list()
+      if (listsPublisher(r)) {
         console.log('  already has a trusted publisher; leaving it.')
         continue
       }
+      // npm asks for a one-time password only on a terminal, and this output is read.
+      if (r.exitCode !== 0)
+        console.error(
+          `  npm could not list its trusted publishers, so trying to add one:\n${r.stderr}`,
+        )
     }
     const trust = trustArgs(target, workflow, options.environment)
     console.log(`  npm ${[...trust, name, ...dry].join(' ')}`)
@@ -277,7 +297,13 @@ export function stage(dirs: string[], options: StageOptions = {}): number {
     // that is not on npm yet.
     if (dryRun && !(existed && loggedIn)) continue
     if (npmLive([...trust, name, '--yes', ...dry], root) !== 0) {
-      console.error(`  npm trust failed. Add it by hand at https://www.npmjs.com/package/${name}/access:
+      // The login that adding one asked for can let npm list them now.
+      if (existed && listsPublisher(list())) {
+        console.log('  already has a trusted publisher; leaving it.')
+        continue
+      }
+      console.error(`  npm trust failed. If npm said that the package has a trusted publisher (a 409), nothing is
+    left to do. Otherwise add it by hand at https://www.npmjs.com/package/${name}/access:
     GitHub Actions, repository ${target.repository}, workflow ${workflow}, environment ${options.environment ?? '(none)'}.`)
       failed = true
     }

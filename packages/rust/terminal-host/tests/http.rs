@@ -432,6 +432,172 @@ async fn a_websocket_client_spawns_attaches_writes_resizes_acks_and_detaches() {
     assert_eq!(status, 204);
 }
 
+/// Sends a paste bigger than the host sends without an ack to a program that echoes it, acking
+/// what comes back. Returns how many bytes came back before the output ended or stopped.
+async fn echo_a_paste(addr: SocketAddr, paste: usize) -> usize {
+    let (_, body) = http(
+        addr,
+        "/api/terminal/spawn",
+        r#"{"command":"/bin/sh","args":["-c","stty raw -echo; echo ready; exec cat"]}"#,
+    )
+    .await;
+    let id = json_of(&body)["id"].as_str().unwrap().to_owned();
+    let mut ws = connect(addr, &id, "http://localhost:3000").await.unwrap();
+    let Some(Ok(Message::Binary(reply))) = ws.next().await else {
+        panic!("the first message is the attach reply");
+    };
+    let (_, snapshot) = decode_attach_reply(&reply).unwrap();
+    if !String::from_utf8_lossy(snapshot).contains("ready") {
+        read_until(&mut ws, "ready", |o| o.ends_with(b"ready\n")).await;
+    }
+
+    let data = vec![b'x'; paste];
+    send(&mut ws, Frame::new(0, Body::Input { data })).await;
+    let mut got = 0;
+    while got < paste {
+        let next = tokio::time::timeout(Duration::from_secs(5), ws.next()).await;
+        let Ok(Some(Ok(Message::Binary(bytes)))) = next else {
+            break;
+        };
+        if let Body::Output { data } = Frame::decode(&bytes).unwrap().body {
+            got += data.len();
+            let bytes = data.len() as u64;
+            send(&mut ws, Frame::new(0, Body::Ack { bytes })).await;
+        }
+    }
+    got
+}
+
+#[test]
+fn a_big_paste_does_not_hold_up_the_acks_sent_after_it() {
+    let paste = 6 * 1024 * 1024;
+    // A runtime of its own for the server: a write that blocks it for good must fail this test,
+    // not hang it, so the client keeps its timer and the server is not waited for.
+    let server = tokio::runtime::Runtime::new().unwrap();
+    let addr = server.block_on(serve());
+    let client = tokio::runtime::Runtime::new().unwrap();
+    let got = client.block_on(echo_a_paste(addr, paste));
+    server.shutdown_background();
+    assert_eq!(got, paste, "the output stopped");
+}
+
+#[test]
+fn a_blocked_write_request_leaves_the_server_running() {
+    // One worker, so a request that keeps it leaves none for the next.
+    let server = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let addr = server.block_on(serve());
+    let client = tokio::runtime::Runtime::new().unwrap();
+    let listed = client.block_on(async {
+        let (_, body) = http(
+            addr,
+            "/api/terminal/spawn",
+            r#"{"command":"/bin/sh","args":["-c","stty raw -echo; echo ready; exec sleep 60"]}"#,
+        )
+        .await;
+        let id = json_of(&body)["id"].as_str().unwrap().to_owned();
+        let mut ws = connect(addr, &id, "http://localhost:3000").await.unwrap();
+        let Some(Ok(Message::Binary(reply))) = ws.next().await else {
+            panic!("the first message is the attach reply");
+        };
+        let (_, snapshot) = decode_attach_reply(&reply).unwrap();
+        if !String::from_utf8_lossy(snapshot).contains("ready") {
+            read_until(&mut ws, "ready", |o| o.ends_with(b"ready\n")).await;
+        }
+        // `sleep` reads nothing, so this request is never answered.
+        let path = format!("/api/terminal/write?id={id}");
+        let write = tokio::spawn(async move { http(addr, &path, &"x".repeat(1 << 20)).await });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!write.is_finished(), "the write did not block");
+        let list = http(addr, "/api/terminal/list", "");
+        let listed = tokio::time::timeout(Duration::from_secs(5), list).await;
+        if listed.is_ok() {
+            http(addr, "/api/terminal/kill", &format!(r#"{{"id":"{id}"}}"#)).await;
+        }
+        listed
+    });
+    server.shutdown_background();
+    client.shutdown_background();
+    assert_eq!(listed.expect("the server did not answer").0, 200);
+}
+
+#[test]
+fn input_without_end_for_a_program_that_never_reads_closes_the_socket() {
+    let server = tokio::runtime::Runtime::new().unwrap();
+    let addr = server.block_on(serve());
+    let client = tokio::runtime::Runtime::new().unwrap();
+    let close = client.block_on(async {
+        let (_, body) = http(
+            addr,
+            "/api/terminal/spawn",
+            r#"{"command":"/bin/sh","args":["-c","stty raw -echo; echo ready; exec sleep 60"]}"#,
+        )
+        .await;
+        let id = json_of(&body)["id"].as_str().unwrap().to_owned();
+        let mut ws = connect(addr, &id, "http://localhost:3000").await.unwrap();
+        let Some(Ok(Message::Binary(reply))) = ws.next().await else {
+            panic!("the first message is the attach reply");
+        };
+        let (_, snapshot) = decode_attach_reply(&reply).unwrap();
+        if !String::from_utf8_lossy(snapshot).contains("ready") {
+            read_until(&mut ws, "ready", |o| o.ends_with(b"ready\n")).await;
+        }
+        let data = vec![b'x'; 8 * 1024 * 1024];
+        let frame = Frame::new(0, Body::Input { data }).encode();
+        for _ in 0..12 {
+            // The last ones can meet a closed socket.
+            let sent = ws.send(Message::Binary(frame.clone().into()));
+            match tokio::time::timeout(Duration::from_secs(10), sent).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => break,
+                Err(_) => panic!("the host stopped reading the socket"),
+            }
+        }
+        let next = tokio::time::timeout(Duration::from_secs(10), ws.next()).await;
+        http(addr, "/api/terminal/kill", &format!(r#"{{"id":"{id}"}}"#)).await;
+        next
+    });
+    server.shutdown_background();
+    // Either the close frame or, when input was still on its way, a reset.
+    let closed = match &close {
+        Ok(Some(Ok(Message::Close(Some(c))))) => u16::from(c.code) == 1009,
+        Ok(Some(Err(_)) | None) => true,
+        _ => false,
+    };
+    assert!(closed, "{close:?}");
+}
+
+#[tokio::test]
+async fn input_sent_right_before_the_socket_closes_reaches_the_program() {
+    let addr = serve().await;
+    let (_, body) = http(addr, "/api/terminal/spawn", r#"{"command":"/bin/cat"}"#).await;
+    let id = json_of(&body)["id"].as_str().unwrap().to_owned();
+    let mut ws = connect(addr, &id, "http://localhost:3000").await.unwrap();
+    for i in 0..50 {
+        let data = format!("line{i}\n").into_bytes();
+        send(&mut ws, Frame::new(0, Body::Input { data })).await;
+    }
+    ws.close(None).await.unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let mut ws = connect(addr, &id, "http://localhost:3000").await.unwrap();
+        let Some(Ok(Message::Binary(reply))) = ws.next().await else {
+            panic!("the first message is the attach reply");
+        };
+        let (_, snapshot) = decode_attach_reply(&reply).unwrap();
+        if String::from_utf8_lossy(snapshot).contains("line49") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the last line never arrived");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    http(addr, "/api/terminal/kill", &format!(r#"{{"id":"{id}"}}"#)).await;
+}
+
 #[tokio::test]
 async fn closing_the_socket_detaches() {
     let addr = serve().await;

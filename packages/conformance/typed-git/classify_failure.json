@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "classify_failure": {
       "description": "The failure a client reads from a failed run (`rawChecked` over a fake runner): kind (the libraries' own spelling), message, hint, detail, exit code and argv. `reply` is the run; `argv` defaults to `[\"status\"]`.",
@@ -133,6 +133,24 @@
             "message": "The remote could not be reached.",
             "hint": "Check your network connection and the remote URL.",
             "detail": "fatal: unable to access 'https://git.example.com/acme/widgets.git/': Failed to connect to git.example.com port 443 after 3 ms: Couldn't connect to server",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a local file git may not read is not an unreachable remote",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access '/home/a/.gitconfig': Permission denied\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "fatal: unable to access '/home/a/.gitconfig': Permission denied",
+            "detail": "fatal: unable to access '/home/a/.gitconfig': Permission denied",
             "exitCode": 128,
             "argv": [
               "status"

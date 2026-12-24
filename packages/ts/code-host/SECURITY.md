@@ -32,6 +32,10 @@ the caller did not intend are in scope.
 - **The Forgejo token is read from the environment** (`FORGEJO_TOKEN` by default, or the variable
   the `forgejoTokenEnv` option names) and given to `curl` on its standard input. `forgejoAuthChecks`
   sends it with `fetch`. The child process inherits the caller's environment.
+- **Messages hide credentials.** This package's failures and auth checks show
+  `***` for the user name, password and query of an `origin` URL, and leave the
+  Forgejo token out. One that shows is in scope. What `gh` prints is passed on
+  as it is, and so is the user of an ssh remote (`git@host:owner/repo`).
 - **The remote picks the host.** `origin` decides which adapter and which
   repository mutations go to. A checkout whose `.git/config` points `origin`
   elsewhere sends them there.

@@ -192,8 +192,11 @@ function splitOptions(o: WayOptions, granted: string[]) {
   }
 }
 
-function mergeCatalogs(granted: Catalog, others: Catalog): Catalog {
-  return { ...others, reports: [...granted.reports, ...others.reports] }
+/** Both halves as one catalog, whose time is the older half's: its rows are no newer. */
+export function mergeCatalogs(granted: Catalog, others: Catalog): Catalog {
+  const generatedAt =
+    granted.generatedAt < others.generatedAt ? granted.generatedAt : others.generatedAt
+  return { ...others, generatedAt, reports: [...granted.reports, ...others.reports] }
 }
 
 /**

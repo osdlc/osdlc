@@ -23,7 +23,7 @@ import {
 export interface CaptureOptions {
   /** The built Storybook directory. */
   storybookDir: string
-  /** Story id prefix to capture; stripped from file names. */
+  /** Story id prefix to capture; stripped from file names. A whole id keeps its name in the `flat` layout. */
   prefix: string
   /** Output folder. */
   outDir: string
@@ -91,7 +91,9 @@ export async function captureStories(opts: CaptureOptions): Promise<boolean> {
       try {
         await preparePage(page)
         const themes = opts.themes ?? [id.includes('-dark') ? 'dark' : 'light']
-        const name = id.slice(opts.prefix.length)
+        const byTheme = opts.outLayout === 'by-theme'
+        // A whole id as the prefix leaves no name for a flat file.
+        const name = id.slice(opts.prefix.length) || (byTheme ? '' : id)
         // Shoot a story whose `play` failed anyway, so a doc set keeps its
         // image, but report it and fail the run.
         const onStoryError = (message: string) => {
@@ -99,7 +101,6 @@ export async function captureStories(opts: CaptureOptions): Promise<boolean> {
           console.error(`  [${id}] ${message}`)
         }
         const shoot = async (theme: Theme, suffix: string) => {
-          const byTheme = opts.outLayout === 'by-theme'
           if (byTheme) await mkdir(join(opts.outDir, name), { recursive: true })
           const themed = themes.length > 1 ? `--${theme}` : ''
           const file = byTheme ? `${name}/${theme}${suffix}.png` : `${name}${themed}${suffix}.png`
@@ -109,7 +110,7 @@ export async function captureStories(opts: CaptureOptions): Promise<boolean> {
         for (const theme of themes) {
           const params = await openStory(page, baseURL, id, theme, { onStoryError })
           if (params.skip) {
-            console.log(`skipped ${name}: ${params.skip}`)
+            console.log(`skipped ${id}: ${params.skip}`)
             break
           }
           await shoot(theme, '')

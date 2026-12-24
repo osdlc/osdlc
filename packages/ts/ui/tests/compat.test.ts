@@ -31,6 +31,15 @@ describe('addOldComponentNames', () => {
     expect(old.filePath).toBe(join(dir, 'DsButton.vue'))
   })
 
+  test("finds the layer on Windows, where only Nuxt's paths use `/`", () => {
+    const components: LayerComponent[] = [
+      component('DsButton', 'C:/app/ui/components/DsButton.vue'),
+      component('DsOther', 'C:/app/ui/components-of-the-app/DsOther.vue'),
+    ]
+    addOldComponentNames(components, 'C:\\app\\ui\\components')
+    expect(components.map((c) => c.pascalName)).toEqual(['DsButton', 'DsOther', 'DButton'])
+  })
+
   test('leaves a component of the app, and an existing old name, alone', () => {
     const components: LayerComponent[] = [
       component('DsCard'),

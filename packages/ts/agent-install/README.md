@@ -71,11 +71,16 @@ agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]
 
 Without `--json` it prints the CLI's path on stdout. Progress and the
 installers' output go to stderr. Exit codes: `0` installed, `1` the install
-failed, `2` the command cannot run as typed.
+failed, `2` the command cannot run as typed. SIGINT, SIGTERM or SIGHUP stops the
+program that is running and its children, and the exit code is 128 plus the
+signal's number, though the `--json` error document's `exit` stays `1`.
+A signal that comes while no program runs ends the command at once, by the signal.
 
 On a GitHub Actions runner (`GITHUB_PATH` and `GITHUB_OUTPUT` set), it adds
 `~/.local/bin` to `GITHUB_PATH`, and writes `cli-path` and `version` to
-`GITHUB_OUTPUT`. Downloads go to `$RUNNER_TEMP/agent-install`.
+`GITHUB_OUTPUT`. Downloads go to `$RUNNER_TEMP/agent-install`; without
+`RUNNER_TEMP`, to a new folder in the system temp folder that only you can open,
+deleted when the install succeeds.
 
 The [guide](./docs/guide/agent-install.md) has a composite-action step, the
 steps each harness runs, and how to move to a new version.
@@ -111,15 +116,18 @@ The types are `Harness`, `InstallOptions`, `InstallPlan`, `InstallStep`,
 
 `InstallOptions` takes `harness`, and optionally `version`, `sha256`, `home`
 (default: the user's home), `workDir` (default: `agent-install` in
-`$RUNNER_TEMP` or the system temp folder), `platform` and `arch` (default:
+`$RUNNER_TEMP`, or a new private folder in the system temp folder), `platform` and `arch` (default:
 this machine's). `RunOptions` takes a `runner` factory, which makes a
 [`@osdlc/command-seam`](../command-seam/) `AsyncCommandRunner` for each program,
 so a test can pass a fake; a `log` for progress; and `timeoutMs` for each
 program (default: ten minutes).
 
-Pass `home` and `workDir` as absolute paths, since each program runs in
-`workDir`. claude's installer reads `$HOME`, not `home`, so for claude `home`
-must be the folder `$HOME` names. A folder, file or link that cannot be made,
+A relative `home` or `workDir` starts at the current folder, and an empty path is
+refused. claude's installer gets `home` as its `HOME`. Make `workDir` a folder only
+you can write to, since what is downloaded there is run. Each program runs in a
+process group of its own: a host that wants a signal to stop it calls
+[`@osdlc/command-seam`](../command-seam/)'s `installGroupSignalForwarding()`, as
+the command does. A folder, file or link that cannot be made,
 removed or read throws Node's own error, not an `AgentInstallError`; the command
 reports it as code `error`, exit `1`, as it does a `GITHUB_PATH` or
 `GITHUB_OUTPUT` file it cannot write to.

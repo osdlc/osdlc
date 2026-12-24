@@ -8,7 +8,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { ChangeSpec, EditorState, StateCommand } from '@codemirror/state'
 import { WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { changeByRangeCommand, quoteMarkAt, selectedLines, toggleBlockquote } from '../commands.ts'
+import { changeByRangeCommand, quoteMarkAt, selectionEnd, toggleBlockquote } from '../commands.ts'
 import type { EditorCommand } from '../commands/catalogue.ts'
 import { defineEditorPlugin } from '../plugin.ts'
 import { enclosing } from '../tree.ts'
@@ -24,30 +24,32 @@ const CALLOUT_HEAD = /^\[!([A-Za-z][\w-]*)\]([-+])?(\s+\S.*)?\s*$/
  * Obsidian type aliases folded onto the six accent groups that
  * `@osdlc/markdown-render/theme.css` defines.
  */
-const CALLOUT_ACCENTS: Record<string, string> = {
-  note: 'note',
-  info: 'info',
-  todo: 'info',
-  tip: 'tip',
-  hint: 'tip',
-  important: 'tip',
-  success: 'tip',
-  check: 'tip',
-  done: 'tip',
-  warning: 'warning',
-  caution: 'warning',
-  attention: 'warning',
-  danger: 'danger',
-  error: 'danger',
-  bug: 'danger',
-  failure: 'danger',
-  missing: 'danger',
-  quote: 'quote',
-  cite: 'quote',
-  abstract: 'quote',
-  summary: 'quote',
-  example: 'quote',
-}
+const CALLOUT_ACCENTS = new Map(
+  Object.entries({
+    note: 'note',
+    info: 'info',
+    todo: 'info',
+    tip: 'tip',
+    hint: 'tip',
+    important: 'tip',
+    success: 'tip',
+    check: 'tip',
+    done: 'tip',
+    warning: 'warning',
+    caution: 'warning',
+    attention: 'warning',
+    danger: 'danger',
+    error: 'danger',
+    bug: 'danger',
+    failure: 'danger',
+    missing: 'danger',
+    quote: 'quote',
+    cite: 'quote',
+    abstract: 'quote',
+    summary: 'quote',
+    example: 'quote',
+  }),
+)
 
 /**
  * The glyph an unrecognized accent falls back to. Named rather than reached
@@ -122,10 +124,9 @@ function calloutAt(state: EditorState, from: number, to: number): SyntaxNode | n
  * quote marks and drops the header line (a custom title survives as text;
  * a list marker sharing the header line survives too).
  */
-export const toggleCallout: StateCommand = changeByRangeCommand((state, range) => {
-  const callout = calloutAt(state, range.from, range.to)
+export const toggleCallout: StateCommand = changeByRangeCommand((state, range, lines) => {
+  const callout = calloutAt(state, range.from, selectionEnd(state, range))
   if (!callout) {
-    const lines = selectedLines(state, range)
     // `state.lineBreak`, not '\n': an inserted string is split on the
     // `lineSeparator` facet, so a literal '\n' lands as a raw character inside
     // a line of a CRLF document instead of breaking it.
@@ -183,8 +184,10 @@ const blockQuote: EditorCommand = {
   group: 'block',
   scope: 'block',
   run: toggleBlockquote,
-  isActive: (state) =>
-    enclosing(state, state.selection.main.from, state.selection.main.to, 'Blockquote') !== null,
+  isActive: (state) => {
+    const { main } = state.selection
+    return enclosing(state, main.from, selectionEnd(state, main), 'Blockquote') !== null
+  },
   slash: { keywords: ['blockquote', 'cite'], detail: '> quote' },
 }
 
@@ -195,8 +198,10 @@ const blockCallout: EditorCommand = {
   group: 'block',
   scope: 'block',
   run: toggleCallout,
-  isActive: (state) =>
-    calloutAt(state, state.selection.main.from, state.selection.main.to) !== null,
+  isActive: (state) => {
+    const { main } = state.selection
+    return calloutAt(state, main.from, selectionEnd(state, main)) !== null
+  },
   slash: { keywords: ['note', 'admonition', 'aside'], detail: '> [!note] callout' },
 }
 
@@ -224,7 +229,7 @@ export const calloutsPlugin = defineEditorPlugin({
       if (!head || !rawType) return
 
       const type = rawType.toLowerCase()
-      const accent = CALLOUT_ACCENTS[type] ?? 'note'
+      const accent = CALLOUT_ACCENTS.get(type) ?? 'note'
       const customTitle = head[3]?.trim()
       const tokenEnd = headFrom + `[!${rawType}]`.length + (head[2] ? 1 : 0)
       // The `[!type]` token also parses as a shortcut-reference Link; the

@@ -77,8 +77,8 @@ export interface EditorIndexProvider {
    */
   loadNote?(path: string): Promise<LoadedNote | null>
   /**
-   * Persist a pasted/dropped attachment and return the embed target to write
-   *, e.g. `'attachments/img.png'`. When absent, paste/drop of files is
+   * Persist a pasted/dropped attachment and return the embed target to write,
+   * e.g. `'attachments/img.png'`. When absent, paste/drop of files is
    * left to CodeMirror's defaults.
    */
   saveAttachment?(file: File, notePath?: string): Promise<string>

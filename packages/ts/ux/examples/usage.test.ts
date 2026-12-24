@@ -28,7 +28,10 @@ import {
   nearestAnsi256,
   paint,
   radii,
+  reveal,
+  revealLine,
   stripControls,
+  stripEach,
   tokensCss,
   type AnsiCodes,
   type ColorDetectInput,
@@ -38,6 +41,7 @@ import {
   type FitWidthOptions,
   type Palette,
   type StripControlsOptions,
+  type StripEachTag,
   type Theme,
 } from '@osdlc/ux'
 
@@ -103,12 +107,26 @@ describe('print untrusted text', () => {
     expect(fitWidth(safe, 10, fit)).toBe('build 日… ')
   })
 
+  test('build a line from untrusted values, each cleaned on its own', () => {
+    const path = '/tmp/build\x1b]' // ends in an unfinished sequence
+    expect(stripEach`cannot remove ${path}: ${'permission\ndenied'}`).toBe(
+      'cannot remove /tmp/build: permissiondenied',
+    )
+    const keepLines: StripEachTag = stripEach({ newline: true })
+    expect(keepLines`${path}: ${'permission\ndenied'}`).toBe('/tmp/build: permission\ndenied')
+  })
+
   test('replace each control character, keeping the length', () => {
     const name = 'build\x1b]0;x\x07\u202e'
     const marked = name.replace(controlPattern(), '\ufffd')
     expect(marked).toBe('build\ufffd]0;x\ufffd\ufffd')
     expect(marked.length).toBe(name.length)
     expect('a\tb\r\n'.replace(controlPattern({ newline: true, tab: true }), '')).toBe('a\tb\n')
+  })
+
+  test('show what the text holds instead of removing it', () => {
+    expect(reveal('build\x1b[31m\nnext')).toBe('build\\u{001B}[31m\nnext')
+    expect(revealLine('file\u202etxt.exe\n')).toBe('file\\u{202E}txt.exe\\n')
   })
 
   test('errors', () => {

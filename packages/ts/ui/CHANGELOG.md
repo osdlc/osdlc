@@ -7,6 +7,82 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
+### Changed
+
+- 056eee6: Fixes across the components, themes and composables, and corrections to the guides and comments.
+
+  New, all optional: `DsDateTimeInput` emits `unreadable` and takes `describedby` and `invalid`. `DsTagInput` takes `label`, `describedby` and `invalid`.
+
+  **Forms and properties**
+
+  - `DsSchemaForm`: with the draft in a plain `ref()`, folds, variant memory and focus stay with their row when a list or map changes. Text with line breaks is edited in a textarea and keeps them. A map name that was refused stays held until it is written or reverted. The chip of a property whose schema is `true` adds it.
+  - `DsPropertyEditor`: Save leaves text, numbers, lists and dates nobody changed as they were. It used to flatten a mapping or multi-line text under a "Text" type, empty a date and time it could not read, cut a date to 10 characters and turn lists of numbers into text. A time it cannot read is no longer dropped on Enter. A value typed in the add row survives a change of type. Focus returns to the button that opened an edit. Nothing is saved once the editor is read only.
+  - `DsTagInput` handles duplicate tags, and `normalize="lowercase"` compares without case.
+  - `DsNumberStepper`: a step always moves the value, such as metres shown in feet, and a step after unreadable text emits `unreadable: false`.
+
+  **Dates and times**
+
+  - `parseWhen` and the date and time fields read a time that a clock change repeats as the first one, in every zone, and move a skipped time forward. East and west of UTC used to differ. An offset too large for a date, and a year before 100, are unreadable instead of an error or a wrong date.
+
+  **Dialogs, toasts and palette**
+
+  - A toast can be pressed and read while a dialog is open, and a press on it leaves the dialog open.
+  - `DsConfirmDialog`: the "Hide this message" tick no longer carries over to a question that replaces the open one.
+  - `DsConflictDialog` opens above other dialogs, and Android's back closes it first. One Escape no longer closes two dialogs where the browser has a close watcher.
+  - A `DsDialogBlur` with `anchor="top"` fits the screen.
+  - `DsFileSaveBanners` moves focus also when the host removes the banner later.
+  - `DsCommandPalette` and `DsQuickPick`: rows are out of the tab order, an Escape that cancels an IME composition closes nothing, and arrowing keeps the active row in view. The palette has an accessible name, and Enter works when it is mounted open. A disabled `DsQuickPick` cannot be clicked.
+
+  **Grid, tabs and tables**
+
+  - `DsDataGrid` is no longer blank after a reload or a filter while scrolled. IME composition works in its editors. An open edit closes when its row changes other than by the grid's own edits, since the row may then hold another record. When an edit moves its row at once, focus follows the cell. Rows without a group no longer sit under the group before them. Very small numbers do not read as 0.
+  - `DsTabStrip` keeps focus when a tab is closed from the keyboard, has a tab stop when no tab is active, and does not move a pinned tab.
+  - `DsTable` without `columns` shows the columns of its data.
+  - `DsPathChange` marks only the deleted file or folder, not its parent.
+
+  **Themes and appearance**
+
+  - `useAppearance` reads saved choices and the product's defaults in a server-rendered app. They were ignored, and the first change overwrote the saved ones.
+  - A subtree with `data-theme="default"` shows the default theme's colours inside another theme.
+  - `set()` and the `icons` ref refuse an unavailable icon rendering, as `setIcons()` does.
+  - The fallback colours of `useVizPalette` match the default theme.
+
+  **Chords, formats and the codemod**
+
+  - On macOS, chords with `alt` and a letter, digit or symbol match. `mod++` names the plus key (`mod+shift++` where typing `+` needs Shift), and Delete, Home, End and the page keys have proper hints.
+  - `formatBytes` of less than one byte is in bytes.
+  - `migrate-ds.mjs` runs from a pnpm install, where it did nothing, and leaves class names such as `d-flex` alone. On Windows, the old `D` component names are registered.
+
+  Also fixed: smaller cases of duplicate keys, names such as `constructor`, focus, and labels for assistive technology.
+
+## [0.13.0] - 2026-12-23
+
+### Added
+
+- 1b825cc: `DsPathChange` and `DsPathChangeTree` (a rename, move, delete or restore drawn as before and after folder trees, with the `DsPathChangeNode` type, `computePathChange` and `describeOperation`), `DsAttachmentView` (one image, PDF, video or audio attachment drawn from a URL you give it), `DsFileSaveBanners` (save error, changed on disk and lost compare-and-swap) and `DsDisclosure` (a collapsed section with a label and a first-line summary around your own content). Fixed: `scripts/migrate-ds.mjs`, which the README tells you to run, was missing from the published package, so `files` now lists it.
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/color@1.1.1
+  - @osdlc/gfm-table@0.5.2
+
+### Fixed
+
+- 17958aa: the `standard` contrast setting changes the text and status ink colours again. A comment in `tokens.css` was not closed, so browsers skipped the rule after it.
+
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- b068a89: `DsCaptureBar`, a free-text capture field with a `#proposal` slot, a confidence readout, a row of key hints and events for Enter, Cmd+Enter, Escape, Up and Down arrows and Tab. It is experimental. The `DCaptureBar` name works through the compat layer, and `migrate-ds.mjs` renames it.
+
+  Added: `app/assets/css/reading.css`, the reading styles for rendered markdown under `.md-reading`. Import it as `@osdlc/ui/app/assets/css/reading.css`.
+
+## [0.11.3] - 2026-12-22
+
 First public release. `@osdlc/ui` is a Nuxt layer of Vue components that take their colour, spacing
 and type from semantic design tokens, so a theme is a token swap and not a component fork.
 
@@ -56,30 +132,6 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - The old `D` names. For one release, components are registered under both names, the old
   composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
   aliases cover reading a name, not setting a token. The next release removes them.
-
-## [0.13.0] - 2026-12-23
-
-### Added
-
-- 1b825cc: `DsPathChange` and `DsPathChangeTree` (a rename, move, delete or restore drawn as before and after folder trees, with the `DsPathChangeNode` type, `computePathChange` and `describeOperation`), `DsAttachmentView` (one image, PDF, video or audio attachment drawn from a URL you give it), `DsFileSaveBanners` (save error, changed on disk and lost compare-and-swap) and `DsDisclosure` (a collapsed section with a label and a first-line summary around your own content). Fixed: `scripts/migrate-ds.mjs`, which the README tells you to run, was missing from the published package, so `files` now lists it.
-
-### Changed
-
-- Updated dependencies:
-  - @osdlc/color@1.1.1
-  - @osdlc/gfm-table@0.5.2
-
-### Fixed
-
-- 17958aa: the `standard` contrast setting changes the text and status ink colours again. A comment in `tokens.css` was not closed, so browsers skipped the rule after it.
-
-## [0.12.0] - 2026-12-22
-
-### Added
-
-- b068a89: `DsCaptureBar`, a free-text capture field with a `#proposal` slot, a confidence readout, a row of key hints and events for Enter, Cmd+Enter, Escape, Up and Down arrows and Tab. It is experimental. The `DCaptureBar` name works through the compat layer, and `migrate-ds.mjs` renames it.
-
-  Added: `app/assets/css/reading.css`, the reading styles for rendered markdown under `.md-reading`. Import it as `@osdlc/ui/app/assets/css/reading.css`.
 
 ## History before the first public release
 

@@ -3,12 +3,16 @@
  *
  * These `pr_update` keys make the tool run a command, or an agent that can run
  * tools, chosen by the repository it is acting on: `lockfile_install`,
- * `resolvers[].run`, `repair.command`, `repair.agent`, `test_command`, and
- * `verify: detect`, whose command the repository's own files choose. A
+ * `resolvers[].run`, `repair.command`, `repair.agent`, `test_command`,
+ * `verify: detect`, whose command the repository's own files choose, and a
+ * `repair.mode` other than `headless`, which runs the agent attended. A
  * setting the repository itself can write cannot authorize running it. So a
  * value from the project config file needs consent: `--trust` for one run, or
  * a trust recorded with `pr-update trust`. A value from the `.local` overlay is
- * the person's own and needs no consent.
+ * the person's own and needs no consent, and a project command the overlay
+ * turns off (`agent: null`, `resolvers: []`) never runs, so it needs none. The
+ * project's `repair.mode` still does then: it applies to an agent that
+ * `--repair-agent` names.
  */
 
 import { getIn } from '@osdlc/config-layers'
@@ -65,7 +69,8 @@ export function projectSourcedCommands(
   local: Record<string, unknown> | null,
 ): string[] {
   const keys = COMMAND_KEYS.filter(
-    (path) => isSet(getIn(project, path).value) && !isSet(getIn(local, path).value),
+    // Any value in the overlay replaces the project's, one that turns the command off included.
+    (path) => isSet(getIn(project, path).value) && getIn(local, path).value === undefined,
   ).map((path) => path.join('.'))
   // Not in COMMAND_KEYS: the value is a mode, not a command.
   if (

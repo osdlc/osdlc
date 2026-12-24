@@ -14,13 +14,17 @@ import { computed, useId } from 'vue'
 import DsPropertyInput from './DsPropertyInput.vue'
 import DsPropertyProblem from './DsPropertyProblem.vue'
 import { formatPropertyDateTime, PROPERTY_DATETIME_FALLBACK } from '../utils/propertyDate'
+import { propertyDraftOf } from '../utils/propertyDraft'
 import { PROPERTY_KIND_ICON, PROPERTY_KIND_LABEL, type DsPropertyKind } from '../utils/propertyKind'
 
 /** One row as a host hands it over. */
 export interface DsPropertyRowData {
   key: string
   value: unknown
-  /** The widget's kind. Left out, it comes from the blueprint, the vault type, then the value. */
+  /**
+   * The widget's kind. Left out, it is YAML for a value only YAML can hold, else the blueprint's, the
+   * vault type, then the value's.
+   */
   kind?: DsPropertyKind
   /** A `yaml` value's own text, so an edit keeps its comments and layout. */
   source?: string
@@ -84,6 +88,8 @@ const emit = defineEmits<{
   reload: []
   /** An at-rest widget committed `draft`. */
   commit: []
+  /** The value's widget was left with text it cannot read, or reads it again. */
+  unreadable: [unreadable: boolean]
 }>()
 
 const id = useId()
@@ -123,16 +129,17 @@ const shown = computed(() => {
       : formatPropertyDateTime(iso, props.timezone, PROPERTY_DATETIME_FALLBACK)
   }
   if (props.kind === 'checkbox') return v === true ? 'Yes' : 'No'
-  if (Array.isArray(v) && props.kind === 'list') return v.map(String).join(', ')
+  if (Array.isArray(v) && props.kind === 'list')
+    return (propertyDraftOf('list', v) as string[]).join(', ')
   if (props.kind === 'yaml') {
     if (typeof v === 'string') return v.split('\n')[0] + (v.includes('\n') ? ' …' : '')
-    if (Array.isArray(v)) return `${v.length} items`
+    if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? 'item' : 'items'}`
     if (v && typeof v === 'object') {
       const keys = Object.keys(v)
       return `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}: ${keys.join(', ')}`
     }
   }
-  return String(v)
+  return propertyDraftOf('text', v) as string
 })
 
 function act(fn: () => void) {
@@ -187,7 +194,9 @@ function openValue() {
       <!-- Value. -->
       <span class="ds-pe-row__val" @dblclick="openValue">
         <template v-if="mode === 'value' || (atRest && !locked && !mode)">
+          <!-- Keyed, so an opened or closed edit does not keep text the widget had not written. -->
           <DsPropertyInput
+            :key="mode ?? 'rest'"
             v-model="draft"
             :kind="kind"
             :label="`Value of ${row.key}`"
@@ -197,6 +206,7 @@ function openValue() {
             :invalid="problem?.kind === 'error'"
             :describedby="describedBy"
             @commit="!mode ? emit('commit') : undefined"
+            @unreadable="emit('unreadable', $event)"
           />
           <select
             v-if="mode === 'value' && types.length"

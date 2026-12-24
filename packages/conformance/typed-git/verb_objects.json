@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "verb_objects": {
       "description": "Objects, trees and ref plumbing: for-each-ref, ls-tree, commit-tree, read-tree, write-tree, hash-object, mktree, update-ref, merge-tree, cat-file.",
@@ -1703,6 +1703,41 @@
               ],
               [
                 "HEAD:nope",
+                {
+                  "kind": "missing"
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "name": "catFileBatch of a submodule, as git 2.51 answers",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              [
+                "HEAD:lib"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa submodule\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch-check"
+                ],
+                "input": "HEAD:lib\n"
+              }
+            ],
+            "returns": [
+              [
+                "HEAD:lib",
                 {
                   "kind": "missing"
                 }

@@ -1,7 +1,7 @@
 {
   "family": "detect-harness",
   "reference": "ts",
-  "referenceVersion": "0.9.1",
+  "referenceVersion": "0.9.2",
   "sections": {
     "detect": {
       "description": "detect() over a virtual tree. `files`, `dirs`, `links` (link path to target) and `executables` are written under a temporary root; `<root>` in a path, a content or an option stands for it. The root has `home`, `project`, `system` and `bin`; by default `detect` reads them as the home folder, the project, the system root and `PATH` (`env` adds to `PATH=<root>/bin`), on `linux`. `providers` are data providers (a fixed `result`, or an `error` to throw), after the built-ins when `builtins` is true. `runner` answers every `--version` run and the expectation lists the `calls`; `whichError` makes the PATH lookup fail with that message. The expectation is the catalog without `generatedAt`, with the root written as `<root>` and parse errors without the parser's words.",
@@ -8282,6 +8282,14 @@
                       "rank": null
                     },
                     {
+                      "path": "<root>/home/.claude/plugins/cache/tool/extra-hooks.json",
+                      "scope": "user",
+                      "kind": "hooks",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
                       "path": "<root>/home/.claude/plugins/cache/tool/.mcp.json",
                       "scope": "user",
                       "kind": "mcp",
@@ -8442,7 +8450,7 @@
                       "timeout": null,
                       "scope": "user",
                       "origin": "plugin:tool@market",
-                      "source": "<root>/home/.claude/plugins/cache/tool/.claude-plugin/plugin.json",
+                      "source": "<root>/home/.claude/plugins/cache/tool/extra-hooks.json",
                       "trust": null
                     }
                   ],
@@ -8642,6 +8650,14 @@
                       "rank": null
                     },
                     {
+                      "path": "<root>/home/.claude/plugins/cache/tool/extra-hooks.json",
+                      "scope": "user",
+                      "kind": "hooks",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
                       "path": "<root>/home/.claude/plugins/cache/tool/.mcp.json",
                       "scope": "user",
                       "kind": "mcp",
@@ -8802,7 +8818,7 @@
                       "timeout": null,
                       "scope": "user",
                       "origin": "plugin:tool@market",
-                      "source": "<root>/home/.claude/plugins/cache/tool/.claude-plugin/plugin.json",
+                      "source": "<root>/home/.claude/plugins/cache/tool/extra-hooks.json",
                       "trust": null
                     }
                   ],
@@ -9007,6 +9023,14 @@
                       "rank": null
                     },
                     {
+                      "path": "<root>/home/plug-project/extra-hooks.json",
+                      "scope": "project",
+                      "kind": "hooks",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
                       "path": "<root>/home/plug-project/.mcp.json",
                       "scope": "project",
                       "kind": "mcp",
@@ -9098,7 +9122,7 @@
                       "timeout": null,
                       "scope": "project",
                       "origin": "plugin:tool@market",
-                      "source": "<root>/home/plug-project/.claude-plugin/plugin.json",
+                      "source": "<root>/home/plug-project/extra-hooks.json",
                       "trust": null
                     }
                   ],
@@ -10802,6 +10826,14 @@
                       "status": "parsed",
                       "error": null,
                       "rank": null
+                    },
+                    {
+                      "path": "<root>/home/plug/ok.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
                     }
                   ],
                   "plugins": [
@@ -10836,7 +10868,7 @@
                       "headers": {},
                       "scope": "user",
                       "origin": "plugin:p@m",
-                      "source": "<root>/home/plug/.claude-plugin/plugin.json",
+                      "source": "<root>/home/plug/ok.json",
                       "active": true
                     },
                     {
@@ -16562,6 +16594,1228 @@
               ]
             }
           }
+        },
+        {
+          "name": "claude: a plugin.json that names the default hooks and MCP files lists them once",
+          "input": {
+            "files": {
+              "home/.claude/plugins/installed_plugins.json": "{\"plugins\": {\"p@m\": [{\"scope\": \"user\", \"installPath\": \"<root>/home/.claude/plugins/p\"}]}}",
+              "home/.claude/settings.json": "{\"enabledPlugins\": {\"p@m\": true}}",
+              "home/.claude/plugins/p/.claude-plugin/plugin.json": "{\"name\": \"p\", \"hooks\": \"./hooks/hooks.json\", \"mcpServers\": [\"./.mcp.json\", \"./linked.json\"]}",
+              "home/.claude/plugins/p/hooks/hooks.json": "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"command\": \"once\"}]}]}}",
+              "home/.claude/plugins/p/.mcp.json": "{\"mcpServers\": {\"a\": {\"command\": \"a\"}}}"
+            },
+            "links": {
+              "home/.claude/plugins/p/linked.json": ".mcp.json"
+            },
+            "options": {
+              "only": [
+                "claude"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "ok",
+                  "install": {
+                    "binary": "claude",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.claude",
+                      "envVar": null,
+                      "exists": true
+                    },
+                    {
+                      "name": "managed",
+                      "path": "<root>/system/etc/claude-code",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [
+                    {
+                      "path": "<root>/home/.claude/settings.json",
+                      "scope": "user",
+                      "kind": "settings",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": 1
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-settings.json",
+                      "scope": "managed",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/home/.claude.json",
+                      "scope": "user",
+                      "kind": "global-state",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-mcp.json",
+                      "scope": "managed",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/installed_plugins.json",
+                      "scope": "user",
+                      "kind": "plugin-registry",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/known_marketplaces.json",
+                      "scope": "user",
+                      "kind": "marketplace-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "scope": "user",
+                      "kind": "plugin-manifest",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/hooks/hooks.json",
+                      "scope": "user",
+                      "kind": "hooks",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    }
+                  ],
+                  "plugins": [
+                    {
+                      "id": "p@m",
+                      "name": "p",
+                      "marketplace": "m",
+                      "scope": "user",
+                      "projectPath": null,
+                      "version": null,
+                      "installPath": "<root>/home/.claude/plugins/p",
+                      "gitCommitSha": null,
+                      "installed": true,
+                      "enabled": true,
+                      "enabledSource": "<root>/home/.claude/settings.json",
+                      "source": "<root>/home/.claude/plugins/installed_plugins.json"
+                    }
+                  ],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [
+                    {
+                      "event": "Stop",
+                      "matcher": null,
+                      "type": "command",
+                      "command": "once",
+                      "timeout": null,
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/hooks/hooks.json",
+                      "trust": null
+                    }
+                  ],
+                  "mcpServers": [
+                    {
+                      "name": "a",
+                      "transport": "stdio",
+                      "command": "a",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "active": true
+                    }
+                  ],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude: a file that plugin.json names is the source, and is named once",
+          "input": {
+            "files": {
+              "home/.claude/plugins/installed_plugins.json": "{\"plugins\": {\"p@m\": [{\"scope\": \"user\", \"installPath\": \"<root>/home/.claude/plugins/p\"}]}}",
+              "home/.claude/settings.json": "{\"enabledPlugins\": {\"p@m\": true}}",
+              "home/.claude/plugins/p/.claude-plugin/plugin.json": "{\"name\": \"p\", \"hooks\": [\"./more/h.json\", \"./more//h.json\", \"./broken.json\", \"./absent.json\"], \"mcpServers\": [\"./more/m.json\", \"./tools.mcpb\"]}",
+              "home/.claude/plugins/p/more/h.json": "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"command\": \"x\"}]}]}}",
+              "home/.claude/plugins/p/more/m.json": "{\"b\": {\"command\": \"b\"}}",
+              "home/.claude/plugins/p/broken.json": "{",
+              "home/.claude/plugins/p/tools.mcpb": "PK"
+            },
+            "options": {
+              "only": [
+                "claude"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "ok",
+                  "install": {
+                    "binary": "claude",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.claude",
+                      "envVar": null,
+                      "exists": true
+                    },
+                    {
+                      "name": "managed",
+                      "path": "<root>/system/etc/claude-code",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [
+                    {
+                      "path": "<root>/home/.claude/settings.json",
+                      "scope": "user",
+                      "kind": "settings",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": 1
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-settings.json",
+                      "scope": "managed",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/home/.claude.json",
+                      "scope": "user",
+                      "kind": "global-state",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-mcp.json",
+                      "scope": "managed",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/installed_plugins.json",
+                      "scope": "user",
+                      "kind": "plugin-registry",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/known_marketplaces.json",
+                      "scope": "user",
+                      "kind": "marketplace-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "scope": "user",
+                      "kind": "plugin-manifest",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/more/h.json",
+                      "scope": "user",
+                      "kind": "hooks",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/broken.json",
+                      "scope": "user",
+                      "kind": "hooks",
+                      "status": "error",
+                      "error": "not valid JSON",
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/more/m.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    }
+                  ],
+                  "plugins": [
+                    {
+                      "id": "p@m",
+                      "name": "p",
+                      "marketplace": "m",
+                      "scope": "user",
+                      "projectPath": null,
+                      "version": null,
+                      "installPath": "<root>/home/.claude/plugins/p",
+                      "gitCommitSha": null,
+                      "installed": true,
+                      "enabled": true,
+                      "enabledSource": "<root>/home/.claude/settings.json",
+                      "source": "<root>/home/.claude/plugins/installed_plugins.json"
+                    }
+                  ],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [
+                    {
+                      "event": "Stop",
+                      "matcher": null,
+                      "type": "command",
+                      "command": "x",
+                      "timeout": null,
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/more/h.json",
+                      "trust": null
+                    }
+                  ],
+                  "mcpServers": [
+                    {
+                      "name": "b",
+                      "transport": "stdio",
+                      "command": "b",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/more/m.json",
+                      "active": true
+                    }
+                  ],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "warning",
+                      "message": "<root>/home/.claude/plugins/p/broken.json: not valid JSON",
+                      "source": "<root>/home/.claude/plugins/p/broken.json"
+                    }
+                  ],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude: of one plugin's same-named servers the last declared is active",
+          "input": {
+            "files": {
+              "home/.claude/plugins/installed_plugins.json": "{\"plugins\": {\"p@m\": [{\"scope\": \"user\", \"installPath\": \"<root>/home/.claude/plugins/p\"}]}}",
+              "home/.claude/settings.json": "{\"enabledPlugins\": {\"p@m\": true}}",
+              "home/.claude/plugins/p/.claude-plugin/plugin.json": "{\"name\": \"p\", \"mcpServers\": [{\"a\": {\"command\": \"second\"}, \"b\": {\"command\": \"b\"}}, \"./m.json\"]}",
+              "home/.claude/plugins/p/.mcp.json": "{\"a\": {\"command\": \"first\"}, \"c\": {\"command\": \"c\"}}",
+              "home/.claude/plugins/p/m.json": "{\"mcpServers\": {\"a\": {\"command\": \"third\"}}}"
+            },
+            "options": {
+              "only": [
+                "claude"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "ok",
+                  "install": {
+                    "binary": "claude",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.claude",
+                      "envVar": null,
+                      "exists": true
+                    },
+                    {
+                      "name": "managed",
+                      "path": "<root>/system/etc/claude-code",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [
+                    {
+                      "path": "<root>/home/.claude/settings.json",
+                      "scope": "user",
+                      "kind": "settings",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": 1
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-settings.json",
+                      "scope": "managed",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/home/.claude.json",
+                      "scope": "user",
+                      "kind": "global-state",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-mcp.json",
+                      "scope": "managed",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/installed_plugins.json",
+                      "scope": "user",
+                      "kind": "plugin-registry",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/known_marketplaces.json",
+                      "scope": "user",
+                      "kind": "marketplace-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "scope": "user",
+                      "kind": "plugin-manifest",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/m.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    }
+                  ],
+                  "plugins": [
+                    {
+                      "id": "p@m",
+                      "name": "p",
+                      "marketplace": "m",
+                      "scope": "user",
+                      "projectPath": null,
+                      "version": null,
+                      "installPath": "<root>/home/.claude/plugins/p",
+                      "gitCommitSha": null,
+                      "installed": true,
+                      "enabled": true,
+                      "enabledSource": "<root>/home/.claude/settings.json",
+                      "source": "<root>/home/.claude/plugins/installed_plugins.json"
+                    }
+                  ],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [
+                    {
+                      "name": "a",
+                      "transport": "stdio",
+                      "command": "first",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "active": false
+                    },
+                    {
+                      "name": "c",
+                      "transport": "stdio",
+                      "command": "c",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "active": true
+                    },
+                    {
+                      "name": "a",
+                      "transport": "stdio",
+                      "command": "second",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "active": false
+                    },
+                    {
+                      "name": "b",
+                      "transport": "stdio",
+                      "command": "b",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "active": true
+                    },
+                    {
+                      "name": "a",
+                      "transport": "stdio",
+                      "command": "third",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "plugin:p@m",
+                      "source": "<root>/home/.claude/plugins/p/m.json",
+                      "active": true
+                    }
+                  ],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "project mode: a rules file whose link leads out of the project is not listed",
+          "input": {
+            "files": {
+              "home/note.md": "# n\n",
+              "home/CLAUDE.md": "# n\n",
+              "project/.claude/rules/in.md": "# in\n",
+              "project/docs/shared.md": "# s\n"
+            },
+            "links": {
+              "project/.claude/rules/out.md": "<root>/home/note.md",
+              "project/.claude/rules/shared.md": "../../docs/shared.md",
+              "project/.cursor/rules/out.mdc": "<root>/home/note.md",
+              "project/CLAUDE.md": "<root>/home/CLAUDE.md"
+            },
+            "options": {
+              "mode": "project",
+              "only": [
+                "claude",
+                "cursor"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": null,
+              "mode": "project",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "absent",
+                  "install": {
+                    "binary": "claude",
+                    "probed": false,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [],
+                  "sources": [
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    }
+                  ],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [
+                    {
+                      "path": "<root>/project/.claude/rules/in.md",
+                      "scope": "project"
+                    },
+                    {
+                      "path": "<root>/project/.claude/rules/shared.md",
+                      "scope": "project"
+                    }
+                  ],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                },
+                {
+                  "harness": "cursor",
+                  "label": "Cursor",
+                  "status": "absent",
+                  "install": {
+                    "binary": "cursor-agent",
+                    "probed": false,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [],
+                  "sources": [
+                    {
+                      "path": "<root>/project/.cursor/mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.cursor/hooks.json",
+                      "scope": "project",
+                      "kind": "hooks",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    }
+                  ],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude: half of a surrogate pair in ~/.claude.json does not make the file an error",
+          "input": {
+            "files": {
+              "home/.claude.json": "{\"projects\": {\"<root>/project\": {\"history\": [{\"display\": \"cut \\ud83d\"}], \"mcpServers\": {\"l\": {\"command\": \"l\"}}}}, \"tip\": \"\\ude00 \\\\ud83d \\ud83d\\ude00\", \"mcpServers\": {\"u\": {\"command\": \"u\"}}, \"oauthAccount\": {}}"
+            },
+            "options": {
+              "only": [
+                "claude"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "ok",
+                  "install": {
+                    "binary": "claude",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.claude",
+                      "envVar": null,
+                      "exists": false
+                    },
+                    {
+                      "name": "managed",
+                      "path": "<root>/system/etc/claude-code",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [
+                    {
+                      "path": "<root>/home/.claude/settings.json",
+                      "scope": "user",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 1
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-settings.json",
+                      "scope": "managed",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/home/.claude.json",
+                      "scope": "user",
+                      "kind": "global-state",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-mcp.json",
+                      "scope": "managed",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/installed_plugins.json",
+                      "scope": "user",
+                      "kind": "plugin-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/known_marketplaces.json",
+                      "scope": "user",
+                      "kind": "marketplace-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    }
+                  ],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [
+                    {
+                      "name": "u",
+                      "transport": "stdio",
+                      "command": "u",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "user",
+                      "origin": "user",
+                      "source": "<root>/home/.claude.json",
+                      "active": true
+                    },
+                    {
+                      "name": "l",
+                      "transport": "stdio",
+                      "command": "l",
+                      "args": [],
+                      "env": {},
+                      "url": null,
+                      "headers": {},
+                      "scope": "local",
+                      "origin": "local",
+                      "source": "<root>/home/.claude.json",
+                      "active": true
+                    }
+                  ],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": true,
+                    "evidence": "<root>/home/.claude.json#oauthAccount",
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude: a plugin's .mcp.json linked out of the plugin needs the wrapper",
+          "input": {
+            "files": {
+              "home/.claude/plugins/installed_plugins.json": "{\"plugins\": {\"p@m\": [{\"scope\": \"user\", \"installPath\": \"<root>/home/.claude/plugins/p\"}]}}",
+              "home/.claude/settings.json": "{\"enabledPlugins\": {\"p@m\": true}}",
+              "home/state.json": "{\"projects\": {}, \"tool\": {\"command\": \"x\"}}"
+            },
+            "links": {
+              "home/.claude/plugins/p/.mcp.json": "<root>/home/state.json"
+            },
+            "options": {
+              "only": [
+                "claude"
+              ]
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "claude",
+                  "label": "Claude Code",
+                  "status": "ok",
+                  "install": {
+                    "binary": "claude",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.claude",
+                      "envVar": null,
+                      "exists": true
+                    },
+                    {
+                      "name": "managed",
+                      "path": "<root>/system/etc/claude-code",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [
+                    {
+                      "path": "<root>/home/.claude/settings.json",
+                      "scope": "user",
+                      "kind": "settings",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": 1
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.json",
+                      "scope": "project",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/project/.claude/settings.local.json",
+                      "scope": "local",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 3
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-settings.json",
+                      "scope": "managed",
+                      "kind": "settings",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/home/.claude.json",
+                      "scope": "user",
+                      "kind": "global-state",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/system/etc/claude-code/managed-mcp.json",
+                      "scope": "managed",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 4
+                    },
+                    {
+                      "path": "<root>/project/.mcp.json",
+                      "scope": "project",
+                      "kind": "mcp",
+                      "status": "absent",
+                      "error": null,
+                      "rank": 2
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/installed_plugins.json",
+                      "scope": "user",
+                      "kind": "plugin-registry",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/known_marketplaces.json",
+                      "scope": "user",
+                      "kind": "marketplace-registry",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.claude-plugin/plugin.json",
+                      "scope": "user",
+                      "kind": "plugin-manifest",
+                      "status": "absent",
+                      "error": null,
+                      "rank": null
+                    },
+                    {
+                      "path": "<root>/home/.claude/plugins/p/.mcp.json",
+                      "scope": "user",
+                      "kind": "mcp",
+                      "status": "parsed",
+                      "error": null,
+                      "rank": null
+                    }
+                  ],
+                  "plugins": [
+                    {
+                      "id": "p@m",
+                      "name": "p",
+                      "marketplace": "m",
+                      "scope": "user",
+                      "projectPath": null,
+                      "version": null,
+                      "installPath": "<root>/home/.claude/plugins/p",
+                      "gitCommitSha": null,
+                      "installed": true,
+                      "enabled": true,
+                      "enabledSource": "<root>/home/.claude/settings.json",
+                      "source": "<root>/home/.claude/plugins/installed_plugins.json"
+                    }
+                  ],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -16770,6 +18024,53 @@
             "unix"
           ],
           "expect": "<root>/bin/tool"
+        },
+        {
+          "name": "a PATH entry with . and .. and a doubled separator",
+          "input": {
+            "executables": [
+              "bin/tool"
+            ],
+            "binary": "tool",
+            "env": {
+              "PATH": "<root>//home/./../bin/"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "<root>/bin/tool"
+        },
+        {
+          "name": "an absolute path with .. is folded",
+          "input": {
+            "executables": [
+              "bin/tool"
+            ],
+            "binary": "<root>/home/../bin//tool",
+            "env": {}
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "<root>/bin/tool"
+        },
+        {
+          "name": "a win32 PATH entry without a drive is skipped",
+          "input": {
+            "executables": [
+              "bin/tool"
+            ],
+            "binary": "tool",
+            "env": {
+              "PATH": "<root>/bin"
+            },
+            "platform": "win32"
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": null
         }
       ]
     },
@@ -26216,8 +27517,8 @@
           },
           "expect": [
             "github_token=<redacted>",
-            "my-key=v",
-            "1KEY=v"
+            "my-key=<redacted>",
+            "1KEY=<redacted>"
           ]
         },
         {
@@ -26270,8 +27571,8 @@
             ]
           },
           "expect": [
-            "Authorization: a\nb",
-            "Bearer a\nb"
+            "Authorization: <redacted>",
+            "Bearer <redacted>"
           ]
         },
         {
@@ -26311,6 +27612,105 @@
             "<redacted>",
             "--authority",
             "<redacted>"
+          ]
+        },
+        {
+          "name": "a header value that ends in a line break",
+          "input": {
+            "args": [
+              "Authorization: Bearer made-up\n",
+              "Bearer made-up\r\n",
+              "Accept: */*\nAuthorization: Basic made-up\r\nX: made-up"
+            ]
+          },
+          "expect": [
+            "Authorization: <redacted>",
+            "Bearer <redacted>",
+            "Accept: */*\nAuthorization: <redacted>"
+          ]
+        },
+        {
+          "name": "a URL before a header",
+          "input": {
+            "args": [
+              "https://me:made-up@h.test Authorization: made-up"
+            ]
+          },
+          "expect": [
+            "https://<redacted>@h.test Authorization: <redacted>"
+          ]
+        },
+        {
+          "name": "a key is all the text before the first equals sign",
+          "input": {
+            "args": [
+              "X-Api-Key=made-up",
+              "api.key=made=up",
+              "-token=made-up",
+              "-eAPI_KEY=made-up",
+              "//registry.test/:_authToken=made-up",
+              "a key=kept",
+              "=token"
+            ]
+          },
+          "expect": [
+            "X-Api-Key=<redacted>",
+            "api.key=<redacted>",
+            "-token=<redacted>",
+            "-eAPI_KEY=<redacted>",
+            "//registry.test/:_authToken=<redacted>",
+            "a key=kept",
+            "=token"
+          ]
+        },
+        {
+          "name": "a URL or a header with a secret word before the first equals sign",
+          "input": {
+            "args": [
+              "https://me:made-up@h.test/key?a=made-up",
+              "Authorization:key-made-up=",
+              "Authorization : key=made-up"
+            ]
+          },
+          "expect": [
+            "https://<redacted>@h.test/key?a=<redacted>",
+            "Authorization:<redacted>",
+            "Authorization : <redacted>"
+          ]
+        },
+        {
+          "name": "every URL in one arg",
+          "input": {
+            "args": [
+              "--servers=https://a:made-up@x.test,https://b:up-made@y.test/?q=z"
+            ]
+          },
+          "expect": [
+            "--servers=https://<redacted>@x.test,https://<redacted>@y.test/?q=<redacted>"
+          ]
+        },
+        {
+          "name": "an Authorization header written onto its -H flag",
+          "input": {
+            "args": [
+              "-HAuthorization: Bearer made-up",
+              "-HAuthorization:token-made-up="
+            ]
+          },
+          "expect": [
+            "-HAuthorization: <redacted>",
+            "-HAuthorization:<redacted>"
+          ]
+        },
+        {
+          "name": "the user part of a URL in front of a secret key",
+          "input": {
+            "args": [
+              "//u:made-up@h.test/token=https://x.test"
+            ]
+          },
+          "expect": [
+            "//<redacted>@h.test/token=<redacted>"
           ]
         }
       ]
@@ -26358,7 +27758,7 @@
           "input": {
             "url": "http://a@b@c.test/"
           },
-          "expect": "http://<redacted>@b@c.test/"
+          "expect": "http://<redacted>@c.test/"
         },
         {
           "name": "https://x.test/?a&b=1#frag=2",
@@ -26408,6 +27808,27 @@
             "url": "https://h.test/a@b"
           },
           "expect": "https://h.test/a@b"
+        },
+        {
+          "name": "an @ in the password",
+          "input": {
+            "url": "postgres://me:made@up@h.test/db"
+          },
+          "expect": "postgres://<redacted>@h.test/db"
+        },
+        {
+          "name": "two URLs",
+          "input": {
+            "url": "https://a:made-up@x.test,https://b:made@up@y.test"
+          },
+          "expect": "https://<redacted>@x.test,https://<redacted>@y.test"
+        },
+        {
+          "name": "an @ after the host",
+          "input": {
+            "url": "https://h.test/@scope/a@b?c=d@e#f@g"
+          },
+          "expect": "https://h.test/@scope/a@b?c=<redacted>#f@g"
         }
       ]
     },
@@ -29807,6 +31228,102 @@
             "description": "012",
             "argument-hint": "on"
           }
+        },
+        {
+          "name": "an argument-hint that continues on an indented line keeps the other keys",
+          "input": {
+            "text": "---\nargument-hint: [a]\n  [b]\ndescription: d\nallowed-tools: Read\n---\n\nBody.\n"
+          },
+          "expect": {
+            "argument-hint": "[a] [b]",
+            "description": "d",
+            "allowed-tools": "Read"
+          }
+        },
+        {
+          "name": "a plain argument-hint over three lines, with comments",
+          "input": {
+            "text": "---\nargument-hint: <file> # first\n    [--fix]  \n\t# only a comment\n  \"quoted\" \\d\nname: n\n---\n\nBody.\n"
+          },
+          "expect": {
+            "argument-hint": "<file> [--fix] \"quoted\" \\d",
+            "name": "n"
+          }
+        },
+        {
+          "name": "a flow sequence argument-hint over two lines",
+          "input": {
+            "text": "---\nargument-hint: [a,\n  b]\nname: n\n---\n\nBody.\n"
+          },
+          "expect": {
+            "argument-hint": "[a, b]",
+            "name": "n"
+          }
+        },
+        {
+          "name": "an argument-hint that continues, with CRLF",
+          "input": {
+            "text": "---\r\nargument-hint: [a]\r\n  [b]\r\nallowed-tools: Read\r\n---\r\n"
+          },
+          "expect": {
+            "argument-hint": "[a] [b]",
+            "allowed-tools": "Read"
+          }
+        },
+        {
+          "name": "an argument-hint that is only a comment",
+          "input": {
+            "text": "---\nargument-hint: # none\nallowed-tools: Read\n---\n\nBody.\n"
+          },
+          "expect": {
+            "argument-hint": null,
+            "allowed-tools": "Read"
+          }
+        },
+        {
+          "name": "an argument-hint whose value is on the next line",
+          "input": {
+            "text": "---\nargument-hint:\n  text\nname: n\n---\n\nBody.\n"
+          },
+          "expect": {
+            "argument-hint": "text",
+            "name": "n"
+          }
+        },
+        {
+          "name": "raw lines: a quoted value and a comment",
+          "input": {
+            "text": "---\nname: \"foo\" # c\ndescription: Use when: x\nargument-hint: 'a # b' # c\n---\n\nBody.\n"
+          },
+          "expect": {
+            "name": "foo",
+            "description": "Use when: x",
+            "argument-hint": "a # b"
+          }
+        },
+        {
+          "name": "raw lines: quotes inside quotes, and a value that is only a comment",
+          "input": {
+            "text": "---\nname: \"say \"hi\" now\" # c\ndescription: # none\nbad: a: b\n---\n\nBody.\n"
+          },
+          "expect": {
+            "name": "say \"hi\" now",
+            "description": ""
+          }
+        },
+        {
+          "name": "integers that do not fit in 64 bits",
+          "input": {
+            "text": "---\na: 18446744073709551616\nb: -9223372036854775809\nc: Read\n---\n"
+          },
+          "skip": {
+            "rust": "serde_yaml cannot hold an integer past 64 bits in a value, so the block counts as not valid YAML"
+          },
+          "expect": {
+            "a": 18446744073709552000,
+            "b": -9223372036854776000,
+            "c": "Read"
+          }
         }
       ]
     },
@@ -31250,9 +32767,11 @@
               {
                 "name": "b",
                 "transport": "stdio",
-                "command": "project-b",
+                "command": "b",
                 "args": [],
-                "env": {},
+                "env": {
+                  "T": "<redacted>"
+                },
                 "headers": {}
               },
               {
@@ -32923,6 +34442,82 @@
             },
             "documents": []
           }
+        },
+        {
+          "name": "capabilities whose names the locale holds equal",
+          "input": {
+            "files": {
+              "plugin/skills/a/SKILL.md": "---\nname: \"\\uFA30\"\n---\n",
+              "plugin/skills/b/SKILL.md": "---\nname: \"\\U0002F805\"\n---\n",
+              "plugin/skills/c/SKILL.md": "---\nname: \"\\u00E9\"\n---\n",
+              "plugin/skills/d/SKILL.md": "---\nname: \"e\\u0301\"\n---\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "modelVersion": "2",
+            "metadata": {
+              "name": "harness",
+              "version": "unknown",
+              "description": ""
+            },
+            "capabilities": [
+              {
+                "name": "é",
+                "kind": "skill",
+                "description": "",
+                "instructions": "",
+                "allowedTools": [],
+                "resources": [],
+                "annotations": {
+                  "name": "é"
+                }
+              },
+              {
+                "name": "é",
+                "kind": "skill",
+                "description": "",
+                "instructions": "",
+                "allowedTools": [],
+                "resources": [],
+                "annotations": {
+                  "name": "é"
+                }
+              },
+              {
+                "name": "侮",
+                "kind": "skill",
+                "description": "",
+                "instructions": "",
+                "allowedTools": [],
+                "resources": [],
+                "annotations": {
+                  "name": "侮"
+                }
+              },
+              {
+                "name": "侮",
+                "kind": "skill",
+                "description": "",
+                "instructions": "",
+                "allowedTools": [],
+                "resources": [],
+                "annotations": {
+                  "name": "侮"
+                }
+              }
+            ],
+            "hooks": [],
+            "mcpServers": [],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            },
+            "documents": []
+          }
         }
       ]
     },
@@ -33124,7 +34719,7 @@
               {
                 "name": "s",
                 "transport": "stdio",
-                "command": "project-s",
+                "command": "manifest-s",
                 "args": [],
                 "env": {},
                 "headers": {}
@@ -34698,6 +36293,155 @@
                 "headers": {}
               }
             ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "plugin scope: an .mcp.json with no mcpServers wrapper",
+          "input": {
+            "manifest": {},
+            "files": {
+              "plugin/.mcp.json": "{\"a\": {\"command\": \"a\"}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "a",
+                "transport": "stdio",
+                "command": "a",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "project scope: an .mcp.json with no mcpServers wrapper gives none",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"a\": {\"command\": \"a\"}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "plugin scope: .mcp.json, the manifest and the settings, in increasing precedence",
+          "input": {
+            "manifest": {
+              "mcpServers": [
+                {
+                  "a": {
+                    "command": "inline"
+                  },
+                  "b": {
+                    "command": "inline"
+                  },
+                  "c": {
+                    "command": "inline"
+                  }
+                },
+                "./m.json",
+                "./.mcp.json"
+              ]
+            },
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"a\": {\"command\": \"file\"}, \"d\": {\"command\": \"file\"}}}",
+              "plugin/m.json": "{\"b\": {\"command\": \"named\"}}",
+              "plugin/.claude/settings.json": "{\"mcpServers\": {\"c\": {\"command\": \"settings\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "a",
+                "transport": "stdio",
+                "command": "inline",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "b",
+                "transport": "stdio",
+                "command": "named",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "c",
+                "transport": "stdio",
+                "command": "settings",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "d",
+                "transport": "stdio",
+                "command": "file",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "plugin scope: an .mcp.json linked out of the plugin needs the wrapper",
+          "input": {
+            "manifest": {
+              "hooks": "./h.dxt"
+            },
+            "files": {
+              "home/state.json": "{\"projects\": {}, \"tool\": {\"command\": \"x\"}}",
+              "plugin/h.dxt": "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"command\": \"not read\"}]}]}}"
+            },
+            "links": {
+              "plugin/.mcp.json": "<root>/home/state.json"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [],
             "permissions": {
               "allow": [],
               "deny": [],

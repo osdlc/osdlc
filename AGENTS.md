@@ -14,6 +14,22 @@
   marketplace. The code-host owners we control, searched for issues, PRs and
   consumers, are `osdlc` and `sksizer`.
 
+## Claiming issues
+
+The `claimed` label on a GitHub issue means someone is working on it. Several
+people and agents work here at once, so claim an issue before you start on it:
+
+1. Read the issue's current labels. If it has `claimed`, pick another issue.
+2. Add the `claimed` label, then comment `Claimed: <branch>` with the branch
+   you will work on. Agents often share one login, so the comment is what
+   tells claims apart.
+3. Read the comments again. If an earlier claim has not been released,
+   that one holds: leave the label on and pick another issue.
+
+Put `Closes #<issue>` in the pull request, so that merging it ends the claim.
+If you stop without finishing, comment `Released: <branch>` and remove the
+label. Do not remove another claim unless the owner asks you to.
+
 ## Code reviews
 
 Review pull requests on GitHub, not with a local agent. Start a pull request

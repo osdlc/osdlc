@@ -75,6 +75,28 @@ describe('forgejoAuthChecks', () => {
     expect(api).toMatchObject({ ok: false, detail: 'connect ECONNREFUSED', fix: API_FIX })
   })
 
+  test('a line break in the token is dropped, as the adapter drops it', async () => {
+    const f = fakeFetch(() => new Response('{}', { status: 200 }))
+    const env = { [DEFAULT_FORGEJO_TOKEN_ENV]: 'made\nup\r\n' }
+    await forgejoAuthChecks({ gh: noGh, env, fetch: f.fetch }, 'https://code.example')
+    expect(f.calls[0]!.init?.headers).toEqual({ Authorization: 'token madeup' })
+  })
+
+  test('a token fetch refuses is not quoted in the detail', async () => {
+    // A real Request, so the error is the runtime's own. It never connects.
+    const refusing = (async (input: string, init?: RequestInit) => {
+      void new Request(input, init)
+      throw new Error('expected the header to be refused')
+    }) as typeof fetch
+    const env = { [DEFAULT_FORGEJO_TOKEN_ENV]: ' made\0up ' }
+    const api = (
+      await forgejoAuthChecks({ gh: noGh, env, fetch: refusing }, 'https://code.example')
+    )[1]!
+    expect(api.ok).toBe(false)
+    expect(api.detail).toContain('***')
+    expect(api.detail).not.toMatch(/made|up\b/)
+  })
+
   test('no base URL fails the host check without a network call', async () => {
     const f = fakeFetch(() => new Response('{}', { status: 200 }))
     const env = { [DEFAULT_FORGEJO_TOKEN_ENV]: 'tok' }

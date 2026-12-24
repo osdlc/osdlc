@@ -41,7 +41,7 @@ docs/screenshots/
 | Option | Default | Meaning |
 |---|---|---|
 | `storybookDir` | (required) | The built Storybook |
-| `prefix` | (required) | Story id prefix to capture; removed from file names |
+| `prefix` | (required) | Story id prefix to capture; removed from file names. With `flat`, a whole id as the prefix keeps the id |
 | `outDir` | (required) | Where the PNGs go |
 | `port` | (required) | Port for the static server while it runs |
 | `contains` | none | Only ids that contain this text |

@@ -1,6 +1,6 @@
 /**
- * Detach and dock for the terminal panel The pure parts: what a frame instance is, what travels in its
- * serialized state, and what each `terminal.detachedClose` value means to the
+ * Detach and dock for the terminal panel. The pure parts: what a frame instance is, what travels in
+ * its serialized state, and what each value of the `detachedClose` setting means to the
  * frame. The controller applies them.
  *
  * Two kinds of instance leave the main window:

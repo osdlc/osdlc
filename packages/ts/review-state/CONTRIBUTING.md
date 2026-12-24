@@ -35,8 +35,8 @@ under Node. It is not published. `pnpm run coverage` reports test coverage.
 
 `tests/review-state.test.ts` runs the command line against temporary bare git
 repositories, so it needs `git`. The subcommands that post to a pull request
-(`post`, `reply`, `comment`, `resolve-thread`) call `gh`; the tests cover their
-input checks only.
+(`post`, `reply`, `comment`, `resolve-thread`) call `gh`; the tests run them
+against a stand-in, so they need no `gh` and post nothing.
 
 Other checks:
 

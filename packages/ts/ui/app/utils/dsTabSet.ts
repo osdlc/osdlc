@@ -56,10 +56,9 @@ export type TabShortcut = 'previous-tab' | 'next-tab' | 'back' | 'forward'
  * go back and forward. Matched on `code`, because Shift turns `[` into `{`.
  * Cmd or Ctrl counts, on any OS. Alt on top makes it a different chord.
  *
- * `code` is the physical key position, so on a layout where `[` needs a
- * modifier (German types it as Alt+5) the chord cannot be pressed at all; a
- * host that needs those layouts must offer another way, as the tab strip's own
- * arrow keys are.
+ * `code` is the physical key position: the two keys right of P, whatever they
+ * type. On a German layout they are Ü and +, so the chord there is Cmd+Ü, and
+ * the keys that type `[` and `]` do not work.
  */
 export function tabShortcut(
   e: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,

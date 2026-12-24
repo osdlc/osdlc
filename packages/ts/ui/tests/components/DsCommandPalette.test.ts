@@ -1,7 +1,7 @@
 /**
- * The first block covers arrow navigation with nothing active yet — the state
- * a palette mounted open starts in (a reopen activates the first item), and the
- * one where a wrap-around computed off `findIndex`'s `-1` lands on the wrong row.
+ * The first block covers arrow navigation with nothing active — the state after
+ * a caller drives `activeKey` to a key the list does not hold, and the one where
+ * a wrap-around computed off `findIndex`'s `-1` lands on the wrong row.
  */
 import { describe, expect, test, vi } from 'vitest'
 
@@ -23,11 +23,12 @@ const GROUPS = [
   },
 ]
 
-/** Mount the open palette with no active item and return its keydown target. */
-function openPalette(active: string[]) {
+/** Mount the open palette and return its keydown target. */
+function openPalette(active: string[], props: Record<string, unknown> = {}) {
   const mounted = mountComponent(DsCommandPalette, {
     modelValue: true,
     groups: GROUPS,
+    ...props,
     'onUpdate:activeKey': (key: string | null) => active.push(key ?? ''),
   })
   return { mounted, input: mounted.host.querySelector('input')! }
@@ -40,7 +41,7 @@ function arrow(target: Element, key: 'ArrowUp' | 'ArrowDown') {
 describe('DsCommandPalette', () => {
   test('ArrowUp with nothing active lands on the LAST item', () => {
     const active: string[] = []
-    const { mounted, input } = openPalette(active)
+    const { mounted, input } = openPalette(active, { activeKey: 'gone' })
 
     arrow(input, 'ArrowUp')
 
@@ -50,7 +51,7 @@ describe('DsCommandPalette', () => {
 
   test('ArrowDown with nothing active lands on the first item', () => {
     const active: string[] = []
-    const { mounted, input } = openPalette(active)
+    const { mounted, input } = openPalette(active, { activeKey: 'gone' })
 
     arrow(input, 'ArrowDown')
 
@@ -62,8 +63,7 @@ describe('DsCommandPalette', () => {
     const active: string[] = []
     const { mounted, input } = openPalette(active)
 
-    arrow(input, 'ArrowDown') // one
-    arrow(input, 'ArrowUp') // wraps to five
+    arrow(input, 'ArrowUp') // from one, wraps to five
     expect(active.at(-1)).toBe('five')
     arrow(input, 'ArrowDown') // wraps back to one
     expect(active.at(-1)).toBe('one')
@@ -207,6 +207,35 @@ describe('DsCommandPalette slots and hints', () => {
   })
 })
 
+describe('DsCommandPalette mounted already open', () => {
+  test('the first row is active, so Enter takes it', async () => {
+    const picked: string[] = []
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: GROUPS,
+      onSelect: (key: string) => picked.push(key),
+    })
+    expect(text(mounted.host.querySelector('[data-active]'))).toBe('One')
+    press(mounted.host.querySelector('input')!, 'Enter')
+    expect(picked).toEqual(['one'])
+    mounted.unmount()
+  })
+
+  test('the first row that matches the starting query is active', () => {
+    const active: string[] = []
+    const { mounted } = openPalette(active, { query: 'thr' })
+    expect(active).toEqual(['three'])
+    mounted.unmount()
+  })
+
+  test('a row the caller made active stays active', () => {
+    const active: string[] = []
+    const { mounted } = openPalette(active, { activeKey: 'two' })
+    expect(active).toEqual([])
+    mounted.unmount()
+  })
+})
+
 describe('DsCommandPalette look', () => {
   test('`look` lands as data-palette-look on the modal content', () => {
     const mounted = mountComponent(DsCommandPalette, {
@@ -259,6 +288,92 @@ describe('DsCommandPalette semantics', () => {
     mounted.unmount()
   })
 
+  test('the dialog is named', () => {
+    const mounted = mountComponent(DsCommandPalette, { modelValue: true, groups: GROUPS })
+    expect(mounted.host.firstElementChild!.getAttribute('aria-label')).toBe('Command palette')
+    mounted.unmount()
+  })
+
+  test('no option is a tab stop: focus stays in the field', () => {
+    const mounted = mountComponent(DsCommandPalette, { modelValue: true, groups: GROUPS })
+    const options = [...mounted.host.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, -1, -1, -1])
+    mounted.unmount()
+  })
+
+  test('keys that differ only in whitespace get their own ids, valid ones', () => {
+    const keys = ['a b', 'a-b', 'a  b', 'a%20b', 'a\tb', 'group-0']
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: [{ label: 'Mixed', items: keys.map((key) => ({ key, label: key })) }],
+      activeKey: 'a b',
+    })
+    const ids = [
+      ...mounted.host.querySelectorAll('[role="option"], .ds-command-palette__section'),
+    ].map((el) => el.id)
+    expect(new Set(ids).size).toBe(keys.length + 1)
+    expect(ids.filter((id) => id === '' || /\s/.test(id))).toEqual([])
+    const active = mounted.host.querySelector('[data-active]')!
+    expect(mounted.host.querySelector('input')!.getAttribute('aria-activedescendant')).toBe(
+      active.id,
+    )
+    mounted.unmount()
+  })
+
+  test('an active key the list does not hold is neither pointed at nor chosen', () => {
+    const picked: string[] = []
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: GROUPS,
+      activeKey: 'gone',
+      onSelect: (key: string) => picked.push(key),
+    })
+    const input = mounted.host.querySelector('input')!
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    press(input, 'Enter')
+    expect(picked).toEqual([])
+    mounted.unmount()
+  })
+
+  test('Escape during composition reaches neither the palette nor the dialog around it', () => {
+    const closes: boolean[] = []
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: GROUPS,
+      'onUpdate:modelValue': (value: boolean) => closes.push(value),
+    })
+    let reached = 0
+    mounted.host.addEventListener('keydown', () => reached++)
+    const input = mounted.host.querySelector('input')!
+    press(input, 'Escape', { isComposing: true })
+    expect([reached, closes]).toEqual([0, []])
+    press(input, 'Escape')
+    expect([reached, closes]).toEqual([1, [false]])
+    mounted.unmount()
+  })
+
+  test('two groups with the same label keep their rows apart while filtering', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const mounted = mountComponent(DsCommandPalette, {
+      modelValue: true,
+      groups: [
+        { label: 'Actions', items: [{ key: 'a', label: 'Alpha' }] },
+        { label: 'Pages', items: [{ key: 'z', label: 'Zed' }] },
+        { label: 'Actions', items: [{ key: 'c', label: 'Alps' }] },
+      ],
+    })
+    const input = mounted.host.querySelector('input')!
+    for (const query of ['al', 'zed', '']) {
+      input.value = query
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+    }
+    expect(rowLabels(mounted.host)).toEqual(['Alpha', 'Zed', 'Alps'])
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('Duplicate keys'))).toEqual([])
+    warn.mockRestore()
+    mounted.unmount()
+  })
+
   test('a labelled group names its options; an unlabelled one adds no group', () => {
     const mounted = mountComponent(DsCommandPalette, {
       modelValue: true,
@@ -274,8 +389,6 @@ describe('DsCommandPalette semantics', () => {
   test('arrowing moves aria-activedescendant with the active row', async () => {
     const mounted = mountComponent(DsCommandPalette, { modelValue: true, groups: GROUPS })
     const input = mounted.host.querySelector('input')!
-    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
-    arrow(input, 'ArrowDown')
     arrow(input, 'ArrowDown')
     await Promise.resolve()
     const active = mounted.host.querySelector('[data-active]')!
@@ -698,6 +811,16 @@ describe('DsCommandPalette scope chips', () => {
   test('the group is a roving tabindex: one tab stop, on the active chip', async () => {
     const { mounted } = scoped({ scope: 'commands' })
     expect(chips(mounted.host).map((el) => el.tabIndex)).toEqual([-1, -1, 0, -1])
+    mounted.unmount()
+  })
+
+  test('a scope that names no chip leaves the first chip as the tab stop, and arrows go on from it', async () => {
+    const { state, mounted } = scoped({ scope: 'gone' })
+    expect(chips(mounted.host).map((el) => el.tabIndex)).toEqual([0, -1, -1, -1])
+    expect(pressed(mounted.host)).toEqual([])
+    press(chips(mounted.host)[0]!, 'ArrowRight')
+    await nextTick()
+    expect(state.scope).toBe('records')
     mounted.unmount()
   })
 

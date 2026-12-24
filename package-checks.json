@@ -19,6 +19,7 @@
   "nuxtLayers": [
     "ui",
     "markdown-ui",
-    "app-frame"
+    "app-frame",
+    "app-frame-terminal"
   ]
 }

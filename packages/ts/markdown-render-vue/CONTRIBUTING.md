@@ -18,12 +18,13 @@ merged there.
 
 ## Running the tests
 
-The repository is a pnpm workspace. Install from the repository root, then
-work in the package directory. The tests run on [Vitest](https://vitest.dev)
-under Node 22.12 or later.
+The repository is a pnpm workspace. Install from the repository root and build
+the workspace packages this one uses, then work in the package directory. The
+tests run on [Vitest](https://vitest.dev) under Node 22.12 or later.
 
 ```sh
 pnpm install
+pnpm --filter '@osdlc/markdown-render-vue^...' build
 cd packages/ts/markdown-render-vue
 pnpm test
 ```
@@ -32,7 +33,7 @@ pnpm test
 
 `pnpm run build` compiles the package to `dist/`. `pnpm run smoke` runs
 `tests/smoke.mjs`, a short check of the built package under Node. Build first.
-It is not published. `pnpm run bench` runs the benchmarks.
+It is not published.
 
 Other checks:
 
@@ -41,10 +42,6 @@ pnpm run typecheck
 pnpm run lint
 pnpm run format:check
 ```
-
-## The shared cases
-
-Two suites read case files that live outside this package. `tests/tag-conformance.test.ts` reads `packages/conformance/markdown-tags/suite.json`, and `tests/link-conformance.test.ts` reads `@osdlc/markdown-link`'s `conformance.json`. A new case for tag or link syntax goes into those files, not here.
 
 ## Code style
 

@@ -1,7 +1,7 @@
 {
   "family": "markdown-corpus",
   "reference": "ts",
-  "referenceVersion": "0.3.1",
+  "referenceVersion": "0.3.2",
   "sections": {
     "paths": {
       "description": "`expect.paths` is every file the model lists, ascending, as corpus-relative `/` paths. `input.files` maps a path to the text of the file.",

@@ -1037,7 +1037,8 @@ td.act {
   color: var(--wf-status-success);
   border-color: var(--wf-status-success);
 }
-.runbtn:disabled {
+.runbtn:disabled,
+#expand:disabled {
   cursor: default;
   opacity: 0.5;
 }
@@ -1446,6 +1447,10 @@ dialog#settings::backdrop {
   margin: 0 0 8px;
   font-size: 13px;
   color: var(--wf-text-secondary);
+}
+.help-body .trust-failed {
+  margin-left: 8px;
+  color: var(--wf-status-error);
 }
 .help-body dt {
   font: 600 12px var(--wf-font-mono);

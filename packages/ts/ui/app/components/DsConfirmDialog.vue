@@ -20,13 +20,16 @@ import { actionButtonProps } from '../utils/dsSemantics'
 import { useCloseWatcher } from '../composables/useCloseWatcher'
 import { useDialogMount } from '../composables/useDialogMount'
 import { useDsConfirm, type DsConfirmOptions } from '../composables/useDsConfirm'
+import { escapeToWatcher } from '../utils/overlay/escapeToWatcher'
+import { keepOpenOnToastPress } from '../utils/overlay/toastPress'
 
 const { state, handleConfirm, handleCancel } = useDsConfirm()
 
 const open = computed({
   get: () => state.value.open,
   set: (value: boolean) => {
-    if (!value) handleCancel()
+    if (value || escape.leaveToWatcher()) return
+    handleCancel()
   },
 })
 
@@ -35,10 +38,15 @@ const open = computed({
 // animation, so rendering `state.opts` directly flashed an empty, danger-styled
 // "Confirm" dialog while it closed. This keeps the last question until the next.
 const shown = ref<DsConfirmOptions>(state.value.opts)
+// The "Hide this message" tick. It belongs to one question, so each question starts unticked, one
+// that replaces an open question included.
+const remember = ref(false)
 watch(
   () => state.value,
   (current) => {
-    if (current.open) shown.value = current.opts
+    if (!current.open) return
+    shown.value = current.opts
+    remember.value = false
   },
 )
 
@@ -47,8 +55,11 @@ const confirmProps = computed(() => actionButtonProps(intent.value, 'sm'))
 const cancelProps = computed(() => actionButtonProps('ghost', 'sm'))
 
 // Android's back button or gesture answers "no"; Escape also reaches the watcher (see useCloseWatcher).
-useCloseWatcher(() => state.value.open, handleCancel)
+const backActive = useCloseWatcher(() => state.value.open, handleCancel)
 const { mounted, afterLeave } = useDialogMount(() => state.value.open)
+
+// So one Escape is not answered here and again by the dialog underneath.
+const escape = escapeToWatcher(backActive)
 
 // Cancel takes focus for a 'warning' or 'danger' question, so a stray Enter
 // backs out. Otherwise the modal's open-auto-focus lands on the first tabbable
@@ -62,14 +73,12 @@ function focusCancel(event: Event) {
   el.focus()
 }
 
-// One checkbox per question: reset to unchecked when the dialog opens, so a
-// later confirm() call does not inherit a previous dialog's checked state.
-// TODO: A confirm() that replaces an open dialog keeps `open` true, so this watcher does not
-// fire and the old tick carries over to the new question. Watch the question instead of `open`.
-const remember = ref(false)
-watch(open, (isOpen) => {
-  if (isOpen) remember.value = false
-})
+// Cast: the modal's content prop type lists no listeners.
+const content = {
+  onOpenAutoFocus: focusCancel,
+  onEscapeKeyDown: escape.onEscapeKeyDown,
+  onPointerDownOutside: keepOpenOnToastPress,
+} as never
 
 function confirmClicked() {
   handleConfirm(remember.value)
@@ -83,7 +92,7 @@ function confirmClicked() {
     v-if="mounted"
     v-model:open="open"
     :title="shown.title ?? 'Confirm'"
-    :content="{ onOpenAutoFocus: focusCancel }"
+    :content="content"
     :ui="{ overlay: 'z-50', content: 'z-50 sm:max-w-sm' }"
     @after:leave="afterLeave"
   >

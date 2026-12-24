@@ -4,7 +4,8 @@
   //
   //   "extends": ["./tsconfig.json", "@osdlc/tsconfig/build"]
   //
-  // Two choices here are deliberate. Changing either fails silently.
+  // Two choices here are deliberate. Changing either breaks consumers, often
+  // with no error.
   //
   // 1. `${configDir}` on outDir. A file-path option in an extended config is
   //    resolved against that config's directory, not the consumer's. A plain
@@ -21,7 +22,9 @@
   //    node_modules.
   //
   // `rootDir` is not set either. It differs between consumers ("." or "src"),
-  // and a wrong guess changes the dist/ layout without an error.
+  // and a wrong guess changes the dist/ layout. Each consumer sets its own. From
+  // TypeScript 6, leaving it out is an error (TS5011) when every source file is
+  // in a subfolder such as src/.
   "compilerOptions": {
     "noEmit": false,
     "outDir": "${configDir}/dist",

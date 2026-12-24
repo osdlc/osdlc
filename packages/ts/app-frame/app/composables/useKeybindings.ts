@@ -36,6 +36,8 @@ export function useCommandPaletteOpen(): WritableComputedRef<boolean> {
  * - A command's `when` clause is evaluated against the context keys, with
  *   `inputFocus` taken from THIS event's target, so the answer does not depend
  *   on whether `focusin` has been processed yet.
+ * - A chord that names Shift exactly as it is held goes before one that matches
+ *   only because the layout needs Shift to type its symbol or digit.
  * - Which command runs, including in a text control, is `pickBinding` in
  *   `utils/keybindingPick.ts`.
  *
@@ -60,7 +62,10 @@ export function useKeybindings() {
         command.keybinding !== undefined &&
         matchChord(e, command.keybinding, os, { allowEditable: true }),
     )
-    const chosen = pickBinding(candidates, { editable, handled: e.defaultPrevented, lookup })
+    const context = { editable, handled: e.defaultPrevented, lookup }
+    // Shift+7 types `/` on a German keyboard, so it matches both `mod+/` and `mod+shift+7`.
+    const sameShift = candidates.filter((c) => parseChord(c.keybinding!).shift === e.shiftKey)
+    const chosen = pickBinding(sameShift, context) ?? pickBinding(candidates, context)
     if (!chosen) return
     e.preventDefault()
     chosen.run('keybinding')
