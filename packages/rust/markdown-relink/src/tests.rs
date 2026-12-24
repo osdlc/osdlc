@@ -1832,6 +1832,15 @@ fn the_entry_rename_replaces_nothing() {
     assert_eq!(f.read("s/r.md"), "# the entry\n");
     assert_eq!(f.read("s/s.md"), "# late\n");
     std::fs::remove_file(&to).unwrap();
+    // Where case counts, a late file under the name in another case is one too.
+    #[cfg(target_os = "linux")]
+    {
+        let upper = f.path().join("s/R.md");
+        std::fs::write(&upper, "# late\n").unwrap();
+        assert!(crate::bundle::rename_entry(&from, &upper).is_err());
+        assert_eq!(f.read("s/R.md"), "# late\n");
+        std::fs::remove_file(&upper).unwrap();
+    }
     crate::bundle::rename_entry(&from, &to).unwrap();
     assert_eq!(f.read("s/s.md"), "# the entry\n");
     // A case-only change is one file on some systems, so nothing is claimed.

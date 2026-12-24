@@ -606,15 +606,25 @@ pub fn execute_bundle(
     Ok(result)
 }
 
-/// Gives the entry note its new leaf name, without replacing a file that took
-/// the name since the plan was made: the name is claimed first, as
-/// [`crate::apply::execute`] claims its destination, unless the two names
-/// differ only by case and may be one file.
+/// Gives the entry note its new leaf name in the folder it is in, without
+/// replacing a file that took the name since the plan was made: the name is
+/// claimed first, as [`crate::apply::execute`] claims its destination. Two names
+/// that differ only by case may be one file, so then the folder is asked for the
+/// exact name instead. Only the names are compared: on Windows the two paths can
+/// spell the folder with different separators.
 ///
 /// `pub(crate)` so the crate's tests can take the name first.
 pub(crate) fn rename_entry(from: &Path, to: &Path) -> std::io::Result<()> {
-    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
-    if lower(from) == lower(to) {
+    let leaf = |p: &Path| {
+        p.file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+    };
+    if leaf(from) == leaf(to) {
+        if let (Some(folder), Some(name)) = (to.parent(), to.file_name())
+            && crate::plan::dir_has_exact_name(&NativeVfs, folder, &name.to_string_lossy())
+        {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
         return std::fs::rename(from, to);
     }
     let mut held = crate::apply::Reservation::claim(to)?;
