@@ -3,9 +3,10 @@
 //! [`herdr`](super::herdr); the two do not share terminals.
 //!
 //! Two CLIs. `hc` (herdr-core) runs the terminals and keeps them alive when
-//! the window closes; every part but `focus` goes through it. `herdr-app`
-//! talks to the open window and is only used to name a new tab and to bring
-//! a terminal forward. It is never run bare, which would open the window.
+//! the window closes; every part finds its terminal through it. `herdr-app`
+//! talks to the open window: it opens and names a tab, brings a terminal
+//! forward, and lists the spaces and tabs whose names `find` and `list`
+//! report. It is never run bare, which would open the window.
 //!
 //! Any `hc` command starts a core when none is running. `terminal` and
 //! `session` let it; every other part first checks for the core's socket
@@ -29,12 +30,12 @@ use crate::codex::Sleep;
 use crate::contract::*;
 use crate::harness::{command_argv, harness_or_null, session_via_terminal};
 use crate::hosts::{
-    FocusReader, HostRead, Probe, Runner, focus_failure, never_exited, opts, quiet_run,
+    FocusReader, HostRead, Probe, Runner, cut_short, focus_failure, opts, quiet_run,
     resolve_runner, run, stdout,
 };
 use crate::util::{
-    current_uid, field, home_dir, non_empty, on_path, parse_json, real_resolve, same_path,
-    short_hash, sleep_ms, str_of, tmpdir,
+    current_uid, field, home_dir, non_empty, on_path, parse_json, read_text, real_resolve,
+    same_path, short_hash, sleep_ms, str_of, tmpdir,
 };
 
 /// The label a terminal carries to name the caller session id it was opened for.
@@ -253,8 +254,8 @@ pub fn parse_hc_terminals(stdout: &str) -> Option<Vec<HcTerminal>> {
 }
 
 /// An `hc send` result as a receipt. Exit 0 with `started: true` is acked;
-/// exit 0 without it, or a call that never exited, is uncertain; any other
-/// failure typed nothing.
+/// exit 0 without it, or a call that was stopped before it exited, is
+/// uncertain; any other failure typed nothing.
 pub fn hc_send_receipt(res: &CommandResult) -> SendReceipt {
     if ran(res) {
         let parsed = parse_json(&stdout(res));
@@ -264,7 +265,7 @@ pub fn hc_send_receipt(res: &CommandResult) -> SendReceipt {
             SendReceipt::UNCERTAIN
         };
     }
-    if never_exited(res) {
+    if cut_short(res) {
         return SendReceipt::UNCERTAIN;
     }
     SendReceipt::REFUSED
@@ -367,8 +368,7 @@ fn socket_line_value(line: &str) -> Option<String> {
 
 /// The top-level `socket` of herdr-core's `config.toml` under `config_home`.
 fn configured_socket(config_home: &Path) -> ConfiguredSocket {
-    let Ok(text) = std::fs::read_to_string(config_home.join("herdr-core").join("config.toml"))
-    else {
+    let Some(text) = read_text(&config_home.join("herdr-core").join("config.toml")) else {
         return ConfiguredSocket::Unset;
     };
     // Top-level keys come before the first table header.

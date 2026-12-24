@@ -4,7 +4,7 @@
  */
 import { assignment } from './render.ts'
 import type { KeySpan, Range } from './spans.ts'
-import { lineStart, splitWhitespace, trim } from './text.ts'
+import { lineStart, splitWhitespace, trim, trimEnd } from './text.ts'
 import type { YamlValue } from './value.ts'
 
 /** The emitter's always-LF text in the document's line ending. */
@@ -46,11 +46,14 @@ export const itemEdit = (src: string, span: KeySpan, text: string): Splice =>
  * Where a rendered assignment goes, widened when needed. A block value (an
  * empty first line, or one that ends in a block scalar header) cannot keep the
  * text after the old value on its line, a trailing comment: it would become
- * content. That text moves to the end of the first line instead.
+ * content. That text moves to the end of the first line instead. A comment
+ * that sat on the old value's header line ({@link headerComment}) is kept: on
+ * the first line of a block value, else at the end of the new one.
  */
 function fitAssignment(src: string, range: Range, text: string, compact: boolean): Splice {
+  const kept = headerComment(src.slice(range.start, range.end))
   const nl = text.indexOf('\n')
-  if (nl < 0) return { range, text }
+  if (nl < 0) return { range, text: text + kept }
   let head = text.slice(0, nl)
   const rest = text.slice(nl + 1)
   let eol = '\n'
@@ -58,13 +61,31 @@ function fitAssignment(src: string, range: Range, text: string, compact: boolean
     head = head.slice(0, -1)
     eol = '\r\n'
   }
-  if (!(opensABlock(head) || (compact && opensCompactBlock(head)))) return { range, text }
+  if (!(opensABlock(head) || (compact && opensCompactBlock(head))))
+    return { range, text: text + kept }
   const brk = src.slice(range.end).search(/[\r\n]/)
   const lineEnd = brk < 0 ? src.length : range.end + brk
-  const tail = src.slice(range.end, lineEnd)
   // Trailing spaces alone are dropped: kept, they would end the new value's last line.
-  if (trim(tail) === '') return { range: { start: range.start, end: lineEnd }, text }
-  return { range: { start: range.start, end: lineEnd }, text: `${head}${tail}${eol}${rest}` }
+  const after = src.slice(range.end, lineEnd)
+  const tail = trim(after) === '' ? '' : after
+  return { range: { start: range.start, end: lineEnd }, text: `${head}${kept}${tail}${eol}${rest}` }
+}
+
+/**
+ * The comment on the key's line of an old value that starts on a later line
+ * (`tags: # sorted`, then the items), or on a block scalar's header line
+ * (`text: | # why`), with the blanks before it. It is about the key and not a
+ * part of the value, so it stays on the key's line. `''` when there is none.
+ */
+function headerComment(old: string): string {
+  const nl = old.indexOf('\n')
+  if (nl < 0) return ''
+  const line = old.slice(0, nl).replace(/\r$/, '')
+  const hash = line.search(/(?<=[ \t])#/)
+  if (hash < 0) return ''
+  const code = line.slice(0, hash)
+  const onlyProperties = splitWhitespace(code).every((t) => t.startsWith('!') || t.startsWith('&'))
+  return onlyProperties || opensABlock(code) ? line.slice(trimEnd(code).length) : ''
 }
 
 /**

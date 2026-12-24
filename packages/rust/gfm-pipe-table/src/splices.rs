@@ -3,6 +3,7 @@
 //! on the line moves. A row is passed as its own text (`line`, starting at
 //! `span.from`) beside its [`TableRowSpan`].
 
+use crate::cell_text::ends_with_escape;
 use crate::js;
 use crate::row::{TableCellSpan, TableRowSpan};
 
@@ -114,9 +115,19 @@ fn cell_source<'a>(line: &'a str, span: &TableRowSpan, cell: &TableCellSpan) -> 
     )
 }
 
+/// Whether a pipe before the row's first cell opened it, indented 0-3 spaces
+/// or not.
+fn has_opening_pipe(span: &TableRowSpan) -> bool {
+    match (span.pipes.first(), span.cells.first()) {
+        (Some(&pipe), Some(first)) => pipe < first.from,
+        _ => false,
+    }
+}
+
 /// Bytes of a new cell next to `neighbour`: `filler` with one space per side
 /// when the neighbouring cell is padded, bare when the row is compact
-/// (`|x|y|`).
+/// (`|x|y|`). A filler that ends in an escape is always padded, so it cannot
+/// escape the pipe after it.
 fn new_cell_text(
     line: &str,
     span: &TableRowSpan,
@@ -124,7 +135,7 @@ fn new_cell_text(
     filler: &str,
 ) -> String {
     let text = neighbour.map_or(" ", |cell| cell_source(line, span, cell));
-    if text.starts_with(' ') || text.ends_with(' ') {
+    if text.starts_with(' ') || text.ends_with(' ') || ends_with_escape(filler) {
         format!(" {filler} ")
     } else {
         filler.to_owned()
@@ -144,10 +155,7 @@ pub fn insert_cell_splice(line: &str, span: &TableRowSpan, at: usize, filler: &s
     let cells = &span.cells;
     if let Some(cell) = cells.get(at) {
         let text = new_cell_text(line, span, Some(cell), filler);
-        // A pipe before the first cell opened the row, indented 0-3 spaces or not.
-        let first_from = cells.first().map_or(0, |c| c.from);
-        let opened = span.pipes.first().is_some_and(|&p| p < first_from);
-        if at > 0 || opened {
+        if at > 0 || has_opening_pipe(span) {
             // The new cell goes right after the pipe that opened `cell`.
             return LineSplice {
                 offset: first_char_len(&text),
@@ -209,9 +217,12 @@ pub struct RowPad {
 
 /// Pad a short row to `width` cells, appended after its last cell in the
 /// row's own padding style. A row without a closing pipe gets one first: an
-/// empty last cell needs a pipe after it. `None` when the row is wide
-/// enough, or when the line has no pipe and no cell (it is not a row). The
-/// TypeScript twin's `filler` defaults to `''`; pass `""` for the same.
+/// empty last cell needs a pipe after it. A space goes before that pipe when
+/// the new cells are padded and the row does not end in a space already, or
+/// when the last cell ends in a backslash that would escape the pipe. `None`
+/// when the row is wide enough, or when the line has no pipe and no cell (it
+/// is not a row). The TypeScript twin's `filler` defaults to `''`; pass `""`
+/// for the same.
 ///
 /// Experimental: any release may change or remove it.
 pub fn pad_row_splice(
@@ -229,11 +240,13 @@ pub fn pad_row_splice(
             // a line here with no cells has no pipe either: it is not a row.
             let last = span.cells.last()?;
             let text = new_cell_text(line, span, Some(last), filler);
-            let close = if text == filler || cell_source(line, span, last).ends_with(' ') {
-                "|"
+            let source = cell_source(line, span, last);
+            let bare = if text == filler {
+                !ends_with_escape(source)
             } else {
-                " |"
+                source.ends_with(' ')
             };
+            let close = if bare { "|" } else { " |" };
             (last.to, format!("{text}|"), close.to_owned())
         }
     };
@@ -250,7 +263,17 @@ pub fn pad_row_splice(
     })
 }
 
-/// Splice column `col` out of this line: its bytes plus one adjacent pipe.
+/// Whether a cell holds only spaces, or nothing.
+fn is_empty_cell(cell: &TableCellSpan) -> bool {
+    cell.content.is_empty()
+}
+
+/// Splice column `col` out of this line: its bytes plus one adjacent pipe. The
+/// pipe stays where the line needs it to stay a row with its other cells: when
+/// it is the row's opening pipe; after the first cell of a row with no opening
+/// pipe, where it becomes the opening pipe; and at the end of an unclosed row,
+/// when the cell before holds only spaces or the row has no other pipe. A row
+/// that is one cell and no pipe becomes a lone pipe.
 ///
 /// Experimental: any release may change or remove it.
 pub fn delete_cell_splice(span: &TableRowSpan, col: usize) -> LineSplice {
@@ -263,28 +286,42 @@ pub fn delete_cell_splice(span: &TableRowSpan, col: usize) -> LineSplice {
             offset: 0,
         };
     };
-    // Remove the pipe after the cell. On an unclosed last cell, remove the one
-    // before it instead, unless that is the row's opening pipe, which stays.
-    let pipe_after = col + 1 < cells.len() || has_trailing_pipe(span);
-    let change = if pipe_after {
-        Change {
-            from: cell.from,
-            to: cell.to + 1,
-            insert: String::new(),
+    let next = cells.get(col + 1);
+    let prev = col.checked_sub(1).and_then(|c| cells.get(c));
+    if next.is_none() && prev.is_none() && span.pipes.is_empty() {
+        // A blank line would end the table.
+        return LineSplice {
+            change: Some(Change {
+                from: cell.from,
+                to: cell.to,
+                insert: "|".to_owned(),
+            }),
+            anchor: span.from,
+            offset: 0,
+        };
+    }
+    let (mut from, mut to) = (cell.from, cell.to);
+    if next.is_some() || has_trailing_pipe(span) {
+        // Remove the pipe after the cell. With no opening pipe, the first
+        // cell's pipe opens the row instead: the next cell would start the
+        // line, where an empty one is no cell, 4 spaces are a code block and
+        // `-` is a list item.
+        if prev.is_some() || has_opening_pipe(span) {
+            to += 1;
         }
-    } else {
-        Change {
-            from: if col > 0 { cell.from - 1 } else { cell.from },
-            to: cell.to,
-            insert: String::new(),
-        }
-    };
-    let focus = cells
-        .get(col + 1)
-        .or_else(|| col.checked_sub(1).and_then(|c| cells.get(c)));
+    } else if prev.is_some_and(|c| !is_empty_cell(c)) && span.pipes.len() > 1 {
+        // An unclosed last cell: remove the pipe before it instead. An empty
+        // cell before it needs that pipe to close it, a line with no pipe can
+        // read as something else (`---`), and a row's opening pipe stays.
+        from -= 1;
+    }
     LineSplice {
-        change: Some(change),
-        anchor: focus.map_or(span.from, |c| c.content.start),
+        change: Some(Change {
+            from,
+            to,
+            insert: String::new(),
+        }),
+        anchor: next.or(prev).map_or(span.from, |c| c.content.start),
         offset: 0,
     }
 }
@@ -316,6 +353,12 @@ mod tests {
             |line: &str, col| apply(line, delete_cell_splice(&split_row(line, 0), col).change);
         assert_eq!(del("| a | b | c |", 1), "| a | c |");
         assert_eq!(del("| a | b", 1), "| a ");
+        assert_eq!(del("a | | b", 0), "| | b");
+        assert_eq!(del("a | - | b", 0), "| - | b");
+        assert_eq!(del("a |", 0), "|");
+        assert_eq!(del("a", 0), "|");
+        assert_eq!(del("| | b", 1), "| |");
+        assert_eq!(del("--- | ---", 1), "--- |");
     }
 
     #[test]
@@ -326,6 +369,7 @@ mod tests {
         };
         assert_eq!(pad("| a |", 3).as_deref(), Some("| a |  |  |"));
         assert_eq!(pad("| a", 2).as_deref(), Some("| a |  |"));
+        assert_eq!(pad("|a\\", 2).as_deref(), Some("|a\\ ||"));
         assert_eq!(pad("| a | b |", 2), None);
     }
 }

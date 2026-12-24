@@ -9,7 +9,8 @@ A good pull request:
 - changes one thing,
 - adds or updates a test (tests that spawn programs run real PTYs, so keep
   their waits generous and their bounds loose),
-- updates `CHANGELOG.md` under "Unreleased",
+- has a title that reads as a changelog line: the release writes `CHANGELOG.md` from the titles,
+  except for a new version set by hand (see `packages/README.md` in the repository),
 - builds and passes `cargo test` on Linux or macOS (the crate is Unix only),
   and with `--features http` (`--features tauri` needs Rust 1.92).
 

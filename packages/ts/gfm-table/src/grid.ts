@@ -65,14 +65,18 @@ const NEEDS_QUOTES = /[",\r\n]/
 /**
  * RFC 4180 CSV: `"` doubled inside a quoted field, CRLF between records.
  * CRLF because that is what the RFC says and what a spreadsheet expects on
- * paste.
+ * paste. A record of one empty field is written `""`, since a blank last line
+ * adds no record and many readers skip any blank line. A record of no fields is
+ * a blank line.
  */
 export function toCsv(rows: string[][]): string {
   return rows
     .map((row) =>
-      row
-        .map((field) => (NEEDS_QUOTES.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
-        .join(','),
+      row.length === 1 && row[0] === ''
+        ? '""'
+        : row
+            .map((field) => (NEEDS_QUOTES.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
+            .join(','),
     )
     .join('\r\n')
 }

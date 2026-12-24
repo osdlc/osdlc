@@ -81,6 +81,9 @@ try {
     const fixed = spawnSync(command, [...prefix, 'build', pack], { encoding: 'utf8' })
     assert.equal(fixed.status, 0, `${command} build: ${fixed.stderr}`)
     assert.match(readFileSync(join(pack, 'generated', 'types.ts'), 'utf8'), /interface Note/)
+    const file = join(pack, 'generated', 'pack.json')
+    const diff = spawnSync(command, [...prefix, 'diff', file, file], { encoding: 'utf8' })
+    assert.equal(diff.stdout, 'notes 0.1.0 -> 0.1.0: no changes\n', diff.stderr)
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })
