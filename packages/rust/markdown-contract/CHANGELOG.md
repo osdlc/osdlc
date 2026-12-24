@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - Unreleased
+
+### Added
+
+- The read helpers the TypeScript package has, as methods:
+  `SectionNode::find_section` (with `FindSectionOpts`), `sections_at`,
+  `section_for_line`, `section_spans` (with `SectionSpan`), `blocks_of_kind`
+  and `table_row_lines`; `DocTree::code_block_lines`; and
+  `BlockNode::raw_table_row` and `raw_table_rows` (with `TablePad` and
+  `RawTableRows`), which split a table's rows from the source again by the
+  GFM escape rule.
+- Views over findings: `Finding::location` (with `LocationOpts`),
+  `Finding::format` (with `FindingStyle`) and `Display` for `Finding`;
+  `filter_findings` (with `FindingFilter`), `has_errors` and `count_by_level`
+  (with `LevelCounts`).
+- `ContractError`, a `std::error::Error` that carries a document's error
+  findings, the crate's form of the TypeScript `ContractError`.
+- The presets `LENIENT`, `STRICT`, `lenient_body`, `strict_body`,
+  `optional_section` and `optional_section_with`.
+- The conformance suite checks these helpers and `select` against the
+  TypeScript package, which gains `select` as `selectFragment`,
+  `selectHeading`, `selectHeadingPath`, `selectBlock` and `atxHeading`.
+
 ### Fixed
 
 - A `text/forbids` finding is on the line its phrase is on. It was one or more
@@ -47,6 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `select`: a `^id` under fenced code selects all of the code, also past a blank
   line or a `# comment` in it; a `^id` inside fenced code is not a marker; and
   one on or right under a heading does not take in the text above the heading.
+
+- `select` no longer selects a heading with no text (`##  `). An empty
+  selector, or a path of one empty segment, selected it, against the
+  documented rule.
 
 ## [0.10.3](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.2...markdown-contract/v0.10.3) - 2026-12-24
 

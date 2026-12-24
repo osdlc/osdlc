@@ -612,10 +612,11 @@ See [SECURITY.md](./SECURITY.md).
 
 The tests run on [Vitest](https://vitest.dev) under Node. From the package
 folder, `pnpm test` builds `dist/` once, then runs the unit tests, the fixture
-suites and `examples/`. The shared validation corpus (YAML contracts,
-documents and expected findings) is the conformance suite
+suites and `examples/`. The conformance suite
 `packages/conformance/markdown-contract/suite.json`, which the Rust crate runs
-too. See [CONTRIBUTING.md](./CONTRIBUTING.md).
+too, holds the shared validation corpus (YAML contracts, documents and
+expected findings) and the cases for the read helpers, the finding views and
+the link-fragment selection. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Running from a checkout
 
