@@ -17,7 +17,10 @@ export type CatFileEntry =
   | { kind: 'too-large'; sha: string; size: number }
   /** A tree, commit or tag, such as `rev:dir`. Its content was not read. */
   | { kind: 'not-blob'; type: string; sha: string; size: number }
-  /** No such object, or a short sha that names more than one. */
+  /**
+   * No such object, or a short sha that names more than one. A `rev:path` that
+   * is a submodule is this too, unless its commit is in this repository.
+   */
   | { kind: 'missing' }
 
 /** Options for `catFileBatch` and `catFileBatchChunks`. */
@@ -90,7 +93,12 @@ function limit(option: string, value: number | undefined, fallback: number, zero
   return n
 }
 
-/** Parses the `--batch-check` answer for `names`: sets `missing` names in `out` and returns the others, in order. */
+/**
+ * Parses the `--batch-check` answer for `names`: sets `missing` names in `out`
+ * and returns the others, in order. git 2.51 and later answers
+ * `<sha> submodule` for a path that is a submodule whose commit is not in this
+ * repository; older git says `missing`, and both read so here.
+ */
 function parseCheck(stdout: Buffer, names: readonly string[], out: Map<string, CatFileEntry>) {
   const lines = stdout.toString('utf8').split('\n')
   lines.pop() // the empty string after the trailing newline
@@ -102,7 +110,7 @@ function parseCheck(stdout: Buffer, names: readonly string[], out: Map<string, C
   const found: Found[] = []
   lines.forEach((line, i) => {
     const name = names[i] as string
-    if (line.endsWith(' missing') || line.endsWith(' ambiguous')) {
+    if (/ (?:missing|ambiguous|submodule)$/.test(line)) {
       out.set(name, { kind: 'missing' })
       return
     }

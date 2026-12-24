@@ -16,7 +16,7 @@ use command_seam::{CommandRunner, RunOptions};
 use regex::Regex;
 
 use crate::git_url::{RemoteRepo, canonical_host, parse_remote_repo};
-use crate::remote_url::{ANY, scp_parts};
+use crate::remote_url::{ANY, parse_remote_url, scp_parts};
 use crate::runner::AbsolutePathRunner;
 
 /// A repository to match: owner and repo, and its host when that is known.
@@ -220,7 +220,8 @@ pub fn is_ssh_remote(url: &str) -> bool {
 /// as `github.com`, and a GitLab nested group whole in `owner`.
 ///
 /// ssh is asked only for an SSH remote whose host is not `github.com`, with
-/// a process-wide [`SshResolver`]. The hosts of other URL schemes are taken
+/// a process-wide [`SshResolver`]. It is asked for the host as the URL writes
+/// it, since ssh's `Host` patterns are matched by letter case. The hosts of other URL schemes are taken
 /// as written, and an alias ssh cannot resolve keeps its own name. Use
 /// [`read_remote_with`] to answer without ssh.
 #[must_use]
@@ -241,7 +242,13 @@ pub fn read_remote_with(url: &str, resolver: &dyn SshAliasResolver) -> Option<Re
     if remote.host == "github.com" || !is_ssh_remote(url) {
         return Some(remote);
     }
-    let Some(target) = resolver.resolve(&remote.host) else {
+    // ssh matches `Host` patterns by letter case, and `remote.host` is
+    // lower-cased.
+    let alias = parse_remote_url(url)
+        .map(|written| written.host)
+        .filter(|written| canonical_host(written) == remote.host)
+        .unwrap_or_else(|| remote.host.clone());
+    let Some(target) = resolver.resolve(&alias) else {
         return Some(remote);
     };
     // Read the URL again with only the host replaced: hosted-git-info did
@@ -355,6 +362,22 @@ mod tests {
         let fake = ssh_says("hostname evil\n");
         assert_eq!(ssh_alias_resolver(fake.clone()).resolve("a;b"), None);
         assert!(fake.calls().is_empty());
+    }
+
+    #[test]
+    fn ssh_is_asked_for_the_alias_as_the_url_writes_it() {
+        let work = |alias: &str| (alias == "GitHub-Work").then(|| "github.com".to_string());
+        for url in [
+            "git@GitHub-Work:acme/widgets.git",
+            "ssh://git@GitHub-Work:22/acme/widgets",
+        ] {
+            assert_eq!(read_remote_with(url, &work).unwrap().host, "github.com");
+        }
+        let other = read_remote_with("git@github-work:acme/widgets.git", &work).unwrap();
+        assert_eq!(other.host, "github-work");
+        // An alias ssh does not resolve still reads lower-cased.
+        let other = read_remote_with("git@GitHub-Home:acme/widgets.git", &work).unwrap();
+        assert_eq!(other.host, "github-home");
     }
 
     #[test]

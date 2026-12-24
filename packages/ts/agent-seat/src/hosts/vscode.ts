@@ -37,6 +37,8 @@ import { registryDirOf, type HostStateOptions } from './registry.ts'
 import {
   liveWindows,
   PING_TIMEOUT_MS,
+  NO_REPLY,
+  TIMED_OUT,
   subprocessTransport,
   windowForCwd,
   type VscodeReply,
@@ -171,6 +173,10 @@ export function makeVscodeHost(
         text: req.text,
         ...sessionField(req),
       })
+      // The extension may act on a request it has not answered.
+      if (!reply.ok && (reply.error === TIMED_OUT || reply.error === NO_REPLY)) {
+        return { accepted: true, ack: false, uncertain: true }
+      }
       return { accepted: reply.ok && field(reply.result, 'accepted') === true, ack: false }
     },
     find(query: FindQuery): FoundSession[] {
