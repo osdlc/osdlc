@@ -83,8 +83,8 @@ pub struct TemplateAdapter {
 
 /// A headless call through an argument template for any one-shot CLI: the
 /// slots are filled and the prompt goes in `{prompt}` or on stdin. Context,
-/// system prompts and schema are folded into the prompt. `permissions.mode`
-/// is noted as dropped. Any other field the template cannot express is left
+/// system prompts and schema are folded into the prompt. `permissions.mode` and
+/// `permissions.tools` are noted as dropped. Any other field the template cannot express is left
 /// out with no note, as [`custom_adapter`] does. Planning fails with
 /// [`PlanError::TemplateRefused`] when the spec's model or effort does not
 /// fit the slots ([`template_refusal`]).

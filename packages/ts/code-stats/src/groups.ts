@@ -59,8 +59,54 @@ const LOCKFILES = [
 ]
 
 /**
+ * The directories of GitHub linguist's `documentation.yml`
+ * (https://github.com/github-linguist/linguist, `lib/linguist/documentation.yml`).
+ * The ones without a leading `**` count at the repository root only, as there.
+ */
+const DOCUMENTATION_DIRS = [
+  '{docs,doc,Docs,Doc}/**/*',
+  '**/{documentation,Documentation}/**/*',
+  '**/{groovydoc,Groovydoc}/**/*',
+  '**/{javadoc,Javadoc}/**/*',
+  '{man,Man}/**/*',
+  '{examples,Examples}/**/*',
+  '{demo,demos,Demo,Demos}/**/*',
+  '**/inst/doc/**/*',
+  '{sample,samples,Sample,Samples}/**/*',
+]
+
+const DOCUMENTATION_NAMES = [
+  'CHANGE',
+  'CHANGES',
+  'CHANGELOG',
+  'CONTRIBUTING',
+  'COPYING',
+  'INSTALL',
+  'LICENSE',
+  'LICENCE',
+  'License',
+  'Licence',
+  'license',
+  'licence',
+  'README',
+  'Readme',
+  'readme',
+].join(',')
+
+/**
+ * The file names of the same list. Unlike linguist's, they leave code alone:
+ * `tests/readme.test.ts` is a test and `src/license.rs` is source.
+ */
+const DOCUMENTATION_FILES = [
+  '**/{CITATION,CITATIONS,CITATION.cff,CITATION.bib,CITATION.md,CITATIONS.bib,CITATIONS.md}',
+  `**/{${DOCUMENTATION_NAMES}}`,
+  `**/{${DOCUMENTATION_NAMES}}.*`,
+]
+
+/**
  * The built-in globs, tried after the caller's and linguist's. Beside them, a
- * file whose first lines say `DO NOT EDIT` or `@generated` is generated.
+ * file whose first lines say `DO NOT EDIT` or `@generated` is generated. The
+ * `docs` globs that name files, not directories, do not apply to code.
  */
 export const DEFAULT_RULES: { readonly [G in RuleGroup]: readonly string[] } = Object.freeze({
   generated: Object.freeze([
@@ -96,7 +142,7 @@ export const DEFAULT_RULES: { readonly [G in RuleGroup]: readonly string[] } = O
     '**/.github/copilot-instructions.md',
     '**/.github/instructions/**',
   ]),
-  docs: Object.freeze([]),
+  docs: Object.freeze([...DOCUMENTATION_DIRS, ...DOCUMENTATION_FILES]),
   tests: Object.freeze([
     '**/*.{test,spec}.*',
     '**/*_test.go',
@@ -120,6 +166,12 @@ function hasGeneratedMarker(text: string): boolean {
 /** What is known about a file when its group is decided. */
 export interface FileFacts {
   path: string
+  /**
+   * The path from the repository's root, when `path` is from a directory below
+   * it. The built-in rules read this one, so a file's group does not depend on
+   * the directory counted. Default `path`.
+   */
+  rootPath?: string | undefined
   category: LanguageCategory | null
   attributes?: LinguistAttributes | undefined
   /** The file's text, for the generated-file marker. */
@@ -141,29 +193,35 @@ export type GroupClassifier = (file: FileFacts) => FileGroup
 /**
  * Decides a file's group. First match wins: the caller's rules (generated,
  * vendored, instructions, docs, tests), then linguist attributes, then the
- * built-in generated, vendored and instructions rules, then prose as docs,
- * then the built-in test paths, then programming as source and the rest as
- * other. `linguist-generated=false` or `linguist-vendored=false` turns off
- * the built-in rule it names.
+ * built-in generated, vendored and instructions rules, then documentation
+ * paths and prose as docs, then the built-in test paths, then programming as
+ * source and the rest as other. `linguist-generated=false`,
+ * `linguist-vendored=false` or `linguist-documentation=false` turns off the
+ * built-in path rule it names.
  */
 export function createGroupClassifier(rules: GroupRules = {}): GroupClassifier {
   const own = matchersFor(rules)
   const builtin = matchersFor(DEFAULT_RULES)
+  const documentationDir = compileGlobs(DOCUMENTATION_DIRS, { dot: true })
 
-  return ({ path, category, attributes, text }) => {
+  return ({ path, rootPath = path, category, attributes, text }) => {
     const ruled = RULE_GROUPS.find((g) => own[g](path))
     if (ruled !== undefined) return ruled
     if (attributes?.generated === true) return 'generated'
     if (attributes?.vendored === true) return 'vendored'
     if (attributes?.documentation === true) return 'docs'
     if (attributes?.generated !== false) {
-      if (builtin.generated(path)) return 'generated'
+      if (builtin.generated(rootPath)) return 'generated'
       if (text !== undefined && hasGeneratedMarker(text)) return 'generated'
     }
-    if (attributes?.vendored !== false && builtin.vendored(path)) return 'vendored'
-    if (builtin.instructions(path)) return 'instructions'
+    if (attributes?.vendored !== false && builtin.vendored(rootPath)) return 'vendored'
+    if (builtin.instructions(rootPath)) return 'instructions'
+    if (attributes?.documentation !== false) {
+      const documentation = category === 'programming' ? documentationDir : builtin.docs
+      if (documentation(rootPath)) return 'docs'
+    }
     if (category === 'prose') return 'docs'
-    if (builtin.tests(path)) return 'tests'
+    if (builtin.tests(rootPath)) return 'tests'
     return category === 'programming' ? 'source' : 'other'
   }
 }

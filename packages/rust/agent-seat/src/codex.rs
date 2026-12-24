@@ -93,8 +93,8 @@ pub fn walk_rollout_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// The cwd and session id of a rollout file's first line (its
-/// `session_meta` record), or `None` when it is not one.
+/// The cwd and session id a rollout file's first line (its `session_meta`
+/// record) holds.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RolloutMeta {
@@ -105,7 +105,7 @@ pub struct RolloutMeta {
 }
 
 /// Reads a rollout file's first line: `payload.cwd` and `payload.session_id`
-/// (else `payload.id`).
+/// (else `payload.id`). `None` when it does not hold both.
 pub fn parse_rollout_meta(first_line: &str) -> Option<RolloutMeta> {
     let parsed = parse_json(first_line.trim())?;
     let payload = field(Some(&parsed), "payload").filter(|p| p.is_object())?;
@@ -238,8 +238,8 @@ pub fn newest_rollout_session_id_since(
 }
 
 /// The `yyyy/mm/dd` folders under `sessions_dir` a rollout created between
-/// `from_ms` and `to_ms` can sit in, widened by a day's time-zone slack on
-/// each side.
+/// `from_ms` and `to_ms` can sit in, widened on each side by the 26 hours two
+/// UTC offsets can differ by.
 pub fn rollout_day_dirs(sessions_dir: &Path, from_ms: i64, to_ms: i64) -> Vec<PathBuf> {
     rollout_day_dirs_in(sessions_dir, from_ms, to_ms, &TimeZone::system())
 }
@@ -380,12 +380,14 @@ pub fn find_codex_session_id_in(
 /// `look()` until it gives a value or `wait.wait_ms` runs out.
 fn poll_for<T>(look: &mut dyn FnMut() -> Option<T>, wait: &SessionIdWait) -> Option<T> {
     let poll = wait.poll_ms.unwrap_or(250);
-    let deadline = wait.now_ms() + i64::try_from(wait.wait_ms.unwrap_or(0)).unwrap_or(i64::MAX);
+    let deadline = wait
+        .now_ms()
+        .saturating_add_unsigned(wait.wait_ms.unwrap_or(0));
     loop {
         if let Some(found) = look() {
             return Some(found);
         }
-        let left = deadline - wait.now_ms();
+        let left = deadline.saturating_sub(wait.now_ms());
         if left <= 0 {
             return None;
         }
@@ -394,5 +396,35 @@ fn poll_for<T>(look: &mut dyn FnMut() -> Option<T>, wait: &SessionIdWait) -> Opt
             Some(sleep) => sleep(pause),
             None => crate::util::sleep_ms(pause),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    #[test]
+    fn the_longest_wait_is_a_wait_and_not_an_overflow() {
+        let clock = Arc::new(AtomicI64::new(1_796_560_200_000));
+        let (read, slept) = (clock.clone(), clock);
+        let wait = SessionIdWait {
+            wait_ms: Some(u64::MAX),
+            now: Some(Arc::new(move || read.load(Ordering::Relaxed))),
+            sleep: Some(Arc::new(move |ms| {
+                slept.fetch_add(i64::try_from(ms).expect("a short pause"), Ordering::Relaxed);
+            })),
+            ..Default::default()
+        };
+        let mut looks = 0;
+        let found = poll_for(
+            &mut || {
+                looks += 1;
+                (looks == 3).then_some("found")
+            },
+            &wait,
+        );
+        assert_eq!(found, Some("found"));
     }
 }

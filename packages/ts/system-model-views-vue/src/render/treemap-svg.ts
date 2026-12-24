@@ -10,6 +10,8 @@
  * `--tm-bg`) so one string serves light and dark: the host sets them with
  * {@link treemapVars}. A nested package's or repo's cell carries `data-id` and,
  * when `href` names a page, a link.
+ *
+ * The SVG has no element ids, so a page can hold several inline and each keeps its own colours.
  */
 import { categorical, ink, neutral, surface } from '@osdlc/graph-canvas-vue/palette'
 import {
@@ -69,6 +71,7 @@ const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const fmt = (n: number) => n.toLocaleString('en-US')
 const r1 = (n: number) => Math.round(n)
+const r10 = (n: number) => Math.round(n * 10) / 10
 
 function tip(c: ModuleCell): string {
   if (c.kind === 'module')
@@ -88,6 +91,26 @@ function label(r: TreemapRect): string {
 const fillOf = (c: ModuleCell) => {
   const slot = languageSlot(c.language)
   return slot === -1 ? 'var(--tm-n)' : `var(--tm-c${slot})`
+}
+
+/** How far apart the hatch lines are along an axis: 5px measured across the lines. */
+const HATCH_STEP = 5 * Math.SQRT2
+
+/**
+ * Path data for diagonal lines that fill a box. The lines are drawn out and not a `<pattern>`,
+ * because a pattern is referenced by an id: with several SVGs in one page every reference finds
+ * the first one, and a pattern takes its colours from where it is defined.
+ */
+function hatchPath(x: number, y: number, w: number, h: number): string {
+  let d = ''
+  // Each line holds the points where x + y is `sum`. A multiple of the step lines up the boxes.
+  for (let i = Math.ceil((x + y) / HATCH_STEP); i * HATCH_STEP < x + y + w + h; i++) {
+    const sum = i * HATCH_STEP
+    const from = Math.max(x, sum - y - h)
+    const run = r10(Math.min(x + w, sum - y) - from)
+    if (run > 0) d += `M${r10(from)} ${r10(sum - from)}l${run} ${-run}`
+  }
+  return d
 }
 
 /**
@@ -132,17 +155,28 @@ export function treemapSvg(root: ModuleCell, opts: TreemapSvgOptions): string {
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" class="sm-tm-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(`${root.name}: ${fmt(root.logic)} logic lines by directory and module`)}" style="font:10px ui-sans-serif,sans-serif">`,
     ...(opts.style ? [`<style>${opts.style}</style>`] : []),
-    `<defs><pattern id="sm-tm-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--tm-bg)" stroke-width="1.5" stroke-opacity="0.6"/></pattern></defs>`,
     `<rect width="${w}" height="${h}" fill="var(--tm-bg)"/>`,
   ]
   for (const r of layoutTreemap(root, w, h)) {
     const c = r.cell
-    const box = (inset: number) =>
-      `x="${r1(r.x + inset)}" y="${r1(r.y + inset)}" width="${r1(Math.max(0, r.w - 2 * inset))}" height="${r1(Math.max(0, r.h - 2 * inset))}" rx="2"`
+    const inner = (inset: number) =>
+      [
+        r1(r.x + inset),
+        r1(r.y + inset),
+        r1(Math.max(0, r.w - 2 * inset)),
+        r1(Math.max(0, r.h - 2 * inset)),
+      ] as const
+    const box = (inset: number) => {
+      const [x, y, width, height] = inner(inset)
+      return `x="${x}" y="${y}" width="${width}" height="${height}" rx="2"`
+    }
+    const hatch = c.kind === 'package' ? hatchPath(...inner(1)) : ''
     const block = c.kind !== 'dir' || r.folded
     const body = block
       ? `<rect ${box(1)} fill="${r.folded ? 'var(--tm-n)' : fillOf(c)}" fill-opacity="${r.folded ? 0.45 : 0.82}"/>` +
-        (c.kind === 'package' ? `<rect ${box(1)} fill="url(#sm-tm-hatch)"/>` : '')
+        (hatch
+          ? `<path d="${hatch}" fill="none" stroke="var(--tm-bg)" stroke-width="0.75" stroke-opacity="0.6"/>`
+          : '')
       : `<rect ${box(0.5)} fill="none" stroke="var(--tm-ink)" stroke-opacity="0.18"/>`
     const text = label(r)
     const txt = text

@@ -7,8 +7,8 @@
 use std::ops::Range;
 
 use super::{
-    Cx, EditError, Edits, Op, PathSegment, Value, key_eq, mismatch, nest, not_found, offset,
-    same_value, unsupported,
+    Cx, EditError, Edits, MERGED, Op, PathSegment, Value, key_eq, mismatch, nest, not_found,
+    offset, same_value, unsupported,
 };
 use crate::parse::{self, EvKind, FlowElem};
 use crate::render;
@@ -109,11 +109,8 @@ fn vivify(cx: &Cx<'_>, elem: &FlowElem, depth: usize) -> Result<Edits, EditError
     let next = depth + 1;
     match cx.op {
         Op::Set(value) => {
-            if cx.src[elem.value_range.clone()].contains('#') {
-                return Err(unsupported(cx, "a comment inside the flow collection"));
-            }
             let nested = nest(cx, next, value)?;
-            Ok(vec![(elem.value_range.clone(), flow_text(&nested)?)])
+            replace(cx, elem, &nested)
         }
         Op::Remove if next + 1 == cx.path.len() => Ok(Vec::new()),
         Op::Rename(_) if next + 1 == cx.path.len() => match &cx.path[next] {
@@ -122,6 +119,18 @@ fn vivify(cx: &Cx<'_>, elem: &FlowElem, depth: usize) -> Result<Edits, EditError
         },
         _ => Err(not_found(cx, next)),
     }
+}
+
+/// `value` in the place of an element's value, after a `:` of its own for a
+/// key that has none. A comment inside the old value is a refusal, so none is
+/// lost.
+fn replace(cx: &Cx<'_>, elem: &FlowElem, value: &Value) -> Result<Edits, EditError> {
+    if parse::flow_value_has_comment(cx.events, cx.src, elem) {
+        return Err(unsupported(cx, "a comment inside the flow collection"));
+    }
+    let colon = if elem.is_bare_key() { ": " } else { "" };
+    let text = format!("{colon}{}", flow_text(value)?);
+    Ok(vec![(elem.value_range.clone(), text)])
 }
 
 /// The last segment names an element that exists.
@@ -143,7 +152,7 @@ fn leaf(
             if current.is_some_and(|c| same_value(c, value)) {
                 return Ok(Vec::new());
             }
-            Ok(vec![(elem.value_range.clone(), flow_text(value)?)])
+            replace(cx, elem, value)
         }
         Op::Remove => remove(cx, open_idx, elems, i),
         Op::Rename(to) => {
@@ -174,6 +183,13 @@ fn leaf(
 
 /// The last segment names an element that is not there.
 fn absent(cx: &Cx<'_>, elems: &[FlowElem], depth: usize, last: bool) -> Result<Edits, EditError> {
+    if !matches!(cx.op, Op::Set(_))
+        && elems
+            .iter()
+            .any(|e| e.key.as_ref().is_some_and(|(k, _)| k == "<<"))
+    {
+        return Err(unsupported(cx, MERGED));
+    }
     let seg = &cx.path[depth];
     match (cx.op, seg) {
         (Op::Set(value), PathSegment::Key(key)) => {
@@ -229,16 +245,8 @@ fn append(cx: &Cx<'_>, elems: &[FlowElem], text: String) -> Result<Edits, EditEr
 fn remove(cx: &Cx<'_>, open_idx: usize, elems: &[FlowElem], i: usize) -> Result<Edits, EditError> {
     let elem = &elems[i];
     let range: Range<usize> = if elems.len() == 1 {
-        let open = parse::node_start(cx.events, cx.src, open_idx) + 1;
-        // The end event's span starts at the closing bracket. Its end can
-        // run on over a comment after the collection.
-        let close = parse::byte_index(
-            cx.src,
-            cx.events[parse::skip_node(cx.events, open_idx) - 1]
-                .span
-                .start
-                .index(),
-        );
+        let open = parse::node_start(cx.events, open_idx) + 1;
+        let close = cx.events[parse::skip_node(cx.events, open_idx) - 1].start;
         if !cx.src[close..].starts_with(['}', ']']) {
             return Err(unsupported(cx, "a flow collection whose end was not found"));
         }
@@ -258,14 +266,13 @@ fn remove(cx: &Cx<'_>, open_idx: usize, elems: &[FlowElem], i: usize) -> Result<
         elems[i - 1].value_range.end..elem.value_range.end
     };
     // A `#` in a scalar is text. Between elements, between a key and its value,
-    // or inside a nested collection it may be a comment.
-    let has_hash = |r: Range<usize>| cx.src[r].contains('#');
+    // or between the scalars of a nested collection it may be a comment.
+    let has_hash = |r: Range<usize>| parse::has_comment(&cx.src[r]);
     let key_gap = elem
         .key
         .as_ref()
         .is_some_and(|(_, k)| has_hash(k.end..elem.value_range.start));
-    let nested = !matches!(cx.events[elem.value_idx].kind, EvKind::Scalar(..))
-        && has_hash(elem.value_range.clone());
+    let nested = parse::flow_value_has_comment(cx.events, cx.src, elem);
     let separator = match i {
         _ if elems.len() == 1 => false,
         0 => has_hash(elem.value_range.end..elem_start(&elems[1])),

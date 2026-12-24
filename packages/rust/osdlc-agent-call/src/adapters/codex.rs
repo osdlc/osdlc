@@ -168,7 +168,13 @@ fn plan_codex(command: &[String], spec: &AgentCallSpec) -> PlannedCall {
 
     if let Some(servers) = spec.servers() {
         let servers = servers_value(servers);
-        for (name, server) in js::entries(&servers) {
+        // codex splits an override's key at every `.`, quoted or not, and starts
+        // only a server whose name is ASCII letters, digits, `-` and `_`, so any
+        // other name cannot be passed.
+        let (named, skipped): (Vec<_>, Vec<_>) = js::entries(&servers)
+            .into_iter()
+            .partition(|(name, _)| is_bare_key(name));
+        for (name, server) in &named {
             let Value::Object(server) = server else {
                 continue;
             };
@@ -182,11 +188,26 @@ fn plan_codex(command: &[String], spec: &AgentCallSpec) -> PlannedCall {
                 ]);
             }
         }
+        let mut detail: Vec<String> = Vec::new();
+        if !named.is_empty() || skipped.is_empty() {
+            detail.push("rendered as -c mcp_servers.* config overrides".into());
+        }
+        if !skipped.is_empty() {
+            let names: Vec<&str> = skipped.iter().map(|(name, _)| name.as_str()).collect();
+            detail.push(format!(
+                "skipped (codex takes only ASCII letters, digits, - and _ in a server name): {}",
+                names.join(", ")
+            ));
+        }
         note(
             notes,
             "mcp.servers",
-            Support::Approximated,
-            "rendered as -c mcp_servers.* config overrides",
+            if named.is_empty() && !skipped.is_empty() {
+                Support::Dropped
+            } else {
+                Support::Approximated
+            },
+            detail.join("; "),
         );
         if spec.mcp_strict() {
             note(
@@ -284,6 +305,24 @@ fn plan_codex(command: &[String], spec: &AgentCallSpec) -> PlannedCall {
     planned
 }
 
+/// Whether `key` is a TOML bare key: ASCII letters, digits, `-` and `_`. codex
+/// takes the same characters in an MCP server's name.
+fn is_bare_key(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// A key of a TOML inline table, quoted unless it is a bare key.
+fn toml_key(key: &str) -> String {
+    if is_bare_key(key) {
+        key.to_string()
+    } else {
+        js::stringify(&Value::from(key))
+    }
+}
+
 /// Renders a JSON value as a TOML literal for `-c key=value` overrides.
 fn to_toml(value: &Value) -> String {
     match value {
@@ -297,7 +336,7 @@ fn to_toml(value: &Value) -> String {
             "{{{}}}",
             js::entries(map)
                 .into_iter()
-                .map(|(k, v)| format!("{k} = {}", to_toml(v)))
+                .map(|(k, v)| format!("{} = {}", toml_key(k), to_toml(v)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),

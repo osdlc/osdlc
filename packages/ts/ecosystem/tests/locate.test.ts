@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { CommandRunner } from '@osdlc/command-seam'
+import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git, sshAliasResolver } from '@osdlc/typed-git'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -357,6 +357,88 @@ describe('locateCheckout', () => {
     expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
       { path: moved, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
     ])
+  })
+
+  test.each(['.bare', '.git'] as const)(
+    'a worktree renamed in the folder of its bare store %s stands for it when git lists no other',
+    (store) => {
+      const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'], {
+        store,
+      })
+      renameSync(join(dir, 'main'), join(dir, 'trunk'))
+      expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
+        {
+          path: join(dir, 'trunk'),
+          origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
+        },
+      ])
+    },
+  )
+
+  test('a worktree git lists stands for a bare store before one renamed in its folder', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'main',
+      'feature-x',
+    ])
+    renameSync(join(dir, 'main'), join(dir, 'a-main'))
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([
+      join(dir, 'feature-x'),
+    ])
+  })
+
+  test('of the worktrees renamed in the folder of a bare store, the first by path stands', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'main',
+      'feature-x',
+    ])
+    // Neither is a worktree of the store: another repository, and a link that leads nowhere.
+    makeGitFixture({ dir: join(dir, 'a-other') }).git.remoteAdd(
+      'origin',
+      'git@github.com:acme/other.git',
+    )
+    symlinkSync('a-loop', join(dir, 'a-loop'), 'dir')
+    mkdirSync(join(dir, 'fix'))
+    renameSync(join(dir, 'main'), join(dir, 'trunk'))
+    renameSync(join(dir, 'feature-x'), join(dir, 'fix', 'x'))
+    expect(new CheckoutLocator(sb.opts).checkouts().map((c) => c.path)).toEqual([
+      join(dir, 'fix', 'x'),
+    ])
+  })
+
+  test('maxDepth limits how deep a store folder is looked in for a renamed worktree', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'])
+    mkdirSync(join(dir, 'a', 'b'), { recursive: true })
+    renameSync(join(dir, 'main'), join(dir, 'a', 'b', 'trunk'))
+    const shallow = new CheckoutLocator({ ...sb.opts, maxDepth: 2 })
+    expect(shallow.locate('acme/widgets')).toEqual([])
+    // Not counted: a store whose worktrees were deleted would raise it on every scan.
+    expect(shallow.depthLimited).toBe(0)
+    // Three levels below the store's folder, which itself sits one below the root.
+    expect(locateCheckout('acme/widgets', { ...sb.opts, maxDepth: 3 })).toHaveLength(1)
+  })
+
+  test('the folder of a bare store with no worktree at all is not looked in', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [])
+    // Not a worktree of the store: git is asked about it only when the folder is walked.
+    makeGitFixture({ dir: join(dir, 'other') })
+    const asked: (string | undefined)[] = []
+    const runner: CommandRunner = {
+      run(args, opts) {
+        asked.push(opts?.cwd)
+        return spawnRunner('git', { absolutePathOnly: true }).run(args, opts)
+      },
+    }
+    expect(new CheckoutLocator({ ...sb.opts, runner }).checkouts()).toEqual([])
+    expect(asked).toContain(dir)
+    expect(asked).not.toContain(join(dir, 'other'))
+  })
+
+  test('maxDepth 0 on a root that is a store folder looks at nothing below it', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'])
+    renameSync(join(dir, 'main'), join(dir, 'trunk'))
+    sb.writeFile('roots:\n  - ~/dev/widgets\n')
+    expect(locateCheckout('acme/widgets', { ...sb.opts, maxDepth: 0 })).toEqual([])
+    expect(locateCheckout('acme/widgets', { ...sb.opts, maxDepth: 1 })).toHaveLength(1)
   })
 
   test('a worktree git lists stands for a bare store before one moved without git', () => {
