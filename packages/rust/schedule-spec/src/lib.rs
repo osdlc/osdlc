@@ -32,6 +32,8 @@ mod catch_up;
 mod plan;
 mod spec;
 
+use spec::newest_n;
+
 pub use catch_up::{CATCH_UP_ALL_CAP, CatchUp, MISSED_SCAN_CAP};
 pub use plan::{Due, ON_TIME_SECS, Plan, plan_missed};
 pub use spec::{
