@@ -110,8 +110,11 @@ the variables you name are returned.
   your own environment or the parent's, which could hold another session's tags.
 - Everything started from a session inherits its variables. A harness that an agent starts
   has the same tags as the agent, so expect more than one process for a tag.
-- On macOS a value is rebuilt from `ps` output, where nothing marks its end. One that holds a
-  space followed by something shaped like `NAME=` is cut there. On Linux values are exact.
+- On macOS the variables are rebuilt from `ps` output, which joins them with spaces. Text
+  shaped like `NAME=` after a space inside a value is read as a variable of its own: the value
+  is cut there, and the text can be returned as a variable the process does not have, or in
+  place of the real one. So a tag is a hint there, not proof. Only names made of letters,
+  digits and `_` that do not start with a digit are found. On Linux names and values are exact.
 
 ## The conversation id
 

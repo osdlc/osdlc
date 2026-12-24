@@ -279,6 +279,9 @@ export interface HarnessProcess {
    * The variables asked for with `envKeys` that the process has in its environment, by name. A
    * variable it does not have is absent, and one set to nothing is an empty string. Empty when
    * the environment could not be read. Absent when `envKeys` was not given.
+   *
+   * On macOS, text shaped like `NAME=` after a space inside another value is read as a variable
+   * of its own, and only names made of letters, digits and `_` are found.
    */
   env?: Readonly<Record<string, string>>
   /** The host whose pane the process runs in, when one of the hosts asked shows that pane. */

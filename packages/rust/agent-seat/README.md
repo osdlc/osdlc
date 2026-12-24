@@ -175,7 +175,10 @@ for p in &listing.processes {
 
 A variable the process does not have is absent from `env`, and `env` is empty
 when the environment could not be read. A harness started from inside another
-one inherits its variables, so two processes can carry the same values.
+one inherits its variables, so two processes can carry the same values. On
+macOS, text shaped like `NAME=` after a space inside another value is read as
+a variable of its own, so a tag is a hint there, not proof; and only names
+made of letters, digits and `_` are found.
 
 The table and the details are two reads. A process that exits between them,
 or whose pid goes to another program, is still listed, with `tty` and
