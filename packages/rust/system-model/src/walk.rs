@@ -1,6 +1,6 @@
 //! The filesystem half: find manifests, parse each into a `ManifestInfo`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -27,32 +27,50 @@ pub struct WalkOptions {
 
 /// Recursively find and parse every `package.json` and `Cargo.toml` under
 /// `root`. Skips the default excluded directory names (plus any in
-/// `options.exclude`) and symlinked entries. A malformed manifest becomes an
-/// entry with its `error` field set — the walk never fails for one.
+/// `options.exclude`), symlinked entries and anything that is not a regular
+/// file. A malformed manifest becomes an entry with its `error` field set — the
+/// walk never fails for one.
 ///
 /// Results are sorted by `dir` (then path) for deterministic output.
 pub fn walk_manifests(root: &Path, options: &WalkOptions) -> Vec<ManifestInfo> {
     let mut excluded: Vec<&str> = DEFAULT_EXCLUDES.to_vec();
     excluded.extend(options.exclude.iter().map(String::as_str));
 
+    // `ManifestInfo.path` is absolute, whatever `root` is.
+    let absolute = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+    let root = absolute.as_path();
+
     let mut found = Vec::new();
-    let mut workspaces = Vec::new();
-    walk_dir(root, root, &excluded, &mut found, &mut workspaces);
-    apply_workspace_renames(&mut found, &workspaces);
+    let mut inheritance = Inheritance::default();
+    walk_dir(root, root, &excluded, &mut found, &mut inheritance);
+    apply_workspace_inheritance(&mut found, &inheritance);
     found.sort_by(|a, b| a.dir.cmp(&b.dir).then_with(|| a.path.cmp(&b.path)));
     found
 }
 
-/// A cargo workspace root's dir and its `[workspace.dependencies]` renames
-/// (alias -> real crate name).
-type WorkspaceRenames = (String, HashMap<String, String>);
+/// What one crate's `Cargo.toml` alone cannot answer, gathered over the walk.
+#[derive(Default)]
+struct Inheritance {
+    workspaces: Vec<WorkspaceRoot>,
+    /// Dirs of the crates with `publish = { workspace = true }`.
+    publish: HashSet<String>,
+}
+
+/// What a `[workspace]` manifest passes on to the crates below it.
+struct WorkspaceRoot {
+    dir: String,
+    /// `[workspace.dependencies]` renames (alias -> real crate name).
+    renames: HashMap<String, String>,
+    /// `[workspace.package].publish` is `false` or `[]`.
+    private: bool,
+}
 
 fn walk_dir(
     root: &Path,
     dir: &Path,
     excluded: &[&str],
     out: &mut Vec<ManifestInfo>,
-    workspaces: &mut Vec<WorkspaceRenames>,
+    inheritance: &mut Inheritance,
 ) {
     // An unreadable directory is skipped, never an abort.
     let Ok(entries) = fs::read_dir(dir) else {
@@ -68,18 +86,22 @@ fn walk_dir(
         if file_type.is_symlink() {
             continue;
         }
+        // Reading a named pipe would block the walk until something writes to it.
+        if !file_type.is_dir() && !file_type.is_file() {
+            continue;
+        }
         let name = entry.file_name();
         let name = name.to_string_lossy();
         let full = entry.path();
 
         if file_type.is_dir() {
             if !excluded.iter().any(|e| *e == name) {
-                walk_dir(root, &full, excluded, out, workspaces);
+                walk_dir(root, &full, excluded, out, inheritance);
             }
         } else if name == "package.json" {
-            out.push(parse_manifest(root, &full, Ecosystem::Node, workspaces));
+            out.push(parse_manifest(root, &full, Ecosystem::Node, inheritance));
         } else if name == "Cargo.toml" {
-            out.push(parse_manifest(root, &full, Ecosystem::Rust, workspaces));
+            out.push(parse_manifest(root, &full, Ecosystem::Rust, inheritance));
         }
     }
 }
@@ -98,7 +120,7 @@ fn parse_manifest(
     root: &Path,
     path: &Path,
     ecosystem: Ecosystem,
-    workspaces: &mut Vec<WorkspaceRenames>,
+    inheritance: &mut Inheritance,
 ) -> ManifestInfo {
     let base = ManifestInfo::blank(
         path.to_string_lossy().into_owned(),
@@ -118,7 +140,7 @@ fn parse_manifest(
 
     let parsed = match ecosystem {
         Ecosystem::Node => parse_node_manifest(base.clone(), &raw),
-        Ecosystem::Rust => parse_cargo_manifest(base.clone(), &raw, workspaces),
+        Ecosystem::Rust => parse_cargo_manifest(base.clone(), &raw, inheritance),
     };
     match parsed {
         Ok(info) => info,
@@ -137,6 +159,8 @@ const NODE_DEP_FIELDS: &[(&str, DepKind)] = &[
 ];
 
 fn parse_node_manifest(base: ManifestInfo, raw: &str) -> Result<ManifestInfo, String> {
+    // npm drops a leading byte-order mark; serde_json rejects one.
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let pkg: serde_json::Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let pkg = pkg.as_object().ok_or("package.json is not a JSON object")?;
 
@@ -156,7 +180,7 @@ fn parse_node_manifest(base: ManifestInfo, raw: &str) -> Result<ManifestInfo, St
             };
             let specifier_kind = classify_node_specifier(&specifier);
             deps.push(DepDecl {
-                name: npm_alias_target(&specifier).unwrap_or(name).to_string(),
+                name: alias_target(&specifier).unwrap_or(name).to_string(),
                 kind: *kind,
                 specifier,
                 specifier_kind,
@@ -212,15 +236,42 @@ fn str_field(value: Option<&serde_json::Value>) -> Option<String> {
     value.and_then(|v| v.as_str()).map(str::to_string)
 }
 
-/// The real package an `npm:<name>[@<range>]` alias points at.
-fn npm_alias_target(spec: &str) -> Option<&str> {
-    let rest = spec.strip_prefix("npm:")?;
-    // Skip the first char so a scope's leading '@' is not read as the range.
-    let name = match rest.get(1..).and_then(|r| r.rfind('@')) {
-        Some(at) => &rest[..at + 1],
-        None => rest,
-    };
-    (!name.is_empty()).then_some(name)
+/// The real package an alias points at: `npm:<name>[@<range>]`, or pnpm's
+/// `workspace:<name>@<range>`. `None` for any other specifier.
+fn alias_target(spec: &str) -> Option<&str> {
+    if let Some(rest) = spec.strip_prefix("npm:") {
+        // An '@' at the start opens a scope, not the range.
+        return match rest.rfind('@').filter(|at| *at > 0) {
+            Some(at) => Some(&rest[..at]),
+            None => (!rest.is_empty() && !is_version_range(rest)).then_some(rest),
+        };
+    }
+    let rest = spec.strip_prefix("workspace:")?;
+    let (at, _) = rest.char_indices().skip(1).find(|(_, c)| *c == '@')?;
+    let name = &rest[..at];
+    // `workspace:../a@b` and `workspace:packages/@acme/ui` are paths.
+    let is_path = name.starts_with('.') || (name.contains('/') && !name.starts_with('@'));
+    (!is_path).then_some(name)
+}
+
+/// Whether what follows `npm:` is a version range, as Yarn's `npm:^1.2.3`, and
+/// not a package name. A name may start with a digit (`7zip`).
+fn is_version_range(text: &str) -> bool {
+    if text.starts_with(['^', '~', '<', '>', '=', '*']) {
+        return true;
+    }
+    let after = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    if after.len() == text.len() {
+        return false;
+    }
+    let mut rest = after.chars();
+    match rest.next() {
+        None | Some(' ' | '|') => true,
+        Some('.') => rest
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, 'x' | 'X' | '*')),
+        Some(_) => false,
+    }
 }
 
 fn classify_node_specifier(spec: &str) -> SpecifierKind {
@@ -242,7 +293,7 @@ fn classify_node_specifier(spec: &str) -> SpecifierKind {
 const CARGO_DEP_TABLES: &[(&str, DepKind)] = &[
     ("dependencies", DepKind::Prod),
     ("dev-dependencies", DepKind::Dev),
-    ("dev_dependencies", DepKind::Dev), // deprecated cargo alias, still accepted
+    ("dev_dependencies", DepKind::Dev), // deprecated, accepted before edition 2024
     ("build-dependencies", DepKind::Build),
     ("build_dependencies", DepKind::Build),
 ];
@@ -250,7 +301,7 @@ const CARGO_DEP_TABLES: &[(&str, DepKind)] = &[
 fn parse_cargo_manifest(
     base: ManifestInfo,
     raw: &str,
-    workspaces: &mut Vec<WorkspaceRenames>,
+    inheritance: &mut Inheritance,
 ) -> Result<ManifestInfo, String> {
     let doc: toml::Value = toml::from_str(raw).map_err(|e| e.to_string())?;
     let doc = doc.as_table().ok_or("Cargo.toml is not a table")?;
@@ -259,14 +310,20 @@ fn parse_cargo_manifest(
     push_cargo_deps(doc, &mut deps);
     // `[target.'cfg(…)'.dependencies]` and friends hold the same tables.
     if let Some(targets) = doc.get("target").and_then(|v| v.as_table()) {
-        for platform in targets.values().filter_map(|v| v.as_table()) {
+        // Sorted by key for the same reason as `package.json`'s tables: toml has a
+        // `preserve_order` feature too.
+        let mut platforms: Vec<_> = targets.iter().collect();
+        platforms.sort_by(|a, b| a.0.cmp(b.0));
+        for platform in platforms.into_iter().filter_map(|(_, v)| v.as_table()) {
             push_cargo_deps(platform, &mut deps);
         }
     }
 
     let empty = toml::value::Table::new();
+    // `[project]` is the deprecated name of `[package]`, accepted before edition 2024.
     let pkg = doc
         .get("package")
+        .or_else(|| doc.get("project"))
         .and_then(|v| v.as_table())
         .unwrap_or(&empty);
     let workspace = doc
@@ -284,7 +341,18 @@ fn parse_cargo_manifest(
                 Some((alias.clone(), real))
             })
             .collect();
-        workspaces.push((base.dir.clone(), renames));
+        inheritance.workspaces.push(WorkspaceRoot {
+            dir: base.dir.clone(),
+            renames,
+            private: workspace
+                .get("package")
+                .and_then(|package| package.get("publish"))
+                .is_some_and(publishes_nowhere),
+        });
+    }
+    let publish = pkg.get("publish");
+    if publish.and_then(|p| p.get("workspace")) == Some(&toml::Value::Boolean(true)) {
+        inheritance.publish.insert(base.dir.clone());
     }
 
     let workspaces = workspace
@@ -302,12 +370,7 @@ fn parse_cargo_manifest(
         name: toml_str(pkg.get("name")),
         // `version.workspace = true` parses as a table — only plain strings count.
         version: toml_str(pkg.get("version")),
-        // `publish = []` allows no registry, the same as `publish = false`.
-        private: match pkg.get("publish") {
-            Some(toml::Value::Boolean(b)) => !b,
-            Some(toml::Value::Array(registries)) => registries.is_empty(),
-            _ => false,
-        },
+        private: publish.is_some_and(publishes_nowhere),
         description: toml_str(pkg.get("description")),
         workspaces,
         entry: crate::model::Entry::default(),
@@ -321,10 +384,20 @@ fn parse_cargo_manifest(
     })
 }
 
-/// A member's `foo = { workspace = true }` inherits any `package = "…"` rename
-/// from its workspace root, taken as the nearest enclosing `[workspace]`
-/// manifest (an explicit `package.workspace` path is not followed).
-fn apply_workspace_renames(manifests: &mut [ManifestInfo], workspaces: &[WorkspaceRenames]) {
+/// Whether a `publish` value allows no registry: `false`, or `[]`.
+fn publishes_nowhere(publish: &toml::Value) -> bool {
+    match publish {
+        toml::Value::Boolean(allowed) => !allowed,
+        toml::Value::Array(registries) => registries.is_empty(),
+        _ => false,
+    }
+}
+
+/// Fill in what a crate takes from its workspace root: the `package = "…"`
+/// rename behind a `foo = { workspace = true }`, and `publish`. The root is the
+/// nearest enclosing `[workspace]` manifest (an explicit `package.workspace`
+/// path is not followed).
+fn apply_workspace_inheritance(manifests: &mut [ManifestInfo], inheritance: &Inheritance) {
     let encloses = |ws: &str, dir: &str| {
         ws.is_empty() || dir == ws || dir.strip_prefix(ws).is_some_and(|r| r.starts_with('/'))
     };
@@ -332,18 +405,22 @@ fn apply_workspace_renames(manifests: &mut [ManifestInfo], workspaces: &[Workspa
         .iter_mut()
         .filter(|m| m.ecosystem == Ecosystem::Rust)
     {
-        let Some((_, renames)) = workspaces
+        let Some(workspace) = inheritance
+            .workspaces
             .iter()
-            .filter(|(ws, _)| encloses(ws, &m.dir))
-            .max_by_key(|(ws, _)| ws.len())
+            .filter(|ws| encloses(&ws.dir, &m.dir))
+            .max_by_key(|ws| ws.dir.len())
         else {
             continue;
         };
+        if inheritance.publish.contains(&m.dir) {
+            m.private = workspace.private;
+        }
         for dep in &mut m.deps {
             if dep.specifier_kind != SpecifierKind::Workspace {
                 continue;
             }
-            if let Some(real) = renames.get(&dep.name) {
+            if let Some(real) = workspace.renames.get(&dep.name) {
                 dep.name = real.clone();
             }
         }

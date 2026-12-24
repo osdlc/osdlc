@@ -330,6 +330,23 @@ returns, as `\n`, `\t` and `\r`. The characters shown are listed under
 "Untrusted text" in [`@osdlc/ux`](../ux#readme). Both are experimental. The
 Rust twin has `reveal` and `reveal_line`.
 
+### Printing a line of untrusted values
+
+To print a line made of paths, names or messages from outside the tool, clean
+each value on its own with the `stripEach` template tag, re-exported from
+`@osdlc/ux`. If you clean the joined line instead, a value that ends in an
+unfinished escape sequence takes the text after it along:
+
+```ts
+import { stripEach } from '@osdlc/cli-tool'
+
+const path = '/tmp/a\x1b]'
+stripEach`cannot remove ${path}: ${'denied'}` // 'cannot remove /tmp/a: denied'
+```
+
+`stripEach({ newline: true, tab: true })` returns a tag that keeps line feeds
+and tabs. The template's own text is left as written. Experimental.
+
 ### `runMain`
 
 Assigns `process.exitCode` rather than calling `process.exit`, because
@@ -1062,7 +1079,7 @@ prompt.
 
 Experimental: the `devlink`, `command`, `config-command`, `trust-command`,
 `guide`, `testing`, `mcp` and `http` entries; the wrapping and color helpers;
-`reveal` and `revealLine`;
+`reveal`, `revealLine` and `stripEach`;
 the text and choice prompts, `openTty`, `requireInteractive`,
 `NotInteractiveError` and the `required` and `flag` prompt options; and
 `systemDirs`, `VendorDirs`, `closestMatches` and `didYouMean`, which the root
@@ -1072,9 +1089,9 @@ types follow `@osdlc/tiered-dirs`.
 The experimental exports of `@osdlc/cli-tool`:
 
 `AskChecklistOptions`, `AskChoiceOptions`, `AskTextOptions`, `AskYesNoOptions`, `ChecklistItem`, `DEFAULT_WIDTH`, `DevlinkWhere`, `InstallKind`, `MAX_WIDTH`, `NotInteractiveError`,
-`NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `Terminal`, `UpdateCheck`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
+`NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `StripEachTag`, `Terminal`, `UpdateCheck`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
 `closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `reveal`,
-`revealLine`, `systemDirs`, `wrapText`
+`revealLine`, `stripEach`, `systemDirs`, `wrapText`
 
 The experimental exports of `@osdlc/cli-tool/command`:
 
