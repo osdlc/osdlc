@@ -70,6 +70,10 @@ function kindOf(run: () => unknown): string | null {
   throw e
 }
 
+function codeOf(run: () => unknown): unknown {
+  return (thrown(run) as { code?: unknown } | null)?.code
+}
+
 // `tmpdir()` on macOS is under `/var`, a symlink to `/private/var`, so the raw
 // spelling exercises the canonical-root comparison. On Windows it can hold a
 // short (8.3) name, which only `realpathSync.native` expands.
@@ -561,11 +565,19 @@ describe('a path of many segments takes linear time', () => {
     { on: 'a fake filesystem', guard: new PathGuard(table({ '/v': '/v' })), root: () => at('/v') },
     { on: 'the real disk', guard: nodeGuard, root: () => realpathSync.native(tmp) },
   ]
+  /** macOS measures the whole path first, so there it is too long to resolve. glibc stops at the first missing name. */
+  const tooLong = (guard: PathGuard, root: string) =>
+    guard === nodeGuard &&
+    !WINDOWS &&
+    codeOf(() => realpathSync.native(`${root}/${names}`)) === 'ENAMETOOLONG'
 
   test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let kind: string | null = null
     let got = ''
-    expect(elapsed(() => (got = guard.resolve(root(), names)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+    const run = () => (kind = kindOf(() => (got = guard.resolve(root(), names))))
+    expect(elapsed(run)).toBeLessThan(LINEAR_MS)
+    if (tooLong(guard, root())) expect(kind).toBe('unresolvable')
+    else expect(got === join(root(), names)).toBe(true)
   })
 
   test('realPath, behind a dangling link', { timeout: 120_000 }, () => {
@@ -579,14 +591,17 @@ describe('a path of many segments takes linear time', () => {
     let got = false
     const inner = `${root()}/${names}`
     expect(elapsed(() => (got = guard.contains(root(), inner)))).toBeLessThan(LINEAR_MS)
-    expect(got).toBe(true)
+    expect(got).toBe(!tooLong(guard, root()))
   })
 
   test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let kind: string | null = null
     let got = ''
     const path = `${root()}/${names}`
-    expect(elapsed(() => (got = guard.realPath(path)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+    const run = () => (kind = kindOf(() => (got = guard.realPath(path))))
+    expect(elapsed(run)).toBeLessThan(LINEAR_MS)
+    if (tooLong(guard, root())) expect(kind).toBe('unresolvable')
+    else expect(got === join(root(), names)).toBe(true)
   })
 })
 
