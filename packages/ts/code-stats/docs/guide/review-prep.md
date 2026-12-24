@@ -96,7 +96,8 @@ The checks cover TypeScript and JavaScript sources (not deleted files, not decla
 not files under `dist/`, `fixtures/` or `vendored/`) and need the `typescript` compiler API: the
 checkout's own copy when it has one, else the one beside code-stats. Without it they are skipped
 and `notes` says so. A source too large to read (over 2 MB) is named in `notes`. A test file is one
-the `tests` group holds.
+the `tests` group holds, or one on a documentation path that has a test's name or directory, such as
+`examples/a.test.ts`.
 
 | Kind | Basis | Rule |
 | --- | --- | --- |

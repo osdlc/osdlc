@@ -78,6 +78,10 @@ export interface ProbeRecord {
 }
 
 export interface InternalCollectOptions extends CollectOptions {
+  /**
+   * Called for each probe that answered before its timeout and before
+   * `signal` aborted. Not called for a withheld runner.
+   */
   probeObserver?: ((probe: ProbeRecord) => void) | undefined
 }
 
@@ -237,6 +241,10 @@ export async function collectRunners(
       }
       const recording = observer === undefined ? own : recordReads(own, reads, queries, lookups)
 
+      // Whether the caller had aborted by the time the runner answered. Read
+      // then, because another runner's callback can abort before the report
+      // is handled below.
+      let stopped = false
       const startedAt = performance.now()
       const work = (async (): Promise<RunnerReport> => {
         try {
@@ -244,6 +252,8 @@ export async function collectRunners(
           return { ...head, ...result, skippedForExec: false }
         } catch (err) {
           return failed(describe(err))
+        } finally {
+          stopped = signal.aborted
         }
       })()
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -262,8 +272,10 @@ export async function collectRunners(
 
       const durationMs = performance.now() - startedAt
       options.onProbe?.({ runner: spec.id, durationMs })
-      // A probe cut off at its timeout read only part of what it needs, so it is not stored.
-      if (answer !== null) {
+      // A probe cut off at its timeout read only part of what it needs, so it
+      // is not stored. Nor is one that was still running when the caller
+      // aborted: with its tool killed, a runner can still answer `ok`, with less.
+      if (answer !== null && !stopped) {
         observer?.({
           runner: spec.id,
           kind: spec.role.kind,

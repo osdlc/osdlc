@@ -131,6 +131,18 @@ describe('parseCargo', () => {
     ).toBeUndefined()
   })
 
+  test('an inherited publish and the workspace value it takes are kept apart', () => {
+    const member = parseCargo('[package]\nname = "a"\npublish.workspace = true\n', 'Cargo.toml')
+    expect(member.inheritsPublish).toBe(true)
+    expect(member.private).toBeUndefined()
+    const workspace = (publish: string) =>
+      parseCargo(`[workspace.package]\npublish = ${publish}\n`, 'Cargo.toml').workspacePrivate
+    expect(workspace('false')).toBe(true)
+    expect(workspace('[]')).toBe(true)
+    expect(workspace('true')).toBeUndefined()
+    expect(workspace('["mine"]')).toBeUndefined()
+  })
+
   test('workspace is read from the parsed tables, not from the text', () => {
     const inString = '[package]\nname = "x"\ndescription = """\n[workspace]\n"""\n'
     expect(parseCargo(inString, 'Cargo.toml').workspace).toBe(false)

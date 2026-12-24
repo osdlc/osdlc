@@ -24,8 +24,8 @@ use crate::hosts::session_panes::{
     SessionPane, bound_pane, remember_session_pane, remembered_session_panes, session_of_pane,
 };
 use crate::hosts::{
-    Runner, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr, stdout,
-    strs,
+    Runner, delivery, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr,
+    stdout, strs,
 };
 use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, str_of, tmpdir};
 
@@ -712,7 +712,8 @@ impl SendPart for OrcaHost {
         }
         match res {
             Some(r) if ran(&r) => parse_orca_send_response(&stdout(&r)),
-            _ => SendReceipt::REFUSED,
+            Some(r) => delivery(&r),
+            None => SendReceipt::REFUSED,
         }
     }
 }

@@ -9,7 +9,7 @@
  * behind every verdict included.
  */
 
-import { ansiColors, paint, stripControls } from '@osdlc/ux'
+import { ansiColors, paint, stripControls, stripEach } from '@osdlc/ux'
 
 import { keyOf } from './approval.ts'
 import type { Preview } from './clean.ts'
@@ -138,17 +138,13 @@ function sizeCell(row: Row): string {
 }
 
 function repoHeader(sweep: RepoSweep): string {
-  return stripControls(headerText(sweep))
-}
-
-function headerText(sweep: RepoSweep): string {
-  const name = sweep.repo?.root ?? sweep.path
+  const name = stripControls(sweep.repo?.root ?? sweep.path)
   if (sweep.repo === null) return name
   const repo = sweep.repo
   // Each remote judged besides the default one, marked when it was not fetched.
   const others = judgedRemotes(repo)
     .filter((r) => r.name !== repo.remote)
-    .map((r) => (repo.fetchedRemotes.includes(r.name) ? r.name : `${r.name} not fetched`))
+    .map((r) => (repo.fetchedRemotes.includes(r.name) ? r.name : stripEach`${r.name} not fetched`))
   const bits = [
     repo.slug,
     `default ${repo.mainBranch}`,
@@ -156,7 +152,7 @@ function headerText(sweep: RepoSweep): string {
     isUnfetched(repo) ? 'not fetched' : null,
     ...others,
   ]
-  return `${name}  (${bits.filter((b) => b !== null).join(', ')})`
+  return `${name}  (${bits.flatMap((b) => (b === null ? [] : [stripControls(b)])).join(', ')})`
 }
 
 /** A repository's notes on what the sweep judged without, one line each under its header. */
@@ -467,8 +463,8 @@ function renderDuplicates(duplicates: readonly DuplicateCheckout[]): string | nu
   if (duplicates.length === 0) return null
   const lines = ['Duplicate checkouts']
   for (const { slug, roots, renamedFrom } of duplicates) {
-    const renamed = renamedFrom === undefined ? '' : ` (renamed from ${renamedFrom.join(', ')})`
-    lines.push(`  ${stripControls(`${slug}${renamed}`)}`)
+    const from = renamedFrom?.map((name) => stripControls(name)).join(', ')
+    lines.push(stripEach`  ${slug}${from === undefined ? '' : ` (renamed from ${from})`}`)
     for (const root of roots) lines.push(`    ${stripControls(root)}`)
   }
   return lines.join('\n')
@@ -755,7 +751,7 @@ export function renderLateDrops(dropped: readonly Dropped[], style: Style = PLAI
   return dropped
     .map(
       (d) =>
-        `  ${style.review('skip')}  ${shownRow(d.row)}\n      ${style.review(stripControls(`${d.reason}: ${d.detail}`))}\n`,
+        `  ${style.review('skip')}  ${shownRow(d.row)}\n      ${style.review(stripEach`${d.reason}: ${d.detail}`)}\n`,
     )
     .join('')
 }
@@ -780,14 +776,12 @@ export function renderReceipt(
   const lines: string[] = []
   // A run shown live has printed its dropped rows and steps already.
   for (const d of opts.steps === false ? [] : receipt.dropped) {
-    lines.push(
-      `${style.review('skipped  ')}${stripControls(`${d.row} — ${d.reason} (${d.detail})`)}`,
-    )
+    lines.push(`${style.review('skipped  ')}${stripEach`${d.row} — ${d.reason} (${d.detail})`}`)
   }
   for (const s of opts.steps === false ? [] : receipt.steps) {
-    const what = `${s.row} — ${s.command}`
+    const what = stripEach`${s.row} — ${s.command}`
     const tail = s.error ?? s.verification
-    lines.push(`${resultWord(s, style)} ${stripControls(`${what}${tail ? ` (${tail})` : ''}`)}`)
+    lines.push(`${resultWord(s, style)} ${what}${tail ? stripEach` (${tail})` : ''}`)
   }
   if (lines.length > 0) lines.push('')
   const [counts = '', ...rest] = renderRunSummary(receipt, {

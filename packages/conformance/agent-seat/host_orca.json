@@ -1048,6 +1048,93 @@
           ]
         },
         {
+          "name": "send that times out is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "send",
+                  "--terminal",
+                  "term_1",
+                  "--text",
+                  "hi",
+                  "--enter",
+                  "--wait-submit",
+                  "10",
+                  "--json"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "send",
+                  "--terminal",
+                  "term_1",
+                  "--text",
+                  "hi",
+                  "--enter",
+                  "--wait-submit",
+                  "10",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send with two agents is not accepted",
           "input": {
             "script": [
