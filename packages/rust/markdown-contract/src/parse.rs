@@ -160,6 +160,96 @@ fn with_body<T>(
     f(root, &Cx::new(body, line_offset, base))
 }
 
+/// Every source line of a code block in `source`, opening fence through closing fence,
+/// code nested in lists, block quotes and footnotes included. Lines count from the top
+/// of `source`, frontmatter included, as every `pos.line` does. The tree keeps only
+/// the code blocks directly under a heading, so this parses the body again.
+///
+/// The lines are the ones mdast gives the TypeScript package's code nodes, which differ
+/// from comrak's sourcepos in two places. Indented code ends at its last line that is
+/// not blank. A fence that is never closed runs to its container's end: at the top level,
+/// or in a list item that the document ends in, that is the last line of the document,
+/// the empty one after a final line break included; elsewhere it is its last content line
+/// and the blank lines after it, read from the code's text (comrak's sourcepos for an
+/// unclosed fence in a container is not reliable), and one line more when the next line
+/// starts a list item or a block quote. In a block quote it is its last content line.
+pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> {
+    let split = split_frontmatter(source);
+    let prefix_len = source.len() - split.body.len();
+    let line_offset = source[..prefix_len].bytes().filter(|&b| b == b'\n').count() as u32;
+    let body = split.body.strip_prefix('\u{feff}').unwrap_or(&split.body);
+    let lines: Vec<&str> = body.split('\n').collect();
+    let blank = |line: u32| {
+        lines
+            .get(line as usize - 1)
+            .is_none_or(|l| l.trim_matches([' ', '\t', '\r']).is_empty())
+    };
+    let last_line = lines.len() as u32;
+
+    let arena = Arena::new();
+    let root = comrak::parse_document(&arena, body, &gfm_options());
+    let mut out = std::collections::BTreeSet::new();
+    for node in root.descendants() {
+        let NodeValue::CodeBlock(cb) = &node.data.borrow().value else {
+            continue;
+        };
+        let sp = node.data.borrow().sourcepos;
+        let start = sp.start.line as u32;
+        let end = if !cb.fenced {
+            let mut end = (sp.end.line as u32).max(start);
+            while end > start && blank(end) {
+                end -= 1;
+            }
+            end
+        } else if cb.closed {
+            sp.end.line as u32
+        } else {
+            let content = cb.literal.matches('\n').count() as u32
+                + u32::from(!cb.literal.is_empty() && !cb.literal.ends_with('\n'));
+            let end = start + content;
+            let in_quote = node
+                .ancestors()
+                .any(|a| matches!(a.data.borrow().value, NodeValue::BlockQuote));
+            if in_quote {
+                end
+            } else if (end + 1..=last_line).all(blank) {
+                last_line
+            } else if lines
+                .get(end as usize)
+                .is_some_and(|next| starts_container(next))
+            {
+                // mdast ends the code after the line break before a list item or a block
+                // quote, on the next line.
+                end + 1
+            } else {
+                end
+            }
+        };
+        out.extend((start..=end.max(start)).map(|l| l + line_offset));
+    }
+    out
+}
+
+/// Whether `line` starts a list item (`-`, `+`, `*`, or up to nine digits and `.` or
+/// `)`, then whitespace or the line's end) or a block quote (`>`), after any indent.
+fn starts_container(line: &str) -> bool {
+    let rest = line.trim_start_matches([' ', '\t']);
+    if rest.starts_with('>') {
+        return true;
+    }
+    let after_marker = match rest.strip_prefix(['-', '+', '*']) {
+        Some(after) => after,
+        None => {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            match rest[digits..].strip_prefix(['.', ')']) {
+                Some(after) if (1..=9).contains(&digits) => after,
+                _ => return false,
+            }
+        }
+    };
+    after_marker.is_empty() || after_marker.starts_with([' ', '\t', '\r'])
+}
+
 // ── comrak projection ────────────────────────────────────────────────────────────────
 
 fn gfm_options() -> Options<'static> {
