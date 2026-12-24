@@ -2,6 +2,8 @@
 //! `@osdlc/file-lock`'s `held.test.ts` and `takeover-race.test.ts`.
 
 use std::fs::{self, File, FileTimes};
+#[cfg(unix)]
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, SystemTime};
@@ -319,6 +321,221 @@ fn errors_other_than_gone_are_returned_not_reported_as_a_lost_lock() {
     assert!(update_lock(&lock, &token, |c| c.clone()).is_err());
     assert!(release_lock(&lock, &token).is_err());
     fs::set_permissions(&lock, fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+/// The caller could never learn from an unsettled lock that its holder, or
+/// whether it is stale, cannot be read.
+#[cfg(unix)]
+#[test]
+fn a_held_lock_that_cannot_be_read_is_an_error_not_an_unsettled_lock() {
+    use std::os::unix::fs::PermissionsExt;
+    if is_root() {
+        return; // root reads through any mode
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let lock = lock_in(&dir);
+    claimed(claim_lock(&lock, &json!({}), never).unwrap());
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+    let err = claim_lock(&lock, &json!({}), always).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::PermissionDenied);
+    assert!(lock.exists());
+    assert!(beside(&dir).is_empty(), "{:?}", beside(&dir));
+}
+
+/// The rule takes the folder's write permission away, so what a takeover does
+/// next is refused.
+#[cfg(unix)]
+#[test]
+fn a_takeover_that_is_refused_is_an_error_not_an_unsettled_lock() {
+    use std::os::unix::fs::PermissionsExt;
+    if is_root() {
+        return; // root writes in any folder
+    }
+    for dead_marker in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = lock_in(&dir);
+        fs::write(&lock, "{\"token\": \"dead\"}").unwrap();
+        if dead_marker {
+            let marker = marker_for(&lock, "{\"token\": \"dead\"}");
+            fs::write(&marker, "").unwrap();
+            age(&marker, 60);
+        }
+        let folder = |mode| {
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let claim = claim_lock(&lock, &json!({}), |_: &HeldLock| {
+            folder(0o500);
+            true
+        });
+        folder(0o700);
+        assert_eq!(
+            claim.unwrap_err().kind(),
+            ErrorKind::PermissionDenied,
+            "dead marker: {dead_marker}"
+        );
+    }
+}
+
+/// Puts something at a path.
+#[cfg(unix)]
+type Put = fn(&Path);
+
+/// Each kind of thing that is not a lock file, put at a path, and how the
+/// error names it.
+#[cfg(unix)]
+const NOT_LOCKS: [(Put, &str); 4] = [
+    (|at| fs::create_dir(at).unwrap(), "a directory"),
+    (
+        |at| {
+            let target = at.with_extension("target");
+            fs::write(&target, "{\"token\": \"t\"}").unwrap();
+            age(&target, 60);
+            std::os::unix::fs::symlink(&target, at).unwrap();
+        },
+        "a symlink",
+    ),
+    (
+        |at| std::os::unix::fs::symlink("nowhere", at).unwrap(),
+        "a symlink",
+    ),
+    (
+        |at| {
+            let made = std::process::Command::new("mkfifo").arg(at).status();
+            assert!(made.unwrap().success());
+        },
+        "not a regular file",
+    ),
+];
+
+#[cfg(unix)]
+#[test]
+fn a_claim_on_something_other_than_a_file_is_an_error_that_names_it() {
+    for (put, what) in NOT_LOCKS {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = lock_in(&dir);
+        put(&lock);
+        let before = beside(&dir);
+        let err = claim_lock(&lock, &json!({}), |held: &HeldLock| {
+            panic!("the rule was asked about {held:?}")
+        })
+        .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidInput);
+        assert_eq!(
+            err.to_string(),
+            format!("not a lock file: {} is {what}", lock.display())
+        );
+        assert!(fs::symlink_metadata(&lock).is_ok());
+        assert_eq!(beside(&dir), before);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_token_calls_answer_false_for_something_other_than_a_file_and_leave_it() {
+    for (put, what) in NOT_LOCKS {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = lock_in(&dir);
+        put(&lock);
+        let before = beside(&dir);
+        let modified = || fs::metadata(&lock).and_then(|m| m.modified()).ok();
+        let was = modified();
+        assert!(!touch_lock(&lock, "t").unwrap(), "{what}");
+        assert!(!update_lock(&lock, "t", |c| c.clone()).unwrap(), "{what}");
+        assert!(!release_lock(&lock, "t").unwrap(), "{what}");
+        assert!(fs::symlink_metadata(&lock).is_ok(), "{what}");
+        assert_eq!(modified(), was, "{what}");
+        assert_eq!(beside(&dir), before);
+    }
+}
+
+/// It would block every takeover of the lock.
+#[cfg(unix)]
+#[test]
+fn something_other_than_a_file_at_the_markers_name_is_an_error_that_names_it() {
+    for (put, what) in NOT_LOCKS {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = lock_in(&dir);
+        fs::write(&lock, "{\"token\": \"dead\"}").unwrap();
+        let marker = marker_for(&lock, "{\"token\": \"dead\"}");
+        put(&marker);
+        let err = claim_lock(&lock, &json!({}), always).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!("not a lock file: {} is {what}", marker.display())
+        );
+        assert!(lock.exists());
+    }
+}
+
+/// The time is set on the file the token was read from, and its owner may do
+/// that whatever the file's mode.
+#[cfg(unix)]
+#[test]
+fn a_lock_its_owner_may_only_read_can_be_touched() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let lock = lock_in(&dir);
+    let token = claimed(claim_lock(&lock, &json!({}), never).unwrap());
+    age(&lock, 60);
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(touch_lock(&lock, &token).unwrap());
+    let modified = fs::metadata(&lock).unwrap().modified().unwrap();
+    assert!(modified.elapsed().unwrap_or_default() < Duration::from_secs(30));
+}
+
+#[cfg(unix)]
+#[test]
+fn update_keeps_the_locks_permission_bits() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let lock = lock_in(&dir);
+    let token = claimed(claim_lock(&lock, &json!({}), never).unwrap());
+    for mode in [0o600, 0o640, 0o666, 0o400] {
+        fs::set_permissions(&lock, fs::Permissions::from_mode(mode)).unwrap();
+        assert!(update_lock(&lock, &token, |c| c.clone()).unwrap());
+        let kept = fs::metadata(&lock).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(kept, mode, "{kept:o} for {mode:o}");
+    }
+}
+
+/// serde_json reads some numbers as a neighbouring double unless it is asked
+/// not to, and an update writes back every field it was given.
+#[test]
+fn update_writes_a_number_back_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = lock_in(&dir);
+    fs::write(&lock, "{\"token\": \"t\", \"at\": 1766538453282.7039}").unwrap();
+    assert!(update_lock(&lock, "t", |c| c.clone()).unwrap());
+    let text = fs::read_to_string(&lock).unwrap();
+    assert!(text.contains("1766538453282.7039"), "{text}");
+}
+
+/// Writes past the size limit fail in a child process whose limit is zero.
+#[cfg(unix)]
+#[test]
+fn a_claim_whose_file_cannot_be_written_leaves_no_file() {
+    const LOCK: &str = "OSDLC_FILE_LOCK_TEST_FULL";
+    if let Some(lock) = std::env::var_os(LOCK) {
+        let err = claim_lock(Path::new(&lock), &json!({}), never).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::FileTooLarge);
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let child = std::process::Command::new("sh")
+        .args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_claim_whose_file_cannot_be_written_leaves_no_file",
+        ])
+        .env(LOCK, lock_in(&dir))
+        .output()
+        .unwrap();
+    assert!(child.status.success(), "{child:?}");
+    // The child ran this test, not none.
+    let said = String::from_utf8_lossy(&child.stdout);
+    assert!(said.contains("1 passed"), "{said}");
+    assert!(beside(&dir).is_empty(), "{:?}", beside(&dir));
 }
 
 #[cfg(unix)]
