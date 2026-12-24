@@ -5,6 +5,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -25,8 +26,11 @@ const DOCKER = `#!/usr/bin/env bash
 case "$1" in
   image) echo linux/amd64 ;;
   # Slow, as the engine is: the command must wait for the container, not for this.
-  # It fails before the container has started, and always under STUCK.
-  kill) sleep 0.5; [[ -z "$STUCK" && -e "$STUB/$2.started" ]] || exit 1; touch "$STUB/$2.killed" ;;
+  # It fails before the container has started, and hangs under STUCK.
+  kill)
+    echo "$2" >> "$STUB/kills"
+    [[ -z "$STUCK" ]] || exec sleep 5
+    sleep 0.5; [[ -e "$STUB/$2.started" ]] || exit 1; touch "$STUB/$2.killed" ;;
   run)
     while [[ "$1" != --name ]]; do shift; done
     touch "$STUB/$RUN.launched"
@@ -179,16 +183,19 @@ describe('a story-shots run', { timeout: 30_000 }, () => {
   it('gives up on a stuck engine at a second signal, but not at a repeat of the first', async () => {
     const a = start('a', { STUCK: '1' })
     await running('a')
-    // 'exit', not 'close': its container lives on, and holds stderr open.
-    const ended = new Promise((resolve) => a.child.on('exit', (_, signal) => resolve(signal)))
     a.child.kill('SIGINT')
     await says(a, 'stopping the container')
     a.child.kill('SIGINT')
-    await new Promise((resolve) => setTimeout(resolve, 2000))
+    await new Promise((resolve) => setTimeout(resolve, 2500))
     expect(a.child.signalCode).toBeNull()
+    // Past two retries, still the one `docker kill` that hangs.
+    expect(readFileSync(join(work, 'kills'), 'utf8').trim().split('\n')).toHaveLength(1)
     a.child.kill('SIGINT')
-    expect(await ended).toBe('SIGINT')
-    expect(a.stderr).toContain('may still be running')
+    // It resolves on 'close', so nothing is left holding stderr open.
+    expect(await a.exit).toBe('SIGINT')
+    expect(a.stderr).toMatch(/may still be running; stop it with `docker kill story-shots-/)
+    // The stand-in's container ended with its `docker run`.
+    appendFileSync(join(work, 'log'), 'killed a\n')
     expect(existsSync(join(work, 'story-shots.lock'))).toBe(false)
   })
 

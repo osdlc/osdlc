@@ -56,8 +56,8 @@ async function takeLock(path) {
 }
 
 /**
- * Runs the script. Resolves once its container is gone, to its exit code, or to
- * the signal that interrupted it.
+ * Runs the script. Resolves once its container is gone, or a second signal
+ * gives up on it, to its exit code, or to the signal that interrupted it.
  */
 function runScript() {
   return new Promise((done) => {
@@ -79,7 +79,11 @@ function runScript() {
       // One at a time: a stuck engine must not collect them.
       if (killing) return
       killing = true
-      const kill = spawn('docker', ['kill', container], { stdio: 'ignore' })
+      const kill = spawn('docker', ['kill', container], {
+        stdio: 'ignore',
+        timeout: 10_000,
+        killSignal: 'SIGKILL',
+      })
       for (const event of ['error', 'exit']) kill.on(event, () => (killing = false))
     }
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
@@ -91,7 +95,11 @@ function runScript() {
           stop()
           stopping = setInterval(stop, 1000)
         } else if (performance.now() - signalledAt > GIVE_UP_MS) {
-          console.error(`story-shots: container ${container} may still be running`)
+          console.error(
+            `story-shots: the container may still be running; stop it with \`docker kill ${container}\``,
+          )
+          // The script's `docker run` too, which would hold our output open.
+          spawnSync('pkill', ['-KILL', '-P', String(child.pid)])
           child.kill('SIGKILL')
         }
       })
