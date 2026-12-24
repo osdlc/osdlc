@@ -10,8 +10,9 @@
 //! contains [`otty_tag`], which `terminal` appends to the tab title. A query
 //! with a session id matches by the id's tag alone (or, for a tab opened
 //! before ids were tagged, the cwd's tag), never by a bare cwd field. `send`
-//! goes only to a tagged pane showing an agent in the foreground: the tag
-//! stays in the title after the agent exits and the tab holds a plain shell.
+//! goes only to a tagged pane showing an agent in the foreground (the tag
+//! stays in the title after the agent exits and the tab holds a plain shell),
+//! and only when exactly one is left.
 
 use command_seam::{failure_text, ran};
 use detect_harness::{BUILTIN_HARNESSES, HARNESS_ALIASES};
@@ -20,7 +21,7 @@ use serde_json::{Map, Value};
 use crate::contract::*;
 use crate::harness::{command_line, session_via_terminal};
 use crate::hosts::{
-    FocusReader, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, strs,
+    FocusReader, Probe, Runner, delivery, focus_move, opts, quiet_run, resolve_runner, run, strs,
 };
 use crate::util::{js_number, on_path, parse_json, session_id_slug, short_hash};
 
@@ -248,13 +249,12 @@ impl OttyHost {
         quiet_run(&*self.runner(), &otty_list_argv(), &opts(cwd, 10_000))
     }
 
-    /// The first pane for the query, or `None`.
-    fn resolve_pane(&self, target: &FindQuery, mut pick: OttyPick) -> Option<String> {
-        let out = self.list_output(&target.cwd)?;
+    /// The panes for the query, in listed order.
+    fn resolve_panes(&self, target: &FindQuery, mut pick: OttyPick) -> Vec<String> {
         pick.session_id.clone_from(&target.session_id);
-        parse_otty_panes(&out, &target.cwd, &pick)
-            .into_iter()
-            .next()
+        self.list_output(&target.cwd)
+            .map(|out| parse_otty_panes(&out, &target.cwd, &pick))
+            .unwrap_or_default()
     }
 }
 
@@ -325,21 +325,23 @@ impl SessionPart for OttyHost {
 
 impl SendPart for OttyHost {
     fn send(&self, req: &SendRequest) -> SendReceipt {
-        // Otty has no delivery confirmation.
+        // Otty has no delivery confirmation. Only a tagged tab that shows an
+        // agent, and only when exactly one is left.
         let pick = OttyPick {
             tagged_only: true,
             agent_only: true,
             ..OttyPick::default()
         };
-        let Some(pane) = self.resolve_pane(&req.query(), pick) else {
+        let panes = self.resolve_panes(&req.query(), pick);
+        let [pane] = panes.as_slice() else {
             return SendReceipt::REFUSED;
         };
         let res = run(
             &*self.runner(),
-            &otty_send_argv(&pane, &req.text),
+            &otty_send_argv(pane, &req.text),
             &opts(&req.cwd, 15_000),
         );
-        SendReceipt::sent_if(ran(&res))
+        delivery(&res)
     }
 }
 
@@ -416,10 +418,11 @@ impl FocusAttempt for OttyHost {
 
 impl CapturePart for OttyHost {
     fn capture(&self, query: &FindQuery) -> Option<String> {
-        let pane = self.resolve_pane(query, OttyPick::default())?;
+        let panes = self.resolve_panes(query, OttyPick::default());
+        let pane = panes.first()?;
         quiet_run(
             &*self.runner(),
-            &otty_capture_argv(&pane),
+            &otty_capture_argv(pane),
             &opts(&query.cwd, 10_000),
         )
     }

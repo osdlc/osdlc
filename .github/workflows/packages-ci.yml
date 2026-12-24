@@ -265,7 +265,8 @@ jobs:
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-git') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/config-layers') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ecosystem') ||
-      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pr-update'))
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pr-update') ||
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pack-schema'))
     uses: ./.github/workflows/packages-windows-tier2.yml
     with:
       packages: ${{ needs.packages.outputs.packages }}

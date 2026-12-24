@@ -23,8 +23,8 @@ use crate::harness::{command_argv, session_via_terminal};
 use crate::hosts::Probe;
 use crate::hosts::registry::{HostStateOptions, RegistryTrustOptions, registry_dir_of};
 use crate::hosts::vscode_client::{
-    PING_TIMEOUT_MS, SharedTransport, VscodeReply, VscodeWindow, live_windows, socket_transport,
-    window_for_cwd,
+    NO_REPLY, PING_TIMEOUT_MS, SharedTransport, TIMED_OUT, VscodeReply, VscodeWindow, live_windows,
+    socket_transport, window_for_cwd,
 };
 use crate::util::is_within;
 
@@ -236,7 +236,12 @@ impl SendPart for VscodeHost {
             ("text", Value::String(req.text.clone())),
         ];
         fields.extend(session_field(req.session_id.as_ref()));
-        SendReceipt::sent_if(self.call(w, &body("send", fields)).flag("accepted"))
+        let reply = self.call(w, &body("send", fields));
+        // The extension may act on a request it has not answered.
+        if matches!(&reply, VscodeReply::Err(e) if e == TIMED_OUT || e == NO_REPLY) {
+            return SendReceipt::UNCERTAIN;
+        }
+        SendReceipt::sent_if(reply.flag("accepted"))
     }
 }
 

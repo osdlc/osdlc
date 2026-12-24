@@ -309,13 +309,16 @@ pub(crate) fn native_path(bytes: &[u8]) -> PathBuf {
     }
 }
 
-/// [`trimmed_or_none`], as a [`native_path`].
+/// The one path git printed, as a [`native_path`], or `None` on a declared
+/// absence or a blank result. Only the line's own ending is dropped: a folder
+/// name can end in a space.
 pub(crate) fn path_or_none(r: &CommandResult) -> Option<PathBuf> {
-    if !answered(r) {
+    if !answered(r) || r.stdout.trim_ascii().is_empty() {
         return None;
     }
-    let out = r.stdout.trim_ascii();
-    (!out.is_empty()).then(|| native_path(out))
+    let out = r.stdout.strip_suffix(b"\n").unwrap_or(&r.stdout);
+    let out = out.strip_suffix(b"\r").unwrap_or(out);
+    Some(native_path(out))
 }
 
 /// Non-blank lines of `out`, verbatim.
@@ -363,6 +366,17 @@ mod tests {
 
     fn config_like() -> GitVerb<Option<String>> {
         GitVerb::new(["config", "--get", "a.b"], &[1], |r| Ok(trimmed_or_none(r)))
+    }
+
+    #[test]
+    fn path_or_none_drops_the_line_ending_and_no_space_of_the_name() {
+        let path = |out: &str| path_or_none(&CommandResult::exited(0).stdout(out));
+        assert_eq!(path("/x/a \n"), Some(native_path(b"/x/a ")));
+        assert_eq!(path("/x/a\r\n"), Some(native_path(b"/x/a")));
+        assert_eq!(path("\n"), None);
+        assert_eq!(path(""), None);
+        let absent = CommandResult::exited(128).stdout("/x\n");
+        assert_eq!(path_or_none(&absent), None);
     }
 
     #[test]

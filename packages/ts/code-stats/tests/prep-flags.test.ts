@@ -53,6 +53,14 @@ describe('long-function', () => {
     expect(kinds(prep(fx))).toEqual([['long-function', 'src/long.ts']])
   })
 
+  test('a test on a documentation path is not flagged, other code there is', () => {
+    const { fx } = branchRepo(
+      { 'src/keep.ts': 'export const k = 1\n' },
+      { 'examples/long.test.ts': body(88), 'examples/long.ts': body(88) },
+    )
+    expect(kinds(prep(fx))).toEqual([['long-function', 'examples/long.ts']])
+  })
+
   test('near misses: one line short, and long but mostly old', () => {
     const old = body(97)
     const edited = old
@@ -98,6 +106,17 @@ describe('test-only-export', () => {
       line: 2,
       measurements: { name: 'helperForTest', importers: ['tests/util.test.ts'] },
     })
+  })
+
+  test('a test under examples/ is a test importer', () => {
+    const { fx } = branchRepo(
+      { 'src/a.ts': 'export const a = 1\n' },
+      {
+        'src/a.ts': 'export const a = 1\nexport const onlyTested = 2\n',
+        'examples/a.test.ts': "import { onlyTested } from '../src/a.ts'\nonlyTested\n",
+      },
+    )
+    expect(kinds(prep(fx))).toEqual([['test-only-export', 'src/a.ts']])
   })
 
   test('near misses: also used by source, never imported, or not added by this change', () => {

@@ -128,13 +128,33 @@ function planCodex(command: readonly string[], spec: AgentCallSpec): PlannedCall
   }
 
   if (spec.mcp?.servers !== undefined) {
-    for (const [name, server] of Object.entries(spec.mcp.servers)) {
+    // codex splits an override's key at every `.`, quoted or not, and starts only
+    // a server whose name is ASCII letters, digits, `-` and `_`, so any other name
+    // cannot be passed.
+    const servers = Object.entries(spec.mcp.servers)
+    const named = servers.filter(([name]) => BARE_KEY.test(name))
+    const skipped = servers.map(([name]) => name).filter((name) => !BARE_KEY.test(name))
+    for (const [name, server] of named) {
       for (const [key, value] of Object.entries(server)) {
         if (value === null || value === undefined) continue
         argv.push('-c', `mcp_servers.${name}.${key}=${toToml(value)}`)
       }
     }
-    note(notes, 'mcp.servers', 'approximated', 'rendered as -c mcp_servers.* config overrides')
+    const detail: string[] = []
+    if (named.length > 0 || skipped.length === 0) {
+      detail.push('rendered as -c mcp_servers.* config overrides')
+    }
+    if (skipped.length > 0) {
+      detail.push(
+        `skipped (codex takes only ASCII letters, digits, - and _ in a server name): ${skipped.join(', ')}`,
+      )
+    }
+    note(
+      notes,
+      'mcp.servers',
+      named.length === 0 && skipped.length > 0 ? 'dropped' : 'approximated',
+      detail.join('; '),
+    )
     if (spec.mcp.strict === true) {
       note(
         notes,
@@ -236,6 +256,9 @@ function planCodex(command: readonly string[], spec: AgentCallSpec): PlannedCall
   }
 }
 
+/** A TOML bare key. codex takes the same characters in an MCP server's name. */
+const BARE_KEY = /^[A-Za-z0-9_-]+$/
+
 /** Render a JSON value as a TOML literal for `-c key=value` overrides. */
 function toToml(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value)
@@ -247,7 +270,7 @@ function toToml(value: unknown): string {
   }
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `${k} = ${toToml(v)}`)
+      .map(([k, v]) => `${BARE_KEY.test(k) ? k : JSON.stringify(k)} = ${toToml(v)}`)
       .join(', ')
     return `{${entries}}`
   }

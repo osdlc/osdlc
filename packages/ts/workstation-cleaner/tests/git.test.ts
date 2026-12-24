@@ -699,6 +699,7 @@ describe('explanations', () => {
     'nested-repository',
     'branch-in-other-worktree',
     'submodule-unreadable',
+    'worktree-unreadable',
   ]
 
   test('the legend covers every blocker, risk, hold and failure the plugin raises', () => {
