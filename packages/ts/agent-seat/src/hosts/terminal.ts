@@ -27,9 +27,10 @@ export function makeTerminalHost(
 ): Host {
   const makeRunner = opts.streamRunner ?? streamRunner
   const terminal = (req: CommandRequest): number => {
-    // The session id goes in the child's environment, not an `env` prefix, so the PATH check
-    // below still names the command. `req.env` stays in the argv and wins over it.
-    const [bin, ...rest] = withEnv(req.argv, req.env)
+    // The session id goes in the child's environment, not an `env` prefix, so without
+    // `req.env` the PATH check below names the command. `req.env` stays in the argv and wins over it.
+    // An empty argv is refused before `env` goes in front of it: `env` alone prints the environment.
+    const [bin, ...rest] = req.argv.length === 0 ? [] : withEnv(req.argv, req.env)
     if (bin === undefined) throw new Error('empty argv')
     if (!onPath(bin)) throw new Error(`'${bin}' is not on PATH`)
     const env = req.sessionId === undefined ? undefined : { [SESSION_ID_ENV]: req.sessionId }

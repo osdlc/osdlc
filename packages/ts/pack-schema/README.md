@@ -243,7 +243,8 @@ pack the reader has.
 Each rule names one property. `where` maps properties to a value or a list of values (any of them);
 all must hold. `allowedWhen`, `forbiddenWhen` and `matchesWhen` test whether a property is present,
 so they may not name one with a default; a `matchesWhen` spec must be the same shape of value as the
-property it narrows.
+property it narrows, and `contains` needs a list. This holds for an inherited rule too. When a record
+or kind declares the property again, or takes it from another base, the rule must still fit it.
 
 | Rule            | Keys                                           | Fails when                                                                    |
 | --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
