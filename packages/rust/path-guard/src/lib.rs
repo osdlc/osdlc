@@ -109,8 +109,8 @@ pub enum PathError {
     Escapes(String, PathBuf),
     /// The check could not finish: the path passes through more than
     /// [`MAX_LINK_HOPS`] symlinks, such as a loop, spends the check's
-    /// resolver-call budget, or is or leads to a path that is too long for
-    /// the operating system. Holds the input.
+    /// resolver-call budget, or, except on Windows, is or leads to a path that
+    /// is too long for the operating system. Holds the input.
     #[error(
         "path cannot be resolved: {0:?} follows too many links, spends the call budget or is too long"
     )]

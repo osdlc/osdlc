@@ -100,16 +100,16 @@ assert_eq!(lexical::to_relative(root, &abs).unwrap(), "a.md");
 
 `PathError` names the first rule a path broke. Besides the lexical kinds:
 
-| Variant           | Meaning                                                                         |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `Escapes`         | Proved outside the root                                                         |
-| `Unresolvable`    | More than `MAX_LINK_HOPS` (40) links, the call budget spent, or a path too long |
-| `EmptyRoot`       | The root is the empty path. `argument` names which one.                         |
-| `NotUnderRoot`    | `lexical::to_relative`: the path does not start with the root                   |
-| `NotAbsolute`     | A path argument is relative or empty. `argument` names which one.               |
-| `ReservedName`    | On Windows, a segment is a device name such as `NUL`. The guard refuses it.     |
-| `AlternateStream` | On Windows, a segment names a stream such as `ab:c`. The guard refuses it.       |
-| `NotUtf8`         | A path is not valid UTF-8. Rust only: the TypeScript twin has no such kind.     |
+| Variant           | Meaning                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| `Escapes`         | Proved outside the root                                                                             |
+| `Unresolvable`    | More than `MAX_LINK_HOPS` (40) links, the call budget spent, or, except on Windows, a path too long |
+| `EmptyRoot`       | The root is the empty path. `argument` names which one.                                             |
+| `NotUnderRoot`    | `lexical::to_relative`: the path does not start with the root                                       |
+| `NotAbsolute`     | A path argument is relative or empty. `argument` names which one.                                   |
+| `ReservedName`    | On Windows, a segment is a device name such as `NUL`. The guard refuses it.                         |
+| `AlternateStream` | On Windows, a segment names a stream such as `ab:c`. The guard refuses it.                          |
+| `NotUtf8`         | A path is not valid UTF-8. Rust only: the TypeScript twin has no such kind.                         |
 
 `guard.contains` returns `Ok(false)` where it cannot prove containment, and
 `Err` only for an argument it refuses. `guard.real_path` fails for a relative

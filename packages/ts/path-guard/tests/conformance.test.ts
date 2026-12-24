@@ -40,9 +40,18 @@ const sections = suite.sections
  */
 const casesOf = (name: string): Case[] => sections[name]?.cases ?? []
 
-/** A section's cases for `unix` only: those with a `..`, which pin the POSIX rule. */
+/**
+ * A section's cases for `unix` only: those with a `..`, which pin the POSIX
+ * rule, and one with a name too long for the filesystem.
+ */
 const unixOnly = (name: string): Case[] =>
   casesOf(name).filter((c) => c.platforms !== undefined && !c.platforms.includes('windows'))
+
+/**
+ * Whether Windows can hold every name in a path. A longer one lands nowhere,
+ * so there is no place on disk to compare the guard's answer with.
+ */
+const fitsOnWindows = (path: string): boolean => path.split('/').every((name) => name.length <= 255)
 
 /** The on-disk sections whose `unix`-only cases the Windows test below checks. */
 const CHECKED_ON_WINDOWS = ['resolve_on_disk', 'contains_on_disk']
@@ -109,8 +118,8 @@ describe('conformance suite', () => {
 describe.runIf(WINDOWS)('on-disk cases for unix only, on Windows', () => {
   describe('resolve_on_disk', () => {
     for (const c of unixOnly('resolve_on_disk')) {
-      test(c.name, () => {
-        const input = c.input as unknown as Tree & { root: string; path: string }
+      const input = c.input as unknown as Tree & { root: string; path: string }
+      test.runIf(fitsOnWindows(input.path))(c.name, () => {
         inScratch(input, (scratch) => {
           // Asks the guard, then writes a file there and sees where it lands.
           const root = join(scratch, input.root)

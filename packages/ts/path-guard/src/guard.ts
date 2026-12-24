@@ -64,8 +64,9 @@ export class PathGuard {
    * for a relative one, checked first. Then any kind `lexical.validateRelative`
    * throws for `raw`, and on Windows `reserved_name` or `alternate_stream`.
    * Then kind `unresolvable` when the walk of `root` or of the result follows
-   * more than {@link MAX_LINK_HOPS} links, spends its resolver calls or meets a
-   * path that is too long for the operating system, and `escapes` when the result lies outside `root`, or when the resolver answers
+   * more than {@link MAX_LINK_HOPS} links, spends its resolver calls or, except
+   * on Windows, meets a path that is too long for the operating system, and
+   * `escapes` when the result lies outside `root`, or when the resolver answers
    * a real path that is not canonical (relative, or with a `.` or `..`
    * segment) for `root` or for a part of the result.
    * @example
