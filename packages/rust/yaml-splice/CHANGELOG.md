@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A document nested more than 255 levels deep is refused as malformed YAML.
+  One of about 50,000 levels used to overflow the stack and end the process.
+
 ## [0.5.2](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.1...yaml-splice/v0.5.2) - 2026-12-24
 
 ### Fixed

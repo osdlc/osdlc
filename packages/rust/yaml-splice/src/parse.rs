@@ -77,6 +77,8 @@
 //! - one with two different keys that read as the same text, such as `1:`
 //!   and `'1':`, [`ParseError::KeyCollision`].
 
+use std::collections::HashMap;
+
 use saphyr_parser::{Event, Parser, ScalarStyle};
 
 use crate::value::{Mapping, Value, integer_from_digits};
@@ -91,6 +93,31 @@ use crate::value::{Mapping, Value, integer_from_digits};
 /// with no aliases at all), so a fixed budget stops hostile input and costs
 /// ordinary documents nothing.
 const MAX_ALIAS_EXPANSION_NODES: usize = 10_000;
+
+/// How many collections deep a document's value may nest, a copy an alias
+/// stands for included.
+///
+/// Reading, comparing, rendering and dropping a [`Value`] recurse once per
+/// level, so a short text such as `- - - …` could overflow the stack, which
+/// aborts the process. It is the limit `saphyr-parser` has for flow
+/// collections, which are the only ones it limits.
+pub(crate) const MAX_NESTING: usize = 255;
+
+pub(crate) fn nests_too_deep() -> ParseError {
+    ParseError::Syntax(format!(
+        "collections nest more than {MAX_NESTING} levels deep"
+    ))
+}
+
+/// Whether the collections of `v` nest more than `levels` deep. It goes no
+/// deeper than that to tell.
+pub(crate) fn nests_deeper_than(v: &Value, levels: usize) -> bool {
+    match v {
+        Value::Seq(items) => levels == 0 || items.iter().any(|v| nests_deeper_than(v, levels - 1)),
+        Value::Map(map) => levels == 0 || map.iter().any(|(_, v)| nests_deeper_than(v, levels - 1)),
+        _ => false,
+    }
+}
 
 /// Why a document could not be parsed.
 ///
@@ -381,6 +408,9 @@ pub(crate) fn collect_events(src: &str) -> Result<Vec<Ev>, ParseError> {
         match kind {
             EvKind::SeqStart(_) | EvKind::MapStart(_) => {
                 let shape = Shape::of(&kind, &src[start..end], parent.map(|(shape, _)| shape));
+                if open.len() == MAX_NESTING {
+                    return Err(nests_too_deep());
+                }
                 open.push((shape, false));
             }
             EvKind::SeqEnd | EvKind::MapEnd => match open.pop().map(|(shape, _)| shape) {
@@ -677,7 +707,10 @@ fn looks_like_float(s: &str) -> bool {
 /// Builds the [`Value`] tree, resolving aliases as it goes.
 struct Builder<'a> {
     events: &'a [Ev],
-    /// Completed anchor values, keyed by `saphyr`'s anchor id.
+    /// Completed anchored nodes, keyed by `saphyr`'s anchor id: the event each
+    /// starts at, and its [`count_nodes`]. An alias builds the node again from
+    /// there. Keeping a copy of every value would copy a node once for each
+    /// anchored collection it is inside of.
     ///
     /// Populated when a node finishes, never before, which is what makes a
     /// recursive alias detectable: `&x [*x]` reaches its `*x` while id `x` is
@@ -686,18 +719,25 @@ struct Builder<'a> {
     /// "found unknown anchor" at the event stage). Ids are unique per
     /// definition, so a redefined anchor gets a fresh id and the "latest
     /// definition wins" rule follows from that.
-    anchors: Vec<(usize, Value)>,
+    anchors: HashMap<usize, (usize, usize)>,
     /// Remaining node budget for alias expansion; see
     /// [`MAX_ALIAS_EXPANSION_NODES`].
     budget: usize,
+    /// How many collections the node being built is inside of.
+    depth: usize,
+    /// Whether the node being built is the copy an alias stands for, which is
+    /// charged for as a whole.
+    copying: bool,
 }
 
 impl<'a> Builder<'a> {
     fn new(events: &'a [Ev]) -> Self {
         Builder {
             events,
-            anchors: Vec::new(),
+            anchors: HashMap::new(),
+            copying: false,
             budget: MAX_ALIAS_EXPANSION_NODES,
+            depth: 0,
         }
     }
 
@@ -717,12 +757,13 @@ impl<'a> Builder<'a> {
         match &self.events[i].kind {
             EvKind::Scalar(text, style, anchor, tag) => {
                 let v = resolve_scalar(text, *style, *tag);
-                self.record_anchor(*anchor, &v);
+                self.record_anchor(*anchor, i, &v);
                 Ok((v, i + 1))
             }
             EvKind::Alias(id) => Ok((self.resolve_alias(*id)?, i + 1)),
             EvKind::SeqStart(anchor) => {
                 let anchor = *anchor;
+                self.enter()?;
                 let mut items = Vec::new();
                 let mut j = i + 1;
                 while j < self.events.len() && !matches!(self.events[j].kind, EvKind::SeqEnd) {
@@ -730,12 +771,14 @@ impl<'a> Builder<'a> {
                     items.push(v);
                     j = next;
                 }
+                self.depth -= 1;
                 let v = Value::Seq(items);
-                self.record_anchor(anchor, &v);
+                self.record_anchor(anchor, i, &v);
                 Ok((v, j + 1))
             }
             EvKind::MapStart(anchor) => {
                 let anchor = *anchor;
+                self.enter()?;
                 let mut map = Mapping::new();
                 // Resolved keys, kept typed: `1` and `'1'` are different keys
                 // with the same text, which is a collision, not a duplicate.
@@ -762,38 +805,57 @@ impl<'a> Builder<'a> {
                     map.insert(key, v);
                     j = after_val;
                 }
+                self.depth -= 1;
                 let v = Value::Map(map);
-                self.record_anchor(anchor, &v);
+                self.record_anchor(anchor, i, &v);
                 Ok((v, j + 1))
             }
             _ => Ok((Value::Null, i + 1)),
         }
     }
 
-    fn record_anchor(&mut self, anchor: usize, value: &Value) {
+    /// Goes one collection deeper. The events are within the limit, but the
+    /// copy an alias stands for can go past it.
+    fn enter(&mut self) -> Result<(), ParseError> {
+        if self.depth == MAX_NESTING {
+            return Err(nests_too_deep());
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    /// Records the anchored node that starts at event `i`, once it is built.
+    fn record_anchor(&mut self, anchor: usize, i: usize, value: &Value) {
         // 0 is `saphyr`'s "no anchor"; real ids start at 1.
-        if anchor != 0 {
-            self.anchors.push((anchor, value.clone()));
+        if anchor != 0 && !self.copying {
+            let mut nodes = 0;
+            count_nodes(value, &mut nodes);
+            self.anchors.insert(anchor, (i, nodes));
         }
     }
 
     fn resolve_alias(&mut self, id: usize) -> Result<Value, ParseError> {
-        let Some((_, value)) = self.anchors.iter().find(|(a, _)| *a == id) else {
+        let Some(&(start, cost)) = self.anchors.get(&id) else {
             return Err(ParseError::Syntax(
                 "recursive yaml alias: an anchor cannot contain an alias to itself".to_string(),
             ));
         };
-        // Charge the budget before cloning, so a bomb is refused rather than
-        // materialised and then complained about. The stored value is itself
-        // budget-bounded, which keeps this count cheap.
-        let cost = count_nodes(value);
+        // An alias inside the copy is a part of the copy's cost.
+        if self.copying {
+            return Ok(self.build_node(start)?.0);
+        }
+        // Charge the budget before copying, so a bomb is refused rather than
+        // materialised and then complained about.
         let Some(remaining) = self.budget.checked_sub(cost) else {
             return Err(ParseError::Syntax(format!(
                 "yaml alias expansion exceeded {MAX_ALIAS_EXPANSION_NODES} nodes"
             )));
         };
         self.budget = remaining;
-        Ok(value.clone())
+        self.copying = true;
+        let copy = self.build_node(start);
+        self.copying = false;
+        Ok(copy?.0)
     }
 }
 
@@ -810,12 +872,21 @@ fn same_key(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn count_nodes(v: &Value) -> usize {
+/// Adds the number of nodes in `v` to `nodes`. It stops once they are more than
+/// an alias may stand for, which is all that matters then.
+fn count_nodes(v: &Value, nodes: &mut usize) {
+    *nodes += 1;
+    let mut count = |v: &Value| {
+        if *nodes <= MAX_ALIAS_EXPANSION_NODES {
+            count_nodes(v, nodes);
+        }
+        *nodes <= MAX_ALIAS_EXPANSION_NODES
+    };
     match v {
-        Value::Seq(items) => 1 + items.iter().map(count_nodes).sum::<usize>(),
-        Value::Map(m) => 1 + m.iter().map(|(_, v)| count_nodes(v)).sum::<usize>(),
-        _ => 1,
-    }
+        Value::Seq(items) => items.iter().all(&mut count),
+        Value::Map(map) => map.iter().all(|(_, v)| count(v)),
+        _ => true,
+    };
 }
 
 /// Advance past one node without building it. The span walk needs only that.
@@ -1973,5 +2044,132 @@ mod tests {
         };
         let got = crate::edit_yaml(b"k: [a, {\"x\":# c\n y}]\n", &[edit]);
         assert!(matches!(got, Err(crate::EditError::UnsupportedPath { .. })));
+    }
+
+    #[test]
+    fn collections_nest_at_most_as_deep_as_the_limit() {
+        let deep = |open: &str, n: usize, close: &str| {
+            parse(&format!("{}x{}", open.repeat(n), close.repeat(n))).is_ok()
+        };
+        for (open, close, levels) in [
+            ("- ", "", 1),
+            ("[", "]", 1),
+            ("{k: ", "}", 1),
+            ("[k: ", "]", 2),
+        ] {
+            assert!(deep(open, MAX_NESTING / levels, close), "{open:?}");
+            assert!(!deep(open, MAX_NESTING / levels + 1, close), "{open:?}");
+        }
+        // An alias counts as what it stands for.
+        let alias = |n: usize| {
+            parse(&format!(
+                "- &a {}\n- {}*a\n",
+                "[".repeat(100) + &"]".repeat(100),
+                "- ".repeat(n)
+            ))
+        };
+        assert!(alias(MAX_NESTING - 101).is_ok());
+        assert!(matches!(
+            alias(MAX_NESTING - 100),
+            Err(ParseError::Syntax(_))
+        ));
+    }
+
+    /// Reading a document this deep recursed once for each level.
+    #[test]
+    fn nesting_to_the_limit_fits_a_small_stack() {
+        let too_deep = |got: Result<crate::EditOutcome, crate::EditError>| match got {
+            Err(e) => e.to_string().contains("deep") || e.to_string().contains("recursion limit"),
+            Ok(_) => false,
+        };
+        let read = move || {
+            let limit = "- ".repeat(MAX_NESTING - 1) + "x\n";
+            let src = format!("a:\n  {limit}b: 1\n");
+            let set = |value| {
+                [crate::FieldEdit::Set {
+                    key: "b".into(),
+                    value,
+                }]
+            };
+            assert!(crate::edit_yaml(src.as_bytes(), &set(Value::Int(2))).is_ok());
+            for open in ["- ", "[", "{a: ", "? ", "[a: ", "&a [", "[!!seq "] {
+                let src = format!("a:\n  {}", open.repeat(200_000));
+                let got = crate::edit_yaml(src.as_bytes(), &set(Value::Int(2)));
+                assert!(too_deep(got), "{open:?}");
+            }
+            // A path to the last level is walked, and one past it refused.
+            let path = |n: usize| -> Vec<crate::PathSegment> { vec!["k".into(); n] };
+            let at = |n: usize, value| {
+                [crate::FieldEdit::SetPath {
+                    path: path(n),
+                    value,
+                }]
+            };
+            let full = crate::edit_yaml(b"", &at(MAX_NESTING, Value::Int(1))).unwrap();
+            let again = crate::edit_yaml(&full.bytes, &at(MAX_NESTING, Value::Int(2))).unwrap();
+            assert!(again.changed);
+            for n in [MAX_NESTING + 1, 200_000] {
+                assert!(
+                    too_deep(crate::edit_yaml(b"a: 1\n", &at(n, Value::Int(1)))),
+                    "{n}"
+                );
+            }
+            // A value counts from where it is put.
+            let nested = |n: usize| (0..n).fold(Value::Int(1), |v, _| Value::Seq(vec![v]));
+            assert!(crate::edit_yaml(b"a: 1\n", &set(nested(MAX_NESTING - 1))).is_ok());
+            assert!(too_deep(crate::edit_yaml(
+                b"a: 1\n",
+                &set(nested(MAX_NESTING))
+            )));
+        };
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(read)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    /// A value deep enough to overflow the stack in a copy is refused before
+    /// anything copies it. It is taken apart in a loop, since dropping one
+    /// recurses too.
+    #[test]
+    fn a_deep_value_is_refused_before_it_is_copied() {
+        let mut value = Value::Int(1);
+        for _ in 0..200_000 {
+            value = Value::Seq(vec![value]);
+        }
+        let mut edits = [crate::FieldEdit::SetPath {
+            path: vec!["b".into()],
+            value,
+        }];
+        let got = crate::edit_yaml(b"a: 1\n", &edits);
+        assert!(matches!(got, Err(crate::EditError::InvalidResult { .. })));
+        let crate::FieldEdit::SetPath { value, .. } = &mut edits[0] else {
+            unreachable!()
+        };
+        while let Value::Seq(items) = value {
+            *value = items.pop().unwrap();
+        }
+    }
+
+    #[test]
+    fn an_alias_is_built_from_its_anchor() {
+        // An alias of a node that holds an alias, which costs its whole copy.
+        let ten = format!("- &a [{}]\n- &b [*a, *a]\n", ["x"; 10].join(", "));
+        let v = parse(&format!("{ten}- *b\n- &a y\n- *a\n- *b\n")).unwrap();
+        let Value::Seq(items) = v else { panic!() };
+        assert_eq!(items[2], items[1]);
+        assert_eq!(items[4], Value::from("y"));
+        // The second `a` does not change what `b` holds.
+        assert_eq!(items[5], items[1]);
+        // `*b` costs 23 nodes, and `*a` twice cost 22.
+        let within = (MAX_ALIAS_EXPANSION_NODES - 22) / 23;
+        assert!(parse(&format!("{ten}{}", "- *b\n".repeat(within))).is_ok());
+        assert!(parse(&format!("{ten}{}", "- *b\n".repeat(within + 1))).is_err());
+        // An anchor on each of many levels keeps no copy of what is below it.
+        let levels: String = (0..250).map(|i| format!("&a{i} [")).collect();
+        let src = format!("{levels}{}1{}", "1, ".repeat(50_000), "]".repeat(250));
+        assert!(parse(&src).is_ok());
     }
 }
