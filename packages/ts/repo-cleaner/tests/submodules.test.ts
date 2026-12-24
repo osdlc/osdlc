@@ -492,7 +492,10 @@ describe('a worktree git cannot read', () => {
     // Not 0, which would say that it is clean.
     expect(row.evidence).not.toHaveProperty('dirtyFiles')
     expect(row.evidence).not.toHaveProperty('unpushedCommits')
-    expect(row.evidence.readError).toMatch(/not (a|recognized as a) git repository|index file/)
+    // Newer git (2.56) words a `.git` file that leads nowhere as a gitfile that does not point to a repository.
+    expect(row.evidence.readError).toMatch(
+      /not (a|recognized as a) git repository|not point to a valid repository|index file/,
+    )
     expect(rowOf('branch:feat')).toMatchObject({ verdict: 'keep' })
     expect(rowOf(`worktree:${fine}`)).toMatchObject({ verdict: 'delete', blockers: [] })
     expect(rowOf('branch:fine')).toMatchObject({ verdict: 'delete' })
@@ -512,12 +515,11 @@ describe('a worktree git cannot read', () => {
       blockers: ['worktree-unreadable'],
       evidence: { readError: 'its .git is not a git repository' },
     })
-    // git passes over a link that leads round in a circle, too.
+    // Older git (2.43) passes over a link that leads round in a circle, too; 2.56 fails on it.
     rmSync(join(inside, '.git'), { recursive: true })
     symlinkSync('.git', join(inside, '.git'))
-    expect(sh(inside, ['status', '--porcelain'])).toBe('')
-    expect(inspectSubmodules(new Git(fx.root), inside).error).toBe(
-      'its .git is not a git repository',
+    expect(inspectSubmodules(new Git(fx.root), inside).error).toMatch(
+      /^its \.git is not a git repository$|error reading /,
     )
   })
 

@@ -244,6 +244,7 @@ import {
   sortNodesForRendering,
   ZOOM_SPEED,
 } from '@osdlc/json-canvas-core'
+import { matchesKeyboardEvent, type LogicalKey } from '@tanstack/hotkeys'
 import {
   type Component,
   computed,
@@ -1865,6 +1866,12 @@ onMounted(() => {
   )
 
   // ===== Panning & Keyboard shortcuts ======
+  // Ctrl or Cmd with `key`, on every platform. The match also holds on a layout
+  // that types no Latin letters, where the key's position counts.
+  const isModChord = (e: KeyboardEvent, key: LogicalKey, shift = false) =>
+    matchesKeyboardEvent(e, { ctrl: true, shift, key }) ||
+    matchesKeyboardEvent(e, { meta: true, shift, key })
+
   window.addEventListener(
     'keydown',
     (e) => {
@@ -1878,11 +1885,6 @@ onMounted(() => {
 
       // Only process action shortcuts when canvas is focused
       if (!isFocused.value) return
-
-      const isMod = e.ctrlKey || e.metaKey
-      // With Shift (or Caps Lock) held, browsers report the shifted letter —
-      // Ctrl+Shift+Z arrives as key 'Z' — so letter chords match lowercased.
-      const key = e.key.toLowerCase()
 
       // Don't handle shortcuts while focus is on a control inside the board
       // (focus-within keeps isFocused true there): a form field or editable
@@ -1899,21 +1901,21 @@ onMounted(() => {
       // before the guard below rather than after it.
 
       // Zoom in: Ctrl/Cmd + = or +
-      if (isMod && (e.key === '=' || e.key === '+')) {
+      if (isModChord(e, '=') || isModChord(e, '+')) {
         e.preventDefault()
         handleZoomIn()
         return
       }
 
       // Zoom out: Ctrl/Cmd + -
-      if (isMod && e.key === '-') {
+      if (isModChord(e, '-')) {
         e.preventDefault()
         handleZoomOut()
         return
       }
 
       // Reset zoom: Ctrl/Cmd + 0
-      if (isMod && e.key === '0') {
+      if (isModChord(e, '0')) {
         e.preventDefault()
         handleZoomReset()
         return
@@ -1953,21 +1955,21 @@ onMounted(() => {
       }
 
       // Ctrl/Cmd + A: select all nodes
-      if (isMod && key === 'a') {
+      if (isModChord(e, 'A')) {
         e.preventDefault()
         selectAllNodes()
         return
       }
 
       // Undo: Ctrl/Cmd + Z (without Shift)
-      if (isMod && key === 'z' && !e.shiftKey) {
+      if (isModChord(e, 'Z')) {
         e.preventDefault()
         undo()
         return
       }
 
       // Redo: Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y
-      if ((isMod && key === 'z' && e.shiftKey) || (isMod && key === 'y')) {
+      if (isModChord(e, 'Z', true) || isModChord(e, 'Y')) {
         e.preventDefault()
         redo()
         return
