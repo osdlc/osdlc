@@ -279,7 +279,9 @@ describe('tmux', () => {
       pid: 69357,
       tty: '/dev/ttys045',
     })
-    expect(calls.filter((c) => c.includes('display-message'))).toEqual([tmuxLivePaneArgv(name)])
+    expect(calls.filter((c) => c.includes('display-message'))).toEqual([
+      [...tmuxLivePaneArgv(name), ';', 'display-message', '-p', '-t', `=${name}:`, '#{pane_dead}'],
+    ])
     expect(calls.some((c) => c.join(' ') === tmuxPaneArgv(name).join(' '))).toBe(false)
     expect(tmuxLivePaneArgv('sd-x')).toEqual([
       '-u',

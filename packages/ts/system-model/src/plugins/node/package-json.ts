@@ -6,7 +6,7 @@ import type {
   DepFactSpecifierKind,
   PackageJsonFact,
 } from '../../manifests.ts'
-import { isTable, sortedEntries } from '../support/shared.ts'
+import { isTable, sortedEntries, stripBom } from '../support/shared.ts'
 
 const NODE_DEP_FIELDS: ReadonlyArray<[string, DepFactKind]> = [
   ['dependencies', 'prod'],
@@ -17,7 +17,7 @@ const NODE_DEP_FIELDS: ReadonlyArray<[string, DepFactKind]> = [
 
 /** Parse `package.json` text. Throws on invalid JSON or a non-object. */
 export function parsePackageJson(text: string, path: string): PackageJsonFact {
-  const parsed: unknown = JSON.parse(text)
+  const parsed: unknown = JSON.parse(stripBom(text))
   if (!isTable(parsed)) throw new Error('package.json is not a JSON object')
   const pkg = parsed
   const packageManagerPin = parsePin(pkg['packageManager'])
@@ -68,14 +68,32 @@ function classifySpecifier(spec: string): DepFactSpecifierKind {
   return 'registry'
 }
 
-/** The package an `npm:<name>[@<range>]` alias installs, or `undefined` for any other specifier. */
+/**
+ * What follows `npm:` when it is a version range, as Yarn's `npm:^1.2.3`, and
+ * not a package name. A name may start with a digit (`7zip`).
+ */
+const VERSION_RANGE = /^(?:[\^~<>=*]|[0-9]+(?:\.[0-9xX*]|[ |]|$))/
+
+/**
+ * The package an alias points at: `npm:<name>[@<range>]`, or pnpm's
+ * `workspace:<name>@<range>`. `undefined` for any other specifier.
+ */
 function aliasTarget(spec: string): string | undefined {
-  if (!spec.startsWith('npm:')) return undefined
-  const rest = spec.slice('npm:'.length)
-  // An `@` at the start opens a scope, not the range.
-  const at = rest.lastIndexOf('@')
-  const name = at > 0 ? rest.slice(0, at) : rest
-  return name === '' ? undefined : name
+  if (spec.startsWith('npm:')) {
+    const rest = spec.slice('npm:'.length)
+    // An `@` at the start opens a scope, not the range.
+    const at = rest.lastIndexOf('@')
+    if (at > 0) return rest.slice(0, at)
+    return rest === '' || VERSION_RANGE.test(rest) ? undefined : rest
+  }
+  if (!spec.startsWith('workspace:')) return undefined
+  const rest = spec.slice('workspace:'.length)
+  const at = rest.indexOf('@', 1)
+  if (at === -1) return undefined
+  const name = rest.slice(0, at)
+  // `workspace:../a@b` and `workspace:packages/@acme/ui` are paths.
+  const isPath = name.startsWith('.') || (name.includes('/') && !name.startsWith('@'))
+  return isPath ? undefined : name
 }
 
 function nodeDeps(pkg: Record<string, unknown>): DepFact[] {

@@ -124,7 +124,7 @@ impl fmt::Display for InstallPlatform {
     }
 }
 
-/// A CPU architecture agent-install runs on, as Node's `process.arch` names it.
+/// A CPU architecture cursor has builds for, as Node's `process.arch` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InstallArch {

@@ -120,6 +120,10 @@ describe('riskSignals', () => {
       '1 generated file(s) changed; check they were regenerated, not edited',
     ])
     expect(riskSignals(report(diff('lib/a.test.ts', ['+t()'])))).toEqual([])
+    // A test under examples/ is grouped as docs, and is still a test that changed.
+    const source = diff('lib/a.ts', ['+t()'])
+    expect(riskSignals(report(source + diff('examples/a.test.ts', ['+t()'])))).toEqual([])
+    expect(riskSignals(report(source + diff('examples/a.ts', ['+t()'])))).toHaveLength(1)
   })
 
   test('complexity is stated in exact totals, since the movers are capped', () => {

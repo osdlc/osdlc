@@ -1,13 +1,14 @@
 /**
  * Planning an install: from the options to the list of steps that will run.
  * Nothing here touches the disk or the network, so a plan can be shown
- * (`--dry-run`) or checked in a test before anything happens. Only the name of
- * the default work folder is random.
+ * (`--dry-run`) or checked in a test before anything happens. Only the
+ * defaults and a relative home or work folder read the process, and only the
+ * name of the default work folder is random.
  */
 
 import { randomBytes } from 'node:crypto'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir, userInfo } from 'node:os'
+import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 
@@ -23,7 +24,10 @@ import {
 
 /** What went wrong, as a word a caller can branch on. */
 export type AgentInstallErrorKind =
-  /** The options cannot work: an unknown harness, a malformed version or checksum. */
+  /**
+   * The options cannot work: an unknown harness, a malformed version or
+   * checksum, a home or work folder that is an empty path.
+   */
   | 'usage'
   /** The harness does not install on this operating system or CPU. */
   | 'unsupported'
@@ -71,16 +75,15 @@ export interface InstallOptions {
    */
   sha256?: string | undefined
   /**
-   * The home folder the CLI goes under, in `.local/`. An absolute path. Default:
-   * the user's home. claude's installer reads `$HOME`, not this option, so for
-   * claude it must be the folder `$HOME` names; with another one the last step
-   * finds no CLI here, or an older one.
+   * The home folder the CLI goes under, in `.local/`. A relative path starts at
+   * the current folder; an empty one is refused. claude's installer gets it as
+   * `HOME`. Default: the user's home.
    */
   home?: string | undefined
   /**
-   * A scratch folder for downloads. An absolute path to a folder only you can
-   * write to, since what is downloaded there is run. Default: `agent-install` in
-   * `$RUNNER_TEMP` on a GitHub Actions runner, else a new folder in the system
+   * A scratch folder for downloads, one that only you can write to, since what
+   * is downloaded there is run. A relative path starts at the current folder; an
+   * empty one is refused. Default: `agent-install` in `$RUNNER_TEMP` on a GitHub Actions runner, else a new folder in the system
    * temp folder, open to this user only and deleted when the install succeeds.
    */
   workDir?: string | undefined
@@ -188,7 +191,10 @@ export function planWith(options: InstallOptions, runnerTemp: string | undefined
     )
   }
 
-  const local = join(options.home ?? homedir(), '.local')
+  // Programs run in the work folder and this process does not, so a relative path would name two
+  // folders. `homedir` returns an empty `HOME` as it is; the user's record has the folder then.
+  const home = absolute('home', options.home ?? (homedir() || userInfo().homedir))
+  const local = join(home, '.local')
   const binDir = join(local, 'bin')
   const steps: InstallStep[] = [{ kind: 'mkdir', path: binDir }]
   let work = options.workDir ?? (runnerTemp ? join(runnerTemp, 'agent-install') : undefined)
@@ -196,21 +202,22 @@ export function planWith(options: InstallOptions, runnerTemp: string | undefined
   // for this install alone.
   const temporary = work === undefined
   if (work === undefined) {
-    const temp = tmpdir()
+    const temp = absolute('temp folder', tmpdir())
     work = join(temp, `agent-install-${randomBytes(8).toString('hex')}`)
     steps.push({ kind: 'mkdir', path: temp }, { kind: 'mkdir', path: work, private: true })
   } else {
+    work = absolute('work folder', work)
     steps.push({ kind: 'mkdir', path: work })
   }
   let cliPath: string
 
   switch (harness) {
     case 'claude': {
-      // The official installer takes the version as its argument and installs to ~/.local/bin.
+      // The official installer takes the version as its argument and installs to $HOME/.local/bin.
       const script = join(work, 'claude-install.sh')
       steps.push(
         { kind: 'download', url: 'https://claude.ai/install.sh', to: script },
-        { kind: 'run', command: 'bash', args: [script, version] },
+        { kind: 'run', command: 'env', args: [`HOME=${dirname(local)}`, 'bash', script, version] },
       )
       cliPath = join(binDir, 'claude')
       break
@@ -298,6 +305,15 @@ export function describeStep(step: InstallStep): string {
  */
 export function curlArgs(url: string, to: string): string[] {
   return [...CURL_ARGS, url, '-o', to]
+}
+
+/**
+ * `path`, from the current folder when it is relative. Normalized once here, since `join` drops a
+ * `..`, and through a symbolic link the path as written could name another folder.
+ */
+function absolute(what: string, path: string): string {
+  if (path === '') throw new AgentInstallError('usage', `the ${what} is an empty path`)
+  return isAbsolute(path) ? normalize(path) : resolve(path)
 }
 
 /** Inputs from Windows-edited workflows can carry carriage returns; an empty value means unset. */
