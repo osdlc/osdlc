@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4](https://github.com/osdlc/osdlc/compare/terminal-host/v0.3.3...terminal-host/v0.3.4) - 2026-12-24
+
+### Other
+
+- Merge remote-tracking branch 'origin/main' into chore/release-holds
+- *(rust)* let CI release terminal-host and idle-guard
+- Merge remote-tracking branch 'origin/main' into claude/project-thread-c17mzq
+- fix races in two host tests
+
 ## [0.3.3] - 2026-12-20
 
 First public release. A PTY session host for an application's integrated terminal: sessions over
