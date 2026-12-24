@@ -4,7 +4,8 @@
 //! Everything above this layer is pure: renders return
 //! [`ExportedFile`]s, not disk writes. This module is the thin
 //! side-effectful edge that materializes those virtual files onto a
-//! real filesystem, anchored against a caller-supplied project root.
+//! real filesystem, anchored against a caller-supplied project root or, at
+//! user scope, the home directory.
 //!
 //! [`write_tree`] writes a whole [`ExportedTree`]. [`install_skill`],
 //! [`install_agent`], [`install_hooks`], [`install_script`] and
@@ -95,7 +96,7 @@ fn set_executable(_path: &Path, _executable: bool) -> Result<()> {
 /// The current user's home directory — the anchor a [`Scope::User`] path
 /// joins onto, the way `project_root` is the anchor for [`Scope::Project`].
 ///
-/// Reads `HOME`, then `USERPROFILE` on Windows. Returns `None` when neither
+/// Reads `HOME`, then `USERPROFILE`, which Windows sets. Returns `None` when neither
 /// is set, which is normal in a sandbox or a CI container and must not be an
 /// error.
 pub fn user_anchor() -> Option<PathBuf> {
@@ -391,6 +392,48 @@ mod tests {
             "plain resource stays non-executable"
         );
         assert_eq!(mode_of("SKILL.md") & 0o111, 0);
+    }
+
+    /// Written after the rendered file, it would replace the skill.
+    #[test]
+    fn a_resource_named_skill_md_is_refused() {
+        let dir = TempDir::new().unwrap();
+        for name in ["SKILL.md", "skill.md"] {
+            let mut skill = Skill::new("My Skill", "desc", "body");
+            skill.resources.push(crate::SkillResource {
+                relative_path: name.into(),
+                content: b"peer".to_vec(),
+                executable: false,
+            });
+            let err = install_skill(&ClaudeCode, dir.path(), Scope::Project, &skill).unwrap_err();
+            assert!(matches!(err, Error::Validation(_)), "{err:?}");
+            assert!(err.to_string().contains(name), "{err}");
+            assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
+
+            skill.resources[0].relative_path = format!("examples/{name}");
+            let anchor = TempDir::new().unwrap();
+            let written =
+                install_skill(&ClaudeCode, anchor.path(), Scope::Project, &skill).unwrap();
+            assert_eq!(written.len(), 2);
+        }
+    }
+
+    #[test]
+    fn user_scope_moves_opencode_assets_under_dot_config() {
+        use crate::runtimes::OpenCode;
+        let home = TempDir::new().unwrap();
+        let skill = Skill::new("My Skill", "desc", "body");
+        assert_eq!(
+            install_skill_at(&OpenCode, home.path(), Scope::User, &skill).unwrap(),
+            [home
+                .path()
+                .join(".config/opencode/skills/my-skill/SKILL.md")]
+        );
+        let agent = Agent::new("Reviewer", "reviewer");
+        assert_eq!(
+            install_agent_at(&OpenCode, home.path(), Scope::User, &agent).unwrap(),
+            [home.path().join(".config/opencode/agents/reviewer.md")]
+        );
     }
 
     #[test]

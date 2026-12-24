@@ -28,12 +28,12 @@ pub fn render_agent_md(
         .collect();
 
     let mut b = FrontmatterBuilder::new(dialect);
-    b.scalar("name", &agent.slug);
+    b.text("name", &agent.slug);
     if let Some(desc) = agent.description.as_deref() {
-        b.scalar("description", desc);
+        b.text("description", desc);
     }
     if let Some(model) = agent.model.as_deref() {
-        b.scalar("model", model);
+        b.text("model", model);
     }
     if let Some(temp) = agent.temperature {
         b.scalar("temperature", &temp.to_string());
@@ -143,5 +143,19 @@ mod tests {
             &ToolRegistry::default(),
         );
         assert!(out.ends_with("---\n"));
+    }
+
+    #[test]
+    fn a_name_that_looks_typed_is_quoted_and_the_temperature_is_not() {
+        let mut a = sample_agent();
+        a.slug = "007".into();
+        let out = render_agent_md(
+            &a,
+            RuntimeId::ClaudeCode,
+            &dialect(),
+            &ToolRegistry::default(),
+        );
+        assert!(out.contains("\nname: \"007\"\n"), "{out}");
+        assert!(out.contains("\ntemperature: 0.3\n"), "{out}");
     }
 }
