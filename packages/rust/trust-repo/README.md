@@ -44,19 +44,20 @@ A tool with its own variable for the folder passes the folder itself to `TrustSt
 ## What a grant is keyed on
 
 The root's real path: as much of it as exists resolved through symlinks, the rest kept as
-written, so two paths to one repository share one grant. Not a content hash: a trusted
+written but for a `.` or `..`, which is folded, so two paths to one repository share one grant. Not a content hash: a trusted
 repository stays trusted after it pulls changes, until `untrust`.
 
 ## How it is stored
 
 One marker file per trusted root, named `<slug(basename(root))>-<first 16 hex of sha256(root)>`:
 `slug` turns each character outside `A-Za-z0-9._-` into one `-` per UTF-16 unit, as the
-TypeScript library does, and an empty basename is `root`. The file holds the resolved root and a
-newline, written to a temporary file and renamed. A marker counts when its first line is not
-blank; `list` also skips a file not named as the marker of the root it holds. Files ending
-`.tmp` are not grants, and per-scope folders (`<marker>.scopes/`) are left alone. On Unix the
-folder is 0700 and each marker 0600; `trust` tightens looser modes of the folder and of regular
-files named as their root's marker, and touches nothing else, not even a marker that is a link.
+TypeScript library does, and cuts the result at 220 characters; an empty basename is `root`. The
+file holds the resolved root and a newline, written to a temporary file and renamed. A marker
+counts when it holds the root it is named after, so a blank, damaged, renamed or copied marker is
+no grant. `list` reads only files named as markers: temporary files (`.tmp`) and per-scope folders
+(`<marker>.scopes/`) are left alone. On Unix the folder is 0700 and each marker 0600; `trust`
+tightens looser modes of the folder and of regular files named as the marker of what they hold,
+and touches nothing else, not even a marker that is a link.
 
 ## The rule
 
@@ -77,8 +78,9 @@ this run only`, the last clause only when there is a flag.
 
 There is no exception for git hooks: a run a hook starts is refused like any other.
 
-Not ported: per-scope grants, the standing policy (`trust.paths`, `trust.owners`), `tighten` as a
-call of its own, and the Windows path folding.
+Not ported: per-scope grants, grants on a repository's name (`host/owner/name`, which `list` leaves
+out), the standing policy (`trust.paths`, `trust.owners`), `tighten` as a call of its own, and the
+Windows path folding.
 
 ## License
 

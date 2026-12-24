@@ -4,8 +4,9 @@
 //! itself. A person grants it once per repository; the grant is one marker file per trusted root,
 //! in a folder per tool under the XDG state home, outside every checkout.
 //!
-//! Ports the whole-repository part of `@osdlc/trust-repo` and shares its store. Per-scope grants
-//! (the `<marker>.scopes/` folders) are left alone. The crate reads no environment and starts no
+//! Ports the whole-repository part of `@osdlc/trust-repo` and shares its store. That package's
+//! per-scope grants (the `<marker>.scopes/` folders) and its grants on a repository's name
+//! (`host/owner/name`) are left alone. The crate reads no environment and starts no
 //! program: the caller passes the variables and the home folder, so a test never touches the real
 //! store.
 
@@ -25,10 +26,10 @@ const MARKER_MODE: u32 = 0o600;
 /// Owner only: no other local user can list the trusted repositories.
 #[cfg(unix)]
 const DIR_MODE: u32 = 0o700;
-/// A root's per-scope grant folder, which this crate never reads.
-const SCOPES_SUFFIX: &str = ".scopes";
-/// A temporary file a killed write can leave: never a grant.
-const TMP_SUFFIX: &str = ".tmp";
+/// The most characters of a folder's name a marker's name takes. With the 17 of `-<digest>` and
+/// the 18 a temporary file adds, it is the 255 a file name can have. A shorter limit would rename
+/// markers this crate has written, and so lose their grants.
+const MAX_SLUG: usize = 220;
 
 /// What can go wrong with the store.
 #[derive(Debug, thiserror::Error)]
@@ -82,7 +83,8 @@ fn expand_tilde(raw: &str, home: &Path) -> PathBuf {
     if raw == "~" {
         home.to_path_buf()
     } else if let Some(rest) = raw.strip_prefix("~/") {
-        home.join(rest)
+        // Joined as it is, a rest that starts with a separator (`~//x`) would replace `home`.
+        home.join(rest.trim_start_matches(std::path::is_separator))
     } else {
         PathBuf::from(raw)
     }
@@ -109,18 +111,59 @@ fn digest(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// `<slug(basename)>-<digest(root)>`, with `root` standing in for a missing basename.
+/// `<slug(basename)>-<digest(root)>`, with `root` standing in for a missing basename and the slug
+/// cut at [`MAX_SLUG`].
 fn marker_name(resolved: &Path) -> String {
     let base = resolved
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "root".to_owned());
-    format!(
-        "{}-{}",
-        slug(&base),
-        digest(resolved.as_os_str().as_encoded_bytes())
-    )
+    let mut name = slug(&base);
+    name.truncate(MAX_SLUG);
+    format!("{name}-{}", digest(resolved.as_os_str().as_encoded_bytes()))
+}
+
+/// Whether `name` has the form [`marker_name`] gives: `<slug>-<16 lower-case hex>`. No temporary
+/// file (`.<marker>.<12 hex>.tmp`) and no folder of per-scope grants (`<marker>.scopes`) has it.
+fn is_marker_name(name: &str) -> bool {
+    name.rsplit_once('-').is_some_and(|(base, hash)| {
+        !base.is_empty()
+            && slug(base) == base
+            && hash.len() == 16
+            && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+/// What a marker's text can hold as its root, the form this crate writes first: the whole text
+/// but its last newline, since a root can hold a line break. Then, for a marker edited by hand,
+/// its first line, as it is and without a carriage return.
+fn held_roots(text: &[u8]) -> [&[u8]; 3] {
+    let whole = text.strip_suffix(b"\n").unwrap_or(text);
+    let first = text.split(|&b| b == b'\n').next().unwrap_or_default();
+    [whole, first, first.strip_suffix(b"\r").unwrap_or(first)]
+}
+
+/// The root that the marker `name` with this text is a grant for: the one it holds and is named
+/// after. `None` for a blank or damaged marker, and for one that was renamed or copied.
+fn granted_root(name: &str, text: &[u8]) -> Option<PathBuf> {
+    held_roots(text)
+        .into_iter()
+        .filter(|root| !root.is_empty())
+        .filter_map(path_of)
+        .find(|root| marker_name(root) == name)
+}
+
+/// The path with these bytes. `None` off Unix when they are not UTF-8.
+fn path_of(bytes: &[u8]) -> Option<PathBuf> {
+    #[cfg(unix)]
+    let path = {
+        let bytes: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(bytes);
+        Some(PathBuf::from(bytes))
+    };
+    #[cfg(not(unix))]
+    let path = std::str::from_utf8(bytes).ok().map(PathBuf::from);
+    path
 }
 
 /// What [`TrustStore::trust`] did.
@@ -154,8 +197,9 @@ impl TrustStore {
     }
 
     /// The key a root's grant is stored under: its real path, as much of it as exists, with the
-    /// missing rest kept as written. Two paths to one repository (a symlinked checkout) share one
-    /// grant, and a deleted repository's grant can still be found and removed.
+    /// missing rest kept as written but for a `.` or `..`, which is folded. Two paths to one
+    /// repository (a symlinked checkout) share one grant, and a deleted repository's grant can
+    /// still be found and removed.
     ///
     /// # Errors
     /// [`TrustError::Resolve`] when `root` is relative or empty.
@@ -176,12 +220,14 @@ impl TrustStore {
         Ok(self.dir.join(marker_name(&self.resolve_root(root)?)))
     }
 
-    /// Whether `root` has a grant: its marker exists and its first line is not blank.
+    /// Whether `root` has a grant: its marker exists and holds the resolved root. A blank or
+    /// damaged marker is no grant, and [`TrustStore::list`] leaves it out too.
     ///
     /// # Errors
     /// As [`TrustStore::resolve_root`]; [`TrustError::Io`] when the marker cannot be read.
     pub fn is_trusted(&self, root: &Path) -> Result<bool, TrustError> {
-        Ok(read_grant(&self.marker_path(root)?)?.is_some())
+        let resolved = self.resolve_root(root)?;
+        has_grant(&self.dir.join(marker_name(&resolved)), &resolved)
     }
 
     /// Records a grant for `root`, or writes nothing when it has one. The marker is written to a
@@ -193,7 +239,7 @@ impl TrustStore {
     pub fn trust(&self, root: &Path) -> Result<TrustResult, TrustError> {
         let resolved = self.resolve_root(root)?;
         let marker = self.dir.join(marker_name(&resolved));
-        let already_trusted = read_grant(&marker)?.is_some();
+        let already_trusted = has_grant(&marker, &resolved)?;
         if !already_trusted {
             create_dir(&self.dir)?;
             let mut text = resolved.as_os_str().as_encoded_bytes().to_vec();
@@ -219,8 +265,9 @@ impl TrustStore {
     /// # Errors
     /// As [`TrustStore::is_trusted`]; [`TrustError::Io`] when the marker cannot be removed.
     pub fn untrust(&self, root: &Path) -> Result<bool, TrustError> {
-        let marker = self.marker_path(root)?;
-        if read_grant(&marker)?.is_none() {
+        let resolved = self.resolve_root(root)?;
+        let marker = self.dir.join(marker_name(&resolved));
+        if !has_grant(&marker, &resolved)? {
             return Ok(false);
         }
         match std::fs::remove_file(&marker) {
@@ -230,12 +277,14 @@ impl TrustStore {
         }
     }
 
-    /// Every root with a grant, sorted; empty when the folder is missing. Temporary files,
-    /// per-scope folders, blank markers and files not named as the marker of the root they hold
-    /// (a renamed or copied marker) are skipped.
+    /// Every root with a grant, sorted; empty when the folder is missing. Files and folders not
+    /// named as a marker are skipped unread, temporary files and per-scope folders among them. So
+    /// are blank markers, markers that hold another root than the one they are named after (a
+    /// renamed or copied marker), and `@osdlc/trust-repo`'s grants on a repository's name
+    /// (`host/owner/name`), which is not a path.
     ///
     /// # Errors
-    /// [`TrustError::Io`] when the folder or a marker exists and cannot be read.
+    /// [`TrustError::Io`] when the folder, or a file named as a marker, exists and cannot be read.
     pub fn list(&self) -> Result<Vec<PathBuf>, TrustError> {
         let entries = match std::fs::read_dir(&self.dir) {
             Ok(entries) => entries,
@@ -246,23 +295,18 @@ impl TrustStore {
         for entry in entries {
             let entry = entry.map_err(|error| TrustError::io(&self.dir, error))?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.ends_with(TMP_SUFFIX) || name.ends_with(SCOPES_SUFFIX) {
+            if !is_marker_name(&name) {
                 continue;
             }
-            let Some(root) = read_grant(&entry.path())? else {
-                continue;
-            };
-            let root = PathBuf::from(root);
-            if name == marker_name(&root) {
-                roots.push(root);
-            }
+            let root = read_marker(&entry.path())?.and_then(|text| granted_root(&name, &text));
+            roots.extend(root.filter(|root| root.is_absolute()));
         }
         roots.sort_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
         Ok(roots)
     }
 
     /// On Unix, tightens the folder to 0700, and to 0600 `marker` and every regular file named as
-    /// the marker of the root it holds (the rule [`TrustStore::list`] counts grants by). A marker
+    /// the marker of the root or repository name it holds. A marker
     /// that is a link is left alone, since chmod would change its target outside the store. A mode
     /// it cannot change is left as it is: the grant is written either way.
     fn tighten(&self, marker: &Path) {
@@ -279,9 +323,10 @@ impl TrustStore {
                 let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let named = is_file
+                    && is_marker_name(&name)
                     && matches!(
-                        read_grant(&entry.path()),
-                        Ok(Some(root)) if name == marker_name(Path::new(&root))
+                        read_marker(&entry.path()),
+                        Ok(Some(text)) if granted_root(&name, &text).is_some()
                     );
                 if named {
                     tighten_one(&entry.path(), MARKER_MODE);
@@ -317,23 +362,26 @@ fn tighten_one(path: &Path, mode: u32) {
     }
 }
 
-/// The marker's first line, trimmed, when not blank; `None` for no marker or a folder.
-fn read_grant(path: &Path) -> Result<Option<String>, TrustError> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
+/// Whether the file at `marker` is the grant of `resolved`: it holds that root.
+fn has_grant(marker: &Path, resolved: &Path) -> Result<bool, TrustError> {
+    let root = resolved.as_os_str().as_encoded_bytes();
+    Ok(read_marker(marker)?.is_some_and(|text| held_roots(&text).contains(&root)))
+}
+
+/// A marker's text; `None` for no marker or a folder.
+fn read_marker(path: &Path) -> Result<Option<Vec<u8>>, TrustError> {
+    match std::fs::read(path) {
+        Ok(text) => Ok(Some(text)),
         Err(error)
             if matches!(
                 error.kind(),
                 io::ErrorKind::NotFound | io::ErrorKind::IsADirectory
             ) =>
         {
-            return Ok(None);
+            Ok(None)
         }
-        Err(error) => return Err(TrustError::io(path, error)),
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let first = text.split('\n').next().unwrap_or_default().trim();
-    Ok((!first.is_empty()).then(|| first.to_owned()))
+        Err(error) => Err(TrustError::io(path, error)),
+    }
 }
 
 /// Why [`ExecGate::allow_exec`] came out as it did.

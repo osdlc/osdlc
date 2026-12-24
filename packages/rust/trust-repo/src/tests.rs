@@ -332,3 +332,147 @@ fn withheld_hint_names_the_command_and_the_flag() {
         "this repository is not trusted — run \"mytool trust\" to trust it"
     );
 }
+
+/// Trusts a new folder `name` and checks that the store then finds, lists and removes it.
+fn check_a_repository_named(name: &std::ffi::OsStr) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = TrustStore::at(dir.path().join("trusted"));
+    let repo = dir.path().join(name);
+    std::fs::create_dir(&repo).unwrap();
+    assert!(!store.is_trusted(&repo).unwrap(), "{name:?}");
+    let root = store.trust(&repo).unwrap().root;
+    assert!(store.is_trusted(&repo).unwrap(), "{name:?}");
+    assert!(store.trust(&repo).unwrap().already_trusted, "{name:?}");
+    assert_eq!(store.list().unwrap(), [root], "{name:?}");
+    assert!(store.untrust(&repo).unwrap(), "{name:?}");
+    assert!(!store.is_trusted(&repo).unwrap(), "{name:?}");
+    assert!(store.list().unwrap().is_empty(), "{name:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_root_with_whitespace_or_a_line_break_is_listed() {
+    for name in [
+        "app ", "app\t", "a\nb", "app\n", "app\r", "a\r\nb", "\n", " ",
+    ] {
+        check_a_repository_named(name.as_ref());
+    }
+}
+
+/// Linux only: macOS refuses such a name.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_root_that_is_not_utf_8_is_listed() {
+    use std::os::unix::ffi::OsStrExt;
+    check_a_repository_named(std::ffi::OsStr::from_bytes(b"app\xff\n\xfe"));
+}
+
+/// A marker's name is at most 237 bytes, which leaves room for the 18 a temporary file adds.
+#[test]
+fn a_long_folder_name_is_cut_in_the_marker_name() {
+    let root = |len: usize| abs(&["srv", &"y".repeat(len)]);
+    assert_eq!(marker_name(&root(220)).len(), 237);
+    // A name that fitted before the cut was added is kept, or its grant would be lost.
+    assert!(marker_name(&root(220)).starts_with(&format!("{}-", "y".repeat(220))));
+    assert_eq!(marker_name(&root(221)).len(), 237);
+    assert_ne!(marker_name(&root(221)), marker_name(&root(222)));
+}
+
+/// Unix only: elsewhere the temporary folder and 255 characters can pass the path length limit.
+#[cfg(unix)]
+#[test]
+fn a_repository_with_a_long_folder_name_can_be_trusted() {
+    for len in [220, 221, 255] {
+        check_a_repository_named("y".repeat(len).as_ref());
+    }
+}
+
+#[test]
+fn a_marker_that_does_not_hold_its_root_is_no_grant() {
+    let (_dir, store, repo) = store_and_repo();
+    let trusted = store.trust(&repo).unwrap();
+    let root = trusted.root.to_str().unwrap();
+    for text in [
+        "x\n".to_owned(),
+        format!("{root}x\n"),
+        format!("{root} \n"),
+        root[..root.len() - 1].to_owned(),
+    ] {
+        std::fs::write(&trusted.marker, &text).unwrap();
+        assert!(!store.is_trusted(&repo).unwrap(), "{text:?}");
+        assert!(store.list().unwrap().is_empty(), "{text:?}");
+        assert!(!store.untrust(&repo).unwrap(), "{text:?}");
+    }
+    // Trusting again writes the marker anew.
+    assert!(!store.trust(&repo).unwrap().already_trusted);
+    assert!(store.is_trusted(&repo).unwrap());
+}
+
+#[test]
+fn a_marker_edited_by_hand_still_counts() {
+    let (_dir, store, repo) = store_and_repo();
+    let trusted = store.trust(&repo).unwrap();
+    let root = trusted.root.to_str().unwrap();
+    for end in ["", "\r\n", "\nmy note\n", "\r\nmy note\r\n"] {
+        std::fs::write(&trusted.marker, format!("{root}{end}")).unwrap();
+        assert!(store.is_trusted(&repo).unwrap(), "{end:?}");
+        assert_eq!(
+            store.list().unwrap(),
+            std::slice::from_ref(&trusted.root),
+            "{end:?}"
+        );
+    }
+}
+
+/// `@osdlc/trust-repo` also keeps grants on a repository's name, which this crate cannot look up.
+#[test]
+fn list_leaves_out_a_grant_on_a_repository_key() {
+    let (_dir, store, repo) = store_and_repo();
+    let root = store.trust(&repo).unwrap().root;
+    let key = "github.com/acme/api";
+    let marker = store.dir().join(format!("api-{}", digest(key.as_bytes())));
+    std::fs::write(&marker, format!("{key}\n")).unwrap();
+    assert_eq!(store.list().unwrap(), [root]);
+    assert!(marker.exists());
+}
+
+/// `list` opens only files named as markers, so another file cannot make it fail. A link to
+/// itself cannot be read, whoever runs the test.
+#[cfg(unix)]
+#[test]
+fn list_does_not_read_a_file_that_is_not_a_marker() {
+    let (_dir, store, repo) = store_and_repo();
+    let trusted = store.trust(&repo).unwrap();
+    let link_to_itself = |name: &str| {
+        let path = store.dir().join(name);
+        std::os::unix::fs::symlink(&path, &path).unwrap();
+        path
+    };
+    for name in [
+        "notes",
+        "repo-0123456789ABCDEF",
+        "repo-0123",
+        "-0123456789abcdef",
+    ] {
+        link_to_itself(name);
+    }
+    assert_eq!(store.list().unwrap(), [trusted.root]);
+    let unreadable = link_to_itself("repo-0123456789abcdef");
+    assert!(matches!(
+        store.list(),
+        Err(TrustError::Io { path, .. }) if path == unreadable
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn store_dir_expands_a_tilde_before_two_slashes() {
+    assert_eq!(
+        trust_store_dir(
+            "t",
+            &vars(&[("XDG_STATE_HOME", "~//st")]),
+            Path::new("/home/u")
+        ),
+        Path::new("/home/u/st/t/trusted")
+    );
+}

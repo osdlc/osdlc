@@ -214,16 +214,19 @@ current directory.
 
 A directory of marker files, one per trusted root, named
 `${basename(root)}-${sha256(root).slice(0, 16)}`, containing the resolved
-absolute path. In the name each character outside `A-Za-z0-9._-` becomes `-`.
+absolute path. In the name each character outside `A-Za-z0-9._-` becomes `-`,
+and at most 220 characters of the basename are kept.
 A repository's marker follows the same rule with its key in
 place of the root: `api-<hash>`, holding `github.com/acme/api`. An older
 release lists it as a root of that name and never reads it as a grant on a
 folder. Creating and deleting a file are atomic and independent, so
 two processes that trust two repositories at the same time cannot lose each
 other's write. Each marker is written to a temp file and then renamed, so a
-marker that exists is always complete.
+marker that exists is always complete. A marker counts only when it holds the
+root it is named after, so a blank, damaged, renamed or copied one is no grant.
 
-A grant for one scope is a file in `<marker>.scopes/`, named from the scope
+A grant for one scope is a file in `<marker>.scopes/` (a folder that keeps up to
+231 characters of the basename), named from the scope
 and its hash, holding the root and the scope on two lines. Whole-repository
 markers keep the name and content they always had, so a store written by an
 older release reads as it is, with no migration step.
