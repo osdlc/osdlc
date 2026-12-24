@@ -10,13 +10,14 @@ dark. No pixel may differ by more than a small colour distance (0.02), which abs
 antialiasing noise and nothing larger.
 
 ```sh
-story-shots <package dir> [--update] [--include p1,p2] [--exclude p3] [--settle-ms N]
+story-shots <package dir> [--update] [--with-a11y] [--include p1,p2] [--exclude p3] [--settle-ms N]
 ```
 
 | Flag | Meaning |
 |---|---|
 | (none) | Check: shoot each story and compare it with its baseline. Fails on any difference. |
 | `--update` | Write the baselines instead of comparing. Also deletes the baselines of stories that no longer exist or are now skipped, among those the filter covers. |
+| `--with-a11y` | Also run the [accessibility check](./accessibility-and-walk.md#shots-and-scan-in-one-run) on each story, in the same visit. |
 | `--include p1,p2` | Only stories whose id starts with one of these prefixes. |
 | `--exclude p3` | Leave out stories whose id starts with these prefixes. Applied after `--include`. |
 | `--settle-ms N` | Wait this long after a story's `play` finishes. Default 1500. A story's own `parameters.screenshot.settleMs` wins over it. |
@@ -117,6 +118,25 @@ The check needs Docker, which GitHub's Ubuntu runners have:
 |---|---|
 | `SHOT_WORKERS` | Playwright workers in the container. Default 6. Most of each test is waiting, so more workers than cores is fine. |
 | `STORY_SHOTS_PLATFORM` | The container platform. Default `linux/amd64`. Changing it changes the pixels. |
+| `STORY_SHOTS_LOCK` | The lock file that keeps runs apart. Default `story-shots.lock` in the system's temp folder. `off` takes no lock. |
+
+## Two runs at once
+
+Each run fills a container with browsers, and two at once can overload the Docker engine and crash
+pages. So `story-shots` runs once at a time per machine, in every mode and across repositories. A
+second run says what it waits for, and starts when the first ends:
+
+```text
+story-shots: waiting for /work/my-button (pid 4242) to finish
+```
+
+There is no time limit, and Ctrl-C stops the wait. Bad arguments, a missing build and a stopped
+Docker are reported before the wait. A run that was killed does not block the next one, though
+after a `kill -9` its container may still be running: `docker ps --filter name=story-shots-` finds
+it.
+
+On a CI runner that runs one job, `STORY_SHOTS_LOCK=off` takes no lock. If shells on one machine use
+different temp folders (`TMPDIR`), set `STORY_SHOTS_LOCK` to one path in all of them.
 
 ## On macOS
 
