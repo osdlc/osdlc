@@ -14,24 +14,32 @@
 //! ```text
 //! git merge, conflict                     1   (stdout carries the report)
 //! git merge, unknown ref                  1   (stdout empty)
+//! git merge, a hook refused the commit    1   (stdout may say "Auto-merging")
 //! git merge, would overwrite local edits  2
 //! git merge, merge already in progress    128
 //! git merge, unrelated histories          128
 //! git merge, outside a repository         128
 //! git rebase, conflict                    1
 //! git rebase --continue, still conflicted 1
+//! git rebase --continue, next pick would
+//!   overwrite an untracked file           1   (stdout names the last commit)
+//! git rebase --continue, a tracked file
+//!   has an unstaged change                1   ("You must edit all merge conflicts")
+//! git rebase, index already unmerged      1   (stdout says "<path>: needs merge")
 //! git rebase, unknown ref                 128
 //! git rebase/merge --abort, none running  128
 //! ```
 //!
 //! An unknown ref exits 1 exactly like a conflict, so the exit code alone
-//! cannot tell them apart. What does is that a conflict always writes its
-//! report to stdout and a refusal writes nothing there.
+//! cannot tell them apart. What does is a line of git's conflict report on
+//! stdout ([`CONFLICT_REPORT`]). Output there without one is progress git
+//! printed before it failed for another reason.
 //!
-//! `fast_forward`, `already_up_to_date` and the conflict list do read git's
-//! text. That text is translatable, so `merge`, `rebase` and
+//! That check, `fast_forward`, `already_up_to_date` and the conflict list
+//! read git's text. That text is translatable, so `merge`, `rebase` and
 //! `rebase_continue` run with `LC_ALL=C`, and a caller's locale does not
-//! change an outcome.
+//! change an outcome. They run with `GIT_MERGE_VERBOSITY=2` too, git's
+//! default, because `merge.verbosity=0` can leave the report out.
 //!
 //! None of these commands reads a path list, so none of them can mistake a
 //! branch named like a directory for a path: they take no `--` after their
@@ -61,6 +69,11 @@ use crate::verbs::status::has_staged_changes as has_staged_changes_verb;
 
 /// The child env that makes git print English, whatever the caller's locale.
 const C_LOCALE: (&str, &str) = ("LC_ALL", "C");
+
+/// The child env that makes a merge print its conflicts, whatever
+/// `merge.verbosity` says: git's default level. At 0 a rebase of the apply
+/// backend stops on a conflict without a word of it.
+const CONFLICTS_SHOWN: (&str, &str) = ("GIT_MERGE_VERBOSITY", "2");
 
 // ── commit ──────────────────────────────────────────────────────────────────
 
@@ -159,7 +172,7 @@ impl CommitOptions {
     }
 
     /// `--author=<author>`, `Name <email>`: commit as this author, with the
-    /// configured committer. The twin has no such option.
+    /// configured committer.
     #[must_use]
     pub fn author(mut self, author: impl Into<String>) -> Self {
         self.author = Some(author.into());
@@ -625,6 +638,18 @@ pub enum RebaseOutcome {
     Conflict(IntegrationConflict),
 }
 
+/// What git prints on stdout only when it stops on conflicts: each conflict's
+/// own line, the last line of a stopped `merge`, and `rebase --continue`'s
+/// lines for paths still unmerged. Near misses that are no sign of one: `Patch
+/// failed at` follows any failure of the apply backend, `You must edit all
+/// merge conflicts` alone any unstaged change, and a commit subject, which a
+/// rebase prints, can end in `: needs merge`.
+static CONFLICT_REPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?:^|\n)(?:CONFLICT \(|Automatic merge failed)|: needs merge\r?\nYou must edit all merge conflicts",
+    )
+    .expect("the pattern compiles")
+});
 /// `CONFLICT (content|add/add|…): Merge conflict in <path>`
 static CONFLICT_MERGE_IN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^CONFLICT \([^)]*\): Merge conflict in (.+)$").expect("the pattern compiles")
@@ -643,6 +668,12 @@ static FAST_FORWARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^Fast-forward$").expect("the pattern compiles"));
 static ALREADY_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^Already up[- ]to[- ]date\.?$").expect("the pattern compiles")
+});
+
+/// The whole line: the apply backend prints commit subjects on stdout too.
+static REBASE_UP_TO_DATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:^|\n)(?:Current branch [^\n]+|HEAD) is up to date\.\r?(?:\n|$)")
+        .expect("the pattern compiles")
 });
 
 /// Each captured path once, in first-seen order.
@@ -679,12 +710,13 @@ fn conflict_paths(stdout: &str) -> Vec<String> {
 
 /// Reads an exit-1 integration result: a conflict, or a refusal that fails.
 ///
-/// Empty stdout means git declined before it started merging (an unknown
-/// ref, a name it cannot resolve). That is not an answer, so it fails like
-/// any other broken invocation.
+/// stdout with no [`CONFLICT_REPORT`] means git stopped for another
+/// reason: an unknown ref (nothing on stdout), or a hook that refused the
+/// commit of a clean merge ("Auto-merging" lines alone). That is not an
+/// answer, so it fails like any other broken invocation.
 fn conflict_or_fail(r: &CommandResult) -> Result<IntegrationConflict, Unreadable> {
     let stdout = r.stdout_lossy();
-    if stdout.trim().is_empty() {
+    if !CONFLICT_REPORT.is_match(&stdout) {
         return Err(Unreadable::output());
     }
     Ok(IntegrationConflict {
@@ -767,7 +799,8 @@ fn merge(name: &str, opts: &MergeOptions) -> Result<GitVerb<MergeOutcome>, GitFa
             already_up_to_date: ALREADY_UP_TO_DATE.is_match(&stdout),
         })
     })
-    .env(C_LOCALE.0, C_LOCALE.1))
+    .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1))
 }
 
 /// Options for [`Git::rebase`].
@@ -844,10 +877,11 @@ fn rebase(onto: &str, opts: &RebaseOptions) -> Result<GitVerb<RebaseOutcome>, Gi
             return conflict_or_fail(r).map(RebaseOutcome::Conflict);
         }
         Ok(RebaseOutcome::Clean {
-            already_up_to_date: r.stdout_lossy().contains("is up to date"),
+            already_up_to_date: REBASE_UP_TO_DATE.is_match(&r.stdout_lossy()),
         })
     })
-    .env(C_LOCALE.0, C_LOCALE.1))
+    .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1))
 }
 
 /// `git -c core.editor=true rebase --continue`, under `LC_ALL=C`. The editor
@@ -868,6 +902,7 @@ fn rebase_continue() -> GitVerb<RebaseOutcome> {
         },
     )
     .env(C_LOCALE.0, C_LOCALE.1)
+    .env(CONFLICTS_SHOWN.0, CONFLICTS_SHOWN.1)
 }
 
 impl Git {
@@ -929,7 +964,7 @@ impl Git {
     /// - when a merge, cherry-pick, revert, rebase or `git am` is under way,
     ///   or a multi-commit sequence has stopped (the marker files, read with
     ///   one `rev-parse --git-path`);
-    /// - when anything at all is staged (`diff --cached --quiet
+    /// - when anything at all is staged (`diff --no-relative --cached --quiet
     ///   --ignore-submodules=none --ita-visible-in-index`), so a submodule
     ///   commit and an intent-to-add entry count too.
     ///
@@ -956,7 +991,7 @@ impl Git {
     ///
     /// # Errors
     /// A refused rev; an operation under way; anything staged; a failed
-    /// `diff-tree`, `rev-parse --git-path`, `diff --cached --quiet`,
+    /// `diff-tree`, `rev-parse --git-path`, `diff --no-relative --cached --quiet`,
     /// `revert`, `revert --quit` (after a revert that changes nothing) or
     /// commit; a rollback whose `reset --merge` failed; no HEAD after the
     /// commit.
@@ -1156,10 +1191,11 @@ impl Git {
     /// caller hangs.
     ///
     /// # Errors
-    /// git refusing to merge at all: an unknown ref (exit 1 with nothing on
-    /// stdout), local changes it would overwrite (2), a merge in progress,
-    /// unrelated histories or `ff_only` on a diverged history (128); a
-    /// refused ref.
+    /// git refusing to merge at all: an unknown ref (exit 1), local changes it
+    /// would overwrite (2), a merge in progress, unrelated histories or
+    /// `ff_only` on a diverged history (128); a refused ref. A hook that
+    /// refuses the commit of a clean merge (exit 1) fails too, and leaves the
+    /// merge in progress: [`merge_abort`](Self::merge_abort) undoes it.
     pub fn merge(&self, name: &str, opts: &MergeOptions) -> Result<MergeOutcome, GitFailure> {
         self.exec(merge(name, opts)?)
     }
@@ -1197,7 +1233,11 @@ impl Git {
     /// [`Conflict`](RebaseOutcome::Conflict) outcome.
     ///
     /// # Errors
-    /// No rebase in progress, or paths still unmerged with nothing on stdout.
+    /// No rebase in progress (exit 128); a stop that is not a conflict (exit
+    /// 1): an unstaged change to a tracked file, an untracked file the next
+    /// commit would overwrite, or, with `rebase.backend=apply`, a resolution
+    /// that leaves the commit empty. Paths
+    /// still unmerged are a [`Conflict`](RebaseOutcome::Conflict).
     pub fn rebase_continue(&self) -> Result<RebaseOutcome, GitFailure> {
         self.exec(rebase_continue())
     }
@@ -1422,7 +1462,8 @@ mod tests {
     }
 
     const PATHS: &str = "diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only abc --";
-    const STAGED: &str = "diff --cached --quiet --ignore-submodules=none --ita-visible-in-index";
+    const STAGED: &str =
+        "diff --no-relative --cached --quiet --ignore-submodules=none --ita-visible-in-index";
     const MARKERS: &str = "rev-parse --path-format=absolute --git-path MERGE_HEAD --git-path CHERRY_PICK_HEAD --git-path REVERT_HEAD --git-path rebase-merge --git-path rebase-apply --git-path sequencer";
 
     /// `rev-parse --git-path` answering the markers under `dir/.git`.
@@ -1734,6 +1775,7 @@ mod tests {
         );
         assert_eq!(argv(&r, 1), "merge --no-edit --ff-only -m msg x");
         assert_eq!(env_of(&r, 0, "LC_ALL"), Some(Some("C".into())));
+        assert_eq!(env_of(&r, 0, "GIT_MERGE_VERBOSITY"), Some(Some("2".into())));
         assert_eq!(
             g.merge("-x", &MergeOptions::new()).unwrap_err().kind(),
             GitFailureKind::Refused
@@ -1773,6 +1815,7 @@ mod tests {
             ]
         );
         assert_eq!(env_of(&r, 0, "LC_ALL"), Some(Some("C".into())));
+        assert_eq!(env_of(&r, 0, "GIT_MERGE_VERBOSITY"), Some(Some("2".into())));
         assert_eq!(env_of(&r, 4, "LC_ALL"), Some(Some("C".into())));
         let err = g
             .rebase("abc123", &RebaseOptions::new().upstream("-x"))
@@ -1803,6 +1846,45 @@ mod tests {
         let (g, _) = replying(CommandResult::exited(1).stdout("  \n"));
         assert!(g.rebase("x", &RebaseOptions::new()).is_err());
         assert!(g.rebase_continue().is_err());
+    }
+
+    #[test]
+    fn exit_1_with_output_but_no_conflict_report_is_a_failure() {
+        // A hook refused the commit of a clean merge; a rebase stopped on an
+        // untracked file.
+        for stdout in [
+            "Auto-merging f.txt\n",
+            "[detached HEAD 1a2b3c4] one\n",
+            "Applying: two\nPatch failed at 0002 two\n",
+            "You must edit all merge conflicts and then\nmark them as resolved using git add\n",
+            "[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed\n",
+        ] {
+            let (g, _) = replying(
+                CommandResult::exited(1)
+                    .stdout(stdout)
+                    .stderr("error: refused\n"),
+            );
+            let err = g.merge("topic", &MergeOptions::new()).unwrap_err();
+            assert_eq!(err.kind(), GitFailureKind::Exit);
+            assert_eq!(err.message(), "error: refused");
+            assert!(g.rebase("x", &RebaseOptions::new()).is_err());
+            assert!(g.rebase_continue().is_err());
+        }
+    }
+
+    #[test]
+    fn every_line_a_conflict_ends_on_is_a_conflict() {
+        for stdout in [
+            "Automatic merge failed; fix conflicts and then commit the result.\n",
+            "f: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n",
+            "CONFLICT (rename/rename): a renamed to b in HEAD and to c in one.\nPatch failed at 0001 one\n",
+        ] {
+            let (g, _) = replying(CommandResult::exited(1).stdout(stdout));
+            let RebaseOutcome::Conflict(conflict) = g.rebase_continue().unwrap() else {
+                panic!("expected a conflict");
+            };
+            assert!(conflict.conflicts.is_empty());
+        }
     }
 
     #[test]

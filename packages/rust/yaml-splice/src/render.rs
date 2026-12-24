@@ -226,7 +226,8 @@ fn flow(value: &Value, ctx: &Ctx) -> Result<String, RenderError> {
             }
             Ok(format!("{{{}}}", parts.join(", ")))
         }
-        Value::Str(s) if s.contains('\n') => Ok(double_quoted_string(s, ctx)),
+        // As a key is written, which keeps a line break as `\n`, on one line.
+        Value::Str(s) if s.contains('\n') => Ok(double_quoted_string(s, &flow_ctx(true))),
         scalar => stringify(scalar, ctx),
     }
 }
@@ -400,10 +401,10 @@ fn forces_double_quote(s: &str) -> bool {
 }
 
 fn stringify_string(value: &str, ctx: &Ctx) -> Result<String, RenderError> {
-    // A departure from `yaml@2`, which writes such a string plain. Written at
-    // the start of a document, a leading U+FEFF is read back as a byte-order
-    // mark and dropped, so `"\u{feff}#c"` would read as a comment.
-    if forces_double_quote(value) || value.starts_with('\u{feff}') {
+    // A departure from `yaml@2`, which writes such a string plain. YAML allows
+    // no byte-order mark inside a document except in a quoted scalar (1.2.2,
+    // 5.2), and at the start of one it is dropped.
+    if forces_double_quote(value) || value.contains('\u{feff}') {
         return Ok(double_quoted_string(value, ctx));
     }
     plain_string(value, ctx)
@@ -480,7 +481,8 @@ fn plain_string(value: &str, ctx: &Ctx) -> Result<String, RenderError> {
     if !ctx.implicit_key && !ctx.in_flow && value.contains('\n') {
         return block_string(value, ctx);
     }
-    if contains_document_marker(value) {
+    // Inside a flow collection a value never starts a line's first column.
+    if contains_document_marker(value) && !ctx.in_flow {
         if ctx.indent.is_empty() {
             return block_string(value, ctx);
         } else if ctx.implicit_key && ctx.indent == ctx.indent_step() {
@@ -568,7 +570,8 @@ fn double_quoted_string(value: &str, ctx: &Ctx) -> String {
     } else {
         ctx.indent.clone()
     };
-    let min_multi = ctx.opts.double_quoted_min_multi_line_length;
+    // JavaScript's `json.length`, which counts UTF-16 units.
+    let too_short = utf16_len(&json) < ctx.opts.double_quoted_min_multi_line_length;
 
     let j: Vec<char> = json.chars().collect();
     let mut out = String::new();
@@ -611,7 +614,7 @@ fn double_quoted_string(value: &str, ctx: &Ctx) -> String {
                     start = i + 1;
                 }
                 Some('n') => {
-                    if ctx.implicit_key || j.get(i + 2) == Some(&'"') || j.len() < min_multi {
+                    if ctx.implicit_key || j.get(i + 2) == Some(&'"') || too_short {
                         i += 1;
                     } else {
                         out.extend(&j[start..i]);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -7,7 +7,7 @@ import type { AgentResult } from '@osdlc/agent-call'
 
 import { discoverSources, review, type Dispatch } from '../src/run.ts'
 import { DEFAULT_CONFIG, type RuleSource, type RuleSourceProvider } from '../src/types.ts'
-import { alive, waitFor } from './process-helpers.ts'
+import { alive, readPid, waitFor } from './process-helpers.ts'
 
 function source(id: string, patterns: string[], depth: number): RuleSource {
   return {
@@ -476,8 +476,11 @@ describe('review signal', () => {
         config: { ...DEFAULT_CONFIG, binary: agent },
         signal: interrupt.signal,
       })
-      await waitFor('the agent to write its pid', () => existsSync(pidFile))
-      const pid = Number(readFileSync(pidFile, 'utf8').trim())
+      let pid = 0
+      await waitFor('the agent to write its pid', () => {
+        pid = readPid(pidFile)
+        return pid > 0
+      })
 
       interrupt.abort()
       await waitFor(`agent pid ${pid} to exit`, () => !alive(pid))

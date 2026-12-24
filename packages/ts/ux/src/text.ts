@@ -147,6 +147,61 @@ export function stripControls(text: string, options: StripControlsOptions = {}):
 }
 
 /**
+ * A template tag that cleans each value put into the template, as
+ * {@link stripEach} returns for some options.
+ * @experimental
+ */
+export type StripEachTag = (
+  strings: TemplateStringsArray,
+  ...values: readonly (string | number)[]
+) => string
+
+/**
+ * A template tag that runs {@link stripControls} on each value on its own and
+ * leaves the template's text as written: `` stripEach`${path}: ${error}` ``.
+ *
+ * Use it for a line made of untrusted values. To clean the line after it is
+ * joined is not enough: a value that ends in an unfinished escape sequence,
+ * such as `ESC ]`, takes the text after it as part of that sequence, and the
+ * rest of the line is lost.
+ *
+ * Called with options, it returns a tag that uses them:
+ * `` stripEach({ newline: true })`${path}: ${error}` ``.
+ *
+ * The template's own text is not cleaned, so it may hold color codes. A value
+ * that holds them loses them.
+ * @experimental
+ */
+export function stripEach(options: StripControlsOptions): StripEachTag
+export function stripEach(
+  strings: TemplateStringsArray,
+  ...values: readonly (string | number)[]
+): string
+export function stripEach(
+  first: StripControlsOptions | TemplateStringsArray,
+  ...values: readonly (string | number)[]
+): StripEachTag | string {
+  if (isTemplate(first)) return joinStripped(first, values, {})
+  return (strings, ...rest) => joinStripped(strings, rest, first)
+}
+
+const isTemplate = (
+  value: StripControlsOptions | TemplateStringsArray,
+): value is TemplateStringsArray => Array.isArray(value)
+
+function joinStripped(
+  strings: TemplateStringsArray,
+  values: readonly (string | number)[],
+  options: StripControlsOptions,
+): string {
+  let out = strings[0] ?? ''
+  values.forEach((value, i) => {
+    out += stripControls(String(value), options) + (strings[i + 1] ?? '')
+  })
+  return out
+}
+
+/**
  * The zero-width characters, the invisible format and filler characters, the
  * line and paragraph separators and the tag characters: what {@link reveal}
  * shows besides the controls. Variation selectors are not here, so an emoji

@@ -139,10 +139,7 @@ function onKeydown(event: KeyboardEvent): void {
   // commonly a whole-vault search, and on macOS a bare `ctrl+f` is the
   // system's move-cursor-right. Only the platform's own modifier, alone,
   // means "find in this document again".
-  const platformMod = isMacLike()
-    ? event.metaKey && !event.ctrlKey
-    : event.ctrlKey && !event.metaKey
-  if (event.key.toLowerCase() === 'f' && platformMod && !event.shiftKey && !event.altKey) {
+  if (matchChord(event, 'mod+f', isMacLike() ? 'mac' : 'linux', { allowEditable: true })) {
     event.preventDefault()
     focusInput()
   }
