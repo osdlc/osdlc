@@ -127,6 +127,57 @@ describe('ModuleTreemap', () => {
 })
 
 describe('treemapSvg and treemapLegend', () => {
+  it('hatches a nested package without an id that another SVG on the page could take', () => {
+    const { ref: _, ...cell } = block('x', 'x.rs', 10)
+    const plain: ModuleCell = { ...cell, kind: 'module' }
+    const page = document.createElement('div')
+    page.innerHTML = [300, 90]
+      .map((size) =>
+        treemapSvg(tree(block('pkg:cargo/a', 'a', 10), plain), { width: size, height: size }),
+      )
+      .join('')
+    expect(page.querySelectorAll('[id]')).toHaveLength(0)
+    expect(page.innerHTML).not.toContain('url(')
+    expect(page.querySelectorAll('svg')).toHaveLength(2)
+    for (const svg of page.querySelectorAll('svg')) {
+      const hatches = svg.querySelectorAll('[stroke="var(--tm-bg)"]')
+      expect(hatches).toHaveLength(1)
+      expect(hatches[0]!.closest('g')!.getAttribute('data-id')).toBe('pkg:cargo/a')
+    }
+  })
+
+  it.each([
+    [300, 120],
+    [60, 300],
+    [31, 31],
+  ])('keeps the hatch lines inside the block and evenly spaced at %i by %i', (width, height) => {
+    const page = document.createElement('div')
+    page.innerHTML = treemapSvg(tree(block('pkg:cargo/a', 'a', 10)), { width, height })
+    const cell = page.querySelector('[data-id="pkg:cargo/a"]')!
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) =>
+      Number(cell.querySelector('rect')!.getAttribute(k)),
+    ) as [number, number, number, number]
+    const d = cell.querySelector('path')!.getAttribute('d')!
+    const lines = d
+      .split('M')
+      .slice(1)
+      .map((line) => line.split(/[l ]/).map(Number) as [number, number, number, number])
+    // A line every 5 * sqrt(2) along the two sides, less one where the ends do not fit a step.
+    expect(lines.length).toBeGreaterThanOrEqual(Math.floor((w + h) / (5 * Math.SQRT2)) - 1)
+    for (const [i, [x0, y0, dx, dy]] of lines.entries()) {
+      expect(dy).toBe(-dx)
+      expect(x0).toBeGreaterThanOrEqual(x)
+      expect(x0 + dx).toBeLessThanOrEqual(x + w + 0.11)
+      expect(y0 + dy).toBeGreaterThanOrEqual(y - 0.11)
+      expect(y0).toBeLessThanOrEqual(y + h + 0.06)
+      // Every block uses the same steps from the corner of the SVG, so their lines meet up.
+      const step = (x0 + y0) / (5 * Math.SQRT2)
+      expect(Math.abs(step - Math.round(step))).toBeLessThan(0.02)
+      const next = lines[i + 1]
+      if (next) expect(Math.abs(next[0] + next[1] - x0 - y0 - 5 * Math.SQRT2)).toBeLessThan(0.21)
+    }
+  })
+
   it('names a repo block as a repo in its title', () => {
     const svg = treemapSvg(tree(block('repo:github.com/acme/web', 'web', 10, 'repo')), {
       width: 100,

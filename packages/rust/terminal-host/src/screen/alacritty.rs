@@ -5,13 +5,16 @@
 //! grid comes first, then `CSI ? 1049 h` and the alternate grid. Then come the
 //! saved cursor (`DECSC`), the tab stops, the scroll region (`DECSTBM`, after
 //! the cells so the replay scrolls normally), the pen, the G0..G3 charsets, the
-//! cursor move, the active charset and the input modes. `Term` keeps the
-//! region, tab stops and active charset private; [`Tracked`] mirrors them.
+//! cursor move, the active charset and the modes. Last come the bytes fed so
+//! far that the grid does not show yet (`AlacrittyScreen::open`). `Term` keeps
+//! the region, tab stops and active charset private; [`Tracked`] mirrors them.
 //!
 //! Known limits: a pending wrap (cursor just printed in the last column) is
-//! lost, and origin mode (`DECOM`) is not restored. A tab stop set (`HTS`)
-//! inside an open synchronized update (`CSI ? 2026 h`) is lost too: `Term`
-//! buffers the bytes until the block closes, so the stop's column is stale.
+//! lost. Origin mode (`DECOM`), the cursor's shape, underline colors and
+//! hyperlinks are not restored, nor the character that `REP` (`CSI b`) repeats.
+//! A tab stop set (`HTS`) inside a synchronized
+//! update (`CSI ? 2026 h`) is lost too: `Term` buffers the bytes until the
+//! block closes, so the stop's column is stale.
 
 use std::fmt::Write as _;
 
@@ -31,6 +34,11 @@ use super::{ScreenFactory, ScreenSnapshot};
 
 /// Lines of scrollback the model keeps.
 const SCROLLBACK: usize = 10_000;
+
+/// The longest unfinished sequence kept for a snapshot. In practice only a
+/// string (`OSC`, `DCS`) gets longer, such as an image; past this only its
+/// introducer is kept, so a view that attaches inside it still skips the rest.
+const OPEN_MAX: usize = 64 * 1024;
 
 struct Size {
     cols: usize,
@@ -74,19 +82,65 @@ pub struct AlacrittyScreen {
     tracked: Tracked,
     shadow: Processor<StdSyncHandler>,
     replies: Replies,
-    /// Whether the last chunk may have ended inside an escape sequence.
-    open_sequence: bool,
+    /// What was fed but has not reached the grid: the bytes of an open
+    /// synchronized update, else of an unfinished sequence or character. The
+    /// snapshot ends with them, as the stream goes on from there.
+    open: Vec<u8>,
 }
 
-/// Whether an escape sequence may still be open after `bytes`, given whether
-/// one was open before them. Errs towards `true`: a wrong `true` only costs
-/// the next escape-free chunk a byte-by-byte walk.
-fn ends_mid_sequence(bytes: &[u8], open_before: bool) -> bool {
-    let is_final = |b: &u8| matches!(*b, 0x40..=0x7e) && *b != b'[';
-    match bytes.iter().rposition(|&b| matches!(b, 0x1b | 0x88 | 0x9b)) {
-        Some(last) => !bytes[last + 1..].iter().any(is_final),
-        None => open_before && !bytes.iter().any(is_final),
+/// The length of the escape sequence that `seq` starts with, by the rules of
+/// `vte`'s parser; `None` while it has no end yet. `seq[0]` is `ESC`. One case
+/// differs: a `0x9c` in a malformed `DCS` ends it here, and `vte` reads on.
+fn sequence_len(seq: &[u8]) -> Option<usize> {
+    let aborts = |b: u8| matches!(b, 0x18 | 0x1a);
+    // Other controls take effect at once and leave the sequence open.
+    let kind = 1 + seq[1..]
+        .iter()
+        .position(|&b| aborts(b) || matches!(b, 0x20..=0x7e))?;
+    let ends = |b: u8| {
+        aborts(b)
+            || match seq[kind] {
+                b'[' => matches!(b, 0x40..=0x7e),
+                b']' => b == 0x07,
+                b'P' => b == 0x9c,
+                b'X' | b'^' | b'_' => false,
+                _ => matches!(b, 0x30..=0x7e),
+            }
+    };
+    if !matches!(
+        seq[kind],
+        b'[' | b']' | b'P' | b'X' | b'^' | b'_' | 0x20..=0x2f
+    ) {
+        return Some(kind + 1);
     }
+    // `vte` takes `0x9c` for the end of a `DCS` only after its final byte.
+    let mut in_data = seq[kind] != b'P';
+    let end = seq[kind + 1..].iter().position(|&b| {
+        let end = ends(b) && (in_data || b != 0x9c);
+        in_data |= matches!(b, 0x40..=0x7e);
+        end
+    })?;
+    Some(kind + 1 + end + 1)
+}
+
+/// The end of `bytes` that a parser which read them is still inside: an escape
+/// sequence or a UTF-8 character with more to come. Empty when there is none.
+/// `bytes` start outside of both.
+fn unfinished(bytes: &[u8]) -> &[u8] {
+    let mut text = bytes;
+    // An `ESC` ends whatever sequence was open, so only the last one matters.
+    if let Some(esc) = bytes.iter().rposition(|&b| b == 0x1b) {
+        match sequence_len(&bytes[esc..]) {
+            Some(len) => text = &bytes[esc + len..],
+            None => return &bytes[esc..],
+        }
+    }
+    let is_cut = |i: &usize| {
+        std::str::from_utf8(&text[*i..])
+            .is_err_and(|e| e.valid_up_to() == 0 && e.error_len().is_none())
+    };
+    let start = (text.len().saturating_sub(3)..text.len()).find(is_cut);
+    &text[start.unwrap_or(text.len())..]
 }
 
 impl AlacrittyScreen {
@@ -108,7 +162,7 @@ impl AlacrittyScreen {
             tracked: Tracked::new(size.cols, size.rows),
             shadow: Processor::new(),
             replies,
-            open_sequence: false,
+            open: Vec::new(),
         }
     }
 
@@ -145,6 +199,10 @@ impl AlacrittyScreen {
             .collect()
     }
 
+    fn in_sync(&self) -> bool {
+        self.parser.sync_timeout().sync_timeout().is_some()
+    }
+
     /// Ends a synchronized update (`CSI ? 2026 h`) open past its timeout.
     /// `Processor` only records the deadline, so `feed` and `snapshot` call this.
     /// Both parsers end together, keeping `Term` and [`Tracked`] in step.
@@ -160,6 +218,7 @@ impl AlacrittyScreen {
         }
         if deadline(&self.parser).is_some() {
             self.parser.stop_sync(&mut self.term);
+            self.open = unfinished(&self.open).to_vec();
         }
         if deadline(&self.shadow).is_some() {
             self.shadow.stop_sync(&mut self.tracked);
@@ -227,46 +286,93 @@ fn write_sgr(out: &mut String, fg: Color, bg: Color, f: Flags) {
     out.push('m');
 }
 
-fn is_default_blank(c: &Cell) -> bool {
-    c.c == ' '
-        && matches!(c.bg, Color::Named(NamedColor::Background))
-        && !c.flags.intersects(Flags::INVERSE | Flags::ALL_UNDERLINES)
+/// The character to write for `c`. `Term` keeps a tab in the first cell it
+/// skipped, and blanks in the rest: written as a tab it would move the cursor
+/// over cells that are then written too.
+fn printed(c: &Cell) -> char {
+    if c.c == '\t' { ' ' } else { c.c }
 }
 
-/// Appends one row of SGR runs and characters, ending with a reset; returns
-/// whether it soft-wraps. `keep_first` writes the first cell even when blank:
-/// a row another wraps into is reached only by printing on it.
-fn write_row(out: &mut String, g: &Grid<Cell>, line: Line, keep_first: bool) -> bool {
+fn is_default_blank(c: &Cell) -> bool {
+    printed(c) == ' '
+        && matches!(c.bg, Color::Named(NamedColor::Background))
+        && !c
+            .flags
+            .intersects(Flags::INVERSE | Flags::ALL_UNDERLINES | Flags::STRIKEOUT)
+}
+
+/// A cell of a wide character that is not simply written.
+enum WidePart {
+    /// Covered by the wide character beside it, which moves the cursor over it.
+    Spacer,
+    /// Its other half was erased or shifted away. Written as a blank, so the
+    /// cells after it keep their columns.
+    Orphan,
+}
+
+/// Which part of a wide character the cell at `col` is, if any. `wraps`: the
+/// next row is printed on from this one.
+fn wide_part(g: &Grid<Cell>, line: Line, col: usize, wraps: bool) -> Option<WidePart> {
+    let has = |line: Line, col: usize, flag: Flags| {
+        col < g.columns() && g[line][Column(col)].flags.contains(flag)
+    };
+    let whole = |line: Line, col: usize| {
+        has(line, col, Flags::WIDE_CHAR) && has(line, col + 1, Flags::WIDE_CHAR_SPACER)
+    };
+    let covered = if has(line, col, Flags::WIDE_CHAR) {
+        return (!whole(line, col)).then_some(WidePart::Orphan);
+    } else if has(line, col, Flags::WIDE_CHAR_SPACER) {
+        col > 0 && whole(line, col - 1)
+    } else if has(line, col, Flags::LEADING_WIDE_CHAR_SPACER) {
+        // The last column, left empty because the character did not fit there:
+        // printing it on the next row is what wraps past this cell.
+        wraps && line < g.bottommost_line() && whole(line + 1, 0)
+    } else {
+        return None;
+    };
+    Some(if covered {
+        WidePart::Spacer
+    } else {
+        WidePart::Orphan
+    })
+}
+
+/// Appends one row of SGR runs and characters, ending with a reset. `wraps`
+/// writes every column, so that the next row's first character wraps.
+/// `wrapped_into` is a row that such a wrap reaches: its first cell is written
+/// even when blank, as only printing on it gets there.
+fn write_row(out: &mut String, g: &Grid<Cell>, line: Line, wraps: bool, wrapped_into: bool) {
     let row = &g[line];
     let cols = g.columns();
-    let wrapped = row[Column(cols - 1)].flags.contains(Flags::WRAPLINE);
     let mut end = cols;
-    if !wrapped {
-        while end > usize::from(keep_first) && is_default_blank(&row[Column(end - 1)]) {
+    if !wraps {
+        while end > usize::from(wrapped_into) && is_default_blank(&row[Column(end - 1)]) {
             end -= 1;
         }
     }
     let mut pen: Option<(Color, Color, Flags)> = None;
     for c in 0..end {
         let cell = &row[Column(c)];
-        if cell
-            .flags
-            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-        {
-            continue;
-        }
+        let ch = match wide_part(g, line, c, wraps) {
+            Some(WidePart::Spacer) => continue,
+            Some(WidePart::Orphan) => ' ',
+            None => printed(cell),
+        };
         let attrs = (cell.fg, cell.bg, cell.flags & PEN_FLAGS);
         if pen != Some(attrs) {
             write_sgr(out, attrs.0, attrs.1, attrs.2);
             pen = Some(attrs);
         }
-        out.push(cell.c);
-        if let Some(z) = cell.zerowidth() {
+        out.push(ch);
+        if let Some(z) = cell.zerowidth().filter(|_| ch != ' ' || cell.c == ' ') {
             out.extend(z);
         }
     }
     out.push_str("\x1b[0m");
-    wrapped
+    if wrapped_into && end < cols {
+        // A wrap that scrolls fills the new row with the pen's background.
+        out.push_str("\x1b[K");
+    }
 }
 
 fn write_modes(out: &mut String, m: TermMode) {
@@ -277,11 +383,21 @@ fn write_modes(out: &mut String, m: TermMode) {
         (TermMode::MOUSE_DRAG, 1002),
         (TermMode::MOUSE_MOTION, 1003),
         (TermMode::SGR_MOUSE, 1006),
+        (TermMode::UTF8_MOUSE, 1005),
         (TermMode::FOCUS_IN_OUT, 1004),
-        (TermMode::ALTERNATE_SCROLL, 1007),
     ] {
         if m.contains(flag) {
             let _ = write!(out, "\x1b[?{code}h");
+        }
+    }
+    // On in a fresh terminal, so the program may have turned them off.
+    for (flag, code) in [(TermMode::LINE_WRAP, 7), (TermMode::ALTERNATE_SCROLL, 1007)] {
+        let set = if m.contains(flag) { 'h' } else { 'l' };
+        let _ = write!(out, "\x1b[?{code}{set}");
+    }
+    for (flag, code) in [(TermMode::INSERT, 4), (TermMode::LINE_FEED_NEW_LINE, 20)] {
+        if m.contains(flag) {
+            let _ = write!(out, "\x1b[{code}h");
         }
     }
     out.push_str(if m.contains(TermMode::APP_KEYPAD) {
@@ -360,10 +476,13 @@ fn write_active_charset(out: &mut String, t: &Tracked) {
 fn write_primary(out: &mut String, g: &Grid<Cell>) {
     let top = -(g.history_size() as i32);
     let last = g.screen_lines() as i32 - 1;
-    let mut wrapped = false;
+    let last_column = Column(g.columns() - 1);
+    let mut wrapped_into = false;
     for l in top..=last {
-        wrapped = write_row(out, g, Line(l), wrapped);
-        if l < last && !wrapped {
+        let wraps = g[Line(l)][last_column].flags.contains(Flags::WRAPLINE);
+        write_row(out, g, Line(l), wraps, wrapped_into);
+        wrapped_into = wraps;
+        if l < last && !wraps {
             out.push_str("\r\n");
         }
     }
@@ -373,10 +492,10 @@ fn write_primary(out: &mut String, g: &Grid<Cell>) {
 /// active; entering the alternate screen copied the primary's charsets. The
 /// cursor state written afterwards puts the real ones back.
 fn write_alt(out: &mut String, g: &Grid<Cell>) {
-    out.push_str("\x1b[2J\x1b(B\x0f");
+    out.push_str("\x1b[0m\x1b[2J\x1b(B\x0f");
     for l in 0..g.screen_lines() as i32 {
         let _ = write!(out, "\x1b[{};1H", l + 1);
-        write_row(out, g, Line(l), false);
+        write_row(out, g, Line(l), false, false);
     }
 }
 
@@ -388,13 +507,13 @@ impl ScreenSnapshot for AlacrittyScreen {
         // and no further, so the column it reports is the one the sequence
         // acted on.
         //
-        // Only `ESC` or a C1 byte (`0x88` `HTS`, `0x9b` `CSI`) starts one. A
-        // chunk without one can only finish a sequence an earlier chunk left
-        // open, at its first final byte (`0x40..=0x7e`, not `[`); only the bytes
-        // up to there need the byte-by-byte walk.
-        let walk = if bytes.iter().any(|&b| matches!(b, 0x1b | 0x88 | 0x9b)) {
+        // Only `ESC` starts one: `vte` ignores the C1 forms. A chunk without an
+        // `ESC` can only finish a sequence an earlier chunk left open, at its
+        // first final byte (`0x40..=0x7e`, not `[`); only the bytes up to there
+        // need the byte-by-byte walk.
+        let walk = if bytes.contains(&0x1b) || self.in_sync() {
             bytes.len()
-        } else if !self.open_sequence {
+        } else if self.open.first() != Some(&0x1b) {
             0
         } else {
             bytes
@@ -415,7 +534,20 @@ impl ScreenSnapshot for AlacrittyScreen {
         }
         self.shadow.advance(&mut self.tracked, &bytes[walk..]);
         self.parser.advance(&mut self.term, &bytes[start..]);
-        self.open_sequence = ends_mid_sequence(bytes, self.open_sequence);
+
+        self.open.extend_from_slice(bytes);
+        let keep = if self.in_sync() {
+            self.parser.sync_bytes_count()
+        } else {
+            unfinished(&self.open).len()
+        };
+        self.open.drain(..self.open.len().saturating_sub(keep));
+        if !self.in_sync() && self.open.len() > OPEN_MAX {
+            // `ESC` and the byte that says which sequence this is.
+            let kind = self.open.iter().copied().find(|b| matches!(b, 0x20..=0x7e));
+            self.open.truncate(1);
+            self.open.extend(kind);
+        }
     }
 
     fn resize(&mut self, cols: u16, rows: u16) {
@@ -455,7 +587,17 @@ impl ScreenSnapshot for AlacrittyScreen {
         }
         write_active_charset(&mut out, &self.tracked);
         write_modes(&mut out, mode);
-        out.into_bytes()
+        let mut out = out.into_bytes();
+        if self.in_sync() {
+            out.extend_from_slice(b"\x1b[?2026h");
+            out.extend_from_slice(&self.open);
+        } else {
+            // A control inside a sequence has already taken effect, or has none
+            // inside a string.
+            let is_done = |b: &u8| *b < 0x20 && *b != 0x1b;
+            out.extend(self.open.iter().copied().filter(|b| !is_done(b)));
+        }
+        out
     }
 
     fn take_replies(&mut self) -> Vec<u8> {
@@ -567,6 +709,136 @@ mod tests {
         assert!(m.contains(TermMode::BRACKETED_PASTE | TermMode::APP_CURSOR));
         assert!(m.contains(TermMode::MOUSE_REPORT_CLICK | TermMode::SGR_MOUSE));
         assert!(!m.contains(TermMode::SHOW_CURSOR));
+    }
+
+    #[test]
+    fn restores_the_modes_that_change_how_text_is_written() {
+        for (input, probe) in [
+            (&b"\x1b[?7l"[..], &b"0123456789\x1b[1;78Habcdef"[..]),
+            (b"abc\x1b[1G\x1b[4h", b"xy"),
+            (b"\x1b[20h", b"one\ntwo"),
+        ] {
+            let (a, b) = assert_restored(input, probe);
+            assert_eq!(a.term.mode(), b.term.mode());
+        }
+        let (a, b) = roundtrip(b"\x1b[?1007l\x1b[?1005h");
+        assert!(!b.term.mode().contains(TermMode::ALTERNATE_SCROLL));
+        assert_eq!(a.term.mode(), b.term.mode());
+    }
+
+    /// `input` round-tripped at a small size; the text must match.
+    fn small_roundtrip(input: &[u8]) -> Vec<String> {
+        let mut a = AlacrittyScreen::new(12, 4);
+        a.feed(input);
+        let mut b = AlacrittyScreen::new(12, 4);
+        b.feed(&a.snapshot());
+        // `Term` keeps a tab in the cell it was printed on; the replay has a blank.
+        let text: Vec<_> = a.text().iter().map(|l| l.replace('\t', " ")).collect();
+        let shown: Vec<_> = text.iter().map(|l| l.trim_end().to_owned()).collect();
+        assert_eq!(b.text(), shown);
+        assert_eq!(a.snapshot(), b.snapshot());
+        shown
+    }
+
+    #[test]
+    fn text_after_a_tab_keeps_its_column() {
+        assert_eq!(small_roundtrip(b"a\tb")[0], "a       b");
+        assert_eq!(small_roundtrip(b"\x1b[?1049h\tb")[0], "        b");
+    }
+
+    #[test]
+    fn text_after_half_a_wide_character_keeps_its_column() {
+        // The first half of the first character erased, then the second half of the last.
+        let text = small_roundtrip("\u{4e16}\u{754c}x\x1b[1G\x1b[1X".as_bytes());
+        assert_eq!(text[0], "  \u{754c} x");
+        // `a` holds the half character, `b` a blank, so only the columns are compared.
+        let mut a = AlacrittyScreen::new(12, 4);
+        a.feed("\u{4e16}x\x1b[2G\x1b[1X".as_bytes());
+        let mut b = AlacrittyScreen::new(12, 4);
+        b.feed(&a.snapshot());
+        assert_eq!(b.text()[0], "  x");
+    }
+
+    #[test]
+    fn a_wide_character_that_did_not_fit_still_wraps() {
+        let text = small_roundtrip("abcdefghijk\u{4e16}z".as_bytes());
+        assert_eq!(text[..2], ["abcdefghijk", "\u{4e16} z"]);
+    }
+
+    #[test]
+    fn a_background_color_does_not_spread_past_its_text() {
+        let blank = |s: &AlacrittyScreen, line: i32, col: usize| {
+            is_default_blank(&s.term.grid()[Line(line)][Column(col)])
+        };
+        // Lines above push the wrapped one to the bottom of the replay, where it scrolls.
+        let mut a = AlacrittyScreen::new(12, 4);
+        a.feed(b"\x1b[42mabcdefghijklmno\x1b[0m\x1b[1;1H\x1b[2T\x1b[4;4H");
+        assert!(blank(&a, 3, 3));
+        let mut b = AlacrittyScreen::new(12, 4);
+        b.feed(&a.snapshot());
+        assert_eq!(b.text(), a.text());
+        assert!(blank(&b, 3, 3));
+        // The primary screen's pen colors nothing on the alternate one.
+        let mut a = AlacrittyScreen::new(12, 4);
+        a.feed(b"\x1b[?1049h\x1b[?1049l\x1b[42m\x1b[?1049h\x1b[0m\x1b[2J");
+        assert!(blank(&a, 2, 5));
+        let mut b = AlacrittyScreen::new(12, 4);
+        b.feed(&a.snapshot());
+        assert!(blank(&b, 2, 5));
+    }
+
+    #[test]
+    fn column_mode_resets_the_scroll_region() {
+        let (a, _) = assert_restored(b"\x1b[5;15r\x1b[?3l\x1b[24;1H", b"x\r\ny");
+        assert_eq!(a.tracked.region(), (1, 24));
+    }
+
+    #[test]
+    fn a_snapshot_taken_anywhere_in_the_stream_joins_what_follows() {
+        let stream =
+            "\x1b[31mred\x1b[0m \u{2500}\u{1f600} \x1b]0;title\x07\x1b]2;t\x1b\\\x1b(0q\x1b(B\
+                      \x1bPq#0\x1b\\\x1b[?2026h\x1b[2;3Hsync \u{2500}\x1b[1m\x1b[?2026lend"
+                .as_bytes();
+        for cut in 0..=stream.len() {
+            let mut a = AlacrittyScreen::new(COLS, ROWS);
+            a.feed(&stream[..cut]);
+            let mut b = AlacrittyScreen::new(COLS, ROWS);
+            b.feed(b"\x1bc");
+            b.feed(&a.snapshot());
+            a.feed(&stream[cut..]);
+            b.feed(&stream[cut..]);
+            assert_eq!(a.text(), b.text(), "cut at {cut}");
+            assert_eq!(state(&a), state(&b), "cut at {cut}");
+            assert_eq!(a.snapshot(), b.snapshot(), "cut at {cut}");
+        }
+    }
+
+    #[test]
+    fn a_control_inside_an_unfinished_sequence_is_not_repeated() {
+        let mut a = AlacrittyScreen::new(COLS, ROWS);
+        a.feed(b"a\x1b[3\r\n1");
+        let mut b = AlacrittyScreen::new(COLS, ROWS);
+        b.feed(&a.snapshot());
+        a.feed(b"mb");
+        b.feed(b"mb");
+        assert_eq!(b.text()[..2], ["a", "b"]);
+        assert_eq!(state(&a), state(&b));
+    }
+
+    #[test]
+    fn a_very_long_unfinished_string_is_not_kept() {
+        let mut a = AlacrittyScreen::new(COLS, ROWS);
+        a.feed(b"\x1b\r\x7f]52;c;");
+        for _ in 0..5 {
+            a.feed(&[b'x'; 16 * 1024]);
+        }
+        let snapshot = a.snapshot();
+        assert!(snapshot.len() < OPEN_MAX, "{}", snapshot.len());
+        // The rest of the string still reads as one.
+        let mut b = AlacrittyScreen::new(COLS, ROWS);
+        b.feed(&snapshot);
+        b.feed(b"xxx\x07ok");
+        assert_eq!(b.text()[0], "ok");
     }
 
     #[test]
@@ -704,13 +976,37 @@ mod tests {
     }
 
     #[test]
-    fn only_a_chunk_that_may_end_mid_sequence_is_open() {
-        assert!(ends_mid_sequence(b"abc\x1b", false));
-        assert!(ends_mid_sequence(b"\x1b[3", false));
-        assert!(!ends_mid_sequence(b"\x1b[3g12", false));
-        assert!(!ends_mid_sequence(b"1234\n", false));
-        assert!(ends_mid_sequence(b"0;1", true));
-        assert!(!ends_mid_sequence(b"0g", true));
+    fn an_unfinished_sequence_or_character_is_found() {
+        for (bytes, open) in [
+            (&b"abc\x1b"[..], &b"\x1b"[..]),
+            (b"\x1b[1m\x1b[3", b"\x1b[3"),
+            (b"\x1b[3g12", b""),
+            (b"1234\n", b""),
+            (b"\x1b(", b"\x1b("),
+            (b"\x1b(B", b""),
+            (b"\x1b7", b""),
+            (b"\x1b]0;ti", b"\x1b]0;ti"),
+            (b"\x1b]0;ti\x07", b""),
+            // `ESC` ended the title, so only the terminator's own start is open.
+            (b"\x1b]0;ti\x1b", b"\x1b"),
+            (b"\x1b]0;ti\x1b\\x", b""),
+            (b"\x1bPq#0", b"\x1bPq#0"),
+            (b"\x1bPq\x9cx", b""),
+            (b"\x1bP1\x9cq", b"\x1bP1\x9cq"),
+            (b"\x1b_G", b"\x1b_G"),
+            (b"\x1b[3\x18", b""),
+            (b"a\xe2\x94", b"\xe2\x94"),
+            (b"a\xe2\x94\x80", b""),
+            (b"\x1b[m\xf0\x9f\x98", b"\xf0\x9f\x98"),
+            (b"\xff", b""),
+        ] {
+            assert_eq!(
+                unfinished(bytes),
+                open,
+                "{:?}",
+                bytes.escape_ascii().to_string()
+            );
+        }
     }
 
     #[test]

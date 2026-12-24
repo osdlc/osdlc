@@ -1,14 +1,17 @@
 /**
- * The `pack-schema` command line: `build` and `check` over one pack directory, and `corpus`,
- * which writes or checks the pack's corpus-schema profile.
+ * The `pack-schema` command line: `build` and `check` over one pack directory, `corpus`,
+ * which writes or checks the pack's corpus-schema profile, and `diff`, which compares two versions
+ * of a pack.
  */
 import { resolve } from 'node:path'
 import { CommandError, commandKit, defineApp, outcome } from '@osdlc/cli-tool/command'
+import semver from 'semver'
 import { z } from 'zod'
 import { build, buildCorpus, outOfDate } from './build.ts'
-import { LINKS, type Links } from './pack.ts'
-
-export const VERSION = '0.1.2'
+import { BUMPS, diffPacks, LEVELS } from './diff.ts'
+import { readBuilt } from './load.ts'
+import { LINKS, type Links, type Pack, type SchemaError } from './pack.ts'
+import { VERSION } from './version.generated.ts'
 
 const { command } = commandKit({ globals: {} })
 
@@ -113,10 +116,69 @@ const corpusCommand = command({
   text,
 })
 
+/** A `pack.json` to compare. One that cannot be read says nothing about a bump, so it exits 2. */
+function readVersion(file: string): Pack {
+  const errors: SchemaError[] = []
+  const pack = readBuilt(file, errors)
+  if (!pack)
+    throw new CommandError(
+      errors.map((e) => `${e.file}: ${e.path || '(file)'}: ${e.message}`).join('\n'),
+      { exit: 2 },
+    )
+  if (semver.valid(pack.version) === null)
+    throw new CommandError(`${file}: version: '${pack.version}' is not a semver version`, {
+      exit: 2,
+    })
+  return pack
+}
+
+const diffCommand = command({
+  summary:
+    'list what changed between two versions of a pack, and exit 1 when the new version is too small a bump',
+  positionals: [
+    { name: 'old', required: true, help: 'the pack.json of the published version' },
+    { name: 'new', required: true, help: 'the pack.json to release' },
+  ],
+  flags: {},
+  output: z.object({
+    pack: z.string(),
+    from: z.string(),
+    to: z.string(),
+    changes: z.array(z.object({ level: z.enum(LEVELS), path: z.string(), message: z.string() })),
+    bump: z.enum(BUMPS),
+    needs: z.string(),
+    ok: z.boolean(),
+  }),
+  kind: 'compared',
+  run: ({ positionals }, ctx) => {
+    const [from, to] = [0, 1].map((i) => readVersion(resolve(ctx.cwd, positionals[i]!))) as [
+      Pack,
+      Pack,
+    ]
+    if (from.pack !== to.pack)
+      throw new CommandError(`two packs, not two versions of one: ${from.pack} and ${to.pack}`, {
+        exit: 2,
+      })
+    const out = { pack: from.pack, from: from.version, to: to.version, ...diffPacks(from, to) }
+    return out.ok ? out : outcome(out, 1)
+  },
+  text: (o) =>
+    o.changes.map((c) => `${c.level} ${c.path || '(pack)'}: ${c.message}\n`).join('') +
+    `${o.pack} ${o.from} -> ${o.to}: ${
+      o.bump === 'none' ? 'no changes' : `needs a ${o.bump} bump, ${o.needs} or later`
+    }${o.ok ? '' : `; ${o.to} is too small`}\n`,
+})
+
 export const app = defineApp({
   name: 'pack-schema',
   version: VERSION,
-  summary: 'build and check the generated files and the corpus-schema profile of a pack',
+  summary:
+    'build and check the generated files and the corpus-schema profile of a pack, and compare two versions of one',
   globals: {},
-  commands: { build: buildCommand(false), check: buildCommand(true), corpus: corpusCommand },
+  commands: {
+    build: buildCommand(false),
+    check: buildCommand(true),
+    corpus: corpusCommand,
+    diff: diffCommand,
+  },
 })
