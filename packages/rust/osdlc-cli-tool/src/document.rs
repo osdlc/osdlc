@@ -38,8 +38,10 @@ struct EnvelopeKeys {
 /// newline.
 ///
 /// # Errors
-/// Fails when the payload is not a struct or map, or has a field named
-/// `schemaVersion` or `kind`; that error names the `kind` argument and field.
+/// Fails when serde does not write the payload as fields (a number, a string or
+/// a list), or when it has a field named `schemaVersion` or `kind`; that error
+/// names the `kind` argument and field. A unit or `None` payload has no fields,
+/// so its document is the envelope alone.
 pub fn envelope_json<T: Serialize + ?Sized>(
     schema_version: u32,
     kind: &str,
@@ -171,6 +173,15 @@ mod tests {
     #[test]
     fn envelope_rejects_a_payload_that_is_not_an_object() {
         assert!(envelope_json(1, "x", &3_u32).is_err());
+        assert!(envelope_json(1, "x", "text").is_err());
+        assert!(envelope_json(1, "x", &[1, 2]).is_err());
+    }
+
+    #[test]
+    fn a_payload_with_no_fields_gives_the_envelope_alone() {
+        let alone = "{\n  \"schemaVersion\": 1,\n  \"kind\": \"x\"\n}";
+        assert_eq!(envelope_json(1, "x", &()).unwrap(), alone);
+        assert_eq!(envelope_json(1, "x", &None::<Payload>).unwrap(), alone);
     }
 
     #[test]

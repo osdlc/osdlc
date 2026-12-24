@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `payload_schema` describes what serde writes, not what it reads. A payload
+  with a `skip_serializing_if`, `skip_serializing` or `rename(serialize = ...)`
+  field no longer gets a schema that refuses its own documents. A field that is
+  always written, an `Option` that is written as `null` included, is now listed
+  as required.
+- `document_schema` accepts the documents of more payloads: a type that holds
+  itself (a tree), a map, an enum inside an enum, an untagged enum that is one
+  of its own variants, a unit variant, and a unit or `None`. A type with
+  `deny_unknown_fields` that two of a command's payloads use is no longer
+  reported as defined differently, and a value inside the payload no longer
+  takes the envelope's two keys.
+- `help` spells a flag as clap takes it: `--color=<when>` when the `=` is
+  needed, `--color[=<when>]` or `--log [<file>]` when the value is optional,
+  and each value of a flag that takes several. Words that clap reads only
+  after `--` are shown after it, as `[-- <args>...]`, and marked `rest` in
+  `x-cli` in place of `positional`.
+- A flag that takes several values at once, or splits its value on a
+  delimiter, is a `list`, with all its defaults. A list's default is split on
+  that delimiter, as clap splits it.
+- A list flag that accepts only a fixed set of values has `choices`, and it
+  and such a positional have an `enum` in the input schema. A positional with
+  a delimiter has none, since one word may then hold several of the values. A
+  flag whose values are all hidden has no empty `choices`.
+- The input schema gives the default that clap has for a count flag, where it
+  used to give 0, and for a boolean flag set to `true` or `false`.
+- `help` for a group whose commands are all hidden no longer asks for one, and
+  a command with no summary has no dash after its name.
+- `help` text closes a fenced block only with a fence of the same character, at
+  least as long and with nothing after it, so a block that shows another fence
+  stays as written. Backticks with another backtick later on the line are
+  inline code, as in CommonMark, and open no block. The TypeScript twin has the
+  same fix.
+- Under `--json`, a command line that lacks a subcommand says so in the error
+  document's `message`, where it used to give what the command is for. A
+  message that quotes a value with a blank line in it is no longer cut there.
+- `--help` and `--version` exit 1 when stdout fails other than by closing, as
+  a report does.
+
 ## [0.27.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.24.0...osdlc-cli-tool/v0.27.0) - 2026-12-23
 
 The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,
