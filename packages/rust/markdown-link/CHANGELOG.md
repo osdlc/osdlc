@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.2](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.1...markdown-link/v0.12.2) - 2026-12-24
+
+### Other
+
+- updated the following local packages: yaml-splice
+
 ## [0.12.1](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.0...markdown-link/v0.12.1) - 2026-12-13
 
 ### Other
