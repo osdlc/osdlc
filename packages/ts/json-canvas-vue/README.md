@@ -187,9 +187,13 @@ While the board has focus:
 | Escape | Clear the selection |
 | Space, held | Pan by dragging |
 
+On a `readonly` board only the zoom chords work.
+
 Ctrl and Cmd both count on every platform. The letters also work on a layout
-that does not type them, such as Ctrl+Z on a Russian keyboard. A chord with
-another modifier is left to the browser, except the Shift that typing `+` needs.
+that does not type them, such as Ctrl+Z on a Russian keyboard. A letter or zoom
+chord with another modifier is left to the browser, except the Shift that your
+layout needs to type the symbol or digit. Delete, Backspace, Escape and Space
+act whatever modifier is held.
 
 ## Read-only
 
