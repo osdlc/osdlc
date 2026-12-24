@@ -12,14 +12,15 @@ created: 2026-11-07
 - The first public version is 0.4.1. The versions before it were rebuilt from
   the crate's history and are listed in the changelog as unpublished.
 - The crate stays on 0.x. A breaking change bumps the minor version.
-- Every public item is stable within the 0.5 line except the ones the README
+- Every public item is stable within the 0.6 line except the ones the README
   lists as experimental, which may change in a patch release. Today that is
   `Tokens::with_label`. An experimental item says `**Experimental.**` in its
   docs, and `tests/stability.rs` checks that the README list and those markers
   name the same items.
 - The enums and the output structs that may grow (`Listen`, `AccessContext`,
-  `Grant`, `DenialReason`, `ServeError`, `RuntimeError`, `Denial`,
-  `InterfaceAddr`, `ShareUrls`, `WebAccessStatus`) are `#[non_exhaustive]`.
+  `Grant`, `DenialReason`, `ServeError`, `RuntimeError`, `TokenError`,
+  `TokensError`, `Denial`, `InterfaceAddr`, `ShareUrls`, `WebAccessStatus`)
+  are `#[non_exhaustive]`.
 
 ## Why
 
@@ -28,7 +29,7 @@ created: 2026-11-07
 - Starting at the rebuilt version keeps the changelog's history honest: each
   earlier version is what the crate would have been, had it been released.
 - `#[non_exhaustive]` lets a variant or a field be added without a breaking
-  release. Each type it covers gained one before the first release.
+  release. Each type it covered at the first release had gained one before it.
 
 ## Consequences
 

@@ -62,7 +62,7 @@ impl<P> RouteRule<P> {
     }
 }
 
-/// The request path as handlers and fallbacks see it: percent-decoded per
+/// The request path as [`HostPolicy`] rules see it: percent-decoded per
 /// segment, empty segments (`//`) dropped, no trailing `/`. `None` for a path
 /// that cannot be normalised safely: a `.` or `..` segment, a `\` (literal or
 /// escaped), an escaped `/` or NUL, a malformed or truncated escape (`%zz`,
@@ -115,8 +115,9 @@ pub struct HostPolicy<P> {
 }
 
 /// Middleware: refuse with 403 `forbidden_in_context` at the first matching
-/// rule whose permission is denied; otherwise pass. Install it inside
-/// [`guard`](crate::guard::guard) with `from_fn_with_state(Arc<HostPolicy<P>>, ..)`.
+/// rule whose permission is denied, and with 400 a path [`normalize_path`]
+/// refuses; otherwise pass. Install it inside [`guard`](crate::guard::guard)
+/// with `from_fn_with_state(Arc<HostPolicy<P>>, ..)`.
 pub async fn host_policy_layer<P>(
     State(policy): State<Arc<HostPolicy<P>>>,
     req: Request<Body>,
