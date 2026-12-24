@@ -84,6 +84,10 @@ Each is deliberate and has cases:
   applies 1.1 merges may see that key. At the root such a key is absent like any other. A key the mapping does hold is removed or renamed like any other; the merged mapping's
   key of the same name, if it has one, then shows to such a reader.
 - **The alias limit** above.
+- **A nesting limit.** A document whose collections nest more than 255 levels deep, the copy an
+  alias stands for included, MUST be refused as `invalid_yaml`. The root counts as a level, and so
+  does the mapping of a pair in a flow sequence. An edit that would write a deeper document is
+  `invalid_result`. The spec sets no limit, and a reader that recurses into its input needs one.
 
 ## Where the implementations stand
 

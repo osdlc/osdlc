@@ -11,7 +11,8 @@
 //! - **Indented code.** A line indented four or more columns past where its
 //!   block's text starts (the line start, or the text of the list item it is
 //!   in), unless it continues a paragraph. A tab moves to the next multiple
-//!   of four columns.
+//!   of four columns. Text five or more columns after a list marker is code
+//!   too.
 //! - **Inline code spans.**
 //! - **Math.** `$$` up to the next `$$` in its block, as a span stays in its
 //!   block, and `$` up to the next `$` on the same line. The opening `$` must
@@ -21,8 +22,8 @@
 //!   one right after an ASCII letter or digit, as in `5$` or `A$B`, opens
 //!   nothing.
 //! - **Raw HTML blocks.** A line starting with `<pre`, `<script`, `<style` or
-//!   `<textarea`, through the line holding a closing tag of any of the four,
-//!   or the end of the input.
+//!   `<textarea`, list markers aside, through the line holding a closing tag
+//!   of any of the four, or the end of the input.
 //! - **Autolinks**, such as `<https://example.com/[[a]]>`.
 //!
 //! An HTML comment, `<!--` to `-->`, is not code, but the lexer steps over
@@ -82,6 +83,9 @@
 //! marker line, container markers included, becomes spaces. Lazy
 //! continuation lines are not tracked: a line of a paragraph that is not
 //! indented to its list item ends the item here, where CommonMark keeps it.
+//! An item with nothing on its marker line ends at a blank line right after
+//! it, as the CommonMark spec says, though cmark keeps it open when that line
+//! holds enough spaces.
 //! A list item interrupts a paragraph only as CommonMark lets it: an ordered
 //! item must start at 1 and no item may be empty. The line before is taken to
 //! be a paragraph when it is text outside a fence other than a heading, a
@@ -92,7 +96,8 @@
 //! Indented code and raw HTML blocks follow list items under both rule sets,
 //! by one small tracker of its own, and do not know block quotes: indented
 //! code in a block quote is missed. A raw HTML block in a list item ends at a
-//! line indented less than the item's text, as the item does.
+//! line indented less than the item's text, as the item does. A line of code
+//! that starts with list markers becomes spaces whole, markers included.
 //!
 //! Under [`CodeRules::CommonMark`] a list item or block quote marker ends a
 //! span's block at any indent and with any start number, even with no text
@@ -237,11 +242,14 @@ pub struct Fences {
     rules: CodeRules,
     open: Option<OpenFence>,
     containers: Vec<Container>,
-    /// Where the outermost block quote in `containers` is.
-    first_quote: Option<usize>,
+    /// Where each block quote in `containers` is, outermost first.
+    quotes: Vec<usize>,
     /// Whether the last line was paragraph text, which a list item may
     /// interrupt only as CommonMark lets it.
     paragraph: bool,
+    /// Whether the last line ended with a list marker, so that its item is
+    /// still empty. A blank line then ends the item.
+    empty_item: bool,
     content: usize,
 }
 
@@ -304,14 +312,14 @@ impl Fences {
 
     fn truncate(&mut self, depth: usize) {
         self.containers.truncate(depth);
-        if self.first_quote.is_some_and(|at| at >= depth) {
-            self.first_quote = None;
+        while self.quotes.last().is_some_and(|&at| at >= depth) {
+            self.quotes.pop();
         }
     }
 
     fn push(&mut self, container: Container) {
-        if container == Container::Quote && self.first_quote.is_none() {
-            self.first_quote = Some(self.containers.len());
+        if container == Container::Quote {
+            self.quotes.push(self.containers.len());
         }
         self.containers.push(container);
     }
@@ -340,24 +348,35 @@ impl Fences {
         let depth = self.containers.len();
         let mut cursor = Cursor::start(line);
         let was_paragraph = std::mem::take(&mut self.paragraph);
+        let empty_item = std::mem::take(&mut self.empty_item);
         let mut matched = 0;
         if blank {
             // A blank line continues every list item and ends a block quote.
-            matched = self.first_quote.unwrap_or(depth);
+            matched = self.quotes.first().copied().unwrap_or(depth);
         } else {
+            let mut quotes_matched = 0;
             while matched < depth {
                 match self.containers[matched] {
-                    Container::Quote if cursor.quote() => {}
-                    // A line blank after its markers continues a list item.
-                    Container::Item(content)
-                        if cursor.text_pos >= line.len() || cursor.text_col >= content =>
-                    {
+                    Container::Quote if cursor.quote() => quotes_matched += 1,
+                    Container::Item(_) if cursor.text_pos >= line.len() => {
+                        // A line blank after its markers continues every list
+                        // item up to the next block quote.
+                        matched = self.quotes.get(quotes_matched).copied().unwrap_or(depth);
+                        if let Container::Item(content) = self.containers[matched - 1] {
+                            cursor.base = content;
+                        }
+                        break;
+                    }
+                    Container::Item(content) if cursor.text_col >= content => {
                         cursor.base = content;
                     }
                     _ => break,
                 }
                 matched += 1;
             }
+        }
+        if empty_item && matched == depth && cursor.text_pos >= line.len() {
+            matched -= 1;
         }
 
         if let Some(fence) = self.open {
@@ -390,6 +409,7 @@ impl Fences {
                     self.push(Container::Quote);
                 } else if let Some(content) = cursor.item_start(interrupts) {
                     self.push(Container::Item(content));
+                    self.empty_item = cursor.text_pos >= line.len();
                 } else {
                     break;
                 }
@@ -426,6 +446,9 @@ struct Cursor<'a> {
     base: usize,
     text_pos: usize,
     text_col: usize,
+    /// Just past the last container marker.
+    marker_end: usize,
+    breaks: BreakRun,
 }
 
 fn next_col(byte: u8, col: usize) -> usize {
@@ -443,6 +466,8 @@ impl<'a> Cursor<'a> {
             base: 0,
             text_pos: 0,
             text_col: 0,
+            marker_end: 0,
+            breaks: BreakRun::default(),
         };
         cursor.skip_space(0, 0);
         cursor
@@ -467,10 +492,11 @@ impl<'a> Cursor<'a> {
     }
 
     /// Where the text starts for a caller that reads its first characters,
-    /// or four bytes before it when it is indented four columns or more.
+    /// or up to four bytes before it, but past the last marker, when it is
+    /// indented four columns or more.
     fn content_start(&self) -> usize {
         if self.indent() > 3 {
-            self.text_pos.saturating_sub(4)
+            self.text_pos.saturating_sub(4).max(self.marker_end)
         } else {
             self.text_pos
         }
@@ -480,6 +506,7 @@ impl<'a> Cursor<'a> {
     fn after_quote_marker(&mut self) {
         let pos = self.text_pos + 1;
         let col = self.text_col + 1;
+        self.marker_end = pos;
         // The marker takes one space or the first column of a tab after it.
         self.base = if matches!(self.line.get(pos), Some(b' ' | b'\t')) {
             col + 1
@@ -522,7 +549,9 @@ impl<'a> Cursor<'a> {
             }
             _ => return None,
         };
-        if !matches!(rest.get(marker), None | Some(b' ' | b'\t')) || thematic_break(rest) {
+        if !matches!(rest.get(marker), None | Some(b' ' | b'\t'))
+            || self.breaks.thematic(self.line, self.text_pos)
+        {
             return None;
         }
         // An empty item cannot interrupt a paragraph.
@@ -531,6 +560,7 @@ impl<'a> Cursor<'a> {
         }
         let marker_end = self.text_col + marker;
         let after = self.text_pos + marker;
+        self.marker_end = after;
         self.skip_space(after, marker_end);
         let content = if self.text_pos >= self.line.len() || self.text_col - marker_end >= 5 {
             // Nothing after the marker, or an indented code block: the
@@ -840,6 +870,33 @@ fn thematic_break(line: &[u8]) -> bool {
         && line.iter().filter(|b| **b == mark).count() >= 3
 }
 
+/// [`thematic_break`] at one list marker of a line after another, in one pass
+/// over the line. In `- - - x` the same character stops every marker from
+/// being a break, so where the run ends is kept: finding it again for each
+/// marker would make a line of nested items quadratic.
+#[derive(Debug, Default)]
+struct BreakRun {
+    /// Where the run of one marker, spaces and tabs last read ends.
+    end: usize,
+}
+
+impl BreakRun {
+    /// Whether `line` from `at` is a thematic break. `at` is not a space or
+    /// tab, and is past the `at` of the call before.
+    fn thematic(&mut self, line: &[u8], at: usize) -> bool {
+        // A marker inside the run is the run's own.
+        if at >= self.end {
+            let mark = line[at];
+            let run = line[at..]
+                .iter()
+                .take_while(|b| **b == mark || matches!(**b, b' ' | b'\t'))
+                .count();
+            self.end = at + run;
+        }
+        self.end == line.len() && thematic_break(&line[at..])
+    }
+}
+
 fn leading_spaces(line: &[u8], max: usize) -> usize {
     line.iter().take(max).take_while(|b| **b == b' ').count()
 }
@@ -1110,6 +1167,9 @@ struct Blocks {
     /// Whether the line before was paragraph text, which a line indented four
     /// or more columns continues rather than starting indented code.
     paragraph: bool,
+    /// Whether the line before ended with a list marker, so that its item is
+    /// still empty. A blank line then ends the item.
+    empty_item: bool,
 }
 
 impl Blocks {
@@ -1121,6 +1181,7 @@ impl Blocks {
             raw_html: false,
             items: Vec::new(),
             paragraph: false,
+            empty_item: false,
         }
     }
 
@@ -1140,6 +1201,7 @@ impl Blocks {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let (column, width) = indent(line, 0, 0);
         let rest = &line[width..];
+        let empty_item = std::mem::take(&mut self.empty_item);
         if self.raw_html {
             if column >= self.base || is_blank(rest) {
                 self.raw_html = !closes_raw_html(line);
@@ -1156,63 +1218,120 @@ impl Blocks {
                 return true;
             }
             FenceLine::Marker => {
-                self.items.retain(|&item| item <= column);
+                self.close_items(column);
                 self.paragraph = false;
+                // A fence may open on the marker line of the items it is in.
+                let (mut column, mut at) = (column, width);
+                while let Some((marker, true)) = list_marker(&line[at..]) {
+                    (column, at) = self.open_item(line, column, at, marker);
+                }
                 return true;
             }
         }
         if is_blank(rest) {
             self.paragraph = false;
+            if empty_item {
+                self.items.pop();
+            }
             return false;
         }
         let base = self.base_at(column);
-        let relative = column - base;
-        if self.paragraph && (relative >= 4 || !self.interrupts(rest)) {
+        if self.paragraph && (column - base >= 4 || !self.interrupts(rest, column)) {
             // A lazy or indented continuation line: the paragraph and the
             // list items it is in go on.
             return false;
         }
-        self.items.retain(|&item| item <= column);
-        if relative >= 4 {
-            return true;
-        }
-        if opens_raw_html(rest) {
-            self.base = base;
-            self.raw_html = !closes_raw_html(line);
-            self.paragraph = false;
-            return true;
-        }
-        if thematic_break(rest)
-            || atx_heading(rest)
-            || is_setext(rest, self.paragraph)
-            || rest.starts_with(b"<!--")
-        {
-            self.paragraph = false;
-        } else if let Some((marker, text)) = list_marker(rest) {
-            let (spaces_end, text_at) = indent(line, width + marker, column + marker);
-            let gap = spaces_end - (column + marker);
-            let item = if text_at == line.len() || gap > 4 {
-                column + marker + 1
-            } else {
-                spaces_end
+        // An underline is one only in the item that its paragraph is in.
+        self.paragraph &= self.in_every_item(column);
+        self.close_items(column);
+        self.block(line, column, width, base)
+    }
+
+    /// Reads the block that starts at `at` on `line`, at `column`, in a
+    /// container whose text starts at `base`, and any blocks nested in it by
+    /// list markers on the same line. Whether the line is code.
+    fn block(&mut self, line: &[u8], mut column: usize, mut at: usize, mut base: usize) -> bool {
+        let mut breaks = BreakRun::default();
+        loop {
+            let rest = &line[at..];
+            let after_paragraph = std::mem::take(&mut self.paragraph);
+            if column - base >= 4 {
+                return true;
+            }
+            if opens_raw_html(rest) {
+                self.base = base;
+                self.raw_html = !closes_raw_html(line);
+                // `Fences` reads the line as text, and none of the block's
+                // later lines.
+                self.fences.paragraph = false;
+                return true;
+            }
+            if breaks.thematic(line, at) || atx_heading(rest) || is_setext(rest, after_paragraph) {
+                return false;
+            }
+            if rest.starts_with(b"<!--") {
+                // As for raw HTML: `Fences` reads the line as text.
+                self.fences.paragraph = false;
+                return false;
+            }
+            let Some((marker, text)) = list_marker(rest) else {
+                self.paragraph = true;
+                return false;
             };
-            self.items.push(item);
-            self.paragraph = text;
-        } else {
-            self.paragraph = true;
+            (column, at) = self.open_item(line, column, at, marker);
+            if !text {
+                self.empty_item = true;
+                return false;
+            }
+            base = self.base_at(column);
         }
-        false
+    }
+
+    /// Opens the list item whose marker, `marker` bytes long, is at `at` on
+    /// `line`, at `column`. The column and the index of what follows it.
+    fn open_item(
+        &mut self,
+        line: &[u8],
+        column: usize,
+        at: usize,
+        marker: usize,
+    ) -> (usize, usize) {
+        let marker_end = column + marker;
+        let (text_column, text_at) = indent(line, at + marker, marker_end);
+        let item = if text_at == line.len() || text_column - marker_end > 4 {
+            // Nothing after the marker, or indented code.
+            marker_end + 1
+        } else {
+            text_column
+        };
+        self.items.push(item);
+        (text_column, text_at)
+    }
+
+    /// Closes the list items that a line starting at `column` is not in.
+    fn close_items(&mut self, column: usize) {
+        self.items.truncate(self.items_at(column));
     }
 
     /// Where the text of the innermost open list item that a line starting
     /// at `column` is in starts, or 0.
     fn base_at(&self, column: usize) -> usize {
-        self.items
-            .iter()
-            .rev()
-            .find(|&&item| item <= column)
-            .copied()
-            .unwrap_or(0)
+        match self.items_at(column) {
+            0 => 0,
+            depth => self.items[depth - 1],
+        }
+    }
+
+    /// Whether a line starting at `column` is in every open list item, and so
+    /// in the one that an open paragraph is in.
+    fn in_every_item(&self, column: usize) -> bool {
+        self.items_at(column) == self.items.len()
+    }
+
+    /// How many of the open list items a line starting at `column` is in.
+    /// Each item's text starts past that of the one it is in.
+    fn items_at(&self, column: usize) -> usize {
+        self.items.partition_point(|&item| item <= column)
     }
 
     /// Whether `line`, read as the next line of a paragraph, opens a fence, a
@@ -1229,18 +1348,20 @@ impl Blocks {
     }
 
     /// Whether `rest`, a line from its first character that is not a space
-    /// or tab, starts a block that ends a paragraph. A list item does when a
-    /// list is open, or when it has text and is a bullet or starts at 1.
-    fn interrupts(&self, rest: &[u8]) -> bool {
+    /// or tab, at `column`, starts a block that ends a paragraph. A list item
+    /// does when it has text and is a bullet or starts at 1, or when the line
+    /// is not in the list item that the paragraph is in.
+    fn interrupts(&self, rest: &[u8], column: usize) -> bool {
         opens_fence(rest, self.rules).is_some()
             || opens_raw_html(rest)
             || rest.starts_with(b"<!--")
             || thematic_break(rest)
             || atx_heading(rest)
-            || is_setext(rest, true)
+            || is_setext(rest, self.in_every_item(column))
             || rest.first() == Some(&b'>')
             || list_marker(rest).is_some_and(|(length, text)| {
-                !self.items.is_empty() || (text && (length == 1 || rest[..length - 1] == *b"1"))
+                !self.in_every_item(column)
+                    || (text && (length == 1 || rest[..length - 1] == *b"1"))
             })
     }
 }
@@ -1279,7 +1400,7 @@ fn list_marker(rest: &[u8]) -> Option<(usize, bool)> {
     }
 }
 
-/// A line of only `=`, or of only `-` after a paragraph, then whitespace.
+/// A line directly after a paragraph of only `=` or only `-`, then whitespace.
 fn is_setext(rest: &[u8], after_paragraph: bool) -> bool {
     let Some(&mark @ (b'=' | b'-')) = rest.first() else {
         return false;
@@ -1565,6 +1686,50 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_line_of_list_markers_is_a_break_only_when_it_is_three_of_one() {
+        // A fence after a break is in no list item, and runs to the end when
+        // unclosed. One in the item ends with it.
+        let hidden = |line: &str| !strip_code(&format!("{line}\n  ```\n[[b]]")).contains("[[b]]");
+        for line in ["- - -", "* * *", "- - -\t", "-  -\t-"] {
+            assert!(hidden(line), "{line:?}");
+        }
+        for line in ["- -", "- - *", "* - - x", "- - - x", "+ + +"] {
+            assert!(!hidden(line), "{line:?}");
+        }
+        // `* * *` is a break in the `-` item, so the fence is in that item only.
+        assert!(!strip_code("- * * *\n    ```\n  [[a]]").contains("[[a]]"));
+    }
+
+    #[test]
+    fn a_quote_line_with_no_text_goes_on_with_the_items_in_the_quote() {
+        let out = strip_code("> - - x\n>     ```\n>\n>     [[a]]\n> [[b]]");
+        assert!(!out.contains("[[a]]") && out.contains("[[b]]"), "{out:?}");
+        // The inner quote ends at a line without its marker, and its fence too.
+        assert!(strip_code("> - > - ```\n>\n>   >   [[a]]").contains("[[a]]"));
+        // A quote that has ended no longer ends a list.
+        for text in ["> x\n\n- ```\n\n  [[a]]", "> > x\n> - ```\n>\n>   [[a]]"] {
+            assert!(!strip_code(text).contains("[[a]]"), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn content_start_is_past_every_marker() {
+        for (line, start) in [
+            ("> x", 2),
+            (">\t\tx", 1),
+            ("> \t\tx", 1),
+            ("-\t\tx", 1),
+            ("> -\t\tx", 3),
+            (">       x", 4),
+            ("text", 0),
+        ] {
+            let mut fences = Fences::new(CodeRules::CommonMark);
+            fences.line(line.as_bytes());
+            assert_eq!(fences.content_start(), start, "{line:?}");
+        }
+    }
+
     /// A quadratic pass takes tens of seconds on these inputs in a debug build;
     /// a linear one takes well under a second, even on a loaded machine. The bound is
     /// that wide on purpose: it catches the shape of the cost, not a slowdown.
@@ -1585,9 +1750,24 @@ mod tests {
         let nested = format!("{}x\n{}", "- > ".repeat(20_000), "\n    y\n".repeat(20_000));
         let quotes = format!("{}x\n{}", "> ".repeat(100_000), "> text\n".repeat(50_000));
         let cells = format!("| {}|\n", "`a | ".repeat(200_000));
+        // List items nested on one line that is not a thematic break, alone,
+        // with bare block quote lines inside every item, and with lines that
+        // go on with their paragraph.
+        let dashes = format!("{}x", "- ".repeat(100_000));
+        let stars = format!("{}x\n{}", "* ".repeat(100_000), "y\n".repeat(100_000));
+        let bare_quotes = format!("> {}x\n{}", "- ".repeat(100_000), ">\n".repeat(100_000));
         for rules in BOTH {
             for text in [
-                &long_line, &long_math, &rising, &falling, &nested, &quotes, &cells,
+                &long_line,
+                &long_math,
+                &rising,
+                &falling,
+                &nested,
+                &quotes,
+                &cells,
+                &dashes,
+                &stars,
+                &bare_quotes,
             ] {
                 let started = std::time::Instant::now();
                 let out = strip_code_with(text, rules);

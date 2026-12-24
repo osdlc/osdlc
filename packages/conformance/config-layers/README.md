@@ -38,5 +38,7 @@ These are left out of the suite until the family settles them:
 - `1e999` reads as the string `1e999` in TypeScript and as `.inf` in Rust.
 - `!!float 1` and an unknown tag such as `!custom 6` read as strings in
   TypeScript and as numbers in Rust.
+- `!!binary aGk=` reads as bytes in TypeScript and as the decoded string `hi`
+  in Rust.
 - An integer beyond 2^53 loses precision in TypeScript, and one beyond
   `u64` reads as a lossy float in Rust.

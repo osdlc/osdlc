@@ -236,7 +236,9 @@ A runner is `parse` or `exec`. A `parse` runner reads files. An `exec` runner,
 such as moon or mise, has to run the repository's own configuration to list
 its tasks, so it is withheld unless `allowExec` is true. A withheld runner
 leaves a report with `skippedForExec: true` and a diagnostic. Pass
-`execWithheldHint` to append your own sentence about how to allow it.
+`execWithheldHint` to append your own sentence about how to allow it. A `parse`
+runner still runs without `allowExec`, but each `ctx.runner(...)` call it makes
+fails as a missing binary would and starts nothing.
 
 Every `Task` carries an executable `argv`, a `display` string, the `source`
 file, `origin` (`declared` or `synthesized`) and where it `executes`. A task's

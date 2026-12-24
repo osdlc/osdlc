@@ -459,6 +459,27 @@ describe('an abort of a run that never started', () => {
       processKill.mockRestore()
     }
   })
+
+  test.each([
+    ['a missing binary', {}, process.cwd()],
+    ['a binary looked up on absolute PATH entries only', { absolutePathOnly: true }, process.cwd()],
+    ['a missing working directory', {}, join(process.cwd(), 'definitely-not-a-folder')],
+  ])('an aborted signal is the reason, not the refused spawn: %s', async (_, options, cwd) => {
+    const run = (signal?: AbortSignal) =>
+      spawnRunnerAsync('definitely-not-a-real-binary-abort', options).run([], {
+        cwd,
+        ...(signal === undefined ? {} : { signal }),
+      })
+    expect(await run()).toMatchObject({ neverExited: true, reason: 'spawn' })
+    expect(await run(AbortSignal.abort())).toEqual({
+      exitCode: 1,
+      neverExited: true,
+      reason: 'abort',
+      stdout: '',
+      stderr: '',
+      error: 'The operation was aborted',
+    })
+  })
 })
 
 describe('an error that throws when it is read', () => {

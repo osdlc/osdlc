@@ -91,6 +91,11 @@ impl CloseEol {
 /// no source text, take one from [`new_shape`]. The fields are public to read,
 /// but the type is `#[non_exhaustive]`. Build one with [`new_shape`], never a
 /// struct literal, so a later field is not a breaking change.
+///
+/// A note with no block has no fences to record. Its shape has the note's BOM
+/// and the defaults of [`new_shape`]: LF fences, even when the body's lines end
+/// in `\r\n`. To add a block to a CRLF note, make the shape with [`new_shape`],
+/// with `eol: OpenEol::Crlf` and the `bom` of the shape [`split`] gave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct NoteShape {
@@ -114,7 +119,7 @@ pub struct NoteShape {
 /// Options for [`new_shape`].
 ///
 /// Construct it with [`Default`] and set the fields you need, so a later option
-/// is not a breaking change:
+/// does not break your code:
 ///
 /// ```
 /// use frontmatter_lossless::{new_shape, NewShapeOptions, OpenEol};
@@ -143,7 +148,8 @@ pub struct Split<'a> {
     pub yaml: Option<&'a str>,
     /// Byte range of `yaml` within the source (empty when `yaml` is `None`).
     pub yaml_range: std::ops::Range<usize>,
-    /// Everything after the closing fence.
+    /// Everything after the closing fence. When `yaml` is `None`, the whole
+    /// note after any BOM.
     pub body: &'a str,
     /// Byte offset of `body` within the source.
     pub body_start: usize,
@@ -152,9 +158,10 @@ pub struct Split<'a> {
     /// `true` when the note opens a frontmatter block that never closes: it
     /// starts with a valid opening fence (`---` and a line break, after an
     /// optional BOM) and no closing `---` line follows. `yaml` is still `None`
-    /// and `body` the whole text, as for a note with no block, so a reader of
-    /// many notes keeps going. A caller that requires valid frontmatter can
-    /// read this to report the note as malformed instead. `false` otherwise.
+    /// and `body` the whole text after any BOM, as for a note with no block, so
+    /// a reader of many notes keeps going. A caller that requires valid
+    /// frontmatter can read this to report the note as malformed instead.
+    /// `false` otherwise.
     pub unterminated: bool,
 }
 
@@ -185,6 +192,10 @@ const BOM: &str = "\u{feff}";
 /// writes the fences as CRLF and the yaml text keeps its own line endings, so
 /// end its lines in `\r\n` and the text itself in `\r`, as [`split`] returns a
 /// CRLF block.
+///
+/// With the default `eol`, an empty yaml text gives `---\n\n---\n`: the block
+/// holds one blank line. With `eol: OpenEol::Crlf`, pass `"\r"` for that block,
+/// or its blank line ends in a bare `\n`.
 ///
 /// ```
 /// use frontmatter_lossless::{compose, new_shape, NewShapeOptions};
@@ -339,7 +350,10 @@ pub fn split(src: &str) -> Split<'_> {
 /// the body, after any BOM), `Some("")` is an empty `---` / `---` block, and
 /// `Some(text)` is a block with content. Passing `split(src).yaml` straight
 /// back reproduces `src` byte for byte for every shape. New YAML or a new body
-/// always gets its own line, so a later [`split`] finds the block again.
+/// always gets its own line, so a later [`split`] finds the block again. The
+/// text is not checked: if the YAML has a `---` line of its own, a later
+/// [`split`] ends the block there. With `None`, a body that itself starts with
+/// a `---` block is read as frontmatter by a later [`split`].
 ///
 /// ```
 /// use frontmatter_lossless::{compose, split};
@@ -389,13 +403,15 @@ pub fn compose(frontmatter: Option<&str>, body: &str, shape: NoteShape) -> Strin
 ///
 /// [`split`] is strict and lossless, and is the one to use before a write.
 /// This function also accepts things hand-written notes often contain and a
-/// reader can safely ignore: a leading BOM, blank lines or indentation before
-/// the opening fence, and trailing whitespace on the `---` fence lines. The
-/// closing fence must not be indented. It returns a [`LenientSplit`], or `None`
-/// when there is no block. It records no framing, so its result cannot be
-/// written back exactly. Use it to read, never to rewrite. A fence still closes
-/// only on `---` alone on its line (trailing whitespace aside), so a
-/// `---heading` in the body does not end the block.
+/// reader can safely ignore: blank lines or indentation before the opening
+/// fence, and trailing whitespace on the `---` fence lines. Like [`split`], it
+/// accepts a leading BOM. The closing fence must not be indented. It returns a
+/// [`LenientSplit`], or `None` when there is no block. It records no framing,
+/// so its result cannot be written back exactly. Use it to read, never to
+/// rewrite. The block still closes only on `---` alone on its line (trailing
+/// whitespace aside), so a `---heading` in the block does not end it. A `---`
+/// line with trailing whitespace closes the block here but not in [`split`], so
+/// the two can end the same block at different lines.
 ///
 /// ```
 /// use frontmatter_lossless::split_lenient;
@@ -549,6 +565,64 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_crlf_block_needs_its_blank_line_passed_as_a_carriage_return() {
+        let shape = new_shape(NewShapeOptions {
+            eol: OpenEol::Crlf,
+            ..Default::default()
+        });
+        let out = compose(Some("\r"), "b\r\n", shape);
+        assert_eq!(out, "---\r\n\r\n---\r\nb\r\n");
+        let back = split(&out);
+        assert_eq!((back.yaml, back.body), (Some("\r"), "b\r\n"));
+        assert_eq!(compose(Some(""), "b\r\n", shape), "---\r\n\n---\r\nb\r\n");
+    }
+
+    #[test]
+    fn a_note_with_no_block_has_lf_fences_and_new_shape_adds_a_crlf_block() {
+        let s = split("\u{feff}just text\r\n");
+        assert_eq!(
+            s.shape,
+            new_shape(NewShapeOptions {
+                eol: OpenEol::Lf,
+                bom: true,
+            })
+        );
+
+        let shape = new_shape(NewShapeOptions {
+            eol: OpenEol::Crlf,
+            bom: s.shape.bom,
+        });
+        let out = compose(Some("title: x\r"), s.body, shape);
+        assert_eq!(out, "\u{feff}---\r\ntitle: x\r\n---\r\njust text\r\n");
+        let back = split(&out);
+        assert_eq!(
+            (back.yaml, back.body),
+            (Some("title: x\r"), "just text\r\n")
+        );
+    }
+
+    #[test]
+    fn a_fence_line_inside_new_yaml_ends_the_block_early() {
+        let out = compose(
+            Some("a: 1\n---\nb: 2"),
+            "body\n",
+            new_shape(NewShapeOptions::default()),
+        );
+        assert_eq!(out, "---\na: 1\n---\nb: 2\n---\nbody\n");
+        let back = split(&out);
+        assert_eq!((back.yaml, back.body), (Some("a: 1"), "b: 2\n---\nbody\n"));
+    }
+
+    #[test]
+    fn a_body_that_starts_with_a_block_is_frontmatter_once_its_own_block_is_removed() {
+        let s = split("---\na: 1\n---\n---\nx\n---\n");
+        assert_eq!((s.yaml, s.body), (Some("a: 1"), "---\nx\n---\n"));
+        let out = compose(None, s.body, s.shape);
+        assert_eq!(out, "---\nx\n---\n");
+        assert_eq!(split(&out).yaml, Some("x"));
+    }
+
+    #[test]
     fn compose_round_trips_a_split() {
         for src in [
             "---\na: 1\n---\nbody\n",
@@ -617,6 +691,18 @@ mod tests {
     }
 
     #[test]
+    fn a_bom_before_an_unterminated_block_stays_out_of_the_body() {
+        let src = "\u{feff}---\na: 1\n";
+        let s = split(src);
+        assert!(s.unterminated);
+        assert!(s.shape.bom);
+        assert_eq!(s.yaml, None);
+        assert_eq!(s.body, "---\na: 1\n");
+        assert_eq!(s.body_start, 3);
+        assert_eq!(compose(s.yaml, s.body, s.shape), src);
+    }
+
+    #[test]
     fn a_bom_without_frontmatter_is_framing_not_body() {
         let s = split("\u{feff}just prose\n");
         assert!(s.shape.bom);
@@ -642,6 +728,13 @@ mod tests {
             Some(("a: 1", "body\r\n"))
         );
         assert_eq!(lenient("---\n---\nbody\n"), Some(("", "body\n")));
+    }
+
+    #[test]
+    fn lenient_closes_at_a_padded_fence_that_split_reads_past() {
+        let src = "---\na\n--- \nb\n---\n";
+        assert_eq!(split(src).yaml, Some("a\n--- \nb"));
+        assert_eq!(lenient(src), Some(("a", "b\n---\n")));
     }
 
     #[test]

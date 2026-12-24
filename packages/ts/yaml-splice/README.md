@@ -113,7 +113,8 @@ assert.throws(
   sequence or a mapping as a key), `key_collision` (two keys of one mapping
   with the same text, such as `1` and `'1'`), `multiple_documents`, and
   `invalid_utf8` for bytes that are not UTF-8. Aliases may expand to at most
-  10,000 nodes in all; past that the document is `invalid_yaml`.
+  10,000 nodes in all, and collections nest at most 255 levels deep, an
+  alias's copy included; past either the document is `invalid_yaml`.
 
 ## API
 

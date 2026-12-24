@@ -12,9 +12,10 @@
 //!   path, before any stat. A rule such as a vault's excluded files gets in
 //!   here.
 //! - [`WalkOptions::symlinks`] lists, skips or refuses symlinks. A symlinked
-//!   folder is never entered.
-//! - [`WalkOptions::errors`] skips, reports or propagates a folder that cannot
-//!   be listed and a file that cannot be statted.
+//!   folder is never entered, unless it is the one the walk starts in.
+//! - [`WalkOptions::errors`]: when a folder cannot be listed or a file cannot
+//!   be statted, carry on, carry on and report it, or fail the walk. When the
+//!   walk carries on, the file is listed with size 0 and no time.
 //!
 //! Each [`Entry`] carries the size and modification time (in nanoseconds)
 //! from the one stat the walk makes. [`stat`] has the time helpers, including Node's

@@ -9,7 +9,7 @@ subject, version, platform and model.
 
 It is the Rust twin of
 [`@osdlc/harness-knowledge`](https://www.npmjs.com/package/@osdlc/harness-knowledge):
-the same file, the same lookup rules, checked against one conformance suite.
+the same values, the same lookup rules, checked against one conformance suite.
 
 Every value carries a `basis`: a permalink to the statement that sets it, at a
 fixed commit of the corpus. The file's `corpus` block names the repository,
@@ -46,7 +46,7 @@ let dirs = fact("codex", "skills/user-dirs", &LookupQuery::default())?;
 - `since` is inclusive and `until` exclusive. With no `version`, only values
   with no `until` match.
 - An empty `platform` list or no `model` matches any caller. A listed one
-  matches only a caller that names it. The most specific match wins.
+  never matches a caller that names another. The most specific match wins.
 - A dimension the caller omits ranks a value that is broad on it above one
   that is narrow on it, so with no `platform` or `model` the unscoped value
   wins. When only scoped values exist, the specific one is returned anyway,
@@ -54,8 +54,11 @@ let dirs = fact("codex", "skills/user-dirs", &LookupQuery::default())?;
 - Weak and disputed values are skipped unless `accept.weak` or
   `accept.disputed` is set.
 - A version the harness's versioning refuses is `LookupError::InvalidVersion`.
-  Two equally specific matches are `LookupError::Ambiguous`: a bug in the
-  source data. `LookupError::kind()` gives the suite's spelling,
+  For a harness whose `versioning` is `unknown`, any version is accepted and
+  fits every value.
+- Two equally specific matches are `LookupError::Ambiguous`: a bug in the
+  source data.
+- `LookupError::kind()` gives the suite's spelling,
   `invalid_version` or `ambiguous_value`.
 
 ## Ids, credentials and config folders
@@ -96,7 +99,7 @@ not committed. A published crate cannot read outside its folder, so the crate
 commits its own copy, and `data/harness-knowledge.schema.json` beside it.
 
 The copy is refreshed by the TypeScript build. `pnpm --filter
-'@osdlc/harness-knowledge' run build` compiles the corpus and, when the
+'@osdlc/harness-knowledge...' run build` compiles the corpus and, when the
 compiled values differ from the crate's copy (ignoring the commit the links
 name), rewrites the copy. Commit it with the corpus change. Then run
 `pnpm --filter @osdlc/harness-knowledge conformance:write` if a value the
@@ -125,8 +128,11 @@ differences:
   TypeScript `fact` ignores an `accept` smuggled in.
 - The `versions` module is public here; the TypeScript package keeps its
   `versions.ts` internal.
+- `HarnessSlug`, the type of the ten slugs, has none: `slug_for` and
+  `HarnessId::slug` return `&'static str`.
 - The maps of harnesses and subjects are `BTreeMap`s, so they are written in
-  key order rather than the file's.
+  key order rather than the file's. So are the objects inside a value, unless
+  something in the build turns on serde_json's `preserve_order`.
 
 ## Stability
 

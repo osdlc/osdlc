@@ -171,8 +171,9 @@ impl Matcher {
         let others = compile_patterns(other, self.opts)?;
         for a in &self.compiled {
             for b in &others {
-                // `spellable`: skip a path whose last segment is empty, which no
-                // path string can spell, and search on for one that can be.
+                // `spellable`: skip a path whose last segment is empty, since
+                // `parse` reads the joined string back as a shorter path, and
+                // search on for one that reads back as itself.
                 if let Some(w) = segments::search_nfas(a, b, &self.opts, true) {
                     return Ok(Some(w.join(SEPARATOR)));
                 }
@@ -324,11 +325,13 @@ pub fn overlapping<Q: AsRef<str>, C: AsRef<str>>(
 /// An example path common to both sets (turns "overlap" into "overlap at X"), or
 /// `None` when disjoint.
 ///
-/// The returned string always matches both sets. The search skips a common path
-/// whose last segment is empty — no path string spells it, since [`parse`]
-/// drops a trailing separator — and goes on to the next shortest one that can be
-/// spelled. It returns `None` only when no such path exists, even though
-/// [`intersects`] (which answers over segment vectors) may say `true`.
+/// The returned string always matches both sets. The search skips a path that
+/// ends in an empty segment, because [`parse`] drops one trailing separator and
+/// would read the joined string back as a shorter path, and goes on to a longer
+/// path. So `None` means disjoint, with one exception: when every common path
+/// has two or more segments and ends in an empty one (`a/{,x}` and `a/{,y}`
+/// share only the segments `["a", ""]`), this returns `None` even though
+/// [`intersects`] says `true`.
 ///
 /// # Errors
 ///
@@ -404,7 +407,7 @@ mod tests {
     #[test]
     fn unsupported_syntax_is_refused_and_escaped_syntax_is_text() {
         let o = Options::default();
-        for p in ["{1..3}", "{a/b}", "[a/b]", "+(a|b)", "!(b)"] {
+        for p in ["{1..3}", "{a/b}", "[a/b]", "+(a|b)", "!(b)", "+(a/b)"] {
             assert_eq!(
                 code(intersects(&[p], &["x"], o)),
                 "UNSUPPORTED_SYNTAX",
@@ -413,6 +416,22 @@ mod tests {
         }
         assert_eq!(code(intersects(&[r"\(a|b)"], &[r"\(a|b)"], o)), "OK");
         assert_eq!(code(intersects(&["{a", "x"], &["x"], o)), "OK");
+    }
+
+    #[test]
+    fn an_unsupported_syntax_error_names_the_whole_pattern() {
+        for p in [
+            "src/{1..3}/x",
+            "src/+(a|b)/x",
+            "src/+(a/b)",
+            "src/{a/b}",
+            "src/[a/b]",
+        ] {
+            match Matcher::new(&["ok/**", p], Options::default()) {
+                Err(Error::UnsupportedSyntax { pattern, .. }) => assert_eq!(pattern, p),
+                other => panic!("{p}: {other:?}"),
+            }
+        }
     }
 
     #[test]

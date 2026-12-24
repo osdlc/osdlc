@@ -18,8 +18,9 @@ pub fn main() {
     assert!(is_local_authority("127.0.0.1:8080"));
     assert!(!is_local_authority("localhost@example.com"));
 
-    // A WebSocket upgrade is a GET, which the guard's Origin check leaves
-    // alone; a handler compares the Origin with the Host itself.
+    // The guard checks the Origin of a mutating request and of a protocol
+    // upgrade such as a WebSocket. It leaves a plain GET alone, so a handler
+    // that must refuse a cross-origin one compares the Origin with the Host.
     assert!(origin_matches_host(
         "http://192.168.1.5:8080",
         "192.168.1.5:8080"

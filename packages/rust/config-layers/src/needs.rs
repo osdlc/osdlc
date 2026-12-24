@@ -173,7 +173,7 @@ impl Needs {
             project_path.display().to_string()
         } else {
             format!(
-                "an {} at the project root (none above {})",
+                "a new {} at the project root (none above {})",
                 self.project_file,
                 project_root.display()
             )
@@ -486,7 +486,7 @@ mod tests {
             assert_eq!(
                 needs.where_to_set("paths.dev", outside.path()),
                 format!(
-                    "the machine config ({}) or an {} at the project root (none above {})",
+                    "the machine config ({}) or a new {} at the project root (none above {})",
                     machine_path().display(),
                     PROJECT_FILE,
                     outside.path().display()

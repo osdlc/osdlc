@@ -24,7 +24,8 @@ export interface CursorRuleMapping {
  *   read kind and one write kind.
  * - `Bash` -> `Shell(*)`. `Bash(git push:*)` / `Bash(git *)` -> `Shell(git)`,
  *   the command's first word, `approximated`. For an allow entry with
- *   arguments that would widen the grant, so it is dropped; a deny entry
+ *   arguments, or without the trailing `*` (`Bash(git)` allows the bare
+ *   command alone), that would widen the grant, so it is dropped; a deny entry
  *   keeps the wider rule, which only blocks more.
  * - `mcp__server__tool` -> `Mcp(server:tool)`, `mcp__server` -> `Mcp(server:*)`.
  * - `WebFetch` -> `WebFetch(*)`, `WebFetch(domain:x)` -> `WebFetch(x)`.
@@ -59,7 +60,8 @@ export function mapCursorTool(entry: string, kind: 'allow' | 'deny'): CursorRule
     const command = arg.replace(/(:\*|\s*\*)$/, '').trim()
     const first = command.split(/\s+/)[0]!
     if (first === '' || first.includes('*')) return dropped(name, 'cannot derive a command name')
-    if (kind === 'allow' && command !== first) {
+    // Without a trailing `*` the entry allows the bare command alone.
+    if (kind === 'allow' && (command !== first || !arg.endsWith('*'))) {
       return dropped(
         name,
         `cursor matches the command name only; Shell(${first}) would allow more than ${name}`,

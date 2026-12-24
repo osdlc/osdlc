@@ -172,6 +172,18 @@ describe('the launcher hands off only to a chosen wayfinder checkout', () => {
     expect(pick(other).source).toBe('local')
   })
 
+  test("a repository's own node_modules/@osdlc/wayfinder does not answer", () => {
+    const repo = join(tmp, 'vendored')
+    const own = join(repo, 'node_modules', '@osdlc', 'wayfinder')
+    mkdirSync(own, { recursive: true })
+    writeFileSync(
+      join(own, 'package.json'),
+      JSON.stringify({ name: '@osdlc/wayfinder', version: '99.0.0', bin: { way: 'way.js' } }),
+    )
+    writeFileSync(join(own, 'way.js'), '// theirs\n')
+    expect(pick(repo).source).toBe('local')
+  })
+
   test('WAY_HOME applies only to a checkout named @osdlc/wayfinder', () => {
     const repo = fakeCheckout(join(tmp, 'repo'), 'some-cli')
     expect(pick(tmp, { WAY_HOME: repo }).source).toBe('local')

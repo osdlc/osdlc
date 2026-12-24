@@ -22,11 +22,13 @@
 //!   heading may contain `#`; only when no heading has that text is it split
 //!   on `#` into a path.
 //! - **A block** `^id` is labelled by a marker at the end of a line (after
-//!   whitespace) or alone on a line. Alone on its line, it labels the
-//!   paragraph or list above it, blank lines skipped. At the end of a list
-//!   item it labels that one item. At the end of any other line it labels
-//!   the paragraph the line ends, walked back to a blank line or a heading.
-//!   The marker is never part of the selection.
+//!   whitespace) or alone on a line, outside fenced code (as
+//!   [`CodeRules::CommonMark`] reads it). Alone on its line, it labels the
+//!   paragraph, list or fenced code above it, blank lines skipped. At the
+//!   end of a list item it labels that one item. At the end of any other line
+//!   it labels the paragraph the line ends. A paragraph, list or fenced code
+//!   is walked back to a blank line or a heading, and neither ends the walk
+//!   inside fenced code. The marker is never part of the selection.
 //!
 //! Every selection is trimmed of surrounding whitespace. The `*_range`
 //! functions give the selection's bytes in the body; the others give the text,
@@ -132,15 +134,25 @@ fn without_closing_hashes(text: &str) -> &str {
     }
 }
 
-/// [`atx_heading`] for each line, `None` inside fenced code.
-fn live_headings<'a>(lines: &[Line<'a>]) -> Vec<Option<(usize, &'a str)>> {
-    let mut fences = Fences::new(CodeRules::SkillExport);
+/// Whether each line is part of fenced code by `rules`, its marker lines included.
+fn fenced(lines: &[Line<'_>], rules: CodeRules) -> Vec<bool> {
+    let mut fences = Fences::new(rules);
     lines
         .iter()
-        .map(|line| match fences.line(line.text.as_bytes()) {
-            FenceLine::Outside => atx_heading(line.text),
-            FenceLine::Marker | FenceLine::Inside => None,
-        })
+        .map(|line| fences.line(line.text.as_bytes()) != FenceLine::Outside)
+        .collect()
+}
+
+/// [`atx_heading`] for each line, `None` inside fenced code.
+fn live_headings<'a>(lines: &[Line<'a>]) -> Vec<Option<(usize, &'a str)>> {
+    lines
+        .iter()
+        .zip(fenced(lines, CodeRules::SkillExport))
+        .map(
+            |(line, fenced)| {
+                if fenced { None } else { atx_heading(line.text) }
+            },
+        )
         .collect()
 }
 
@@ -231,8 +243,27 @@ fn select_heading_path(
 /// The block `^id` labels; see the module doc for the three shapes.
 pub fn block_range(body: &str, id: &str) -> Option<Range<usize>> {
     let lines = lines_of(body);
+    let fenced = fenced(&lines, CodeRules::CommonMark);
+    // The first line of the block that ends on line `end`: up to a blank line or a heading,
+    // or `end` itself when it is a heading. A blank line in fenced code is part of the block,
+    // unless the code ends there because the list item or quote around it does.
+    let block_start = |end: usize| {
+        let is_heading = |i: usize| !fenced[i] && atx_heading(lines[i].text).is_some();
+        let mut start = end;
+        while start > 0
+            && !is_heading(start)
+            && !is_heading(start - 1)
+            && ((fenced[start - 1] && fenced[start]) || !lines[start - 1].text.trim().is_empty())
+        {
+            start -= 1;
+        }
+        start
+    };
 
     for (index, line) in lines.iter().enumerate() {
+        if fenced[index] {
+            continue;
+        }
         let Some(caret_at) = block_marker_position(line.text, id) else {
             continue;
         };
@@ -247,28 +278,14 @@ pub fn block_range(body: &str, id: &str) -> Option<Range<usize>> {
                 break;
             }
             let end = end as usize;
-            let mut start = end;
-            while start > 0
-                && !lines[start - 1].text.trim().is_empty()
-                && atx_heading(lines[start - 1].text).is_none()
-            {
-                start -= 1;
-            }
-            return Some(span(body, &lines, start, end));
+            return Some(span(body, &lines, block_start(end), end));
         }
 
         let cleaned_end = line.start + line.text[..caret_at].trim_end().len();
         if is_list_item(line.text) {
             return Some(trimmed(body, line.start..cleaned_end));
         }
-        let mut start = index;
-        while start > 0
-            && !lines[start - 1].text.trim().is_empty()
-            && atx_heading(lines[start - 1].text).is_none()
-        {
-            start -= 1;
-        }
-        return Some(trimmed(body, lines[start].start..cleaned_end));
+        return Some(trimmed(body, lines[block_start(index)].start..cleaned_end));
     }
 
     None
@@ -403,6 +420,30 @@ mod tests {
     fn a_block_marker_on_a_list_item_selects_that_item_alone() {
         let body = "- one ^here\n- two\n";
         assert_eq!(block(body, "here").unwrap(), "- one");
+    }
+
+    #[test]
+    fn a_block_marker_after_fenced_code_selects_all_of_it() {
+        let body = "Install:\n\n```sh\n# deps\n\nnpm i\n```\n\n^code\n";
+        assert_eq!(block(body, "code").unwrap(), "```sh\n# deps\n\nnpm i\n```");
+        // A marker inside the code is code.
+        let body = "```\na ^x\n^x\n```\n\nreal ^x\n";
+        assert_eq!(block(body, "x").unwrap(), "real");
+        assert!(block("```\na ^x\n```\n", "x").is_none());
+        let body = "1. step\n\n    ```sh\n    run ^id\n    ```\n\nreal ^id\n";
+        assert_eq!(block(body, "id").unwrap(), "real");
+        let body = "> ```\n> a ^id\n> ```\n\nreal ^id\n";
+        assert_eq!(block(body, "id").unwrap(), "real");
+        // The end of its list item or quote ends an unclosed fence.
+        assert_eq!(block("- ```\n  x\n\npara ^p\n", "p").unwrap(), "para");
+        // Inline code with three backticks is no fence.
+        assert_eq!(block("```js``` x ^a\n\nnext ^b\n", "b").unwrap(), "next");
+    }
+
+    #[test]
+    fn a_block_marker_on_or_under_a_heading_does_not_reach_the_text_above() {
+        assert_eq!(block("para\n## H ^h\n", "h").unwrap(), "## H");
+        assert_eq!(block("para\n## H\n^h\n", "h").unwrap(), "## H");
     }
 
     #[test]
