@@ -13,7 +13,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - Remove the skillwright code that moved to osdlc/skillwright ([#556](https://github.com/osdlc/osdlc/pull/556))
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-10-29
 
 ### Changed
 
