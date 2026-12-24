@@ -11,6 +11,9 @@ import {
   psFirstArgArgv,
   psProcessTableArgv,
   readProcessTable,
+  readProcessTableAsync,
+  type AsyncProcessTable,
+  type AsyncProcessTableOptions,
   type ProcessArgv,
   type ProcessDetails,
   type ProcessRow,
@@ -34,6 +37,21 @@ test('read the table, then more about the processes you care about', () => {
   expect(argv?.first).not.toBe('')
 
   expect(typeof table.cwds([process.pid]).get(process.pid)).toBe('string')
+})
+
+test('the same reads without blocking the event loop, with a signal to stop them', async () => {
+  const options: AsyncProcessTableOptions = { signal: AbortSignal.timeout(10_000) }
+  const table: AsyncProcessTable | null = await readProcessTableAsync(options)
+  if (table === null) return
+
+  const [details, cwds, argv] = await Promise.all([
+    table.details([process.pid]),
+    table.cwds([process.pid]),
+    table.argv([process.pid]),
+  ])
+  expect(details.get(process.pid)?.startedMs).toBeLessThanOrEqual(Date.now())
+  expect(typeof cwds.get(process.pid)).toBe('string')
+  expect(argv.get(process.pid)?.first).not.toBe('')
 })
 
 test('a test replaces the commands, and can assert which ones ran', () => {

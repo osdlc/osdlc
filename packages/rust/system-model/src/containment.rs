@@ -12,7 +12,8 @@
 //! - synthetic `Group` nodes for directories that HOLD manifests but declare
 //!   none (`packages/ts`, `apps`), minus the ones that carry no information —
 //!   see chain collapse below;
-//! - the manifests themselves, each parented to its nearest ancestor.
+//! - the manifests themselves, each parented to its nearest ancestor, or, for
+//!   the second manifest in a directory below the root, to the first one there.
 //!
 //! Externals stay outside the tree: a registry package is not *within* the
 //! repo. They are optionally gathered under one synthetic group per ecosystem
@@ -41,13 +42,21 @@ impl Default for ContainmentOptions {
 }
 
 /// Synthetic id for the containment root. As with the external groups, the
-/// `:` keeps it clear of every real package and crate name — and of the `"."`
+/// `:` keeps it clear of every valid package and crate name — and of the `"."`
 /// a virtual cargo workspace root at the checkout top already falls back to.
 pub const ROOT_ID: &str = "repo:root";
 
-/// Synthetic id for the per-ecosystem external group. `:` cannot appear in an
-/// npm package name or a crate name, so these cannot collide with a real one.
-fn external_group_id(ecosystem: Ecosystem) -> &'static str {
+/// The ids this pass mints, whatever the tree holds. A `:` is not valid in an npm
+/// package name or a crate name, but the walk checks no name and a directory may
+/// hold one, so no other node may claim these.
+pub(crate) const SYNTHETIC_IDS: [&str; 3] = [
+    ROOT_ID,
+    external_group_id(Ecosystem::Node),
+    external_group_id(Ecosystem::Rust),
+];
+
+/// Synthetic id for the per-ecosystem external group.
+const fn external_group_id(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Node => "external:node",
         Ecosystem::Rust => "external:rust",
@@ -90,13 +99,13 @@ pub fn apply_containment(graph: &mut DependencyGraph, options: &ContainmentOptio
         .retain(|w| !w.starts_with(GROUP_COLLISION_WARNING));
 
     let mut used_ids: HashSet<String> = graph.nodes.iter().map(|n| n.id.clone()).collect();
+    used_ids.extend(SYNTHETIC_IDS.map(str::to_string));
 
     // Always synthetic. The checkout is not the same thing as the manifest
     // that happens to sit at its top — and a monorepo root commonly carries
     // two (a `package.json` beside a virtual-workspace `Cargo.toml`), so
     // electing one of them the repo would be arbitrary. Both become children.
     let root_id = ROOT_ID.to_string();
-    used_ids.insert(root_id.clone());
     graph.nodes.insert(
         0,
         GraphNode {
@@ -239,7 +248,6 @@ pub fn apply_containment(graph: &mut DependencyGraph, options: &ContainmentOptio
             .collect();
         for ecosystem in ecosystems {
             let id = external_group_id(ecosystem).to_string();
-            used_ids.insert(id.clone());
             external_groups.push(GraphNode {
                 id,
                 name: Some(external_group_label(ecosystem).to_string()),

@@ -40,6 +40,58 @@ pub(crate) fn split_plugin_id(id: &str) -> (String, Option<String>) {
     }
 }
 
+/// `text` parsed as JSON. Like `JSON.parse`, it takes a string with half of a
+/// surrogate pair (`"\ud83d"`), which a program that cuts text by UTF-16
+/// unit writes. Rust text cannot hold one, so it reads as U+FFFD, as it would
+/// once written to a file.
+pub(crate) fn parse_json(text: &str) -> Result<Value, serde_json::Error> {
+    serde_json::from_str(text).or_else(|e| match without_lone_surrogates(text) {
+        Some(repaired) => serde_json::from_str(&repaired),
+        None => Err(e),
+    })
+}
+
+/// `text` with every `\uXXXX` escape that is half of a surrogate pair written
+/// as `\ufffd`, or `None` when it has none.
+fn without_lone_surrogates(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    // The code unit of the `\uXXXX` escape at `at`, if there is one.
+    let unit = |at: usize| -> Option<u32> {
+        let escape = bytes.get(at..at + 6)?;
+        let hex = escape.strip_prefix(b"\\u")?;
+        if !hex.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()
+    };
+    let mut lone = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        i += match unit(i) {
+            Some(0xD800..=0xDBFF) if matches!(unit(i + 6), Some(0xDC00..=0xDFFF)) => 12,
+            Some(0xD800..=0xDFFF) => {
+                lone.push(i);
+                6
+            }
+            Some(_) => 6,
+            // Another escape, such as `\\`: its second character starts none.
+            None => 2,
+        };
+    }
+    if lone.is_empty() {
+        return None;
+    }
+    let mut out = text.to_owned();
+    for at in lone {
+        out.replace_range(at..at + 6, "\\ufffd");
+    }
+    Some(out)
+}
+
 /// Whether `key` is an array index as JavaScript counts one: a canonical
 /// decimal below 2^32 - 1. JavaScript lists such keys first, in numeric order.
 fn is_array_index(key: &str) -> bool {
@@ -212,6 +264,24 @@ mod tests {
             js_number(&Number::from(9_007_199_254_740_993_u64)),
             Number::from(9_007_199_254_740_992_u64)
         );
+    }
+
+    #[test]
+    fn half_a_surrogate_pair_reads_as_the_replacement_character() {
+        let read = |text: &str| parse_json(text).map(|v| js_string(&v)).ok();
+        assert_eq!(read(r#""a\ud83d""#).as_deref(), Some("a\u{fffd}"));
+        assert_eq!(read(r#""\uDE00b""#).as_deref(), Some("\u{fffd}b"));
+        assert_eq!(
+            read(r#""\ud83d\ud83d\ude00\n""#).as_deref(),
+            Some("\u{fffd}\u{1f600}\n")
+        );
+        // An escaped backslash before `ud83d` starts no escape.
+        assert_eq!(
+            read(r#""\\ud83d\ud83d""#).as_deref(),
+            Some("\\ud83d\u{fffd}")
+        );
+        assert_eq!(read(r#""\ud83d"#), None);
+        assert_eq!(read(r#"{"a":"\ud83d",}"#), None);
     }
 
     #[test]

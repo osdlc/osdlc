@@ -24,7 +24,7 @@ All notable changes to this package are recorded here. The format follows Keep a
   - `layoutTreemap` leaves out cells with no logic lines, which could get a `NaN` size, folds the smallest cells whatever order they come in, and marks a directory as folded when `pad` leaves its children no room.
   - `createModelHandler` and `createShardQuery` no longer keep `meta.json`, so `toolsView` and `levelView` over the read API report the runners that were skipped after the first read. `createDetailsClient().level` and `loadView` return `undefined`, not `null`, for an empty answer.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-22
 
 First public release. View models over the system-model query port, a client for the read API's
 resource layout, and a framework-free request handler. Every public item is experimental. The

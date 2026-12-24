@@ -814,6 +814,186 @@
           ]
         },
         {
+          "name": "send with no answer in time is uncertain",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "timed out"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "body": {
+                  "op": "send",
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to a window that closes without a reply is uncertain",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "the window closed the connection without a reply"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "body": {
+                  "op": "send",
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send with no window",
           "input": {
             "options": {

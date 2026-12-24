@@ -583,6 +583,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-1",
                   "--format=%s",
                   "HEAD",
@@ -612,6 +613,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-1",
                   "--format=%s",
                   "nope",
@@ -640,6 +642,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-1",
                   "--format=%s",
                   "HEAD",
@@ -1835,7 +1838,8 @@
             "calls": [
               {
                 "argv": [
-                  "log"
+                  "log",
+                  "--no-show-signature"
                 ]
               }
             ],
@@ -1870,6 +1874,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--format=%H %s",
                   "--max-count=5",
                   "--no-merges",
@@ -1917,6 +1922,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "main..feature",
                   "--branches",
                   "--tags=v*",
@@ -1951,6 +1957,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--max-count=1",
                   "--numstat",
                   "HEAD",
@@ -1981,6 +1988,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--patch",
                   "--no-color",
                   "--no-ext-diff",
@@ -2020,6 +2028,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "docs",
                   "--"
                 ]
@@ -2047,6 +2056,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "nope",
                   "--"
                 ]
@@ -2108,6 +2118,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--max-count=0"
                 ]
               }
@@ -2133,6 +2144,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--format=%h"
                 ]
               }
@@ -2157,7 +2169,8 @@
             "calls": [
               {
                 "argv": [
-                  "log"
+                  "log",
+                  "--no-show-signature"
                 ]
               }
             ],
@@ -2182,6 +2195,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--format=tformat:%h %s",
                   "--max-count=2"
                 ]
@@ -2304,6 +2318,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "--format=tformat:%h %s",
                   "a..b",
                   "--",
@@ -2563,6 +2578,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-g",
                   "-z",
                   "--format=%H%x1f%gD%x1f%gs",
@@ -2606,6 +2622,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-g",
                   "-z",
                   "--format=%H%x1f%gD%x1f%gs",
@@ -2640,6 +2657,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-g",
                   "-z",
                   "--format=%H%x1f%gD%x1f%gs",
@@ -2670,6 +2688,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-g",
                   "-z",
                   "--format=%H%x1f%gD%x1f%gs",
@@ -2699,6 +2718,7 @@
               {
                 "argv": [
                   "log",
+                  "--no-show-signature",
                   "-g",
                   "-z",
                   "--format=%H%x1f%gD%x1f%gs",

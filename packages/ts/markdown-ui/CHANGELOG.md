@@ -9,6 +9,30 @@ The versions before 0.6.0 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-editor@0.7.3
+  - @osdlc/markdown-render@0.8.6
+  - @osdlc/markdown-render-vue@0.8.2
+  - @osdlc/ui@0.14.0
+
+### Fixed
+
+- 269fd90: the live editor opens in a host's dev server. Vite pre-bundled `@osdlc/markdown-editor` with a second `@codemirror/state`, so the editor threw "Unrecognized extension value in extension set" and never mounted. The layer now excludes it from pre-bundling.
+
+## [0.6.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/frontmatter-lossless@1.1.3
+  - @osdlc/ui@0.13.0
+
+## [0.6.0] - 2026-12-23
+
 First public release. `@osdlc/markdown-ui` is a Nuxt layer for markdown surfaces: reading, live
 editing and source over one note body, with the toolbar, overlays and find chrome around it, built
 on `@osdlc/markdown-editor` and `@osdlc/markdown-render`.
@@ -39,28 +63,6 @@ on `@osdlc/markdown-editor` and `@osdlc/markdown-render`.
   `vue`, `@nuxt/ui` and `tailwindcss` are peers. `@codemirror/language` and `@lezer/common` are
   peers too, as `@osdlc/markdown-editor` 0.7 asks.
 - Stories, the playground and the tests do not ship.
-
-## [0.6.2] - 2026-12-23
-
-### Changed
-
-- Updated dependencies:
-  - @osdlc/markdown-editor@0.7.3
-  - @osdlc/markdown-render@0.8.6
-  - @osdlc/markdown-render-vue@0.8.2
-  - @osdlc/ui@0.14.0
-
-### Fixed
-
-- 269fd90: the live editor opens in a host's dev server. Vite pre-bundled `@osdlc/markdown-editor` with a second `@codemirror/state`, so the editor threw "Unrecognized extension value in extension set" and never mounted. The layer now excludes it from pre-bundling.
-
-## [0.6.1] - 2026-12-23
-
-### Changed
-
-- Updated dependencies:
-  - @osdlc/frontmatter-lossless@1.1.3
-  - @osdlc/ui@0.13.0
 
 ## History before the first public release
 

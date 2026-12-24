@@ -267,8 +267,10 @@ pub struct TreeEntry {
     /// for a blob. `--long` prints `-` for a tree or submodule, which reads
     /// back as `None` rather than a made-up zero.
     pub size_bytes: Option<u64>,
-    /// The path from the tree's root, `/`-separated, whole: `-z` keeps a
-    /// name with spaces, tabs or newlines as it is.
+    /// The path, `/`-separated, whole: `-z` keeps a name with spaces, tabs or
+    /// newlines as it is. It is from the client's directory, as `ls-tree`
+    /// prints it, which is the tree's root for a client at the top of a
+    /// checkout or in a bare store.
     pub path: String,
 }
 
@@ -955,7 +957,9 @@ pub enum CatFileEntry {
         /// Its size in bytes.
         size: u64,
     },
-    /// No such object, or a short sha that names more than one.
+    /// No such object, or a short sha that names more than one. A `rev:path`
+    /// that is a submodule is this too, unless its commit is in this
+    /// repository.
     Missing,
 }
 
@@ -1070,7 +1074,9 @@ fn check_line(line: &str) -> Option<(&str, &str, u64)> {
 }
 
 /// `cat-file --batch-check` for `part`: each name's object, or `None` for a
-/// missing or ambiguous one, in order.
+/// missing or ambiguous one, in order. git 2.51 and later answers
+/// `<sha> submodule` for a path that is a submodule whose commit is not in
+/// this repository; older git says `missing`, and both read so here.
 fn batch_check(part: Vec<String>) -> GitVerb<Vec<Option<Found>>> {
     let input = lines_input(part.iter().map(String::as_str));
     GitVerb::new(["cat-file", "--batch-check"], &[], move |r| {
@@ -1086,7 +1092,10 @@ fn batch_check(part: Vec<String>) -> GitVerb<Vec<Option<Found>>> {
         }
         let mut found = Vec::with_capacity(part.len());
         for (name, line) in part.into_iter().zip(lines) {
-            if line.ends_with(" missing") || line.ends_with(" ambiguous") {
+            if [" missing", " ambiguous", " submodule"]
+                .iter()
+                .any(|answer| line.ends_with(answer))
+            {
                 found.push(None);
                 continue;
             }
@@ -1316,7 +1325,9 @@ impl Git {
     }
 
     /// The entries of a tree at `rev` (`git ls-tree -z [-r] [--long] <rev>
-    /// [-- <paths>]`). `[]` when the pathspecs match nothing.
+    /// [-- <paths>]`). `[]` when the pathspecs match nothing. From a
+    /// subdirectory of a checkout git lists that folder of the tree, not the
+    /// root.
     ///
     /// # Errors
     /// A rev that does not resolve, or outside a repository (exit 128), so an
@@ -2427,6 +2438,20 @@ mod tests {
         );
         // An output cap sized to the answer: each blob plus its overhead.
         assert_eq!(calls[1].opts.max_output_bytes, Some(6 + 4 + 2 * 160));
+    }
+
+    #[test]
+    fn cat_file_batch_reads_a_submodule_not_in_this_repository_as_missing() {
+        // git 2.51 and later; older git answers `HEAD:lib missing`.
+        let answer = format!("{A} submodule\n");
+        let runner = Arc::new(FakeRunner::from_fn(move |_, _| {
+            Some(CommandResult::exited(0).stdout(answer.clone()))
+        }));
+        let got = Git::new("/repo")
+            .with_runner(runner)
+            .cat_file_batch(&["HEAD:lib"], &CatFileBatchOptions::new())
+            .unwrap();
+        assert_eq!(got, [("HEAD:lib".to_string(), CatFileEntry::Missing)]);
     }
 
     #[test]

@@ -541,6 +541,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -558,6 +559,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -661,6 +663,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -678,6 +681,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -809,6 +813,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -826,6 +831,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1102,6 +1108,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1186,6 +1193,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1299,6 +1307,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1316,6 +1325,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1427,6 +1437,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1444,6 +1455,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1542,6 +1554,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1636,6 +1649,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1732,6 +1746,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -1749,6 +1764,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -2200,6 +2216,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2233,6 +2250,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2273,6 +2291,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2312,6 +2331,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2350,6 +2370,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2386,6 +2407,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2426,6 +2448,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2462,6 +2485,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2497,6 +2521,7 @@
                   "nope"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2533,6 +2558,7 @@
                   "feature"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2540,6 +2566,76 @@
             "fails": {
               "kind": "exit",
               "message": "error: Your local changes would be overwritten"
+            }
+          }
+        },
+        {
+          "name": "merge refused by a hook after a clean auto-merge",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "refused\n",
+                "stdout": "Auto-merging a.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "refused"
+            }
+          }
+        },
+        {
+          "name": "merge conflict git gives no path line for",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "Automatic merge failed; fix conflicts and then commit the result.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
             }
           }
         },
@@ -2597,6 +2693,7 @@
                   "main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2628,6 +2725,7 @@
                   "main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2635,6 +2733,136 @@
             "returns": {
               "status": "clean",
               "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase up to date, with CRLF",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "Current branch feature is up to date.\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase refused over an unmerged index is a failure",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: cannot rebase: You have unstaged changes.\n",
+                "stdout": "a.txt: needs merge\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: cannot rebase: You have unstaged changes."
+            }
+          }
+        },
+        {
+          "name": "rebase of a detached HEAD up to date",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "HEAD is up to date.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase of a commit whose subject says up to date",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "Applying: docs: say when a cache is up to date\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
             }
           }
         },
@@ -2667,6 +2895,7 @@
                   "origin/main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2700,6 +2929,7 @@
                   "main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2734,6 +2964,7 @@
                   "main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2771,6 +3002,7 @@
                   "origin/main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2806,6 +3038,7 @@
                   "main"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2838,6 +3071,7 @@
                   "nope"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2845,6 +3079,76 @@
             "fails": {
               "kind": "exit",
               "message": "fatal: invalid upstream 'nope'"
+            }
+          }
+        },
+        {
+          "name": "rebase conflict of the apply backend",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: Failed to merge in the changes.\n",
+                "stdout": "Applying: one\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nPatch failed at 0001 one\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "a.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "rebase of the apply backend stopped by an untracked file",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nerror: Failed to merge in the changes.\n",
+                "stdout": "Applying: two\nPatch failed at 0002 two\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: The following untracked working tree files would be overwritten by merge:"
             }
           }
         },
@@ -2900,6 +3204,7 @@
                   "--continue"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }
@@ -2907,6 +3212,171 @@
             "returns": {
               "status": "clean",
               "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with a path still unmerged",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with a path still unmerged, with CRLF",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "a.txt: needs merge\r\nYou must edit all merge conflicts and then\r\nmark them as resolved using git add\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": []
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue with an unstaged change and no conflict",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "You must edit all merge conflicts and then\nmark them as resolved using git add\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "You must edit all merge conflicts and then"
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue stopped after a commit whose subject says needs merge",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n",
+                "stdout": "[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed, 1 insertion(+)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: The following untracked working tree files would be overwritten by merge:"
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue stopped by an untracked file",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "Rebasing (2/2)\rerror: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n",
+                "stdout": "[detached HEAD 1a2b3c4] one\n 1 file changed, 1 insertion(+)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "Rebasing (2/2)\rerror: The following untracked working tree files would be overwritten by merge:"
             }
           }
         },
@@ -2932,6 +3402,7 @@
                   "--continue"
                 ],
                 "env": {
+                  "GIT_MERGE_VERBOSITY": "2",
                   "LC_ALL": "C"
                 }
               }

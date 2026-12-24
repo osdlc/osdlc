@@ -36,6 +36,7 @@ fn agent_install(dir: &Path, argv: &[&str], env: &[(&str, &Path)], fake: &Fake) 
         let options = CliOptions {
             home: Some(dir.join("home")),
             runner: Some(&factory),
+            ..CliOptions::default()
         };
         let argv = std::iter::once("agent-install").chain(argv.iter().copied());
         run(argv, &mut ctx, options, "0.1.0")
@@ -178,6 +179,9 @@ fn the_parsers_own_errors_are_usage_errors() {
             "Unknown option '--frobnicate'",
         ),
         (&["-x"][..], "Unknown option '-x'"),
+        (&["--frob=1"][..], "Unknown option '--frob'"),
+        (&["--frob a"][..], "Unknown option '--frob a'"),
+        (&["--frob <x"][..], "Unknown option '--frob <x'"),
         (
             &["claude", "--sha256"][..],
             "Option '--sha256 <value>' argument missing",
