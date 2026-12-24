@@ -149,11 +149,14 @@ pub fn read_host_registry<T>(
                 continue;
             }
         }
-        let mut text = String::new();
-        if file.read_to_string(&mut text).is_err() {
+        let mut bytes = Vec::new();
+        if file.read_to_end(&mut bytes).is_err() {
             continue;
         }
-        let Some(entry) = parse_json(&text).as_ref().and_then(&parse) else {
+        let Some(entry) = parse_json(&String::from_utf8_lossy(&bytes))
+            .as_ref()
+            .and_then(&parse)
+        else {
             continue;
         };
         if alive(pid(&entry)) {
@@ -189,4 +192,28 @@ pub fn deepest_containing<'a, T>(
         }
     }
     best.map(|(c, _)| c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_with_bytes_that_are_not_utf8_is_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("1.json"), b"{\"pid\":1,\"app\":\"a\xffb\"}").expect("write");
+        // Without the owner check a umask cannot change the answer.
+        let opts = RegistryTrustOptions {
+            uid: Some(None),
+            ..Default::default()
+        };
+        let read = read_host_registry(
+            dir.path(),
+            |raw| raw.get("app")?.as_str().map(String::from),
+            |_| 1,
+            |_| true,
+            &opts,
+        );
+        assert_eq!(read, ["a\u{fffd}b"]);
+    }
 }

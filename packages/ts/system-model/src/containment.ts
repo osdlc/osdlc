@@ -11,7 +11,8 @@
  * - synthetic `group` nodes for directories that HOLD manifests but declare
  *   none (`packages/ts`, `apps`), minus the ones that carry no information —
  *   see chain collapse below;
- * - the manifests themselves, each parented to its nearest ancestor.
+ * - the manifests themselves, each parented to its nearest ancestor, or, for
+ *   the second manifest in a directory below the root, to the first one there.
  *
  * Externals stay outside the tree: a registry package is not *within* the
  * repo. They are optionally gathered under one synthetic group per ecosystem
@@ -35,15 +36,19 @@ export interface ContainmentOptions {
 
 /**
  * Synthetic id for the containment root. As with the external groups, the `:`
- * keeps it clear of every real package and crate name — and of the `'.'` a
+ * keeps it clear of every valid package and crate name — and of the `'.'` a
  * virtual cargo workspace root at the checkout top already falls back to.
  */
 export const ROOT_ID = 'repo:root'
 
 /**
- * Synthetic id for the per-ecosystem external group. `:` cannot appear in an
- * npm package name or a crate name, so these cannot collide with a real one.
+ * The ids this pass mints, whatever the tree holds. A `:` is not valid in an
+ * npm package name or a crate name, but the walk checks no name and a directory
+ * may hold one, so no other node may claim these.
  */
+export const SYNTHETIC_IDS: readonly string[] = [ROOT_ID, 'external:node', 'external:rust']
+
+/** Synthetic id for the per-ecosystem external group: one of {@link SYNTHETIC_IDS}. */
 function externalGroupId(ecosystem: Ecosystem): string {
   return ecosystem === 'node' ? 'external:node' : 'external:rust'
 }
@@ -82,14 +87,13 @@ export function applyContainment(graph: DependencyGraph, options: ContainmentOpt
 
   const rootLabel = options.rootLabel ?? 'repository'
   const groupExternals = options.groupExternals ?? true
-  const usedIds = new Set<string>(graph.nodes.map((n) => n.id))
+  const usedIds = new Set<string>([...graph.nodes.map((n) => n.id), ...SYNTHETIC_IDS])
 
   // ── the root ─────────────────────────────────────────────────────────
   // Always synthetic. The checkout is not the same thing as the manifest that
   // happens to sit at its top — and a monorepo root commonly carries TWO (a
   // `package.json` beside a virtual-workspace `Cargo.toml`), so electing one
   // of them the repo would be arbitrary. Both become children.
-  usedIds.add(ROOT_ID)
   graph.nodes.unshift({
     id: ROOT_ID,
     name: rootLabel,
@@ -193,7 +197,6 @@ export function applyContainment(graph: DependencyGraph, options: ContainmentOpt
     ].sort((a, b) => ECOSYSTEM_RANK[a] - ECOSYSTEM_RANK[b])
     for (const ecosystem of ecosystems) {
       const id = externalGroupId(ecosystem)
-      usedIds.add(id)
       externalGroups.push({
         id,
         name: externalGroupLabel(ecosystem),

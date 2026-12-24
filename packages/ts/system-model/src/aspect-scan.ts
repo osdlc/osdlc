@@ -53,9 +53,10 @@ const DEPENDENCY_ASPECTS: ReadonlyArray<[string, string]> = [
 
 /** An extension in an entry point that implies a language. */
 function languageOfEntry(entry: string): string | null {
-  if (entry.endsWith('.ts') || entry.endsWith('.tsx')) return 'typescript'
-  if (entry.endsWith('.js') || entry.endsWith('.mjs') || entry.endsWith('.cjs')) return 'javascript'
-  if (entry.endsWith('.vue')) return 'vue'
+  const has = (...extensions: string[]): boolean => extensions.some((ext) => entry.endsWith(ext))
+  if (has('.ts', '.tsx', '.mts', '.cts')) return 'typescript'
+  if (has('.js', '.mjs', '.cjs')) return 'javascript'
+  if (has('.vue')) return 'vue'
   return null
 }
 

@@ -10,6 +10,7 @@ import {
   changeSpecFrom,
   compareChanges,
   compareReportSchema,
+  countByOwner,
   countReportSchema,
   countTree,
   diffChange,
@@ -75,6 +76,15 @@ test('countTree and diffChange against a small repository', () => {
   expect(report.kindOperations.comment.added).toBe(1)
   expect(renderDiff(report)).toContain('| Comments | 1 | 0 | 0 | 0 | +1 |')
   expect(diffReportSchema.parse(report)).toEqual(report)
+})
+
+test('countByOwner rolls a count up by package', () => {
+  const r = repo()
+  r.commit('one', { 'tool.ts': 'run()\n', 'packages/a/index.ts': 'a()\nb()\n' })
+  const report = countTree({ cwd: r.dir, detail: true })
+  const [top, a] = countByOwner(report, ['packages/a'])
+  expect(top).toMatchObject({ dir: '', own: { lines: 1 }, total: { lines: 3 } })
+  expect(a).toMatchObject({ dir: 'packages/a', own: { lines: 2 }, total: { lines: 2 } })
 })
 
 test('compareChanges measures two changes the same way', () => {

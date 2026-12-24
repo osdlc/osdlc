@@ -23,8 +23,54 @@ describe('createGroupClassifier', () => {
     expect(role({ path: 'CLAUDE.md', category: 'prose' })).toBe('instructions')
     expect(role({ path: '.claude/agents/x.md', category: 'prose' })).toBe('instructions')
     expect(role({ path: 'tsconfig.json', category: 'data' })).toBe('other')
-    expect(role({ path: 'LICENSE', category: 'legal' })).toBe('other')
+    expect(role({ path: 'data/terms.txt', category: 'legal' })).toBe('other')
     expect(role({ path: 'odd.xyz', category: null })).toBe('other')
+  })
+
+  test('documentation paths, as linguist lists them', () => {
+    expect(code('docs/page.html')).toBe('docs')
+    expect(code('doc/conf.py')).toBe('docs')
+    expect(code('examples/a.test.ts')).toBe('docs')
+    expect(code('demo/.eslintrc.js')).toBe('docs')
+    expect(code('samples/deep/a.go')).toBe('docs')
+    expect(code('java/javadoc/a.js')).toBe('docs')
+    expect(role({ path: 'docs/data.json', category: 'data' })).toBe('docs')
+    expect(role({ path: 'LICENSE', category: 'legal' })).toBe('docs')
+    expect(role({ path: 'pkg/INSTALL', category: null })).toBe('docs')
+    expect(role({ path: 'CITATION.cff', category: 'data' })).toBe('docs')
+    // Only at the root, as linguist has them: `docs` can name a module.
+    expect(code('lib/docs/render.ts')).toBe('source')
+    expect(code('pkg/examples/a.ts')).toBe('source')
+    // A file, not a directory.
+    expect(code('demo')).toBe('source')
+    expect(code('src/docsite.ts')).toBe('source')
+  })
+
+  test('a documentation file name does not make code docs', () => {
+    expect(code('src/license.rs')).toBe('source')
+    expect(code('tests/readme.test.ts')).toBe('tests')
+  })
+
+  test('generated, vendored and instructions come before documentation paths', () => {
+    expect(code('docs/app.min.js')).toBe('generated')
+    expect(code('docs/vendor/x.js')).toBe('vendored')
+    expect(role({ path: 'docs/CLAUDE.md', category: 'prose' })).toBe('instructions')
+  })
+
+  test('linguist-documentation=false turns the path rule off, not prose', () => {
+    const attributes = { documentation: false }
+    expect(code('docs/site.ts', { attributes })).toBe('source')
+    expect(code('docs/site.test.ts', { attributes })).toBe('tests')
+    expect(role({ path: 'docs/a.md', category: 'prose', attributes })).toBe('docs')
+  })
+
+  test('built-in rules read the path from the repository root, caller rules the path given', () => {
+    expect(code('page.html', { rootPath: 'docs/page.html' })).toBe('docs')
+    expect(code('docs/render.ts', { rootPath: 'lib/docs/render.ts' })).toBe('source')
+    const custom = createGroupClassifier({ tests: ['page.html'] })
+    expect(custom({ path: 'page.html', rootPath: 'docs/page.html', category: 'programming' })).toBe(
+      'tests',
+    )
   })
 
   test('a generated-file marker in the first lines', () => {

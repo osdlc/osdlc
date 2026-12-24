@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 
 import { canonicalHost, parseRemoteRepo, type RemoteRepo } from './git-url.ts'
-import { scpParts } from './remote-url.ts'
+import { parseRemoteUrl, scpParts } from './remote-url.ts'
 
 /** A repository to match: owner and repo, and its host when that is known. */
 export type RepoCoordinate = Pick<RemoteRepo, 'owner' | 'repo'> & { host?: string | undefined }
@@ -96,7 +96,9 @@ export function isSshRemote(url: string): boolean {
  * `www.gitlab.com` as `gitlab.com`, and a GitLab nested group whole in
  * `owner` (`group/sub`).
  *
- * ssh is asked only for an SSH remote whose host is not `github.com`. The
+ * ssh is asked only for an SSH remote whose host is not `github.com`, and for
+ * the host as the URL writes it, since ssh's `Host` patterns are matched by
+ * letter case. The
  * hosts of other URL schemes are taken as written, and an alias ssh cannot
  * resolve keeps its own name, as does one {@link sshAliasResolver} does not
  * pass to ssh because it is not a plain host name. Pass `resolveAlias` to answer without ssh; the
@@ -108,7 +110,11 @@ export function readRemote(
 ): RemoteRepo | null {
   const remote = parseRemoteRepo(url)
   if (remote === null || remote.host === 'github.com' || !isSshRemote(url)) return remote
-  const target = resolveAlias(remote.host)
+  // ssh matches `Host` patterns by letter case, and `remote.host` is lower-cased.
+  const written = parseRemoteUrl(url)?.host
+  const alias =
+    written !== undefined && canonicalHost(written) === remote.host ? written : remote.host
+  const target = resolveAlias(alias)
   if (target === null) return remote
   // Read the URL again with only the host replaced: hosted-git-info did not
   // know the alias host, so `remote` kept only the last two path segments.

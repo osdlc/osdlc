@@ -944,9 +944,13 @@ describe('tmux host', () => {
     expect(verbs(calls)).toEqual(['has-session', 'load-buffer', 'paste-buffer', 'delete-buffer'])
   })
 
-  test('send: load-buffer and paste-buffer succeeding but the Enter call failing still reports accepted: false', () => {
+  test('send: load-buffer and paste-buffer succeeding but the Enter call failing reports uncertain: the text is in the pane', () => {
     const { runner } = fakeTmux([tmuxSessionName('/w')], ['send-keys'])
-    expect(makeTmuxHost({ runner }).send!(sendReq)).toEqual({ accepted: false, ack: false })
+    expect(makeTmuxHost({ runner }).send!(sendReq)).toEqual({
+      accepted: true,
+      ack: false,
+      uncertain: true,
+    })
   })
 
   test('find argv: has-session ([[T-UU2N]])', () => {
@@ -969,8 +973,11 @@ describe('tmux host', () => {
         tty: null,
       },
     ])
-    // One call says the session exists and gives its pane's process, terminal and window name.
-    expect(calls.map((c) => c.argv)).toEqual([tmuxLivePaneArgv(name)])
+    // One call says the session exists and gives its pane's process, terminal and window name,
+    // then whether the pane is dead.
+    expect(calls.map((c) => c.argv)).toEqual([
+      [...tmuxLivePaneArgv(name), ';', 'display-message', '-p', '-t', `=${name}:`, '#{pane_dead}'],
+    ])
   })
 
   test('find: no session reports no matches', () => {
