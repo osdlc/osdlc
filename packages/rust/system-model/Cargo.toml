@@ -1,6 +1,6 @@
 [package]
 name = "system-model"
-version = "0.10.1"
+version = "0.10.2"
 edition.workspace = true
 rust-version.workspace = true
 description = "A repository's system model: typed package manifests and the dependency graph they declare. The Rust twin of @osdlc/system-model."

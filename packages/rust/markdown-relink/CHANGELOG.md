@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.5](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.4...markdown-relink/v0.6.5) - 2026-12-24
+
+### Other
+
+- updated the following local packages: etag-write, yaml-splice, markdown-link, markdown-corpus
+
 ## [0.6.4](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.3...markdown-relink/v0.6.4) - 2026-12-24
 
 ### Other

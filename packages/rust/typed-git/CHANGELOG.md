@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.4](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.3...typed-git/v0.25.4) - 2026-12-24
+
+### Other
+
+- Merge branch 'main' into fix/typed-git-config-and-paths
+- pin the CRLF reads and a rebase refused over an unmerged index
+- a commit subject that reads like git's conflict words is no conflict
+- read "needs merge", not the words for any unstaged change, as a conflict
+- tell an apply-backend rebase that hit an untracked file from a conflict
+- answers a git setting, a detached HEAD or a refused commit used to change
+
 ### Fixed
 
 - `branches` no longer lists a detached HEAD, `(HEAD detached at …)`, as a
