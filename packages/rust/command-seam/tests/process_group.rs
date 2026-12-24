@@ -131,7 +131,10 @@ fn stop_all_stops_every_running_group() {
     let dir = tempfile::tempdir().unwrap();
     let files = [dir.path().join("a"), dir.path().join("b")];
     let groups = ProcessGroups::new();
-    let opts = RunOptions::default().process_group(&groups);
+    // Long enough that a slow init has reaped the grandchildren before SIGKILL.
+    let opts = RunOptions::default()
+        .process_group(&groups)
+        .kill_grace(Duration::from_secs(5));
     let start = Instant::now();
     let results: Vec<CommandResult> = std::thread::scope(|s| {
         let handles: Vec<_> = files
