@@ -208,7 +208,7 @@ pub enum OsLockError {
         /// The lock.
         path: PathBuf,
     },
-    /// Opening, locking, reading or writing a file failed. The kind is
+    /// Finding, opening, locking or writing a file failed. The kind is
     /// `InvalidInput` for a record that is not a JSON object or is longer
     /// than [`MAX_RECORD_LEN`].
     #[error("lock file {}: {source}", path.display())]

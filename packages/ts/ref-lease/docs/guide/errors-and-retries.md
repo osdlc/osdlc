@@ -71,5 +71,5 @@ heartbeat should give up at once, a claim may try again, an update re-applies it
 [Update with retry](./recipes.md#update-with-retry).
 
 The one retry it does do is local: a fetch that collides with another process updating the same
-local ref (a held lock file, or the ref moved between read and write) waits a few milliseconds and
-tries again.
+local ref (a held lock file, or the ref moved or deleted between read and write) waits a few
+milliseconds and tries again.

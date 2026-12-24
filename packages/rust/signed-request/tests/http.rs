@@ -189,7 +189,8 @@ async fn a_replayed_request_gets_401() {
 
 #[tokio::test]
 async fn the_client_signs_the_target_reqwest_sends() {
-    // Each target is one `Url` rewrites: see `SignedClient::prepare` in src/client.rs.
+    // Targets that `Url` rewrites (see `SignedClient::prepare` in src/client.rs), and percent
+    // escapes and an empty query, which it keeps.
     let (base, clock) = serve().await;
     let c = client(&base, "tnt_a", b"key-a", &clock);
     for target in [
@@ -197,6 +198,9 @@ async fn the_client_signs_the_target_reqwest_sends() {
         "/./whoami",
         "/whoami?a=%7e&b=%2F",
         "/a/%2e%2e/whoami",
+        "/whoami?",
+        "/whoami?a=b c&d=\u{e9}\u{1}\\",
+        "/a\\..\\whoami",
     ] {
         let r = c.get(target).await.unwrap();
         assert_eq!(r.status(), 200, "{target}");
@@ -265,4 +269,30 @@ async fn the_client_refuses_a_path_that_could_change_the_destination() {
         let r = c.get(path).await.unwrap();
         assert_eq!(r.status(), 404, "{path}");
     }
+}
+
+#[tokio::test]
+async fn the_client_refuses_a_path_that_would_lose_a_part() {
+    // `Url` drops each of these parts without an error, so the server would get, and verify,
+    // another request than the caller asked for.
+    use signed_request::client::ClientError;
+    let (base, clock) = serve().await;
+    let c = client(&base, "tnt_a", b"key-a", &clock);
+    for path in [
+        "/whoami#frag",
+        "/whoami?note=a#1",
+        "/whoami#",
+        "/who\tami",
+        "/whoami?a=1\n2",
+        "/whoami?a=1\r2",
+        "/whoami\n",
+        "/whoami ",
+        "/whoami?a=\u{1}",
+    ] {
+        let err = c.get(path).await.unwrap_err();
+        assert!(matches!(err, ClientError::Sign(_)), "{path:?}: {err:?}");
+    }
+    // Percent-encoded, they are sent.
+    let r = c.get("/whoami?note=a%231%09%0a%20").await.unwrap();
+    assert_eq!(r.status(), 200);
 }

@@ -6,7 +6,8 @@
 //! naive `[^a-z0-9]` filter would collapse `Ärzte` and `Rzte` to the same
 //! slug, which is a filename collision in a folder a person reads. Marks that
 //! tell words apart, such as kana voicing marks or Thai tone marks, stay in
-//! the word with their letter.
+//! the word with their letter. Characters that draw nothing, such as the
+//! variation selector after an emoji, never end up in a slug.
 //!
 //! **Collation.** JavaScript's `localeCompare` depends on ICU data and the
 //! host locale, so two machines can disagree about sort order. That matters
@@ -46,6 +47,8 @@ pub struct SlugOptions {
     /// `Sam's Note` becomes `sams-note` rather than `sam-s-note`.
     pub drop_apostrophes: bool,
     /// The character that joins words and replaces runs of non-alphanumerics.
+    /// Use one that is not a letter or a digit: a slug is trimmed of every
+    /// separator at its end, so `x` would take the last letter off `box`.
     pub separator: char,
 }
 
@@ -104,15 +107,25 @@ pub fn slugify(input: &str) -> String {
     slugify_with(input, &SlugOptions::default())
 }
 
-/// Lowercase, NFKC, drop the decorative marks, non-alphanumerics to the
+/// NFKC, drop the decorative marks, lowercase, non-alphanumerics to the
 /// separator, collapse runs, trim, cap length. Each word comes out in NFC.
+///
+/// Lowercasing goes word by word, so a capital sigma that ends a word becomes
+/// `ς`: `ΟΔΟΣ` and `Οδός` both slug to `οδος`.
 ///
 /// A combining mark stays in the word with its letter, so it never splits a
 /// word or becomes a separator. Only optional decoration is dropped: Latin,
 /// Greek and Cyrillic diacritics (`café` becomes `cafe`), Hebrew niqqud and
-/// cantillation, and Arabic harakat. Every other mark is kept, because it
-/// tells words apart: kana voicing marks (`ガイド` is not `カイト`), Indic
+/// cantillation, and Arabic harakat. Every other visible mark is kept, because
+/// it tells words apart: kana voicing marks (`ガイド` is not `カイト`), Indic
 /// viramas and vowel signs, Thai tone and vowel marks.
+///
+/// Characters that draw nothing never reach the slug. Variation selectors (the
+/// one after an emoji such as `™️`), soft hyphens, zero-width joiners, word
+/// joiners and the Mongolian vowel separator are dropped without splitting the
+/// word. So is a zero-width non-joiner after a virama or before a kept mark,
+/// where it only picks a letter shape; anywhere else it separates, as in
+/// Persian. A zero-width space, a direction mark and a Hangul filler separate.
 ///
 /// # Examples
 ///
@@ -131,35 +144,47 @@ pub fn slugify_with(input: &str, opts: &SlugOptions) -> String {
     // The word being built, flushed through NFC at each separator so the kept
     // marks recompose with their letters (and Hangul jamo into syllables).
     let mut word = String::new();
+    // A zero-width non-joiner was met in the word, and whether it splits the
+    // word depends on the next character that is not dropped.
+    let mut non_joiner = false;
     // NFKD is NFD of NFKC: the compatibility fold, with every mark split off
     // its letter so the decorative ones can be dropped one by one.
     for c in input.nfkd() {
-        if is_decorative_mark(c) {
+        if is_decorative_mark(c) || is_invisible_mark(c) || is_invisible_joint(c) {
             continue;
         }
         if opts.drop_apostrophes && matches!(c, '\'' | '\u{2019}') {
             continue;
         }
+        if c == '\u{200C}' {
+            // After a virama it only picks a letter shape.
+            non_joiner |= !word.is_empty() && !ends_in_virama(&word);
+            continue;
+        }
+        let after_non_joiner = std::mem::take(&mut non_joiner);
         if unicode_normalization::char::is_combining_mark(c) {
             // A kept mark belongs to the letter before it. One with no letter
             // before it in the word has nothing to attach to and is dropped.
             if !word.is_empty() {
                 word.push(c);
             }
-        } else if c.is_ascii_alphanumeric() {
-            word.push(c.to_ascii_lowercase());
-        } else if c.is_alphanumeric() {
-            // Non-Latin scripts survive the fold intact; keep them rather than
-            // slugging a Cyrillic title down to nothing.
-            word.extend(c.to_lowercase());
+        } else if c.is_alphanumeric() && !is_hangul_filler(c) {
+            // Letters of every script, not only ASCII: a Cyrillic title must
+            // not slug down to nothing.
+            if after_non_joiner {
+                push_word(&mut out, &word);
+                word.clear();
+                out.push(sep);
+            }
+            word.push(c);
         } else if !word.is_empty() {
             // An empty word here is a leading separator or a run; skip it.
-            out.extend(word.nfc());
+            push_word(&mut out, &word);
             word.clear();
             out.push(sep);
         }
     }
-    out.extend(word.nfc());
+    push_word(&mut out, &word);
     while out.ends_with(sep) {
         out.pop();
     }
@@ -180,6 +205,12 @@ pub fn slugify_with(input: &str, opts: &SlugOptions) -> String {
     out
 }
 
+/// Appends a finished word, lowercased and in NFC. The word is lowercased whole
+/// because the lowercase of `Σ` depends on where in the word it stands.
+fn push_word(out: &mut String, word: &str) {
+    out.extend(word.to_lowercase().nfc());
+}
+
 /// The combining-diacritic blocks NFKD splits off Latin, Greek and Cyrillic
 /// letters. [`compare`] folds exactly these, and slugs drop them too.
 fn is_folded_diacritic(c: char) -> bool {
@@ -194,7 +225,8 @@ fn is_folded_diacritic(c: char) -> bool {
 /// The marks a slug drops as optional decoration: the folded diacritics, the
 /// Cyrillic combining marks, Hebrew niqqud and cantillation, and Arabic
 /// harakat and Quranic annotation. Arabic madda and hamza (`U+0653`-`U+0655`)
-/// are kept: they are part of letters such as `أ` and recompose under NFC.
+/// are kept: they are part of letters such as `أ` and recompose under NFC. So is
+/// the wavy hamza below (`U+065F`), which has no precomposed letter to form.
 fn is_decorative_mark(c: char) -> bool {
     if is_folded_diacritic(c) {
         return true;
@@ -206,28 +238,72 @@ fn is_decorative_mark(c: char) -> bool {
         | 0xA66F..=0xA672
         | 0xA674..=0xA67D
         | 0xA69E..=0xA69F
+        | 0x1E08F
         // Hebrew: cantillation and niqqud (not the maqaf or sof pasuq).
         | 0x0591..=0x05BD
         | 0x05BF
         | 0x05C1..=0x05C2
         | 0x05C4..=0x05C5
         | 0x05C7
+        | 0xFB1E
         // Arabic: harakat, superscript alef and Quranic marks.
         | 0x0610..=0x061A
         | 0x064B..=0x0652
-        | 0x0656..=0x065F
+        | 0x0656..=0x065E
         | 0x0670
         | 0x06D6..=0x06DC
         | 0x06DF..=0x06E4
         | 0x06E7..=0x06E8
         | 0x06EA..=0x06ED
-        | 0x0898..=0x089F
+        | 0x0897..=0x089F
         | 0x08CA..=0x08E1
-        | 0x08E3..=0x08FF)
+        | 0x08E3..=0x08FF
+        | 0x10EFA..=0x10EFF)
+}
+
+/// The combining marks that draw nothing by themselves: Khmer inherent vowels,
+/// the variation selectors (Mongolian, `U+FE00`-`U+FE0F` and the ideographic
+/// ones), the Brahmi number joiner and the Khitan filler. They pick a glyph or a layout, not another word.
+/// (`U+034F` is one too, and is already a folded diacritic.)
+fn is_invisible_mark(c: char) -> bool {
+    matches!(c as u32,
+        0x17B4..=0x17B5
+        | 0x180B..=0x180D
+        | 0x180F
+        | 0xFE00..=0xFE0F
+        | 0x1107F
+        | 0x16FE4
+        | 0xE0100..=0xE01EF)
+}
+
+/// Invisible characters that belong inside a word: the soft hyphen, the
+/// Mongolian vowel separator, the zero-width joiner (`ශ්‍රී` holds one) and the
+/// word joiner in its new and old form.
+fn is_invisible_joint(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}' | '\u{180E}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}'
+    )
+}
+
+/// Whether `word` ends in a virama, the Indic sign that joins two consonants.
+fn ends_in_virama(word: &str) -> bool {
+    const VIRAMA: u8 = 9; // the canonical combining class of every virama
+    word.chars()
+        .next_back()
+        .is_some_and(|c| unicode_normalization::char::canonical_combining_class(c) == VIRAMA)
+}
+
+/// The two jamo fillers, which `U+3164` (often typed as a blank name) and its
+/// halfwidth form decompose to. Unicode calls them letters, but they are blank.
+fn is_hangul_filler(c: char) -> bool {
+    matches!(c, '\u{115F}' | '\u{1160}')
 }
 
 /// Deterministic, portable string comparison. See the module docs for why
 /// this exists instead of `localeCompare`.
+///
+/// Case folds letter by letter, so `ß` does not equal `ss` or `SS`.
 ///
 /// # Examples
 ///
@@ -301,6 +377,9 @@ fn collation_key(s: &str) -> String {
     s.nfkd()
         .filter(|c| !is_folded_diacritic(*c))
         .flat_map(|c| c.to_lowercase())
+        // `ς` is `σ` at the end of a word, not another letter: without this
+        // `ΟΔΟΣ` and `οδος` differ by more than case.
+        .map(|c| if c == 'ς' { 'σ' } else { c })
         .collect()
 }
 
@@ -425,6 +504,104 @@ mod tests {
     }
 
     #[test]
+    fn a_capital_sigma_that_ends_a_word_becomes_a_final_sigma() {
+        // Used to give `οδοσ-αθηνασ`, which is misspelt and not the slug of the
+        // same title in lowercase.
+        assert_eq!(slugify("ΟΔΟΣ ΑΘΗΝΑΣ"), "οδος-αθηνας");
+        assert_eq!(slugify("ΟΔΟΣ"), slugify("Οδός"));
+        assert_eq!(slugify("ΣΟΦΟΣ"), "σοφος");
+    }
+
+    #[test]
+    fn invisible_characters_never_reach_the_slug() {
+        // The variation selector of an emoji used to stay on the letter that
+        // NFKD makes of it.
+        assert_eq!(slugify("Brand\u{2122}\u{FE0F} Kit"), "brandtm-kit");
+        assert_eq!(slugify("1\u{FE0F}\u{20E3} Tips"), "1-tips");
+        // An ideographic one, a Mongolian one and a Khmer inherent vowel.
+        assert_eq!(slugify("\u{845B}\u{E0100}\u{57CE}"), "\u{845B}\u{57CE}");
+        assert_eq!(slugify("\u{1820}\u{180B}"), "\u{1820}");
+        assert_eq!(slugify("\u{1780}\u{17B4}"), "\u{1780}");
+        // The Brahmi number joiner and the Khitan filler.
+        assert_eq!(slugify("\u{11005}\u{1107F}"), "\u{11005}");
+        assert_eq!(slugify("\u{18B00}\u{16FE4}"), "\u{18B00}");
+        // The Hangul filler is a blank that Unicode calls a letter.
+        assert_eq!(slugify("\u{3164}"), "");
+        assert_eq!(slugify("a\u{3164}b\u{FFA0}"), "a-b");
+    }
+
+    #[test]
+    fn an_invisible_character_inside_a_word_does_not_split_it() {
+        // Sinhala ශ්‍රී, whose second letter shape needs a zero-width joiner.
+        assert_eq!(
+            slugify("\u{0DC1}\u{0DCA}\u{200D}\u{0DBB}\u{0DD3}"),
+            "\u{0DC1}\u{0DCA}\u{0DBB}\u{0DD3}"
+        );
+        // Kannada ರಾಜ್‌ಕುಮಾರ್, with a zero-width non-joiner after the virama.
+        assert_eq!(
+            slugify("\u{0CB0}\u{0CBE}\u{0C9C}\u{0CCD}\u{200C}\u{0C95}\u{0CC1}"),
+            "\u{0CB0}\u{0CBE}\u{0C9C}\u{0CCD}\u{0C95}\u{0CC1}"
+        );
+        // Khmer ប៉ី spelt with a non-joiner before the vowel sign, which used
+        // to lose the vowel.
+        assert_eq!(
+            slugify("\u{1794}\u{17C9}\u{200C}\u{17B8}"),
+            "\u{1794}\u{17C9}\u{17B8}"
+        );
+        // The Mongolian vowel separator stands before the last vowel of a word.
+        assert_eq!(
+            slugify("\u{1820}\u{182C}\u{180E}\u{1820}"),
+            "\u{1820}\u{182C}\u{1820}"
+        );
+        assert_eq!(slugify("co\u{AD}operate"), "cooperate");
+        assert_eq!(slugify("co\u{2060}op\u{FEFF}erate"), "cooperate");
+        assert_eq!(slugify("\u{FEFF}Title"), "title");
+        // Not after a virama, a non-joiner still separates: Persian می‌خواهم.
+        assert_eq!(
+            slugify("\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}"),
+            "\u{0645}\u{06CC}-\u{062E}\u{0648}"
+        );
+        // Characters that are dropped do not count as what comes next.
+        assert_eq!(
+            slugify("\u{0645}\u{06CC}\u{200C}\u{064E}\u{062E}"),
+            "\u{0645}\u{06CC}-\u{062E}"
+        );
+        assert_eq!(
+            slugify("\u{1794}\u{17C9}\u{200C}\u{200D}\u{17B8}"),
+            "\u{1794}\u{17C9}\u{17B8}"
+        );
+        // Nor does a mark before it join the words, unless it is a virama.
+        assert_eq!(
+            slugify("\u{1794}\u{17C9}\u{200C}\u{1780}"),
+            "\u{1794}\u{17C9}-\u{1780}"
+        );
+        assert_eq!(slugify("\u{200C}a\u{200C} \u{200C}b\u{200C}"), "a-b");
+    }
+
+    #[test]
+    fn the_rarer_points_follow_the_same_rule() {
+        // The Hebrew point varika, Arabic vowel and Quranic marks, and a
+        // Cyrillic combining letter are decoration.
+        assert_eq!(slugify("\u{0431}\u{1E08F}"), "\u{0431}");
+        for mark in ['\u{FB1E}', '\u{0897}', '\u{10EFA}', '\u{10EFF}'] {
+            assert_eq!(slugify(&format!("\u{0628}{mark}")), "\u{0628}", "{mark:?}");
+        }
+        // The wavy hamza below is part of a Kashmiri letter, as hamza is.
+        assert_eq!(slugify("\u{0627}\u{065F}"), "\u{0627}\u{065F}");
+    }
+
+    #[test]
+    fn a_slug_slugs_to_itself_and_is_nfc_for_every_character() {
+        // The planes that hold letters and marks; the rest are unassigned or
+        // private use.
+        for c in ('\0'..='\u{3FFFF}').chain('\u{E0000}'..='\u{E01EF}') {
+            let slug = slugify(&format!("A{c}b"));
+            assert_eq!(slugify(&slug), slug, "{c:?}");
+            assert!(unicode_normalization::is_nfc(&slug), "{c:?}");
+        }
+    }
+
+    #[test]
     fn a_length_cap_never_cuts_a_letter_off_its_marks() {
         // "ab ก่า" slugs to `ab-ก่า`; a cap of 4 lands between ก and its tone
         // mark, so the cut moves back before ก and the trailing separator goes.
@@ -444,6 +621,16 @@ mod tests {
         assert_eq!(compare("apple", "banana"), Ordering::Less);
         assert_eq!(compare("café", "cafe"), Ordering::Greater); // folds equal, bytes break the tie
         assert_eq!(compare("Zebra", "apple"), Ordering::Greater); // NOT byte order, where Z < a
+    }
+
+    #[test]
+    fn collation_folds_the_case_of_a_final_sigma() {
+        use std::cmp::Ordering;
+        // `οδος β` used to sort before `ΟΔΟΣ α`: `ς` sorts before `σ`, so the
+        // words differed before the letter after them was reached.
+        assert_eq!(compare("οδος β", "ΟΔΟΣ α"), Ordering::Greater);
+        assert_eq!(compare("ΟΔΟΣ", "οδος"), Ordering::Less); // tie broken by bytes
+        assert_eq!(compare_paths("οδος/β", "ΟΔΟΣ/α"), Ordering::Greater);
     }
 
     #[test]

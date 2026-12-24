@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 
-use crate::{CATCH_UP_ALL_CAP, CatchUp, MISSED_SCAN_CAP, Spec, newest_through};
+use crate::{CATCH_UP_ALL_CAP, CatchUp, MISSED_SCAN_CAP, Spec, newest_n, newest_through};
 
 /// An occurrence more than this many seconds old is late.
 pub const ON_TIME_SECS: i64 = 60;
@@ -35,15 +35,15 @@ pub struct Plan {
 /// | Occurrences in `(after, now]` | Policy | Gives |
 /// | --- | --- | --- |
 /// | None | any | No `due` |
-/// | Any | `All` | One `Due` per occurrence, the newest [`CATCH_UP_ALL_CAP`] at most, each run |
+/// | Any | `All` | One `Due` per occurrence, the newest [`CATCH_UP_ALL_CAP`] at most, each run whatever `grace` is |
 /// | The newest is at most `ON_TIME_SECS` old | `Skip`, `Once` | One `Due`: run, not late, standing for all of them |
 /// | The newest is older, and within `grace` | `Once` | One `Due`: run, late, standing for all of them |
 /// | The newest is older than `grace` | `Once` | One `Due`: not run, late, standing for all of them |
 /// | The newest is older than `ON_TIME_SECS` | `Skip` | One `Due`: not run, late, standing for all of them |
 ///
 /// Both bounds are inclusive: exactly `ON_TIME_SECS` old is on time, exactly `grace` old is
-/// within grace. Over [`MISSED_SCAN_CAP`] occurrences, `scheduled_for` is still the true newest
-/// (from [`newest_through`]) and `stands_for` is a floor. A spec with no next occurrence, such as
+/// within grace. Over [`MISSED_SCAN_CAP`] occurrences, `Skip` and `Once` still give the true newest
+/// as `scheduled_for` (from [`newest_through`]), and `stands_for` is a floor. A spec with no next occurrence, such as
 /// a cron that does not parse or an `every` with no anchor, gives an empty plan with `next: None`.
 pub fn plan_missed(
     spec: &Spec,
@@ -59,19 +59,12 @@ pub fn plan_missed(
             next,
         };
     };
-    let (occ, _) = newest_through(spec, first, now, MISSED_SCAN_CAP);
-    let Some(&newest) = occ.last() else {
-        return Plan {
-            due: Vec::new(),
-            next,
-        };
-    };
     let on_time = Duration::seconds(ON_TIME_SECS);
     let due = match catch_up {
-        CatchUp::All => occ
-            .iter()
-            .skip(occ.len().saturating_sub(CATCH_UP_ALL_CAP))
-            .map(|&t| Due {
+        // Not from `newest_through`, whose list may hold fewer than the cap.
+        CatchUp::All => newest_n(spec, first, now, CATCH_UP_ALL_CAP)
+            .into_iter()
+            .map(|t| Due {
                 scheduled_for: t,
                 stands_for: 1,
                 run: true,
@@ -79,6 +72,13 @@ pub fn plan_missed(
             })
             .collect(),
         CatchUp::Once | CatchUp::Skip => {
+            let (occ, _) = newest_through(spec, first, now, MISSED_SCAN_CAP);
+            let Some(&newest) = occ.last() else {
+                return Plan {
+                    due: Vec::new(),
+                    next,
+                };
+            };
             let age = now - newest;
             let late = age > on_time;
             let run = !late || (catch_up == CatchUp::Once && age <= grace);
@@ -428,6 +428,27 @@ mod tests {
     }
 
     #[test]
+    fn all_runs_ten_when_the_newest_few_follow_a_long_gap() {
+        // The Monday's 1440 occurrences, six days of nothing, then two on the next Monday. The
+        // newest ten are 23:52 to 23:59 of the first Monday and 00:00 and 00:01 of the second.
+        let newest = at(2026, 1, 12, 0, 1, 0);
+        let plan = plan_missed(
+            &mondays(),
+            at(2026, 1, 4, 12, 0, 0),
+            newest,
+            CatchUp::All,
+            Duration::zero(),
+        );
+        let times: Vec<_> = plan.due.iter().map(|d| d.scheduled_for).collect();
+        let want: Vec<_> = (52..=59)
+            .map(|mi| at(2026, 1, 5, 23, mi, 0))
+            .chain([at(2026, 1, 12, 0, 0, 0), newest])
+            .collect();
+        assert_eq!(times, want);
+        assert!(plan.due.iter().all(|d| d.run && d.stands_for == 1));
+    }
+
+    #[test]
     fn a_spec_with_no_next_time_gives_an_empty_plan() {
         let unanchored = Spec::Every {
             secs: 3600,
@@ -550,6 +571,31 @@ mod tests {
                 due: vec![],
                 next: Some(at(2026, 3, 9, 7, 30, 0)),
             }
+        );
+    }
+
+    // 2026-11-01, clocks go back: 02:00 CDT becomes 01:00 CST, and 01:30 happens twice.
+    #[test]
+    fn a_0130_job_runs_the_first_time_round_only() {
+        let spec = Spec::Cron {
+            expr: "30 1 * * *".into(),
+            tz: "America/Chicago".into(),
+        };
+        let first = at(2026, 11, 1, 6, 30, 0);
+        let next = Some(at(2026, 11, 2, 7, 30, 0));
+        // 01:30 CDT: due, on time.
+        let now = first + Duration::seconds(5);
+        assert_eq!(
+            plan_missed(&spec, first - day(), now, CatchUp::Once, day()),
+            Plan {
+                due: one(first, 1, true, false),
+                next,
+            }
+        );
+        // 01:30 CST, an hour later: nothing more is due.
+        assert_eq!(
+            plan_missed(&spec, now, now + Duration::hours(1), CatchUp::Once, day()),
+            Plan { due: vec![], next }
         );
     }
 

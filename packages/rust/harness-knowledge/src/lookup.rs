@@ -134,13 +134,13 @@ fn specificity(v: &KnowledgeValue) -> u8 {
 ///   precedence, dates as strings. With no version, only values with no
 ///   `until` count. A value with no version limit fits every version.
 /// - A version is checked against the harness's versioning. For a harness
-///   with `unknown` versioning, or one the file does not list, the version is
-///   ignored.
+///   with `unknown` versioning, or one the file does not list, any version is
+///   accepted and fits every value, one with an `until` included.
 /// - Platform and model: an empty platform list or no model fits any query. A
-///   listed platform or a model fits only when the query names it. A value
-///   narrow on a dimension the query leaves out loses to one broad on it;
-///   candidates are ranked by how many omitted dimensions they narrow first,
-///   then by how narrow the supplied dimensions are.
+///   listed platform or a model does not fit a query that names another. A
+///   value narrow on a dimension the query leaves out fits, but loses to one
+///   broad on it; candidates are ranked by how many omitted dimensions they
+///   narrow first, then by how narrow the supplied dimensions are.
 /// - Among those, the narrowest scope wins; a disputed value loses to an
 ///   undisputed one of the same narrowness.
 /// - Weak and disputed values are skipped unless `query.accept` allows them.

@@ -111,12 +111,24 @@ it reads it and asks `is_stale`:
 `LockClaim::Held { holder: None }` means the lock could not be settled: it
 kept changing, or it is stale and another claimant's takeover is still in
 progress. Try again shortly. The directory must exist; any error other than
-"already held" is returned.
+"already held" is returned. That includes a held lock this process may not
+read, live or not, so users who share a lock must be able to read each other's
+files; and a stale one it may not delete, such as another user's in a sticky
+directory like `/tmp`. (On Windows such an error can mean a file in use, so
+there the result is `Held { holder: None }`.)
+
+Only a regular file is a lock. Anything else at the path, such as a symlink, a
+directory left by an older mkdir-based lock or a FIFO, is an error of the kind
+`InvalidInput` that says what is there. That is checked before the path is
+opened, and `is_stale` never sees it. So is one at a stale lock's takeover marker name,
+which would block every takeover of that lock.
 
 With the token in hand, `touch_lock`, `update_lock` and `release_lock` act
 only while the lock still holds it, and return whether they did anything. An
 owner whose lock was taken over gets `false` and leaves the new holder's lock
-alone. Any other error is returned.
+alone. Something other than a regular file at the path holds no token, so it
+gets `false` too. Any other error is returned. An update keeps the lock's
+permission bits on Unix.
 
 `untouched_for(limit)` is the ready-made rule: stale once the lock was not
 written or touched for longer than `limit`. `untouched_for_at` takes the clock.
@@ -126,12 +138,13 @@ Any `Fn(&HeldLock) -> bool` is a rule.
 
 `with_lock(path, &options, f)` runs `f` holding the lock and releases it when
 `f` returns or panics. The lock records this process's `pid`. `LockOptions`
-sets `stale` (10 s), `timeout` (30 s, zero tries once), `retry` (5 ms) and
-`is_stale`, which replaces the age rule.
+sets `stale` (10 s), `timeout` (30 s; zero tries once, `Duration::MAX` never
+gives up), `retry` (5 ms) and `is_stale`, which replaces the age rule.
 
 When the lock cannot be taken, `f` is not called and the error says why:
-`LockError::Timeout` with the last holder seen, or `LockError::Io`. Waiting
-blocks the thread.
+`LockError::Timeout` with the holder the last attempt found, or `None` when it
+could not settle the lock, or at once `LockError::Io` for any error
+`claim_lock` would return. Waiting blocks the thread.
 
 ## The OS lock
 
@@ -252,33 +265,53 @@ The two follow one protocol, stated in
 and checked by the family's conformance suite. A lock written by either is
 claimed, taken over and released by the other. The differences:
 
-- The npm package also has `holderGone` and `pidAlive`, and `readHeldLock`,
-  which reads a held lock without claiming it. This crate does not yet: write
-  the rule as a closure.
+- The npm package also has `holderGone` and `pidAlive`, the process start
+  times they can check, and `readHeldLock`, which reads a held lock without
+  claiming it. This crate does not yet: write the rule as a closure.
+- The npm package has a `mode` option for the lock file's permission bits.
+  Here a claim gives the file a new file's mode.
+- For something other than a regular file, the npm package throws a
+  `NotALockError` with its `kind`. Here it is an `io::Error`, with the kind in
+  its message only. The npm package also opens the lock with `O_NOFOLLOW`.
+  This crate checks the path first and then opens it, so a symlink or a FIFO
+  that is put there between the two is opened.
 - `with_lock` returns `f`'s result even when the release after it fails, and
   leaves the lock for the staleness rule. `withLock` throws the release's
   error.
-- The content is serialised with its keys in sorted order. The npm package
-  keeps the caller's order. Neither depends on the other's layout.
+- The content is serialised with its keys in sorted order, unless another crate
+  in the build turns on `serde_json`'s `preserve_order`. The npm package keeps
+  the caller's order. Neither depends on the other's layout.
+- Some JSON that JavaScript reads is not lock content here, so its `content` is
+  `None` and no token releases it: a string with half a surrogate pair, a
+  number too large for an `f64`, and more than 127 levels of nesting.
 - [The OS lock](#the-os-lock) is in this crate only. It is not part of the
   shared protocol, and the conformance suite does not cover it.
 
 ## Behaviour to know
 
 - **Files beside the lock.** A claim writes `<path>.new-<uuid>` and removes it
-  before returning. A release renames the lock to `<path>.release-<uuid>` for
-  microseconds. A takeover creates `<path>.stale-<24 hex digits>` for
-  microseconds. A process killed in between can leave any of them behind. A
-  marker is an empty file of its own. One whose lock is still there blocks the
-  takeover of that lock until its mtime is `MARKER_STALE` (10 s) old; then the
-  next claimant removes it.
+  before returning; `with_lock` keeps it while it waits. A release renames the
+  lock to `<path>.release-<uuid>` for microseconds. A takeover creates
+  `<path>.stale-<24 hex digits>` for microseconds. A process killed in between
+  can leave any of them behind. A marker is an empty file of its own. One whose
+  lock is still there blocks the takeover of that lock until its mtime is
+  `MARKER_STALE` (10 s) old; then the next claimant removes it.
 - **`update_lock` checks the token, then renames.** A takeover that lands
   between the two is overwritten.
+- **A release that meets another user's lock can replace a newer one.** A lock
+  taken over in the instant between `release_lock`'s token check and its rename
+  is hard-linked back, which never replaces a newer claim. Linux refuses to
+  link another user's file that this process may not write
+  (`fs.protected_hardlinks`), so that lock is renamed back, and a claim landing
+  in the same microseconds is replaced.
 - **The age rule guesses.** A live holder whose work outlasts the stale age
   loses the lock to the next waiter, and both then run. Keep the age far above
   the longest hold, or call `touch_lock`.
 - **Hard links are required.** A file system without them fails the claim
-  with the error `link()` gives. Windows is not tested.
+  with the error `link()` gives.
+- **Platforms.** The tests run on Linux, macOS and Windows. Some need Unix and
+  are skipped on Windows, such as those of symlinks, directories and FIFOs at
+  the lock's path, of file modes, and of files that may not be read or deleted.
 
 ## License
 

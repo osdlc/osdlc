@@ -8,9 +8,9 @@
 //! [`Script::slug`](crate::Script::slug). `Path::join` is the wrong
 //! primitive for that on its own, twice over:
 //!
-//! * `a/b".join("../../etc/evil")` happily produces `a/b/../../etc/evil`,
+//! * `"a/b".join("../../etc/evil")` happily produces `a/b/../../etc/evil`,
 //!   which resolves outside `a/b`;
-//! * `a/b".join("/etc/evil")` **discards `a/b` entirely** — joining an
+//! * `"a/b".join("/etc/evil")` **discards `a/b` entirely** — joining an
 //!   absolute path replaces the prefix rather than appending to it.
 //!
 //! [`join_within`] is the only sanctioned way to combine a root with a

@@ -33,8 +33,8 @@ export function helpWidth(columns?: number): number {
 }
 
 /**
- * The columns `text` takes on a terminal: wide characters count 2, combining
- * marks 0, and escape sequences nothing.
+ * The columns `text` takes on a terminal: wide characters count 2,
+ * nonspacing marks 0, and escape sequences nothing.
  */
 export function textWidth(text: string): number {
   return displayWidth(stripControls(text))
@@ -68,8 +68,20 @@ function fill(words: readonly string[], width: number): string[] {
   return lines
 }
 
-/** A fence line: ``` or ~~~, indented or not. */
-const FENCE = /^\s*(```|~~~)/
+/**
+ * A line that opens a fenced block: three or more backticks or tildes,
+ * indented or not. Backticks with another backtick after them on the line are
+ * inline code, not a fence.
+ */
+const FENCE_OPEN = /^\s*(`{3,}(?!.*`)|~{3,})/
+/** A line that can close one: the fence alone. */
+const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/
+
+/** Whether `line` closes the fence `open`: the same character, at least as many of them. */
+function closesFence(line: string, open: string): boolean {
+  return FENCE_CLOSE.exec(line)?.[1]?.startsWith(open) === true
+}
+
 /**
  * A line kept as written: indented, a list item (`- a`, `* a`, `1. a`), a
  * shell example (`$ cmd`), a table row (`| a |`), a heading (`# a`) or a
@@ -100,10 +112,10 @@ export function wrapText(text: string, width: number = DEFAULT_WIDTH): string {
     prose = []
   }
   for (const line of (trailing ? text.slice(0, -1) : text).split('\n')) {
-    const opens = FENCE.exec(line)?.[1]
+    const opens = FENCE_OPEN.exec(line)?.[1]
     if (fence !== undefined) {
       out.push(line)
-      if (opens === fence) fence = undefined
+      if (closesFence(line, fence)) fence = undefined
     } else if (opens !== undefined) {
       flush()
       fence = opens

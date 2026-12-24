@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::{self, Write};
 
-use clap::error::ErrorKind;
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, Parser};
 use serde::Serialize;
 
@@ -251,7 +251,8 @@ impl CommandError {
 /// `handler`, and print its result. Returns the exit code; never ends the
 /// process.
 ///
-/// - `--help` and `--version` print on stdout and return 0.
+/// - `--help` and `--version` print on stdout and return 0, or 1 when stdout
+///   fails other than by closing.
 /// - Another parse error prints clap's message on stderr and returns 2. With a
 ///   `--json` token in the raw argv before any `--`, the error document
 ///   (`code: "usage"`) also goes to stdout.
@@ -286,14 +287,13 @@ where
             let text = error.render().to_string();
             return match error.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
-                    let _ = put(ctx.io.out, &text);
-                    Exit::Ok.code()
+                    match put(ctx.io.out, &text) {
+                        Ok(()) => Exit::Ok.code(),
+                        Err(error) => print_error(CommandError::Io(error), wants_json, &name, ctx),
+                    }
                 }
                 _ => {
-                    // clap's text is "error: <message>", a blank line, then
-                    // tips and usage; all after the blank line is the hint.
-                    let body = text.trim().trim_start_matches("error: ");
-                    let (message, hint) = body.split_once("\n\n").unwrap_or((body, ""));
+                    let (message, hint) = usage_parts(&error, &text);
                     let shown = Shown {
                         code: "usage".to_owned(),
                         message: message.trim().to_owned(),
@@ -311,6 +311,41 @@ where
         Ok(result) => print_report(&result.into(), json, &name, ctx),
         Err(error) => print_error(error, json, &name, ctx),
     }
+}
+
+/// The message and the hint in `text`, what clap prints for `error`:
+/// `error: <message>`, a blank line, then tips, usage and where to find help,
+/// which are the hint.
+fn usage_parts<'t>(error: &clap::Error, text: &'t str) -> (&'t str, &'t str) {
+    let text = text.trim();
+    if error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+        // clap prints the command's help alone, with no message.
+        return ("a subcommand or an argument is needed", text);
+    }
+    let body = text.strip_prefix("error: ").unwrap_or(text);
+    // The message may quote a value that holds blank lines, or text that reads
+    // like one of clap's parts, so look for them only after that value.
+    let quoted = [
+        ContextKind::InvalidValue,
+        ContextKind::InvalidSubcommand,
+        ContextKind::InvalidArg,
+    ]
+    .into_iter()
+    .filter(|kind| {
+        // Other errors put the argument's own spelling here.
+        *kind != ContextKind::InvalidArg || error.kind() == ErrorKind::UnknownArgument
+    })
+    .find_map(|kind| match error.get(kind) {
+        Some(ContextValue::String(value)) => Some(value.as_str()),
+        _ => None,
+    });
+    let from = quoted.map_or(0, |value| body.find(value).map_or(0, |at| at + value.len()));
+    let end = ["\n\n  tip: ", "\n\nUsage: ", "\n\nFor more information, "]
+        .iter()
+        .filter_map(|start| body[from..].find(start))
+        .min()
+        .map_or(body.len(), |at| from + at);
+    body.split_at(end)
 }
 
 /// Returns the outcome's exit code, or a failure's when the report does not

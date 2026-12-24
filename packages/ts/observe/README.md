@@ -235,7 +235,9 @@ const id = deriveMachineId(linux)
 file `~/.cache/sdlc/machine-id` (under `$XDG_CACHE_HOME` when it is absolute). When the
 cache holds no id written on this host (it keeps a hash of the hostname, so
 machines that share a home do not share an id), it probes the platform (it runs `ioreg` on macOS or `reg` on
-Windows, and reads `/etc/machine-id` on Linux) and writes the cache file. It
+Windows, and reads `/etc/machine-id` on Linux) and writes the cache file. When
+the probe fails, the id is a hash of the hostname and is not cached, so a later
+process probes again. It
 computes the id once per process. `sessionEnv`, `isThisMachine` and the reconcile run
 take a machine id, so a caller can avoid the implicit call.
 
@@ -455,8 +457,8 @@ see each other's sessions must agree on them.
   the log.
 - **Machine id.** `m-` and 16 hex characters of a SHA-256 over the platform's
   machine UUID with the seed `sdlc-machine:` (or the hostname with the seed
-  `sdlc-machine-host:` when no UUID can be read), cached in
-  `~/.cache/sdlc/machine-id`. The seeds and the path keep their names so that
+  `sdlc-machine-host:` when no UUID can be read). The id from the UUID is
+  cached in `~/.cache/sdlc/machine-id`. The seeds and the path keep their names so that
   machine ids do not change.
 - **Closed lists.** `SessionRunState`, `SessionOutcome`, `SessionOrigin`,
   `LogSource`, `AgentStatus`, `HookHarness` and `HookEnvelopeField` are closed

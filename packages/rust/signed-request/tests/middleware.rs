@@ -74,7 +74,7 @@ fn app(guard: Arc<Guard>) -> Router {
     )
 }
 
-/// A signed request, with a given body and an optional lie about its length.
+/// A signed request with a given body. It has no `Content-Length` header.
 fn signed(signer: &Signer, method: &str, target: &str, body: &[u8]) -> Request<Body> {
     let mut req = Request::builder().method(method).uri(target);
     for (name, value) in signer.sign(method, target, body).unwrap().pairs() {

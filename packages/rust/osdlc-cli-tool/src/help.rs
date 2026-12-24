@@ -34,7 +34,7 @@ pub struct HelpEntry {
     /// Whether the command asks a person for input. Always false: clap has no
     /// interactive commands.
     pub interactive: bool,
-    /// The usage line.
+    /// The usage line, for a node that runs or a group with commands to name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<String>,
     /// The long description (clap's `long_about`), with `--full`.
@@ -70,7 +70,7 @@ pub struct HelpEntry {
 pub struct HelpFlag {
     /// clap's id for the argument.
     pub name: String,
-    /// How it is typed: `-C, --dir <path>`.
+    /// How it is typed: `-C, --dir <path>`, `--color[=<when>]`.
     pub spelling: String,
     /// What it takes.
     pub kind: FlagKind,
@@ -82,7 +82,8 @@ pub struct HelpFlag {
     pub hidden: bool,
     /// True when the command cannot run without it.
     pub required: bool,
-    /// The values an `enum` flag accepts. Hidden ones only with `--full`.
+    /// The values an `enum` flag accepts, or each value of a `list` flag when
+    /// it accepts only a fixed set. Hidden ones only with `--full`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<String>>,
     /// Its default: a string for a `string` or `enum` flag, an array for a `list`.
@@ -97,11 +98,12 @@ pub struct HelpFlag {
 pub enum FlagKind {
     /// On or off, with no value (`SetTrue`, `SetFalse`).
     Boolean,
-    /// One value (`Set`).
+    /// One value, or none where clap makes it optional (`Set`).
     String,
     /// One value of a fixed set (`Set` with possible values).
     Enum,
-    /// A value each time it is given (`Append`).
+    /// Values: one or more each time it is given (`Append`), or several given
+    /// once (`Set` with more than one value or a value delimiter).
     List,
     /// How many times it is given (`Count`).
     Count,
@@ -269,6 +271,8 @@ fn entry(
         words.extend(listed.iter().map(|arg| positional_usage(arg)));
         positionals = Some(listed.iter().map(|arg| help_positional(arg)).collect());
         Some(words.join(" "))
+    } else if shown.is_empty() {
+        None
     } else {
         Some(format!("{command} <command> [options]"))
     };
@@ -351,13 +355,15 @@ fn entry(
 /// A flag as help shows it; its hidden possible values only when `full`.
 fn help_flag(arg: &Arg, full: bool) -> HelpFlag {
     let kind = flag_kind(arg);
-    let choices = (kind == FlagKind::Enum).then(|| {
-        arg.get_possible_values()
-            .iter()
-            .filter(|value| full || !value.is_hide_set())
-            .map(|value| value.get_name().to_owned())
-            .collect()
-    });
+    let choices = matches!(kind, FlagKind::Enum | FlagKind::List)
+        .then(|| {
+            arg.get_possible_values()
+                .iter()
+                .filter(|value| full || !value.is_hide_set())
+                .map(|value| value.get_name().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|shown| !shown.is_empty());
     HelpFlag {
         name: arg.get_id().to_string(),
         spelling: spelling(arg, kind),
@@ -380,7 +386,9 @@ fn help_positional(arg: &Arg) -> HelpPositional {
     }
 }
 
-/// `-C, --dir <path>`; a boolean or a count has no value part.
+/// `-C, --dir <path>`; a boolean or a count has no value part. The value part
+/// is clap's: `=` where clap needs it, brackets where the value is optional,
+/// and a name for each value the flag must have.
 fn spelling(arg: &Arg, kind: FlagKind) -> String {
     let mut names = Vec::new();
     if let Some(short) = arg.get_short() {
@@ -391,13 +399,48 @@ fn spelling(arg: &Arg, kind: FlagKind) -> String {
     }
     let mut text = names.join(", ");
     if matches!(kind, FlagKind::String | FlagKind::Enum | FlagKind::List) {
-        text.push_str(&format!(" <{}>", value_name(arg)));
+        let (min, max) = arg
+            .get_num_args()
+            .map_or((1, 1), |range| (range.min_values(), range.max_values()));
+        let equals = if arg.is_require_equals_set() {
+            "="
+        } else {
+            " "
+        };
+        let names = value_names(arg, min);
+        let more = if names.len() < max { "..." } else { "" };
+        let shown: Vec<String> = names
+            .iter()
+            .enumerate()
+            .map(|(at, name)| {
+                if min > 0 && at >= min {
+                    format!("[{name}]")
+                } else {
+                    format!("<{name}>")
+                }
+            })
+            .collect();
+        let values = format!("{}{more}", shown.join(" "));
+        text.push_str(&match (min, equals) {
+            (0, "=") => format!("[={values}]"),
+            (0, _) => format!(" [{values}]"),
+            _ => format!("{equals}{values}"),
+        });
     }
     text
 }
 
 fn positional_usage(arg: &Arg) -> String {
     let name = arg.get_id().as_str();
+    if arg.is_last_set() {
+        // clap reads it only after `--`.
+        let more = if is_variadic(arg) { "..." } else { "" };
+        return if arg.is_required_set() {
+            format!("-- <{name}>{more}")
+        } else {
+            format!("[-- <{name}>{more}]")
+        };
+    }
     let inner = if is_variadic(arg) {
         format!("{name}...")
     } else {
@@ -493,6 +536,7 @@ pub(crate) fn flag_kind(arg: &Arg) -> FlagKind {
         ArgAction::SetTrue | ArgAction::SetFalse => FlagKind::Boolean,
         ArgAction::Count => FlagKind::Count,
         ArgAction::Append => FlagKind::List,
+        _ if is_variadic(arg) || arg.get_value_delimiter().is_some() => FlagKind::List,
         _ if !choices(arg).is_empty() => FlagKind::Enum,
         _ => FlagKind::String,
     }
@@ -508,11 +552,22 @@ pub(crate) fn choices(arg: &Arg) -> Vec<String> {
 
 /// A `string` or `enum` flag's one default, or a `list` flag's defaults.
 pub(crate) fn default_value(arg: &Arg, kind: FlagKind) -> Option<serde_json::Value> {
-    let values: Vec<String> = arg
+    let written = arg
         .get_default_values()
         .iter()
-        .map(|value| value.to_string_lossy().into_owned())
-        .collect();
+        .map(|value| value.to_string_lossy());
+    let values: Vec<String> = match arg.get_value_delimiter() {
+        // clap splits a default as it splits a typed value.
+        Some(delimiter) if kind == FlagKind::List => written
+            .flat_map(|value| {
+                value
+                    .split(delimiter)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
+        _ => written.map(std::borrow::Cow::into_owned).collect(),
+    };
     match kind {
         FlagKind::List if !values.is_empty() => Some(values.into()),
         FlagKind::String | FlagKind::Enum if values.len() == 1 => {
@@ -537,10 +592,15 @@ pub(crate) fn arg_help(arg: &Arg) -> String {
         .unwrap_or_default()
 }
 
-fn value_name(arg: &Arg) -> String {
-    arg.get_value_names()
-        .and_then(|names| names.first())
-        .map_or_else(|| "value".to_owned(), ToString::to_string)
+/// The names of a flag's values: its own, or its one name (`value` with none)
+/// for each of the `min` values it must have.
+fn value_names(arg: &Arg, min: usize) -> Vec<String> {
+    let names = arg.get_value_names().unwrap_or_default();
+    match names {
+        [] => vec!["value".to_owned(); min.max(1)],
+        [name] => vec![name.to_string(); min.max(1)],
+        names => names.iter().map(ToString::to_string).collect(),
+    }
 }
 
 /// `entry` as help text wrapped to `width` columns, with a trailing newline.
@@ -548,7 +608,11 @@ fn value_name(arg: &Arg) -> String {
 ///
 /// **Experimental.**
 pub fn render_help(entry: &HelpEntry, width: usize, app: &str) -> String {
-    let mut parts = vec![format!("{} — {}", entry.command, entry.summary)];
+    let mut parts = vec![if entry.summary.is_empty() {
+        entry.command.clone()
+    } else {
+        format!("{} — {}", entry.command, entry.summary)
+    }];
     if let Some(usage) = &entry.usage {
         parts.push(format!("usage: {usage}"));
     }
@@ -644,6 +708,8 @@ fn flag_row(flag: &HelpFlag) -> (String, String) {
     (flag.spelling.clone(), text)
 }
 
+/// The columns `text` takes, counting each character as one. A wide character
+/// takes two on a terminal, so a line that holds some runs past the width.
 fn text_width(text: &str) -> usize {
     text.chars().count()
 }
@@ -710,12 +776,29 @@ fn columns(rows: &[(String, String)], width: usize) -> String {
         .join("\n")
 }
 
-/// The fence a line opens or closes: ``` or ~~~, indented or not.
-fn fence_of(line: &str) -> Option<&'static str> {
+/// The fence at the start of a line, indented or not: its character (a
+/// backtick or `~`), how many there are (three or more), and the text after it.
+fn fence_of(line: &str) -> Option<(char, usize, &str)> {
     let trimmed = line.trim_start();
-    ["```", "~~~"]
-        .into_iter()
-        .find(|fence| trimmed.starts_with(fence))
+    let mark = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let after = trimmed.trim_start_matches(mark);
+    let length = trimmed.len() - after.len();
+    (length >= 3).then_some((mark, length, after))
+}
+
+/// The fence a line opens. Backticks with another backtick after them on the
+/// line are inline code, not a fence.
+fn opens_fence(line: &str) -> Option<(char, usize)> {
+    let (mark, length, after) = fence_of(line)?;
+    (mark == '~' || !after.contains('`')).then_some((mark, length))
+}
+
+/// Whether a line closes the fence `open`: the same character, at least as
+/// many of them, and nothing after.
+fn closes_fence(line: &str, open: (char, usize)) -> bool {
+    fence_of(line).is_some_and(|(mark, length, after)| {
+        mark == open.0 && length >= open.1 && after.trim().is_empty()
+    })
 }
 
 /// A line kept as written: indented, a list item, a shell example (`$ cmd`), a
@@ -756,7 +839,7 @@ fn wrap_text(text: &str, width: usize) -> String {
     };
     let mut out: Vec<String> = Vec::new();
     let mut prose: Vec<&str> = Vec::new();
-    let mut fence: Option<&str> = None;
+    let mut fence: Option<(char, usize)> = None;
     let flush = |prose: &mut Vec<&str>, out: &mut Vec<String>| {
         if !prose.is_empty() {
             out.extend(fill(prose.iter().flat_map(|l| l.split_whitespace()), width));
@@ -764,15 +847,14 @@ fn wrap_text(text: &str, width: usize) -> String {
         }
     };
     for line in body.split('\n') {
-        let opens = fence_of(line);
         if let Some(open) = fence {
             out.push(line.to_owned());
-            if opens == Some(open) {
+            if closes_fence(line, open) {
                 fence = None;
             }
-        } else if opens.is_some() {
+        } else if let Some(open) = opens_fence(line) {
             flush(&mut prose, &mut out);
-            fence = opens;
+            fence = Some(open);
             out.push(line.to_owned());
         } else if line.is_empty() || is_kept(line) {
             flush(&mut prose, &mut out);
@@ -1185,6 +1267,187 @@ examples:
   tool files src
 "
         );
+    }
+
+    /// The flags and positionals whose spelling clap's own settings change.
+    fn spelled() -> Command {
+        Command::new("tool")
+            .subcommand(
+                Command::new("run")
+                    .arg(
+                        Arg::new("color")
+                            .long("color")
+                            .value_name("when")
+                            .require_equals(true),
+                    )
+                    .arg(
+                        Arg::new("sign")
+                            .long("sign")
+                            .value_name("key")
+                            .require_equals(true)
+                            .num_args(0..=1),
+                    )
+                    .arg(Arg::new("log").long("log").num_args(0..=1))
+                    .arg(
+                        Arg::new("point")
+                            .long("point")
+                            .num_args(2)
+                            .value_names(["x", "y"]),
+                    )
+                    .arg(Arg::new("pair").long("pair").num_args(2).value_name("n"))
+                    .arg(
+                        Arg::new("many")
+                            .long("many")
+                            .num_args(1..)
+                            .default_values(["a", "b"]),
+                    )
+                    .arg(
+                        Arg::new("tag")
+                            .long("tag")
+                            .action(ArgAction::Append)
+                            .value_delimiter(',')
+                            .value_parser(["a", "b", "c"])
+                            .default_value("a,b"),
+                    )
+                    .arg(
+                        Arg::new("ids")
+                            .long("ids")
+                            .value_delimiter(',')
+                            .default_value("1,2"),
+                    )
+                    .arg(Arg::new("old").long("old").value_parser([
+                        clap::builder::PossibleValue::new("x").hide(true),
+                        clap::builder::PossibleValue::new("y").hide(true),
+                    ]))
+                    .arg(Arg::new("rest").last(true).num_args(0..)),
+            )
+            .subcommand(
+                Command::new("exec").arg(
+                    Arg::new("cmd")
+                        .last(true)
+                        .required(true)
+                        .num_args(1..)
+                        .action(ArgAction::Append),
+                ),
+            )
+    }
+
+    fn run_flags() -> Vec<HelpFlag> {
+        let none = CommandDocs::default();
+        let run = help_entry(&spelled(), &["run".to_owned()], at(1, false), &none).unwrap();
+        run.flags.unwrap()
+    }
+
+    #[test]
+    fn a_flag_is_spelled_as_clap_takes_it() {
+        let flags = run_flags();
+        let spelled: Vec<&str> = flags.iter().map(|flag| flag.spelling.as_str()).collect();
+        assert_eq!(
+            spelled,
+            [
+                "--color=<when>",
+                "--sign[=<key>]",
+                "--log [<value>]",
+                "--point <x> <y>",
+                "--pair <n> <n>",
+                "--many <value>...",
+                "--tag <value>",
+                "--ids <value>",
+                "--old <value>",
+            ]
+        );
+        let accepts = |words: &[&str]| {
+            super::tests::spelled()
+                .try_get_matches_from([&["tool", "run"], words].concat())
+                .is_ok()
+        };
+        assert!(accepts(&["--color=on"]) && !accepts(&["--color", "on"]));
+        assert!(accepts(&["--sign"]) && accepts(&["--log"]));
+        assert!(accepts(&["--point", "1", "2"]) && !accepts(&["--point", "1"]));
+    }
+
+    #[test]
+    fn a_flag_of_several_values_is_a_list_with_its_defaults_and_choices() {
+        let flags = run_flags();
+        let flag = |name: &str| flags.iter().find(|flag| flag.name == name).unwrap();
+        for name in ["point", "pair", "many", "tag", "ids"] {
+            assert_eq!(flag(name).kind, FlagKind::List, "{name}");
+        }
+        assert_eq!(flag("many").default, Some(serde_json::json!(["a", "b"])));
+        // clap splits the default too.
+        let matches = spelled().try_get_matches_from(["tool", "run"]).unwrap();
+        let run = matches.subcommand_matches("run").unwrap();
+        let ids: Vec<&String> = run.get_many("ids").unwrap().collect();
+        assert_eq!(ids, ["1", "2"]);
+        assert_eq!(flag("tag").default, Some(serde_json::json!(["a", "b"])));
+        assert_eq!(
+            flag("tag").choices.as_deref(),
+            Some(&["a".to_owned(), "b".to_owned(), "c".to_owned()][..])
+        );
+        assert_eq!(flag("ids").default, Some(serde_json::json!(["1", "2"])));
+        assert_eq!(flag("many").choices, None);
+        // Nothing to name when every value is hidden.
+        assert_eq!(flag("old").choices, None);
+    }
+
+    #[test]
+    fn words_read_only_after_a_separator_are_shown_after_it() {
+        let none = CommandDocs::default();
+        let usage = |name: &str| {
+            help_entry(&spelled(), &[name.to_owned()], at(1, false), &none)
+                .unwrap()
+                .usage
+                .unwrap()
+        };
+        assert_eq!(usage("run"), "tool run [options] [-- <rest>...]");
+        assert_eq!(usage("exec"), "tool exec [options] -- <cmd>...");
+        let accepts = |words: &[&str]| spelled().try_get_matches_from(words).is_ok();
+        assert!(accepts(&["tool", "exec", "--", "ls"]) && !accepts(&["tool", "exec", "ls"]));
+    }
+
+    #[test]
+    fn a_group_with_only_hidden_commands_names_none() {
+        let tool = Command::new("tool").subcommand(
+            Command::new("debug")
+                .subcommand_required(true)
+                .subcommand(Command::new("dump").hide(true)),
+        );
+        let path = ["debug".to_owned()];
+        let none = CommandDocs::default();
+        let short = help_entry(&tool, &path, at(1, false), &none).unwrap();
+        assert!(short.group && !short.runs);
+        assert_eq!(short.usage, None);
+        // With no summary either, the first line is the command alone.
+        assert!(render_help(&short, 80, "tool").starts_with("tool debug\n\nMore: "));
+        let full = help_entry(&tool, &path, at(1, true), &none).unwrap();
+        assert_eq!(
+            full.usage.as_deref(),
+            Some("tool debug <command> [options]")
+        );
+    }
+
+    #[test]
+    fn wrap_text_closes_a_fence_only_with_its_own() {
+        let prose = "one two three";
+        let wrapped = "one two\nthree";
+        for block in [
+            // A longer fence holds a shorter one.
+            "````\n```\na b c d e f\n```\ng h i j k l\n````",
+            // A fence with an info string opens a block and never closes one.
+            "```\n```js\na b c d e f\n```",
+            "~~~ sh\n```\na b c d e f\n~~~",
+            // A longer fence closes too.
+            "```\na b c d e f\n`````",
+            "  ```\na b c d e f\n  ```  ",
+        ] {
+            assert_eq!(
+                wrap_text(&format!("{block}\n{prose}"), 9),
+                format!("{block}\n{wrapped}"),
+                "{block}"
+            );
+        }
+        // Inline code at the start of a line opens nothing.
+        assert_eq!(wrap_text("```a``` b c d e", 9), "```a``` b\nc d e");
     }
 
     #[test]

@@ -66,7 +66,10 @@ outside the root is out of reach of any path check.
 The guard reads the filesystem through the `Resolver` trait. `StdResolver`
 uses `std::fs::canonicalize` and `std::fs::read_link`. `Guard::new(resolver)`
 takes any other, such as an in-memory filesystem in a test. A `&R` or an
-`Arc<R>` of a resolver is a resolver too.
+`Arc<R>` of a resolver is a resolver too. A real path from a resolver must be
+absolute, with no `.` or `..`. The guard trusts no other answer: `resolve`
+refuses the path as `Escapes`, `contains` returns `Ok(false)`, and `real_path`
+folds its input as text.
 
 ```rust
 use path_guard::{lexical, Guard, PathError};
@@ -117,10 +120,11 @@ as text.
 
 Some names mean a device or a stream on Windows and an ordinary file
 elsewhere: `NUL`, `nul.txt`, `COM1`, `CONIN$`, or `file.txt:stream`. On
-Windows a guard refuses them as `ReservedName` or `AlternateStream`, before it
-reads the filesystem. On other platforms it accepts them and, for a path it
-accepts, calls its warning handler once per match. With no handler, nothing is
-reported. The crate never writes to the console.
+Windows `guard.resolve` refuses them as `ReservedName` or `AlternateStream`,
+before it reads the filesystem. On other platforms it accepts them and, for a
+path it accepts, calls the guard's warning handler once per match. With no
+handler, nothing is reported. `guard.contains` and `guard.real_path` do not
+check these names. The crate never writes to the console.
 
 ```rust
 use path_guard::{lexical, Guard, PathWarningKind};
@@ -176,6 +180,10 @@ symlinks included.
 On Windows a `..` folds as text before any link is followed, as Windows reads a
 path: on Unix `link/..` is the parent of the link's target, and on Windows it is
 the directory that holds the link. The TypeScript twin follows the same rule.
+
+On Windows a drive letter matches in any case. The server and share of a UNC
+path are compared exactly, and the TypeScript twin matches them in any case, so
+this crate can refuse a path that the twin accepts.
 
 ## Stability
 

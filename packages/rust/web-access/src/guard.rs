@@ -94,6 +94,10 @@ const COOKIE_PREFIX: &str = "web_access_";
 /// packages. With the admin grant the cookie is a shell credential. The guard
 /// sets and reads only its own port's cookie, so a cookie another server on
 /// this address set (or was handed) is ignored.
+///
+/// The guard takes the port from the request's `Host`, and 80 when that names
+/// none. So on a public name without a port the cookie is `web_access_80`,
+/// whatever port the server listens on.
 pub fn cookie_name(port: u16) -> String {
     format!("{COOKIE_PREFIX}{port}")
 }
@@ -104,7 +108,8 @@ const ADMIN_COOKIE_PREFIX: &str = "web_access_admin_";
 
 /// The cookie that carries a [`Grant::Admin`] token for the server on `port`.
 /// It is kept apart from [`cookie_name`], so opening the everyday full link
-/// does not replace the admin cookie, and the reverse.
+/// does not replace the admin cookie, and the reverse. The guard picks the port
+/// as for [`cookie_name`].
 pub fn admin_cookie_name(port: u16) -> String {
     format!("{ADMIN_COOKIE_PREFIX}{port}")
 }
@@ -346,10 +351,11 @@ impl Tokens {
     /// in the set, so at most one matches. Every entry is compared, so timing
     /// does not show which one matched. `ct_eq` returns early when the lengths
     /// differ, so timing can show a token's length.
-    fn grant_for(&self, presented: &str) -> Option<(Grant, u64)> {
+    fn grant_for(&self, presented: impl AsRef<[u8]>) -> Option<(Grant, u64)> {
+        let presented = presented.as_ref();
         let mut found = None;
         for entry in &self.0 {
-            if bool::from(presented.as_bytes().ct_eq(entry.token.as_str().as_bytes())) {
+            if bool::from(presented.ct_eq(entry.token.as_str().as_bytes())) {
                 found = Some((entry.grant, entry.id));
             }
         }
@@ -361,7 +367,8 @@ impl Tokens {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GuardPolicy {
     /// Let a loopback peer skip the token. Do not use this behind a reverse
-    /// proxy: every proxied request then appears to come from loopback.
+    /// proxy on the same machine: every proxied request then appears to come
+    /// from loopback.
     pub loopback_open: bool,
 }
 
@@ -528,10 +535,9 @@ impl GuardState {
         self
     }
 
-    /// Call `f` for each budgeted denial (wrong token, bad Host, foreign
-    /// Origin), e.g. to write an audit record. `read_only` and bad-path
-    /// refusals are not reported. It runs inline in the request
-    /// path, so keep it cheap.
+    /// Call `f` for each budgeted denial (see [`DenialReason`]), e.g. to write
+    /// an audit record. Other refusals, such as `read_only` and a bad path, are
+    /// not reported. It runs inline in the request path, so keep it cheap.
     pub fn with_on_denied(mut self, f: impl Fn(&Denial) + Send + Sync + 'static) -> Self {
         self.on_denied = Some(Arc::new(f));
         self
@@ -732,21 +738,26 @@ pub fn origin_matches_public_host(origin: &str, host: &str) -> bool {
 /// Every cookie named `name`. Cookies are not kept apart by port, so another
 /// app on the same host can set a stale one. The first must not hide a valid
 /// one.
-fn cookie_values<'a>(req: &'a Request<Body>, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+///
+/// Read as bytes: the browser sends all of the host's cookies in one header, and
+/// another app's may hold UTF-8.
+fn cookie_values<'a>(req: &'a Request<Body>, name: &'a str) -> impl Iterator<Item = &'a [u8]> + 'a {
     req.headers()
         .get_all(header::COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .filter_map(move |(k, v)| (k == name).then_some(v))
+        .flat_map(|v| v.as_bytes().split(|b| *b == b';'))
+        .filter_map(move |pair| {
+            pair.trim_ascii()
+                .strip_prefix(name.as_bytes())?
+                .strip_prefix(b"=")
+        })
 }
 
 /// The value of `?token=` as written, and the query without that parameter.
 /// `None` when the query has no `token` parameter.
 pub(crate) fn split_token_param(query: &str) -> Option<(&str, String)> {
     let is_token = |p: &&str| *p == "token" || p.starts_with("token=");
-    // The last `token` wins, as browsers and form parsers read a repeated key.
+    // The last `token` wins.
     let raw = query.split('&').rfind(is_token)?;
     let token = raw.strip_prefix("token=").unwrap_or("");
     let rest: Vec<&str> = query
@@ -887,6 +898,10 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     let loopback_open =
         state.policy.loopback_open || (state.open_while_tokenless && state.tokens().is_empty());
     if loopback_open && context == AccessContext::WebLocal && !public {
+        // An earlier request on this connection may have left its token's tag.
+        if let Some(c) = &conn {
+            c.tag(0);
+        }
         return state.admit(req, context, Grant::Full, next).await;
     }
 
@@ -931,16 +946,13 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     }
 
     // 6. Token: header, then cookie.
-    let header_tok = req
-        .headers()
-        .get(TOKEN_HEADER)
-        .and_then(|v| v.to_str().ok());
+    let header_tok = req.headers().get(TOKEN_HEADER).map(HeaderValue::as_bytes);
     let matched = {
         let tokens = state.tokens();
         // The highest grant this request may use, and the entry that gives
         // it: an entry whose grant is lowered here ranks below one whose grant
         // stands, so withdrawing it does not cut a request another token holds.
-        let rank = |t: &str| {
+        let rank = |t: &[u8]| {
             tokens.grant_for(t).map(|(g, id)| {
                 let used = state.effective_grant(g, public);
                 (used, used == g, id)
@@ -1145,6 +1157,24 @@ mod tests {
         )];
         let res = status(app(GuardPolicy::default(), None), req("GET", "/", LAN, &c)).await;
         assert_eq!(res.status(), StatusCode::OK);
+    }
+
+    /// Browsers send every cookie of the host in one header, and a page can
+    /// set one with UTF-8 in it. That must not hide this server's cookie.
+    #[tokio::test]
+    async fn a_non_ascii_cookie_from_another_app_does_not_hide_a_valid_one() {
+        for cookies in [
+            format!("name=Jos\u{e9}; web_access_3000={TOKEN}"),
+            format!("web_access_3000=\u{e9}; web_access_3000={TOKEN}; b=\u{1f980}"),
+        ] {
+            let mut r = req("GET", "/", LAN, &[]);
+            r.headers_mut().insert(
+                header::COOKIE,
+                HeaderValue::from_bytes(cookies.as_bytes()).unwrap(),
+            );
+            let res = status(app(GuardPolicy::default(), None), r).await;
+            assert_eq!(res.status(), StatusCode::OK, "{cookies}");
+        }
     }
 
     #[tokio::test]

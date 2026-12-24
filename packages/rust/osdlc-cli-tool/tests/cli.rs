@@ -433,14 +433,24 @@ impl Write for Full {
 
 #[test]
 fn another_write_error_is_a_failed_run() {
-    let mut captured = CapturedIo::default();
-    let mut out = Full;
-    let code = {
-        let mut ctx = Context::new(&mut out, &mut captured.err);
-        cli_tool::run::<Cli, _, _, _>(["greeter", "greet", "ada"], &mut ctx, handle)
-    };
-    assert_eq!(code, 1);
-    assert!(captured.err_text().contains("disk full"));
+    for argv in [
+        &["greeter", "greet", "ada"][..],
+        &["greeter", "--help"],
+        &["greeter", "--version"],
+    ] {
+        let mut captured = CapturedIo::default();
+        let mut out = Full;
+        let code = {
+            let mut ctx = Context::new(&mut out, &mut captured.err);
+            cli_tool::run::<Cli, _, _, _>(argv, &mut ctx, handle)
+        };
+        assert_eq!(code, 1, "{argv:?}");
+        assert_eq!(
+            captured.err_text(),
+            "greeter: output failed: disk full\n",
+            "{argv:?}"
+        );
+    }
 }
 
 #[test]
@@ -509,6 +519,122 @@ fn a_clap_usage_error_under_json_also_prints_the_error_document() {
     let flag_after = app(&["greeter", "greet", "--json"]);
     assert_eq!(flag_after.exit, 2);
     assert_eq!(flag_after.json::<ErrorDocument>().unwrap().code, "usage");
+}
+
+/// An app whose commands clap refuses in ways [`Cli`]'s are not.
+#[derive(Parser)]
+#[command(name = "keys")]
+struct Keys {
+    #[command(flatten)]
+    globals: GlobalArgs,
+    #[command(subcommand)]
+    command: KeysCmd,
+}
+
+#[derive(Subcommand)]
+enum KeysCmd {
+    /// Manage keys.
+    Key {
+        #[command(subcommand)]
+        command: KeyCmd,
+    },
+    /// Wait.
+    Wait { seconds: u32 },
+    /// Name a key. clap's derive, not its parser, finds the name missing.
+    Name {
+        #[arg(required = false)]
+        name: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum KeyCmd {
+    /// List them.
+    List,
+}
+
+impl HasGlobals for Keys {
+    fn globals(&self) -> &GlobalArgs {
+        &self.globals
+    }
+}
+
+fn keys(argv: &[&str]) -> AppRun {
+    run_app(argv, RunOptions::default(), |argv, ctx| {
+        cli_tool::run::<Keys, _, _, _>(argv.iter().copied(), ctx, |cli, _| {
+            Ok(Stats {
+                files: match &cli.command {
+                    KeysCmd::Key {
+                        command: KeyCmd::List,
+                    } => 0,
+                    KeysCmd::Wait { seconds } => *seconds,
+                    KeysCmd::Name { name } => name.len() as u32,
+                },
+            })
+        })
+    })
+}
+
+#[test]
+fn a_missing_subcommand_under_json_says_so_not_what_the_command_is_for() {
+    let run = keys(&["keys", "--json", "key"]);
+    assert_eq!(run.exit, 2);
+    // clap prints the command's help here, with no message of its own.
+    assert!(run.err.starts_with("Manage keys\n"), "{}", run.err);
+    let doc: ErrorDocument = run.json().unwrap();
+    assert_eq!(doc.code, "usage");
+    assert_eq!(doc.message, "a subcommand or an argument is needed");
+    let hint = doc.hint.unwrap();
+    assert!(hint.starts_with("Manage keys\n"), "{hint}");
+    assert!(hint.contains("Usage: keys key"), "{hint}");
+}
+
+#[test]
+fn a_usage_message_that_quotes_a_blank_line_stays_whole() {
+    let run = keys(&["keys", "wait", "a\n\nb", "--json"]);
+    let doc: ErrorDocument = run.json().unwrap();
+    assert_eq!(
+        doc.message,
+        "invalid value 'a\n\nb' for '<SECONDS>': invalid digit found in string"
+    );
+    assert_eq!(
+        doc.hint.as_deref(),
+        Some("For more information, try '--help'.")
+    );
+
+    // Nor at text in it that reads like one of clap's own parts.
+    let run = keys(&["keys", "wait", "\n\n  tip: x\n\nUsage: y", "--json"]);
+    let doc: ErrorDocument = run.json().unwrap();
+    assert_eq!(
+        doc.message,
+        "invalid value '\n\n  tip: x\n\nUsage: y' for '<SECONDS>': \
+         invalid digit found in string"
+    );
+
+    // A tip quotes the argument again.
+    let run = keys(&["keys", "wait", "--a\n\n  tip: x", "--json"]);
+    let doc: ErrorDocument = run.json().unwrap();
+    assert_eq!(doc.message, "unexpected argument '--a\n\n  tip: x' found");
+    let hint = doc.hint.unwrap();
+    assert!(hint.starts_with("tip: to pass '--a"), "{hint}");
+
+    // An error clap's derive makes has no parts to ask for, only its text.
+    // clap 4.5.0 starts it with a capital, later releases do not.
+    let doc: ErrorDocument = keys(&["keys", "name", "--json"]).json().unwrap();
+    assert_eq!(
+        doc.message.to_lowercase(),
+        "the following required argument was not provided: name"
+    );
+    assert!(doc.hint.unwrap().starts_with("Usage: "));
+
+    // A tip is part of the hint.
+    let doc: ErrorDocument = keys(&["keys", "wiat", "--json"]).json().unwrap();
+    assert_eq!(doc.message, "unrecognized subcommand 'wiat'");
+    let hint = doc.hint.unwrap();
+    assert!(
+        hint.starts_with("tip: ") && hint.contains("Usage: "),
+        "{hint}"
+    );
 }
 
 #[test]
