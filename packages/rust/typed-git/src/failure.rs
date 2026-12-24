@@ -60,8 +60,10 @@ pub enum GitFailureKind {
     /// appear to be a git repository").
     NoRemote,
     /// The remote exists but could not be reached ("Could not read from
-    /// remote repository", "Could not resolve host", "unable to access"
-    /// without an HTTP status: a refused connection, a timeout).
+    /// remote repository", "Could not resolve host", "unable to access" and
+    /// a URL without an HTTP status: a refused connection, a timeout). git
+    /// says "unable to access" of a local file too, such as a config file it
+    /// may not read; that is not this kind.
     RemoteUnreachable,
     /// The remote refused the credentials ("Authentication failed",
     /// "Permission denied (publickey)", "could not read Username", "unable
@@ -391,7 +393,10 @@ static TLS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(r"(?i)unable to access[^\n]*SSL certificate problem|SSL certificate problem")
 });
 static UNREACHABLE: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"Could not read from remote repository|Could not resolve host|unable to access")
+    // `unable to access '<path>': Permission denied` is about a local file.
+    pattern(
+        r"Could not read from remote repository|Could not resolve host|unable to access '[a-z][a-z0-9+.-]*://",
+    )
 });
 
 /// The git kind, message and hint `text` (stderr, a newline, stdout) shows,

@@ -9,7 +9,7 @@ says how to move to a new version.
 
 ## In a workflow or composite action
 
-The runner needs Node 22 or later and, by harness: bash and curl for claude,
+The runner needs Node 22 or later and, by harness: bash, curl and `env` for claude,
 npm for codex, curl and tar for cursor. GitHub's hosted Ubuntu and macOS
 runners have them all.
 
@@ -40,7 +40,8 @@ fixes which CLI a workflow gets when it names no version.
 short:
 
 - **claude** downloads `https://claude.ai/install.sh` and runs it with the
-  version as its argument. The script puts `claude` in `~/.local/bin`.
+  version as its argument and the home folder as `HOME`. The script puts
+  `claude` in `~/.local/bin`.
 - **codex** runs `npm install --global --prefix ~/.local @openai/codex@<version>`,
   so `codex` lands in `~/.local/bin` too.
 - **cursor** downloads
@@ -96,7 +97,9 @@ shared suite.
 The exit code says what to do: `2` means the command line is wrong (an unknown
 harness, a malformed version or checksum); `1` means the install could not be
 done: an unsupported platform, a cursor build with no checksum, a download that
-does not match its checksum, or a step that failed. When a program fails, the
-message names the step and quotes the program's error. Under `--json` the error
+does not match its checksum, or a step that failed. `128` plus a signal's number
+means SIGINT, SIGTERM or SIGHUP stopped the install. When a program fails, the
+message names the step and quotes the program's error, after what ended the
+program if it ran out of time or a signal ended it. Under `--json` the error
 document's `code` is the `AgentInstallError` kind, or `error` when a folder, file
 or link could not be made, removed, read or written.

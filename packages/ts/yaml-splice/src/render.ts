@@ -1,11 +1,8 @@
 /**
  * The emitter for the bytes an edit writes: what `stringify` of the npm `yaml`
- * package, version 2, writes at line width 0, with departures the Rust crate's
- * `render.rs` makes too. Two are there so a value read back is the value
- * written: a string that starts with U+FEFF is double quoted, and U+FEFF inside
- * a double-quoted string is escaped. The third is a known gap in the family's
- * SPEC.md: whether a double-quoted string is long enough to break at its line
- * breaks counts code points, where `yaml` counts UTF-16 units.
+ * package, version 2, writes at line width 0, with a departure the Rust crate's
+ * `render.rs` makes too, so a value read back is the value written: a string
+ * that holds U+FEFF is double quoted, and U+FEFF is escaped.
  *
  * It is a port of `render.rs`, not a call into `yaml`'s own `stringify`: the
  * splice renders a value under a key or item it already has, at a column it
@@ -65,12 +62,7 @@ export function assignment(value: YamlValue, keyIndent: string): string {
   return out
 }
 
-/**
- * A value in flow style, as written inside `{...}` or `[...]`: on one line, but
- * for a long string with a line break in it. That is written over several lines
- * from column 0, which the check of the result refuses (`InvalidResult`), a
- * known gap in the family's SPEC.md.
- */
+/** A value in flow style, as written inside `{...}` or `[...]`: on one line. */
 export const flowText = (value: YamlValue): string => flow(value, flowCtx(false))
 
 /** A key in flow style: quoted where a flow context needs it. */
@@ -93,7 +85,8 @@ function flow(value: YamlValue, ctx: Ctx): string {
   if (value instanceof Map) {
     return `{${[...value].map(([k, v]) => `${flowKey(k)}: ${flow(v, ctx)}`).join(', ')}}`
   }
-  if (typeof value === 'string' && value.includes('\n')) return doubleQuoted(value, ctx)
+  // As a key is written, which keeps a line break as `\n`, on one line.
+  if (typeof value === 'string' && value.includes('\n')) return doubleQuoted(value, flowCtx(true))
   return stringify(value, ctx)
 }
 
@@ -163,10 +156,10 @@ function stringifyPair(key: string, value: YamlValue, ctx: Ctx): string {
 const FORCES_DOUBLE = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/
 
 function stringifyString(value: string, ctx: Ctx): string {
-  // A departure from `yaml@2`, which writes such a string plain: at the start
-  // of a document a leading U+FEFF reads back as a byte-order mark and is
-  // dropped.
-  if (FORCES_DOUBLE.test(value) || value.startsWith('\ufeff')) return doubleQuoted(value, ctx)
+  // A departure from `yaml@2`, which writes such a string plain. YAML allows no
+  // byte-order mark inside a document except in a quoted scalar (1.2.2, 5.2),
+  // and at the start of one it is dropped.
+  if (FORCES_DOUBLE.test(value) || value.includes('\ufeff')) return doubleQuoted(value, ctx)
   return plainString(value, ctx)
 }
 
@@ -188,7 +181,8 @@ function plainString(value: string, ctx: Ctx): string {
   }
   // Where allowed, a multi-line string is a block scalar.
   if (!ctx.implicitKey && !ctx.inFlow && value.includes('\n')) return blockString(value, ctx)
-  if (containsDocumentMarker(value)) {
+  // Inside a flow collection a value never starts a line's first column.
+  if (containsDocumentMarker(value) && !ctx.inFlow) {
     if (ctx.indent === '') return blockString(value, ctx)
     if (ctx.implicitKey && ctx.indent === STEP) return quoted(value, ctx)
   }
@@ -221,7 +215,6 @@ function singleQuoted(value: string, ctx: Ctx): string {
 function doubleQuoted(value: string, ctx: Ctx): string {
   const json = jsonString(value)
   const indent = ctx.indent === '' && containsDocumentMarker(value) ? STEP : ctx.indent
-  // Code points, as the crate counts them.
   const j = Array.from(json)
   const at = (k: number): string | undefined => j[k]
   const slice = (a: number, b: number): string => j.slice(a, b).join('')
@@ -248,7 +241,7 @@ function doubleQuoted(value: string, ctx: Ctx): string {
       i += 5
       start = i + 1
     } else if (next === 'n') {
-      if (ctx.implicitKey || at(i + 2) === '"' || j.length < MIN_MULTI) {
+      if (ctx.implicitKey || at(i + 2) === '"' || json.length < MIN_MULTI) {
         i += 1
       } else {
         out += slice(start, i) + '\n\n'

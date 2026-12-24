@@ -939,12 +939,45 @@
           }
         },
         {
-          "name": "herdrPromptReceipt never exited",
+          "name": "herdrPromptReceipt timed out",
           "input": {
             "fn": "herdrPromptReceipt",
             "args": [
               {
                 "stop": "timeout"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "herdrPromptReceipt ended by a signal",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "stop": "signal"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "herdrPromptReceipt did not start",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "stop": "spawn",
+                "error": "spawn herdr ENOENT"
               }
             ]
           },
@@ -1084,6 +1117,21 @@
             "accepted": true,
             "ack": false,
             "uncertain": true
+          }
+        },
+        {
+          "name": "hcSendReceipt did not start",
+          "input": {
+            "fn": "hcSendReceipt",
+            "args": [
+              {
+                "stop": "spawn"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
           }
         },
         {

@@ -7,56 +7,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
-First public release. `@osdlc/ui` is a Nuxt layer of Vue components that take their colour, spacing
-and type from semantic design tokens, so a theme is a token swap and not a component fork.
-
-### Added
-
-- The layer ships as source, in the Nuxt layer shape: `main` is `nuxt.config.ts`, `nuxt`, `vue`,
-  `@nuxt/ui` and `tailwindcss` are peers, and `package-checks layer-smoke` builds it in a fresh app.
-- Command palette: scope chips, server-ranked rows (`filter="none"`), `loading` and `error` states,
-  a result-count live region, modifier keys passed to `select`, and `presentation="sheet"` for
-  phones.
-- A palette contribution registry (`contributePaletteIn`, `resolvePaletteContribution`) with
-  asynchronous sources that cancel stale requests.
-- Phone rules for every app: `*-safe-N` safe-area utilities, 16 px field text and a larger control
-  floor on touch screens.
-- `DsImageViewer` (fit, 100 %, zoom, pinch, drag to pan) with the `imageZoom` and `panScroll`
-  helpers.
-- `DsDialogBlur` options: `changes` (asks before an edited form is discarded), `bare` and
-  `scrim="media"` viewers, `flush`, an item as `v-model`, and the `back` close reason.
-- `useCloseWatcher` (Android back closes the newest overlay) and `useVisualViewport` (the part of
-  the page that the iOS keyboard leaves).
-- `scripts/migrate-ds.mjs`, a codemod that renames the old names in your code.
-- Opt-in theme presets `graphite`, `contrast`, `flat` and `mono`.
-
-### Changed
-
-- Every public export is `@experimental` in this first release.
-- **Breaking:** the package is renamed to `@osdlc/ui`. Its public names move to the `Ds` prefix:
-  components (`DsButton`), composables (`useDsTheme`), utilities (`dsSemantics`), constants
-  (`DS_SCHEMA_FORM`), CSS variables (`--ds-*`), data attributes (`data-ds-*`), utility classes
-  (`.ds-text-micro`) and the cascade layer (`osdlc-ui-tokens`).
-- **Breaking:** the default theme is a neutral zinc ramp, and its id is `default`. The built-in
-  looks that belong to one product are no longer part of the package.
-- **Breaking:** the package has no `exports` map, because a Nuxt layer is loaded by path. Import by
-  path, for example `@osdlc/ui/src/index.ts` for the headless entry.
-- **Breaking:** the Storybook entries and the stories are no longer part of the package.
-- **Breaking:** the product-specific components `DNotesDisclosure`, `DPathChange`,
-  `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
-- Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
-  them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
-  the old key is then read once and copied. With no prefix set, nothing migrates.
-- `DsDialogBlur` `modelValue` is `unknown` and `update:modelValue` emits `false | null`. Stacking
-  and safe-area padding changed for `DsDialogBlur`, `DsConfirmDialog`, `DsCommandPalette` and
-  `DsToast`.
-
-### Deprecated
-
-- The old `D` names. For one release, components are registered under both names, the old
-  composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
-  aliases cover reading a name, not setting a token. The next release removes them.
-
 ## [0.14.0] - 2026-12-23
 
 ### Changed
@@ -130,6 +80,58 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
 - b068a89: `DsCaptureBar`, a free-text capture field with a `#proposal` slot, a confidence readout, a row of key hints and events for Enter, Cmd+Enter, Escape, Up and Down arrows and Tab. It is experimental. The `DCaptureBar` name works through the compat layer, and `migrate-ds.mjs` renames it.
 
   Added: `app/assets/css/reading.css`, the reading styles for rendered markdown under `.md-reading`. Import it as `@osdlc/ui/app/assets/css/reading.css`.
+
+## [0.11.3] - 2026-12-22
+
+First public release. `@osdlc/ui` is a Nuxt layer of Vue components that take their colour, spacing
+and type from semantic design tokens, so a theme is a token swap and not a component fork.
+
+### Added
+
+- The layer ships as source, in the Nuxt layer shape: `main` is `nuxt.config.ts`, `nuxt`, `vue`,
+  `@nuxt/ui` and `tailwindcss` are peers, and `package-checks layer-smoke` builds it in a fresh app.
+- Command palette: scope chips, server-ranked rows (`filter="none"`), `loading` and `error` states,
+  a result-count live region, modifier keys passed to `select`, and `presentation="sheet"` for
+  phones.
+- A palette contribution registry (`contributePaletteIn`, `resolvePaletteContribution`) with
+  asynchronous sources that cancel stale requests.
+- Phone rules for every app: `*-safe-N` safe-area utilities, 16 px field text and a larger control
+  floor on touch screens.
+- `DsImageViewer` (fit, 100 %, zoom, pinch, drag to pan) with the `imageZoom` and `panScroll`
+  helpers.
+- `DsDialogBlur` options: `changes` (asks before an edited form is discarded), `bare` and
+  `scrim="media"` viewers, `flush`, an item as `v-model`, and the `back` close reason.
+- `useCloseWatcher` (Android back closes the newest overlay) and `useVisualViewport` (the part of
+  the page that the iOS keyboard leaves).
+- `scripts/migrate-ds.mjs`, a codemod that renames the old names in your code.
+- Opt-in theme presets `graphite`, `contrast`, `flat` and `mono`.
+
+### Changed
+
+- Every public export is `@experimental` in this first release.
+- **Breaking:** the package is renamed to `@osdlc/ui`. Its public names move to the `Ds` prefix:
+  components (`DsButton`), composables (`useDsTheme`), utilities (`dsSemantics`), constants
+  (`DS_SCHEMA_FORM`), CSS variables (`--ds-*`), data attributes (`data-ds-*`), utility classes
+  (`.ds-text-micro`) and the cascade layer (`osdlc-ui-tokens`).
+- **Breaking:** the default theme is a neutral zinc ramp, and its id is `default`. The built-in
+  looks that belong to one product are no longer part of the package.
+- **Breaking:** the package has no `exports` map, because a Nuxt layer is loaded by path. Import by
+  path, for example `@osdlc/ui/src/index.ts` for the headless entry.
+- **Breaking:** the Storybook entries and the stories are no longer part of the package.
+- **Breaking:** the product-specific components `DNotesDisclosure`, `DPathChange`,
+  `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
+- Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
+  them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
+  the old key is then read once and copied. With no prefix set, nothing migrates.
+- `DsDialogBlur` `modelValue` is `unknown` and `update:modelValue` emits `false | null`. Stacking
+  and safe-area padding changed for `DsDialogBlur`, `DsConfirmDialog`, `DsCommandPalette` and
+  `DsToast`.
+
+### Deprecated
+
+- The old `D` names. For one release, components are registered under both names, the old
+  composables, utilities, constants and types are aliases, and `--d-*` tokens alias `--ds-*`. The
+  aliases cover reading a name, not setting a token. The next release removes them.
 
 ## History before the first public release
 
