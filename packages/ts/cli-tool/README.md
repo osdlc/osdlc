@@ -482,8 +482,7 @@ tool: 0.21.0 to 0.27.1 may change commands and flags; read those sections of the
 ### Running from a checkout, or a project's pinned copy
 
 Pass `devlinkHook(spec)` as `devlink` and the tool can run from a development
-checkout in place of its installed copy, as `way` and `sdlc` do, and a project
-that installs the tool runs its own copy:
+checkout in place of its installed copy, as `way` and `sdlc` do:
 
 ```ts
 // src/bin.ts: built to dist/bin.js; bin/tool.js is `import '../dist/bin.js'`
@@ -517,9 +516,13 @@ saying to run `bun install` there. A tool whose source runs under node sets
 Node 22.18 or later, which strips the types itself; `tool dev link` refuses a
 checkout whose entry that node cannot run.
 
-Outside a link, a project with `@acme/tool` in its `node_modules` runs that
-copy's bin under node, as `npx tool` would, so the project's pinned version
-answers. `TOOL_PROJECT=0` or `projectLayer: false` in the spec turns this off.
+Outside a link, the copy you installed runs, whatever the project you stand in
+has in its `node_modules`. To run the version a project pins, use
+`npx --no-install tool` or `pnpm exec tool` there. A spec with
+`projectLayer: true` does that by itself: the installed command then runs the
+project's copy, and `TOOL_PROJECT=0` turns it off for a shell. A cloned
+repository can then choose the code that runs, so turn it on only for a tool
+that people run in projects they trust.
 The order is:
 
 | Order | Layer | Runs |
@@ -527,7 +530,7 @@ The order is:
 | 1 | `TOOL_HOME` | that checkout |
 | 2 | cwd (only with `cwdLayer: true`) | the checkout you stand in |
 | 3 | `tool dev link` | the linked checkout (with `onDeadLink: 'newest-surviving'`, the newest earlier one left when it is gone) |
-| 4 | project | the copy in the project's `node_modules` |
+| 4 | project (only with `projectLayer: true`) | the copy in the project's `node_modules` |
 | 5 | local | this copy |
 
 See [devlink](./devlink/README.md) for the details and the verbs, and

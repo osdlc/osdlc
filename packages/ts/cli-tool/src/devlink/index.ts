@@ -7,7 +7,7 @@
  * JavaScript runtime exists) and runs whichever copy wins: the explicit
  * `<NAME>_HOME` env, the checkout above the cwd (only when the spec sets
  * `cwdLayer`), the linked checkout, the project's own installed copy (only
- * when the spec sets `packageName` and not `projectLayer: false`), or itself.
+ * when the spec sets `packageName` and `projectLayer: true`), or itself.
  * The `dev` verbs
  * ({@link install}, {@link link}, {@link use}, {@link off}, {@link status},
  * {@link history}) manage the link. Every
