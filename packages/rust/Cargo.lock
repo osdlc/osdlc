@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "etag-write",
  "serde",
@@ -2511,7 +2511,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "comrak",
  "globset",
@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -4456,7 +4456,7 @@ dependencies = [
 
 [[package]]
 name = "terminal-host"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -4895,7 +4895,7 @@ dependencies = [
 
 [[package]]
 name = "typed-git"
-version = "0.25.2"
+version = "0.25.3"
 dependencies = [
  "command-seam",
  "regex",

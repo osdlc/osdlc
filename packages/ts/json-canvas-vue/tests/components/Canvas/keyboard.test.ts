@@ -254,4 +254,43 @@ describe('chords', () => {
 
     expect(host.querySelectorAll('.node.is-selected').length).toBe(2)
   })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'selects all by key position on a Russian layout, with %o',
+    async (mod) => {
+      const { host, container } = mount()
+      container.focus()
+
+      const press = chord({ key: 'ф', code: 'KeyA', ...mod })
+      await nextTick()
+
+      expect(press.defaultPrevented).toBe(true)
+      expect(host.querySelectorAll('.node.is-selected').length).toBe(2)
+    },
+  )
+
+  it('takes the zoom chords, with the Shift that typing + needs', () => {
+    const { container } = mount()
+    container.focus()
+
+    expect(chord({ key: '=', code: 'Equal', ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(chord({ key: '+', code: 'Equal', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(
+      true,
+    )
+    expect(chord({ key: '+', code: 'NumpadAdd', ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(chord({ key: '-', code: 'Minus', metaKey: true }).defaultPrevented).toBe(true)
+    expect(chord({ key: '0', code: 'Digit0', ctrlKey: true }).defaultPrevented).toBe(true)
+  })
+
+  it('leaves a chord with another modifier to the browser', () => {
+    const { container } = mount()
+    container.focus()
+
+    expect(chord({ key: 'a', ctrlKey: true, altKey: true }).defaultPrevented).toBe(false)
+    expect(chord({ key: 'A', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false)
+    expect(chord({ key: 'a', ctrlKey: true, metaKey: true }).defaultPrevented).toBe(false)
+    const shifted = { ctrlKey: true, shiftKey: true }
+    expect(chord({ key: ')', code: 'Digit0', ...shifted }).defaultPrevented).toBe(false)
+    expect(chord({ key: '_', code: 'Minus', ...shifted }).defaultPrevented).toBe(false)
+  })
 })
