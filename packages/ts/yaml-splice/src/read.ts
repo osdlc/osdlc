@@ -201,7 +201,9 @@ class Builder {
     } else {
       throw new YamlLoadError('invalid_yaml', 'a node of an unknown kind')
     }
-    if (anchor !== undefined) this.anchors.set(anchor, value)
+    // A node inside this one may have taken the name since: it came later, so
+    // the name stays with it.
+    if (anchor !== undefined && this.anchors.get(anchor) === OPEN) this.anchors.set(anchor, value)
     return value
   }
 

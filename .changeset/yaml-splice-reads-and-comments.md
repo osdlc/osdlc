@@ -11,6 +11,7 @@ Fixed: comments that an edit lost, edits that were refused for no reason, and te
 - An anchor or a tag on a sequence item is dropped when the item becomes a mapping or a sequence on the same line. It ended up on the first key.
 - Removing or renaming a key that a flow mapping with a `<<` does not hold itself is refused, as in a block mapping below the root.
 - A NUL in a document is `invalid_yaml`. It was read as text.
+- An alias of an anchor that a node inside the anchored one defines again (`&x [&x 1]`, then `*x`) reads as the inner node, the later of the two. It read as the outer one.
 - A string with U+FEFF anywhere in it is written double-quoted, not only one that starts with it, and a string with a line break is written on one line inside a flow collection. The second was refused.
 - `changed` is `false` when a value differs but is written as the bytes that are there.
 - A new key goes in the right column after a first key with an anchor, a tag or a `?`, and a string such as `---` can be set in a flow collection. Both were refused.

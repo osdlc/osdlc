@@ -184,6 +184,11 @@ describe('parseYaml', () => {
     )
   })
 
+  test('an alias names the latest node with its anchor, one inside an earlier node too', () => {
+    // The crate's tests hold the same case.
+    expect(parseYaml('- &x [1, &x 2]\n- *x\n- &x 3\n- *x\n')).toEqual([[1n, 2n], 2n, 3n, 3n])
+  })
+
   test('a scalar key reads as its text', () => {
     expect([...(parseYaml('1: a\ntrue: b\n~: c\n') as Map<string, unknown>).keys()]).toEqual([
       '1',

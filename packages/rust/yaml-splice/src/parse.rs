@@ -163,23 +163,20 @@ pub struct Parsed {
 /// scalars (see the module docs).
 pub fn parse_with_spans(src: &str) -> Result<Parsed, ParseError> {
     // The parser reads a byte-order mark into the first scalar.
-    if let Some(rest) = src.strip_prefix('\u{feff}') {
-        let bom = src.len() - rest.len();
-        let mut parsed = parse_with_spans(rest)?;
-        for span in &mut parsed.top_level {
-            span.key_range = span.key_range.start + bom..span.key_range.end + bom;
-            span.assign_end += bom;
-            span.value_range = span.value_range.start + bom..span.value_range.end + bom;
-        }
-        return Ok(parsed);
-    }
-    let events = collect_events(src)?;
+    let body = src.trim_start_matches('\u{feff}');
+    let bom = src.len() - body.len();
+    let events = collect_events(body)?;
     let mut builder = Builder::new(&events);
     let root = builder.build_document()?;
-    let top_level = match &root {
-        Value::Map(_) => top_level_spans(&events, src),
+    let mut top_level = match &root {
+        Value::Map(_) => top_level_spans(&events, body),
         _ => Vec::new(),
     };
+    for span in &mut top_level {
+        span.key_range = span.key_range.start + bom..span.key_range.end + bom;
+        span.assign_end += bom;
+        span.value_range = span.value_range.start + bom..span.value_range.end + bom;
+    }
     Ok(Parsed { root, top_level })
 }
 
@@ -1589,6 +1586,14 @@ mod tests {
     }
 
     #[test]
+    fn an_anchor_redefined_inside_its_own_node_is_the_latest_definition() {
+        assert_eq!(
+            parse("- &x [1, &x 2]\n- *x\n- &x 3\n- *x\n").unwrap(),
+            parse("[[1, 2], 2, 3, 3]").unwrap()
+        );
+    }
+
+    #[test]
     fn a_merge_key_alias_resolves_but_is_not_expanded() {
         // `yaml@2` does not apply merge-key semantics: `<<` stays a literal
         // key whose value is the aliased mapping.
@@ -1848,6 +1853,11 @@ mod tests {
         let p = parse_with_spans(src).unwrap();
         assert_eq!(&src[p.top_level[0].key_range.clone()], "a");
         assert_eq!(&src[p.top_level[1].value_range.clone()], "2");
+        // However many there are, they are skipped in one step.
+        let marks = "\u{feff}".repeat(200_000);
+        let p = parse_with_spans(&format!("{marks}a: 1\n")).unwrap();
+        assert_eq!(p.top_level[0].key_range, marks.len()..marks.len() + 1);
+        assert_eq!(parse(&marks).unwrap(), Value::Null);
     }
 
     #[test]
