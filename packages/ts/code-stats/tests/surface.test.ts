@@ -210,6 +210,7 @@ test('the main entry exports exactly this surface', () => {
       "changeSpecFrom",
       "compareChanges",
       "compareReportSchema",
+      "countByOwner",
       "countDirectory",
       "countReportSchema",
       "countTree",

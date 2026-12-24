@@ -17,8 +17,6 @@
  * closes nothing.
  */
 
-import { tmpdir } from 'node:os'
-
 import {
   commandString,
   failureText,
@@ -27,7 +25,7 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { samePath } from '../util.ts'
+import { cutShort, samePath, tempCwd } from '../util.ts'
 import { isRecord, parseJsonOrNull, strOrNull } from '../json.ts'
 
 import {
@@ -227,13 +225,13 @@ export function herdrPanesAt(panes: HerdrPane[], cwd: string): HerdrPane[] {
 
 /**
  * Turns an `agent prompt` result into a receipt. Exit 0: herdr saw the agent react, so
- * `ack`. `timeout` and `agent_prompt_stalled` do not prove non-delivery, so they are
- * `uncertain`. Every other error, including `agent_blocked`, means nothing was written.
+ * `ack`. `timeout` and `agent_prompt_stalled`, and a call stopped before it exited, do not
+ * prove non-delivery, so they are `uncertain`. Every other error, including `agent_blocked`, means nothing was written.
  */
 export function herdrPromptReceipt(res: CommandResult): SendReceipt {
   if (ran(res)) return { accepted: true, ack: true }
   const code = herdrErrorCode(res)
-  if (code === 'timeout' || code === 'agent_prompt_stalled') {
+  if (cutShort(res) || code === 'timeout' || code === 'agent_prompt_stalled') {
     return { accepted: true, ack: false, uncertain: true }
   }
   return { accepted: false, ack: false }
@@ -384,7 +382,7 @@ export function makeHerdrHost(
       // pane, which is a complete answer; any other failure may hide panes.
       try {
         const res = runner().run(herdrPaneListArgv(opts.session), {
-          cwd: tmpdir(),
+          cwd: tempCwd(),
           timeoutMs: 10_000,
         })
         if (!ran(res)) {

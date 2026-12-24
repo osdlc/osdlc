@@ -64,6 +64,15 @@ test('the notes are the section of the version, or the unreleased one', () => {
   assert.equal(releaseNotes('# Changelog\n', '0.2.0'), '')
 })
 
+test('a heading inside a code block neither ends the notes nor starts a section', () => {
+  const notes = '- A template:\n\n```md\n## [0.2.0] - date\n\ntext\n```\n\n- Last entry.'
+  const log = `# Changelog\n\n## [Unreleased]\n\nnew\n\n## [0.1.0]\n\n${notes}\n\n## [0.0.1]\n\nold\n`
+  assert.equal(releaseNotes(log, '0.1.0'), notes)
+  assert.equal(releaseNotes(log, '0.2.0'), 'new')
+  assert.equal(releaseNotes(log, '0.0.1'), 'old')
+  assert.equal(releaseNotes(log.replaceAll('\n', '\r\n'), '0.1.0'), notes, 'CRLF line ends')
+})
+
 test('only the rate limit gives a retry time, ten minutes on when it names none', () => {
   const now = new Date('2026-12-23T01:00:00Z')
   assert.equal(retryTime('error: failed to verify', now), null)
@@ -188,7 +197,8 @@ ${body}`,
       `const { join } = require('node:path')
 if (argv[0] === 'metadata') {
   const pkg = (name, dependencies) => ({
-    id: name, name, version: '0.1.0', publish: [], dependencies,
+    id: name, name, version: '0.1.0', dependencies,
+    publish: JSON.parse(process.env.CARGO_PUBLISH || '[]'),
     manifest_path: join(process.cwd(), name, 'Cargo.toml'),
     repository: 'https://github.com/acme/repo',
   })
@@ -257,7 +267,7 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.equal(code, 0, out)
     const sha = git('rev-parse', 'HEAD')
     assert.deepEqual(calls(), [
-      'cargo publish --locked --allow-dirty --package demo --package extra',
+      'cargo publish --registry crates-io --locked --allow-dirty --package demo --package extra',
       'gh release view demo/v0.1.0 --repo acme/repo',
       `gh release create demo/v0.1.0 --repo acme/repo --target ${sha} --title demo v0.1.0 --notes First.`,
       'gh release view extra/v0.1.0 --repo acme/repo',
@@ -276,17 +286,40 @@ if (argv[1] === 'view') process.exit(1)`,
     delete process.env['CARGO_REGISTRY_TOKEN']
     process.env['GH_FAILS'] = '1'
     assert.equal(await firstRelease(['demo'], { root: root(), dryRun: true }), 0, out)
-    assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package demo --dry-run'])
+    assert.deepEqual(calls(), [
+      'cargo publish --registry crates-io --locked --allow-dirty --package demo --dry-run',
+    ])
     assert.match(out, /MISSING {2}crates\.io: no token/)
     assert.deepEqual(added, [])
     assertClean()
+  })
+
+  test('a crate for another registry is refused before anything is published', async () => {
+    const added = cratesIo({})
+    process.env['CARGO_PUBLISH'] = '["internal"]'
+    await assert.rejects(firstRelease(['demo', 'extra'], { root: root(), yes: true }), {
+      message: ['demo', 'extra']
+        .map(
+          (n) =>
+            `${n}: \`publish\` allows only internal. Only a crate for crates.io is released here`,
+        )
+        .join('\n'),
+    })
+    assert.deepEqual(calls(), [])
+    assert.deepEqual(added, [])
+    assertClean()
+
+    process.env['CARGO_PUBLISH'] = '["internal", "crates-io"]'
+    assert.equal(await firstRelease(['extra'], { root: root(), yes: true }), 0, out)
   })
 
   test('a failed publish stops before the publisher and the release', async () => {
     const added = cratesIo({})
     process.env['CARGO_FAILS'] = '1'
     assert.equal(await firstRelease(['extra'], { root: root(), yes: true }), 1)
-    assert.deepEqual(calls(), ['cargo publish --locked --allow-dirty --package extra'])
+    assert.deepEqual(calls(), [
+      'cargo publish --registry crates-io --locked --allow-dirty --package extra',
+    ])
     assert.deepEqual(added, [])
     assertClean()
   })
@@ -305,8 +338,8 @@ if (argv[1] === 'view') process.exit(1)`,
     assert.deepEqual(
       calls().filter((c) => c.startsWith('cargo')),
       [
-        'cargo publish --locked --allow-dirty --package demo --package extra',
-        'cargo publish --locked --allow-dirty --no-verify --package demo',
+        'cargo publish --registry crates-io --locked --allow-dirty --package demo --package extra',
+        'cargo publish --registry crates-io --locked --allow-dirty --no-verify --package demo',
       ],
     )
     assert.equal(calls().filter((c) => c.startsWith('gh release create')).length, 2)

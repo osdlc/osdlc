@@ -34,6 +34,7 @@ import {
 } from 'vue'
 import DsIconButton from '@osdlc/ui/app/components/DsIconButton.vue'
 import DsInput from '@osdlc/ui/app/components/DsInput.vue'
+import { matchChord } from '@osdlc/ui/app/utils/chords'
 import { isImeKeydown } from '@osdlc/ui/app/utils/keys'
 import { registerMarkdownPlugin } from '../app/composables/useMarkdownPlugins'
 import type { MarkdownPlugin, MarkdownProvider, MdSurfaceApi } from '../app/utils/mdTypes'
@@ -414,6 +415,26 @@ async function search(query: string, label: string): Promise<void> {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   await until(() => findCount() === label, `the find count to read ${label}`)
 }
+
+describe('the find chord in the find box', () => {
+  test('mod+f is taken from the browser, and mod+shift+f is left alone', async () => {
+    await mountLive({ modelValue: 'alpha', notePath: 'a.md', findOpen: true })
+    Object.assign(globalThis, { matchChord })
+    await until(() => findInput() !== null, 'the find input')
+    const mac = /Mac/.test(navigator.platform)
+    const press = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      findInput()!.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const mod = mac ? { metaKey: true } : { ctrlKey: true }
+    expect(press({ key: 'f', code: 'KeyF', ...mod })).toBe(true)
+    // The F key of a Russian keyboard.
+    expect(press({ key: 'а', code: 'KeyF', ...mod })).toBe(true)
+    expect(press({ key: 'F', code: 'KeyF', shiftKey: true, ...mod })).toBe(false)
+    expect(press({ key: 'f', code: 'KeyF' })).toBe(false)
+  }, 20_000)
+})
 
 describe('MdSurface edit-mode find follows the document', () => {
   test('a document edit recounts the bar', async () => {

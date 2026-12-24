@@ -47,8 +47,8 @@ pub(crate) const WINDOWS: bool = cfg!(windows);
 
 /// The child process's environment, built in the order documented on
 /// [`AgentCallSpec::inherit_env`]: the parent's variables, filtered by
-/// `inherit_env`, less `unset_env`, then `planned_env` (the adapter's
-/// variables with `spec.env` laid over them, as on
+/// `inherit_env`, less `unset_env`, then `planned_env` (`spec.env` with the
+/// adapter's variables laid over it, as on
 /// [`PlannedCall::env`](crate::PlannedCall::env)), each value passed through
 /// `resolve` (the temp-dir substitution). With `windows`, names match in any
 /// case, and a planned `PATH` replaces an inherited `Path`.
