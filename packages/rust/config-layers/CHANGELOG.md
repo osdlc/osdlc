@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The unmet-need message says "a new mytool.yaml at the project root". It said
   "an mytool.yaml".
 
+## [0.8.6](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.5...config-layers/v0.8.6) - 2026-12-24
+
+### Other
+
+- updated the following local packages: etag-write, yaml-splice
+
 ## [0.8.5](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.4...config-layers/v0.8.5) - 2026-12-24
 
 ### Other

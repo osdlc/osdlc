@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   line or a `# comment` in it; a `^id` inside fenced code is not a marker; and
   one on or right under a heading does not take in the text above the heading.
 
+## [0.10.3](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.2...markdown-contract/v0.10.3) - 2026-12-24
+
+### Other
+
+- updated the following local packages: markdown-link
+
 ## [0.10.2](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.1...markdown-contract/v0.10.2) - 2026-12-24
 
 ### Other

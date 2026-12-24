@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A line that holds only a code span, or only white space other than spaces and tabs, no longer counts as a blank line. A link text that runs over such a line keeps its destination, and a `[label]: #tag` line right after one is text.
 - Code at the start of a line no longer counts as its indentation, so `` `c`[x]: #tag `` gives `tag`.
 
+## [0.4.5](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.4...markdown-tags/v0.4.5) - 2026-12-24
+
+### Other
+
+- updated the following local packages: markdown-link
+
 ## [0.4.4](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.3...markdown-tags/v0.4.4) - 2026-12-13
 
 ### Other

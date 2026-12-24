@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   link were counted anew for each link, which took 12 s for a note of 1 MB
   with 40,000 links.
 
+## [0.7.5](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.4...markdown-corpus/v0.7.5) - 2026-12-24
+
+### Other
+
+- updated the following local packages: yaml-splice, markdown-link
+
 ## [0.7.4](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.3...markdown-corpus/v0.7.4) - 2026-12-24
 
 ### Added
