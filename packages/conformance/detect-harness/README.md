@@ -23,7 +23,7 @@ runs the TypeScript sources; build first so its dependencies are built.
 | Section | Function (TypeScript / Rust) |
 |---|---|
 | `detect` | `detect` / `detect` |
-| `which` | `which` (internal) / `which` |
+| `which` | `which` / `which` |
 | `current` | `current` / `current` |
 | `harness_id` | `harnessId` / `harness_id` |
 | `select_providers` | `selectProviders` / `select_providers` |
@@ -35,7 +35,8 @@ runs the TypeScript sources; build first so its dependencies are built.
 | `process_record_path` | `processRecordPath` / `process_record_path` |
 | `redact_args`, `redact_url`, `string_record` | internal / `read::redact` |
 | `parse_json_mcp`, `parse_codex_mcp`, `mark_active` | internal / `read::mcp` |
-| `parse_nested_hooks`, `parse_flat_hooks`, `snake_event`, `codex_hook_hash`, `codex_trust` | internal / `read::hooks` |
+| `parse_nested_hooks`, `parse_flat_hooks`, `codex_trust` | internal / `read::hooks` |
+| `snake_event`, `codex_hook_hash` | `snakeEvent`, `codexHookHash` / `snake_event`, `codex_hook_hash` |
 | `parse_frontmatter`, `split_frontmatter`, `argument_hint_of`, `frontmatter_string` | internal / `frontmatter` |
 | `read_plugin` | `readPlugin` / `model::read_plugin` |
 | `control_plane` | `readClaudeControlPlane`, `readPluginControlPlane` / `model::read_claude_control_plane`, `model::read_plugin_control_plane` |
@@ -77,10 +78,10 @@ differences the crate README lists:
 - `read_plugin`, `resource files: Han ideographs …`, `… Latin letters with no
   decomposition` and `… Georgian and Armenian`: orders that ICU's collation
   gives and the crate's ICU-free one does not.
-- `parse_frontmatter`, `leading zeros, binary and signed octal and hex`, `a
-  float too large for a double`, `collection keys` and the cases for the tags
-  `!!null ""`, `!!float 1`, `!!binary`, `!!set`/`!!omap` and `!!timestamp`:
-  YAML that `serde_yaml` reads otherwise than the `yaml` package.
+- `parse_frontmatter`, `integers that do not fit in 64 bits`, `leading zeros,
+  binary and signed octal and hex`, `a float too large for a double`,
+  `collection keys` and the cases for the tags `!!null ""`, `!!float 1`,
+  `!!binary`, `!!set`/`!!omap` and `!!timestamp`: YAML that `serde_yaml` reads otherwise than the `yaml` package.
 
 ## Error kinds
 

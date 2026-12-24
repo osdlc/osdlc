@@ -50,13 +50,18 @@ export interface UseCanvasOperationsReturn {
    */
   checkpoint: () => number
 
-  /** Revert to a handle previously returned by `checkpoint()`. */
+  /**
+   * Revert to a handle previously returned by `checkpoint()`. Fails with
+   * `INVALID_OPERATION`, and leaves the canvas and the history as they were, when
+   * that state is neither the current one nor on the undo stack. No handle from
+   * before a `reset()` works after it.
+   */
   revertTo: (checkpoint: number) => OperationResult
 
   /** The result of the last operation. Null if no operations yet. */
   lastResult: Ref<OperationResult | null>
 
-  /** Reset the canvas to a new state and clear history. */
+  /** Reset the canvas to a new state and clear history. Earlier checkpoints stop working. */
   reset: (newCanvas: ICanvasContent) => void
 
   /** Clear undo/redo history without changing the canvas. */
@@ -123,6 +128,12 @@ export function useCanvasOperations(
 
   let history = new SnapshotHistory(withoutProxies(initialCanvas), historyOptions)
 
+  // Each history numbers its states from 0. A handle is that number plus
+  // `firstHandle`, which `reset` moves past every handle given out before, so a
+  // handle from an earlier history never names a state of the current one.
+  let firstHandle = 0
+  let lastHandle = -1
+
   // Use shallowRef for the canvas - history manages the state,
   // we just sync it here for Vue reactivity
   const canvas = shallowRef<ICanvasContent>(history.current)
@@ -170,11 +181,16 @@ export function useCanvasOperations(
   }
 
   function checkpoint(): number {
-    return history.checkpoint()
+    const handle = firstHandle + history.checkpoint()
+    lastHandle = Math.max(lastHandle, handle) // A checkpoint after an undo is a lower one.
+    return handle
   }
 
   function revertTo(checkpoint: number): OperationResult {
-    const result = history.revertTo(checkpoint)
+    // Subtracting would turn a value that is no number, such as `null`, into one.
+    const result = history.revertTo(
+      Number.isInteger(checkpoint) ? checkpoint - firstHandle : checkpoint,
+    )
     lastResult.value = result
     syncState()
     return result
@@ -182,6 +198,7 @@ export function useCanvasOperations(
 
   function reset(newCanvas: ICanvasContent): void {
     history = new SnapshotHistory(withoutProxies(newCanvas), historyOptions)
+    firstHandle = lastHandle + 1
     canvas.value = history.current
     lastResult.value = null
     version.value++

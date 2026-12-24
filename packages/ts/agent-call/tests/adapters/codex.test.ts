@@ -90,6 +90,34 @@ describe('codex plan', () => {
     expect(n?.support).toBe('emulated')
   })
 
+  test('an mcp server name codex cannot take is skipped and named in the note', () => {
+    const server = { command: 'srv' }
+    const plan = (servers: Record<string, Record<string, unknown>>) =>
+      codexAdapter().plan({ prompt: 'x', mcp: { servers } })
+    const note = (planned: ReturnType<typeof plan>) =>
+      planned.notes.find((n) => n.field === 'mcp.servers')
+
+    const some = plan({ docs: server, 'my.docs': server, 'my docs': server })
+    expect(some.argv.filter((a) => a.startsWith('mcp_servers.'))).toEqual([
+      'mcp_servers.docs.command="srv"',
+    ])
+    expect(note(some)?.support).toBe('approximated')
+    expect(note(some)?.detail).toContain('skipped')
+    expect(note(some)?.detail).toContain('my.docs, my docs')
+
+    const none = plan({ 'my.docs': server })
+    expect(none.argv).not.toContain('-c')
+    expect(note(none)?.support).toBe('dropped')
+  })
+
+  test('a key of an mcp table that is not a bare TOML key is quoted', () => {
+    const planned = codexAdapter().plan({
+      prompt: 'x',
+      mcp: { servers: { s: { command: 'c', env: { 'A.B': '1', 'A B': '2', A_B: '3' } } } },
+    })
+    expect(planned.argv).toContain('mcp_servers.s.env={"A.B" = "1", "A B" = "2", A_B = "3"}')
+  })
+
   test('mcp servers render as -c overrides', () => {
     const planned = adapter.plan({
       prompt: 'x',

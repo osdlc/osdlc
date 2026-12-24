@@ -14,15 +14,17 @@
  * wherever the store is. Each repository is resolved once, by its real common
  * directory, and a store's row is the worktree on its own HEAD branch, else
  * its first worktree by path (see `storeCheckout`), else, when git lists none
- * on disk, the first one the walk reaches. The same holds for a
+ * on disk, the first one the walk reaches, which for this goes on into the
+ * store's folder (see `movedInFolder`). The same holds for a
  * worktree of any bare repository the walk reaches.
  */
 
-import { realpathSync } from 'node:fs'
+import { readdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
 import {
+  DEFAULT_MAX_DEPTH,
   Git,
   readRemote,
   sameRepo,
@@ -32,7 +34,13 @@ import {
   type RepoCoordinate,
 } from '@osdlc/typed-git'
 
-import { resolveRoots, type ResolvedRoots, type RootsOptions, type RootsSource } from './roots.ts'
+import {
+  isDirectory,
+  resolveRoots,
+  type ResolvedRoots,
+  type RootsOptions,
+  type RootsSource,
+} from './roots.ts'
 
 /** A checkout of a repository, found under a root. */
 export interface LocatedCheckout {
@@ -41,7 +49,7 @@ export interface LocatedCheckout {
    * main checkout. A repository kept as a bare store, which has no main
    * checkout, counts as the worktree on the store's HEAD branch, else its
    * first worktree by path, else, when git lists none on disk, the first one
-   * the walk reaches.
+   * the walk reaches, in the store's folder too.
    */
   path: string
   /** What its `origin` names, with an SSH config alias resolved. */
@@ -50,7 +58,11 @@ export interface LocatedCheckout {
 
 /** Options for {@link CheckoutLocator} and {@link locateCheckout}. */
 export interface LocateOptions extends RootsOptions {
-  /** Levels below each root to look. Defaults to typed-git's `DEFAULT_MAX_DEPTH`. */
+  /**
+   * Levels below each root to look, and below a bare store's folder when git
+   * lists its worktrees but none is on disk. Defaults to typed-git's
+   * `DEFAULT_MAX_DEPTH`.
+   */
   maxDepth?: number | undefined
 }
 
@@ -109,7 +121,8 @@ export class CheckoutLocator {
    * Directories the walk left unopened because `maxDepth` stopped it there,
    * summed over the roots. Scans the roots if no {@link locate} has yet. A
    * count above zero is a reason to tell the person a checkout may sit
-   * deeper, and to raise `maxDepth`.
+   * deeper, and to raise `maxDepth`. Directories in a bare store's folder,
+   * looked in for a renamed worktree, are not counted.
    */
   get depthLimited(): number {
     this.scanned()
@@ -157,7 +170,7 @@ export class CheckoutLocator {
   }
 
   private scan(): ScannedCheckout[] {
-    const { maxDepth, onWarn } = this.opts
+    const { maxDepth = DEFAULT_MAX_DEPTH, onWarn } = this.opts
     const runner = withoutRepositoryVars(this.opts.runner)
     const index: ScannedCheckout[] = []
     // The real common directory of each repository already met: its worktrees
@@ -166,10 +179,7 @@ export class CheckoutLocator {
     const seen = new Set<string>()
     let depthLimited = 0
     for (const root of this.resolved.roots) {
-      const scan = scanForCheckouts(root, {
-        ...(maxDepth === undefined ? {} : { maxDepth }),
-        ...(onWarn === undefined ? {} : { onWarn }),
-      })
+      const scan = scanForCheckouts(root, { maxDepth, onWarn })
       depthLimited += scan.depthLimited
       for (const found of scan.checkouts) {
         // The walk follows symlinks, so work on what the entry points to.
@@ -184,7 +194,10 @@ export class CheckoutLocator {
         if (!commonDir.ok || commonDir.value === null) continue
         const common = realpathOr(commonDir.value)
         if (seen.has(common)) continue
-        const path = top ? checkoutOf(git, dir, common, runner) : storeCheckout(git, common, runner)
+        const path = top
+          ? checkoutOf(git, dir, common, runner)
+          : (storeCheckout(git, common, runner) ??
+            movedInFolder(git, dir, common, runner, { maxDepth, onWarn }))
         // Not marked as met: a worktree the walk reaches later may still stand for the store.
         if (path === null) continue
         seen.add(common)
@@ -287,15 +300,66 @@ function storeCheckout(git: Git, common: string, runner: CommandRunner): string 
     .sort(byPath)
   const head = storeHead(common, runner)
   const onHead = trees.filter((t) => head !== null && t.branch === head)
-  // A path reused by another clone (its worktree removed with rm -rf, no prune)
-  // is the top of a working tree too, so its common directory must be the store's.
-  const usable = (t: { path: string }): boolean => {
-    const at = gitAt(t.path, runner)
-    if (!isWorkTreeTop(at)) return false
-    const own = at.try.gitCommonDir()
-    return own.ok && own.value !== null && realpathOr(own.value) === common
-  }
+  const usable = (t: { path: string }): boolean => isWorkTreeOf(t.path, common, runner)
   return (onHead.find(usable) ?? trees.find(usable))?.path ?? null
+}
+
+/**
+ * Whether `path`, a real path, is the top of a working tree of the repository
+ * whose real common directory is `common`. A path reused by another clone (its
+ * worktree removed with rm -rf, no prune) is the top of a working tree too, so
+ * its common directory is compared.
+ */
+function isWorkTreeOf(path: string, common: string, runner: CommandRunner): boolean {
+  const at = gitAt(path, runner)
+  if (!isWorkTreeTop(at)) return false
+  const own = at.try.gitCommonDir()
+  return own.ok && own.value !== null && realpathOr(own.value) === common
+}
+
+/**
+ * The first worktree by real path, inside the store's folder `dir`, of the
+ * bare store at `common`, or null when there is none. For a store whose
+ * worktrees git lists only at paths that are gone: one renamed in place
+ * without `git worktree move` works, but the walk of the roots stops at `dir`
+ * and never reaches it. A worktree git has no record of cannot work, so when
+ * git lists none at all nothing is walked: `dir` may be a home directory with
+ * its dotfiles in a bare store.
+ *
+ * `opts` is the walk's, with `maxDepth` counted from `dir`. What it leaves
+ * unopened is not counted in `depthLimited`: a worktree deleted and never
+ * pruned leaves a store here on every scan, and the count would blame it for
+ * any repository not found.
+ */
+function movedInFolder(
+  git: Git,
+  dir: string,
+  common: string,
+  runner: CommandRunner,
+  opts: { maxDepth: number; onWarn: ((message: string) => void) | undefined },
+): string | null {
+  if (opts.maxDepth < 1) return null
+  const listed = git.try.worktrees()
+  if (!listed.ok || listed.value.every((w) => w.bare)) return null
+  const found = subfolders(dir)
+    .filter((sub) => realpathOr(sub) !== common)
+    // The walk stops at `dir` itself, so it starts one level below.
+    .flatMap((sub) => scanForCheckouts(sub, { ...opts, maxDepth: opts.maxDepth - 1 }).checkouts)
+    .map(realpathOr)
+    .sort()
+  return found.find((path) => isWorkTreeOf(path, common, runner)) ?? null
+}
+
+/** The folders directly in `dir`, without the ones the walk skips: a name that starts with a dot. */
+function subfolders(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+      .filter((name) => !name.startsWith('.'))
+      .map((name) => join(dir, name))
+      .filter(isDirectory)
+  } catch {
+    return []
+  }
 }
 
 /**

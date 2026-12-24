@@ -5,8 +5,9 @@
 //! it. Each built-in adapter translates the spec into a command line on a
 //! best-effort basis and records every approximation as a
 //! [`CapabilityNote`](crate::CapabilityNote). Custom and template adapters
-//! note `permissions.mode` and the fields they fold into the prompt. They do
-//! not note other fields that the `args` builder leaves out.
+//! note `permissions.mode`, `permissions.tools` and the fields they fold into
+//! the prompt, except `context.text`. They do not note other fields that the
+//! `args` builder leaves out.
 //!
 //! Every type here serializes with the TypeScript twin's field names
 //! (`allowTools`, `continueLast`, ...), so a spec written as JSON for one
@@ -132,9 +133,9 @@ pub struct PermissionSpec {
     /// Tool patterns to pre-approve. Passed through verbatim where the agent
     /// supports tool rules: claude's `--allowedTools`, copilot's
     /// `--allow-tool` and qwen's `--allowed-tools`. pi and droid take tool
-    /// names, and cursor gets them as `.cursor/cli.json` rules. The other
-    /// built-in adapters record it as dropped. Each agent has its own tool
-    /// names.
+    /// names, and cursor gets claude-style names translated to its own rules in
+    /// `.cursor/cli.json`. The other built-in adapters record it as dropped.
+    /// Each agent has its own tool names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_tools: Option<Vec<String>>,
     /// Tool patterns to deny, passed through the same way as `allow_tools`.
@@ -231,7 +232,7 @@ pub struct McpSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servers: Option<IndexMap<String, Map<String, Value>>>,
     /// Use only these servers and ignore user and project config (claude and
-    /// qwen; copilot approximates it).
+    /// qwen; copilot approximates it). It has no effect without `servers`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strict: Option<bool>,
 }
@@ -357,9 +358,11 @@ pub struct AgentCallSpec {
     /// Which of the parent's variables the agent inherits (default all).
     ///
     /// The environment is built in this order, a later step winning: parent,
-    /// this filter, `unset_env`, the adapter's own variables, then `env`. A
-    /// bare binary name needs `PATH` in the result, or the call fails with
-    /// `spawn-failed`.
+    /// this filter, `unset_env`, `env`, then the variables the adapter sets for
+    /// a spec field, such as `OPENCODE_PERMISSION` for `permissions.mode`
+    /// (copilot adds its directory to a `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` in
+    /// `env`). A bare binary name needs `PATH` in the result, or the call fails
+    /// with `spawn-failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit_env: Option<InheritEnv>,
     /// Names the agent process must not inherit, such as `GH_TOKEN`. An

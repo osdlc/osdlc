@@ -54,7 +54,7 @@ import {
 } from '../read/artifacts.ts'
 import { authEvidence } from '../read/auth.ts'
 import { eventsOf, parseNestedHooks } from '../read/hooks.ts'
-import { manifestObjects } from '../read/manifest.ts'
+import { manifestBlocks, pluginServers, type ManifestBlock } from '../read/manifest.ts'
 import { markActive, parseJsonMcp, serversOf } from '../read/mcp.ts'
 import { redactUrl } from '../read/redact.ts'
 import { SCOPE_RANK, SourceLog, configDirs, locate } from '../read/sources.ts'
@@ -125,6 +125,12 @@ interface Contents {
   mcpServers: McpServer[]
 }
 
+/** A hooks or servers object, and the file it came from. */
+interface Block {
+  block: Json
+  source: string
+}
+
 /** What one installed plugin folder contributes. */
 function readPluginFolder(
   ctx: ProviderContext,
@@ -141,15 +147,20 @@ function readPluginFolder(
   log.record(manifestPath, plugin.scope, 'plugin-manifest', manifestRead)
   const manifest = manifestRead.status === 'parsed' ? manifestRead.value : {}
 
+  // The objects among `blocks`, each with the file it came from: the file it
+  // names, which is recorded, or the manifest for an inline one.
+  const recordBlocks = (kind: 'hooks' | 'mcp', blocks: ManifestBlock[]): Block[] =>
+    blocks.flatMap(({ file, read }) => {
+      if (file !== null) log.record(file, plugin.scope, kind, read)
+      return read.status === 'parsed' ? [{ block: read.value, source: file ?? manifestPath }] : []
+    })
+
   const hooksPath = join(root, 'hooks', 'hooks.json')
   const hooksRead = ctx.readJson(hooksPath)
   if (hooksRead.status !== 'absent') log.record(hooksPath, plugin.scope, 'hooks', hooksRead)
-  const hookBlocks: { block: Json; source: string }[] = [
+  const hookBlocks: Block[] = [
     ...(hooksRead.status === 'parsed' ? [{ block: hooksRead.value, source: hooksPath }] : []),
-    ...manifestObjects(ctx, root, manifest['hooks']).map((block) => ({
-      block,
-      source: manifestPath,
-    })),
+    ...recordBlocks('hooks', manifestBlocks(ctx, root, manifest['hooks'], hooksPath)),
   ]
   const hooks = hookBlocks.flatMap(({ block, source }) =>
     parseNestedHooks(eventsOf(block), { scope: plugin.scope, origin, source }),
@@ -158,16 +169,17 @@ function readPluginFolder(
   const mcpPath = join(root, '.mcp.json')
   const mcpRead = ctx.readJson(mcpPath)
   if (mcpRead.status !== 'absent') log.record(mcpPath, plugin.scope, 'mcp', mcpRead)
-  const mcpBlocks: { block: Json; source: string }[] = [
-    ...(mcpRead.status === 'parsed' ? [{ block: mcpRead.value, source: mcpPath }] : []),
-    ...manifestObjects(ctx, root, manifest['mcpServers']).map((block) => ({
-      block,
-      source: manifestPath,
-    })),
+  const serversAt = (servers: unknown, source: string): McpServer[] =>
+    parseJsonMcp(servers, { scope: plugin.scope, origin, source }, redact)
+  const own = mcpRead.status === 'parsed' ? pluginServers(ctx, root, mcpPath, mcpRead.value) : null
+  const named = manifestBlocks(ctx, root, manifest['mcpServers'], mcpPath)
+  const declared = [
+    ...serversAt(own, mcpPath),
+    ...recordBlocks('mcp', named).flatMap((b) => serversAt(serversOf(b.block), b.source)),
   ]
-  const mcpServers = mcpBlocks.flatMap(({ block, source }) =>
-    parseJsonMcp(serversOf(block), { scope: plugin.scope, origin, source }, redact),
-  )
+  // Of one plugin's same-named servers, Claude Code keeps the one declared last.
+  const last = new Map(declared.map((s, i) => [s.name, i]))
+  const mcpServers = declared.map((s, i) => ({ ...s, active: last.get(s.name) === i }))
 
   return {
     ...scanPluginArtifacts(ctx, root, from),

@@ -6,7 +6,13 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, rm, symlink, unlink } from 'node:fs/promises'
 
-import { type AsyncCommandRunner, failureText, spawnRunnerAsync } from '@osdlc/command-seam'
+import {
+  type AsyncCommandRunner,
+  type CommandResult,
+  failureText,
+  forwardedSignal,
+  spawnRunnerAsync,
+} from '@osdlc/command-seam'
 
 import {
   AgentInstallError,
@@ -21,7 +27,7 @@ import {
 /** How a plan is run: the programs it starts and where it reports progress. */
 export interface RunOptions {
   /**
-   * Makes the runner for one program (`curl`, `bash`, `npm`, `tar`, the
+   * Makes the runner for one program (`curl`, `env`, `npm`, `tar`, the
    * installed CLI). Default: command-seam's `spawnRunnerAsync`. Tests pass a
    * fake.
    */
@@ -85,7 +91,7 @@ export async function runPlan(plan: InstallPlan, options: RunOptions = {}): Prom
     if (result.exitCode !== 0 || result.neverExited) {
       throw new AgentInstallError(
         'step-failed',
-        `${describeStep(step).slice(2)} failed: ${failureText(result)}`,
+        `${describeStep(step).slice(2)} failed: ${why(result)}`,
       )
     }
     return result.stdout
@@ -149,6 +155,21 @@ export async function runPlan(plan: InstallPlan, options: RunOptions = {}): Prom
  */
 export async function installAgent(options: InstallOptions & RunOptions): Promise<InstallResult> {
   return runPlan(planInstall(options), options)
+}
+
+/**
+ * Why a program failed: what ended it, when it did not exit by itself, then the
+ * program's own error text.
+ */
+function why(result: CommandResult): string {
+  if (!result.neverExited) return failureText(result)
+  // While a signal to this process is forwarded, the program ends by the signal it was passed.
+  const stopped = result.reason === 'abort' || forwardedSignal() !== undefined
+  const ended = stopped
+    ? 'stopped'
+    : result.error?.trim() || (result.signal ? `ended by ${result.signal}` : 'did not exit')
+  const said = result.stderr.trim() || result.stdout.trim()
+  return said ? `${ended}\n${said}` : ended
 }
 
 function sha256Of(file: string): Promise<string> {

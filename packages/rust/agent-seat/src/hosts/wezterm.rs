@@ -18,8 +18,8 @@ use crate::harness::{command_argv, session_via_terminal};
 use crate::hosts::registry::{HostStateOptions, registry_dir_of};
 use crate::hosts::session_panes::{bound_pane, recall_session_pane, remember_session_pane};
 use crate::hosts::{
-    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, stdout,
-    strs,
+    FocusReader, HostRead, Probe, Runner, delivery, focus_move, opts, quiet_run, resolve_runner,
+    run, stdout, strs,
 };
 use crate::util::{
     hostname, js_num_str, js_to_number, non_empty, now_ms, on_path, parse_json, read_json, tmpdir,
@@ -120,7 +120,8 @@ fn decode_uri_component(s: &str) -> Option<String> {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {
-            let hex = s.get(i + 1..i + 3)?;
+            // `from_str_radix` also takes a sign.
+            let hex = s.get(i + 1..i + 3).filter(|h| !h.starts_with('+'))?;
             out.push(u8::from_str_radix(hex, 16).ok()?);
             i += 3;
         } else {
@@ -657,7 +658,7 @@ impl SendPart for WeztermHost {
             &opts(&req.cwd, 15_000).input(req.text.as_bytes()),
         );
         if !ran(&text) {
-            return SendReceipt::REFUSED;
+            return delivery(&text);
         }
         let enter = run(
             &*r,
@@ -782,5 +783,17 @@ impl ClosePart for WeztermHost {
             .iter()
             .any(|p| p.pane_id == id)
             && self.kill(id, &query.cwd)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_escape_is_two_hex_digits() {
+        assert_eq!(decode_uri_component("a%20b").as_deref(), Some("a b"));
+        assert_eq!(decode_uri_component("a%+5b"), None);
+        assert_eq!(decode_uri_component("a%2"), None);
     }
 }

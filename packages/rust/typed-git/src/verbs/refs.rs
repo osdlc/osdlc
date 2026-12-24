@@ -5,7 +5,7 @@ use std::ffi::OsString;
 
 use crate::Git;
 use crate::failure::GitFailure;
-use crate::verb::{GitVerb, answered, positional, trimmed_lines, trimmed_or_none};
+use crate::verb::{GitVerb, answered, positional, split_lines, trimmed_or_none};
 
 /// Trimmed `git rev-parse <args>` output, for a query no other verb covers.
 ///
@@ -65,8 +65,9 @@ fn symbolic_ref(name: &str) -> Result<GitVerb<Option<String>>, GitFailure> {
 
 /// Current branch shortname, or `None` when detached.
 ///
-/// `absent: []`: a detached HEAD and an empty repository both exit 0 with
-/// empty stdout. Outside a repository git exits 128, which fails.
+/// `absent: []`: a detached HEAD exits 0 with empty stdout. An unborn branch,
+/// in a repository with no commits, has a name and is printed. Outside a
+/// repository git exits 128, which fails.
 fn current_branch() -> GitVerb<Option<String>> {
     GitVerb::new(["branch", "--show-current"], &[], |r| {
         Ok(trimmed_or_none(r))
@@ -76,16 +77,28 @@ fn current_branch() -> GitVerb<Option<String>> {
 /// Local branch names matching `pattern` (all when `None`). The name is
 /// `refs/heads/` stripped, never `%(refname:short)`, which answers
 /// `heads/<name>` when a tag shares the name.
+///
+/// A line without `refs/heads/` is not a branch and is dropped: on a detached
+/// HEAD git lists `(HEAD detached at <sha>)` first, and `(no branch, rebasing
+/// <name>)` during a rebase. `--no-column` keeps one name per line, whatever
+/// `column.ui` and `column.branch` say.
 fn branches(pattern: Option<&str>) -> Result<GitVerb<Vec<String>>, GitFailure> {
     let mut argv = vec![
         OsString::from("branch"),
         "--list".into(),
-        "--format=%(refname:lstrip=2)".into(),
+        "--no-column".into(),
+        "--format=%(refname)".into(),
     ];
     if let Some(pattern) = pattern {
         argv.push(positional("branches", "pattern", pattern)?);
     }
-    Ok(GitVerb::new(argv, &[], |r| Ok(trimmed_lines(r))))
+    Ok(GitVerb::new(argv, &[], |r| {
+        Ok(split_lines(&r.stdout_lossy())
+            .iter()
+            .filter_map(|line| line.trim().strip_prefix("refs/heads/"))
+            .map(str::to_string)
+            .collect())
+    }))
 }
 
 /// Whether `rev` resolves to an object (`cat-file -e`).
@@ -174,7 +187,8 @@ impl Git {
     }
 
     /// The current branch's shortname (`branch --show-current`), or `None`
-    /// when detached.
+    /// when detached. In a repository with no commits, the branch the first
+    /// commit will be on.
     ///
     /// # Errors
     /// Outside a repository (exit 128).
@@ -183,7 +197,8 @@ impl Git {
     }
 
     /// Local branch shortnames matching `pattern`, a `git branch --list`
-    /// pattern (all when `None`).
+    /// pattern (all when `None`). A detached HEAD is not a branch and is not
+    /// listed.
     ///
     /// # Errors
     /// Outside a repository, or a refused pattern.
@@ -316,16 +331,19 @@ mod tests {
 
     #[test]
     fn branches_and_branch_exists() {
-        let list = "branch --list '--format=%(refname:lstrip=2)'";
+        let list = "branch --list --no-column '--format=%(refname)'";
         let (g, _) = git(&[
-            (list, CommandResult::exited(0).stdout("main\n  topic\n")),
+            (
+                list,
+                CommandResult::exited(0).stdout("refs/heads/main\nrefs/heads/topic\n"),
+            ),
             (
                 &format!("{list} feat/x"),
-                CommandResult::exited(0).stdout("feat/x\n"),
+                CommandResult::exited(0).stdout("refs/heads/feat/x\n"),
             ),
             (
                 &format!("{list} 'feat*'"),
-                CommandResult::exited(0).stdout("feat/x\nfeat/y\n"),
+                CommandResult::exited(0).stdout("refs/heads/feat/x\nrefs/heads/feat/y\n"),
             ),
         ]);
         assert_eq!(g.branches(None).unwrap(), ["main", "topic"]);
@@ -335,6 +353,16 @@ mod tests {
             g.branches(Some("-x")).unwrap_err().kind(),
             GitFailureKind::Refused
         );
+    }
+
+    #[test]
+    fn branches_drops_the_line_git_prints_for_a_detached_head() {
+        let list = "branch --list --no-column '--format=%(refname)'";
+        for head in ["(HEAD detached at 1a2b3c4)", "(no branch, rebasing topic)"] {
+            let out = format!("{head}\nrefs/heads/main\n");
+            let (g, _) = git(&[(list, CommandResult::exited(0).stdout(out))]);
+            assert_eq!(g.branches(None).unwrap(), ["main"]);
+        }
     }
 
     #[test]
