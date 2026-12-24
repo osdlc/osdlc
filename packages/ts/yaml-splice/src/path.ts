@@ -28,6 +28,7 @@ import {
   type MapEntry,
   type Parsed,
   type Range,
+  blockHeader,
   isStringKey,
   mapEntries,
   parseWithSpans,
@@ -35,16 +36,8 @@ import {
   skipNode,
 } from './spans.ts'
 import { type Splice, applyEol, itemEdit, valueAssignment, valueEdit } from './splice.ts'
-import {
-  byteLen,
-  lineStart,
-  splitWhitespace,
-  trim,
-  trimEnd,
-  trimEndChars,
-  trimStart,
-} from './text.ts'
-import { type YamlValue, isEmptyCollection, sameValue, valueEq } from './value.ts'
+import { byteLen, lineStart, trim, trimEnd, trimEndChars, trimStart } from './text.ts'
+import { type YamlValue, isCollection, isEmptyCollection, sameValue, valueEq } from './value.ts'
 
 /** What a path edit does at its last segment. */
 export type Op =
@@ -192,6 +185,9 @@ export function conflictAt(cx: Cx, key: string, range: Range): EditError {
 export const missingKey = (key: string): EditError =>
   new EditError('MissingKey', `key ${JSON.stringify(key)} is not present`)
 
+/** Why an absent key of a mapping with a `<<` is not taken as absent. */
+export const MERGED = 'the mapping merges keys (`<<`) that may hold it'
+
 // --- the walk -----------------------------------------------------------------------
 
 /** The segment at `depth` names a key of the block mapping that starts at event `mapIdx`. */
@@ -231,7 +227,7 @@ function absent(
   last: boolean,
 ): Edits {
   if (cx.op.kind !== 'set' && entries.some((e) => e.span.key === '<<')) {
-    throw unsupported(cx, 'the mapping merges keys (`<<`) that may hold it')
+    throw unsupported(cx, MERGED)
   }
   switch (cx.op.kind) {
     case 'set':
@@ -380,14 +376,15 @@ function leaf(
 
 /**
  * The column of `pos` as spaces: a key's own column, which differs from its
- * line's indent for the first key of a `- key:` item. Counted in UTF-8 bytes,
- * as the Rust crate counts it.
+ * line's indent for the first key of a `- key:` item. Counted in characters,
+ * as YAML counts indentation: a non-ASCII anchor name can come before the key.
  */
 function column(src: string, pos: number): string {
   return ' '.repeat(colAt(src, pos))
 }
 
-const colAt = (src: string, pos: number): number => byteLen(src.slice(lineStart(src, pos), pos))
+const colAt = (src: string, pos: number): number =>
+  Array.from(src.slice(lineStart(src, pos), pos)).length
 
 /** Just past the line break that ends the line holding `pos`, or the end. */
 function lineEndAfter(src: string, pos: number): number {
@@ -420,17 +417,36 @@ function itemText(cx: Cx, col: number, value: YamlValue): string {
 }
 
 function replaceItem(cx: Cx, item: ItemSpan, value: YamlValue): Splice {
-  const start = item.valueRange.start
+  let start = item.valueRange.start
+  // An anchor or a tag before the old value stays, but not in front of a
+  // compact collection, where it would belong to the first key.
+  const lead = cx.src.slice(item.dash + 1, start)
+  if (isCollection(value) && !isEmptyCollection(value) && !lead.includes('\n')) {
+    start -= trimStart(lead).length
+  }
   const text = itemText(cx, colAt(cx.src, start), value)
   // The value replaces what follows the `-`; a `KeySpan` carries what keeps a
   // trailing comment.
   const span: KeySpan = {
     key: '',
     keyRange: { start: item.dash, end: item.dash + 1 },
-    assignEnd: item.valueRange.start,
+    assignEnd: start,
     valueRange: item.valueRange,
   }
   return itemEdit(cx.src, span, text)
+}
+
+/**
+ * Where the entry whose key starts at `key` begins on its line: at the `?` of
+ * an explicit key, or at an anchor or a tag before the key.
+ */
+function entryStart(src: string, key: number): number {
+  const line = lineStart(src, key)
+  for (let start = key; ;) {
+    const lead = /(?:^|[ \t])((?:\?|[&!][^ \t]*)[ \t]+)$/.exec(src.slice(line, start))
+    if (lead === null) return start
+    start -= (lead[1] as string).length
+  }
 }
 
 /** A new key after the last entry of a block mapping, at the keys' column. */
@@ -445,7 +461,7 @@ function appendEntryLine(
   const last = entries[entries.length - 1]
   if (first === undefined || last === undefined)
     throw unsupported(cx, 'the mapping has no editable key')
-  const indent = column(cx.src, first.span.keyRange.start)
+  const indent = column(cx.src, entryStart(cx.src, first.span.keyRange.start))
   const line = `${indent}${keyToken(key)}:${valueAssignment(value, indent, cx.eol)}`
   const after = Math.max(last.span.valueRange.end, last.span.keyRange.end)
   return insertLine(cx, after, last.valueIdx, indent.length, parent, line)
@@ -514,25 +530,7 @@ function keepsTrailingBlanks(cx: Cx, valueIdx: number): boolean {
     .slice(valueIdx, end)
     .reverse()
     .find((e) => e.kind === 'scalar' || e.kind === 'alias')
-  if (ev === undefined || (ev.style !== 'literal' && ev.style !== 'folded')) return false
-  // The span starts at the content, so the header is the last non-blank line before it.
-  let lineEnd = lineStart(cx.src, ev.start)
-  while (lineEnd > 0) {
-    const from = lineStart(cx.src, lineEnd - 1)
-    const line = trimEndChars(cx.src.slice(from, lineEnd), '\r\n')
-    if (trim(line) !== '') {
-      let code = line
-      for (let i = 0; i < line.length; i++) {
-        if (line[i] === '#' && (line[i - 1] === ' ' || line[i - 1] === '\t')) {
-          code = line.slice(0, i)
-          break
-        }
-      }
-      return splitWhitespace(code).pop()?.includes('+') ?? false
-    }
-    lineEnd = from
-  }
-  return false
+  return ev !== undefined && blockHeader(cx.src, ev).includes('+')
 }
 
 /**

@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-23
 
 First public release, as `@osdlc/mac-vm`. It was a private package in another repository and was
 never published; the version keeps its number.

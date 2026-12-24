@@ -68,6 +68,7 @@ export function countDirectory(options: CountDirectoryOptions): CountReport {
     for (const path of files) {
       yield {
         path: fromDir(path),
+        rootPath: path,
         content: readFile(top, path, options.maxBytes),
         attributes: attributes?.get(path),
       }

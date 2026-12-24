@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 
 use command_seam::ProcessGroups;
 use osdlc_agent_call::{
-    AgentCallSpec, CallErrorReason, CallOptions, CancelToken, CodexAdapterOptions,
-    CursorAdapterOptions, CustomAdapterOptions, InheritEnv, OutputFormat, OutputSpec,
-    PermissionSpec, PromptVia, Stream, call_agent, codex_adapter, cursor_adapter, custom_adapter,
+    AgentCallSpec, CallErrorReason, CallOptions, CancelToken, ClaudeAdapterOptions,
+    CodexAdapterOptions, CursorAdapterOptions, CustomAdapterOptions, InheritEnv, OutputFormat,
+    OutputSpec, PermissionSpec, PromptVia, Stream, call_agent, claude_adapter, codex_adapter,
+    cursor_adapter, custom_adapter,
 };
 
 /// An adapter that runs `script` with `/bin/sh -c`, the prompt on stdin.
@@ -386,6 +387,31 @@ fn detect_agents_runs_each_command_with_version() {
     assert_eq!(found[0].command.as_ref().unwrap()[0], "/bin/sh");
     assert!(!found[1].available);
     assert!(!found[2].available && found[2].command.is_none());
+}
+
+#[test]
+fn an_answer_cut_inside_a_character_is_still_read() {
+    // JavaScript writes half of an emoji as a lone `\ud83d`.
+    let answer = r#"{"type":"result","is_error":false,"result":"cut \ud83d","session_id":"s"}"#;
+    let adapter = claude_adapter(ClaudeAdapterOptions::command([
+        "/bin/sh",
+        "-c",
+        &format!("printf '%s' '{answer}'"),
+        "sh",
+    ]));
+    for format in [OutputFormat::Json, OutputFormat::StreamJson] {
+        let spec = AgentCallSpec {
+            output: Some(OutputSpec {
+                format: Some(format),
+                schema: None,
+            }),
+            ..spec()
+        };
+        let result = call_agent(&adapter, &spec, CallOptions::default()).unwrap();
+        assert!(result.ok, "{:?}", result.error);
+        assert_eq!(result.text, "cut \u{fffd}");
+        assert_eq!(result.session_id.as_deref(), Some("s"));
+    }
 }
 
 /// An adapter whose plan asks for a temp file outside the temp directory.

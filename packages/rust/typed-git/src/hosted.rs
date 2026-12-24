@@ -165,7 +165,10 @@ fn decode(text: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let hex = text.get(i + 1..i + 3)?;
+            // Two hex digits: `from_str_radix` alone would take `+1`.
+            let hex = text
+                .get(i + 1..i + 3)
+                .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))?;
             out.push(u8::from_str_radix(hex, 16).ok()?);
             i += 3;
         } else {
@@ -384,6 +387,7 @@ mod tests {
                 h("github", Some("acme"), "widgets", ""),
             ),
             ("git@github.com:acme/wid%zz.git", None),
+            ("github:acme/wid%+1", None),
             ("github:acme/wid%E0", None),
             (
                 "https://github.com/acme/widgets#",
