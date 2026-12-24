@@ -373,7 +373,9 @@ there is a host, but not whether the host and port are valid.
   functions. `blocks_of_kind` returns `&BlockNode`, where the TypeScript
   type narrows to the kind. `raw_table_row` and `raw_table_rows` take the
   source as one string, where the TypeScript ones also take its lines.
-  `optional_section` takes one name, as `section` does. `select`'s ranges
+  `optional_section` takes one name, as `section` does, and
+  `optional_section_with` its options, where the TypeScript `optionalSection`
+  takes a name or a list of names and optional options. `select`'s ranges
   are byte offsets, where the TypeScript ones are UTF-16 offsets. With no
   `read`, `ContractError` is a value a caller builds from the findings.
 - No block for a link reference definition (`[x]: https://example.com`).

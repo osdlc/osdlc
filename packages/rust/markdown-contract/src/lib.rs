@@ -39,7 +39,7 @@
 //! [`DocTree`] has the same as methods, and every [`SectionNode`] and
 //! [`BlockNode`] carries its byte range in [`DocTree::body`].
 //!
-//! The tree has read helpers, as the TypeScript package's are:
+//! The tree has the TypeScript package's read helpers, as methods:
 //! [`SectionNode::find_section`], [`SectionNode::sections_at`],
 //! [`SectionNode::section_for_line`], [`SectionNode::section_spans`],
 //! [`SectionNode::blocks_of_kind`], [`SectionNode::table_row_lines`],
@@ -47,7 +47,8 @@
 //! [`BlockNode::raw_table_rows`]. Findings have [`Finding::location`],
 //! [`Finding::format`], [`filter_findings`], [`has_errors`], [`count_by_level`] and
 //! [`ContractError`]; contracts have the presets [`LENIENT`], [`STRICT`],
-//! [`lenient_body`], [`strict_body`] and [`optional_section`].
+//! [`lenient_body`], [`strict_body`], [`optional_section`] and
+//! [`optional_section_with`].
 //!
 //! This file is a barrel only: it re-exports, it holds no logic.
 

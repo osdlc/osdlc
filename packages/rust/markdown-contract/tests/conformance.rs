@@ -564,9 +564,9 @@ fn every_case_gives_what_the_suite_expects() {
 }
 
 #[test]
-fn contract_error_is_a_std_error() {
-    // ContractError has no case in the suite: it is an error type, not an input → output
-    // behaviour. This pins its message to the TypeScript one.
+fn contract_error_message_is_the_typescript_one() {
+    // ContractError has no case in the suite, which compares inputs with outputs; this
+    // pins its default message to the TypeScript one.
     let err = ContractError::new(Vec::new());
     assert_eq!(
         err.to_string(),

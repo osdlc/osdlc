@@ -114,10 +114,10 @@ fn cells_on_line(lines: &[&str], line: u32) -> Vec<String> {
 }
 
 /// The source of each cell of one row line: trimmed as JavaScript trims, escapes as
-/// written. The same rule as `row_cell_sources` in the `gfm-pipe-table` crate, the
-/// Rust twin of `@osdlc/gfm-table`, which the TypeScript package calls. That crate is
-/// not on crates.io yet, so this published crate cannot depend on it; once it is, call
-/// it instead.
+/// written. The TypeScript package calls `rowCellSources` from `@osdlc/gfm-table` for
+/// this; its Rust twin, `gfm-pipe-table`, has the same `row_cell_sources`. That crate
+/// is not published (`publish = false`), so this published crate cannot depend on it;
+/// once it is, call it instead.
 fn row_cell_sources(line: &str) -> Vec<String> {
     let mut cells = Vec::new();
     let mut cursor = 0;

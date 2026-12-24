@@ -65,7 +65,7 @@ describe('headings and blocks', () => {
   test('a whole-selector match wins over the path reading', () => {
     const body = '# A\n\npath\n\n## B\n\npath child\n\n# A#B\n\nwhole\n'
     expect(selectHeading(body, 'A#B')).toBe('# A#B\n\nwhole')
-    // The path function never tries the whole reading.
+    // selectHeadingPath never tries the path as one heading's text.
     expect(selectHeadingPath(body, ['A', 'B'])).toBe('## B\n\npath child')
   })
 

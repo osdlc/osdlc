@@ -51,7 +51,7 @@ interface Line {
   start: number
 }
 
-/** Unicode's `White_Space`, which every character of is one UTF-16 unit. */
+/** Unicode's `White_Space`: each is one UTF-16 unit, so `charCodeAt` reads it whole. */
 function isWhiteSpace(code: number): boolean {
   return (
     (code >= 0x09 && code <= 0x0d) ||
@@ -99,7 +99,7 @@ function linesOf(body: string): Line[] {
   return out
 }
 
-/** `range` with leading and trailing whitespace dropped. */
+/** The range `start`..`end` of `body`, with leading and trailing whitespace dropped. */
 function trimmed(body: string, start: number, end: number): BodyRange {
   const slice = body.slice(start, end)
   const from = start + trimStartLength(slice)

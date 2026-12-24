@@ -121,8 +121,7 @@ pub fn filter_findings<'a>(findings: &'a [Finding], filter: FindingFilter<'_>) -
         .collect()
 }
 
-/// Whether any finding is error-level: the test the TypeScript `read()` makes before it
-/// throws.
+/// Whether any finding is error-level, which fails the document.
 pub fn has_errors(findings: &[Finding]) -> bool {
     findings.iter().any(|f| f.level == FindingLevel::Error)
 }

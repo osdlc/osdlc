@@ -1,8 +1,8 @@
 //! Reading the section tree: find a section by name, list the sections at a depth, map a
 //! source line to its section, compute each section's body lines, collect the blocks of
-//! one kind, and list the lines of code blocks and table rows. The methods of the
-//! TypeScript package's `navigate.ts` and `block-lines.ts`, on [`SectionNode`] and
-//! [`DocTree`].
+//! one kind, and list the lines of code blocks and table rows. The TypeScript package's
+//! `navigate.ts` and `block-lines.ts` as methods on [`SectionNode`] and [`DocTree`];
+//! their `blockById` is [`SectionNode::block_by_id`].
 //!
 //! Nothing here changes the tree. Lines are 1-based and count lines of
 //! [`DocTree::source`], frontmatter included, as every `pos.line` does.
@@ -115,10 +115,9 @@ impl SectionNode {
             .collect()
     }
 
-    /// The section's blocks whose [`BlockNode::kind_name`] is `kind` (`"table"`,
-    /// `"list"`, `"code"`, `"paragraph"`, `"quote"`, `"html"`, `"thematicBreak"` or
-    /// `"footnoteDefinition"`). With `recursive`, the subsections' blocks follow this
-    /// section's own, depth first. Another `kind` gives none.
+    /// The section's blocks whose [`BlockNode::kind_name`] is `kind`. With `recursive`,
+    /// the subsections' blocks follow this section's own, depth first. A `kind` that
+    /// `kind_name` never gives selects none.
     pub fn blocks_of_kind(&self, kind: &str, recursive: bool) -> Vec<&BlockNode> {
         let mut out = Vec::new();
         self.collect_blocks(kind, recursive, &mut out);
