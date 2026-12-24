@@ -134,7 +134,7 @@ directory. The lookup ignores `GIT_DIR`,
 `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR` and the `GIT_CONFIG_*`
 variables that rewrite config for one command.
 
-`way trust --show` reports which layer decided. The plain `way trust` still
+`way trust --show` reports which layer decided and the rule that matched. The plain `way trust` still
 writes a marker on a policy-trusted root, because a policy can change.
 `--untrust` says when the policy still covers the root after the marker is
 gone.

@@ -3268,6 +3268,625 @@
             "changed": true,
             "bytes": "a: [x, \"y, z\"]\n"
           }
+        },
+        {
+          "name": "remove_a_flow_key_with_no_value",
+          "input": {
+            "source": "m: {a, b: 1}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {b: 1}\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_key_beside_one_with_no_value",
+          "input": {
+            "source": "m: {a, b: 1}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "b"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a}\n"
+          }
+        },
+        {
+          "name": "set_a_flow_key_with_no_value",
+          "input": {
+            "source": "m: {a, b: 1}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a: 2, b: 1}\n"
+          }
+        },
+        {
+          "name": "rename_a_flow_key_with_no_value",
+          "input": {
+            "source": "m: {a, b: 1}\n",
+            "edits": [
+              {
+                "RenamePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "to": "c"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {c, b: 1}\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_key_with_no_value_before_a_trailing_comma",
+          "input": {
+            "source": "m: {b: 1, a, }\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {b: 1, }\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_key_with_no_value_and_a_comment_is_refused",
+          "input": {
+            "source": "m: {\n  a, # note\n  b: 1\n}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ]
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "unsupported_path"
+          }
+        },
+        {
+          "name": "set_over_a_flow_value_holding_a_comment_is_refused",
+          "input": {
+            "source": "m: {a: [1, # one\n  2], b: 1}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": 3
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "unsupported_path"
+          }
+        },
+        {
+          "name": "set_over_a_flow_string_holding_a_hash",
+          "input": {
+            "source": "m: {a: 'x # y', b: 1}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": 3
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a: 3, b: 1}\n"
+          }
+        },
+        {
+          "name": "remove_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused",
+          "input": {
+            "source": "b: &b {x: 1}\nm: {<<: *b, y: 2}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "x"
+                  ]
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "unsupported_path"
+          }
+        },
+        {
+          "name": "rename_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused",
+          "input": {
+            "source": "b: &b {x: 1}\nm: {<<: *b, y: 2}\n",
+            "edits": [
+              {
+                "RenamePath": {
+                  "path": [
+                    "m",
+                    "x"
+                  ],
+                  "to": "z"
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "unsupported_path"
+          }
+        },
+        {
+          "name": "remove_a_key_that_is_there_beside_a_merge_key",
+          "input": {
+            "source": "b: &b {x: 1}\nm:\n  <<: *b\n  y: 2\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "y"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "b: &b {x: 1}\nm:\n  <<: *b\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_key_that_is_there_beside_a_merge_key",
+          "input": {
+            "source": "b: &b {x: 1}\nm: {<<: *b, y: 2}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "y"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "b: &b {x: 1}\nm: {<<: *b}\n"
+          }
+        },
+        {
+          "name": "set_a_flow_value_to_a_string_with_line_breaks",
+          "input": {
+            "source": "m: {a: 1, b: 2}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": "a first line of some length\nand a second one, which is longer"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a: \"a first line of some length\\nand a second one, which is longer\", b: 2}\n"
+          }
+        },
+        {
+          "name": "set_a_block_scalar_item",
+          "input": {
+            "source": "s:\n  - |\n    x\n  - 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0
+                  ],
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - 1\n  - 2\n"
+          }
+        },
+        {
+          "name": "remove_an_item_after_a_block_scalar_item_with_a_comment",
+          "input": {
+            "source": "s:\n  - > # note\n    x\n  - 2\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "s",
+                    1
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - > # note\n    x\n"
+          }
+        },
+        {
+          "name": "set_an_anchored_item_to_a_scalar",
+          "input": {
+            "source": "s:\n  - &x a\n  - 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0
+                  ],
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - &x 1\n  - 2\n"
+          }
+        },
+        {
+          "name": "set_an_anchored_item_to_a_mapping_drops_the_anchor",
+          "input": {
+            "source": "s:\n  - &x a\n  - 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0
+                  ],
+                  "value": {
+                    "k": 1
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - k: 1\n  - 2\n"
+          }
+        },
+        {
+          "name": "set_an_item_tagged_map_to_a_scalar_is_refused",
+          "input": {
+            "source": "s:\n  - !!map\n    a: 1\n  - 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0
+                  ],
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "invalid_result"
+          }
+        },
+        {
+          "name": "set_a_key_after_a_non_ascii_anchor",
+          "input": {
+            "source": "s:\n  - &é a: 1\n    b: 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0,
+                    "a"
+                  ],
+                  "value": [
+                    1
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - &é a:\n         - 1\n    b: 2\n"
+          }
+        },
+        {
+          "name": "append_a_key_after_a_non_ascii_anchor",
+          "input": {
+            "source": "s:\n  - &é a: 1\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0,
+                    "b"
+                  ],
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - &é a: 1\n    b: 2\n"
+          }
+        },
+        {
+          "name": "remove_an_item_of_an_unindented_sequence_with_an_anchored_flow_item",
+          "input": {
+            "source": "s:\n- &x [1]\n- 2\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "s",
+                    0
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n- 2\n"
+          }
+        },
+        {
+          "name": "set_an_item_on_the_line_after_a_dash_with_a_comment",
+          "input": {
+            "source": "s:\n  -\t# note\n    a\n  - b\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0
+                  ],
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  -\t# note\n    1\n  - b\n"
+          }
+        },
+        {
+          "name": "remove_an_item_holding_an_explicit_pair",
+          "input": {
+            "source": "s: [[? k : ] ,{} ]\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "s",
+                    0
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s: [{} ]\n"
+          }
+        },
+        {
+          "name": "set_an_item_after_a_flow_item_with_a_trailing_comma",
+          "input": {
+            "source": "s:\n  - {a: 1,}\n  - |\n    x\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    1
+                  ],
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - {a: 1,}\n  - 1\n"
+          }
+        },
+        {
+          "name": "append_a_key_after_an_anchored_first_key",
+          "input": {
+            "source": "s:\n  - &x a: 1\n    b: 2\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "s",
+                    0,
+                    "c"
+                  ],
+                  "value": 3
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "s:\n  - &x a: 1\n    b: 2\n    c: 3\n"
+          }
+        },
+        {
+          "name": "append_a_key_after_an_explicit_first_key",
+          "input": {
+            "source": "m:\n  ? a\n  : 1\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "b"
+                  ],
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m:\n  ? a\n  : 1\n  b: 2\n"
+          }
+        },
+        {
+          "name": "set_over_a_flow_value_with_a_hash_in_an_anchor_name",
+          "input": {
+            "source": "m: {a: [&p#q 1], b: 1}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a: 2, b: 1}\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_value_holding_a_quoted_hash",
+          "input": {
+            "source": "m: {a: [x, \"# y\", z], b: 1}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {b: 1}\n"
+          }
+        },
+        {
+          "name": "remove_a_flow_value_holding_a_comment_is_refused",
+          "input": {
+            "source": "m: {a: [x, # y\n  z], b: 1}\n",
+            "edits": [
+              {
+                "RemovePath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ]
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "unsupported_path"
+          }
+        },
+        {
+          "name": "set_a_flow_value_to_a_document_marker",
+          "input": {
+            "source": "m: {a: 1, b: 2}\n",
+            "edits": [
+              {
+                "SetPath": {
+                  "path": [
+                    "m",
+                    "a"
+                  ],
+                  "value": "---"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "m: {a: ---, b: 2}\n"
+          }
         }
       ]
     }

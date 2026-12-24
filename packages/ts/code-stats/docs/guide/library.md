@@ -56,6 +56,26 @@ console.log(renderCount(report)) // the Markdown tables the command prints
 `groups: { generated: ['src/api/**'] }` to put files in a group yourself. See
 [Counting](./counting.md) for what is skipped.
 
+## Count by package
+
+`countByOwner` rolls a count up by directory: each package of a monorepo, say. It needs the rows
+per file, so count with `detail: true`:
+
+```ts
+import { countByOwner, countDirectory } from '@osdlc/code-stats'
+
+const report = countDirectory({ dir: '/path/to/project', detail: true })
+for (const { dir, own, total } of countByOwner(report, ['packages/a', 'packages/a/plugin'])) {
+  dir // '', then 'packages/a', then 'packages/a/plugin'
+  own.kinds.logic // the files whose deepest owner this is: 'packages/a' without its plugin
+  total.groups.tests // everything under it: 'packages/a' with its plugin
+}
+```
+
+`own` and `total` each have the report's `files`, `lines`, `kinds`, `languages` and `groups`. The
+top, `''`, is always there and owns what no other directory does, so the `own` counts add up to
+the report's. It works on a `countTree` report too, with directories from the repository's root.
+
 ## Count a commit
 
 ```ts
