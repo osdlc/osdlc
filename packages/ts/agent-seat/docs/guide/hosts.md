@@ -156,12 +156,14 @@ Workspace and tab apps on macOS. A cmux launch with a session id puts a marker d
 the id in the new workspace's description. Later calls look for it in cmux's workspace list,
 which needs cmux's control socket: by default cmux refuses callers it did not start. When no
 workspace carries the marker they work by directory, leaving out workspaces marked for another
-session. When the list is refused they work by directory alone. `send` types only when exactly one agent is found, and
+session. When the list is refused they work by directory alone. `close` is the exception: with an id it
+closes the marked workspace or nothing. `send` types only when exactly one agent is found, and
 `close` acts only when exactly one workspace with an agent is. `send` also refuses text that
 holds a line break or a `\n`, `\r` or `\t` escape, which cmux would press as keys.
 
 otty puts a tag derived from the id, or from the directory without one, in the tab's title.
-`send` types only into a tagged tab with an agent in its foreground.
+`send` types only into a tagged tab with an agent in its foreground, and only when exactly one is
+left.
 
 ## `vscode`, `jetbrains`
 

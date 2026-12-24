@@ -11,7 +11,7 @@
 //!
 //! Needs the `sdlc-host` companion extension, which is not published yet.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -106,6 +106,13 @@ pub const REQUEST_TIMEOUT_MS: u64 = 10_000;
 /// host detection.
 pub const PING_TIMEOUT_MS: u64 = 1_500;
 
+/// The error of a request the window did not answer within its limit.
+pub(crate) const TIMED_OUT: &str = "timed out";
+
+/// The error of a request the window may have read, whose connection ended
+/// before a whole reply line.
+pub(crate) const NO_REPLY: &str = "the window closed the connection without a reply";
+
 /// The production transport: the window's socket, blocking up to the limit.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SocketTransport;
@@ -142,16 +149,11 @@ impl VscodeTransport for SocketTransport {
             // The socket's own read timeout can win the race with
             // `recv_timeout`; it reads as `WouldBlock` on macOS and
             // `TimedOut` elsewhere. Either is the same timeout.
-            Ok(Err(e))
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) =>
-            {
-                VscodeReply::Err("timed out".into())
+            Ok(Err(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                VscodeReply::Err(TIMED_OUT.into())
             }
             Ok(Err(e)) => VscodeReply::Err(e.to_string()),
-            Err(_) => VscodeReply::Err("timed out".into()),
+            Err(_) => VscodeReply::Err(TIMED_OUT.into()),
         }
     }
 }
@@ -179,9 +181,14 @@ fn exchange(endpoint: &str, line: &str, _timeout: Duration) -> std::io::Result<S
 fn read_reply<S: std::io::Read + Write>(mut stream: S, line: &str) -> std::io::Result<String> {
     stream.write_all(format!("{line}\n").as_bytes())?;
     stream.flush()?;
-    let mut reply = String::new();
-    BufReader::new(stream).read_line(&mut reply)?;
-    Ok(reply)
+    // From here the window can read the whole request, and may act on it.
+    let mut reply = Vec::new();
+    match BufReader::new(stream).read_until(b'\n', &mut reply) {
+        Ok(_) if reply.ends_with(b"\n") => Ok(String::from_utf8_lossy(&reply).into_owned()),
+        // The socket's read timeout.
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Err(e),
+        _ => Err(std::io::Error::other(NO_REPLY)),
+    }
 }
 
 /// The window's reply line as a [`VscodeReply`].
@@ -328,7 +335,42 @@ mod tests {
             drop(held);
         });
         let reply = socket_transport().request(&window(&path), &body("list"), Some(100));
-        assert_eq!(reply, VscodeReply::Err("timed out".into()));
+        assert_eq!(reply, VscodeReply::Err(TIMED_OUT.into()));
+    }
+
+    #[test]
+    fn a_window_that_closes_without_a_whole_reply_gave_none() {
+        for said in ["", "{\"ok\":true,\"result\":{}}"] {
+            let dir = tempfile::tempdir().expect("a temporary directory");
+            let path = dir.path().join("w.sock");
+            let listener = UnixListener::bind(&path).expect("a socket");
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("a client");
+                let mut line = String::new();
+                BufReader::new(&stream)
+                    .read_line(&mut line)
+                    .expect("a line");
+                stream.write_all(said.as_bytes()).expect("a write");
+            });
+            let reply = socket_transport().request(&window(&path), &body("send"), Some(5_000));
+            server.join().expect("the server");
+            assert_eq!(reply, VscodeReply::Err(NO_REPLY.into()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_connection_reset_after_the_request_is_no_reply() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let path = dir.path().join("w.sock");
+        let listener = UnixListener::bind(&path).expect("a socket");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a client");
+            // Closed with the rest of the line unread.
+            std::io::Read::read_exact(&mut stream, &mut [0]).expect("a byte");
+        });
+        let reply = socket_transport().request(&window(&path), &body("send"), Some(5_000));
+        server.join().expect("the server");
+        assert_eq!(reply, VscodeReply::Err(NO_REPLY.into()));
     }
 
     #[test]
@@ -336,6 +378,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary directory");
         let reply =
             socket_transport().request(&window(&dir.path().join("none.sock")), &body("ping"), None);
-        assert!(!reply.is_ok());
+        // Neither error that means the window may have the request.
+        assert!(
+            matches!(&reply, VscodeReply::Err(e) if e != TIMED_OUT && e != NO_REPLY),
+            "{reply:?}"
+        );
     }
 }

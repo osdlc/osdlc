@@ -12,8 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use command_seam::{
-    CommandRunner, CommandShell, RunOptions, SpawnRunner, command_string, ran, shell_join,
-    shell_quote,
+    CommandRunner, CommandShell, RunOptions, SpawnRunner, command_string, shell_join, shell_quote,
 };
 use osdlc_agent_call::{ClaudeLaunchFlags, InteractiveSpec, ModelChoice, interactive_argv};
 
@@ -28,6 +27,7 @@ use crate::contract::{
     NativeSendResult, Platform, SESSION_ID_ENV, SessionLaunch, SessionRequest, TerminalPart,
     host_can_wait,
 };
+use crate::hosts::delivery;
 use crate::util::which;
 
 /// A harness id that is not a tool id.
@@ -132,11 +132,7 @@ pub fn harness_native_send(
         &argv,
         &RunOptions::in_dir(cwd).timeout(Duration::from_millis(30_000)),
     );
-    Some(NativeSendResult {
-        accepted: ran(&res),
-        ack: false,
-        uncertain: false,
-    })
+    Some(delivery(&res))
 }
 
 /// Errs unless `name` is a plain identifier.
