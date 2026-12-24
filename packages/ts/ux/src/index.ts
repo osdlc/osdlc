@@ -8,6 +8,7 @@
  * - Terminal: {@link detectColorLevel} decides whether a stream gets color,
  *   and {@link ansiColors} gives each token's escape sequences at that level.
  * - Untrusted text: {@link stripControls} removes terminal controls,
+ *   {@link stripEach} does so for each value put into a template,
  *   {@link controlPattern} matches the same control characters one at a
  *   time, {@link reveal} and {@link revealLine} show hidden characters as
  *   escapes, and {@link fitWidth} cuts a line to a number of columns.
@@ -50,6 +51,8 @@ export {
   reveal,
   revealLine,
   stripControls,
+  stripEach,
   type FitWidthOptions,
   type StripControlsOptions,
+  type StripEachTag,
 } from './text.ts'

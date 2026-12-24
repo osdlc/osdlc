@@ -9,6 +9,7 @@
 //! ids.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -133,6 +134,10 @@ pub fn remember_session_pane(dir: &Path, session_id: &str, pane_id: &str, cwd: &
             )
         });
     if let Err(detail) = result {
-        eprintln!("[host] could not remember the pane of session {session_id}: {detail}");
+        // Not `eprintln!`, which panics when nobody reads stderr any more.
+        let _ = writeln!(
+            std::io::stderr(),
+            "[host] could not remember the pane of session {session_id}: {detail}"
+        );
     }
 }
