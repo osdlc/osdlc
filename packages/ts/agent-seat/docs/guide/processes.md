@@ -35,6 +35,7 @@ const { processes, complete } = listHarnessProcesses()
 | `tty` | Its terminal device, or null for a process with none (a headless run) |
 | `conversationId` | The harness's own id for the conversation it has open, or null |
 | `sessionId` | The id this package opened it for (`AGENT_SEAT_SESSION_ID` in its environment), or null |
+| `env` | The variables you asked for with `envKeys`, by name. Absent when you asked for none |
 | `host`, `handle` | The pane it runs in, when one of the hosts you passed lists that pane |
 
 `complete` is false when the process table could not be read, and always on Windows. Then a
@@ -88,6 +89,29 @@ How a mark is read: everything started from a pane inherits its variable, a tmux
 started there and that server's panes included. So the mark is followed up to the topmost
 process that carries it, which is the pane's own, and a process is placed in the pane only
 when it is on that process's terminal or has no terminal.
+
+## Your own variables
+
+A program that opens sessions can tag each one with variables of its own (`env` on the
+request), such as a work item and a role. `envKeys` gives them back, so the program can find
+its sessions again after a restart:
+
+```ts
+const { processes } = listHarnessProcesses({ envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE'] })
+const mine = processes.filter((p) => p.env?.['TOOL_WORK_ID'] === 'item-42')
+// mine[0].env: { TOOL_WORK_ID: 'item-42', TOOL_ROLE: 'reviewer' }
+```
+
+They come from the read that gives `sessionId`, so asking for them reads nothing more. Only
+the variables you name are returned.
+
+- A variable the process does not have is absent. One set to nothing is an empty string.
+- `env` is empty when the process's environment could not be read. It never falls back to
+  your own environment or the parent's, which could hold another session's tags.
+- Everything started from a session inherits its variables. A harness that an agent starts
+  has the same tags as the agent, so expect more than one process for a tag.
+- On macOS a value is rebuilt from `ps` output, where nothing marks its end. One that holds a
+  space followed by something shaped like `NAME=` is cut there. On Linux values are exact.
 
 ## The conversation id
 
@@ -150,7 +174,7 @@ program called `pi`.
 
 - macOS and Linux. On Linux it was run in a container, with no host to join.
 - The environment of a process is readable only for your own processes, so another user's
-  harness has no `sessionId` and cannot be matched to an Orca terminal. When one is running,
+  harness has no `sessionId`, an empty `env`, and cannot be matched to an Orca terminal. When one is running,
   `processes` is left off Orca's sessions: "none here" cannot be known.
 - Only the current pane of a tmux session is matched. A harness in another window or pane
   of that session has no `host`, and the session's `processes` does not hold it.
@@ -168,7 +192,7 @@ program called `pi`.
   holds a session flag can be taken for one. Claude Code's file is not affected.
 - A harness process that exits, or replaces itself with another program, between the read
   of the table and the read of its details is still listed. Its `tty` and `sessionId` are
-  then null, and its `cwd` too when it has exited.
+  then null, its `env` is empty, and its `cwd` too when it has exited.
 - Reading takes a few tenths of a second on a machine with several hundred processes: one
   `ps`, then one `ps` and one `lsof` over the harness processes alone. Listing the hosts
   takes longer than that.

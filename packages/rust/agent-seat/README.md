@@ -153,6 +153,30 @@ one no host shows. It only reads (`ps`, and `lsof` on macOS): nothing here
 sends to or closes a process. macOS and Linux; experimental. The TypeScript
 guide's "Harness processes" page describes how a process is placed in a pane.
 
+To find your own sessions again after a restart, set variables of your own in
+`SessionRequest::env` and ask for them back with `env_keys`. They come from
+the same read as `session_id`:
+
+```rust,no_run
+use agent_seat::{ListHarnessProcessesOptions, list_harness_processes};
+
+let listing = list_harness_processes(
+    &[],
+    &ListHarnessProcessesOptions {
+        env_keys: Some(vec!["TOOL_WORK_ID".into(), "TOOL_ROLE".into()]),
+        ..Default::default()
+    },
+);
+for p in &listing.processes {
+    let work = p.env.as_ref().and_then(|env| env.get("TOOL_WORK_ID"));
+    println!("{} {work:?}", p.pid);
+}
+```
+
+A variable the process does not have is absent from `env`, and `env` is empty
+when the environment could not be read. A harness started from inside another
+one inherits its variables, so two processes can carry the same values.
+
 The table and the details are two reads. A process that exits between them,
 or whose pid goes to another program, is still listed, with `tty` and
 `session_id` `None`. `ListHarnessProcessesOptions::timeout_ms` is how long
@@ -194,7 +218,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 862 cases. The TypeScript package writes the expected answers;
+sections, 865 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived

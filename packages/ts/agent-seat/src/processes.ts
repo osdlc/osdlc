@@ -63,7 +63,8 @@ export interface HarnessProcessListing {
 }
 
 /**
- * Options for {@link listHarnessProcesses}. Everything but `hosts` and `timeoutMs` is for tests.
+ * Options for {@link listHarnessProcesses}. Everything but `hosts`, `envKeys` and
+ * `timeoutMs` is for tests.
  *
  * @experimental placing a process in a host's pane has been run on macOS only, and the file
  * Claude Code keeps per process is not documented.
@@ -75,6 +76,12 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
    * the pane's handle.
    */
   hosts?: readonly Host[]
+  /**
+   * Names of environment variables to return for each process, in {@link HarnessProcess.env}.
+   * They come from the read that gives `sessionId`, so asking for them reads nothing more.
+   * Default: none, and no `env` on the processes.
+   */
+  envKeys?: readonly string[] | undefined
   /**
    * Reads a text file, or null when it cannot be read. Default `readFileSync`. It reads
    * `/proc` on Linux and the file a harness keeps per process.
@@ -163,6 +170,7 @@ export function listHarnessProcesses(
       conversationId:
         recordedConversationId(harness, row.pid, own, opts) ?? sessionIdFromArgv(harness, argv),
       sessionId: nonEmptyString(own?.env?.[SESSION_ID_ENV]),
+      ...(opts.envKeys === undefined ? {} : { env: pickEnv(own?.env ?? {}, opts.envKeys) }),
       ...(pane === undefined ? {} : { host: pane.host, handle: pane.handle }),
     }
   })
@@ -170,6 +178,16 @@ export function listHarnessProcesses(
   const everyEnvRead = pids.every((pid) => details.get(pid)?.env != null)
   const marked = everyEnvRead ? marking : new Set<string>()
   return { processes, complete: true, hosts: withProcesses(hosts, marked, processes) }
+}
+
+/** The variables of `env` named in `keys`. One that is not set is left out. */
+function pickEnv(
+  env: Readonly<Record<string, string>>,
+  keys: readonly string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    keys.flatMap((key) => (Object.hasOwn(env, key) ? [[key, env[key]!]] : [])),
+  )
 }
 
 /** The listing of each host that is available and has the `list` part, by host name. */

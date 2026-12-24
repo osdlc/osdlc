@@ -42,6 +42,10 @@ created: 2026-12-06
   file that began before the process started is an earlier process's and is not used.
 - The harness's own id is named `conversationId` here. It is the same value `session`
   returns, under the same name since [D-13](D-13-conversation-id.md).
+- `envKeys` returns the variables a caller names, in `env` on each process, from the read that
+  gives `sessionId` (#1512). Only named variables are returned: an environment holds secrets.
+  When a process's environment could not be read, `env` is empty and no other process's stands
+  in for it.
 - Everything new is experimental.
 
 ## Why

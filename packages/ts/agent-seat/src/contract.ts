@@ -275,6 +275,12 @@ export interface HarnessProcess {
    * environment, which every host sets on a session opened with an id. Null otherwise.
    */
   sessionId: string | null
+  /**
+   * The variables asked for with `envKeys` that the process has in its environment, by name. A
+   * variable it does not have is absent, and one set to nothing is an empty string. Empty when
+   * the environment could not be read. Absent when `envKeys` was not given.
+   */
+  env?: Readonly<Record<string, string>>
   /** The host whose pane the process runs in, when one of the hosts asked shows that pane. */
   host?: string
   /** That pane's {@link FoundSession.handle}. */

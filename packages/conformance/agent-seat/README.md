@@ -26,7 +26,7 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-862 cases.
+865 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
@@ -55,7 +55,7 @@ case they skip without a `platforms` or `skip` reason.
 | `host_vscode` | 28 | the VS Code host over a scripted window transport |
 | `host_jetbrains` | 41 | the JetBrains host over its registry files and a scripted `curl` |
 | `host_window` | 10 | the window host over a scripted opener |
-| `list_harness_processes` | 25 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
+| `list_harness_processes` | 28 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
 
 Each section's `description` says what its inputs mean.
 
@@ -77,10 +77,11 @@ focus result reads `{ok: true}` or `{ok: false, error: {kind, message,
 hint?, detail?}}`.
 
 A `list_harness_processes` case is `{platform?, script, texts?, links?,
-hosts?, home?, env?}`: the scripted `ps` and `lsof` answers, the text each
+hosts?, envKeys?, home?, env?}`: the scripted `ps` and `lsof` answers, the text each
 file path reads as and the target each link reads as (any other path reads
 as missing), and the hosts to join, `{name, options}`, built as a host case
-builds them on the same script. Its `expect` is `{listing, calls}`.
+builds them on the same script. `envKeys` names the variables to return for
+each process. Its `expect` is `{listing, calls}`.
 
 ## The scripted world
 

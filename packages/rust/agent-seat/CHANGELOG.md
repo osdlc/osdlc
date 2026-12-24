@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ListHarnessProcessesOptions::env_keys` names environment variables to
+  return for each process, in the new `HarnessProcess::env`. They come from
+  the read that gives `session_id`. A variable the process does not have is
+  absent, and `env` is empty when its environment could not be read.
+  **Breaking** for code that builds either struct field by field. The crate
+  moves to 0.17.0 with it.
 - Level with `@osdlc/agent-seat` 0.16.0. `parse_orca_terminal_list` reads
   every field of an `orca terminal list --json` entry (`OrcaTerminalEntry`:
   `tab_id`, `title`, `connected`, `writable` and `preview` included),
