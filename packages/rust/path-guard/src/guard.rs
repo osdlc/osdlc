@@ -137,8 +137,8 @@ impl<R: Resolver> Guard<R> {
     /// [`PathError::ReservedName`] or [`PathError::AlternateStream`] for the
     /// first such segment, before the filesystem is read. Then
     /// [`PathError::Unresolvable`] if the walk follows more than
-    /// [`MAX_LINK_HOPS`] links, spends its resolver-call budget or meets a
-    /// path that is too long for the operating system, and
+    /// [`MAX_LINK_HOPS`] links, spends its resolver-call budget or, except on
+    /// Windows, meets a path that is too long for the operating system, and
     /// [`PathError::Escapes`] if the resolved path leaves `root`.
     ///
     /// # Examples
