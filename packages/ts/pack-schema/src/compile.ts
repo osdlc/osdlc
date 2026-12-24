@@ -22,6 +22,7 @@ import {
   type SchemaError,
   type Spec,
 } from './pack.ts'
+import { ruleOf } from './rules.ts'
 import { checkValue, type Issue } from './validate.ts'
 import { regex } from './values.ts'
 import { idInner, idPattern } from './wikilink.ts'
@@ -345,6 +346,25 @@ function valueShape(ir: Ir, spec: Spec): string {
   return b === 'ref' ? 'string' : b
 }
 
+/** Why `rule` cannot constrain `prop`, the property it names. */
+function misfits(ir: Ir, rule: Rule, prop: Prop): string[] {
+  const [kind, body] = ruleOf(rule)
+  const out: string[] = []
+  // A rule about whether a prop is present cannot name one with a default: the
+  // validator fills it in, so it is always present there, while JSON Schema sees it absent.
+  if (kind !== 'requiredWhen' && kind !== 'contains' && prop.default !== undefined)
+    out.push(`'${body.prop}' has a default, so it is always present; ${kind} cannot test it`)
+  const s = ruleSpec(rule)
+  if (s) {
+    // The spec narrows the prop, so both must describe the same shape of value.
+    const [want, have] = [valueShape(ir, s), valueShape(ir, prop)]
+    if (want !== have)
+      out.push(`its spec is a ${want}, but '${body.prop}' is a ${have}; it can never hold`)
+  }
+  if (kind === 'contains' && baseOf(ir, prop) !== 'list') out.push(`'${body.prop}' is not a list`)
+  return out
+}
+
 /** The base a spec's constraints apply to. */
 function baseOf(ir: Ir, spec: Spec): string {
   if (spec.list) return 'list'
@@ -464,7 +484,12 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
   for (const p of packs.values())
     for (const [n, a] of Object.entries(p.aliases))
       spec(a, originOf(a, `pack ${p.pack}`), `aliases.${n}`)
-  for (const [name, { decl, pack, path }] of decls) {
+  // Where each rule is declared, to name an inherited one: `rules.0 of base.Document`.
+  const declared = new Map<Rule, string>()
+  for (const [name, { decl }] of decls)
+    for (const [i, rule] of (decl.rules ?? []).entries())
+      if (!declared.has(rule)) declared.set(rule, `rules.${i} of ${name}`)
+  for (const [name, { decl, kind: asKind, pack, path }] of decls) {
     const r = ir.kinds[name] ?? (ir.types[name] as RecordDef | undefined)
     if (!r) continue
     const file = originOf(decl, `pack ${pack.pack}`)
@@ -505,26 +530,34 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
             })
         }
       }
-      // A rule about whether a prop is present cannot name one with a default: the
-      // validator fills it in, so it is always present there, while JSON Schema sees it absent.
-      const target = Object.hasOwn(r.props, body.prop) ? r.props[body.prop] : undefined
-      if (kind !== 'requiredWhen' && kind !== 'contains' && target?.default !== undefined)
-        err(`'${body.prop}' has a default, so it is always present; ${kind} cannot test it`)
       const s = ruleSpec(rule)
-      if (s) {
-        spec(s, file, `${path}.rules.${i}.matchesWhen.spec`)
-        // The spec narrows the prop, so both must describe the same shape of value.
-        const [want, have] = [valueShape(ir, s), target && valueShape(ir, target)]
-        if (have && want !== have)
-          err(`its spec is a ${want}, but '${body.prop}' is a ${have}; it can never hold`)
-      }
+      if (s) spec(s, file, `${path}.rules.${i}.matchesWhen.spec`)
+      if (Object.hasOwn(r.props, body.prop)) misfits(ir, rule, r.props[body.prop]!).forEach(err)
       if (kind === 'contains') {
-        const p = r.props[body.prop]
-        if (p && baseOf(ir, p) !== 'list') err(`'${body.prop}' is not a list`)
         checkPattern(body.pattern!, err)
         if (body.max !== undefined && (body.min ?? 1) > body.max)
           err(`min ${body.min ?? 1} is more than max ${body.max}; it can never hold`)
       }
+    }
+    // An inherited rule was checked where it was declared, against the prop as it is there. Check
+    // it again where the prop is another: one this record declares, the `type` its document type
+    // gives it, or one of another base.
+    const bases = (decl.extends ?? []).flatMap((b) => {
+      const t = ir.types[b]
+      return t && !isAlias(t) ? [t] : []
+    })
+    for (const rule of r.rules) {
+      if (decl.rules?.includes(rule)) continue
+      const { prop } = ruleOf(rule)[1]
+      const target = Object.hasOwn(r.props, prop) ? r.props[prop]! : undefined
+      if (!target || bases.some((b) => b.rules.includes(rule) && b.props[prop] === target)) continue
+      const where = Object.hasOwn(decl.props, prop)
+        ? `props.${prop}`
+        : prop === 'type' && asKind?.document?.type !== undefined
+          ? 'document.type'
+          : 'extends'
+      for (const m of misfits(ir, rule, target))
+        errors.push({ file, path: `${path}.${where}`, message: `${declared.get(rule)}: ${m}` })
     }
   }
   for (const p of packs.values())

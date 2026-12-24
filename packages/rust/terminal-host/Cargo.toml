@@ -57,7 +57,7 @@ vte = { workspace = true }
 axum = { workspace = true, features = ["http1", "json", "query", "tokio", "ws"], optional = true }
 subtle = { workspace = true, optional = true }
 tauri = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["net", "rt", "sync", "time"], optional = true }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync", "time"], optional = true }
 web-access = { workspace = true, optional = true }
 
 [build-dependencies]

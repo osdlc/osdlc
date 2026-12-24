@@ -118,7 +118,9 @@ pub type EnvOverrides = IndexMap<String, Option<String>>;
 /// The variable a host sets in the pane to the caller's session id, so a
 /// process there (a hook, a wrapper) can tell which session it belongs to.
 /// Set on POSIX only (on Windows it would force the command through
-/// PowerShell); a value the caller sets for this name in `env` wins.
+/// PowerShell), except by the `terminal` host, which starts the process
+/// itself, and the `window` host, whose line is for a POSIX shell: they set
+/// it on every platform. A value the caller sets for this name in `env` wins.
 pub const SESSION_ID_ENV: &str = "AGENT_SEAT_SESSION_ID";
 
 /// The exit code a waiting host reports for a session it killed at the
@@ -247,7 +249,11 @@ pub struct SessionRequest {
     /// A visible run's wait; only a host that can wait honours it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait: Option<WaitRequest>,
-    /// Whether the new pane comes to the front (default true).
+    /// Whether the new pane comes to the front (default true). `false` opens
+    /// it in the background on `orca` and `herdr-app`, and focus brings it
+    /// forward later. `window` does not raise the app for `false`, but the
+    /// app may still come forward. Every other host ignores this field:
+    /// `tmux`, `cmux`, `herdr` and `otty` always open in the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<bool>,
     /// The Claude-only launch flags.
@@ -385,7 +391,10 @@ pub struct FoundSession {
     pub cwd: String,
     /// Best-known harness identity, or `None` when the host cannot tell.
     pub harness: Option<Harness>,
-    /// Whether an agent (or, for some hosts, any terminal) is live there.
+    /// Whether an agent (or, for some hosts, any terminal) is live there. On
+    /// tmux false is a dead pane, kept by `remain-on-exit`.
+    /// `list_harness_processes` places no process in a session that is false
+    /// and has a `tty`.
     pub alive: bool,
     /// ISO timestamp of last output, when the host has that signal.
     pub last_output_at: Option<String>,
@@ -441,7 +450,9 @@ pub struct FoundSession {
     /// could match: the host reports a `pid` or a `tty` for it, or marks its
     /// panes in the environment ([`Host::pane_env`]). An empty list means none
     /// was found in the pane the host reported, which for tmux is the
-    /// session's current pane.
+    /// session's current pane. A host that marks its panes has it left off
+    /// while a harness process is running whose environment could not be read
+    /// (such as another user's): that process may be in any of them.
     ///
     /// [`list_harness_processes`]: crate::list_harness_processes
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -653,8 +664,10 @@ pub struct SendReceipt {
     pub accepted: bool,
     /// True only when the host itself confirmed the harness consumed the input.
     pub ack: bool,
-    /// True when the host accepted the send but itself cannot tell whether
-    /// the text landed: the caller must not send it again.
+    /// True when the host cannot tell whether the text landed: its app says
+    /// so, gave no answer before it was stopped or closed the connection, or
+    /// took the text and not the Enter after it. The caller must not send it
+    /// again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub uncertain: bool,
 }
@@ -678,7 +691,7 @@ impl SendReceipt {
         ack: true,
         uncertain: false,
     };
-    /// Accepted, but the host cannot tell whether it landed.
+    /// It may have landed: the host cannot tell.
     pub const UNCERTAIN: Self = Self {
         accepted: true,
         ack: false,

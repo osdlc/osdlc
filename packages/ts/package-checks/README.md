@@ -109,9 +109,10 @@ package-checks first-release --dry-run new-crate
   skipped. npm can refuse to list a trusted publisher without a one-time password; then `stage` tries to
   add it, and looks again when that fails.
 - `first-release` releases the named crates from `origin/main`, in a temporary
-  worktree, so the checkout is not read or changed. It drops `publish = false`
+  worktree, so the checkout is not read or changed. It refuses a crate whose
+  `publish` list names only other registries. It drops `publish = false`
   there, checks each crate's shape, asks, and runs one `cargo publish` for all
-  of them. Then it adds each crate's trusted publisher (`--workflow`, default
+  of them, always to crates.io. Then it adds each crate's trusted publisher (`--workflow`, default
   `release-plz.yml`; `--environment`, default `crates-io`) and creates the tag
   and GitHub release `<crate>/v<version>` with the CHANGELOG section as its
   notes. A step already done is skipped. crates.io takes five new crates at
@@ -131,7 +132,8 @@ package-checks first-release --dry-run new-crate
   has only its placeholder. A crate needs one when crates.io lacks it, or has it
   while it is held back from CI and has no release tag, which means its setup is
   not finished. Crates that only need their hold removed, and versions that CI
-  publishes, are listed apart. It needs pnpm, cargo and git.
+  publishes, are listed apart. A crate whose `publish` list names only
+  other registries is left out. It needs pnpm, cargo and git.
 - `publish` shows the plan, checks the logins the plan needs, asks once, and runs
   `stage` and `first-release` for everything `unpublished` finds. The real
   version of an npm package comes only from the publish workflow, with

@@ -45,7 +45,7 @@ import { homedir } from 'node:os'
 import { parse } from 'node:path'
 
 import { resolveRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
-import { anyCwd, isWithin, pidAlive, realResolve, which } from '../util.ts'
+import { anyCwd, cutShort, isWithin, pidAlive, realResolve, which } from '../util.ts'
 import { isRecord, parseJsonOrNull } from '../json.ts'
 import { Git } from '@osdlc/typed-git'
 
@@ -90,6 +90,12 @@ export interface JetbrainsEndpoint {
  * @experimental needs the companion JetBrains plugin, which is not published yet.
  */
 export const JETBRAINS_PROTOCOL = 2
+
+/**
+ * curl's exit codes that do not say the request never went out: part of a reply (18), its time
+ * limit passed (28), no reply (52), and a connection lost while receiving (56).
+ */
+const CURL_NO_WHOLE_REPLY: readonly number[] = [18, 28, 52, 56]
 
 /** A parsed HTTP reply. */
 interface HttpReply {
@@ -215,30 +221,35 @@ export function makeJetbrainsHost(
     return which('curl') === null ? null : resolveRunner('curl')
   }
 
-  /** One call: the HTTP status and parsed body, or null when curl did not run or got no whole reply. */
+  /**
+   * One call: the HTTP status and parsed body, or why there is none: `unknown` when no whole
+   * reply came, so the IDE may have the request, else `failed` (curl did not run, could not
+   * connect, or printed what is no reply).
+   */
   const call = (
     ide: JetbrainsEndpoint,
     path: string,
     body?: unknown,
     timeoutSec?: number,
-  ): HttpReply | null => {
+  ): HttpReply | 'unknown' | 'failed' => {
     const { argv, input } = curlRequest(ide, path, body, timeoutSec)
     let res: CommandResult
     try {
       const runner = curl()
-      if (runner === null) return null
+      if (runner === null) return 'failed'
       res = runner.run(argv, {
         cwd: anyCwd(),
         timeoutMs: ((timeoutSec ?? 10) + 5) * 1000,
         input,
       })
     } catch {
-      return null
+      return 'failed'
     }
-    if (res.exitCode !== 0) return null
+    if (cutShort(res) || CURL_NO_WHOLE_REPLY.includes(res.exitCode)) return 'unknown'
+    if (res.exitCode !== 0) return 'failed'
     const cut = res.stdout.lastIndexOf('\n')
     const status = Number(res.stdout.slice(cut + 1))
-    if (cut < 0 || !Number.isInteger(status)) return null
+    if (cut < 0 || !Number.isInteger(status)) return 'failed'
     return { status, body: parseJsonOrNull(res.stdout.slice(0, cut)) }
   }
 
@@ -256,7 +267,7 @@ export function makeJetbrainsHost(
     | { body: Record<string, unknown> }
     | { problem: string; why: 'unreachable' | 'old-plugin' | 'error' } => {
     const res = call(ide, path, body, timeoutSec)
-    if (res === null) {
+    if (typeof res === 'string') {
       return {
         problem: `IDE pid ${ide.pid} did not answer on port ${ide.port}`,
         why: 'unreachable',
@@ -481,9 +492,13 @@ export function makeJetbrainsHost(
       const { ide } = resolveIde(req.cwd)
       if (ide === null) return { accepted: false, ack: false }
       const res = call(ide, '/api/sdlc/terminal/send', { cwd: req.cwd, text: req.text })
-      // 504: the UI thread began typing, so the text may land; retyping it would double it.
-      if (res?.status === 504) return { accepted: true, ack: false, uncertain: true }
-      const ok = res !== null && res.status >= 200 && res.status < 300
+      if (res === 'failed') return { accepted: false, ack: false }
+      // 504: the UI thread began typing, so the text may land; retyping it would double it. A call
+      // that got no whole reply may have been typed too.
+      if (res === 'unknown' || res.status === 504) {
+        return { accepted: true, ack: false, uncertain: true }
+      }
+      const ok = res.status >= 200 && res.status < 300
       return { accepted: ok && isRecord(res.body) && res.body['accepted'] === true, ack: false }
     },
     find(query: FindQuery): FoundSession[] {

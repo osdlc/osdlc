@@ -4,13 +4,16 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
 
+import { ran, type CommandResult } from '@osdlc/command-seam'
 import { which as whichOn } from '@osdlc/detect-harness/which'
 import { atomicWrite } from '@osdlc/etag-write'
 import { nodeGuard } from '@osdlc/path-guard/node'
+
+import type { SendReceipt } from './contract.ts'
 
 /** The parsed JSON in `path`, or null when it is missing, unreadable or not JSON. */
 export function readJsonOrNull(path: string): unknown {
@@ -53,6 +56,39 @@ export function pidAlive(pid: number): boolean {
 }
 
 /**
+ * The folder a command that is about no folder runs in: the temp directory, or `/` when that is
+ * not a folder this process can enter, where no command would start.
+ */
+export function tempCwd(): string {
+  const dir = tmpdir()
+  if (process.platform === 'win32') return dir
+  try {
+    accessSync(dir, constants.X_OK)
+    return statSync(dir).isDirectory() ? dir : '/'
+  } catch {
+    return '/'
+  }
+}
+
+/**
+ * The receipt of a command that delivers text and confirms nothing: sent when it succeeded,
+ * `uncertain` when it was {@link cutShort} (the text may have gone by then), else refused.
+ */
+export function delivery(res: CommandResult): SendReceipt {
+  if (cutShort(res)) return { accepted: true, ack: false, uncertain: true }
+  return { accepted: ran(res), ack: false }
+}
+
+/**
+ * Whether the command was stopped before it exited: at its time limit, by an abort or another
+ * signal, or at the output cap. A command that could not start was not; a runner that gives no
+ * `reason` for a run that never exited is taken to have started it.
+ */
+export function cutShort(res: CommandResult): boolean {
+  return (res.neverExited === true || res.reason !== undefined) && res.reason !== 'spawn'
+}
+
+/**
  * A folder to run a command in when the command does not care which: this process's own, or the
  * temp directory once that folder was removed. `process.cwd()` then throws, or gives the removed
  * folder when Node had read it before, and no command starts there.
@@ -64,7 +100,7 @@ export function anyCwd(): string {
   } catch {
     // Removed.
   }
-  return tmpdir()
+  return tempCwd()
 }
 
 /** `bin`'s path on `PATH` (PATHEXT-aware on Windows), or null. */
