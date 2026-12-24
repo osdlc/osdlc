@@ -242,10 +242,14 @@ pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> 
 
 /// Whether `line` starts a list item (`-`, `+`, `*`, or up to nine digits and `.` or
 /// `)`, then whitespace or the line's end) or a block quote (`>`), after any indent.
+/// A thematic break such as `* * *` is not a list item: CommonMark reads it first.
 fn starts_container(line: &str) -> bool {
     let rest = line.trim_start_matches([' ', '\t']);
     if rest.starts_with('>') {
         return true;
+    }
+    if is_thematic_break(rest) {
+        return false;
     }
     let after_marker = match rest.strip_prefix(['-', '+', '*']) {
         Some(after) => after,
@@ -258,6 +262,17 @@ fn starts_container(line: &str) -> bool {
         }
     };
     after_marker.is_empty() || after_marker.starts_with([' ', '\t', '\r'])
+}
+
+/// Whether `rest`, a line with its indent removed, is a thematic break: three or more of
+/// one of `*`, `-` or `_`, with only spaces or tabs between and after them.
+fn is_thematic_break(rest: &str) -> bool {
+    let rest = rest.trim_end_matches(['\r', '\n']);
+    let Some(mark) = rest.chars().next().filter(|c| matches!(c, '*' | '-' | '_')) else {
+        return false;
+    };
+    rest.chars().all(|c| c == mark || c == ' ' || c == '\t')
+        && rest.chars().filter(|&c| c == mark).count() >= 3
 }
 
 // ── comrak projection ────────────────────────────────────────────────────────────────

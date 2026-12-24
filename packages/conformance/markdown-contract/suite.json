@@ -4235,6 +4235,43 @@
           }
         },
         {
+          "name": "code_block_lines: an unclosed fence in a list item before a spaced * thematic break",
+          "input": {
+            "source": "- a\n  ```\n  x\n* * *\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a spaced - thematic break",
+          "input": {
+            "source": "- a\n  ```\n  x\n- - -\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a list item of one star",
+          "input": {
+            "source": "- a\n  ```\n  x\n* *\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
           "name": "code_block_lines: an unclosed fence in a list item before a block quote",
           "input": {
             "source": "- a\n  ```\n  x\n> q\n"
