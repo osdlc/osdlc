@@ -193,8 +193,9 @@ impl EditOptions {
 /// Why an edit batch was refused.
 ///
 /// Every refusal is a value, never a panic, and never a fallback to
-/// reformatting the whole document. Byte spans (`at`) are offsets into the
-/// input, BOM included, and are given where a location is known.
+/// reformatting the whole document. Byte spans (`at`) are given where a
+/// location is known. They are offsets into the document that the refused edit
+/// saw, BOM included: the input, as the earlier edits of the batch left it.
 ///
 /// New variants may be added in a minor release, so a `match` needs a
 /// wildcard arm.
@@ -241,10 +242,10 @@ pub enum EditError {
         at: Range<usize>,
     },
 
-    /// The key matches more than one existing top-level key: two keys that
-    /// are equal ignoring case. (A literal duplicate is refused when the
+    /// The key matches more than one existing key of its mapping: two keys
+    /// that are equal ignoring case. (A literal duplicate is refused when the
     /// document is read, as [`EditError::MalformedYaml`].)
-    #[error("key {key:?} is ambiguous: it resolves to more than one existing top-level key")]
+    #[error("key {key:?} is ambiguous: it resolves to more than one existing key")]
     AmbiguousKey {
         /// The key as given in the edit.
         key: String,
@@ -393,8 +394,10 @@ pub fn edit_yaml_with(
     let mut current = body.to_string();
     let mut changed = false;
     for edit in edits {
-        let (next, did_change) = apply_one(&current, edit, opts, eol, bom_len)?;
-        changed |= did_change;
+        let (next, rewrote) = apply_one(&current, edit, opts, eol, bom_len)?;
+        // A value that differs can be written as the bytes that are there: the
+        // float `1.0` over the integer `1`.
+        changed |= rewrote && next != current;
         current = next;
     }
 
@@ -1132,6 +1135,23 @@ mod frontmatter_tests {
             edit_yaml(src.as_bytes(), &edits),
             Err(EditError::InvalidResult { .. })
         ));
+    }
+
+    #[test]
+    fn an_edit_that_writes_the_bytes_that_are_there_is_not_a_change() {
+        // The float 3.0 is not the integer 3, and is written the same.
+        let set = [FieldEdit::Set {
+            key: "a".to_string(),
+            value: Value::Float(3.0),
+        }];
+        let out = edit_yaml(b"a: 3\n", &set).unwrap();
+        assert_eq!((out.bytes.as_slice(), out.changed), (&b"a: 3\n"[..], false));
+        // Nor is a batch that ends where it began a no-op: each edit counts.
+        let there_and_back = ["b", "a"].map(|to| FieldEdit::Rename {
+            from: if to == "b" { "a" } else { "b" }.to_string(),
+            to: to.to_string(),
+        });
+        assert!(edit_yaml(b"a: 3\n", &there_and_back).unwrap().changed);
     }
 
     #[test]

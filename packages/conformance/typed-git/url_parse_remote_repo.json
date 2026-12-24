@@ -695,6 +695,17 @@
           }
         },
         {
+          "name": "\"github:acme/wid%+1\"",
+          "input": {
+            "url": "github:acme/wid%+1"
+          },
+          "expect": {
+            "host": "github",
+            "owner": "acme",
+            "repo": "wid%+1"
+          }
+        },
+        {
           "name": "\"gitlab:group/sub/repo\"",
           "input": {
             "url": "gitlab:group/sub/repo"

@@ -858,6 +858,34 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     expect(r.err).toContain('unknown setting: workspace.color; did you mean workspace.color?')
   })
 
+  test('config explain of a merged object', async () => {
+    const app = defineApp({
+      name: 't',
+      version: '0.1.0',
+      summary: 'a tool',
+      commands: {
+        config: configCommands({
+          ...store,
+          async list() {
+            return { settings: [{ key: 'a', value: { x: 1, y: 2 }, source: 'project' }] }
+          },
+          async explain() {
+            return {
+              layers: [
+                { layer: `user${END}`, set: true, value: { x: 1 } },
+                { layer: `project${END}`, set: true, value: { y: 2 } },
+              ],
+            }
+          },
+        }),
+      },
+    })
+    const { out } = await runApp(app, ['config', 'explain', 'a'])
+    expect(out.split('\n')[0]).toBe('a = {"x":1,"y":2}  (merged from user and project)')
+    const json = (await runApp(app, ['config', 'explain', 'a', '--json'])).json()
+    expect(json).toMatchObject({ reason: `merged from user${END} and project${END}` })
+  })
+
   test('config list and config path', async () => {
     const listed = await text('list')
     expect(listed.out).toBe('a  ["\\u009d","b"]  (project)\n')

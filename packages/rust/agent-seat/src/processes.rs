@@ -14,6 +14,7 @@
 //! only, and the file Claude Code keeps per process is not documented.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use command_seam::{CommandRunner, run_failed};
@@ -29,7 +30,7 @@ use crate::contract::{
     FoundSession, HarnessProcess, Host, HostName, Platform, SESSION_ID_ENV, SessionListing,
 };
 use crate::hosts::{Runner, never_exited, opts as run_opts, resolve_runner, run, stdout};
-use crate::util::{home_dir, non_empty, parse_json, tmpdir};
+use crate::util::{home_dir, non_empty, parse_json, read_text, tmpdir};
 
 /// What [`list_harness_processes`] returns.
 ///
@@ -70,7 +71,8 @@ pub struct ListHarnessProcessesOptions {
     pub ps: Option<Runner>,
     /// Runs `lsof` (macOS: the working folder of each process).
     pub lsof: Option<Runner>,
-    /// Reads a text file. Default `std::fs::read_to_string`.
+    /// Reads a text file. Default `std::fs::read`, with U+FFFD for what is
+    /// not UTF-8.
     pub read_text: Option<ReadPath>,
     /// Reads a symbolic link (Linux: `/proc/<pid>/cwd`). Default
     /// `std::fs::read_link`.
@@ -192,27 +194,18 @@ pub fn lsof_cwd_argv(pids: &[u32]) -> Vec<String> {
     ]
 }
 
-/// Whitespace as a JavaScript regular expression's `\s` reads it.
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || c == '\u{feff}'
+/// `s` after the spaces it starts with, or `None` when it starts with none.
+/// `ps` puts spaces, and no other whitespace, between its columns.
+fn after_spaces(s: &str) -> Option<&str> {
+    s.starts_with(' ').then(|| s.trim_start_matches(' '))
 }
 
-/// Whether `.` in a JavaScript regular expression matches every character
-/// of `s`: it stops at a line terminator.
-fn dot_all(s: &str) -> bool {
-    !s.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
-}
-
-/// `s` split at its first run of whitespace into the word before it and the
-/// rest after it, as `^(\S+)\s+(.*)$` reads a line. `None` when there is no
-/// word, no whitespace after it, or the rest holds a line terminator.
+/// `s` split at its first run of spaces into the word before it and the rest
+/// after it, whatever that holds. `None` when there is no word or no space
+/// after it.
 fn word_and_rest(s: &str) -> Option<(&str, &str)> {
-    let end = s.find(is_space)?;
-    if end == 0 {
-        return None;
-    }
-    let rest = s[end..].trim_start_matches(is_space);
-    dot_all(rest).then_some((&s[..end], rest))
+    let end = s.find(' ').filter(|&end| end > 0)?;
+    Some((&s[..end], after_spaces(&s[end..])?))
 }
 
 /// The leading digits of `s` and what follows them.
@@ -232,27 +225,18 @@ fn tty_path(name: &str) -> Option<String> {
 fn parse_process_table(stdout: &str, platform: &Platform) -> Table {
     let mut rows = Table::new();
     for line in stdout.split('\n') {
-        let line = line.trim_start_matches(is_space);
-        let Some((pid, rest)) = digits(line) else {
+        let Some((pid, rest)) = digits(line.trim_start_matches(' ')) else {
             continue;
         };
-        let Some((ppid, command)) = rest
-            .strip_prefix(is_space)
-            .map(|r| r.trim_start_matches(is_space))
-            .and_then(digits)
-        else {
+        let Some((ppid, rest)) = after_spaces(rest).and_then(digits) else {
             continue;
         };
-        let Some(command) = command.strip_prefix(is_space) else {
+        let Some(command) = after_spaces(rest) else {
             continue;
         };
-        let command = command.trim_start_matches(is_space);
         let (Ok(pid), Ok(ppid)) = (pid.parse::<u32>(), ppid.parse::<u32>()) else {
             continue;
         };
-        if !dot_all(command) {
-            continue;
-        }
         if *platform == Platform::Darwin {
             rows.insert(
                 pid,
@@ -335,19 +319,17 @@ fn parse_ps_environment(text: &str) -> HashMap<String, String> {
     };
     let mut at = 0;
     while at <= text.len() {
-        // A name at the very start, or after one whitespace character.
+        // A name at the very start, or after a space.
         let found = if at == 0 {
             assignment_end(text, 0).map(|end| (0, 0, end))
         } else {
             None
         }
         .or_else(|| {
-            let c = text[at..].chars().next()?;
-            if !is_space(c) {
-                return None;
-            }
-            let name = at + c.len_utf8();
-            assignment_end(text, name).map(|end| (at, name, end))
+            let name = at + 1;
+            (text.as_bytes().get(at) == Some(&b' '))
+                .then(|| assignment_end(text, name))?
+                .map(|end| (at, name, end))
         });
         match found {
             Some((index, name, end)) => {
@@ -361,15 +343,32 @@ fn parse_ps_environment(text: &str) -> HashMap<String, String> {
             },
         }
     }
-    close(&open, text.trim_end_matches(is_space).len(), &mut env);
+    close(&open, text.trim_end_matches(' ').len(), &mut env);
+    env
+}
+
+/// An environment as Linux keeps it, `NAME=value` entries with a NUL after
+/// each, so a value is exact whatever it holds. The first of two values for a
+/// name is kept, as `getenv` does.
+fn parse_environ(text: &str) -> HashMap<String, String> {
+    let mut env = HashMap::new();
+    for entry in text.split('\0') {
+        if let Some((name, value)) = entry.split_once('=')
+            && !name.is_empty()
+        {
+            env.entry(name.to_string())
+                .or_insert_with(|| value.to_string());
+        }
+    }
     env
 }
 
 /// The words of a command line. An argument that held a space is split:
-/// `ps` does not mark it.
+/// `ps` does not mark it. One that held whitespace outside ASCII, such as the
+/// no-break space in the name of a macOS screenshot, is not.
 fn words(command: &str) -> Vec<String> {
     command
-        .split(is_space)
+        .split([' ', '\t', '\n', '\u{b}', '\u{c}', '\r'])
         .filter(|w| !w.is_empty())
         .map(String::from)
         .collect()
@@ -380,10 +379,8 @@ fn pid_lines(stdout: &str) -> Vec<(u32, &str)> {
     stdout
         .split('\n')
         .filter_map(|line| {
-            let (pid, rest) = digits(line.trim_start_matches(is_space))?;
-            let rest = rest.strip_prefix(' ')?;
-            dot_all(rest).then_some(())?;
-            Some((pid.parse().ok()?, rest))
+            let (pid, rest) = digits(line.trim_start_matches(' '))?;
+            Some((pid.parse().ok()?, rest.strip_prefix(' ')?))
         })
         .collect()
 }
@@ -432,7 +429,7 @@ fn lstart_ms(words: &[&str]) -> Option<f64> {
 /// One line of [`ps_details_argv`]'s output after its pid: the terminal, the
 /// five words of `lstart`, and the command line with the environment.
 fn details_line(rest: &str) -> Option<(&str, Vec<&str>, &str)> {
-    let (tty, mut rest) = word_and_rest(rest.trim_start_matches(is_space))?;
+    let (tty, mut rest) = word_and_rest(rest.trim_start_matches(' '))?;
     let mut start = Vec::new();
     for shape in ["w3", "w3", "digits", "time", "year"] {
         let (word, after) = word_and_rest(rest)?;
@@ -461,10 +458,6 @@ struct ProcessReader<'a> {
     ps: Runner,
     opts: &'a ListHarnessProcessesOptions,
     run: command_seam::RunOptions,
-}
-
-fn read_text_or_none(path: &str) -> Option<String> {
-    std::fs::read_to_string(path).ok()
 }
 
 fn read_link_or_none(path: &str) -> Option<String> {
@@ -497,7 +490,7 @@ impl<'a> ProcessReader<'a> {
     fn read_text(&self, path: &str) -> Option<String> {
         match &self.opts.read_text {
             Some(read) => read(path),
-            None => read_text_or_none(path),
+            None => read_text(Path::new(path)),
         }
     }
 
@@ -561,7 +554,7 @@ impl<'a> ProcessReader<'a> {
         }
         let out = self.lenient(&*self.ps, &ps_first_arg_argv(pids));
         for (pid, rest) in pid_lines(&out) {
-            if let Some((tty, first)) = word_and_rest(rest.trim_start_matches(is_space))
+            if let Some((tty, first)) = word_and_rest(rest.trim_start_matches(' '))
                 && same_program(table, pid, first)
             {
                 exact.insert(
@@ -598,7 +591,7 @@ impl<'a> ProcessReader<'a> {
             let boot = self.read_text("/proc/stat").and_then(|stat| {
                 stat.lines().find_map(|line| {
                     let rest = line.strip_prefix("btime")?;
-                    let n = rest.trim_start_matches(is_space);
+                    let n = rest.trim_ascii_start();
                     (n.len() < rest.len() && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
                         .then(|| n.parse::<f64>().ok())
                         .flatten()
@@ -622,6 +615,14 @@ impl<'a> ProcessReader<'a> {
                 if !same_program(table, pid, first) {
                     continue;
                 }
+                // Nor on one with no command line at all, unless its row
+                // shows that, in brackets: it has exited, and its parent has
+                // not collected it yet.
+                if cmdline.as_deref() == Some("")
+                    && !table.get(&pid).is_some_and(|r| r.command.starts_with('['))
+                {
+                    continue;
+                }
                 let after = stat.rfind(')').map_or(0, |i| i + 1);
                 let ticks = stat[after..]
                     .split(' ')
@@ -634,16 +635,9 @@ impl<'a> ProcessReader<'a> {
                         .map(|ticks| boot * 1000.0 + ticks * 10.0),
                     _ => None,
                 };
-                // NUL-separated `NAME=value` entries, so a value is exact
-                // whatever it holds.
-                let env = self.read_text(&format!("/proc/{pid}/environ")).map(|text| {
-                    text.split('\0')
-                        .filter_map(|e| {
-                            let eq = e.find('=').filter(|&eq| eq > 0)?;
-                            Some((e[..eq].to_string(), e[eq + 1..].to_string()))
-                        })
-                        .collect()
-                });
+                let env = self
+                    .read_text(&format!("/proc/{pid}/environ"))
+                    .map(|text| parse_environ(&text));
                 details.insert(
                     pid,
                     Details {
@@ -666,10 +660,10 @@ impl<'a> ProcessReader<'a> {
             let Some(command) = table.get(&pid).map(|r| r.command.as_str()) else {
                 continue;
             };
-            let Some(after) = line.strip_prefix(command) else {
+            if !starts_with_whole(line, command) {
                 continue;
-            };
-            let env = parse_ps_environment(after);
+            }
+            let env = parse_ps_environment(&line[command.len()..]);
             details.insert(
                 pid,
                 Details {
@@ -691,7 +685,14 @@ impl<'a> ProcessReader<'a> {
 fn same_program(table: &Table, pid: u32, first: &str) -> bool {
     table
         .get(&pid)
-        .is_some_and(|row| row.command.starts_with(first))
+        .is_some_and(|row| starts_with_whole(&row.command, first))
+}
+
+/// Whether `text` starts with `start` and goes on, if at all, with a space:
+/// `node` does not start `nodemon x.js`. An empty `start` starts anything.
+fn starts_with_whole(text: &str, start: &str) -> bool {
+    text.strip_prefix(start)
+        .is_some_and(|rest| start.is_empty() || rest.is_empty() || rest.starts_with(' '))
 }
 
 /// The most words of a command line tried as a program path that holds
@@ -818,8 +819,10 @@ struct PaneIndex {
 }
 
 /// The listed panes. A pane without a handle cannot be named, so it is left
-/// out. So is a dead pane: nothing runs in it, and the terminal it had may
-/// by now be another's.
+/// out. A session that is not alive is a dead tmux pane, or a pane whose app
+/// recognises no agent in it. Nothing runs in a dead pane, and the terminal
+/// and the process id it had may by now be another's, so it is found by
+/// neither. tmux is the host that has one, and it reports the terminal.
 fn pane_index(hosts: &IndexMap<HostName, SessionListing>) -> PaneIndex {
     let mut index = PaneIndex::default();
     for (&host, listing) in hosts {
@@ -827,14 +830,14 @@ fn pane_index(hosts: &IndexMap<HostName, SessionListing>) -> PaneIndex {
             let Some(handle) = s.handle.clone().flatten() else {
                 continue;
             };
-            if !s.alive {
-                continue;
-            }
             let pane = Pane {
                 host,
                 handle: handle.clone(),
                 tty: s.tty.clone().flatten(),
             };
+            if !s.alive && pane.tty.is_some() {
+                continue;
+            }
             index.by_handle.insert((host, handle), pane.clone());
             if let Some(tty) = &pane.tty {
                 index
@@ -1213,5 +1216,102 @@ mod tests {
         assert_eq!(t[&10].tty.as_deref(), Some("/dev/pts/3"));
         assert_eq!(t[&11].tty, None);
         assert_eq!(t[&11].command, "codex");
+    }
+
+    #[test]
+    fn only_spaces_part_the_columns_and_a_command_line_may_hold_anything() {
+        let t = parse_process_table(
+            "10 1 \u{a0}odd one\n11 1 pi a\u{2028}b\r\n",
+            &Platform::Darwin,
+        );
+        assert_eq!(t[&10].command, "\u{a0}odd one");
+        assert_eq!(t[&11].command, "pi a\u{2028}b\r");
+        assert_eq!(pid_lines("7 a\u{2029}b\n"), [(7, "a\u{2029}b")]);
+        assert_eq!(word_and_rest("??  \u{a0}x"), Some(("??", "\u{a0}x")));
+    }
+
+    #[test]
+    fn words_part_at_ascii_whitespace_alone() {
+        assert_eq!(
+            words("pi  4.05\u{202f}PM.png\ta\u{a0}b "),
+            ["pi", "4.05\u{202f}PM.png", "a\u{a0}b"]
+        );
+        let env = parse_ps_environment(" A=x\u{a0}B=y C=z\u{202f} ");
+        assert_eq!(env["A"], "x\u{a0}B=y");
+        assert_eq!(env["C"], "z\u{202f}");
+        assert_eq!(env.len(), 2);
+    }
+
+    #[test]
+    fn the_first_of_two_values_for_a_name_is_kept() {
+        let env = parse_environ("X=first\0X=second\0E=\0=bad\0bare\0");
+        assert_eq!(env["X"], "first");
+        assert_eq!(env["E"], "");
+        assert_eq!(env.len(), 2);
+    }
+
+    #[test]
+    fn a_program_whose_name_starts_with_another_is_another_program() {
+        assert!(starts_with_whole("node x.js", "node"));
+        assert!(starts_with_whole("node", "node"));
+        assert!(starts_with_whole("node", ""));
+        assert!(!starts_with_whole("nodemon x.js", "node"));
+        assert!(!starts_with_whole("node", "nodemon"));
+    }
+
+    /// What `details` reads of pid 7 on Linux, with this row and command line.
+    fn linux_details(command: &str, cmdline: Option<&'static str>) -> Option<Details> {
+        let table = parse_process_table(&format!("7 1 pts/1 {command}\n"), &Platform::Linux);
+        let opts = ListHarnessProcessesOptions {
+            read_text: Some(Arc::new(move |path: &str| match path {
+                "/proc/7/stat" => Some("7 (x) S 1".to_string()),
+                "/proc/7/cmdline" => cmdline.map(String::from),
+                _ => None,
+            })),
+            ..Default::default()
+        };
+        ProcessReader::new(Platform::Linux, &opts)
+            .details(&[7], &table)
+            .remove(&7)
+    }
+
+    #[test]
+    fn a_process_that_has_exited_or_replaced_itself_has_no_details() {
+        assert!(linux_details("node x.js", Some("node\0x.js\0")).is_some());
+        assert!(linux_details("nodemon x.js", Some("node\0y.js\0")).is_none());
+        // Exited, and not collected by its parent yet.
+        assert!(linux_details("node x.js", Some("")).is_none());
+        // A row in brackets had no command line when the table was read.
+        assert!(linux_details("[node] <defunct>", Some("")).is_some());
+        // Unread is not empty.
+        assert!(linux_details("node x.js", None).is_some());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_with_bytes_that_are_not_utf8_is_read() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt as _;
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .env("AGENT_SEAT_SESSION_ID", "s-1")
+            .env("NOT_UTF8", OsStr::from_bytes(b"a\xffb"))
+            .spawn()
+            .expect("sleep runs");
+        let pid = child.id();
+        let opts = ListHarnessProcessesOptions::default();
+        let table = parse_process_table(&format!("{pid} 1 ? sleep 30\n"), &Platform::Linux);
+        // The child is `sleep` once it has replaced the test's own program.
+        let details = (0..200).find_map(|_| {
+            crate::util::sleep_ms(10);
+            ProcessReader::new(Platform::Linux, &opts)
+                .details(&[pid], &table)
+                .remove(&pid)
+        });
+        child.kill().expect("the child ends");
+        child.wait().expect("the child is collected");
+        let details = details.expect("the process is read");
+        assert_eq!(details.var("AGENT_SEAT_SESSION_ID"), Some("s-1"));
+        assert_eq!(details.var("NOT_UTF8"), Some("a\u{fffd}b"));
     }
 }

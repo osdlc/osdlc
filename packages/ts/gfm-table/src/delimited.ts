@@ -114,6 +114,11 @@ export interface DelimitedRead {
   bom: boolean
 }
 
+/** Whether the character at `i` ends a line: an LF, or a CR with no LF after it. */
+function endsLine(text: string, i: number): boolean {
+  return text[i] === '\n' || (text[i] === '\r' && text[i + 1] !== '\n')
+}
+
 /** Count a delimiter per line outside quotes, over the first `maxLines` lines. */
 function delimiterCounts(text: string, delim: string, maxLines = 20): number[] {
   const counts: number[] = []
@@ -123,7 +128,7 @@ function delimiterCounts(text: string, delim: string, maxLines = 20): number[] {
     const ch = text[i]
     if (ch === '"') quoted = !quoted
     else if (!quoted && ch === delim) n++
-    else if (!quoted && ch === '\n') {
+    else if (!quoted && endsLine(text, i)) {
       counts.push(n)
       n = 0
     }
@@ -164,13 +169,12 @@ export function sniffDelimiter(text: string): Delimiter {
   return best
 }
 
-/** The closing quote of a quoted field, skipping `""`; -1 past 50 line feeds or the end. */
+/** The closing quote of a quoted field, skipping `""`; -1 past 50 line breaks or the end. */
 function findClosingQuote(text: string, from: number): number {
   let breaks = 0
   for (let i = from; i < text.length; i++) {
-    const ch = text[i]
-    if (ch === '\n' && ++breaks > 50) return -1
-    if (ch !== '"') continue
+    if (endsLine(text, i) && ++breaks > 50) return -1
+    if (text[i] !== '"') continue
     if (text[i + 1] === '"') {
       i++
       continue
@@ -188,7 +192,7 @@ function nextBreakOrDelim(text: string, from: number, delim: string): number {
 
 function countBreaks(text: string, from: number, to: number): number {
   let n = 0
-  for (let i = from; i < to; i++) if (text[i] === '\n') n++
+  for (let i = from; i < to; i++) if (endsLine(text, i)) n++
   return n
 }
 
@@ -199,12 +203,11 @@ const isEnd = (ch: string | undefined, delim: string) =>
  * RFC 4180 records, tolerant of bad input. A leading BOM is dropped. A
  * quoted field may hold delimiters, `""` and line breaks. An unclosed quote
  * is read as literal text up to the next delimiter or line end. A quote also
- * counts as unclosed when there are more than 50 line feeds before it closes,
- * or when there is at least one line feed and text follows the closing quote.
- * Other text after a closing quote is kept. A CR alone is not a line feed, so
- * neither rule, nor `line`, counts one inside quotes. Blank lines add no
- * record; a line holding only `""` is a record of one empty field. Records end
- * at CRLF, LF or CR.
+ * counts as unclosed when there are more than 50 line breaks before it closes,
+ * or when there is at least one line break and text follows the closing quote.
+ * Other text after a closing quote is kept. Blank lines add no record; a line
+ * holding only `""` is a record of one empty field. Records end at CRLF, LF or
+ * CR, and each counts as one line break inside quotes too.
  * Each record carries the offsets of its fields, so a caller can rewrite one
  * field without touching the rest of the text.
  *

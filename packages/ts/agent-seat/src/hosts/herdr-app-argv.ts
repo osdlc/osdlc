@@ -18,7 +18,7 @@ import {
   strOrNull,
   type JsonValue,
 } from '../json.ts'
-import { realResolve, shortHash } from '../util.ts'
+import { cutShort, realResolve, shortHash } from '../util.ts'
 
 /** The label a terminal carries to name the caller session id it was opened for. */
 export const HC_SESSION_LABEL = 'agent-seat.session'
@@ -187,8 +187,8 @@ export function parseHcTerminals(stdout: string): HcTerminal[] | null {
 /**
  * Turns an `hc send` result into a receipt. Exit 0 with `started: true`: the core saw the
  * program start a turn, so `ack`. Exit 0 without it: the text was typed but no turn was seen.
- * A call that never exited may have typed it too. Both are `uncertain`. Any other failure
- * (`blocked`, `finished`, `not_found`) typed nothing.
+ * A call stopped before it exited may have typed it too. Both are `uncertain`. Any other failure
+ * (`blocked`, `finished`, `not_found`, a call that did not start) typed nothing.
  */
 export function hcSendReceipt(res: CommandResult): SendReceipt {
   if (ran(res)) {
@@ -196,7 +196,7 @@ export function hcSendReceipt(res: CommandResult): SendReceipt {
       ? { accepted: true, ack: true }
       : { accepted: true, ack: false, uncertain: true }
   }
-  if (res.neverExited === true) return { accepted: true, ack: false, uncertain: true }
+  if (cutShort(res)) return { accepted: true, ack: false, uncertain: true }
   return { accepted: false, ack: false }
 }
 
