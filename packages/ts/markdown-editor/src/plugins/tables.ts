@@ -293,9 +293,9 @@ export const deleteColumn: StateCommand = ({ state, dispatch }) => {
     const last = span.cells[span.cells.length - 1]
     if (model.columns !== 2 || !change || !cell || !last) return removed
     // A one-column row needs a closing pipe: Lezer reads no table from rows
-    // with no pipe (`a | b` less a cell and its pipe) or only an opening one
-    // (`| a | b` less a cell). When the splice leaves none, the last cell
-    // goes alone, keeping the pipe before it as the closer (`a |`); the
+    // with only an opening one (`a | b` or `| a | b` less its first cell,
+    // `| a | b` less its last). When the splice leaves none, the last cell
+    // goes alone, keeping the pipe before it as the closer (`| a |`); the
     // first cell's removal gets a closing pipe after the cell that stays.
     const text = state.sliceDoc(span.from, span.to)
     const kept =

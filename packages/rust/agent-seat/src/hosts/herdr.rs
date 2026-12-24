@@ -10,8 +10,10 @@
 //!
 //! Every id is opaque and read from a JSON response, never derived. A session
 //! launched with a caller session id has its root pane id remembered
-//! ([`session_panes`](super::session_panes)) and later requests for it target
-//! that pane if herdr still lists it; otherwise the cwd picks the pane.
+//! ([`session_panes`](super::session_panes)), and later requests for it
+//! target that pane, or none when herdr no longer lists it. The cwd picks the
+//! pane for a request without a remembered one, except `close`: with a
+//! session id it closes the remembered pane or nothing.
 
 use std::path::PathBuf;
 
@@ -27,8 +29,8 @@ use crate::hosts::session_panes::{
     remembered_session_panes, session_of_pane,
 };
 use crate::hosts::{
-    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, stderr,
-    stdout,
+    FocusReader, HostRead, Probe, Runner, cut_short, focus_move, opts, quiet_run, resolve_runner,
+    run, stderr, stdout,
 };
 use crate::util::{on_path, parse_json, same_path, str_of, tmpdir};
 
@@ -243,10 +245,14 @@ pub fn herdr_panes_at(panes: &[HerdrPane], cwd: &str) -> Vec<HerdrPane> {
 }
 
 /// An `agent prompt` result as a receipt: exit 0 is acked; `timeout` and
-/// `agent_prompt_stalled` are uncertain; any other error sent nothing.
+/// `agent_prompt_stalled`, and a call stopped before it exited, are uncertain;
+/// any other error sent nothing.
 pub fn herdr_prompt_receipt(res: &CommandResult) -> SendReceipt {
     if ran(res) {
         return SendReceipt::ACKED;
+    }
+    if cut_short(res) {
+        return SendReceipt::UNCERTAIN;
     }
     match error_code_of(res).as_deref() {
         Some("timeout" | "agent_prompt_stalled") => SendReceipt::UNCERTAIN,
@@ -296,8 +302,9 @@ impl HerdrHost {
         recall_session_pane(&self.registry_dir, target.session_id.as_deref()?)
     }
 
-    /// The panes a request addresses: the remembered pane if herdr still
-    /// lists it at the cwd it was opened in, else the panes at the cwd.
+    /// The panes a request addresses: the remembered pane when there is one
+    /// (none when herdr no longer lists it at the cwd it was opened in), else
+    /// the panes at the cwd.
     fn live_panes(&self, target: &FindQuery, bound: Option<&RememberedPane>) -> Vec<HerdrPane> {
         let runner = self.runner();
         self.live_panes_or_none(target, bound, &HostRead::Quiet(&*runner))

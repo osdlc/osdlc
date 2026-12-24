@@ -22,7 +22,7 @@ use command_seam::{CommandRunner, ProcessGroups};
 use path_guard::Guard;
 use serde_json::Value;
 
-use crate::json::{Json, js_ordered};
+use crate::json::{Json, js_ordered, parse_json};
 use crate::locations::Env;
 use crate::path;
 use crate::platform::Platform;
@@ -303,7 +303,7 @@ impl ProviderContext {
         let read = match self.read_text(&key) {
             TextRead::Absent => JsonRead::Absent,
             TextRead::Error(e) => JsonRead::Error(e),
-            TextRead::Parsed(text) => match serde_json::from_str::<Value>(&text) {
+            TextRead::Parsed(text) => match parse_json(&text) {
                 Ok(v) => match js_ordered(v) {
                     Value::Object(map) => JsonRead::Parsed(map),
                     _ => JsonRead::Error("not a JSON object".into()),

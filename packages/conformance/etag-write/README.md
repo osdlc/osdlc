@@ -19,9 +19,10 @@ pnpm --filter @osdlc/etag-write conformance:write
 on Linux or macOS to write its `expect` or `error`. Never write those by hand.
 
 Each case builds what its `existing` says in a scratch directory, calls the
-function, and compares the result and the file afterwards. Both runners also
-check that a write leaves no temp file beside the target, and that a refused
-write leaves the file as it was.
+function, and compares the result and the file afterwards. In every section but
+`write_atomic_mode`, both runners also check that a write leaves no temp file
+beside the target. In `write_cas`, they check that a refused write leaves the
+file as it was.
 
 This family compares error kinds only. An `error` is `{ "kind": ... }`: the
 two implementations' messages differ by design, so a case never sets

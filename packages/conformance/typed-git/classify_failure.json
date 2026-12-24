@@ -140,6 +140,24 @@
           }
         },
         {
+          "name": "a local file git may not read is not an unreachable remote",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access '/home/a/.gitconfig': Permission denied\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "fatal: unable to access '/home/a/.gitconfig': Permission denied",
+            "detail": "fatal: unable to access '/home/a/.gitconfig': Permission denied",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
           "name": "authentication failed",
           "input": {
             "reply": {

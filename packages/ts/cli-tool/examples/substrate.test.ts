@@ -28,6 +28,7 @@ import {
   wrapText,
   reveal,
   revealLine,
+  stripEach,
   defineCli,
   DOMAIN_EXIT_MAX,
   DOMAIN_EXIT_MIN,
@@ -92,6 +93,8 @@ import {
   type InstallKind,
   type UpdateCheck,
   type VendorDirs,
+  type StripControlsOptions,
+  type StripEachTag,
 } from '@osdlc/cli-tool'
 
 let dir: string
@@ -427,6 +430,17 @@ test('untrusted text shows its hidden characters', () => {
     'red \\u{001B}[31mtext\\u{001B}[0m\nnext line',
   )
   expect(revealLine('file\u202etxt.exe\tsize\r\n')).toBe('file\\u{202E}txt.exe\\tsize\\r\\n')
+})
+
+test('a line of untrusted values keeps its own text', () => {
+  // The path ends in an unfinished sequence. Cleaned on its own, it cannot take the reason.
+  expect(stripEach`cannot remove ${'/tmp/a\x1b]'}: ${'permission denied'}`).toBe(
+    'cannot remove /tmp/a: permission denied',
+  )
+  // With options, it is a tag that keeps line feeds or tabs.
+  const options: StripControlsOptions = { newline: true }
+  const lines: StripEachTag = stripEach(options)
+  expect(lines`git said: ${'one\ntwo\x1b]'}.`).toBe('git said: one\ntwo.')
 })
 
 test('help text is wrapped when it is rendered', () => {
