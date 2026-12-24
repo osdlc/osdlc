@@ -1,0 +1,64 @@
+{
+  "name": "@osdlc/markdown-jira",
+  "version": "0.1.0",
+  "description": "Markdown to Atlassian Document Format (ADF) for Jira Cloud, built on marklassian. Private: it builds the `to-adf.mjs` script.",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "keywords": [
+    "markdown",
+    "jira",
+    "atlassian",
+    "adf"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "markdown-jira": "./bin/markdown-jira.js"
+  },
+  "files": [
+    "dist/",
+    "bin/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "bundle": "node scripts/bundle-package.mjs --out dist/to-adf.mjs",
+    "bundle:check": "node scripts/bundle-package.mjs --out dist/to-adf.mjs --check",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "marked": "16.4.2",
+    "marklassian": "1.2.1"
+  },
+  "devDependencies": {
+    "@atlaskit/adf-schema": "57.7.39",
+    "@osdlc/command-seam": "workspace:^",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
+    "ajv": "catalog:",
+    "ajv-draft-04": "^1.0.0",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}

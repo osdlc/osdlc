@@ -4,8 +4,8 @@
  *
  * One file per repo, head branch and base branch (`<dir>/<repo>__<head>-<hash>.json`, the hash
  * over `repo\0head\0base`), so one file per PR target. Each is written whole with an atomic write.
- * A failure at a new head or base sha replaces the file's entry rather than adding to it. Entries
- * older than 30 days are dropped on every write. A missing or unreadable file reads as empty, and
+ * A failure at a new head or base sha replaces the file's entry rather than adding to it. An entry
+ * older than 30 days no longer counts, and is dropped at the next write. A missing or unreadable file reads as empty, and
  * the next write replaces it.
  *
  * There is no lock. A host that runs at most one update per PR at a time has at most one writer
@@ -89,7 +89,8 @@ export function fileAttemptStore(dir: string, opts: { now?: () => Date } = {}): 
   }
   return {
     get(key) {
-      const hit = read(attemptFile(dir, key.repo, key.head, key.base)).find((e) => sameKey(e, key))
+      const entries = fresh(read(attemptFile(dir, key.repo, key.head, key.base)))
+      const hit = entries.find((e) => sameKey(e, key))
       return hit === undefined ? null : { failures: hit.failures, reason: hit.reason, at: hit.at }
     },
     recordFailure(key, reason) {

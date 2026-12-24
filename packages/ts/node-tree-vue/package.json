@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/node-tree-vue",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A lazily-expanding Vue 3 tree over an opaque, paged node source: branch caching, scoped multi-root fan-out, programmatic reveal and invalidation, and a pane with sections, child counts, keyboard navigation, truncation rows and windowed rendering. The transport is injected. Themed through --ds-* CSS variables with built-in fallbacks.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

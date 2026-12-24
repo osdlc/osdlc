@@ -102,13 +102,21 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKeydown))
 
 <template>
   <Teleport to="body">
-    <div class="fixed bottom-safe-4 right-safe-4 z-[60] flex flex-col items-end gap-2">
+    <!-- `aria-live` keeps the stack readable while a modal is open: the modal hides the rest of the
+         page from assistive tech except elements with this attribute. `off`, because each card is its
+         own live region. A modal also turns off pointer events on the body, so the cards turn them
+         back on, and `data-ds-toast` tells the dialogs a press on a card is not a press outside. -->
+    <div
+      aria-live="off"
+      class="fixed bottom-safe-4 right-safe-4 z-[60] flex flex-col items-end gap-2"
+    >
       <TransitionGroup name="ds-toast" tag="div" class="flex flex-col items-end gap-2">
         <div
           v-for="item in items"
           :key="item.id"
           :role="roleFor(item.status)"
-          class="w-full max-w-sm p-3"
+          data-ds-toast
+          class="pointer-events-auto w-full max-w-sm p-3"
           :class="surfaceClasses('overlay')"
           @mouseenter="pause(item.id, 'hover')"
           @mouseleave="resume(item.id, 'hover')"

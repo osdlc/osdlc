@@ -48,7 +48,7 @@ const lanAddress = Object.values(networkInterfaces())
   .find((a) => a && a.family === 'IPv4' && !a.internal)?.address
 
 describe('serveStatic', () => {
-  it('serves a file of the build with its MIME type', async () => {
+  it('serves a file of the build', async () => {
     const port = await serve(sb)
     expect(await fetchRaw('127.0.0.1', port, '/app.js')).toEqual({
       status: 200,
@@ -77,16 +77,19 @@ describe('serveStatic', () => {
     await expect(serveStatic(sb, port)).rejects.toThrow(/EADDRINUSE/)
   })
 
-  it('serves wasm as application/wasm, whatever the extension case', async () => {
-    await writeFile(join(sb, 'mod.WASM'), 'wasm')
+  it.each([
+    ['mod.WASM', 'application/wasm'],
+    ['photo.jpeg', 'image/jpeg'],
+  ])('serves %s as %s', async (name, mime) => {
+    await writeFile(join(sb, name), '')
     const port = await serve(sb)
     const type = await new Promise<string | undefined>((resolve, reject) => {
-      get({ host: '127.0.0.1', port, path: '/mod.WASM' }, (res) => {
+      get({ host: '127.0.0.1', port, path: `/${name}` }, (res) => {
         res.resume()
         resolve(res.headers['content-type'])
       }).on('error', reject)
     })
-    expect(type).toBe('application/wasm')
+    expect(type).toBe(mime)
   })
 
   it('serves a build at the filesystem root', async () => {

@@ -92,6 +92,9 @@ export type {
 
 export { DEFAULT_WIDTH, MAX_WIDTH, columns, helpWidth, wrapText } from './wrap.ts'
 
+export { reveal, revealLine, stripEach } from './safe.ts'
+export type { StripControlsOptions, StripEachTag } from './safe.ts'
+
 export { quietOnBrokenPipe, runMain } from './run-main.ts'
 export type { DevlinkHook, DevlinkWhere, MainFn, RunMainOptions } from './run-main.ts'
 export type { InstallKind, UpdateCheck } from './update-check.ts'

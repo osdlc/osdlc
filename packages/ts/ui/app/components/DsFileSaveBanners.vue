@@ -8,12 +8,12 @@
 // Announced politely: the stale and conflict banners sit inside one
 // persistent `role="status"` region, so a banner that appears is read out
 // once. A save error is `role="alert"`. A button that answers its banner
-// removes itself; focus then goes to `focusTarget`, so it is not dropped
-// on the page.
+// removes itself, at once or when the host's reload or save lands; focus then
+// goes to `focusTarget`, so it is not dropped on the page.
 //
 // Lays out as `basis-full` rows, so a host drops it into a wrapping header.
 // Consumes: `--ds-*` tokens, DsButton.
-import { computed, nextTick } from 'vue'
+import { computed, onUnmounted, onUpdated } from 'vue'
 import DsButton from './DsButton.vue'
 
 const props = withDefaults(
@@ -64,13 +64,24 @@ const answers = {
   takeTheirs: () => emit('takeTheirs'),
 }
 
-/** Answer a banner, then hand focus on if the clicked button went with it. */
-async function act(event: MouseEvent, answer: keyof typeof answers): Promise<void> {
-  const button = event.currentTarget as HTMLElement | null
+/** The button last clicked, until its banner goes. */
+let clicked: HTMLElement | null = null
+
+function act(event: MouseEvent, answer: keyof typeof answers): void {
+  clicked = event.currentTarget as HTMLElement | null
   answers[answer]()
-  await nextTick()
-  if (button && !button.isConnected) props.focusTarget?.()?.focus()
 }
+
+/** Hand focus on once the clicked button has gone with its banner, unless focus is already elsewhere. */
+function handFocusOn(): void {
+  if (!clicked || clicked.isConnected) return
+  clicked = null
+  const active = document.activeElement
+  if (!active || active === document.body || !active.isConnected) props.focusTarget?.()?.focus()
+}
+onUpdated(handFocusOn)
+// The host may remove the banners by unmounting this component.
+onUnmounted(handFocusOn)
 </script>
 
 <template>

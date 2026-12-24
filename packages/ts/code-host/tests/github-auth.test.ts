@@ -104,8 +104,34 @@ describe('githubAuthChecks', () => {
   })
 })
 
+describe('the remote check shows no credential', () => {
+  test.each([
+    [
+      'https://someone:made-up@github.com/acme/widget.git',
+      'https://***@github.com/acme/widget.git',
+    ],
+    ['https://made-up@github.com/acme/widget.git', 'https://***@github.com/acme/widget.git'],
+    [
+      'https://someone:made@up@github.com/acme/widget.git',
+      'https://***@github.com/acme/widget.git',
+    ],
+    ['https://github.com/acme/widget.git', 'https://github.com/acme/widget.git'],
+    ['git@github.com:acme/widget.git', 'git@github.com:acme/widget.git'],
+  ])('for %s, with gh installed or not', (url, detail) => {
+    for (const runner of [
+      fakeGh({ '--version': OK, 'auth status': OK }).runner,
+      fakeGh({}).runner,
+    ]) {
+      const checks = githubAuthChecks({ gh: runner, env: {} }, url)
+      expect(checks.find((c) => c.name === 'remote')!.detail).toBe(detail)
+      expect(JSON.stringify(checks)).not.toMatch(/made|someone/)
+    }
+  })
+})
+
 describe('the remote check and host selection agree', () => {
   test.each([
+    'https://someone:made-up@github.com/acme/widget.git',
     'https://github.com/acme/widget.git',
     'git@github.com:acme/widget.git',
     'ssh://git@ssh.github.com:443/acme/widget.git',

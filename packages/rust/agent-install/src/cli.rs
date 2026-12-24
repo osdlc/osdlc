@@ -19,12 +19,13 @@ use std::path::{Path, PathBuf};
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind as ClapErrorKind};
 use cli_tool::{Context, ErrorDocument, Exit, SCHEMA_VERSION};
+use command_seam::ProcessGroups;
 use serde::Serialize;
 
 use crate::error::{Error, ErrorKind};
 use crate::harnesses::HARNESSES;
 use crate::install::{InstallResult, RunOptions, RunnerFactory, run_plan};
-use crate::plan::{InstallOptions, InstallPlan, default_work_dir, describe_step, plan_install};
+use crate::plan::{InstallOptions, InstallPlan, describe_step, plan_with};
 
 /// What the command takes besides its arguments and streams, so a test can
 /// run it in process.
@@ -34,6 +35,9 @@ pub struct CliOptions<'a> {
     pub home: Option<PathBuf>,
     /// The runner factory, as in [`RunOptions::runner`].
     pub runner: Option<&'a RunnerFactory>,
+    /// The handle that stops the install, as in
+    /// [`RunOptions::process_groups`]. The binary stops it on a signal.
+    pub process_groups: Option<&'a ProcessGroups>,
 }
 
 #[derive(Parser)]
@@ -79,7 +83,8 @@ Usage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]
 Prints the installed CLI's path. On a GitHub Actions runner it also adds the
 CLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.
 
-Exit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.
+Exit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,
+128 plus the signal's number when a signal stopped the install.
 ",
         names.join(", "),
         defaults.join(", ")
@@ -169,11 +174,18 @@ where
         version: wanted,
         sha256: args.sha256,
         home: options.home,
-        work_dir: Some(default_work_dir(ctx.env("RUNNER_TEMP"))),
+        work_dir: None,
         platform: None,
         arch: None,
     };
-    match install_and_report(ctx, json, &install, args.dry_run, options.runner) {
+    match install_and_report(
+        ctx,
+        json,
+        &install,
+        args.dry_run,
+        options.runner,
+        options.process_groups,
+    ) {
         Ok(()) => Exit::Ok.code(),
         Err(error) => {
             let exit = if error.kind() == ErrorKind::Usage {
@@ -192,8 +204,9 @@ fn install_and_report(
     options: &InstallOptions,
     dry_run: bool,
     runner: Option<&RunnerFactory>,
+    process_groups: Option<&ProcessGroups>,
 ) -> Result<(), Error> {
-    let plan = plan_install(options)?;
+    let plan = plan_with(options, ctx.env("RUNNER_TEMP"))?;
     if dry_run {
         let text = if json {
             document::<&InstallPlan>("agent-install-plan", &plan)
@@ -216,6 +229,7 @@ fn install_and_report(
                 runner,
                 log: Some(&mut log),
                 timeout: None,
+                process_groups,
             },
         )?
     };
@@ -286,7 +300,15 @@ fn compact<T: Serialize>(value: &T) -> String {
 /// words the common ones.
 fn parse_message(error: &clap::Error) -> String {
     let arg = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(arg)) => arg.split(['=', ' ']).next().unwrap_or(arg).to_owned(),
+        // An unknown option comes as typed, a known one with its value's name, as in
+        // `--sha256 <SHA256>`.
+        Some(ContextValue::String(arg)) => {
+            let end: &[char] = match error.kind() {
+                ClapErrorKind::UnknownArgument => &['='],
+                _ => &['=', ' '],
+            };
+            arg.split(end).next().unwrap_or(arg).to_owned()
+        }
         _ => String::new(),
     };
     match error.kind() {

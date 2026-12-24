@@ -324,7 +324,7 @@ describe('table command edge cases', () => {
   test('deleting a column of a two-column table without edge pipes keeps a table', () => {
     const doc = 'a | b\n--- | ---\nc | d\n'
     for (const [cursor, expected] of [
-      ['a', ' b |\n --- |\n d |\n'],
+      ['a', '| b |\n| --- |\n| d |\n'],
       ['b', 'a |\n--- |\nc |\n'],
     ] as const) {
       const tr = runById(makeState(doc, { selection: doc.indexOf(cursor) }), 'table.col.delete')
@@ -332,6 +332,15 @@ describe('table command edge cases', () => {
       expect(next.doc.toString()).toBe(expected)
       expect(tableModel(next, tableNodeIn(next)).columns).toBe(1)
     }
+  })
+
+  test('deleting the first column of a table without edge pipes keeps every row and cell', () => {
+    const doc = 'a | b | c\n--- | --- | ---\nd | - | e\nf | | g\nh\ni |      j | k\n'
+    const tr = runById(makeState(doc, { selection: 0 }), 'table.col.delete')
+    const next = tr!.state
+    expect(next.doc.toString()).toBe('| b | c\n| --- | ---\n| - | e\n| | g\n|\n|      j | k\n')
+    const model = tableModel(next, tableNodeIn(next))
+    expect(model.rows.map((row) => row.cells.length)).toEqual([2, 2, 2, 0, 2])
   })
 
   test('deleting a column of a two-column table with only leading pipes keeps a table', () => {
@@ -731,6 +740,18 @@ describe('table hover controls', () => {
       'before\n\n| a | b |  |\n| --- | --- | --- |\n| c | d |  |\n\nafter',
     )
     expect(view.state.selection.main.head).toBe('before\n\n| a | b | '.length)
+  })
+
+  test('the add-column bar widens a table with no closing pipes', () => {
+    for (const [doc, expected] of [
+      ['a | b\n--- | ---\nc | d', 'a | b |  |\n--- | --- | --- |\nc | d'],
+      ['| a | b\n| - | -\n| c | d', '| a | b |  |\n| - | - | --- |\n| c | d'],
+    ] as const) {
+      const view = mount(makeState(`${doc}\n\nx`, { selection: doc.length + 2 }))
+      press(view.dom.querySelector('.cm-table-add-column')!)
+      expect(view.state.doc.toString()).toBe(`${expected}\n\nx`)
+      expect(view.dom.querySelectorAll('th')).toHaveLength(3)
+    }
   })
 
   test('the add-row bar appends a row and puts the cursor in its first cell', () => {

@@ -185,3 +185,43 @@ describe('parseWhen — regressions', () => {
     expect(parseWhen(rendered, CHICAGO)).toBe('2026-09-07T02:30:37Z')
   })
 })
+
+describe('parseWhen — times it cannot write', () => {
+  test.each(['-999999999d', '+9999999d', '-9999999d', '-9999999999999h', '+99999999h'])(
+    '%s reaches past the years 0100 to 9999: null',
+    (text) => {
+      expect(parseWhen(text, CHICAGO)).toBeNull()
+    },
+  )
+
+  test('a year below 100 is null, not a year in the 1900s', () => {
+    expect(parseWhen('0026-09-07', CHICAGO)).toBeNull()
+    expect(parseWhen('0026-09-07T07:30Z', CHICAGO)).toBeNull()
+  })
+
+  test('a long offset inside the range still reads', () => {
+    expect(parseWhen('-500000d', CHICAGO)).toMatch(/^0657-/)
+  })
+})
+
+describe('parseWhen — daylight-saving changes', () => {
+  test('a repeated wall clock is the first of the two, west and east of UTC', () => {
+    expect(parseWhen('2026-11-01 01:30', CHICAGO)).toBe('2026-11-01T06:30:00Z')
+    expect(parseWhen('2026-10-25 02:30', { timezone: 'Europe/Berlin' })).toBe(
+      '2026-10-25T00:30:00Z',
+    )
+  })
+
+  test('a skipped wall clock moves forward by the gap', () => {
+    expect(parseWhen('2026-03-08 02:30', CHICAGO)).toBe('2026-03-08T08:30:00Z')
+    expect(parseWhen('2026-03-29 02:30', { timezone: 'Europe/Berlin' })).toBe(
+      '2026-03-29T01:30:00Z',
+    )
+  })
+
+  test('so does a calendar step onto one', () => {
+    // 02:30 in Chicago on the day before the change.
+    const dayBefore = { timezone: 'America/Chicago', now: new Date('2026-03-07T08:30:00Z') }
+    expect(parseWhen('tomorrow', dayBefore)).toBe('2026-03-08T08:30:00Z')
+  })
+})

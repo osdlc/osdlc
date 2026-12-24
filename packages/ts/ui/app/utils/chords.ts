@@ -1,17 +1,26 @@
 /**
- * Portable keyboard-chord parsing, matching and display. This lives in
+ * Portable keyboard-chord parsing, matching and display. Matching and display
+ * are TanStack Hotkeys', behind this file's chord strings. This lives in
  * `@osdlc/ui` because ui is the lowest layer: an app frame and a
  * markdown surface can both consume it, so the palette and the markdown
  * surface bind chords without a dependency on the frame. Layer utils are
  * auto-imported, so consumers use these names unprefixed.
  *
  * A chord is a string like `'mod+shift+n'` — `mod` resolves to ⌘ on mac /
- * Ctrl on windows and linux, by the `os` the caller passes, simplified: a chord string can't express
- * "don't care about shift", so every unlisted modifier means "must be
- * absent" (unlike tri-state modifiers).
+ * Ctrl on windows and linux, by the `os` the caller passes. A modifier the
+ * chord does not name must be absent, except one the keyboard layout needs to
+ * type the chord's symbol or digit: Shift, or AltGr, which Windows can report as
+ * Ctrl and Alt.
  *
  * @experimental
  */
+
+import {
+  formatForDisplay,
+  matchesKeyboardEvent,
+  type LogicalKey,
+  type RawHotkeyChord,
+} from '@tanstack/hotkeys'
 
 import type { DsOs } from './os'
 
@@ -34,9 +43,9 @@ export interface ParsedChord {
  * would never match.
  *
  * The table is Vue's own `keyNames` (what backs `@keydown.left`) minus its
- * hyphenation, since `matchChord` compares against a lowercased `e.key`, and
- * minus its legacy `delete: 'backspace'`. `space` earns a slot because
- * `parseChord` trims each token, so the space key has no other spelling.
+ * hyphenation, since a parsed key is a lowercased `e.key`, and minus its
+ * legacy `delete: 'backspace'`. `space` earns a slot because `parseChord`
+ * trims each token, so the space key has no other spelling.
  */
 const KEY_ALIASES: Record<string, string> = {
   left: 'arrowleft',
@@ -47,8 +56,12 @@ const KEY_ALIASES: Record<string, string> = {
   space: ' ',
 }
 
-/** Splits a chord string like `'mod+shift+n'` into its modifier flags + key. */
+/**
+ * Splits a chord string like `'mod+shift+n'` into its modifier flags + key. A last `+` with
+ * nothing or another `+` before it is the plus key: `'mod++'`.
+ */
 export function parseChord(chord: string): ParsedChord {
+  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
   const tokens = chord.split('+').map((t) => t.trim().toLowerCase())
   let mod = false
   let ctrl = false
@@ -62,7 +75,40 @@ export function parseChord(chord: string): ParsedChord {
     else if (token === 'alt') alt = true
     else key = KEY_ALIASES[token] ?? token
   }
+  if (plus) key = '+'
   return { mod, ...(ctrl ? { ctrl: true as const } : {}), shift, alt, key }
+}
+
+/** The named keys whose spelling is not their uppercase form: TanStack's key names are case-sensitive. */
+const HOTKEY_NAMES: Record<string, LogicalKey> = {
+  arrowleft: 'ArrowLeft',
+  arrowright: 'ArrowRight',
+  arrowup: 'ArrowUp',
+  arrowdown: 'ArrowDown',
+  backspace: 'Backspace',
+  delete: 'Delete',
+  end: 'End',
+  enter: 'Enter',
+  escape: 'Escape',
+  home: 'Home',
+  insert: 'Insert',
+  pagedown: 'PageDown',
+  pageup: 'PageUp',
+  tab: 'Tab',
+  ' ': 'Space',
+}
+
+/**
+ * A chord string as the object TanStack Hotkeys reads. `pressed` is the key of
+ * the event to match: it gives the spelling of a named key the table does not
+ * list, such as `ContextMenu`.
+ */
+function toHotkey(chord: string, pressed?: string): RawHotkeyChord {
+  const { mod, ctrl = false, shift, alt, key } = parseChord(chord)
+  // `ß` has no one-letter uppercase form.
+  const upper = key.length === 1 && key.toUpperCase().length > 1 ? key : key.toUpperCase()
+  const name = key.length > 1 && pressed?.toLowerCase() === key ? pressed : upper
+  return { mod, ctrl, shift, alt, key: HOTKEY_NAMES[key] ?? (name as LogicalKey) }
 }
 
 /**
@@ -113,10 +159,10 @@ export function isEditableEvent(e: KeyboardEvent): boolean {
 }
 
 /**
- * Exact-match a `KeyboardEvent` against a portable chord for the given OS.
- * `mod` resolves to `metaKey` on mac / `ctrlKey` elsewhere; the OTHER
- * cross-platform modifier key must also be false, so an accidental extra
- * modifier doesn't over-match a chord that didn't ask for it.
+ * Match a `KeyboardEvent` against a portable chord for the given OS. An extra
+ * modifier does not match, except as the file header says. A key that does not
+ * type a character a chord can name, such as a Russian letter, counts by its
+ * position.
  *
  * By default a typing user, per `isEditableTarget`, never matches, regardless of whether the
  * modifiers/key otherwise match. The keybinding dispatcher passes
@@ -130,39 +176,7 @@ export function matchChord(
 ): boolean {
   if (!options?.allowEditable && isEditableTarget(eventTarget(e))) return false
 
-  const parsed = parseChord(chord)
-  // `mod` is Command on mac and Control elsewhere; a literal `ctrl` is Control everywhere.
-  const wantMeta = parsed.mod && os === 'mac'
-  const wantCtrl = Boolean(parsed.ctrl) || (parsed.mod && os !== 'mac')
-
-  if (e.metaKey !== wantMeta) return false
-  if (e.ctrlKey !== wantCtrl) return false
-  if (e.shiftKey !== parsed.shift) return false
-  if (e.altKey !== parsed.alt) return false
-  if (e.key.toLowerCase() === parsed.key) return true
-  // Shift changes `e.key` for punctuation and digits (⇧[ reports `{`), so a
-  // shifted chord naming one also matches the physical key. Unshifted chords
-  // match `e.key` only: on other layouts the same physical key types another
-  // character (German `Slash` types `-`).
-  if (!parsed.shift) return false
-  const code =
-    KEY_CODES[parsed.key] ?? (/^[0-9]$/.test(parsed.key) ? `Digit${parsed.key}` : undefined)
-  return code !== undefined && e.code === code
-}
-
-/** `KeyboardEvent.code` for the punctuation keys a chord may name. */
-const KEY_CODES: Record<string, string> = {
-  '[': 'BracketLeft',
-  ']': 'BracketRight',
-  '\\': 'Backslash',
-  ';': 'Semicolon',
-  "'": 'Quote',
-  ',': 'Comma',
-  '.': 'Period',
-  '/': 'Slash',
-  '-': 'Minus',
-  '=': 'Equal',
-  '`': 'Backquote',
+  return matchesKeyboardEvent(e, toHotkey(chord, e.key), os)
 }
 
 const TEXT_EDITING_LETTERS = new Set(['a', 'c', 'v', 'x', 'z', 'y'])
@@ -195,61 +209,41 @@ export function isAppChord(chord: string): boolean {
 }
 
 /**
- * Keys whose NAME would be shouted by the plain uppercase path — `⌘⇧ARROWLEFT`
- * is not a chord anyone recognises. Two tables because this file already
- * honours two platform conventions: mac concatenates glyphs (⌘⇧), so the key is
- * a glyph too; windows joins words with `+` (Ctrl+Shift), so the key is a word.
- * Display only: parsing and matching never read these. U+21A9 (↩) has emoji
- * presentation on macOS, so it carries the text variation selector U+FE0E; the
- * arrows and ⇥ ⎋ ⌫ ␣ are text by default.
+ * The key labels that differ from TanStack's. On mac the modifiers are glyphs,
+ * so the key is one too; ↩ ↖ ↘ have an emoji form that macOS can pick, so
+ * they carry the text variation selector U+FE0E. On windows and linux the
+ * modifiers are words, so the key is a word.
  */
-const KEY_GLYPHS_MAC: Record<string, string> = {
-  arrowleft: '←',
-  arrowright: '→',
-  arrowup: '↑',
-  arrowdown: '↓',
-  enter: '\u21A9\uFE0E',
-  escape: '⎋',
-  backspace: '⌫',
-  tab: '⇥',
-  ' ': '␣',
+const KEY_LABELS_MAC = {
+  Enter: '\u21A9\uFE0E',
+  Escape: '⎋',
+  Home: '\u2196\uFE0E',
+  End: '\u2198\uFE0E',
+  PageUp: '⇞',
+  PageDown: '⇟',
 }
-
-const KEY_WORDS_WINDOWS: Record<string, string> = {
-  arrowleft: 'Left',
-  arrowright: 'Right',
-  arrowup: 'Up',
-  arrowdown: 'Down',
-  enter: 'Enter',
-  escape: 'Esc',
-  backspace: 'Backspace',
-  tab: 'Tab',
-  ' ': 'Space',
+const KEY_LABELS_WORDS = {
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Enter: 'Enter',
+  Space: 'Space',
+  Tab: 'Tab',
 }
 
 /**
- * Display string for a chord, for `DsMenuItem.trailingHint` /
- * `UKbd`: mac glyphs concatenated with no separator in ctrl→mod→shift→alt→key
- * order (`'mod+shift+n'` → `'⌘⇧N'`); windows and linux capitalized modifier words
- * joined with `'+'` (`'mod+shift+n'` → `'Ctrl+Shift+N'`).
+ * Display string for a chord, for `DsMenuItem.trailingHint` / `UKbd`: on mac,
+ * glyphs with no separator in Apple's ⌃⌥⇧⌘ order (`'mod+shift+n'` → `'⇧⌘N'`);
+ * on windows and linux, words joined with `'+'` (`'mod+shift+n'` →
+ * `'Ctrl+Shift+N'`).
  */
 export function chordHint(chord: string, os: DsOs): string {
-  const parsed = parseChord(chord)
-
-  if (os === 'mac') {
-    let out = ''
-    if (parsed.ctrl) out += '⌃'
-    if (parsed.mod) out += '⌘'
-    if (parsed.shift) out += '⇧'
-    if (parsed.alt) out += '⌥'
-    out += KEY_GLYPHS_MAC[parsed.key] ?? parsed.key.toUpperCase()
-    return out
-  }
-
-  const parts: string[] = []
-  if (parsed.mod || parsed.ctrl) parts.push('Ctrl')
-  if (parsed.shift) parts.push('Shift')
-  if (parsed.alt) parts.push('Alt')
-  parts.push(KEY_WORDS_WINDOWS[parsed.key] ?? parsed.key.toUpperCase())
-  return parts.join('+')
+  return formatForDisplay(toHotkey(chord), {
+    platform: os,
+    separatorToken: os === 'mac' ? '' : '+',
+    keyLabels: os === 'mac' ? KEY_LABELS_MAC : KEY_LABELS_WORDS,
+  })
 }

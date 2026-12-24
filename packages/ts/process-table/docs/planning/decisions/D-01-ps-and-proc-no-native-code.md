@@ -9,7 +9,7 @@ created: 2026-12-06
 
 ## Decision
 
-- The package is one synchronous, read-only reader of the process table,
+- The package is one read-only reader of the process table,
   written in TypeScript, with `@osdlc/command-seam` as its only dependency.
 - It reads in two steps. `readProcessTable` reads every process's pid,
   parent and command line with one `ps` call. `details`, `cwds` and `argv`
@@ -27,6 +27,14 @@ created: 2026-12-06
   row shows, so a row and a later read never describe two programs.
 - A failed read is a value, never a throw: null for the table, a pid left
   out of a map, a null field.
+- `readProcessTableAsync` gives the same results without blocking the event
+  loop (added for [#1335](https://github.com/osdlc/osdlc/issues/1335)). Both
+  forms share what is read and how it is parsed, and differ only in how a
+  command is run. An aborted read is a value too, as any failed read.
+- On Linux the async form reads `/proc` with the synchronous calls, a few
+  milliseconds at a time, and lets the event loop run in between. `readText`
+  and `readLink` stay the same in both forms, and the files of one process are
+  read together, so a pid that changes hands between them stays unlikely.
 - It knows nothing about what a process is for: no harness, terminal app,
   repository or lock.
 - Windows is not read. `readProcessTable` returns null.
@@ -77,8 +85,6 @@ created: 2026-12-06
   holds this folder", so it will need the difference; the shape is decided
   when it moves here.
 - **Windows.** No caller needs it yet.
-- **An async API.** Every caller so far is synchronous, and the reads take
-  tens of milliseconds.
 
 ## Would reopen this
 

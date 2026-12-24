@@ -1,8 +1,8 @@
 /**
  * The Nuxt-free surface of @osdlc/ui: pure TypeScript modules from `app/utils/`, and the
  * host field's composable, which needs Vue and not Nuxt, all reachable without Nuxt. Components,
- * the other composables and the layer config are consumed through the package's other exports
- * (`./components/*`, `./composables/*`, `./nuxt.config.ts`); inside a Nuxt app the utils and the
+ * the other composables and the layer config are consumed by extending the layer, or by path
+ * (`app/components/*`, `app/composables/*`, `nuxt.config.ts`); inside a Nuxt app the utils and the
  * composables are also auto-imported.
  *
  * @experimental

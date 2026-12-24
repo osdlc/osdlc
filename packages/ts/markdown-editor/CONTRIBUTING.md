@@ -24,17 +24,19 @@ under Node 22 or later.
 
 ```sh
 pnpm install
+pnpm --filter @osdlc/markdown-editor... build
 cd packages/ts/markdown-editor
 pnpm test
 ```
+
+The second command builds the packages this one depends on. The tests read
+their `dist/`, so without it they fail to import them.
 
 `pnpm run coverage` reports test coverage. It sets no threshold.
 
 `pnpm run build` compiles the package to `dist/`. `pnpm run smoke` runs
 `tests/smoke.mjs`, a short check of the built package under Node. Build first.
 It is not published. `pnpm run bench` runs the benchmarks.
-
-Build the packages it depends on first: `pnpm --filter @osdlc/markdown-editor... build`.
 
 Other checks:
 

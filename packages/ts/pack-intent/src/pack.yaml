@@ -1,0 +1,559 @@
+# The intent pack: why a project builds what it builds, and the rules it holds itself to.
+# Its kinds extend the document pack's Document.
+pack: intent
+version: 0.1.0
+description: Principles, standards, decisions, drivers, products, capabilities, terms and references.
+requires: { document: ^0.1.0 }
+
+aliases:
+  EntityWikilink:
+    type: string
+    pattern: '^\[\[[A-Z]{1,3}-[0-9A-Z]{4}(\.\d+)?(-[a-z0-9]+(?:-[a-z0-9]+)*)?\]\]$'
+    description: >-
+      A wikilink naming an entity of any type by id, slug optional: [[AA-NNNN(.N)?(-slug)?]].
+  DocWikilink:
+    type: string
+    pattern: '^\[\[[A-Za-z0-9][A-Za-z0-9._/-]*\]\]$'
+    description: >-
+      A wikilink naming an entity by id or a planning document by slug:
+      [[DR-0001-slow-ci]] or [[roadmap]].
+
+records:
+  AppliesTo:
+    description: 'Where a standard binds.'
+    strict: true
+    props:
+      paths: { list: { type: string, minLength: 1 }, minItems: 1, unique: true, required: true }
+
+enums:
+  PrincipleState: [open/draft, open/published, closed/retired]
+  StandardState: [open/draft, open/proposed, open/active, closed/superseded, closed/deprecated]
+  Enforcement: [advise, block]
+  SeverityFloor: [violation, tension, drift]
+  DecisionState: [open/proposed, open/accepted, closed/superseded, closed/deprecated]
+  DriverState: [open/proposed, open/validated, closed/resolved, closed/retired]
+  DriverKind: [pain-point, use-case, opportunity]
+  ProductState: [open/draft, open/active, closed/sunset]
+  CapabilityState: [open/planned, open/building, open/verified, closed/retired]
+  CapabilityKind:
+    - system
+    - subsystem
+    - service
+    - workflow
+    - component
+    - datastore
+    - external
+    - module
+    - adapter
+    - generated
+    - page
+  Audience: [user, system]
+  TermState: [open/draft, open/active, closed/retired]
+  ReferenceState: [open/draft, open/active, closed/retired]
+
+kinds:
+  principle:
+    description: 'A belief that drives design judgment.'
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^P-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical P-NNNN shape:
+          'P-' + 4 zero-padded chars [0-9A-Z] (Principles use incrementing numbering). Never renamed
+          once assigned.
+      state:
+        enum: PrincipleState
+        default: open/draft
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. open/draft: actively
+          being authored; open/published: stable for downstream reference; closed/retired: the
+          principle no longer drives design judgment but is retained for historical reference.
+      related:
+        list: { ref: [principle, standard] }
+        default: []
+        description: >-
+          Cross-references to other principles or standards. Slug is optional.
+      tags:
+        list: { type: string, minLength: 1 }
+        default: [principle/project]
+        description: >-
+          Free-form labels. MUST include exactly one principle/<category> tag (product | technical |
+          project | llm-ai). Per-type extension of the common `tags` field, adding the
+          `contains`/minContains/maxContains constraint.
+    rules:
+      - contains:
+          prop: tags
+          pattern: '^principle/(product|technical|project|llm-ai)$'
+          min: 1
+          max: 1
+          message: 'tags must include exactly one principle/<category> tag (product | technical | project | llm-ai)'
+    document:
+      type: principle
+      folder: principles
+      links: wikilink
+      body:
+        order: strict
+        allowUnknown: false
+        sections:
+          - Summary
+          - Statement
+          - Why
+          - 'How it applies'
+          - { name: Examples, optional: true }
+          - Implications
+          - { name: Notes, optional: true }
+  standard:
+    description: >-
+      A prescriptive rule about the codebase: an architectural rule, design convention, style
+      requirement or workflow expectation.
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^S-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical S-NNNN shape:
+          'S-' + 4 zero-padded chars [0-9A-Z] (Standards use incrementing numbering). Never renamed
+          once assigned.
+      state:
+        enum: StandardState
+        default: open/proposed
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. Standards move from
+          open/draft → open/proposed → open/active; closed/superseded means a newer Standard
+          replaces this one; closed/deprecated means the rule no longer applies.
+      related:
+        list: { type: DocWikilink }
+        default: []
+        description: >-
+          Cross-references. Entries are wikilinks — typically to other entities by id (slug optional), but may also reference non-entity planning docs
+          by their wikilink slug.
+      applies_to:
+        type: AppliesTo
+        required: true
+        description: >-
+          Scope of the rule. Required. `paths` is a list of glob patterns naming where the rule
+          binds.
+      supersedes:
+        ref: standard
+        description: >-
+          Wikilink to the Standard this one replaces, if any. Slug is optional.
+      superseded_by:
+        ref: standard
+        description: >-
+          Wikilink to the Standard that replaces this one, if any. Required when state is
+          closed/superseded. Slug is optional.
+      enforcement:
+        enum: Enforcement
+        description: >-
+          How hard `verify changes` enforces this standard. 'advise': its findings never block, even
+          when the project is blocking. 'block': they block at this standard's own floor, even when
+          the project is advisory. Absent: the project-wide `verify.blocking` and
+          `verify.severity_floor` apply.
+      severity_floor:
+        enum: SeverityFloor
+        description: >-
+          Lowest severity of this standard's findings that blocks. Only with `enforcement: block`;
+          when absent the project's `verify.severity_floor` applies.
+      deprecation_note:
+        type: string
+        minLength: 1
+        description: >-
+          Short note on why the standard was deprecated. Required when state is deprecated.
+    rules:
+      - requiredWhen: { prop: superseded_by, where: { state: closed/superseded } }
+      - requiredWhen: { prop: deprecation_note, where: { state: closed/deprecated } }
+      - allowedWhen:
+          prop: severity_floor
+          where: { enforcement: block }
+          message: "severity_floor requires enforcement: 'block'"
+    document:
+      type: standard
+      folder: standards
+      links: wikilink
+      body:
+        order: none
+        allowUnknown: true
+        sections:
+          - Summary
+          - { name: Rule, aliases: [Standard, Statement] }
+          - { name: Why, aliases: [Rationale] }
+          - { name: 'How to apply', aliases: [Application, 'How this applies'] }
+          - { name: Anti-examples, optional: true, aliases: [Counter-examples, Violations] }
+          - { name: Scope, optional: true }
+          - { name: Notes, optional: true }
+          - { name: References, optional: true }
+  decision:
+    description: 'A recorded choice: what was decided, why, and what it replaces.'
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^D-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical shape:
+          'D-' + 4 chars [0-9A-Z]. Decisions mint base-36 ids so parallel branches do not collide;
+          sequential ids are accepted too.
+          Never renamed once assigned.
+      state:
+        enum: DecisionState
+        default: open/proposed
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. Decisions move from
+          open/proposed → open/accepted; closed/superseded means a newer Decision replaces this one;
+          closed/deprecated means the decision no longer applies.
+      related:
+        list: { type: DocWikilink }
+        default: []
+        description: >-
+          Cross-references. Entries are wikilinks — typically to other entities by id (slug optional), but may also reference non-entity planning docs
+          by their wikilink slug (e.g. [[roadmap]]).
+      supersedes:
+        ref: decision
+        description: >-
+          Wikilink to the Decision this one replaces, if any. Slug is optional.
+      superseded_by:
+        ref: decision
+        description: >-
+          Wikilink to the Decision that replaces this one, if any. Required when state is
+          closed/superseded. Slug is optional.
+      deprecation_note:
+        type: string
+        minLength: 1
+        description: >-
+          Short note on why the decision was deprecated. Required when state is deprecated.
+    rules:
+      - requiredWhen: { prop: superseded_by, where: { state: closed/superseded } }
+      - requiredWhen: { prop: deprecation_note, where: { state: closed/deprecated } }
+    document:
+      type: decision
+      folder: decisions
+      recordFile: README.md
+      links: wikilink
+      body:
+        order: none
+        allowUnknown: true
+        sections:
+          - Summary
+          - { name: Decision, aliases: [Recommendation, Conclusion, Resolution] }
+          - { name: Status, optional: true }
+          - { name: Context, optional: true, aliases: ['What this is', Background] }
+          - { name: Why, optional: true, aliases: [Rationale] }
+          - { name: 'Prior art', optional: true, aliases: ['Alternatives elsewhere'] }
+          - { name: 'Options considered', optional: true }
+          - { name: Consequences, optional: true, aliases: [Implications] }
+          - { name: Migration, optional: true }
+          - { name: 'Out of scope', optional: true }
+          - { name: 'Open questions', optional: true }
+          - { name: Notes, optional: true }
+          - { name: References, optional: true }
+  driver:
+    description: 'A motivating force behind a product: the root of the why chain.'
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^DR-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical DR-NNNN shape:
+          'DR-' + 4 zero-padded chars [0-9A-Z] (Drivers use incrementing numbering; 'D' is taken by
+          Decision). Never renamed once assigned.
+      state:
+        enum: DriverState
+        default: open/proposed
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. open/proposed:
+          hypothesized, not yet evidence-backed; open/validated: backed by cited evidence;
+          closed/resolved: the driver has been fully addressed; closed/retired: no longer motivating
+          work.
+      title:
+        type: string
+        minLength: 1
+        required: true
+        description: >-
+          Human-readable headline stating the driver in one line. Frontmatter is canonical; the body
+          opens with `# <title>` for readability.
+      created:
+        type: IsoDate
+        required: true
+        description: 'ISO date the driver was first authored.'
+      last_reviewed: { type: IsoDate, description: 'ISO date the driver was last reviewed.' }
+      related:
+        list: { type: EntityWikilink }
+        default: []
+        description: >-
+          Cross-references to other entities as wikilinks (any AA-NNNN id). Slug is optional.
+      kind:
+        enum: DriverKind
+        required: true
+        description: >-
+          The flavour of motivation: pain-point (friction to remove), use-case (workflow to enable),
+          or opportunity (upside to capture).
+      product:
+        ref: product
+        required: true
+        description: >-
+          Wikilink to the Product this driver motivates (PR-NNNN). Slug is optional.
+    document:
+      type: driver
+      folder: drivers
+      links: wikilink
+      body:
+        order: strict
+        allowUnknown: false
+        sections:
+          - Statement
+          - 'Who/what it affects'
+          - Evidence
+          - 'Toward resolution'
+          - { name: Notes, optional: true }
+  product:
+    description: >-
+      A thing this project builds and ships; it scopes the drivers and goals beneath it.
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^PR-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical PR-NNNN shape:
+          'PR-' + 4 zero-padded chars [0-9A-Z] (Products use incrementing numbering; 'P' is taken by
+          Principle). Never renamed once assigned.
+      state:
+        enum: ProductState
+        default: open/draft
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. open/draft: boundary
+          still being defined; open/active: built and operated; closed/sunset: no longer built or
+          operated.
+      title:
+        type: string
+        minLength: 1
+        required: true
+        description: >-
+          Human-readable product name. Frontmatter is canonical; the body opens with `# <title>` for
+          readability.
+      created:
+        type: IsoDate
+        required: true
+        description: 'ISO date the product was first authored.'
+      last_reviewed: { type: IsoDate, description: 'ISO date the product was last reviewed.' }
+      related:
+        list: { type: string, pattern: '^\[\[[^|\]]+\]\]$' }
+        default: []
+        description: >-
+          Cross-references as wikilinks. Products may link narrative docs ([[N-41AZ-vision]]) as
+          well as entities, so any wikilink target is legal.
+    document:
+      type: product
+      folder: products
+      links: wikilink
+      body:
+        order: strict
+        allowUnknown: true
+        sections:
+          - Summary
+          - 'What it is'
+          - Boundary
+          - { name: 'Drivers & goals', optional: true }
+          - { name: Status, optional: true }
+          - { name: References, optional: true }
+  capability:
+    description: 'Something the system provides, a node of the capability tree.'
+    version: '3'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^C-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical C-NNNN shape:
+          'C-' + 4 zero-padded chars [0-9A-Z] (Capabilities use incrementing numbering). Never
+          renamed once assigned.
+      state:
+        enum: CapabilityState
+        default: open/planned
+        description: >-
+          Lifecycle stage. open/* states are active; closed/* are terminal. open/planned: described
+          but not yet built; open/building: implementation in flight; open/verified: implemented and
+          observed working as described; closed/retired: no longer provided.
+      title:
+        type: string
+        minLength: 1
+        required: true
+        description: >-
+          Human-readable name of the capability. Frontmatter is canonical; the body opens with `#
+          <title>` for readability.
+      created:
+        type: IsoDate
+        required: true
+        description: 'ISO date the capability was first authored.'
+      last_reviewed: { type: IsoDate, description: 'ISO date the capability was last reviewed.' }
+      related:
+        list: { type: EntityWikilink }
+        default: []
+        description: >-
+          Cross-references to other entities as wikilinks (any AA-NNNN id). Slug is optional.
+      kind:
+        enum: CapabilityKind
+        description: >-
+          Structural grain of the capability — what kind of structure it names (system, subsystem,
+          service, workflow, component, datastore, external, module, adapter, generated, page).
+          Absent = ungraded. Orthogonal to `audience`; see capability/definition.md for the grain
+          rubric.
+      audience:
+        enum: Audience
+        default: system
+        description: >-
+          Which index section the capability belongs to: user (the capability's direct consumer is
+          an end user — the old `kind: feature`) or system (consumed by the system itself — the old
+          `kind: technical`).
+      parent_key:
+        ref: capability
+        nullable: true
+        default: null
+        description: >-
+          Wikilink to the parent Capability, or null for a tree root. Slug is optional.
+      locations:
+        list: { type: string }
+        default: []
+        description: >-
+          Code anchors realizing the capability, in the five-form Location grammar shared with task
+          touchpoints: `path/to/file.ts`, `path/to/file.ts#symbol`, `path/to/file.ts:42`,
+          `path/to/dir/`, or a glob. Every form degrades to a path/glob. `entities audit` warns
+          (anchor rot) when a stored location no longer resolves in the tree.
+      product:
+        ref: product
+        description: >-
+          Wikilink to the Product this capability belongs to (PR-XXXX). Absent = unassigned.
+          Planning use: with `audience: user` it is the features lens — which product's feature
+          surface the capability is part of.
+    document:
+      type: capability
+      folder: capabilities
+      links: wikilink
+      body:
+        order: strict
+        allowUnknown: false
+        sections:
+          - Summary
+          - Statement
+          - 'What it provides'
+          - { name: 'Contained sub-features', optional: true }
+          - { name: 'Lifecycle map', optional: true }
+          - { name: Inputs, optional: true }
+          - { name: Outputs, optional: true }
+          - { name: 'Hook points', optional: true, aliases: ['Hook points / extension surfaces'] }
+          - { name: 'Underlying implementation', optional: true }
+          - { name: Notes, optional: true }
+  term:
+    description: 'A word of the project vocabulary, with its definition.'
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^TM-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical TM-NNNN shape:
+          'TM-' + 4 zero-padded chars [0-9A-Z] (Terms use incrementing numbering). Never renamed
+          once assigned.
+      state:
+        enum: TermState
+        default: open/active
+        description: >-
+          Lifecycle stage. open/active: adopted vocabulary, in use today (the default — a term is
+          captured because it is in use); open/draft: proposed vocabulary, not yet settled;
+          closed/retired: no longer used, kept for link stability.
+      related:
+        list: { type: DocWikilink }
+        default: []
+        description: >-
+          The glossary's Source column: wikilinks to the decisions, standards, and principles where
+          the term is normative. Entries are wikilinks — typically to entities by id (slug optional), but may also reference non-entity planning docs
+          by their wikilink slug.
+      aliases:
+        list: { type: string, minLength: 1 }
+        default: []
+        description: >-
+          Alternate names for the term (e.g. 'protocol adapter' for Adapter, 'deterministic tail'
+          for Tail). Rendered beside the term in the generated glossary.
+    document:
+      type: term
+      folder: terms
+      links: wikilink
+      body:
+        order: none
+        allowUnknown: true
+        sections:
+          - Definition
+          - { name: Contrast, optional: true, aliases: ['Not to be confused with'] }
+          - { name: Notes, optional: true }
+          - { name: References, optional: true }
+  reference:
+    description: 'An external source the project leans on.'
+    version: '2'
+    extends: Document
+    strict: true
+    props:
+      id:
+        type: string
+        pattern: '^RF-[0-9A-Z]{4}$'
+        required: true
+        description: >-
+          Immutable identifier in canonical RF-NNNN shape:
+          'RF-' + 4 zero-padded chars [0-9A-Z] (References use incrementing numbering). Never
+          renamed once assigned.
+      state:
+        enum: ReferenceState
+        default: open/active
+        description: >-
+          Lifecycle stage. open/active: in use — cited by current decisions/standards (the default —
+          a reference is captured because it is leaned on); open/draft: captured, not yet vetted or
+          not yet load-bearing; closed/retired: no longer leaned on, kept for link stability.
+      related:
+        list: { type: DocWikilink }
+        default: []
+        description: >-
+          The roster's Cited-by column: wikilinks to the decisions, standards, and tasks that lean
+          on this source. Entries are wikilinks — typically to entities by id (slug optional), but may also reference non-entity planning docs by
+          their wikilink slug.
+      url:
+        type: string
+        format: uri
+        description: >-
+          The external location of the source. Optional — a reference may be a book, a local
+          artifact, or offline material. Rendered as the host-labelled Link cell in the generated
+          roster.
+    document:
+      type: reference
+      folder: references
+      links: wikilink
+      body:
+        order: none
+        allowUnknown: true
+        sections:
+          - Summary
+          - { name: Material, optional: true }
+          - { name: Notes, optional: true }

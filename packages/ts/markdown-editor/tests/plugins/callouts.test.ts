@@ -44,6 +44,22 @@ describe('callouts', () => {
     expect(decos).toContainEqual(expect.objectContaining({ from: 2, to: 9, kind: 'widget' }))
   })
 
+  test('a type named like an object property takes the note accent', () => {
+    const state = makeState('> [!constructor]\n\nx', { selection: 18 })
+    expect(inlineDecorations(state)).toContainEqual(
+      expect.objectContaining({
+        from: 0,
+        kind: 'line',
+        class: 'cm-callout-line cm-callout-note cm-callout-title-line',
+      }),
+    )
+  })
+
+  test('source mode draws no callout or fence chrome', () => {
+    const state = makeState('> [!note]\n> x\n\n```js\ncode\n```', { mode: 'source' })
+    expect(inlineDecorations(state).filter((deco) => deco.kind === 'line')).toEqual([])
+  })
+
   test('a plain blockquote is not a callout', () => {
     const state = makeState('> just quoting\n\nx', { selection: 16 })
     const decos = inlineDecorations(state)

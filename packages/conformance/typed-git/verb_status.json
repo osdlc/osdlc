@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "verb_status": {
       "description": "Status, the index, ignore and attribute queries, and the work-tree writes (add, rm --cached, restore, checkout-index, clean, reset, checkout).",
@@ -848,6 +848,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]
@@ -872,6 +873,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]
@@ -900,6 +902,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet",
                   "--ignore-submodules=none",
@@ -926,6 +929,7 @@
               {
                 "argv": [
                   "diff",
+                  "--no-relative",
                   "--cached",
                   "--quiet"
                 ]

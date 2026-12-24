@@ -118,14 +118,13 @@ const hints = computed(() => [
 ])
 
 /**
- * ⌘⇧P anywhere in the surface, the bar's input included. The same chord binds
+ * ⇧⌘P anywhere in the surface, the bar's input included. The same chord binds
  * `shell.commandPaletteCommands` (`plugins/command-palette.client.ts`), which the
  * dispatcher also runs on this press when focus is outside a text control; that
  * second `switchToCommands` changes nothing.
  */
 function isCommandsChord(event: KeyboardEvent): boolean {
-  const mod = os.value === 'mac' ? event.metaKey : event.ctrlKey
-  return mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p'
+  return matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })
 }
 
 function onKeydown(event: KeyboardEvent): void {

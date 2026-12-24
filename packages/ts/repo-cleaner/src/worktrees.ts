@@ -39,6 +39,7 @@ import {
   inspectSubmodules,
   missingSubmodulesNote,
   missingSubmodulesPhrase,
+  strayFilesNote,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
@@ -62,7 +63,7 @@ import {
   type WorktreeRow,
 } from './types.ts'
 import { porcelainPath } from './porcelain.ts'
-import { isDir, plural } from './util.ts'
+import { isDir, mayExist, plural, readErrorText } from './util.ts'
 
 /** What {@link workPhrase} words. */
 export interface HeldWork {
@@ -285,7 +286,16 @@ function readBlockers(opts: {
     // Status hides edits to flagged files, so "clean" cannot be trusted, and a
     // nested repository has its own history. A submodule's count too: `--force`
     // removes its files with the rest.
-    const own = readIndexHazards(git.at(path), path)
+    let own: ReturnType<typeof readIndexHazards> = { hiddenIndexPaths: [], nestedRepositories: [] }
+    if (submodules.error === null) {
+      try {
+        own = readIndexHazards(git.at(path), path)
+      } catch (err) {
+        evidence.readError = readErrorText(err)
+        delete evidence.dirtyFiles
+        delete evidence.unpushedCommits
+      }
+    }
     const inSubmodules = (pick: (s: SubmoduleReport['submodules'][number]) => string[]) =>
       submodules.submodules.flatMap((s) => pick(s).map((p) => `${s.path}/${p}`))
     const hidden = [...own.hiddenIndexPaths, ...inSubmodules((s) => s.hiddenIndexPaths)]
@@ -303,7 +313,7 @@ function readBlockers(opts: {
       evidence.nestedRepositories = nested
       out.push([
         'nested-repository',
-        `Nested repositories (${nested.join(', ')}) have their own history; move them out before removing the worktree.`,
+        `Nested repositories (${nested.join(', ')}) have their own history; move them out, or only the \`.git\` of one that holds tracked files, before removing the worktree.`,
       ])
     }
   }
@@ -312,6 +322,12 @@ function readBlockers(opts: {
     out.push([
       'submodule-unreadable',
       `Could not read ${unreadablePhrase(submodules.unreadable)}; check them by hand, then sweep again.`,
+    ])
+  } else if (evidence.readError !== undefined) {
+    // Not on top of a submodule that says it: that alone makes `git status` fail.
+    out.push([
+      'worktree-unreadable',
+      `Could not read the worktree (${evidence.readError}); run \`git status\` there and repair it, then sweep again.`,
     ])
   }
 
@@ -504,9 +520,10 @@ function judgeWorktree(opts: {
 
   // A directory whose `.git` is gone is no longer a checkout: git lists it as
   // prunable and `git status` inside it fails. Treat it as gone; the prune
-  // that drops its registration leaves the directory alone.
+  // that drops its registration leaves the directory alone. One that may not be
+  // entered is not gone: git cannot read it, and it is held back for that.
   const dirPresent = isDir(path)
-  const onDisk = dirPresent && existsSync(join(path, '.git'))
+  const onDisk = mayExist(join(path, '.git'))
   evidence.onDisk = onDisk
   evidence.directoryLeft = dirPresent && !onDisk
 
@@ -532,7 +549,11 @@ function judgeWorktree(opts: {
   let unpushed: string[] = []
   /** What did not resolve when the commits ahead could not be counted. */
   let unresolved: string | undefined
-  if (onDisk) {
+  if (submodules.error !== null) {
+    // Not counted as 0, which would say that it is clean: what it holds is not
+    // known, and `readBlockers` holds it back.
+    evidence.readError = submodules.error
+  } else if (onDisk) {
     dirtyFiles = submodules.worktreeDirtyFiles
     dirtyLines = submodules.worktreeDirtyLines
     if (submodules.missing.length > 0) evidence.missingSubmodules = submodules.missing
@@ -558,8 +579,10 @@ function judgeWorktree(opts: {
     }
     evidence.compareAgainst = compareAgainst
   }
-  evidence.dirtyFiles = dirtyFiles
-  evidence.unpushedCommits = unpushed.length
+  if (submodules.error === null) {
+    evidence.dirtyFiles = dirtyFiles
+    evidence.unpushedCommits = unpushed.length
+  }
 
   const branchExists = !!branch && git.at(repo.root).resolveRef(`refs/heads/${branch}`) !== null
   evidence.branchExists = branchExists
@@ -752,6 +775,7 @@ function judgeWorktree(opts: {
     ...(unlanded && unpushed.length > 0
       ? [`Ahead of ${held.against}: ${listed(unpushed, '; ')}.`]
       : []),
+    ...submodules.dirty.filter((s) => !s.populated).map(strayFilesNote),
     ...(submoduleWork
       ? [
           `Removing it also deletes the work in ${submoduleWorkText}, whose git dirs live in the worktree's own.`,

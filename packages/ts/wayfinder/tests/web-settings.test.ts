@@ -44,6 +44,13 @@ describe('the Runners section', () => {
     expect(html).toContain('Order: alphabetical')
     expect(html).not.toContain('the default the default')
   })
+
+  test('says which file a reorder is saved in', () => {
+    const from = (source: string): string =>
+      openSettings(config({}, [{ key: 'runners.order', value: ['just'], source }]), ['just'])
+    expect(from('user')).toContain('the order is saved in your user config')
+    expect(from('project')).toContain('the order is saved in the project file')
+  })
 })
 
 describe('the Execution section', () => {
@@ -176,10 +183,184 @@ describe('Save', () => {
     expect(document.querySelector('.set-dirty')!.textContent).toBe('1 unsaved')
   })
 
+  test('an edit made while Save writes stays staged', async () => {
+    const start = config({}, [{ key: 'runners.disabled', value: [], source: 'project' }])
+    document.getElementById('settings-body')!.innerHTML = openSettings(start, ['just', 'make'])
+    const box = (runner: string): HTMLInputElement =>
+      document.querySelector<HTMLInputElement>(`[data-set-runner="${runner}"]`)!
+    box('make').checked = false
+    click('[data-set-runner="make"]')
+    const saved = commit()
+    box('just').checked = false
+    click('[data-set-runner="just"]')
+    await saved
+    expect(box('just').checked).toBe(false)
+    expect(document.querySelector('.set-dirty')!.textContent).toBe('1 unsaved')
+    await commit()
+    const values = calls.filter((c) => c.path.endsWith('/config/set')).map((c) => c.body['value'])
+    expect(values).toEqual(['["make"]', '["just","make"]'])
+  })
+
+  test('an edit undone while Save writes it stays staged', async () => {
+    const start = config({}, [{ key: 'runners.disabled', value: [], source: 'project' }])
+    document.getElementById('settings-body')!.innerHTML = openSettings(start, ['just'])
+    listing([{ key: 'runners.disabled', value: ['just'], source: 'project' }])
+    const box = (): HTMLInputElement =>
+      document.querySelector<HTMLInputElement>('[data-set-runner="just"]')!
+    box().checked = false
+    click('[data-set-runner="just"]')
+    const saved = commit()
+    box().checked = true
+    click('[data-set-runner="just"]')
+    await saved
+    expect(box().checked).toBe(true)
+    expect(document.querySelector('.set-dirty')!.textContent).toBe('1 unsaved')
+    await commit()
+    const values = calls.filter((c) => c.path.endsWith('/config/set')).map((c) => c.body['value'])
+    expect(values).toEqual(['["just"]', '[]'])
+  })
+
+  test('the read after Save leaves the focus and the place in the dialog alone', async () => {
+    const body = document.getElementById('settings-body')!
+    document.getElementById('settings')!.setAttribute('open', '')
+    body.innerHTML = openSettings(config(), ['just'])
+    click('[data-set-runner="just"]')
+    const rest = globalThis.fetch
+    let release = (): void => {}
+    const gate = new Promise<void>((done) => (release = done))
+    let reading = false
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('/list') && !url.endsWith('/config/list')) {
+        reading = true
+        await gate
+      }
+      return rest(url, init)
+    })
+    const saved = commit()
+    await vi.waitFor(() => expect(reading).toBe(true))
+    document.getElementById('set-path')!.focus()
+    body.scrollTop = 500
+    release()
+    await saved
+    expect(document.activeElement?.id).toBe('set-path')
+    expect(body.scrollTop).toBe(500)
+  })
+
+  test('a runner name in the config with a direction control is shown replaced', () => {
+    const evil = 'a\u202eb'
+    const settings = ['runners.order', 'runners.disabled'].map((key) => ({
+      key,
+      value: [evil],
+      source: 'project',
+    }))
+    const host = document.createElement('div')
+    const locations = [{ layer: 'project', path: `/${evil}/wayfinder.config.json`, exists: true }]
+    host.innerHTML = openSettings(config({ locations }, settings), [])
+    expect(host.textContent).toContain('a')
+    expect(host.textContent).not.toContain('\u202e')
+  })
+
+  test('a failed reset of the order keeps it', async () => {
+    const order = { key: 'runners.order', value: ['moon', 'make', 'just'], source: 'user' }
+    listing([order])
+    const rest = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      url.endsWith('/config/unset')
+        ? Promise.resolve(Response.json({ message: 'cannot write' }, { status: 500 }))
+        : rest(url, init),
+    )
+    state.runnerOrder = order.value
+    document.getElementById('settings-body')!.innerHTML = openSettings(config({}, [order]), [])
+    click('[data-reset-order]')
+    await vi.waitFor(() =>
+      expect(document.querySelector('.set-notice')?.textContent).toContain('cannot write'),
+    )
+    expect(state.runnerOrder).toEqual(['moon', 'make', 'just'])
+    expect(state.runnerOrderSource).toBe('user')
+  })
+
+  test('a reset of the order drops it', async () => {
+    const order = { key: 'runners.order', value: ['make', 'just'], source: 'user' }
+    state.runnerOrder = order.value
+    document.getElementById('settings-body')!.innerHTML = openSettings(config({}, [order]), [])
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/config/unset'))
+        return Response.json({ key: 'runners.order', layer: 'user', file: '/u.json' })
+      if (url.endsWith('/config/list')) return Response.json(config())
+      if (url.endsWith('/trust')) return Response.json({ roots: [] })
+      return Response.json({ reports: [], generatedAt: 0, unknowns: [], cache: [] })
+    })
+    click('[data-reset-order]')
+    await vi.waitFor(() => expect(state.runnerOrder).toEqual([]))
+    expect(state.runnerOrderSource).toBe('default')
+  })
+
+  test('a runner turned off and on again leaves nothing to save, in any file order', () => {
+    const start = config({}, [
+      { key: 'runners.disabled', value: ['make', 'just'], source: 'project' },
+    ])
+    document.getElementById('settings-body')!.innerHTML = openSettings(start, ['just', 'npm'])
+    const box = (): HTMLInputElement =>
+      document.querySelector<HTMLInputElement>('[data-set-runner="npm"]')!
+    box().checked = false
+    click('[data-set-runner="npm"]')
+    expect(document.querySelector('.set-dirty')).not.toBeNull()
+    box().checked = true
+    click('[data-set-runner="npm"]')
+    expect(document.querySelector('.set-dirty')).toBeNull()
+  })
+
+  test('an edit keeps focus on its control and the path being typed', () => {
+    const body = document.getElementById('settings-body')!
+    body.innerHTML = openSettings(config(), ['just'])
+    const field = (): HTMLInputElement => document.getElementById('set-path') as HTMLInputElement
+    field().value = 'vendor'
+    const radio = '[data-set-key="discovery"][data-set-value="walk"]'
+    document.querySelector<HTMLElement>(radio)!.focus()
+    click(radio)
+    expect(document.activeElement === document.querySelector(radio)).toBe(true)
+    expect(field().value).toBe('vendor')
+    click('[data-add-path]')
+    expect(field().value).toBe('')
+    // The only path's button goes with the path. Focus stays in the dialog.
+    document.querySelector<HTMLElement>('[data-drop-path]')!.focus()
+    click('[data-drop-path]')
+    expect(document.activeElement === body).toBe(true)
+  })
+
+  test('a failed grant from Settings says so in the dialog', async () => {
+    state.trustable = true
+    state.catalog = { allowExec: false, reports: [] } as never
+    const read = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      url.endsWith('/trust') && !String(init.body).includes('show')
+        ? Promise.resolve(Response.json({ message: 'cannot write the store' }, { status: 500 }))
+        : read(url, init),
+    )
+    document.getElementById('settings-body')!.innerHTML = openSettings(config(), [])
+    click('[data-trust-repo-settings]')
+    await vi.waitFor(() =>
+      expect(document.querySelector('.set-notice')?.textContent).toBe(
+        'trust failed: cannot write the store',
+      ),
+    )
+    expect(document.querySelector('.set-notice')!.getAttribute('data-kind')).toBe('err')
+  })
+
+  /** Answer `config list` with `settings`, and the rest as before. */
+  function listing(settings: ConfigView['settings']): void {
+    const rest = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      url.endsWith('/config/list')
+        ? Promise.resolve(Response.json(config({}, settings)))
+        : rest(url, init),
+    )
+  }
+
   test('a reorder goes to the project file when it sets the order, else the user file', async () => {
-    state.runnerOrderSource = 'project'
+    listing([{ key: 'runners.order', value: ['just', 'make'], source: 'project' }])
     await saveRunnerOrder(['make', 'just'])
-    state.runnerOrderSource = 'default'
+    listing([])
     await saveRunnerOrder(['just', 'make'])
     const sets = calls.filter((c) => c.path.endsWith('/config/set')).map((c) => c.body)
     expect(sets).toEqual([

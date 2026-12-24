@@ -115,13 +115,24 @@ export const GIT_LEGEND: Legend = {
     title: 'Holds another repository',
     means:
       'A folder in the worktree is a git repository of its own, with history this worktree does not track. Removing the worktree would delete it, so it is refused.',
-    todo: [{ text: 'Move the nested repositories out of the worktree' }, SWEEP_AGAIN],
+    todo: [
+      {
+        text: 'Move the nested repositories out of the worktree, or only the .git of one that holds tracked files',
+      },
+      SWEEP_AGAIN,
+    ],
   },
   'submodule-unreadable': {
     title: 'Submodule could not be read',
     means:
       'The state of a submodule could not be read, so it may hold work no remote has. The worktree is refused.',
     todo: [{ text: 'Check the submodules by hand', flag: 'git submodule status' }, SWEEP_AGAIN],
+  },
+  'worktree-unreadable': {
+    title: 'Worktree could not be read',
+    means:
+      'The worktree could not be read, for example because its index is damaged, so what it holds is not known. It is refused.',
+    todo: [{ text: 'Check the worktree by hand', flag: 'git status' }, SWEEP_AGAIN],
   },
   'branch-in-other-worktree': {
     title: 'Branch checked out elsewhere',
@@ -293,7 +304,7 @@ export const GIT_LEGEND: Legend = {
   'fail:unsafe-force': {
     title: 'Would now lose files',
     means:
-      'Removing it takes a forced remove, and it now holds files or submodule work that the plan did not show or that were not allowed. It was not removed.',
+      'It now holds files, submodule work or another repository that the plan did not show or that were not allowed. It was not removed.',
     todo: [SWEEP_AGAIN],
   },
   'fail:operation-in-progress': {

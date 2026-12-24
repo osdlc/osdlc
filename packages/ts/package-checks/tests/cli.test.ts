@@ -26,8 +26,15 @@ test('a bad command line exits 2 with the usage', async () => {
   assert.equal(await main(['stage', '--nope', 'x']), 2)
   assert.equal(await main(['first-release']), 2)
   assert.equal(await main(['unpublished', 'x']), 2)
+  assert.equal(await main(['logins', 'x']), 2)
+  assert.equal(await main(['publish', 'x']), 2)
   assert.equal(await main(['first-release', '--nope', 'x']), 2)
   assert.match(err, /usage: package-checks ts/)
+  // Not read as a folder or a revision.
+  for (const command of ['ts', 'layer-smoke', 'affected'])
+    assert.equal(await main([command, '--nope']), 2, command)
+  assert.equal(await main(['semver', '--nope', 'HEAD^1']), 2)
+  assert.match(err, /affected takes no option --nope/)
 })
 
 test('config prints one setting, with the default filled in', async () => {

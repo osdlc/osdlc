@@ -408,7 +408,11 @@ runner's result under a directory you choose.
 as soon as every runner has answered, then hashes the files and writes the
 store in the background. `stored` settles when the writes end; await it
 before the process exits.
-`project.runners.readCached(profile, dir)` reads it back without running
+Neither stores a runner that was stopped at its probe timeout or had not
+answered when `signal` aborted, because with its tool killed a runner can still
+answer with less. An earlier entry for it stays. Runners that had answered are
+stored.
+`project.runners.readCached(profile, dir)` reads the store back without running
 anything, and says per runner whether the entry is `fresh`, `stale` or a
 `miss`. An entry goes stale when a file it read or matched changes, when its
 detection evidence changes, or, for an `exec` runner, after a maximum age. It

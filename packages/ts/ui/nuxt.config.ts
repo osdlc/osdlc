@@ -53,9 +53,8 @@ export default defineNuxtConfig({
       // uncompiled and passing by accident.
       include: [join(layerDir, 'tests/**/*'), join(layerDir, 'scripts/**/*')],
       // The whole `tests/` and `scripts/` trees, not just the three suffixes:
-      // tests/ also holds helpers a suite imports (the mount helper in
-      // tests/setup/, the page-injected rasteriser in tests/e2e/) whose names
-      // match no suffix. The suites import `vitest` and `@playwright/test`,
+      // tests/ also holds helpers a suite imports (the mount helpers in
+      // tests/setup/) whose names match no suffix. The suites import `vitest` and `@playwright/test`,
       // and scripts/ imports `@playwright/test`; neither resolves from a
       // scoped install of a consuming app.
       // The suffix patterns stay for the dev-time files under `app/`, which the

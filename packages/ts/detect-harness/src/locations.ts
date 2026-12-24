@@ -23,7 +23,7 @@
  *
  * Facts the harness knowledge file states at moderate strength or better are read
  * from it; the rest are constants here, asserted against it by the tests.
- * Runtime: `node:path`, and `node:fs` through `@osdlc/harness-knowledge`.
+ * Runtime-agnostic: `node:path` only.
  */
 
 import { fact } from '@osdlc/harness-knowledge'

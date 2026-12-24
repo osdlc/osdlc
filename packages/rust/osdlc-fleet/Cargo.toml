@@ -1,0 +1,33 @@
+[package]
+name = "osdlc-fleet"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "A thin wrapper over tiered-dirs for one vendor: the vendor is a required parameter, the override variables are FLEET_*, and the Fleet type keeps one short entry point."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["directories", "xdg", "app-dirs", "config", "cache"]
+categories = ["filesystem", "config"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+# Held back until its owner publishes the first release: the crate is new to
+# crates.io, and the owner publishes it by hand. See release-plz.toml.
+publish = false
+
+# `fleet` is taken on crates.io, so the package is `osdlc-fleet`. The library
+# keeps the short name, so code writes `fleet::Fleet`.
+[lib]
+name = "fleet"
+
+[dependencies]
+tiered-dirs = { workspace = true }
+
+[lints]
+workspace = true

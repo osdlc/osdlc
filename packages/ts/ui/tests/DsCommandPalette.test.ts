@@ -63,10 +63,7 @@ interface Item {
   disabled?: boolean
 }
 
-/**
- * Mount the palette closed, then open it — the palette seeds `activeKey` from
- * a `modelValue` watcher, so a palette mounted already-open has no active row.
- */
+/** Mount the palette closed, then open it, as a host that keeps it mounted does. */
 async function openPalette(items: Item[]) {
   const selected: string[] = []
   const open = ref(false)

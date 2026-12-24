@@ -13,7 +13,8 @@ export interface CollectionMapping {
   contentDir: string
   /**
    * Route template for build-time [[wikilink]] resolution, e.g.
-   * `/posts/:slug`. `null` (or omitted) means the collection has no page
+   * `/posts/:slug`. `:slug` is the note's path under `contentDir` without
+   * `.md`, as written, not Astro's slugged `entry.id`. `null` (or omitted) means the collection has no page
    * route, so links to it render as a non-clickable relation span.
    */
   route?: string | null
@@ -27,7 +28,7 @@ export interface CollectionMapping {
 }
 
 export interface AssetsConfig {
-  /** Filesystem dir assets are written to (transform) / read from (export). */
+  /** Filesystem dir assets are written to (transform) / read from (export), relative to astroRoot. */
   publicDir: string
   /** URL prefix used in rewritten markdown image `src` values. */
   publicBase: string
@@ -36,14 +37,15 @@ export interface AssetsConfig {
 }
 
 /**
- * What a dangling typed wikilink-ref (`[[type/slug]]` whose target doesn't
- * exist) does at build time. `error` hard-fails the build naming the offending
- * link; `warn` degrades to a `wikilink-missing` span (the legacy behaviour).
+ * What a dangling wikilink in a note's body, typed or not (its target names
+ * no note and no published media file), does at build time. `error` hard-fails
+ * the build naming the offending link; `warn` degrades to a `wikilink-missing`
+ * span (the legacy behaviour).
  */
 export type DanglingRefPolicy = 'error' | 'warn'
 
 export interface MarkdownVaultAstroConfig {
-  /** Absolute path to the Astro project root (everything resolves from here). */
+  /** Absolute path to the Astro project root. The file's other paths resolve from here. */
   astroRoot: string
   /** Absolute path to the Obsidian vault root. */
   vault: string
@@ -51,7 +53,7 @@ export interface MarkdownVaultAstroConfig {
   /** Frontmatter keys whose value is a single asset reference (e.g. `cover`). */
   frontmatterAssets: string[]
   collections: CollectionMapping[]
-  /** Build-time behaviour for dangling wikilink-refs. Default `error`. */
+  /** Build-time behaviour for dangling wikilinks. Default `error`. */
   danglingRefPolicy: DanglingRefPolicy
 }
 
@@ -164,7 +166,7 @@ function validateConfig(raw: RawConfig, configPath: string): void {
 }
 
 /** True when `a` and `b` are the same dir or one contains the other. */
-function overlaps(a: string, b: string): boolean {
+export function overlaps(a: string, b: string): boolean {
   return isInside(a, b) || isInside(b, a)
 }
 

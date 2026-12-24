@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/review-state",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Per-pull-request review state that a reviewer and a responder share, kept as JSON on a git ref with compare-and-swap writes, plus the commands that post a review, reply, comment and resolve a thread on GitHub. A library and a review-state command.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

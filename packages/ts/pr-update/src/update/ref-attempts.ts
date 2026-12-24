@@ -120,9 +120,8 @@ export function refAttemptStore(opts: RefAttemptStoreOptions): RefAttemptStore {
 
   return {
     get(key): AttemptRecord | null {
-      const hit = hint(() => store.get(targetKey(key.repo, key.head, key.base)))?.entries.find(
-        (e) => sameKey(e, key),
-      )
+      const payload = hint(() => store.get(targetKey(key.repo, key.head, key.base)))
+      const hit = fresh(payload?.entries ?? []).find((e) => sameKey(e, key))
       return hit === undefined ? null : { failures: hit.failures, reason: hit.reason, at: hit.at }
     },
     recordFailure(key, reason) {

@@ -74,10 +74,7 @@ impl Perform for Collector {
                 self.events.push(Event::Title(rejoin(&params[1..])));
             }
             b"7" => {
-                if let Some(path) = params
-                    .get(1)
-                    .and_then(|u| file_url_path(&String::from_utf8_lossy(u)))
-                {
+                if let Some(path) = file_url_path(&rejoin(&params[1..])) {
                     self.events.push(Event::Cwd(path));
                 }
             }
@@ -131,11 +128,9 @@ fn file_url_path(url: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%'
-            && let Some(v) = path
-                .get(i + 1..i + 3)
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
+            && let Some(v) = path.get(i + 1..i + 3).and_then(crate::frame::from_hex)
         {
-            out.push(v);
+            out.extend(v);
             i += 3;
             continue;
         }
@@ -161,6 +156,13 @@ mod tests {
         let mut s = OscScanner::new();
         let ev = s.scan(b"\x1b]7;file://mac.local/Users/a%20b/dir\x1b\\");
         assert_eq!(ev, vec![Event::Cwd("/Users/a b/dir".into())]);
+    }
+
+    #[test]
+    fn osc7_keeps_what_is_not_an_escape() {
+        let mut s = OscScanner::new();
+        let ev = s.scan(b"\x1b]7;file://h/a;b/%+1%zz%\x07");
+        assert_eq!(ev, vec![Event::Cwd("/a;b/%+1%zz%".into())]);
     }
 
     #[test]

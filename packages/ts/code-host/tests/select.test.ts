@@ -179,6 +179,48 @@ describe('selectCodeHost', () => {
     }
   })
 
+  test.each([
+    'https://user:made@up@git.example.com/o/r',
+    'https://user:made/up@git.example.com/o/r',
+    'https://user:12/up@git.example.com/o/r',
+    'user:made-up@git.example.com/o/r',
+    'made-up:x-oauth-basic@git.example.com:o/r',
+    'https:/user:made-up@git.example.com/o/r',
+    'https://git.example.com/o/r?private_token=made-up',
+    'me@corp.example:made-up@git.example.com/r',
+    'git@git.example.com:o/r?private_token=made-up',
+  ])('a credential is never read as the host, owner or repository: %s', async (url) => {
+    const result = selectCodeHost('/repo', {
+      git: fakeGitRunner(url),
+      gh: noopRunner,
+      forgejoTokenEnv: 'CODE_HOST_TEST_UNSET',
+    })
+    expect(result).toMatchObject({ ok: false, error: { kind: 'bad-remote' } })
+    expect(JSON.stringify(result)).not.toMatch(/made|12|up@/)
+    const env = { FORGEJO_TOKEN: 'tok' }
+    const checks = await authChecksFor('forgejo')({ gh: noopRunner, env }, url)
+    expect(checks.at(-1)).toMatchObject({ name: 'forgejo host', ok: false })
+    expect(JSON.stringify(checks)).not.toMatch(/made|12|up@/)
+  })
+
+  test.each([
+    ['https://user:made-up@git.example.com:3000/o/r.git', 'git.example.com:3000'],
+    ['https://user:made%40up@git.example.com/o/r', 'git.example.com'],
+    ['ssh://git@git.example.com:2222/o/r.git', 'git.example.com'],
+    ['git@git.example.com:o/r.git', 'git.example.com'],
+    ['git.example.com:o/r', 'git.example.com'],
+  ])('an ordinary remote is still read: %s', (url, host) => {
+    const result = selectCodeHost('/repo', {
+      git: fakeGitRunner(url),
+      gh: noopRunner,
+      forgejoTokenEnv: 'CODE_HOST_TEST_UNSET',
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'missing-token', message: expect.stringContaining(`at ${host} needs`) },
+    })
+  })
+
   test('a forgejo override with no origin remote is a no-remote failure', () => {
     const result = selectCodeHost('/repo', {
       git: fakeGitRunner(null),

@@ -50,6 +50,7 @@ describe('markdown-vault-astro cli arguments', () => {
     [['transform', '--clena'], /unknown option --clena/],
     [['check', '-c'], /-c needs a value/],
     [['check', '--vault'], /--vault needs a value/],
+    [['check', '--vault', ''], /--vault needs a value/],
     [['check', 'extra'], /unexpected argument extra/],
   ])('%j is rejected before anything runs', (argv, message) => {
     const r = run(...argv)

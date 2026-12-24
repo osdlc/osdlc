@@ -14,7 +14,13 @@
  */
 
 import { computed, defineComponent, h, ref, watch, type PropType } from 'vue'
-import { classList, hastNodeText, toVueProps, type HastNode } from '../render.ts'
+import {
+  OWN_CLICK_SELECTOR,
+  classList,
+  hastNodeText,
+  toVueProps,
+  type HastNode,
+} from '../render.ts'
 
 export const Callout = defineComponent({
   name: 'Callout',
@@ -60,11 +66,17 @@ export const Callout = defineComponent({
       // The title can hold links, and a link inside a `<button>` is invalid
       // HTML and, worse, folds the callout when followed. So the button is a
       // sibling of the title, as in `HeadingSectionFold`; a click anywhere on
-      // the row but on a link toggles, and the button gives keyboards and
-      // assistive tech their control. The inline style overrides the theme's
+      // the row but on a link or another control toggles, and the button gives
+      // keyboards and assistive tech their control. The inline style overrides the theme's
       // block-wide button so the title stays on the arrow's line.
       const toggle = (event: Event) => {
-        if ((event.target as Element | null)?.closest?.('a')) return
+        const control = (event.target as Element | null)?.closest?.(OWN_CLICK_SELECTOR)
+        if (control && !control.classList.contains('callout-fold-toggle')) {
+          // A control around the whole callout is not in the title. A link there
+          // still wins, since the browser follows it.
+          const inTitle = (event.currentTarget as Element).contains(control)
+          if (inTitle || control.matches('a')) return
+        }
         open.value = !open.value
       }
 

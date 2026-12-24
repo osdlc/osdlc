@@ -6,12 +6,13 @@
  *   package-checks first-release [--dry-run] [--yes] [--workflow <file>] [--environment <name>] <crate> ...
  *
  * It releases `main` as it is on `origin`, from a temporary worktree, so it
- * neither reads nor changes the checkout it runs in. For each crate it:
+ * neither reads nor changes the checkout it runs in. It refuses a crate whose
+ * `publish` list names only other registries. For each crate it:
  *
  * 1. removes `publish = false` from the crate's Cargo.toml, in the worktree
  *    only, and checks the crate's shape as a published crate;
- * 2. publishes every named crate with one `cargo publish`, which orders them
- *    by dependency;
+ * 2. publishes every named crate to crates.io with one `cargo publish`, which
+ *    orders them by dependency, and waits when crates.io takes no more new crates;
  * 3. adds the GitHub Actions trusted publisher through the crates.io API;
  * 4. creates the tag `<crate>/v<version>` and its GitHub release with `gh`.
  *
@@ -19,12 +20,13 @@
  * publish cannot be undone, so it asks first unless `--yes` is given.
  *
  * The token is CARGO_REGISTRY_TOKEN, or the one `cargo login` stored. It needs
- * the `publish-new` and `trusted-publishing` scopes. A dry run needs no token
- * and no `gh` login: it builds and packages the crates and uploads nothing.
+ * the `publish-new` and `trusted-publishing` scopes. The token
+ * and the `gh` login are checked before the publish. A dry run needs neither:
+ * it says which are missing, builds and packages the crates and uploads nothing.
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 
@@ -33,13 +35,18 @@ import { Git } from '@osdlc/typed-git'
 
 import { CONFIG_FILE, loadConfig } from './config.ts'
 import {
+  configsApi,
+  cratesIoToken,
   indexEntries,
+  otherRegistries,
   swappedName,
   USER_AGENT,
   type CargoMetadata,
   type CargoPackage,
 } from './crates-io.ts'
-import { capture, stream } from './run.ts'
+import { githubLogin, cratesIoLogin, loginLine } from './logins.ts'
+import { sections } from './markdown.ts'
+import { capture, tee } from './run.ts'
 import { checkWorkspace, parseToml } from './shape-rs.ts'
 import { githubRepository } from './stage.ts'
 
@@ -55,8 +62,6 @@ const BRANCH = 'main'
 /** crates.io takes this many new crates from one account at once, then one more every ten minutes. */
 const NEW_CRATE_BURST = 5
 
-const CONFIGS_URL = 'https://crates.io/api/v1/trusted_publishing/github_configs'
-
 /** What {@link firstRelease} takes besides the crates. */
 export interface FirstReleaseOptions {
   dryRun?: boolean | undefined
@@ -64,6 +69,8 @@ export interface FirstReleaseOptions {
   yes?: boolean | undefined
   workflow?: string | undefined
   environment?: string | undefined
+  /** Waits for crates.io's limit on new crates; resolves false to stop. The default waits on the clock. */
+  wait?: ((until: Date) => Promise<boolean>) | undefined
   /** The repository root. */
   root?: string | undefined
 }
@@ -92,52 +99,12 @@ export function withoutHold(manifest: string): string {
 
 /** The text under a changelog's `## [<version>]` heading, or under `## [Unreleased]` when it has none. */
 export function releaseNotes(changelog: string, version: string): string {
-  const sections = new Map<string, string>()
-  for (const part of changelog.split(/^## /m).slice(1)) {
-    const [heading = '', ...body] = part.split('\n')
+  const notes = new Map<string, string>()
+  for (const { heading, body } of sections(changelog)) {
     const name = /^\[?([^\]\s]+)/.exec(heading)?.[1]
-    if (name !== undefined) sections.set(name.toLowerCase(), body.join('\n').trim())
+    if (name !== undefined) notes.set(name.toLowerCase(), body.trim())
   }
-  return sections.get(version) || sections.get('unreleased') || ''
-}
-
-/** The crates.io token cargo would use: the environment's, or the one `cargo login` stored; else null. */
-export function cratesIoToken(env: NodeJS.ProcessEnv = process.env): string | null {
-  const fromEnv = env['CARGO_REGISTRY_TOKEN']?.trim()
-  if (fromEnv) return fromEnv
-  const home = env['CARGO_HOME'] || join(homedir(), '.cargo')
-  for (const file of ['credentials.toml', 'credentials']) {
-    const path = join(home, file)
-    if (!existsSync(path)) continue
-    const stored = parseToml(readFileSync(path, 'utf8'))
-    const token = stored['registry']?.token ?? stored['registries']?.['crates-io']?.token
-    if (typeof token === 'string' && token !== '') return token
-  }
-  return null
-}
-
-/** Calls the trusted-publishing API and returns the JSON; an error answer throws with crates.io's reason. */
-async function configsApi(token: string, query: string, body?: object): Promise<unknown> {
-  const res = await fetch(`${CONFIGS_URL}${query}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      'User-Agent': USER_AGENT,
-      Authorization: token,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(30_000),
-  })
-  const text = await res.text()
-  if (res.ok) return JSON.parse(text)
-  let reason = text
-  try {
-    const { errors } = JSON.parse(text) as { errors: { detail: string }[] }
-    reason = errors.map((e) => e.detail).join('; ')
-  } catch {
-    // Not crates.io's error shape: show the answer as it came.
-  }
-  throw new Error(`crates.io answered ${res.status}: ${reason}`)
+  return notes.get(version) || notes.get('unreleased') || ''
 }
 
 /** Adds `publisher` to its crate. Returns false when the crate already has it. */
@@ -188,6 +155,13 @@ async function readTargets(
     }
     if (unreleased.includes(name)) {
       problems.push(`${name}: never released (\`unreleasedCrates\` in ${CONFIG_FILE})`)
+      continue
+    }
+    const others = otherRegistries(pkg)
+    if (others !== null) {
+      problems.push(
+        `${name}: \`publish\` allows only ${others.join(', ')}. Only a crate for crates.io is released here`,
+      )
       continue
     }
     const repository = githubRepository(pkg.repository ?? '')
@@ -257,7 +231,32 @@ export function holds(name: string, manifest: string, releasePlz: string | null)
   return held
 }
 
-async function confirm(question: string): Promise<boolean> {
+/** When crates.io takes the next new crate, from cargo's output, or null when the failure was not its rate limit. */
+export function retryTime(stderr: string, now: Date = new Date()): Date | null {
+  if (!/\b429\b|published too many/.test(stderr)) return null
+  const at = Date.parse(/try again after (.+? GMT)/.exec(stderr)?.[1] ?? '')
+  // A few seconds more, in case the clocks differ.
+  return new Date((Number.isNaN(at) ? now.getTime() + 10 * 60_000 : at) + 5_000)
+}
+
+/** Resolves true at `time`, or false on Ctrl-C. */
+function waitUntil(time: Date): Promise<boolean> {
+  return new Promise((done) => {
+    const finish = (reached: boolean) => {
+      clearInterval(timer)
+      process.off('SIGINT', stop)
+      done(reached)
+    }
+    const stop = () => finish(false)
+    // Reads the clock, since a timer does not run while the machine sleeps.
+    const timer = setInterval(() => {
+      if (Date.now() >= time.getTime()) finish(true)
+    }, 1_000)
+    process.on('SIGINT', stop)
+  })
+}
+
+export async function confirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY)
     throw new Error('not a terminal, so it cannot ask before publishing; pass --yes')
   const prompt = createInterface({ input: process.stdin, output: process.stdout })
@@ -279,17 +278,6 @@ export async function firstRelease(
   const environment = options.environment ?? CRATE_ENVIRONMENT
 
   const token = cratesIoToken()
-  if (!dryRun) {
-    // Checked first: a crate published without these is left half set up.
-    if (token === null)
-      throw new Error(
-        'no crates.io token. Create one at https://crates.io/settings/tokens/new with the scopes ' +
-          'publish-new and trusted-publishing, then run `cargo login` or set CARGO_REGISTRY_TOKEN.',
-      )
-    if (spawnRunner('gh').run(['auth', 'status'], { cwd: root }).exitCode !== 0)
-      throw new Error('gh is missing or not logged in; run `gh auth login` first.')
-  }
-
   const git = new Git(root)
   const ref = `refs/remotes/origin/${BRANCH}`
   git.fetch('origin', `+refs/heads/${BRANCH}:${ref}`)
@@ -316,6 +304,15 @@ export async function firstRelease(
       settings.unreleasedCrates,
     )
 
+    // Checked before the publish: a crate published without these is left half set up.
+    const logins = [
+      await cratesIoLogin(token),
+      ...[...new Set(targets.map((t) => t.repository))].map((r) => githubLogin(r, root)),
+    ]
+    if (!dryRun && logins.some((l) => !l.ok))
+      throw new Error(`Nothing was published.\n${logins.map(loginLine).join('\n')}`)
+    console.log(logins.map(loginLine).join('\n'))
+
     const releasePlzFile = join(workspace, 'release-plz.toml')
     const releasePlz = existsSync(releasePlzFile) ? readFileSync(releasePlzFile, 'utf8') : null
     const stillHeld = new Map<string, string[]>()
@@ -325,7 +322,7 @@ export async function firstRelease(
       writeFileSync(pkg.manifest_path, withoutHold(manifest))
     }
 
-    const pending = targets.filter((t) => !t.published)
+    let pending = targets.filter((t) => !t.published)
     console.log(`origin/${BRANCH} is at ${commit}.`)
     for (const { pkg, published } of targets)
       console.log(`  ${pkg.name} ${pkg.version}${published ? ': already on crates.io' : ''}`)
@@ -340,8 +337,8 @@ export async function firstRelease(
       const list = pending.map((t) => `${t.pkg.name} ${t.pkg.version}`).join(', ')
       if (pending.length > NEW_CRATE_BURST)
         console.log(
-          `crates.io takes ${NEW_CRATE_BURST} new crates at once, then one every ten minutes, so publishing ` +
-            `${pending.length} stops partway. Run this again after about an hour to go on.`,
+          `crates.io takes ${NEW_CRATE_BURST} new crates at once, then one every ten minutes. ` +
+            `Publishing ${pending.length} waits in between, so leave it running.`,
         )
       if (dryRun) console.log('Dry run: nothing is uploaded or changed.')
       else if (
@@ -351,29 +348,10 @@ export async function firstRelease(
         console.log('Nothing published.')
         return 1
       }
-      const argv = [
-        'publish',
-        '--locked',
-        // The worktree differs from the commit only by the removed holds.
-        '--allow-dirty',
-        ...pending.flatMap((t) => ['--package', t.pkg.name]),
-        ...(dryRun ? ['--dry-run'] : []),
-      ]
-      console.log(`\ncargo ${argv.join(' ')}`)
-      // Builds in the checkout's target folder, so dependencies are reused.
-      const target = process.env['CARGO_TARGET_DIR'] ?? join(root, settings.rustWorkspace, 'target')
-      if (stream('cargo', argv, workspace, { CARGO_TARGET_DIR: target }) !== 0) {
-        console.error(
-          dryRun
-            ? 'cargo publish failed.'
-            : 'cargo publish failed. Fix the cause and run this again: a crate that was published is not published twice.',
-        )
-        return 1
-      }
     }
 
-    let failed = false
-    for (const { pkg, repository, published } of targets) {
+    /** Adds the trusted publisher, then the tag and release. The tag comes last, so it marks a finished crate. */
+    const finish = async ({ pkg, repository, published }: Target): Promise<boolean> => {
       const { name, version } = pkg
       const tag = `${name}/v${version}`
       const [owner, repo] = repository.split('/') as [string, string]
@@ -382,9 +360,8 @@ export async function firstRelease(
       if (dryRun || token === null) {
         console.log(`  would add the trusted publisher: ${publisher}`)
         console.log(`  would create the tag and GitHub release ${tag}`)
-        continue
+        return true
       }
-
       try {
         const added = await addTrustedPublisher(
           {
@@ -402,47 +379,94 @@ export async function firstRelease(
             : '  already has the trusted publisher',
         )
       } catch (e) {
-        failed = true
         console.error(`  the trusted publisher was not added: ${(e as Error).message}
-    Run this again, or add it at https://crates.io/crates/${name}/settings: ${publisher}.`)
+    Run this again to finish ${name}. It needs ${publisher}.`)
+        return false
       }
-
       try {
         const view = spawnRunner('gh').run(['release', 'view', tag, '--repo', repository], {
           cwd: root,
         })
         if (view.exitCode === 0) {
           console.log(`  already has the GitHub release ${tag}`)
-        } else {
-          const source = published
-            ? await publishedSource(pkg, scratch)
-            : {
-                commit,
-                changelog: readFileSync(join(dirname(pkg.manifest_path), 'CHANGELOG.md'), 'utf8'),
-              }
-          capture(
-            'gh',
-            [
-              'release',
-              'create',
-              tag,
-              '--repo',
-              repository,
-              '--target',
-              source.commit,
-              '--title',
-              `${name} v${version}`,
-              '--notes',
-              releaseNotes(source.changelog, version),
-            ],
-            root,
-          )
-          console.log(`  created the tag and GitHub release ${tag}`)
+          return true
         }
+        const source = published
+          ? await publishedSource(pkg, scratch)
+          : {
+              commit,
+              changelog: readFileSync(join(dirname(pkg.manifest_path), 'CHANGELOG.md'), 'utf8'),
+            }
+        capture(
+          'gh',
+          [
+            'release',
+            'create',
+            tag,
+            '--repo',
+            repository,
+            '--target',
+            source.commit,
+            '--title',
+            `${name} v${version}`,
+            '--notes',
+            releaseNotes(source.changelog, version),
+          ],
+          root,
+        )
+        console.log(`  created the tag and GitHub release ${tag}`)
+        return true
       } catch (e) {
-        failed = true
         console.error(`  the GitHub release ${tag} was not created: ${(e as Error).message}
     Run this again.`)
+        return false
+      }
+    }
+
+    let failed = false
+    for (const target of targets) if (target.published && !(await finish(target))) failed = true
+
+    // Builds in the checkout's target folder, so dependencies are reused.
+    const targetDir =
+      process.env['CARGO_TARGET_DIR'] ?? join(root, settings.rustWorkspace, 'target')
+    for (let round = 0; pending.length > 0; round++) {
+      const argv = [
+        'publish',
+        // Else cargo uses its configured default registry, and fails when `publish` lists two.
+        '--registry',
+        'crates-io',
+        '--locked',
+        // The worktree differs from the commit only by the removed holds.
+        '--allow-dirty',
+        // cargo builds every crate before the first upload, so round one checked them all.
+        ...(round > 0 ? ['--no-verify'] : []),
+        ...pending.flatMap((t) => ['--package', t.pkg.name]),
+        ...(dryRun ? ['--dry-run'] : []),
+      ]
+      console.log(`\ncargo ${argv.join(' ')}`)
+      const run = await tee('cargo', argv, workspace, { CARGO_TARGET_DIR: targetDir })
+      const live = new Set([...run.stderr.matchAll(/^\s*Uploaded (\S+) v/gm)].map((m) => m[1]))
+      const done = run.exitCode === 0 ? pending : pending.filter((t) => live.has(t.pkg.name))
+      pending = pending.filter((t) => !done.includes(t))
+      for (const target of done) if (!(await finish(target))) failed = true
+      if (pending.length === 0) break
+
+      const until = dryRun ? null : retryTime(run.stderr)
+      if (until === null) {
+        console.error(
+          dryRun
+            ? 'cargo publish failed.'
+            : 'cargo publish failed. Fix the cause and run this again: a crate that was published is not published twice.',
+        )
+        return 1
+      }
+      const left = pending.map((t) => t.pkg.name).join(', ')
+      console.log(`
+crates.io takes no more new crates until ${until.toLocaleTimeString()}. Left: ${left}.
+Waiting, then going on. Ctrl-C stops; run the same command again to go on later.`)
+      if (!(await (options.wait ?? waitUntil)(until))) {
+        console.log(`Stopped. Not published: ${left}.`)
+        return 1
       }
     }
 

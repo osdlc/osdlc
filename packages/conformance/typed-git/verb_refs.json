@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "verb_refs": {
       "description": "Ref and revision queries: rev-parse, symbolic-ref, branch listing and cat-file -e. Every verb case runs one public client method over a fake runner; see the README for the input and expect shapes.",
@@ -667,7 +667,7 @@
             "method": "branches",
             "replies": [
               {
-                "stdout": "main\nfeature/x\n"
+                "stdout": "refs/heads/main\nrefs/heads/feature/x\n"
               }
             ]
           },
@@ -677,7 +677,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)"
+                  "--no-column",
+                  "--format=%(refname)"
                 ]
               }
             ],
@@ -696,7 +697,7 @@
             ],
             "replies": [
               {
-                "stdout": "feature/x\n"
+                "stdout": "refs/heads/feature/x\n"
               }
             ]
           },
@@ -706,13 +707,67 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "feat*"
                 ]
               }
             ],
             "returns": [
               "feature/x"
+            ]
+          }
+        },
+        {
+          "name": "branches on a detached HEAD",
+          "input": {
+            "method": "branches",
+            "replies": [
+              {
+                "stdout": "(HEAD detached at 1a2b3c4)\nrefs/heads/main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--no-column",
+                  "--format=%(refname)"
+                ]
+              }
+            ],
+            "returns": [
+              "main"
+            ]
+          }
+        },
+        {
+          "name": "branches during a rebase",
+          "input": {
+            "method": "branches",
+            "replies": [
+              {
+                "stdout": "(no branch, rebasing topic)\nrefs/heads/main\nrefs/heads/topic\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--no-column",
+                  "--format=%(refname)"
+                ]
+              }
+            ],
+            "returns": [
+              "main",
+              "topic"
             ]
           }
         },
@@ -732,7 +787,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)"
+                  "--no-column",
+                  "--format=%(refname)"
                 ]
               }
             ],
@@ -745,7 +801,7 @@
             "method": "branches",
             "replies": [
               {
-                "stdout": "main\r\n\r\ndev\r\n"
+                "stdout": "refs/heads/main\r\n\r\nrefs/heads/dev\r\n"
               }
             ]
           },
@@ -755,7 +811,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)"
+                  "--no-column",
+                  "--format=%(refname)"
                 ]
               }
             ],
@@ -789,7 +846,7 @@
             ],
             "replies": [
               {
-                "stdout": "main\n"
+                "stdout": "refs/heads/main\n"
               }
             ]
           },
@@ -799,7 +856,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "main"
                 ]
               }
@@ -826,7 +884,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "nope"
                 ]
               }
@@ -843,7 +902,7 @@
             ],
             "replies": [
               {
-                "stdout": "feature\n"
+                "stdout": "refs/heads/feature\n"
               }
             ]
           },
@@ -853,7 +912,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "feat"
                 ]
               }

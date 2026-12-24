@@ -29,6 +29,7 @@ import {
   schemaFormTag,
   schemaFormText,
   schemaFormVariant,
+  schemaFormVariantLabel,
   schemaFormWords,
   schemaObjectDraws,
   schemaObjectKnows,
@@ -581,6 +582,19 @@ describe('schemaFormWords', () => {
     ['parseURLText', 'Parse url text'],
   ])('%s is "%s"', (key, words) => {
     expect(schemaFormWords(key)).toBe(words)
+  })
+})
+
+describe('schemaFormVariantLabel', () => {
+  test.each([
+    ['created_at', 'Created at'],
+    ['-created_at', '-created_at'],
+    ['-1', '-1'],
+    ['-', '-'],
+    ['_', '_'],
+    [3, '3'],
+  ])('%j reads "%s"', (tag, label) => {
+    expect(schemaFormVariantLabel(tag)).toBe(label)
   })
 })
 

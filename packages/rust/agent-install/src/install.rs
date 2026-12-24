@@ -6,7 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use command_seam::{CommandRunner, ProcessGroups, SpawnRunner, failure_text};
+use command_seam::{
+    CommandResult, CommandRunner, ProcessGroups, SpawnRunner, StopReason, failure_text, signal_name,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -16,7 +18,7 @@ use crate::plan::{
     InstallOptions, InstallPlan, InstallStep, curl_args, describe_step, js_trim, plan_install, text,
 };
 
-/// Makes the runner for one program (`curl`, `bash`, `npm`, `tar`, the
+/// Makes the runner for one program (`curl`, `env`, `npm`, `tar`, the
 /// installed CLI), given its name or path.
 pub type RunnerFactory = dyn Fn(&str) -> Box<dyn CommandRunner>;
 
@@ -42,6 +44,12 @@ pub struct RunOptions<'a> {
     pub log: Option<&'a mut dyn FnMut(&str)>,
     /// Longest one program may run. Default: ten minutes.
     pub timeout: Option<Duration>,
+    /// The handle the programs' process groups are registered with. A host
+    /// that calls [`ProcessGroups::stop_all`] on it, or
+    /// [`ProcessGroups::stop_on_signals`] once at its start, stops the program
+    /// that is running, and the install fails before its next step. Default: a
+    /// handle nothing else holds.
+    pub process_groups: Option<&'a ProcessGroups>,
 }
 
 /// What an install did. As JSON, the fields are camelCase, as the TypeScript
@@ -57,33 +65,37 @@ pub struct InstallResult {
     pub bin_dir: PathBuf,
     /// The installed CLI's absolute path.
     pub cli_path: PathBuf,
-    /// What the CLI printed for `--version`, trimmed.
+    /// What the CLI printed on stdout for `--version`, trimmed.
     pub version_output: String,
 }
 
 const TEN_MINUTES: Duration = Duration::from_secs(10 * 60);
 
 /// Run each step of a plan in order. Each program runs in the plan's work
-/// folder, in a process group of its own that a timeout stops as a whole.
+/// folder, in a process group of its own that a timeout stops as a whole. A
+/// plan that makes its own work folder in the system temp folder deletes it as
+/// its last step, so an install that fails leaves the folder behind.
 ///
 /// # Errors
 ///
 /// [`ErrorKind::StepFailed`] when a program fails (the message names the step
-/// and quotes the program's error), [`ErrorKind::ChecksumMismatch`] when a
-/// download is not the expected file, and [`ErrorKind::Io`] when a folder,
-/// link or download cannot be made or read.
+/// and quotes the program's error) or [`RunOptions::process_groups`] is
+/// stopped, [`ErrorKind::ChecksumMismatch`] when a download is not the expected
+/// file, and [`ErrorKind::Io`] when a folder, file or link cannot be made,
+/// removed or read.
 pub fn run_plan(plan: &InstallPlan, options: RunOptions<'_>) -> Result<InstallResult> {
     let RunOptions {
         runner,
         mut log,
         timeout,
+        process_groups,
     } = options;
     let mut say = |line: &str| {
         if let Some(log) = log.as_mut() {
             log(line);
         }
     };
-    let groups = ProcessGroups::new();
+    let groups = process_groups.cloned().unwrap_or_default();
     let seam_options = command_seam::RunOptions::in_dir(&plan.work_dir)
         .timeout(timeout.unwrap_or(TEN_MINUTES))
         .process_group(&groups);
@@ -104,25 +116,27 @@ pub fn run_plan(plan: &InstallPlan, options: RunOptions<'_>) -> Result<InstallRe
             say(output);
         }
         if result.exit_code() != Some(0) {
-            let line = describe_step(step);
-            return Err(Error::new(
-                ErrorKind::StepFailed,
-                format!(
-                    "{} failed: {}",
-                    line.strip_prefix("+ ").unwrap_or(&line),
-                    failure_text(&result)
-                ),
-            ));
+            return Err(step_failed(step, &why(&result)));
         }
         Ok(result.stdout_lossy().into_owned())
     };
 
     let mut version_output = String::new();
     for step in &plan.steps {
+        // The steps that run no program are not stopped by the handle.
+        if groups.is_stopped() {
+            return Err(step_failed(step, "stopped before it started"));
+        }
         say(&describe_step(step));
         match step {
-            InstallStep::Mkdir { path } => fs::create_dir_all(path)
-                .map_err(|e| Error::io(format!("cannot create {}", path.display()), e))?,
+            InstallStep::Mkdir { path, private } => {
+                let made = if *private {
+                    create_private_dir(path)
+                } else {
+                    fs::create_dir_all(path)
+                };
+                made.map_err(|e| Error::io(format!("cannot create {}", path.display()), e))?;
+            }
             InstallStep::Remove { path } => remove(path)?,
             InstallStep::Download { url, to } => {
                 exec(&mut say, step, "curl", &curl_args(url, to))?;
@@ -166,6 +180,47 @@ pub fn run_plan(plan: &InstallPlan, options: RunOptions<'_>) -> Result<InstallRe
 /// a step that fails.
 pub fn install_agent(options: &InstallOptions, run: RunOptions<'_>) -> Result<InstallResult> {
     run_plan(&plan_install(options)?, run)
+}
+
+/// The [`ErrorKind::StepFailed`] error of `step`.
+fn step_failed(step: &InstallStep, why: &str) -> Error {
+    let line = describe_step(step);
+    let line = line.strip_prefix("+ ").unwrap_or(&line);
+    Error::new(ErrorKind::StepFailed, format!("{line} failed: {why}"))
+}
+
+/// Why a program failed: what ended it, when it did not exit by itself, then
+/// the program's own error text.
+fn why(result: &CommandResult) -> String {
+    let Some(stop) = result.stop() else {
+        return failure_text(result);
+    };
+    let ended = match (stop.reason, &stop.error, stop.signal) {
+        (StopReason::Abort, ..) => "stopped".to_owned(),
+        (_, Some(error), _) => js_trim(error).to_owned(),
+        (_, None, Some(signal)) => match signal_name(signal) {
+            Some(name) => format!("ended by {name}"),
+            None => format!("ended by signal {signal}"),
+        },
+        (_, None, None) => "did not exit".to_owned(),
+    };
+    let (stderr, stdout) = (result.stderr_lossy(), result.stdout_lossy());
+    match [js_trim(&stderr), js_trim(&stdout)]
+        .into_iter()
+        .find(|text| !text.is_empty())
+    {
+        Some(said) => format!("{ended}\n{said}"),
+        None => ended,
+    }
+}
+
+/// One new folder that only this user can open. Fails if anything is there.
+fn create_private_dir(path: &Path) -> io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
 }
 
 /// `rm -rf`: a folder and what it holds, or a file or link; nothing if absent.

@@ -35,9 +35,10 @@ export interface DsPaletteModifiers {
 //   Pair it with `@backspace-empty`, which fires on ⌫ in an empty field.
 // - `#item-lead="{ item }"` renders at the start of every row, in a
 //   `ds-command-palette__lead` column — a severity mark, an icon. Passed at
-//   all, every row gets the column, so marks line up.
+//   all, every row gets the column, so marks line up. Without it the column
+//   shows `item.icon`, once any row has one.
 // - `#foot` renders under the list — a line of key hints.
-// None renders without its slot.
+// The others render only with their slot.
 //
 // Server-ranked rows: `filter="none"` (Nuxt UI's `ignoreFilter`, cmdk's
 // `shouldFilter={false}`) shows `groups` as given, so a caller that ranks
@@ -84,6 +85,8 @@ import type { DsMenuGroup, DsMenuItem } from './DsMenu.vue'
 // Explicit, not auto-imported: same Storybook-portability reason as DsMenuRow.
 import { isImeKeydown, isUnmodifiedKey } from '../utils/keys'
 import { stepTab } from '../utils/dsTabSet'
+import { escapeToWatcher } from '../utils/overlay/escapeToWatcher'
+import { keepOpenOnToastPress } from '../utils/overlay/toastPress'
 import { useCloseWatcher } from '../composables/useCloseWatcher'
 import { useDialogMount } from '../composables/useDialogMount'
 
@@ -126,15 +129,20 @@ const scope = defineModel<string | null>('scope', { default: null })
 
 const open = computed({
   get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
+  set: (value: boolean) => {
+    if (!value && escape.leaveToWatcher()) return
+    emit('update:modelValue', value)
+  },
 })
 
 // Android's back button or gesture closes it; Escape also reaches the watcher (see useCloseWatcher).
 const { mounted, afterLeave } = useDialogMount(() => props.modelValue)
-useCloseWatcher(
+const backActive = useCloseWatcher(
   () => props.modelValue,
-  () => (open.value = false),
+  () => emit('update:modelValue', false),
 )
+// So one Escape does not close the palette and then the dialog under it.
+const escape = escapeToWatcher(backActive)
 
 const filteredGroups = computed<DsMenuGroup[]>(() => {
   const q = query.value.trim().toLowerCase()
@@ -150,7 +158,7 @@ const filteredGroups = computed<DsMenuGroup[]>(() => {
 })
 
 // `content` is spread onto the dialog element, so the look reaches the surface
-// a consumer restyles. Cast: the prop's type lists no `data-*` attributes.
+// a consumer restyles. Cast: the prop's type lists no `data-*` attributes and no listeners.
 // The sheet pads its foot by the home indicator; the modal keeps inside the notch and the indicator
 // on both axes. All zero where the host sets no `viewport-fit=cover`.
 const SHEET_CONTENT =
@@ -167,6 +175,11 @@ const hasIcons = computed(() => props.groups.some((g) => g.items.some((item) => 
 
 // The first chip shows as active until the watcher below has written it back.
 const activeScope = computed(() => scope.value ?? props.scopes?.[0]?.key ?? null)
+/** The chip Tab reaches: the active one, or the first when the scope names none of the chips. */
+const chipStop = computed(() => {
+  const list = props.scopes ?? []
+  return (list.find((s) => s.key === activeScope.value) ?? list[0])?.key
+})
 
 watch(
   () => [scope.value, props.scopes] as const,
@@ -180,7 +193,7 @@ const chipGroup = ref<HTMLElement | null>(null)
 
 function moveScope(key: string) {
   const list = props.scopes ?? []
-  const at = list.findIndex((s) => s.key === activeScope.value)
+  const at = list.findIndex((s) => s.key === chipStop.value)
   const last = list.length - 1
   const target =
     key === 'Home'
@@ -191,9 +204,8 @@ function moveScope(key: string) {
           ? (at + 1) % list.length
           : (at - 1 + list.length) % list.length
   scope.value = list[target]!.key
-  nextTick(() =>
-    chipGroup.value?.querySelector<HTMLElement>(`[data-scope="${scope.value}"]`)?.focus(),
-  )
+  // By position: a key may hold a character a selector would trip over.
+  nextTick(() => chipGroup.value?.querySelectorAll('button')[target]?.focus())
 }
 
 const CHIP_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
@@ -216,14 +228,28 @@ function onBeforeInput(event: InputEvent) {
 }
 
 const contentAttrs = computed(
-  () => (props.look ? { 'data-palette-look': props.look } : undefined) as never,
+  () =>
+    ({
+      ...(props.look ? { 'data-palette-look': props.look } : {}),
+      onEscapeKeyDown: escape.onEscapeKeyDown,
+      onPointerDownOutside: keepOpenOnToastPress,
+    }) as never,
 )
 
 const listId = `ds-command-palette-${useId()}`
-const optionId = (key: string) => `${listId}-${key.replace(/\s+/g, '-')}`
+// An id may not hold whitespace, so it is percent-encoded, and `%` with it so two keys never share one.
+const optionId = (key: string) => `${listId}-option-${key.replace(/[\s%]/g, encodeURIComponent)}`
 const groupId = (gi: number) => `${listId}-group-${gi}`
 
+/** A group's label and its count among the groups with that label, since two may share one. */
+function groupKey(index: number): string {
+  const label = filteredGroups.value[index]!.label ?? ''
+  const nth = filteredGroups.value.slice(0, index).filter((g) => (g.label ?? '') === label).length
+  return `${label}-${nth}`
+}
+
 const flatItems = computed<DsMenuItem[]>(() => filteredGroups.value.flatMap((group) => group.items))
+const activeItem = computed(() => flatItems.value.find((item) => item.key === activeKey.value))
 
 const countText = () => {
   const count = flatItems.value.length
@@ -256,6 +282,9 @@ function activateFirst() {
   activeKey.value = flatItems.value[0]?.key ?? null
 }
 
+// Mounted already open, as under a host's own `v-if`, the first row is active too.
+if (props.modelValue && activeKey.value === null) activateFirst()
+
 watch(flatItems, (items) => {
   if (!items.some((item) => item.key === activeKey.value)) activateFirst()
 })
@@ -285,7 +314,9 @@ function modifiersOf(event: KeyboardEvent | MouseEvent): DsPaletteModifiers {
 }
 
 function choose(key: string, event: KeyboardEvent | MouseEvent) {
-  if (flatItems.value.find((item) => item.key === key)?.disabled) return
+  const item = flatItems.value.find((row) => row.key === key)
+  // A caller may drive `activeKey` to a key the list does not hold.
+  if (!item || item.disabled) return
   emit('select', key, modifiersOf(event))
   open.value = false
 }
@@ -294,8 +325,8 @@ function move(step: number) {
   const items = flatItems.value
   if (items.length === 0) return
   const currentIndex = items.findIndex((item) => item.key === activeKey.value)
-  // No active item (the palette just opened, or the parent drove `activeKey` to
-  // a key that is not in the filtered list): enter the list from the end the
+  // No active item (the parent drove `activeKey` to null or to a key that is
+  // not in the filtered list): enter the list from the end the
   // key points at. Feeding `findIndex`'s -1 to the wrap arithmetic instead put
   // ArrowUp on the SECOND-to-last row.
   const nextIndex =
@@ -318,7 +349,11 @@ function move(step: number) {
 // machine. Enter and Escape stay modifier-blind — neither has a text meaning
 // here that a modifier changes.
 function onKeydown(event: KeyboardEvent) {
-  if (isImeKeydown(event)) return
+  if (isImeKeydown(event)) {
+    // Escape discards the composition; the dialog around the field would close on it.
+    if (event.key === 'Escape') event.stopPropagation()
+    return
+  }
   if (event.key === 'ArrowDown' && isUnmodifiedKey(event)) {
     event.preventDefault()
     move(1)
@@ -329,7 +364,7 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault()
     if (activeKey.value) choose(activeKey.value, event)
   } else if (event.key === 'Escape') {
-    open.value = false
+    if (!backActive()) open.value = false
   } else if (event.key === 'Backspace' && query.value === '') {
     const first = props.scopes?.[0]?.key
     if (first && activeScope.value !== first) scope.value = first
@@ -342,6 +377,7 @@ function onKeydown(event: KeyboardEvent) {
   <UModal
     v-if="mounted"
     v-model:open="open"
+    title="Command palette"
     :ui="{ overlay: 'z-50', content: contentClass }"
     :content="contentAttrs"
     @after:leave="afterLeave"
@@ -367,7 +403,7 @@ function onKeydown(event: KeyboardEvent) {
             aria-autocomplete="list"
             :aria-expanded="flatItems.length > 0"
             :aria-controls="listId"
-            :aria-activedescendant="activeKey ? optionId(activeKey) : undefined"
+            :aria-activedescendant="activeItem ? optionId(activeItem.key) : undefined"
             @keydown="onKeydown"
             @beforeinput="onBeforeInput"
           />
@@ -383,7 +419,7 @@ function onKeydown(event: KeyboardEvent) {
             v-for="s in scopes"
             :key="s.key"
             type="button"
-            :tabindex="s.key === activeScope ? 0 : -1"
+            :tabindex="s.key === chipStop ? 0 : -1"
             class="ds-command-palette__scope rounded-(--ds-radius-pill) px-2.5 py-0.5 text-xs transition-colors max-sm:min-h-8"
             :class="
               s.key === activeScope
@@ -422,7 +458,7 @@ function onKeydown(event: KeyboardEvent) {
           </div>
           <div
             v-for="(group, gi) in filteredGroups"
-            :key="group.label ?? gi"
+            :key="groupKey(gi)"
             class="contents"
             :role="group.label ? 'group' : undefined"
             :aria-labelledby="group.label ? groupId(gi) : undefined"
@@ -440,6 +476,7 @@ function onKeydown(event: KeyboardEvent) {
               :key="item.key"
               :id="optionId(item.key)"
               role="option"
+              tabindex="-1"
               :aria-selected="item.key === activeKey"
               :aria-disabled="item.disabled || undefined"
               class="ds-command-palette__row"

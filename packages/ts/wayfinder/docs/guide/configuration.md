@@ -37,7 +37,7 @@ file inside a repository.
 
 ## Paths
 
-wayfinder keeps three directories outside your repositories. XDG paths are
+wayfinder keeps its files in three directories outside your repositories. XDG paths are
 used on Linux and macOS (macOS included, not `~/Library`). On Windows, config
 goes under `%APPDATA%` and state and cache under `%LOCALAPPDATA%`.
 
@@ -57,7 +57,11 @@ A relative `XDG_*` value is ignored, as the XDG spec says. A leading `~` in an
 `XDG_*` value is not expanded. A relative `HOME` counts as unset, and your
 account's home is used.
 
-`way clean` reports and removes these directories. See
+`way dev` keeps its link state in a `way` directory beside the config one; see
+[Running from a checkout](running-from-a-checkout.md#where-the-state-lives).
+
+`way clean` reports what is in these directories and removes what you name. Of
+the config directory it removes only the config file. See
 [Trust and execution](trust.md#removing-what-is-stored).
 
 ## Merging
@@ -71,12 +75,14 @@ result  { runners: { disabled: ["cargo"], order: ["just"] } }
 ```
 
 An array answers "which ones", so a later layer replaces it rather than
-appending to it. `--exclude` replaces `runners.disabled`, and
+appending to it. `tools` is the exception: the modules in your user file load
+too, whatever a project's list says. `--exclude` replaces `runners.disabled`, and
 `--exclude-path` replaces `excludePaths`.
 
 ## The file
 
-Every key is optional:
+Every key is optional. The comments here explain the keys. A real file is
+strict JSON, so leave them out, and leave no comma after a last entry:
 
 ```jsonc
 {
@@ -244,14 +250,16 @@ A value is read as JSON. When that fails it is taken as a plain string, so
 `set discovery git` and `set runners.order '["moon","just"]'` both work.
 
 `list` shows the layer that supplied each value. Settings go to stdout. File
-locations and warnings go to stderr, so `--json` stays parseable.
+locations and warnings go to stderr; with `--json` the locations are in the
+document, as `locations`.
 
 `-C` works here too: `way config path -C /elsewhere` reports that directory's
 files.
 
 `explain` shows each layer from the default up, the value it sets, and which
-one won. A layer that may not set the key, such as `open` in a project file,
-is shown and marked ignored.
+one won. For a group such as `runners`, it shows the merged value and which
+layers it came from. A value that does not count, such as `open` in a project file or a
+project's `runners.timeout` above your own, is shown and marked ignored.
 
 `set --project` refuses what a project file may not hold: `allowExec: true`,
 `trust`, `open`, `theme` and `skills`. The web view refuses the same writes.
@@ -259,12 +267,16 @@ is shown and marked ignored.
 the web view's server refuses those writes.
 
 An unknown key in a file is a warning naming the file and the key, with the
-closest known key when one is near, and the rest of the file still loads. A malformed file or a wrong-typed value is an
+closest known key when one is near, and the rest of the file still loads.
+`way config unset <key>` removes such a key from the project file, or with
+`--user` from yours. It reads a dot as a level, so a key with a dot in its own
+name, such as `"runners.order"`, is removed by editing the file. A malformed file or a wrong-typed value is an
 error naming the file and the problem.
 
 ## Exit codes
 
 - **2**: the command cannot run as typed. An unknown subcommand, a wrong
-  argument count, an unknown setting, or a value of the wrong type.
+  argument count, an unknown setting, or a value of the wrong type. `unset` of
+  an unknown key that the file has removes it instead.
 - **1**: a well-formed command failed against the state it found. A file
   that will not parse, or an `unset` on a key that is not set there.

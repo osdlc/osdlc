@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/macos-procargs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reads the exact arguments, the executable path and the starting environment of a process on macOS, from the kernel, through Node.js's node:ffi. TypeScript only: no native build, no helper binary, no child process.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
