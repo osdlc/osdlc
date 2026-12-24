@@ -417,6 +417,27 @@ describe('useCanvasOperations', () => {
       expect(canvas.value.nodes).toHaveLength(1)
       expect(canvas.value.nodes[0]?.id).toBe('n1')
     })
+
+    it('should refuse a value that is no checkpoint, before and after a reset', () => {
+      const { canvas, execute, checkpoint, revertTo, reset } =
+        useCanvasOperations(createEmptyCanvas())
+      const add = (id: string) =>
+        execute({
+          type: 'createNode',
+          node: textNode({ id, x: 0, y: 0, width: 100, height: 50, text: id }),
+        })
+      const notCheckpoints = [-1, 0.5, NaN, Infinity, null, undefined, '0', '1'] as number[]
+
+      add('n1')
+      for (const value of notCheckpoints) expect(revertTo(value).success).toBe(false)
+
+      checkpoint()
+      reset(createEmptyCanvas())
+      add('n2')
+      const asText = String(checkpoint()) as unknown as number
+      for (const value of [...notCheckpoints, asText]) expect(revertTo(value).success).toBe(false)
+      expect(canvas.value.nodes.map((n) => n.id)).toEqual(['n2'])
+    })
   })
 
   // =============================================================================
@@ -451,6 +472,94 @@ describe('useCanvasOperations', () => {
 
       reset(createEmptyCanvas())
       expect(lastResult.value).toBeNull()
+    })
+
+    describe('and checkpoints', () => {
+      function setup() {
+        const operations = useCanvasOperations(createEmptyCanvas())
+        const add = (...ids: string[]) => {
+          for (const id of ids) {
+            operations.execute({
+              type: 'createNode',
+              node: textNode({ id, x: 0, y: 0, width: 100, height: 50, text: id }),
+            })
+          }
+        }
+        const ids = () => operations.canvas.value.nodes.map((n) => n.id)
+        return { ...operations, add, ids }
+      }
+
+      it('should refuse a checkpoint from before the reset and keep the new edits', () => {
+        const { add, ids, checkpoint, revertTo, reset, undoStackSize } = setup()
+        const start = checkpoint()
+        add('old')
+        const later = checkpoint()
+
+        reset(createEmptyCanvas())
+        // Right after the reset, and once the new history has more states than the old one had.
+        expect(revertTo(start).success).toBe(false)
+        expect(revertTo(later).success).toBe(false)
+
+        add('new-1', 'new-2', 'new-3')
+        for (const old of [start, later]) {
+          const result = revertTo(old)
+          expect(result.success).toBe(false)
+          if (!result.success) expect(result.error.code).toBe('INVALID_OPERATION')
+        }
+        expect(ids()).toEqual(['new-1', 'new-2', 'new-3'])
+        expect(undoStackSize.value).toBe(3)
+      })
+
+      it('should take a checkpoint made after the reset', () => {
+        const { add, ids, checkpoint, revertTo, reset } = setup()
+        add('old')
+        checkpoint()
+
+        reset(createEmptyCanvas())
+        const empty = checkpoint()
+        add('new-1')
+        const one = checkpoint()
+        add('new-2', 'new-3')
+
+        expect(revertTo(one).success).toBe(true)
+        expect(ids()).toEqual(['new-1'])
+        expect(revertTo(empty).success).toBe(true)
+        expect(ids()).toEqual([])
+      })
+
+      it('should refuse a checkpoint that was undone before the reset', () => {
+        const { add, ids, undo, checkpoint, revertTo, reset } = setup()
+        add('old-1', 'old-2')
+        const undone = checkpoint()
+        undo()
+        undo()
+        checkpoint() // Lower than the one before it.
+
+        reset(createEmptyCanvas())
+        add('new-1', 'new-2', 'new-3')
+        expect(revertTo(undone).success).toBe(false)
+        expect(ids()).toEqual(['new-1', 'new-2', 'new-3'])
+      })
+
+      it('should refuse the checkpoints of every earlier canvas after several resets', () => {
+        const { add, ids, checkpoint, revertTo, reset } = setup()
+        const old: number[] = []
+        for (const id of ['a', 'b', 'c']) {
+          old.push(checkpoint())
+          add(id)
+          old.push(checkpoint())
+          reset(createEmptyCanvas())
+        }
+        reset(createEmptyCanvas()) // No checkpoint since the last one.
+        const current = checkpoint()
+        expect(old).not.toContain(current)
+
+        add('n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7')
+        for (const handle of old) expect(revertTo(handle).success).toBe(false)
+        expect(ids()).toHaveLength(7)
+        expect(revertTo(current).success).toBe(true)
+        expect(ids()).toEqual([])
+      })
     })
   })
 

@@ -103,8 +103,8 @@ pub struct RawProcessOutput {
 }
 
 impl RawProcessOutput {
-    /// Output of a run that exited 0 with this stdout, for tests and for
-    /// parsing the output of a process you spawned yourself.
+    /// Output of a run that exited with `exit_code`, for tests and for parsing
+    /// the output of a process you spawned yourself.
     pub fn exited(stdout: impl Into<String>, stderr: impl Into<String>, exit_code: i32) -> Self {
         Self {
             stdout: stdout.into(),

@@ -20,7 +20,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 
 import {
@@ -30,7 +30,7 @@ import {
   type CommandRunOptions,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { samePath, sleepSync } from '../util.ts'
+import { samePath, sleepSync, tempCwd } from '../util.ts'
 import { nonEmptyString } from '../json.ts'
 
 import {
@@ -189,7 +189,7 @@ export function makeHerdrAppHost(
   const app = (): CommandRunner => resolveRunner('herdr-app', opts.appRunner)
   const coreState = opts.coreState ?? (() => hcCoreState(opts.session))
   const appAvailable = opts.appAvailable ?? (() => onPath('herdr-app'))
-  const windowRun = { cwd: tmpdir(), timeoutMs: WINDOW_TIMEOUT_MS }
+  const windowRun = { cwd: tempCwd(), timeoutMs: WINDOW_TIMEOUT_MS }
 
   /**
    * Run options for `hc`, selecting the named core when one is configured. `hc` runs from the
@@ -197,7 +197,7 @@ export function makeHerdrAppHost(
    * whose folder was removed can still be found and closed.
    */
   const hcRun = (timeoutMs: number, input?: string): CommandRunOptions => ({
-    cwd: tmpdir(),
+    cwd: tempCwd(),
     timeoutMs,
     ...(input === undefined ? {} : { input }),
     ...(opts.session === undefined ? {} : { env: { HC_SESSION: opts.session } }),

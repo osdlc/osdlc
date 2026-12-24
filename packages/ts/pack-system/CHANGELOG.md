@@ -23,7 +23,7 @@ All notable changes to this package are recorded here. The format follows Keep a
   - `Aspect`: the pattern does not check that the category is an `AspectCategory`.
   - README: which keys a strict kind lets through, which kinds are roots, what `./types` holds, the id of a `capability`, and what `validate` checks of a reference whose target kind declares no `id` pattern.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-22
 
 Initial release.
 

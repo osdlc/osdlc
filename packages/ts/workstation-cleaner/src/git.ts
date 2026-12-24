@@ -128,6 +128,12 @@ export const GIT_LEGEND: Legend = {
       'The state of a submodule could not be read, so it may hold work no remote has. The worktree is refused.',
     todo: [{ text: 'Check the submodules by hand', flag: 'git submodule status' }, SWEEP_AGAIN],
   },
+  'worktree-unreadable': {
+    title: 'Worktree could not be read',
+    means:
+      'The worktree could not be read, for example because its index is damaged, so what it holds is not known. It is refused.',
+    todo: [{ text: 'Check the worktree by hand', flag: 'git status' }, SWEEP_AGAIN],
+  },
   'branch-in-other-worktree': {
     title: 'Branch checked out elsewhere',
     means:

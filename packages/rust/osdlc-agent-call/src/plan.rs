@@ -17,7 +17,7 @@ pub enum Support {
     Native,
     /// Mapped to the closest available behaviour.
     Approximated,
-    /// Reproduced in the prompt or through environment variables.
+    /// Reproduced in the prompt.
     Emulated,
     /// The CLI cannot express it. The field was ignored.
     Dropped,
@@ -49,7 +49,9 @@ pub struct CapabilityNote {
 /// Placeholder that adapters put in argv and env values where a temp-file
 /// path is needed. The runner writes [`PlannedCall::temp_files`] to a
 /// per-call temp directory, then replaces the placeholder with that
-/// directory's path.
+/// directory's path. It replaces every occurrence in argv and env values, so
+/// one in a prompt that travels in argv is replaced too, when the plan has temp
+/// files.
 pub const TMP_TOKEN: &str = "__AGENT_CALL_TMP__";
 
 /// A file the runner writes into the per-call temp directory before the spawn.
@@ -58,7 +60,8 @@ pub const TMP_TOKEN: &str = "__AGENT_CALL_TMP__";
 pub struct TempFile {
     /// File name inside the per-call temp directory.
     pub name: String,
-    /// Content written before the spawn. Empty reserves the path only.
+    /// Content written before the spawn. Empty makes an empty file, for a CLI to
+    /// write to.
     pub content: String,
     /// Read the file back after the run (as [`RawProcessOutput::files`](crate::RawProcessOutput::files)).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -88,8 +91,8 @@ pub struct ProjectFileEdit {
     /// Not serialized, as `JSON.stringify` drops the TypeScript function.
     #[serde(skip)]
     pub merge: Option<MergeFn>,
-    /// The file's content when it did not exist before (for `--explain` and
-    /// dry runs).
+    /// The file's content during the call when it did not exist before, for a
+    /// caller that shows the plan.
     pub preview: String,
 }
 

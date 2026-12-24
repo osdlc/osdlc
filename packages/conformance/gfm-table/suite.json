@@ -3595,6 +3595,42 @@
             "anchor": 5,
             "offset": 1
           }
+        },
+        {
+          "name": "a compact row and a filler ending in a backslash",
+          "input": {
+            "line": "|a|",
+            "base": 0,
+            "at": 1,
+            "filler": "x\\"
+          },
+          "expect": {
+            "change": {
+              "from": 3,
+              "to": 3,
+              "insert": " x\\ |"
+            },
+            "anchor": 3,
+            "offset": 1
+          }
+        },
+        {
+          "name": "a compact row with no opening pipe and a filler ending in a backslash",
+          "input": {
+            "line": "a|b",
+            "base": 0,
+            "at": 0,
+            "filler": "x\\"
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 0,
+              "insert": "| x\\ |"
+            },
+            "anchor": 0,
+            "offset": 2
+          }
         }
       ]
     },
@@ -3709,6 +3745,295 @@
               "insert": ""
             },
             "anchor": 28,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no outer pipes",
+          "input": {
+            "line": "a | b | c",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no opening pipe, before an empty cell",
+          "input": {
+            "line": "a | | b",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no opening pipe, before a cell of no width",
+          "input": {
+            "line": "a||b",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 1,
+              "insert": ""
+            },
+            "anchor": 2,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no opening pipe, before a cell indented 4 spaces",
+          "input": {
+            "line": "a|    b | c",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 1,
+              "insert": ""
+            },
+            "anchor": 6,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the only cell of a row with no opening pipe",
+          "input": {
+            "line": "a |",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 0,
+            "offset": 0
+          }
+        },
+        {
+          "name": "a middle cell before an empty cell",
+          "input": {
+            "line": "a | b | | c",
+            "base": 0,
+            "col": 1
+          },
+          "expect": {
+            "change": {
+              "from": 3,
+              "to": 7,
+              "insert": ""
+            },
+            "anchor": 8,
+            "offset": 0
+          }
+        },
+        {
+          "name": "an unclosed last cell after an empty cell keeps the pipe before it",
+          "input": {
+            "line": "| | b",
+            "base": 0,
+            "col": 1
+          },
+          "expect": {
+            "change": {
+              "from": 3,
+              "to": 5,
+              "insert": ""
+            },
+            "anchor": 2,
+            "offset": 0
+          }
+        },
+        {
+          "name": "an unclosed last cell after an empty cell in a row with no opening pipe",
+          "input": {
+            "line": "a || b",
+            "base": 7,
+            "col": 2
+          },
+          "expect": {
+            "change": {
+              "from": 11,
+              "to": 13,
+              "insert": ""
+            },
+            "anchor": 10,
+            "offset": 0
+          }
+        },
+        {
+          "name": "an only cell with no pipe leaves a lone pipe",
+          "input": {
+            "line": "a",
+            "base": 4,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 4,
+              "to": 5,
+              "insert": "|"
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no opening pipe, before an empty last cell",
+          "input": {
+            "line": "a | |",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first cell when the first pipe is indented 4 spaces",
+          "input": {
+            "line": "    | a | b",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 4,
+              "insert": ""
+            },
+            "anchor": 6,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first cell before an empty cell, after an opening pipe",
+          "input": {
+            "line": "| a | | b |",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 1,
+              "to": 5,
+              "insert": ""
+            },
+            "anchor": 6,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a row with no opening pipe, before a dash cell",
+          "input": {
+            "line": "a | - | b",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "an unclosed last cell keeps the only pipe of the row",
+          "input": {
+            "line": "--- | ---",
+            "base": 0,
+            "col": 1
+          },
+          "expect": {
+            "change": {
+              "from": 5,
+              "to": 9,
+              "insert": ""
+            },
+            "anchor": 0,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of a closed row with no opening pipe",
+          "input": {
+            "line": "a | b |",
+            "base": 0,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 0,
+              "to": 2,
+              "insert": ""
+            },
+            "anchor": 4,
+            "offset": 0
+          }
+        },
+        {
+          "name": "the first of an indented row with no opening pipe, at a base",
+          "input": {
+            "line": " a | b",
+            "base": 6,
+            "col": 0
+          },
+          "expect": {
+            "change": {
+              "from": 6,
+              "to": 9,
+              "insert": ""
+            },
+            "anchor": 11,
+            "offset": 0
+          }
+        },
+        {
+          "name": "an unclosed last cell of a row with no opening pipe takes the pipe before it",
+          "input": {
+            "line": "a | b | c",
+            "base": 0,
+            "col": 2
+          },
+          "expect": {
+            "change": {
+              "from": 6,
+              "to": 9,
+              "insert": ""
+            },
+            "anchor": 4,
             "offset": 0
           }
         }
@@ -3877,6 +4202,120 @@
             "filler": ""
           },
           "expect": null
+        },
+        {
+          "name": "an unclosed compact row ending in a backslash",
+          "input": {
+            "line": "|a\\",
+            "base": 0,
+            "width": 2,
+            "filler": ""
+          },
+          "expect": {
+            "from": 3,
+            "insert": " ||",
+            "contents": [
+              2
+            ]
+          }
+        },
+        {
+          "name": "an unclosed compact row ending in an escaped backslash",
+          "input": {
+            "line": "|a\\\\",
+            "base": 0,
+            "width": 2,
+            "filler": ""
+          },
+          "expect": {
+            "from": 4,
+            "insert": "||",
+            "contents": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "an unclosed compact delimiter-style filler after a backslash",
+          "input": {
+            "line": "a\\",
+            "base": 0,
+            "width": 3,
+            "filler": "---"
+          },
+          "expect": {
+            "from": 2,
+            "insert": " |---|---|",
+            "contents": [
+              2,
+              6
+            ]
+          }
+        },
+        {
+          "name": "a compact row and a filler ending in a backslash",
+          "input": {
+            "line": "|a|",
+            "base": 0,
+            "width": 3,
+            "filler": "x\\"
+          },
+          "expect": {
+            "from": 3,
+            "insert": " x\\ | x\\ |",
+            "contents": [
+              1,
+              6
+            ]
+          }
+        },
+        {
+          "name": "an unclosed padded row ending in a backslash",
+          "input": {
+            "line": "| a\\",
+            "base": 0,
+            "width": 2,
+            "filler": ""
+          },
+          "expect": {
+            "from": 4,
+            "insert": " |  |",
+            "contents": [
+              3
+            ]
+          }
+        },
+        {
+          "name": "an unclosed compact row and a filler ending in a backslash",
+          "input": {
+            "line": "|a",
+            "base": 0,
+            "width": 2,
+            "filler": "x\\"
+          },
+          "expect": {
+            "from": 2,
+            "insert": " | x\\ |",
+            "contents": [
+              3
+            ]
+          }
+        },
+        {
+          "name": "a compact row and a filler ending in an escaped backslash",
+          "input": {
+            "line": "|a|",
+            "base": 0,
+            "width": 2,
+            "filler": "x\\\\"
+          },
+          "expect": {
+            "from": 3,
+            "insert": "x\\\\|",
+            "contents": [
+              0
+            ]
+          }
         }
       ]
     },
@@ -4338,6 +4777,57 @@
             ]
           },
           "expect": ""
+        },
+        {
+          "name": "a record of one empty field",
+          "input": {
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                ""
+              ],
+              [
+                "b"
+              ],
+              [
+                ""
+              ]
+            ]
+          },
+          "expect": "a\r\n\"\"\r\nb\r\n\"\""
+        },
+        {
+          "name": "a record of two empty fields",
+          "input": {
+            "rows": [
+              [
+                "",
+                ""
+              ],
+              [
+                "",
+                ""
+              ]
+            ]
+          },
+          "expect": ",\r\n,"
+        },
+        {
+          "name": "a record of no fields is a blank line",
+          "input": {
+            "rows": [
+              [
+                "a"
+              ],
+              [],
+              [
+                "b"
+              ]
+            ]
+          },
+          "expect": "a\r\n\r\nb"
         }
       ]
     },
@@ -5162,6 +5652,44 @@
               "z"
             ]
           ]
+        },
+        {
+          "name": "a last record of one empty field, CSV",
+          "input": {
+            "grid": [
+              [
+                "a"
+              ],
+              [
+                ""
+              ]
+            ],
+            "format": "csv"
+          },
+          "expect": [
+            [
+              "a"
+            ],
+            [
+              ""
+            ]
+          ]
+        },
+        {
+          "name": "one empty cell, CSV",
+          "input": {
+            "grid": [
+              [
+                ""
+              ]
+            ],
+            "format": "csv"
+          },
+          "expect": [
+            [
+              ""
+            ]
+          ]
         }
       ]
     },
@@ -5228,6 +5756,48 @@
           "name": "\"a;b,c,d\\ne;f\"",
           "input": {
             "text": "a;b,c,d\ne;f"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"name;note\\nx;p, q, r, s\\ny;b, c, d, e\\nz;ok\\n\"",
+          "input": {
+            "text": "name;note\nx;p, q, r, s\ny;b, c, d, e\nz;ok\n"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"name;note\\rx;p, q, r, s\\ry;b, c, d, e\\rz;ok\\r\"",
+          "input": {
+            "text": "name;note\rx;p, q, r, s\ry;b, c, d, e\rz;ok\r"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"name;note\\r\\nx;p, q, r, s\\r\\ny;b, c, d, e\\r\\nz;ok\\r\\n\"",
+          "input": {
+            "text": "name;note\r\nx;p, q, r, s\r\ny;b, c, d, e\r\nz;ok\r\n"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"a,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na;b;c;d\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\na,b\\n\"",
+          "input": {
+            "text": "a,b\na,b\na,b\na,b\na,b\na,b\na,b\na,b\na,b\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na;b;c;d\na,b\na,b\na,b\na,b\na,b\na,b\na,b\na,b\na,b\n"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"a,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra;b;c;d\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\ra,b\\r\"",
+          "input": {
+            "text": "a,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra;b;c;d\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\ra,b\r"
+          },
+          "expect": ";"
+        },
+        {
+          "name": "\"a,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na;b;c;d\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\na,b\\r\\n\"",
+          "input": {
+            "text": "a,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na;b;c;d\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\na,b\r\n"
           },
           "expect": ";"
         }
@@ -7104,6 +7674,462 @@
             "line_ending": "\r",
             "bom": false
           }
+        },
+        {
+          "name": "a CR in a quoted field counts as a line",
+          "input": {
+            "text": "\"a\rb\",1\rc,2\r",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "a\rb",
+                  "1"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 5,
+                    "quoted": true
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 7,
+                "end": 8,
+                "issue": null
+              },
+              {
+                "fields": [
+                  "c",
+                  "2"
+                ],
+                "spans": [
+                  {
+                    "from": 8,
+                    "to": 9,
+                    "quoted": false
+                  },
+                  {
+                    "from": 10,
+                    "to": 11,
+                    "quoted": false
+                  }
+                ],
+                "line": 3,
+                "from": 8,
+                "to": 11,
+                "end": 12,
+                "issue": null
+              }
+            ],
+            "issues": [],
+            "line_ending": "\r",
+            "bom": false
+          }
+        },
+        {
+          "name": "a CRLF in a quoted field counts as one line",
+          "input": {
+            "text": "\"a\r\nb\",1\r\nc,2\r\n",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "a\r\nb",
+                  "1"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 6,
+                    "quoted": true
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 8,
+                "end": 10,
+                "issue": null
+              },
+              {
+                "fields": [
+                  "c",
+                  "2"
+                ],
+                "spans": [
+                  {
+                    "from": 10,
+                    "to": 11,
+                    "quoted": false
+                  },
+                  {
+                    "from": 12,
+                    "to": 13,
+                    "quoted": false
+                  }
+                ],
+                "line": 3,
+                "from": 10,
+                "to": 13,
+                "end": 15,
+                "issue": null
+              }
+            ],
+            "issues": [],
+            "line_ending": "\r\n",
+            "bom": false
+          }
+        },
+        {
+          "name": "a quote closing after a CR, not at a field end",
+          "input": {
+            "text": "\"a\rb\"c,d\re",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "\"a"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 2,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 2,
+                "end": 3,
+                "issue": "Unclosed quote; read as text"
+              },
+              {
+                "fields": [
+                  "b\"c",
+                  "d"
+                ],
+                "spans": [
+                  {
+                    "from": 3,
+                    "to": 6,
+                    "quoted": false
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "quoted": false
+                  }
+                ],
+                "line": 2,
+                "from": 3,
+                "to": 8,
+                "end": 9,
+                "issue": null
+              },
+              {
+                "fields": [
+                  "e"
+                ],
+                "spans": [
+                  {
+                    "from": 9,
+                    "to": 10,
+                    "quoted": false
+                  }
+                ],
+                "line": 3,
+                "from": 9,
+                "to": 10,
+                "end": 10,
+                "issue": null
+              }
+            ],
+            "issues": [
+              {
+                "line": 1,
+                "message": "Unclosed quote; read as text"
+              }
+            ],
+            "line_ending": "\r",
+            "bom": false
+          }
+        },
+        {
+          "name": "a quoted field of 50 CR line breaks",
+          "input": {
+            "text": "\"\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\",b",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r",
+                  "b"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 52,
+                    "quoted": true
+                  },
+                  {
+                    "from": 53,
+                    "to": 54,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 54,
+                "end": 54,
+                "issue": null
+              }
+            ],
+            "issues": [],
+            "line_ending": "\n",
+            "bom": false
+          }
+        },
+        {
+          "name": "a quoted field over 50 CR line breaks",
+          "input": {
+            "text": "\"\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\",b",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "\""
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 1,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 1,
+                "end": 2,
+                "issue": "Unclosed quote; read as text"
+              },
+              {
+                "fields": [
+                  "\"",
+                  "b"
+                ],
+                "spans": [
+                  {
+                    "from": 52,
+                    "to": 53,
+                    "quoted": false
+                  },
+                  {
+                    "from": 54,
+                    "to": 55,
+                    "quoted": false
+                  }
+                ],
+                "line": 52,
+                "from": 52,
+                "to": 55,
+                "end": 55,
+                "issue": "Unclosed quote; read as text"
+              }
+            ],
+            "issues": [
+              {
+                "line": 1,
+                "message": "Unclosed quote; read as text"
+              },
+              {
+                "line": 52,
+                "message": "Unclosed quote; read as text"
+              }
+            ],
+            "line_ending": "\r",
+            "bom": false
+          }
+        },
+        {
+          "name": "a quoted field of 50 CRLF line breaks",
+          "input": {
+            "text": "\"\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\",b",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n",
+                  "b"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 102,
+                    "quoted": true
+                  },
+                  {
+                    "from": 103,
+                    "to": 104,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 104,
+                "end": 104,
+                "issue": null
+              }
+            ],
+            "issues": [],
+            "line_ending": "\n",
+            "bom": false
+          }
+        },
+        {
+          "name": "a quoted field over 50 CRLF line breaks",
+          "input": {
+            "text": "\"\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\",b",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "\""
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 1,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 1,
+                "end": 3,
+                "issue": "Unclosed quote; read as text"
+              },
+              {
+                "fields": [
+                  "\"",
+                  "b"
+                ],
+                "spans": [
+                  {
+                    "from": 103,
+                    "to": 104,
+                    "quoted": false
+                  },
+                  {
+                    "from": 105,
+                    "to": 106,
+                    "quoted": false
+                  }
+                ],
+                "line": 52,
+                "from": 103,
+                "to": 106,
+                "end": 106,
+                "issue": "Unclosed quote; read as text"
+              }
+            ],
+            "issues": [
+              {
+                "line": 1,
+                "message": "Unclosed quote; read as text"
+              },
+              {
+                "line": 52,
+                "message": "Unclosed quote; read as text"
+              }
+            ],
+            "line_ending": "\r\n",
+            "bom": false
+          }
+        },
+        {
+          "name": "an LF before a CR in a quoted field counts as two lines",
+          "input": {
+            "text": "\"a\n\rb\",1\nc,2",
+            "delimiter": ","
+          },
+          "expect": {
+            "records": [
+              {
+                "fields": [
+                  "a\n\rb",
+                  "1"
+                ],
+                "spans": [
+                  {
+                    "from": 0,
+                    "to": 6,
+                    "quoted": true
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "quoted": false
+                  }
+                ],
+                "line": 1,
+                "from": 0,
+                "to": 8,
+                "end": 9,
+                "issue": null
+              },
+              {
+                "fields": [
+                  "c",
+                  "2"
+                ],
+                "spans": [
+                  {
+                    "from": 9,
+                    "to": 10,
+                    "quoted": false
+                  },
+                  {
+                    "from": 11,
+                    "to": 12,
+                    "quoted": false
+                  }
+                ],
+                "line": 4,
+                "from": 9,
+                "to": 12,
+                "end": 12,
+                "issue": null
+              }
+            ],
+            "issues": [],
+            "line_ending": "\n",
+            "bom": false
+          }
         }
       ]
     },
@@ -7919,6 +8945,93 @@
             "issues": [],
             "line_ending": "\r",
             "bom": true
+          }
+        },
+        {
+          "name": "a field count issue after a CR in a quoted field",
+          "input": {
+            "text": "h,i\r\"a\rb\",1\rc\r"
+          },
+          "expect": {
+            "delimiter": ",",
+            "header": [
+              "h",
+              "i"
+            ],
+            "header_record": {
+              "fields": [
+                "h",
+                "i"
+              ],
+              "spans": [
+                {
+                  "from": 0,
+                  "to": 1,
+                  "quoted": false
+                },
+                {
+                  "from": 2,
+                  "to": 3,
+                  "quoted": false
+                }
+              ],
+              "line": 1,
+              "from": 0,
+              "to": 3,
+              "end": 4,
+              "issue": null
+            },
+            "rows": [
+              {
+                "fields": [
+                  "a\rb",
+                  "1"
+                ],
+                "spans": [
+                  {
+                    "from": 4,
+                    "to": 9,
+                    "quoted": true
+                  },
+                  {
+                    "from": 10,
+                    "to": 11,
+                    "quoted": false
+                  }
+                ],
+                "line": 2,
+                "from": 4,
+                "to": 11,
+                "end": 12,
+                "issue": null
+              },
+              {
+                "fields": [
+                  "c"
+                ],
+                "spans": [
+                  {
+                    "from": 12,
+                    "to": 13,
+                    "quoted": false
+                  }
+                ],
+                "line": 4,
+                "from": 12,
+                "to": 13,
+                "end": 14,
+                "issue": "1 fields, header has 2"
+              }
+            ],
+            "width": 2,
+            "issues": [
+              {
+                "line": 4,
+                "message": "1 fields, header has 2"
+              }
+            ],
+            "line_ending": "\r",
+            "bom": false
           }
         }
       ]
