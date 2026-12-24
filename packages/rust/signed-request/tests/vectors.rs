@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use signed_request::{
-    Direction, ManualClock, Presented, Signer, Verifier, VerifierConfig, VerifyError, VerifyKey,
-    body_sha256_hex,
+    Direction, ManualClock, Parts, Presented, Signer, Verifier, VerifierConfig, VerifyError,
+    VerifyKey, body_sha256_hex, canonical_string,
 };
 
 fn vectors() -> Value {
@@ -49,6 +49,19 @@ fn signatures_match_the_vectors() {
             "{}",
             c["name"]
         );
+        let canonical = canonical_string(&Parts {
+            direction: dir(&c["direction"]),
+            audience: &s(c, "audience"),
+            key_id: &s(c, "key_id"),
+            epoch: c["epoch"].as_u64().unwrap(),
+            method: &s(c, "method"),
+            path_and_query: &s(c, "path_and_query"),
+            ts: c["ts"].as_i64().unwrap(),
+            nonce: &s(c, "nonce"),
+            body_sha256_hex: &s(c, "body_sha256"),
+        })
+        .unwrap();
+        assert_eq!(canonical, s(c, "canonical"), "{}", c["name"]);
         let h = signer(c, clock.clone())
             .sign_at(
                 &s(c, "method"),

@@ -7,13 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `SignedClient` sent another request than the one asked for when the path held a part that `Url`
+  drops: `/orders?note=a#1` went out as `/orders?note=a`, and a tab was left out. It now refuses a
+  `#`, a tab, a line break, and a space or control character at the end, with `ClientError::Sign`
+  and without sending anything. Percent-encode them.
+
+### Documentation
+
+- The audience and the key id take printable ASCII characters without spaces; the docs and the
+  error texts did not say that a space is refused.
+- The README says that the `reqwest` feature turns on no TLS backend, and which captured requests a
+  restarted verifier accepts again.
+- `SignedClient::new` says how a path is rewritten before it is signed and sent.
+- Corrections to what `ReplayCache` is for, what `SystemClock` does before 1970, how much memory the
+  replay cache takes, and what the signature covers.
+
 ## [0.1.2](https://github.com/osdlc/osdlc/compare/signed-request/v0.1.1...signed-request/v0.1.2) - 2026-12-13
 
 ### Other
 
 - update Cargo.toml dependencies
 
-## [0.1.1] - Unreleased
+## [0.1.1] - 2026-12-05
 
 First public release. HMAC-SHA256 signing and verification of requests between two services that
 share a per-peer key, with a clock-skew window, a bounded replay cache and optional axum and

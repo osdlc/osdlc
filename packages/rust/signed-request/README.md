@@ -70,6 +70,10 @@ Both are off by default and independent of each other. `reqwest::Client` is part
 of the client's public API, so a move to another reqwest major is a minor version
 bump of this crate.
 
+The `reqwest` feature turns on no TLS backend. To build the client, depend on
+`reqwest` 0.12 yourself (`cargo add reqwest@0.12`): its default features include
+one, and without one an `https` URL fails.
+
 ## Quick start
 
 Sign on one side, verify on the other. Both read the time from a `Clock`;
@@ -164,7 +168,9 @@ let response = client.post_json("/orders", br#"{"qty":2}"#).await?;
 ```
 
 Paths given to the client must start with `/`; any other path is refused and
-nothing is sent. See `examples/signed_client.rs`.
+nothing is sent. So is a path with a part that a URL parser would drop: a `#`, a
+tab, a line break, or a space or control character at the end. Percent-encode
+those. See `examples/signed_client.rs`.
 
 ## Wire format
 
@@ -214,10 +220,11 @@ rather than getting past it.
 ## Replay and clock limits
 
 - **Per process.** The nonce cache is in memory. After a restart it is empty, so a
-  request captured within the last window (60 seconds by default) can be replayed
-  once. With several replicas each has its own cache, so one request can be
-  accepted once per replica. Do not send non-idempotent requests through a window
-  you cannot defend, or keep nonces in shared storage.
+  captured request whose timestamp is still inside the window (60 seconds either
+  way by default) can be replayed once. With several replicas each has its own
+  cache, so one request can be accepted once per replica. Do not send
+  non-idempotent requests through a window you cannot defend, or keep nonces in
+  shared storage.
 - **Bounded, and it fails closed.** The cache holds at most 10 000 nonces and
   1 250 per key id by default. When a key id is at its quota the request is
   refused (`429` in the middleware), and when the whole cache is full of live

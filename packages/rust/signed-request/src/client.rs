@@ -6,7 +6,8 @@ use crate::sign::Signer;
 /// Why a signed request was not sent or did not complete.
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    /// The target or another field cannot be put in the signed string; nothing was sent.
+    /// The target or another field cannot be put in the signed string, or part of the path would
+    /// not be sent as given; nothing was sent.
     #[error(transparent)]
     Sign(#[from] CanonicalError),
     /// reqwest failed to send the request or read the response.
@@ -17,7 +18,7 @@ pub enum ClientError {
 /// A client for one base URL that signs every request it sends with one [`Signer`]. Cheap to
 /// clone.
 ///
-/// The signature covers the method, the target and the body, and nothing else: headers such as
+/// Of the request, the signature covers the method, the target and the body: headers such as
 /// `Content-Type` or an idempotency key are not signed.
 #[derive(Debug, Clone)]
 pub struct SignedClient {
@@ -37,7 +38,13 @@ impl SignedClient {
     /// Paths passed to the request methods must start with `/`. The base and the path are joined
     /// as text, so a path that does not (such as `@other-host/x`) could change the destination.
     /// Such a path is refused with [`ClientError::Sign`], as is any target whose origin differs
-    /// from the base's, and nothing is sent.
+    /// from the base's, and nothing is sent. So is a path that holds something a URL parser drops
+    /// (a `#` and what follows it, a tab, a line break, a space or control character at the end):
+    /// percent-encode it.
+    ///
+    /// Any other path is signed and sent as the URL parser writes it: `.` and `..` segments are
+    /// resolved, `\` before the query becomes `/`, and characters a URL does not allow are
+    /// percent-encoded.
     pub fn new(http: reqwest::Client, base: impl Into<String>, signer: Signer) -> Self {
         Self {
             http,
@@ -46,8 +53,9 @@ impl SignedClient {
         }
     }
 
-    /// Sign the target `Url` produces, not the one given: it resolves dot segments (`%2e` too)
-    /// and percent-encodes characters it disallows, and that is what the server sees.
+    /// Sign the target `Url` produces, not the one given: it resolves dot segments (`%2e` too),
+    /// reads `\` in the path as `/` and percent-encodes characters it disallows, and that is what
+    /// the server sees. What `Url` would drop without an error is refused instead.
     fn prepare(
         &self,
         method: &str,
@@ -57,6 +65,15 @@ impl SignedClient {
         if !path_and_query.starts_with('/') {
             return Err(CanonicalError::Invalid("the path must start with `/`").into());
         }
+        // `Url` removes these before it parses. The fragment, which it keeps apart, is checked below.
+        if path_and_query.contains(['\t', '\n', '\r'])
+            || path_and_query.ends_with(|c: char| c <= ' ')
+        {
+            return Err(CanonicalError::Invalid(
+                "the path holds a tab, a line break, or a space or control character at the end",
+            )
+            .into());
+        }
         let parse = |text: &str| {
             reqwest::Url::parse(text).map_err(|_| CanonicalError::Invalid("not a valid URL"))
         };
@@ -64,6 +81,9 @@ impl SignedClient {
         // A backstop: with a leading `/` the join cannot reach another host today.
         if url.origin() != parse(&self.base)?.origin() {
             return Err(CanonicalError::Invalid("the path changes the destination").into());
+        }
+        if url.fragment().is_some() {
+            return Err(CanonicalError::Invalid("a request target has no fragment").into());
         }
         let target = match url.query() {
             Some(q) => format!("{}?{q}", url.path()),
@@ -95,8 +115,8 @@ impl SignedClient {
     ///
     /// # Errors
     ///
-    /// [`ClientError::Sign`] if the URL or a signed field is invalid, [`ClientError::Http`] if
-    /// the request fails.
+    /// [`ClientError::Sign`] if the path is refused (see [`SignedClient::new`]) or a signed field
+    /// is invalid, [`ClientError::Http`] if the request fails.
     pub async fn send(
         &self,
         method: reqwest::Method,
