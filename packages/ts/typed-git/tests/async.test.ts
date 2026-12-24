@@ -377,7 +377,7 @@ describe('AsyncGit — parity with Git', () => {
       'rev-parse --abbrev-ref HEAD': { stdout: 'main\n' },
       remote: { stdout: 'origin\nupstream\n' },
       'remote get-url origin': { stdout: 'git@github.com:o/r.git\n' },
-      'log --format=%H': { stdout: 'abc\ndef\n' },
+      'log --no-show-signature --format=%H': { stdout: 'abc\ndef\n' },
       'diff-tree -r --no-commit-id --numstat -z HEAD --': {
         stdout: '3\t1\tdocs/a.md\x00-\t-\timg/x.png\x00',
       },
@@ -425,7 +425,7 @@ describe('AsyncGit — parity with Git', () => {
       },
       'diff --name-only -z --find-renames': { stdout: 'a.ts\x00' },
       'diff --no-color --no-relative --name-status -z --find-renames': { stdout: nameStatus },
-      'log --format=%H': { stdout: 'abc\ndef\n' },
+      'log --no-show-signature --format=%H': { stdout: 'abc\ndef\n' },
     }
     const sync = new Git(CWD, { runner: recorder(replies).sync })
     const asyncGit = new AsyncGit(CWD, {
@@ -457,7 +457,7 @@ describe('AsyncGit — parity with Git', () => {
         exitCode: 129,
         stderr: 'usage: git diff',
       },
-      log: fail,
+      'log --no-show-signature': fail,
     })
     const git = new AsyncGit(CWD, { backend: cliBackend({ runner: r.async }) })
     await expect(git.lsFiles()).rejects.toThrow(FailureError)

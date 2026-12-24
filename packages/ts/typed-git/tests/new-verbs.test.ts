@@ -133,10 +133,20 @@ describe('argv, the same on both clients', () => {
       ['worktree', 'lock', '--reason=on usb', '/w'],
       ['worktree', 'prune', '--verbose', '--dry-run', '--expire=now'],
       ['rev-list', '--count', 'a..b', '--not', 'c', '--', 'd'],
-      ['log', '-g', '-z', '--format=%H%x1f%gD%x1f%gs', 'HEAD', '--'],
-      ['log', '-g', '-z', '--format=%H%x1f%gD%x1f%gs', '--max-count=2', 'main', '--'],
+      ['log', '--no-show-signature', '-g', '-z', '--format=%H%x1f%gD%x1f%gs', 'HEAD', '--'],
       [
         'log',
+        '--no-show-signature',
+        '-g',
+        '-z',
+        '--format=%H%x1f%gD%x1f%gs',
+        '--max-count=2',
+        'main',
+        '--',
+      ],
+      [
+        'log',
+        '--no-show-signature',
         '--relative',
         '--patch',
         '--no-color',
@@ -204,7 +214,7 @@ describe('argv, the same on both clients', () => {
       expect(r.calls).toEqual([
         ['rev-list', '--count', 'HEAD', '--branches', '--not', '--remotes', '--'],
         ['rev-list', '--count', '--tags=v1', '--glob=refs/x/*', '--not', 'a', '--'],
-        ['log', 'a..b', '--remotes=origin', '--', 'p'],
+        ['log', '--no-show-signature', 'a..b', '--remotes=origin', '--', 'p'],
       ])
     }
   })

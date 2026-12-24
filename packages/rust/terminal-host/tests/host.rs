@@ -180,6 +180,33 @@ fn echo_through_a_real_pty() {
 }
 
 #[test]
+fn a_host_variable_that_is_not_utf8_is_left_out_of_the_childs_environment() {
+    use std::os::unix::ffi::OsStrExt;
+    const NAME: &str = "TERMINAL_HOST_TEST_NOT_UTF8";
+    if std::env::var_os(NAME).is_none() {
+        // A test cannot safely set a variable of its own process, so it runs itself with one.
+        let test = "a_host_variable_that_is_not_utf8_is_left_out_of_the_childs_environment";
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture"])
+            .env(NAME, std::ffi::OsStr::from_bytes(b"caf\xe9"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return;
+    }
+    let h = host();
+    let id = sh(&h, &format!("echo \"set=[${{{NAME}+yes}}] $TERM\""));
+    let (info, rec) = attach(&h, &id);
+    exited(&info, &rec);
+    let out = text_after_attach(&info, &rec);
+    assert!(contains(&out, "set=[] xterm-256color"), "{out:?}");
+}
+
+#[test]
 fn spawn_environment_sets_term_colorterm_and_term_program() {
     let h = host();
     let id = sh(
@@ -324,6 +351,26 @@ fn resize_applies_to_the_pty_and_follows_the_size_owner() {
 }
 
 #[test]
+fn an_attachment_that_takes_over_the_size_is_told_it() {
+    let h = host();
+    let id = sh(&h, "cat");
+    let (_a, _ra) = attach(&h, &id);
+    let (b, rb) = attach(&h, &id);
+    // B reports its size before its focus, so it is told to draw at A's.
+    h.resize(&id, b.attachment, 120, 40).unwrap();
+    h.focus(&id, b.attachment).unwrap();
+    let sizes: Vec<_> = rb
+        .wait_until("two sizes", |f| f.len() >= 2)
+        .into_iter()
+        .map(|f| f.body)
+        .collect();
+    let resized = |cols, rows| Body::Resized { cols, rows };
+    assert_eq!(sizes, [resized(80, 24), resized(120, 40)]);
+    assert_eq!((h.list()[0].cols, h.list()[0].rows), (120, 40));
+    h.kill(&id, None).unwrap();
+}
+
+#[test]
 fn a_non_owner_reporting_another_size_is_told_the_ptys() {
     let h = host();
     let id = sh(&h, "while read l; do stty size; done");
@@ -378,6 +425,10 @@ fn close_sends_sighup_to_the_process_group() {
     assert!(
         exit.signal.as_deref().is_some_and(|s| s.contains("Hangup")),
         "{exit:?}"
+    );
+    assert_eq!(
+        exit.code, None,
+        "a signal ended it, so there is no exit code"
     );
     assert!(!contains(&rec.output(), "unreachable"));
 }
@@ -895,6 +946,42 @@ fn a_query_no_view_receives_is_answered_by_the_host() {
         "{}",
         String::from_utf8_lossy(&out)
     );
+}
+
+#[test]
+fn a_blocked_write_does_not_stop_the_output_it_waits_for() {
+    // `cat` echoes a big input that holds queries. Nobody is attached, so the host answers them,
+    // while the write is blocked on `cat`, and `cat` on its output being read.
+    let h = Arc::new(host());
+    let id = sh(&h, "stty raw -echo; echo ready; exec cat");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while h.stats(&id).unwrap().bytes_in == 0 {
+        assert!(Instant::now() < deadline, "the program never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (done, wrote) = std::sync::mpsc::channel();
+    let (writer_host, writer_id) = (Arc::clone(&h), id.clone());
+    // Not joined: a write that stays blocked would hang the test instead of failing it.
+    std::thread::spawn(move || {
+        let line = [&[b'x'; 1000][..], b"\x1b[c"].concat();
+        let _ = done.send(writer_host.write(&writer_id, None, &line.repeat(1000)));
+    });
+    let result = wrote.recv_timeout(Duration::from_secs(15));
+    h.kill(&id, None).unwrap();
+    result.expect("the write never finished").unwrap();
+}
+
+#[test]
+fn a_program_that_asks_and_never_reads_does_not_stop_its_own_output() {
+    // The answers fill the PTY's input, then the writing of them blocks.
+    let h = host();
+    let id = sh(&h, "stty raw -echo; yes \"$(printf '\\033[c')\"");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while h.stats(&id).unwrap().bytes_in < 1024 * 1024 {
+        assert!(Instant::now() < deadline, "the output stopped");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    h.kill(&id, None).unwrap();
 }
 
 #[test]

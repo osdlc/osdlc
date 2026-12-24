@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use command_seam::{
     ClassifyContext, CommandFailureKind, CommandResult, CommandRunner, RunOptions, SpawnRunner,
-    classify_failure, ran,
+    StopReason, classify_failure, ran,
 };
 
-use crate::contract::{FocusFailure, FocusFailureKind, FocusResult};
+use crate::contract::{FocusFailure, FocusFailureKind, FocusResult, SendReceipt};
 use crate::util::{field, non_empty, parse_json};
 
 pub mod cmux;
@@ -78,6 +78,25 @@ pub(crate) fn stderr(res: &CommandResult) -> String {
 /// Whether the run never reported an exit status.
 pub(crate) fn never_exited(res: &CommandResult) -> bool {
     res.exit_code().is_none()
+}
+
+/// The receipt of a command that delivers text and confirms nothing: sent
+/// when it succeeded, uncertain when it was [`cut_short`] (the text may have
+/// gone by then), else refused.
+pub(crate) fn delivery(res: &CommandResult) -> SendReceipt {
+    if cut_short(res) {
+        SendReceipt::UNCERTAIN
+    } else {
+        SendReceipt::sent_if(ran(res))
+    }
+}
+
+/// Whether the command was stopped before it exited: at its time limit, by an
+/// abort or another signal, or at the output cap. A command that could not
+/// start was not; one that started and could not be waited for was.
+pub(crate) fn cut_short(res: &CommandResult) -> bool {
+    res.stop()
+        .is_some_and(|s| !matches!(s.reason, StopReason::Spawn(_)) || s.wait_failed())
 }
 
 /// Strings, owned.
@@ -235,6 +254,31 @@ impl HostRead<'_> {
         match self {
             HostRead::Quiet(runner) => quiet_run(*runner, argv, opts),
             HostRead::Focus(reader) => reader.read(argv, opts),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use command_seam::SpawnProblem;
+
+    use super::*;
+
+    #[test]
+    fn only_a_command_that_did_not_start_delivered_nothing() {
+        let stopped =
+            |reason, signal| delivery(&CommandResult::stopped(reason).stop_details(signal, None));
+        let other = StopReason::Spawn(SpawnProblem::Other);
+        assert_eq!(stopped(other, None), SendReceipt::REFUSED);
+        // A signal here is the runner's own kill, after a wait that failed.
+        assert_eq!(stopped(other, Some(9)), SendReceipt::UNCERTAIN);
+        for reason in [
+            StopReason::Timeout,
+            StopReason::Abort,
+            StopReason::Signal,
+            StopReason::Output,
+        ] {
+            assert_eq!(stopped(reason, None), SendReceipt::UNCERTAIN);
         }
     }
 }

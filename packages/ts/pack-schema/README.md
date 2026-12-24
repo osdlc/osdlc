@@ -92,6 +92,7 @@ pack-schema check packs/acme             # report drift, write nothing; exit 1 w
 pack-schema build packs/acme --pack base=packs/base   # where a required pack is
 pack-schema corpus packs/acme --out profile            # write its corpus-schema profile
 pack-schema corpus packs/acme --out profile --check    # report drift; exit 1 when out of date
+pack-schema diff published/pack.json packs/acme/generated/pack.json   # exit 1 when the version bump is too small
 ```
 
 ## Pack format
@@ -242,7 +243,8 @@ pack the reader has.
 Each rule names one property. `where` maps properties to a value or a list of values (any of them);
 all must hold. `allowedWhen`, `forbiddenWhen` and `matchesWhen` test whether a property is present,
 so they may not name one with a default; a `matchesWhen` spec must be the same shape of value as the
-property it narrows.
+property it narrows, and `contains` needs a list. This holds for an inherited rule too. When a record
+or kind declares the property again, or takes it from another base, the rule must still fit it.
 
 | Rule            | Keys                                           | Fails when                                                                    |
 | --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -272,6 +274,9 @@ at load, so a later version of a required pack cannot change what a name means.
 | `schema/<kind>.schema.json` | JSON Schema 2020-12 for each kind, named types under `$defs`                                                                                                                  |
 | `packs.ts`                  | data only: `pack`, and `packs` (it and every pack it requires, imported from `@osdlc/pack-<id>/packs`)                                                                        |
 | `index.ts`                  | binds the pack: re-exports `pack` and `packs`, compiles `ir`, and makes a typed `validate` that resolves this pack's kind names first                                         |
+
+While the pack's version is 0.x, `types.ts` tags each type it declares `@experimental`, because a
+minor release may change it. From 1.0.0 the tag is gone.
 
 A type marks a property optional only when it is neither required nor defaulted: the types describe
 a value after `validate`.
@@ -326,6 +331,42 @@ symbolic links. It refuses a folder that is a symbolic link, or that holds one a
 write; a folder that holds the pack; and a folder that holds files and no `<name>.corpus-schema.*`
 root file. `--check` writes nothing and exits 1 when the folder is out of date. `--inline` and
 `--links` are the options above.
+
+## Comparing two versions
+
+A pack's version is the version of its schema, so a bump that is too small breaks the packs that
+require it. `pack-schema diff <old> <new>` compares the `pack.json` of the published version with the
+one to release. It lists each change, and the smallest version the changes need:
+
+```console
+$ npm pack @osdlc/pack-acme && tar -xzf osdlc-pack-acme-*.tgz   # the published version, in package/
+$ pack-schema diff package/dist/generated/pack.json src/generated/pack.json
+breaking kinds.team.props.lead: removed
+addition enums.TeamState: 'paused' added
+patch kinds.team.description: changed
+acme 0.1.0 -> 0.1.1: needs a minor bump, 0.2.0 or later; 0.1.1 is too small
+```
+
+| Level      | Needs                              | Such as                                                                                                                                                                                                 |
+| ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a relation given its first props; a default set, changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
+| `addition` | a minor release                    | a declaration, optional prop, enum value or ref target added; a pattern, bound or rule removed or loosened; a kind's `version` changed                                                                 |
+| `patch`    | a patch release                    | a description, `meta` or a rule's message changed; declarations put in another order                                                                                                                    |
+
+A change the command cannot show to be harmless is breaking. It does not compare two patterns, for
+example, so a looser pattern counts as breaking too. Two kinds of addition can still reach a consumer:
+
+- A reader may meet a value it did not expect: a new enum value, or no value in a prop that is now
+  optional or nullable.
+- A new optional prop checks a key that a record which is not `strict` let through unchecked.
+
+It exits 0 when the new version is `needs` or later, 1 when it is too small, and 2 when it cannot
+compare the files: one does not read as a `pack.json`, or they are of two packs. A prerelease such as
+`0.2.0-rc.1` counts as `0.2.0`. `--json` prints `{ pack, from, to, changes, bump, needs, ok }`.
+
+It reads only the two files, so it does not see a change in a pack that this one requires. A new
+prop on a record that extends one of a required pack may replace a prop it inherits. The command lists
+it as an addition and says to check that.
 
 ## A pack package
 
@@ -476,8 +517,9 @@ A test compares these lists with the `@experimental` tags in the source.
 
 ## Runtimes and platforms
 
-Node.js 22 or later, ESM only. The `./ir` entry has no Node code. The tests run on Linux and macOS.
-Windows is not tested.
+Node.js 22 or later, ESM only. The `./ir` entry has no Node code. Linux and macOS are tested, and
+block a release. Windows is tested too, on Node 22 and 24, in the repository's Windows tier-2
+workflow, which reports but does not block.
 
 ## Not yet
 

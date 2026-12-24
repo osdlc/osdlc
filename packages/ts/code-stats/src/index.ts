@@ -41,6 +41,8 @@ export {
 } from './describe/render.ts'
 export { countDirectory, type CountDirectoryOptions } from './files/count.ts'
 export { buildCountReport, type CountFile, type CountOptions } from './report/count.ts'
+export { countByOwner, type OwnerCounts } from './report/owners.ts'
+export { type CountTotals } from './report/tally.ts'
 export { buildDiffReport, type DiffContent, type DiffOptions } from './report/diff.ts'
 export {
   compareReportSchema,

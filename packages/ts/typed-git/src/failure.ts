@@ -34,7 +34,8 @@ import type { UnsupportedGit } from './features.ts'
  *   appear to be a git repository");
  * - `remote-unreachable`: the remote exists but could not be reached ("Could not
  *   read from remote repository", "Could not resolve host", "unable to access"
- *   without an HTTP status: a refused connection, a timeout);
+ *   and a URL without an HTTP status: a refused connection, a timeout). git says
+ *   "unable to access" of a local file too, which is not this kind;
  * - `not-authenticated`: the remote refused the credentials ("Authentication
  *   failed", "Permission denied (publickey)", "could not read Username", "unable
  *   to access … The requested URL returned error: 401" or "403");
@@ -184,7 +185,12 @@ function classifyRun(failed: CommandFailed): GitFailure {
       hint: 'List the remotes with `git remote -v`.',
     }
   }
-  if (/Could not read from remote repository|Could not resolve host|unable to access/.test(text)) {
+  // `unable to access '<path>': Permission denied` is about a local file.
+  if (
+    /Could not read from remote repository|Could not resolve host|unable to access '[a-z][a-z0-9+.-]*:\/\//.test(
+      text,
+    )
+  ) {
     return {
       ...base,
       kind: 'remote-unreachable',

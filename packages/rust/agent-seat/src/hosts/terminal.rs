@@ -64,12 +64,16 @@ impl Host for TerminalHost {
 impl TerminalPart for TerminalHost {
     fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
         // The session id goes in the child's environment, not an `env`
-        // prefix, so the PATH check names the command. `req.env` stays in the
-        // argv and wins over it.
+        // prefix, so without `req.env` the PATH check names the command.
+        // `req.env` stays in the argv and wins over it.
+        let empty = || HostError::new(HostErrorKind::EmptyArgv, "empty argv");
+        // Before `env` is put in front, which prints the environment when it
+        // is given no command.
+        if req.argv.is_empty() {
+            return Err(empty());
+        }
         let argv = with_env(&req.argv, req.env.as_ref(), &Platform::current())?;
-        let Some((bin, rest)) = argv.split_first() else {
-            return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
-        };
+        let (bin, rest) = argv.split_first().ok_or_else(empty)?;
         if !on_path(bin) {
             return Err(HostError::new(
                 HostErrorKind::NotInstalled,
