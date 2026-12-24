@@ -114,10 +114,8 @@ pub fn filter_findings<'a>(findings: &'a [Finding], filter: FindingFilter<'_>) -
         .iter()
         .filter(|f| {
             filter.area.is_none_or(|area| {
-                f.id == area
-                    || f.id
-                        .strip_prefix(area)
-                        .is_some_and(|rest| rest.starts_with('/'))
+                f.id.strip_prefix(area)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
             }) && filter.ids.is_none_or(|ids| ids.contains(&f.id.as_str()))
         })
         .collect()

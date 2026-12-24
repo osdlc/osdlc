@@ -57,7 +57,8 @@ impl BlockNode {
         let BlockNode::Table { row_pos, .. } = self else {
             return None;
         };
-        Some(cells_on_line(source, row_pos.get(i)?.line))
+        let line = row_pos.get(i)?.line;
+        Some(cells_on_line(&source_lines(source), line))
     }
 
     /// A table's header line and every data row, split from `source` (the whole
@@ -69,14 +70,15 @@ impl BlockNode {
         let BlockNode::Table { pos, row_pos, .. } = self else {
             return None;
         };
-        let header = cells_on_line(source, pos.line);
+        let lines = source_lines(source);
+        let header = cells_on_line(&lines, pos.line);
         let width = pad.map(|pad| match pad {
             TablePad::Header => header.len(),
             TablePad::Cells(n) => n,
         });
         let rows = row_pos
             .iter()
-            .map(|p| cells_on_line(source, p.line))
+            .map(|p| cells_on_line(&lines, p.line))
             .filter(|cells| !cells.is_empty())
             .map(|mut cells| {
                 if let Some(width) = width
@@ -91,12 +93,17 @@ impl BlockNode {
     }
 }
 
-/// The cells of the 1-based `line` of `source`. A byte order mark before the first
+/// The lines of `source`, split once so that each row looks its line up.
+fn source_lines(source: &str) -> Vec<&str> {
+    source.split('\n').collect()
+}
+
+/// The cells of the 1-based `line` of `lines`. A byte order mark before the first
 /// line is not part of a cell.
-fn cells_on_line(source: &str, line: u32) -> Vec<String> {
+fn cells_on_line(lines: &[&str], line: u32) -> Vec<String> {
     let text = (line as usize)
         .checked_sub(1)
-        .and_then(|i| source.split('\n').nth(i))
+        .and_then(|i| lines.get(i).copied())
         .unwrap_or("");
     let text = if line == 1 {
         text.strip_prefix('\u{feff}').unwrap_or(text)

@@ -74,7 +74,7 @@ pub fn split_frontmatter(source: &str) -> FrontmatterSplit {
         body: source.to_string(),
     };
     // micromark skips a leading U+FEFF, so a BOM does not hide the frontmatter.
-    let md = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let md = without_bom(source);
     let Some(open_end) = opening_fence_end(md) else {
         return whole();
     };
@@ -104,6 +104,18 @@ pub fn split_frontmatter(source: &str) -> FrontmatterSplit {
         idx = line_term_end;
     }
     whole()
+}
+
+/// `text` without a leading byte order mark. micromark skips one; comrak does not, so
+/// the body is stripped of it before comrak parses it.
+fn without_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+/// How many lines of `source` come before `body`, a suffix of it: the frontmatter's.
+fn lines_before(source: &str, body: &str) -> u32 {
+    let prefix = &source[..source.len() - body.len()];
+    prefix.bytes().filter(|&b| b == b'\n').count() as u32
 }
 
 // ── parse_document — the public entry point ─────────────────────────────────────────
@@ -148,12 +160,11 @@ fn with_body<T>(
     split: &FrontmatterSplit,
     f: impl for<'a> FnOnce(&'a AstNode<'a>, &Cx) -> T,
 ) -> T {
-    // `body` is a suffix of `source`; the lines before it shift every body sourcepos.
-    let prefix_len = source.len() - split.body.len();
-    let line_offset = source[..prefix_len].bytes().filter(|&b| b == b'\n').count() as u32;
+    // The lines before the body shift every body sourcepos.
+    let line_offset = lines_before(source, &split.body);
     // Skip a BOM here, as comrak does, so that its byte columns count from the text it reads.
     // Byte ranges still count from the start of `split.body`, BOM included.
-    let body = split.body.strip_prefix('\u{feff}').unwrap_or(&split.body);
+    let body = without_bom(&split.body);
     let base = split.body.len() - body.len();
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, body, &gfm_options());
@@ -175,9 +186,8 @@ fn with_body<T>(
 /// starts a list item or a block quote. In a block quote it is its last content line.
 pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> {
     let split = split_frontmatter(source);
-    let prefix_len = source.len() - split.body.len();
-    let line_offset = source[..prefix_len].bytes().filter(|&b| b == b'\n').count() as u32;
-    let body = split.body.strip_prefix('\u{feff}').unwrap_or(&split.body);
+    let line_offset = lines_before(source, &split.body);
+    let body = without_bom(&split.body);
     let lines: Vec<&str> = body.split('\n').collect();
     let blank = |line: u32| {
         lines

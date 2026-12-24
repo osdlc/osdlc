@@ -180,7 +180,7 @@ export function checkInput(section: string, raw: Record<string, unknown>): void 
 }
 
 /** One finding as the `validate` section spells it. */
-function spellFinding(f: Finding): Record<string, unknown> {
+function spellFinding(f: Finding): SuiteFinding {
   return {
     id: f.id,
     level: f.level,

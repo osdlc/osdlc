@@ -286,17 +286,28 @@ fn spell_selection(body: &str, range: Option<std::ops::Range<usize>>) -> Value {
     }
 }
 
-fn bare_finding(f: BareFinding) -> Finding {
+fn finding(f: FindingInput) -> Finding {
     Finding {
         id: f.id,
         level: f.level,
-        path: String::new(),
-        pos: None,
+        path: f.path,
+        pos: f.line.map(SourcePos::line),
         section: None,
-        message: String::new(),
+        message: f.message,
         hint: None,
         fix: None,
     }
+}
+
+/// The finding a `filter_findings` or `count_findings` input names.
+fn bare_finding(f: BareFinding) -> Finding {
+    finding(FindingInput {
+        id: f.id,
+        level: f.level,
+        path: String::new(),
+        message: String::new(),
+        line: None,
+    })
 }
 
 /// The top-level section a case names, or the root.
@@ -426,16 +437,7 @@ fn run(section: &str, case: &Case) -> Value {
         }
         "format_finding" => {
             let i: FormatFindingInput = input(case);
-            let f = Finding {
-                id: i.finding.id,
-                level: i.finding.level,
-                path: i.finding.path,
-                pos: i.finding.line.map(SourcePos::line),
-                section: None,
-                message: i.finding.message,
-                hint: None,
-                fix: None,
-            };
+            let f = finding(i.finding);
             let at = LocationOpts {
                 root: i.root.as_deref().unwrap_or(LocationOpts::default().root),
                 with_path: false,

@@ -139,21 +139,15 @@ impl SectionNode {
     /// delimiter row is not a data row, so it is left out. A raw-line scan uses the set
     /// to find table rows.
     pub fn table_row_lines(&self) -> BTreeSet<u32> {
-        let mut lines = BTreeSet::new();
-        self.collect_table_rows(&mut lines);
-        lines
-    }
-
-    fn collect_table_rows(&self, lines: &mut BTreeSet<u32>) {
-        for block in &self.blocks {
-            if let BlockNode::Table { pos, row_pos, .. } = block {
-                lines.insert(pos.line);
-                lines.extend(row_pos.iter().map(|p| p.line));
-            }
-        }
-        for child in &self.sections {
-            child.collect_table_rows(lines);
-        }
+        self.blocks_of_kind("table", true)
+            .into_iter()
+            .flat_map(|block| match block {
+                BlockNode::Table { pos, row_pos, .. } => {
+                    std::iter::once(pos.line).chain(row_pos.iter().map(|p| p.line))
+                }
+                _ => unreachable!("blocks_of_kind gave a table"),
+            })
+            .collect()
     }
 }
 
