@@ -1,6 +1,6 @@
 # @osdlc/corpus-profile-claims
 
-## 0.3.0
+## [0.3.0] - 2026-12-08
 
 ### Minor Changes
 
