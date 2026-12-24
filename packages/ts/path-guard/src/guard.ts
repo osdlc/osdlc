@@ -5,6 +5,7 @@ import { PathError, type PathWarning } from './errors.ts'
 import { validateRelative } from './lexical.ts'
 import {
   MAX_LINK_HOPS,
+  TOO_LONG,
   WINDOWS,
   existingPrefix,
   isAbsolutePath,
@@ -63,8 +64,8 @@ export class PathGuard {
    * for a relative one, checked first. Then any kind `lexical.validateRelative`
    * throws for `raw`, and on Windows `reserved_name` or `alternate_stream`.
    * Then kind `unresolvable` when the walk of `root` or of the result follows
-   * more than {@link MAX_LINK_HOPS} links or spends its resolver calls, and
-   * `escapes` when the result lies outside `root`, or when the resolver answers
+   * more than {@link MAX_LINK_HOPS} links, spends its resolver calls or meets a
+   * path that is too long for the operating system, and `escapes` when the result lies outside `root`, or when the resolver answers
    * a real path that is not canonical (relative, or with a `.` or `..`
    * segment) for `root` or for a part of the result.
    * @example
@@ -89,10 +90,10 @@ export class PathGuard {
     const joined = native(joinPath(slash(root), rel))
     const realRoot = existingPrefix(this.#resolver, root)
     const real = existingPrefix(this.#resolver, joined)
-    if (realRoot === null || real === null) {
+    if (typeof realRoot !== 'string' || typeof real !== 'string') {
       throw new PathError(
         'unresolvable',
-        `cannot resolve ${JSON.stringify(raw)} under ${JSON.stringify(root)}: more than ${MAX_LINK_HOPS} links, or too many resolver calls`,
+        `cannot resolve ${JSON.stringify(raw)} under ${JSON.stringify(root)}: more than ${MAX_LINK_HOPS} links, too many resolver calls, or a path that is too long`,
       )
     }
     // A real root that is not absolute, such as the empty path a broken
@@ -130,8 +131,9 @@ export class PathGuard {
    * Is `inner` the same directory as `outer`, or beneath it, once both are
    * reduced to the real path of what exists? Compared by whole components, so
    * `/vault-bee` is not inside `/vault-b`. False when the answer cannot be
-   * proved: either walk follows more than {@link MAX_LINK_HOPS} links or spends
-   * its resolver calls, or the resolver answers a real path that is not
+   * proved: either walk follows more than {@link MAX_LINK_HOPS} links, spends
+   * its resolver calls or meets a path that is too long for the operating
+   * system, or the resolver answers a real path that is not
    * canonical (relative, or with a `.` or `..` segment). Port of the Rust
    * `Guard::contains`.
    *
@@ -153,8 +155,8 @@ export class PathGuard {
     const realOuter = existingPrefix(this.#resolver, outer)
     const realInner = existingPrefix(this.#resolver, inner)
     return (
-      realOuter !== null &&
-      realInner !== null &&
+      typeof realOuter === 'string' &&
+      typeof realInner === 'string' &&
       isAbsolutePath(realOuter) &&
       under(realInner, realOuter)
     )
@@ -171,6 +173,10 @@ export class PathGuard {
    * `Guard::real_path`.
    *
    * @throws {PathError} Kind `not_absolute` when `absPath` is relative or empty.
+   * Kind `unresolvable` when `absPath` is or leads to a path that is too long for
+   * the operating system, or holds a name longer than the file system takes, but
+   * never on Windows. The OS can still open one whose links lead there, and
+   * folded as text it could name another place than the one the OS opens.
    * @example
    * ```ts
    * guard.realPath('/no/such/dir/../x') // '/no/such/x'
@@ -179,6 +185,12 @@ export class PathGuard {
   realPath(absPath: string): string {
     checkAbsolute(absPath, 'path')
     const found = existingPrefix(this.#resolver, absPath)
+    if (found === TOO_LONG) {
+      throw new PathError(
+        'unresolvable',
+        `cannot resolve ${JSON.stringify(absPath)}: a path is too long for the operating system`,
+      )
+    }
     return found !== null && isAbsolutePath(found) ? native(found) : platformPath.resolve(absPath)
   }
 }

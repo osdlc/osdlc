@@ -19,9 +19,12 @@ export {
 /**
  * The real filesystem. On POSIX a `..` is resolved physically, as the OS
  * `realpath` does: `link/..` is the parent of the link's target.
- * `realpathSync` alone cannot be trusted with that: it folds `..` textually
- * first. On Windows, where `..` folds as text, it is `realpathSync.native`,
- * which also expands short (8.3) names.
+ * `realpathSync` cannot be trusted with that: it folds `..` as text, in the
+ * path and in each link's target. `realpathSync.native` asks the OS, which
+ * reads a target as the kernel does. The `..` in the path itself are taken one
+ * at a time. On macOS and Windows
+ * the answer has the case each name has on disk, and on Windows short (8.3)
+ * names are expanded.
  *
  * @example
  * ```ts

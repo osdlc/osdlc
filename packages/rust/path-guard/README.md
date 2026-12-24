@@ -103,7 +103,7 @@ assert_eq!(lexical::to_relative(root, &abs).unwrap(), "a.md");
 | Variant           | Meaning                                                                         |
 | ----------------- | ------------------------------------------------------------------------------- |
 | `Escapes`         | Proved outside the root                                                         |
-| `Unresolvable`    | More than `MAX_LINK_HOPS` (40) links, such as a loop, or the call budget spent  |
+| `Unresolvable`    | More than `MAX_LINK_HOPS` (40) links, the call budget spent, or a path too long |
 | `EmptyRoot`       | The root is the empty path. `argument` names which one.                         |
 | `NotUnderRoot`    | `lexical::to_relative`: the path does not start with the root                   |
 | `NotAbsolute`     | A path argument is relative or empty. `argument` names which one.               |
@@ -112,9 +112,11 @@ assert_eq!(lexical::to_relative(root, &abs).unwrap(), "a.md");
 | `NotUtf8`         | A path is not valid UTF-8. Rust only: the TypeScript twin has no such kind.     |
 
 `guard.contains` returns `Ok(false)` where it cannot prove containment, and
-`Err` only for an argument it refuses. `guard.real_path` fails only for a
-relative path: where its walk gives up, it returns the path with `..` folded
-as text.
+`Err` only for an argument it refuses. `guard.real_path` fails for a relative
+path, and, except on Windows, with `Unresolvable` for one that is, or whose
+links lead to one that is, too long for the operating system. That includes a
+name longer than the file system takes, 255 bytes on most. Where its walk gives up for another
+reason, it returns the path with `..` folded as text.
 
 ## Windows names
 

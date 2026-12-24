@@ -177,6 +177,9 @@ The root is the absolute, symlink-resolved repository root. It is a path, not a 
 the repository's contents. Two paths that lead to one repository share one
 decision, because the person answered about the repository, not about the
 path they typed. A `..` after a symlink is followed as the OS follows it. A
+root that is or leads to a path too long for the operating system is refused:
+every store method and the gate reject it with a `PathError` of kind
+`unresolvable`, and so does a policy with `paths` rules. A
 trusted repository stays trusted if it later pulls hostile changes, until
 `untrust` or `untrustAll` removes the grant. A content
 hash would ask again after ordinary edits. People asked that often learn to
@@ -356,7 +359,8 @@ symlinks in the pattern's static prefix, the folders before the segment with the
 first `*` or `?`.
 Without it, `/tmp/**` never matches on macOS, where the root resolves to
 `/private/tmp/...`. Write patterns as absolute or `~` paths. A relative one
-resolves against the current directory.
+resolves against the current directory. A pattern that is or leads to a path too
+long for the operating system matches nothing.
 
 ```ts
 import { expandTrustPath } from '@osdlc/trust-repo'

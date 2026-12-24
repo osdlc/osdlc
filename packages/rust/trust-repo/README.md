@@ -45,7 +45,8 @@ A tool with its own variable for the folder passes the folder itself to `TrustSt
 
 The root's real path: as much of it as exists resolved through symlinks, the rest kept as
 written but for a `.` or `..`, which is folded, so two paths to one repository share one grant. Not a content hash: a trusted
-repository stays trusted after it pulls changes, until `untrust`.
+repository stays trusted after it pulls changes, until `untrust`. A root that is or leads to a path
+too long for the operating system is refused with `TrustError::Resolve`.
 
 ## How it is stored
 
