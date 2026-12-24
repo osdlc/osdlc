@@ -20,7 +20,7 @@ export default defineConfig({
     },
     rollupOptions: {
       // A consumer installs these; none is bundled.
-      external: ['vue', '@osdlc/json-canvas-core', 'dompurify'],
+      external: ['vue', '@osdlc/json-canvas-core', '@tanstack/hotkeys', 'dompurify'],
     },
     target: 'es2022',
     minify: false,
