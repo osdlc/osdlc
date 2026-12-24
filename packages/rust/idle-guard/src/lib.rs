@@ -9,9 +9,9 @@
 //! - A shutdown routine. [`run_until_idle`] waits for idle, refuses new work, waits for the work in
 //!   hand, runs a flush hook and returns. The caller then exits with code 0.
 //!
-//! [`IdleLayer`] connects a tower service. It touches the guard on every request, holds a token while
-//! the response body lives, ends an event stream older than [`Policy::stream_cap`], and answers
-//! 503 once shutdown has begun.
+//! [`IdleLayer`] connects a tower service. It touches the guard on every request it lets in, holds a
+//! token until the response body ends or is dropped, ends an event stream older than
+//! [`Policy::stream_cap`], and answers 503 once shutdown has begun.
 //!
 //! The crate never exits the process itself.
 //!
