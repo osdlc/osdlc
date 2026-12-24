@@ -24,10 +24,14 @@
 # packages/ts/typed-gh/tests/gh-releases/, so a change there runs it too, and
 # it installs Node and that package's dependencies.
 #
+# `terminal-host` lints and tests that crate's `http` feature, which the
+# `core` jobs build without. Its `tauri` feature is a step of `lint`.
+#
 # The toolchain is the pin in packages/rust/rust-toolchain.toml (with the
-# wasm32 target added in the `wasm` job), except in `core / msrv` (the
-# workspace `rust-version`) and the `minimal-versions` lockfile step (a dated
-# nightly, for `-Z direct-minimal-versions`).
+# wasm32 target added in the `wasm` job), except in `core / msrv` and the
+# second half of `terminal-host` (the workspace `rust-version`) and the
+# `minimal-versions` lockfile step (a dated nightly, for
+# `-Z direct-minimal-versions`).
 #
 # Every action is pinned to a commit SHA; the comment names its release.
 name: rust
@@ -189,6 +193,14 @@ jobs:
           cargo test -p fleet-tauri --features __tauri-test --locked
           RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p fleet-tauri --features tauri --locked
 
+      # The Tauri plugin, and its commands against permissions/default.toml.
+      # Only on the pinned toolchain: `tauri` needs a newer Rust than the MSRV.
+      # The `terminal-host` job checks `http` alone.
+      - name: terminal-host with its tauri and http features
+        run: |
+          cargo clippy -p terminal-host --features tauri,http --all-targets --locked -- -D warnings
+          cargo test -p terminal-host --features tauri,http --locked
+
       # Builds each crate from its packaged files only, so a file missing from
       # a crate's `include` list fails here and not on crates.io. Crates with
       # `publish = false` are left out: they never ship, and a crate held back
@@ -241,6 +253,65 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+  # terminal-host's `http` feature: the axum router and its token, origin and
+  # peer checks. No default feature turns it on, so no `core` job builds it.
+  # On the pinned toolchain, then on the MSRV with a lockfile resolved fresh
+  # on it, as `core / msrv` does. The crate is Unix only, so not on Windows.
+  terminal-host:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    name: terminal-host http (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-toolchain
+        with:
+          components: clippy
+
+      - uses: ./.github/actions/rust-build-cache
+
+      - name: Clippy
+        run: cargo clippy -p terminal-host --features http --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test -p terminal-host --features http --locked --no-fail-fast
+
+      - name: Read rust-version
+        id: msrv
+        run: |
+          set -euo pipefail
+          v="$(sed -n 's/^rust-version *= *"\([^"]*\)".*$/\1/p' Cargo.toml)"
+          if [ -z "$v" ]; then
+            echo "::error::no rust-version in $(pwd)/Cargo.toml"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # The toolchain for the rest of the job.
+      - uses: ./.github/actions/rust-toolchain
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+          components: clippy
+
+      - name: Resolve a fresh lockfile on the MSRV
+        run: |
+          rm -f Cargo.lock
+          cargo generate-lockfile
+
+      - name: Clippy on the MSRV
+        run: cargo clippy -p terminal-host --features http --all-targets --locked -- -D warnings
+
+      - name: Test on the MSRV
+        run: cargo test -p terminal-host --features http --locked --no-fail-fast
 
   # typed-gh's calls with gh 2.4.0 to a current release; see the header.
   gh-releases:
@@ -453,7 +524,7 @@ jobs:
         run: pnpm exec package-checks semver packages/rust/Cargo.toml HEAD^1
 
   rust:
-    needs: [changes, lint, core, minimal-versions, gh-releases, wasm, release-plz, semver-version]
+    needs: [changes, lint, core, minimal-versions, terminal-host, gh-releases, wasm, release-plz, semver-version]
     if: always()
     runs-on: ubuntu-latest
     defaults:
