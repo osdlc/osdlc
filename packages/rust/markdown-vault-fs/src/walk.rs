@@ -35,6 +35,7 @@ use vfs_seam::{Vfs, VfsError};
 use vfs_walk::{Candidate, Symlinks};
 
 use crate::hide::{self, HideRules};
+use crate::path::is_ignorable;
 
 /// Which entries a walk can see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,10 @@ pub enum Visibility {
 
 impl Visibility {
     fn skips(&self, name: &str) -> bool {
+        // A file system that skips characters that draw nothing opens
+        // `.obsidian` under a name that starts with one. A note with nothing
+        // else before its `.md` counts as hidden too.
+        let name = name.trim_start_matches(is_ignorable);
         match self {
             Visibility::ContentNotes => name.starts_with('.') || name.starts_with('_'),
             Visibility::IncludingUnderscore => name.starts_with('.'),
@@ -355,11 +360,11 @@ pub fn walk_reporting(
     if rooted {
         for root in &opts.roots {
             let rel = relative_root(root);
+            let start = join_rel(vault_dir, &rel);
             // A root that climbs out of the vault yields nothing.
-            if rel.split('/').any(|seg| seg == "..") {
+            if climbs_out(vault_dir, &start) || rel.split('/').any(|seg| seg == "..") {
                 continue;
             }
-            let start = join_rel(vault_dir, &rel);
             if !vfs.exists(&start) && (opts.errors == Errors::Skip || !unreachable(vfs, &start)) {
                 missing_roots.push(root.clone());
                 continue;
@@ -544,7 +549,8 @@ impl WalkOptions {
     /// when the file system answers for a name the first listing lacked.
     ///
     /// Expects the normalised form [`crate::path::lexical::validate_relative`]
-    /// returns. A path with an empty, `.` or `..` segment is outside.
+    /// returns. A path with an empty, `.` or `..` segment is outside, and so is
+    /// one with a drive in it (`Notes/C:/x.md`) on Windows.
     pub fn admission(&self, vfs: &dyn Vfs, vault_dir: &Path, rel: &str) -> Admission {
         let hide = self.hide_rules(vfs, vault_dir);
         let mut listings = Listings::default();
@@ -604,6 +610,7 @@ impl WalkOptions {
         if rel
             .split('/')
             .any(|s| s.is_empty() || s == "." || s == "..")
+            || climbs_out(vault_dir, &join_rel(vault_dir, rel))
             || !self.visibility.admits_path(rel)
             || hide.is_some_and(|h| h.hides_path(rel, false))
             || !self.collects(rel, rel.rsplit('/').next().unwrap_or(rel))
@@ -637,7 +644,10 @@ impl WalkOptions {
             self.roots
                 .iter()
                 .map(|r| relative_root(r))
-                .filter(|root| !root.split('/').any(|seg| seg == ".."))
+                .filter(|root| {
+                    !climbs_out(vault_dir, &join_rel(vault_dir, root))
+                        && !root.split('/').any(|seg| seg == "..")
+                })
                 .filter_map(|root| start_of(&root))
                 .collect()
         };
@@ -720,6 +730,13 @@ fn relative_root(root: &str) -> String {
         .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Whether `joined`, [`join_rel`]'s answer, left the vault: on Windows a
+/// segment that names a drive (`C:`) or starts with `\` replaces the vault
+/// folder.
+fn climbs_out(vault_dir: &Path, joined: &Path) -> bool {
+    !joined.starts_with(vault_dir)
 }
 
 /// Folder listings read for one admission or one batch.
@@ -1084,6 +1101,11 @@ mod tests {
         assert!(!p.admits_path("Notes/.env"));
         // A leading dot is not the same as a dot in the name.
         assert!(p.admits_path("Notes/v1.2 comparison.md"));
+        // Nor does a character that draws nothing hide the dot.
+        assert!(!p.admits_path("\u{200c}.obsidian/workspace.json"));
+        assert!(!Visibility::ContentNotes.admits_path("\u{feff}_system/x.md"));
+        assert!(p.admits_path("\u{feff}Notes/a.md"));
+        assert!(!p.admits_path("Notes/\u{200b}.md"));
         assert!(p.admits_path("My ..dotfiles note.md"));
     }
 
@@ -2086,6 +2108,42 @@ mod tests {
     #[test]
     fn a_root_that_climbs_out_yields_nothing() {
         let d = fixture();
+        #[cfg(windows)]
+        for root in ["C:/v", "D:", "Notes/C:/v"] {
+            let opts = attachments_in(&[root]);
+            let out = walk_reporting(&d, Path::new(V), &opts).unwrap();
+            assert!(
+                out.entries.is_empty() && out.missing_roots.is_empty(),
+                "{root}"
+            );
+            let inside = format!("{root}/a.md");
+            assert_eq!(
+                opts.admission(&d, Path::new(V), &inside),
+                Admission::Outside
+            );
+        }
+        // With no roots, only the check on the path itself refuses these.
+        #[cfg(windows)]
+        for rel in ["Notes/C:/v/a.md", "D:/a.md"] {
+            let opts = WalkOptions::notes_and_attachments();
+            assert_eq!(opts.admission(&d, Path::new(V), rel), Admission::Outside);
+        }
+        assert!(climbs_out(Path::new(V), Path::new("/elsewhere")));
+        assert!(climbs_out(Path::new(V), Path::new("/vb/Notes")));
+        for (vault, root) in [
+            (V, ""),
+            (V, "Notes"),
+            ("/v/", "Notes"),
+            ("v", "Notes"),
+            (".", "Notes"),
+            ("", "Notes"),
+        ] {
+            let vault = Path::new(vault);
+            assert!(
+                !climbs_out(vault, &join_rel(vault, root)),
+                "{vault:?} {root}"
+            );
+        }
         assert!(rels(w(&d, &attachments_in(&["../v"]))).is_empty());
     }
 

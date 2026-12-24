@@ -82,10 +82,58 @@ pub const SYSTEM_PREFIX: &str = "_system/";
 /// validation skipped. Matching case-insensitively costs a Linux vault
 /// nothing: a genuinely distinct `_System/` directory there is treated as
 /// configuration too, which is the conservative direction to be wrong in.
+///
+/// # Other spellings of the same folder
+///
+/// Case is not all a file system ignores. A few letters fold to `s` or `st`
+/// (`ſ`, and the `ſt` and `st` ligatures), HFS+ and a case-folding ext4 folder
+/// skip characters that draw nothing, Windows drops a `.` at the end of a
+/// folder name, and NTFS opens `_system::$INDEX_ALLOCATION` as the folder.
+/// All of these count as `_system/` here, on every platform, and so does any
+/// run of dots and spaces at the end.
 pub fn is_system_path(rel: &str) -> bool {
-    rel.as_bytes()
-        .get(..SYSTEM_PREFIX.len())
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(SYSTEM_PREFIX.as_bytes()))
+    system_prefix(rel).is_some()
+}
+
+/// The length of the `_system/` prefix of `rel` as it is spelled, or `None`.
+fn system_prefix(rel: &str) -> Option<usize> {
+    let end = rel.find('/')?;
+    // What follows a `:` names an NTFS stream of the folder.
+    let name = rel[..end].split(':').next().unwrap_or_default();
+    let mut folded = String::with_capacity(name.len());
+    for c in name.chars().filter(|&c| !is_ignorable(c)) {
+        match c {
+            '\u{17f}' => folded.push('s'),
+            '\u{fb05}' | '\u{fb06}' => folded.push_str("st"),
+            c => folded.push(c.to_ascii_lowercase()),
+        }
+    }
+    let system = &SYSTEM_PREFIX[..SYSTEM_PREFIX.len() - 1];
+    (folded.trim_end_matches(['.', ' ']) == system).then_some(end + 1)
+}
+
+/// Whether a file system that folds names may skip `c`: Unicode's
+/// `Default_Ignorable_Code_Point`, and the characters HFS+ skips, which are
+/// all among them.
+pub(crate) fn is_ignorable(c: char) -> bool {
+    matches!(c,
+        '\u{ad}'
+        | '\u{34f}'
+        | '\u{61c}'
+        | '\u{115f}'..='\u{1160}'
+        | '\u{17b4}'..='\u{17b5}'
+        | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}'
+        | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}'
+        | '\u{3164}'
+        | '\u{fe00}'..='\u{fe0f}'
+        | '\u{feff}'
+        | '\u{ffa0}'
+        | '\u{fff0}'..='\u{fff8}'
+        | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// `rel` with its `_system/` prefix in canonical lower case, or `None` when it
@@ -98,8 +146,12 @@ pub fn is_system_path(rel: &str) -> bool {
 /// reach the same contract under either spelling. Only the prefix is touched —
 /// the rest of the path is the corpus's business and a note's own name is
 /// case-sensitive data.
+///
+/// The answer is for routing, not for opening a file: where a file system
+/// tells two spellings apart, `_system./a.md` is another file than
+/// `_system/a.md`.
 pub fn system_route(rel: &str) -> Option<String> {
-    is_system_path(rel).then(|| format!("{SYSTEM_PREFIX}{}", &rel[SYSTEM_PREFIX.len()..]))
+    system_prefix(rel).map(|end| format!("{SYSTEM_PREFIX}{}", &rel[end..]))
 }
 
 #[cfg(test)]
@@ -115,6 +167,40 @@ mod tests {
         assert!(is_system_path("_System/ocr.md"));
         assert!(is_system_path("_SYSTEM/ocr.md"));
         assert!(is_system_path("_SyStEm/scheduled_tasks/nightly.md"));
+    }
+
+    #[test]
+    fn every_spelling_a_file_system_reads_as_system_counts() {
+        for name in [
+            "_\u{17f}ystem",
+            "_SY\u{fb06}em",
+            "_sy\u{fb05}em",
+            "_sys\u{200d}tem",
+            "\u{feff}_system",
+            "_system.",
+            "_System. .",
+            "_sys\u{ad}tem",
+            "_sys\u{200b}tem",
+            "_system\u{fe0f}",
+            "_system.\u{200d}",
+            "_system::$INDEX_ALLOCATION",
+            "_System:$I30:$INDEX_ALLOCATION",
+        ] {
+            let rel = format!("{name}/ocr.md");
+            assert!(is_system_path(&rel), "{name:?}");
+            assert_eq!(system_route(&rel).as_deref(), Some("_system/ocr.md"));
+        }
+        for name in [
+            "_syst\u{e9}m",
+            ".",
+            "",
+            "_system.x",
+            "_sys tem",
+            "_sy\u{fb06}emic",
+            ":_system",
+        ] {
+            assert!(!is_system_path(&format!("{name}/ocr.md")), "{name:?}");
+        }
     }
 
     #[test]
