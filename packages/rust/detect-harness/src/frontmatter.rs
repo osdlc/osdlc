@@ -29,24 +29,35 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("a constant pattern compiles"))
 }
 
-/// Top-level `argument-hint: <value>` lines with an unquoted value on the same
-/// line. Claude Code reads the value as text, but forms such as
-/// `[pr-number] [priority]` or `[--fix] <path>` are not valid YAML.
+/// `raw` with every top-level `argument-hint` whose unquoted value starts on
+/// the same line quoted, so YAML reads it as the text the author typed. Claude
+/// Code reads the value as text, but forms such as `[pr-number] [priority]` or
+/// `[--fix] <path>` are not valid YAML. The indented lines right below continue
+/// the value, joined with a space, as YAML folds them.
 fn quote_argument_hint(raw: &str) -> String {
     static HINT: OnceLock<Regex> = OnceLock::new();
     static COMMENT: OnceLock<Regex> = OnceLock::new();
     // `regex` has no look-ahead, so the first character is matched and the
-    // quote and block indicators are left out of its class.
+    // quote, block and comment indicators are left out of its class.
     // CRLF mode: `$` also ends a line before `\r\n` and `.` stops at `\r`, as
     // in JavaScript.
     let hint = re(
         &HINT,
-        r"(?mR)^argument-hint:[ \t]+([^'\x22|> \t\r\n\x0B\x0C].*?)[ \t]*$",
+        r"(?mR)^argument-hint:[ \t]+([^'\x22|># \t\r\n\x0B\x0C].*?)[ \t]*$((?:\r?\n[ \t]+\S.*)*)",
     );
-    let comment = re(&COMMENT, r"[ \t]+#.*$");
+    // A `#` at the start of a line or after a space starts a comment.
+    let comment = re(&COMMENT, r"(?:^|[ \t]+)#.*$");
     hint.replace_all(raw, |c: &Captures<'_>| {
-        let text = comment.replace(&c[1], "");
-        let quoted = Value::String(text.into_owned()).to_string();
+        let lines: Vec<String> = std::iter::once(&c[1])
+            .chain(c[2].lines())
+            .map(|l| {
+                comment
+                    .replace(l.trim_matches([' ', '\t']), "")
+                    .into_owned()
+            })
+            .filter(|l| !l.is_empty())
+            .collect();
+        let quoted = Value::String(lines.join(" ")).to_string();
         format!("argument-hint: {quoted}")
     })
     .into_owned()
@@ -56,15 +67,18 @@ fn quote_argument_hint(raw: &str) -> String {
 const RAW_KEYS: [&str; 3] = ["name", "description", "argument-hint"];
 
 /// `name`, `description` and `argument-hint` read line by line from a block
-/// that is not valid YAML. A value is the rest of its `key:` line, without
-/// matching outer quotes; a `|` or `>` value is the indented lines below it.
+/// that is not valid YAML. A value is the rest of its `key:` line, without a
+/// comment or matching outer quotes; a `|` or `>` value is the indented lines
+/// below it.
 fn raw_fields(raw: &str) -> Json {
     static LINE: OnceLock<Regex> = OnceLock::new();
     static BLOCK: OnceLock<Regex> = OnceLock::new();
     static COMMENT: OnceLock<Regex> = OnceLock::new();
+    static QUOTED: OnceLock<Regex> = OnceLock::new();
     let line_re = re(&LINE, r"^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$");
     let block_re = re(&BLOCK, r"^[|>][+-]?$");
-    let comment = re(&COMMENT, r"[ \t]+#.*$");
+    let comment = re(&COMMENT, r"(?:^|[ \t]+)#.*$");
+    let quoted = re(&QUOTED, r"^(?:'(.*?)'|\x22(.*?)\x22)(?:[ \t]+#.*)?$");
     let mut out = Json::new();
     let lines: Vec<&str> = raw
         .split('\n')
@@ -95,11 +109,14 @@ fn raw_fields(raw: &str) -> Json {
             i += 1;
             continue;
         }
-        let quoted = ['\'', '"'].into_iter().find_map(|q| {
-            (value.len() >= 2 && value.starts_with(q) && value.ends_with(q))
-                .then(|| value[1..value.len() - 1].to_owned())
-        });
-        let text = quoted.unwrap_or_else(|| comment.replace(value, "").into_owned());
+        let text = match quoted.captures(value) {
+            Some(q) => q
+                .get(1)
+                .or_else(|| q.get(2))
+                .map_or("", |t| t.as_str())
+                .to_owned(),
+            None => comment.replace(value, "").into_owned(),
+        };
         out.insert(key.into(), Value::String(text));
         i += 1;
     }

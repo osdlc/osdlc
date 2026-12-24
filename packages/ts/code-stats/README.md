@@ -129,6 +129,7 @@ Only for history.
 | You want | Command | Library | Needs git |
 | --- | --- | --- | --- |
 | Stats for a folder | `code-stats count [paths]` | `countDirectory` | No |
+| Stats for each package of a folder or commit | | `countByOwner`, over a count | No |
 | The kinds of one file's lines | | `createScannerRegistry().scan` | No |
 | Stats for a commit | `code-stats count --rev <ref>` | `countTree` | Yes |
 | A change: a PR, `a..b`, `a...b`, uncommitted work | `code-stats diff` | `diffChange` | Yes |

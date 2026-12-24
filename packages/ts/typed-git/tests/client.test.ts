@@ -292,10 +292,16 @@ describe('Git — argv construction (fake runner)', () => {
     ])
   })
 
-  test('branches lists refs/heads/ names with lstrip=2, never the ambiguous :short form', () => {
-    const { runner, calls } = recorder(OK('main\nfeat/x\n'))
+  test('branches strips refs/heads/ itself, never asks for the ambiguous :short form', () => {
+    const { runner, calls } = recorder(OK('refs/heads/main\nrefs/heads/feat/x\n'))
     expect(new Git('/repo', { runner }).branches('feat/*')).toEqual(['main', 'feat/x'])
-    expect(calls[0]!.argv).toEqual(['branch', '--list', '--format=%(refname:lstrip=2)', 'feat/*'])
+    expect(calls[0]!.argv).toEqual([
+      'branch',
+      '--list',
+      '--no-column',
+      '--format=%(refname)',
+      'feat/*',
+    ])
   })
 
   test('statusEntries is empty on a clean tree and throws outside a repository', () => {
@@ -463,6 +469,7 @@ describe('Git — argv construction (fake runner)', () => {
     })
     expect(calls[0]!.argv).toEqual([
       'log',
+      '--no-show-signature',
       '--format=%H',
       '--max-count=32',
       '--no-merges',
@@ -475,6 +482,7 @@ describe('Git — argv construction (fake runner)', () => {
     ])
     expect(calls[1]!.argv).toEqual([
       'log',
+      '--no-show-signature',
       '--format=format:%x1e%H%x1f%s',
       '--no-renames',
       '--name-status',
@@ -501,6 +509,7 @@ describe('Git — argv construction (fake runner)', () => {
     git.log({ rev: 'HEAD', notRefSets: {} })
     expect(calls[0]!.argv).toEqual([
       'log',
+      '--no-show-signature',
       'HEAD',
       '--not',
       'main',
@@ -510,8 +519,15 @@ describe('Git — argv construction (fake runner)', () => {
       '--',
       '.',
     ])
-    expect(calls[1]!.argv).toEqual(['log', 'HEAD', '--not', '--remotes=origin/*', '--'])
-    expect(calls[2]!.argv).toEqual(['log', 'HEAD', '--'])
+    expect(calls[1]!.argv).toEqual([
+      'log',
+      '--no-show-signature',
+      'HEAD',
+      '--not',
+      '--remotes=origin/*',
+      '--',
+    ])
+    expect(calls[2]!.argv).toEqual(['log', '--no-show-signature', 'HEAD', '--'])
   })
 
   test('log refuses an empty notRefSets pattern', () => {
@@ -1293,7 +1309,7 @@ describe('Git — argv construction (fake runner)', () => {
     const { runner, calls } = recorder(OK('abc\n\ndef\n'))
     const git = new Git('/repo', { runner })
     expect(git.logLines({ format: '%H', maxCount: 2 })).toEqual(['abc', 'def'])
-    expect(calls[0]!.argv).toEqual(['log', '--format=%H', '--max-count=2'])
+    expect(calls[0]!.argv).toEqual(['log', '--no-show-signature', '--format=%H', '--max-count=2'])
   })
 
   test('diffTreeNumstat asks for --numstat and reads `-` as null', () => {

@@ -179,6 +179,7 @@ fn run(section: &str, case: &Case) -> Result<Value, Value> {
                 let options = CliOptions {
                     home: Some(i.home.into()),
                     runner: Some(&nothing),
+                    ..CliOptions::default()
                 };
                 run_cli(argv, &mut ctx, options, &i.version)
             };

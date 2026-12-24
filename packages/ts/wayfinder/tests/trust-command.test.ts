@@ -191,6 +191,7 @@ describe('way trust --show', () => {
     await userTrust(s.home, { paths: [s.dir] })
     const policy = await s.run(['trust', '--show', '--json'])
     expect(policy.json()).toMatchObject({ roots: [{ trusted: true, by: 'path', rule: s.dir }] })
+    expect((await s.run(['trust', '--show'])).out).toBe(`trusted ${s.key} (by path '${s.dir}')\n`)
     await s.store.trust(s.dir)
     const marker = await s.run(['trust', '--show', '--json'])
     expect(marker.json()).toMatchObject({ roots: [{ trusted: true, by: 'marker' }] })
@@ -220,8 +221,9 @@ describe('way trust --scope', () => {
     expect(await s.store.isTrusted(s.dir, 'mise')).toBe(true)
     expect(await s.store.isTrusted(s.dir)).toBe(false)
     expect((await s.run(['trust', '--show', '--scope', 'mise'])).out).toBe(
-      `trusted ${s.key} (by marker)\n`,
+      `trusted ${s.key} (mise) (by marker)\n`,
     )
+    expect((await s.run(['trust', '--scope', 'just'])).out).toBe(`trusted ${s.key} (just)\n`)
   })
 
   test('trust.tools.<tool> trusts that tool alone, with no marker', async () => {
@@ -242,6 +244,12 @@ describe('way trust --scope', () => {
     expect((await s.run(['trust', '--untrust', '--scope', 'mise'])).exit).toBe(0)
     expect(await s.store.isTrusted(s.dir)).toBe(true)
     expect((await s.store.listGrants()).map((g) => g.scope)).toEqual(['*'])
+    // None left for mise: the whole repository's grant is what trusts it.
+    const again = await s.run(['trust', '--untrust', '--scope', 'mise'])
+    expect(again.exit).toBe(1)
+    expect(again.err).toContain(
+      `${s.key} (mise) has no grant to remove; the whole repository is trusted`,
+    )
   })
 
   test("'*' and an empty scope are usage errors", async () => {
