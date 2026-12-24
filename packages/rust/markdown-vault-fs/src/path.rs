@@ -13,8 +13,9 @@ use vfs_seam::Vfs;
 
 /// A [`Resolver`] that asks a [`Vfs`]: links resolve through
 /// [`Vfs::canonicalize`] and [`Vfs::read_link`], and a path that is not there
-/// fails, as the resolver contract requires. Over a host with no links (an
-/// in-memory tree) the containment check is lexical.
+/// fails, as the resolver contract requires: with the host's own error, or
+/// `NotFound` where its `canonicalize` only folds the text. Over a host with
+/// no links (an in-memory tree) the containment check is lexical.
 #[derive(Clone, Copy)]
 pub struct VfsResolver<'a>(pub &'a dyn Vfs);
 
@@ -26,15 +27,17 @@ impl std::fmt::Debug for VfsResolver<'_> {
 
 impl Resolver for VfsResolver<'_> {
     fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        let real = self
+            .0
+            .canonicalize(p)
+            .map_err(vfs_seam::VfsError::into_io_error)?;
         if !self.0.exists(p) {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 "no such file or directory",
             ));
         }
-        self.0
-            .canonicalize(p)
-            .map_err(vfs_seam::VfsError::into_io_error)
+        Ok(real)
     }
 
     fn read_link(&self, p: &Path) -> io::Result<PathBuf> {
@@ -135,6 +138,34 @@ mod tests {
         // Not there yet is fine: a rename destination.
         assert!(g.resolve(Path::new("/v"), "Notes/new.md").is_ok());
         assert!(g.resolve(Path::new("/v"), "../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn the_vfs_resolver_says_a_missing_path_is_not_found() {
+        let vfs = vfs_seam::MemVfs::new();
+        vfs.insert("/v/a.md", "x").unwrap();
+        let resolver = VfsResolver(&vfs);
+        assert_eq!(
+            resolver.canonicalize(Path::new("/v/./a.md")).unwrap(),
+            Path::new("/v/a.md")
+        );
+        let missing = resolver.canonicalize(Path::new("/v/b.md")).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_vfs_resolver_keeps_the_hosts_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.md"), "x").unwrap();
+        // A path through a file is refused as such, not called missing.
+        let through = dir.path().join("a.md/b.md");
+        let real = std::fs::canonicalize(&through).unwrap_err();
+        assert_eq!(real.kind(), io::ErrorKind::NotADirectory);
+        let asked = VfsResolver(&vfs_seam::NativeVfs)
+            .canonicalize(&through)
+            .unwrap_err();
+        assert_eq!(asked.kind(), real.kind());
     }
 
     #[test]

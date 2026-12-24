@@ -152,7 +152,8 @@ pub struct WalkOptions {
     /// semantics the node scanners already have, and "fixing" it to globbing
     /// would silently change which files people's saved excludes match.
     pub exclude: Vec<String>,
-    /// Skip files smaller than this. Use it to drop icons and other tiny images.
+    /// Skip files smaller than this. Use it to drop icons and other tiny
+    /// images. A symlink is measured by its own size, not its target's.
     pub min_bytes: u64,
     /// Vault-relative subtrees to walk, in precedence order. Empty — the
     /// default — walks the whole vault.
@@ -173,8 +174,9 @@ pub struct WalkOptions {
     pub hide: Hide,
     /// Fail the walk with [`WalkError::Symlink`] on a symlink the walk can
     /// see, instead of listing it. Off by default: a symlink is listed as a
-    /// file (see [`Entry::is_symlink`]) and a symlinked folder is never
-    /// entered.
+    /// file (see [`Entry::is_symlink`]) and a symlinked folder below the
+    /// walk's start is never entered. The start itself, the vault folder or a
+    /// root, is entered even where it is a symlink, with this on too.
     pub refuse_symlinks: bool,
     /// What the walk does when a folder cannot be listed or a file cannot be
     /// statted. [`Errors::Skip`] by default: a folder that cannot be listed
@@ -273,7 +275,10 @@ pub struct WalkOutcome {
     pub entries: Vec<Entry>,
     /// Configured roots that do not exist. Reported, never fatal: a vault
     /// legitimately lacks a root until the user creates it, and the UI says so
-    /// rather than silently reporting zero files.
+    /// rather than silently reporting zero files. A root the walk cannot get
+    /// at for another reason, such as a folder above it that it may not
+    /// enter, is here under [`Errors::Skip`] only: [`Errors::Report`] puts it
+    /// in [`WalkOutcome::errors`], and [`Errors::Propagate`] fails the walk.
     pub missing_roots: Vec<String>,
     /// Each folder the walk could not list and each file it lists but could
     /// not stat, in the order met, once each. A file that went away between
@@ -354,7 +359,8 @@ pub fn walk_reporting(
             if rel.split('/').any(|seg| seg == "..") {
                 continue;
             }
-            if !vfs.exists(&join_rel(vault_dir, &rel)) {
+            let start = join_rel(vault_dir, &rel);
+            if !vfs.exists(&start) && (opts.errors == Errors::Skip || !unreachable(vfs, &start)) {
                 missing_roots.push(root.clone());
                 continue;
             }
@@ -404,6 +410,19 @@ pub fn walk_reporting(
         entries,
         missing_roots,
         errors,
+    })
+}
+
+/// Whether `path`, which [`Vfs::exists`] denies, may be there all the same:
+/// a stat fails, and not because nothing is there or the host has no such
+/// names.
+fn unreachable(vfs: &dyn Vfs, path: &Path) -> bool {
+    use std::io::ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
+    vfs.metadata(path).is_err_and(|e| {
+        !matches!(
+            e.kind(),
+            NotFound | NotADirectory | InvalidFilename | InvalidInput
+        )
     })
 }
 
@@ -1351,6 +1370,9 @@ mod tests {
         /// The folder at `path` cannot be listed, as one searchable but not
         /// readable leaves it.
         List,
+        /// Nothing at or under `path` can be reached, as a folder above it
+        /// that is not searchable leaves it.
+        Reach,
         /// The file at `path` stats as a folder, as one replaced by a folder
         /// after its folder was listed does.
         Folder,
@@ -1377,11 +1399,14 @@ mod tests {
                 };
                 return self.inner.metadata(&real);
             }
+            if self.call == Call::Reach && path.starts_with(&self.path) {
+                return Err(denied(path));
+            }
             if path == self.path {
                 match &self.call {
                     Call::Stat => return Err(denied(path)),
                     Call::Folder => return Ok(vfs_seam::Metadata::dir_ns(None)),
-                    Call::Alias(_) | Call::List => {}
+                    Call::Alias(_) | Call::List | Call::Reach => {}
                 }
             }
             self.inner.metadata(path)
@@ -1390,7 +1415,9 @@ mod tests {
             self.inner.read_file(path)
         }
         fn read_dir(&self, path: &Path) -> Result<Vec<vfs_seam::DirEntry>, vfs_seam::VfsError> {
-            if self.call == Call::List && path == self.path {
+            if (self.call == Call::List && path == self.path)
+                || (self.call == Call::Reach && path.starts_with(&self.path))
+            {
                 return Err(denied(path));
             }
             if let Call::Alias(real) = &self.call
@@ -1418,7 +1445,7 @@ mod tests {
             self.inner.create_dir_all(path)
         }
         fn exists(&self, path: &Path) -> bool {
-            self.inner.exists(path)
+            !(self.call == Call::Reach && path.starts_with(&self.path)) && self.inner.exists(path)
         }
         fn is_executable(&self, path: &Path) -> bool {
             self.inner.is_executable(path)
@@ -1603,6 +1630,64 @@ mod tests {
                 .errors
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_root_that_cannot_be_reached_is_an_error_not_a_missing_root() {
+        let d = fixture();
+        let vfs = Denied {
+            inner: &d,
+            path: Path::new(V).join("Zed/deep"),
+            call: Call::Reach,
+        };
+        let opts = |errors| WalkOptions {
+            roots: vec!["Notes".into(), "Zed/deep".into(), "nope".into()],
+            errors,
+            ..WalkOptions::content_notes()
+        };
+        let notes = ["Notes/alpha.md", "Notes/beta.md"];
+
+        let out = walk_reporting(&vfs, Path::new(V), &opts(Errors::Report)).unwrap();
+        assert_eq!(rels(out.entries), notes);
+        assert_eq!(out.missing_roots, ["nope"]);
+        let paths: Vec<&Path> = out.errors.iter().map(|e| e.path()).collect();
+        assert_eq!(paths, [Path::new(V).join("Zed/deep")]);
+
+        assert!(matches!(
+            walk(&vfs, Path::new(V), &opts(Errors::Propagate)),
+            Err(WalkError::Io(e)) if e.path() == Path::new(V).join("Zed/deep")
+        ));
+
+        // A walk that skips errors has nowhere else to say it.
+        let out = walk_reporting(&vfs, Path::new(V), &opts(Errors::Skip)).unwrap();
+        assert_eq!(rels(out.entries), notes);
+        assert_eq!(out.missing_roots, ["Zed/deep", "nope"]);
+        assert!(out.errors.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_not_there_is_missing_under_every_error_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = dir.path();
+        std::fs::write(v.join("a.md"), "x").unwrap();
+        std::os::unix::fs::symlink(v.join("gone"), v.join("dangling")).unwrap();
+        // Nothing there, a path through a file, a link to nothing, and names
+        // no file can have.
+        let long = "x".repeat(300);
+        let roots: Vec<String> = ["nope", "a.md/x", "dangling", &long, "a\0b"]
+            .map(String::from)
+            .into();
+        for errors in [Errors::Skip, Errors::Report, Errors::Propagate] {
+            let opts = WalkOptions {
+                roots: roots.clone(),
+                errors,
+                ..WalkOptions::content_notes()
+            };
+            let out = walk_reporting(&vfs_seam::NativeVfs, v, &opts).unwrap();
+            assert_eq!(out.missing_roots, roots, "{errors:?}");
+            assert!(out.errors.is_empty(), "{errors:?}");
+        }
     }
 
     #[test]
@@ -1960,6 +2045,14 @@ mod tests {
         };
         assert!(listed(&rooted).contains(&"linked/sub/note.md".to_string()));
         assert!(rooted.admits(&vfs, v, "linked/sub/note.md"));
+
+        // Also by a walk that refuses the symlinks below its start.
+        std::fs::remove_file(v.join("real/link.md")).unwrap();
+        let both = WalkOptions {
+            refuse_symlinks: true,
+            ..rooted
+        };
+        assert_eq!(listed(&both), ["linked/sub/note.md"]);
     }
 
     #[test]
