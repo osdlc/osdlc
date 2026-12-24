@@ -148,10 +148,51 @@ pub(crate) fn strip_code_fence(text: &str) -> String {
     trim(&lines.join("\n")).to_string()
 }
 
+/// `JSON.parse`, `None` when it throws. JavaScript cuts a string between the
+/// two halves of a character such as an emoji and writes the half as an escape,
+/// `\ud83d`, which `serde_json` refuses. Such a half reads as U+FFFD here, so one
+/// does not lose the whole document.
+fn parse_json(text: &str) -> Option<Value> {
+    serde_json::from_str(text)
+        .ok()
+        .or_else(|| serde_json::from_str(&replace_lone_surrogates(text)?).ok())
+}
+
+/// `text` with each `\uXXXX` escape of an unpaired surrogate written as
+/// `\ufffd`. `None` when it has none.
+fn replace_lone_surrogates(text: &str) -> Option<String> {
+    let escape_at = |at: usize| -> Option<u32> {
+        let hex = text.get(at..at + 6)?.strip_prefix("\\u")?;
+        let is_hex = hex.bytes().all(|b| b.is_ascii_hexdigit());
+        is_hex.then(|| u32::from_str_radix(hex, 16).ok())?
+    };
+    let mut out = String::with_capacity(text.len());
+    // The end of what `out` has.
+    let mut copied = 0;
+    let mut at = 0;
+    while let Some(found) = text[at..].find('\\') {
+        at += found;
+        match escape_at(at) {
+            Some(0xd800..=0xdbff) if matches!(escape_at(at + 6), Some(0xdc00..=0xdfff)) => at += 12,
+            Some(0xd800..=0xdfff) => {
+                out.push_str(&text[copied..at]);
+                out.push_str("\\ufffd");
+                at += 6;
+                copied = at;
+            }
+            Some(_) => at += 6,
+            // A one-character escape, `\\` among them: the character after it
+            // starts none.
+            None => at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8),
+        }
+    }
+    (copied > 0).then(|| out + &text[copied..])
+}
+
 /// Parses JSON, tolerating a surrounding code fence. `None` on failure;
 /// `Some(Value::Null)` for `null`.
 pub(crate) fn try_parse_json(text: &str) -> Option<Value> {
-    serde_json::from_str(&strip_code_fence(text)).ok()
+    parse_json(&strip_code_fence(text))
 }
 
 /// Parses line-delimited JSON, skipping lines that are not JSON objects.
@@ -160,7 +201,7 @@ pub(crate) fn parse_json_lines(stdout: &str) -> Vec<Value> {
         .split('\n')
         .map(trim)
         .filter(|line| line.starts_with('{'))
-        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter_map(parse_json)
         .collect()
 }
 
@@ -498,6 +539,31 @@ mod tests {
             stringify_pretty(&json!({"a": [1], "b": []})),
             "{\n  \"a\": [\n    1\n  ],\n  \"b\": []\n}"
         );
+    }
+
+    #[test]
+    fn half_a_character_reads_as_the_replacement_character() {
+        for (text, want) in [
+            (r#"{"a":"cut \ud83d"}"#, json!({"a": "cut \u{fffd}"})),
+            (r#"{"a":"\uDE00 cut"}"#, json!({"a": "\u{fffd} cut"})),
+            (r#""\ud83d\ud83d\ude00""#, json!("\u{fffd}😀")),
+            (r#"["\ud83d","\ude00"]"#, json!(["\u{fffd}", "\u{fffd}"])),
+            (r#""\ud83dé""#, json!("\u{fffd}é")),
+            // Whole characters and an escaped backslash are left alone.
+            (r#""\ud83d\ude00 \ud83d""#, json!("😀 \u{fffd}")),
+            (r#""\\ud83d \ud83d""#, json!("\\ud83d \u{fffd}")),
+        ] {
+            assert_eq!(try_parse_json(text), Some(want), "{text}");
+        }
+        assert_eq!(parse_json_lines("{\"a\":\"\\ud83d\"}\n{\"b\":1}").len(), 2);
+        for bad in [
+            r#"{"a":"\ud83d"#,
+            r#""\ud83d\"#,
+            r#""\ud8"#,
+            r#""\é\ud83d""#,
+        ] {
+            assert_eq!(try_parse_json(bad), None, "{bad}");
+        }
     }
 
     #[test]

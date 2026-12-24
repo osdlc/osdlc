@@ -112,7 +112,14 @@ describe('argv, the same on both clients', () => {
       ],
       ['rev-parse', '--verify', '--quiet', '--short', 'abc'],
       ['rev-parse', '--verify', '--quiet', '--short=12', 'abc'],
-      ['log', '--format=tformat:%h %s', '--max-count=5', 'main..topic', '--'],
+      [
+        'log',
+        '--no-show-signature',
+        '--format=tformat:%h %s',
+        '--max-count=5',
+        'main..topic',
+        '--',
+      ],
       ['ls-files', '-z', '--with-tree=HEAD', '--', 'a'],
       ['commit', '--author=A <a@x>', '-m', 'm'],
     ]

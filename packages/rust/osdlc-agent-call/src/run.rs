@@ -28,9 +28,10 @@ use crate::spec::AgentCallSpec;
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
 pub enum CallErrorReason {
-    /// The process never started: binary missing, empty argv, a project
-    /// file it needed is held by another run, or the host is stopping after
-    /// a forwarded signal.
+    /// The process never started: binary or working directory missing, empty
+    /// argv, a NUL byte in an argument, no `PATH` in a trimmed environment, a
+    /// project file the call edits held by another run or not editable, or the
+    /// host stopping after a forwarded signal.
     SpawnFailed,
     /// `timeout_ms` elapsed or the caller cancelled.
     Timeout,
@@ -124,7 +125,8 @@ pub struct AgentResult {
     /// Why the run failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<CallError>,
-    /// The exact call that ran: argv, env additions, notes and spec.
+    /// The plan that ran: argv, env additions, notes and spec. Temp-file paths
+    /// still read [`TMP_TOKEN`].
     pub planned: PlannedCall,
     /// Raw process output, always kept.
     pub raw: RawProcessOutput,
@@ -166,9 +168,9 @@ pub struct CallOptions<'a> {
     /// it quick. If it panics, the panic is caught, the callback is not
     /// called again for this run, and the run carries on.
     pub on_output: Option<OutputCallback<'a>>,
-    /// Called once, right after the process starts, with its pid and the
-    /// argv (the binary as named, before the `PATH` lookup), for a host that
-    /// tracks running calls. Not called when nothing starts. A panic is
+    /// Called once, right after the process starts, with its pid and its argv
+    /// (temp-file paths filled in, the binary as named, before the `PATH`
+    /// lookup), for a host that tracks running calls. Not called when nothing starts. A panic is
     /// caught and the run carries on. There is no exit callback: the call
     /// returning is the exit.
     pub on_spawn: Option<SpawnCallback<'a>>,
@@ -424,6 +426,18 @@ fn not_started(stderr: String) -> RawProcessOutput {
     }
 }
 
+/// The system temp folder, `/tmp` when `TMPDIR` is empty: `std::env::temp_dir`
+/// returns the empty path then, which is the current folder, such as a pull
+/// request's checkout.
+fn temp_root() -> PathBuf {
+    let dir = std::env::temp_dir();
+    if dir.as_os_str().is_empty() {
+        PathBuf::from("/tmp")
+    } else {
+        dir
+    }
+}
+
 /// Restores project files in reverse order when dropped.
 struct Restores(Vec<Restore>);
 
@@ -467,7 +481,7 @@ fn execute(
     } else {
         let dir = tempfile::Builder::new()
             .prefix("agent-call-")
-            .tempdir()
+            .tempdir_in(temp_root())
             .map_err(CallAgentError::TempDir)?;
         for file in &planned.temp_files {
             std::fs::write(dir.path().join(&file.name), &file.content)

@@ -192,7 +192,8 @@ pub struct SessionInfo {
     /// The directory the shell last reported (OSC 7 or OSC 633;P;Cwd=), else
     /// where it started.
     pub cwd: String,
-    /// The title the program last set.
+    /// The title the program last set, else the one the request gave, else the profile's name or
+    /// the command.
     pub title: String,
     /// Columns.
     pub cols: u16,
@@ -286,7 +287,8 @@ impl SpawnRequest {
 pub struct AttachInfo {
     /// The new attachment's id.
     pub attachment: AttachmentId,
-    /// Bytes that redraw the session; see [`screen`].
+    /// Bytes that redraw the session; see [`screen`]. They can end inside an escape sequence or a
+    /// character that the first `Output` frame goes on with, so write nothing in between.
     pub snapshot: Vec<u8>,
     /// The stream offset the snapshot covers up to, where the first `Output`
     /// frame starts.
@@ -307,15 +309,17 @@ pub struct AttachInfo {
 pub enum Delivery {
     /// The frame was taken.
     Sent,
-    /// The sink dropped the frame; the host resyncs it on the next flush with
-    /// a reset plus a fresh snapshot.
+    /// The sink dropped the frame. After an `Output` frame, the host resyncs it
+    /// on the next flush with a reset plus a fresh snapshot. After a `Resized`
+    /// frame, it sends the size again then. No other frame is repeated.
     Lagging,
     /// The sink is gone; the host drops the attachment.
     Closed,
 }
 
 /// Where an attachment's frames go. `send` runs under the session lock, so it
-/// must not block: hand the frame to a channel or a socket queue and return.
+/// must not block or call the host: hand the frame to a channel or a socket
+/// queue and return.
 pub trait FrameSink: Send + Sync {
     /// Takes one frame, or says why not.
     fn send(&self, frame: &Frame) -> Delivery;
@@ -348,6 +352,8 @@ pub trait SessionHost: Send + Sync {
     fn attach(&self, id: &SessionId, sink: Arc<dyn FrameSink>) -> Result<AttachInfo, HostError>;
     /// Bytes for the shell's stdin. `from` marks the attachment as the latest
     /// input, which makes it the size owner and the flow-control primary.
+    /// Blocks while the program leaves a full PTY buffer unread, which can last
+    /// until its output is acked: do not call it where the acks come from.
     fn write(
         &self,
         id: &SessionId,

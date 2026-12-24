@@ -58,13 +58,13 @@ function mockTransport(
 
 /** A client-side command: one `read` per scope item, no `readAll`. */
 const listIssues = defineScopedCommand<string, ScopeTarget, MockTransport>({
-  id: 'polish.lint.issues',
+  id: 'example.issues',
   read: ({ item, transport }) => transport.listIssues(item.id, item.subpath),
 })
 
 /** The same command, graduated: identical id and row type, plus a `readAll`. */
 const listIssuesGraduated = defineScopedCommand<string, ScopeTarget, MockTransport>({
-  id: 'polish.lint.issues',
+  id: 'example.issues',
   read: ({ item, transport }) => transport.listIssues(item.id, item.subpath),
   async readAll({ scope, transport }): Promise<ScopedReadResult<string, ScopeTarget>> {
     const merged = await transport.listIssuesAcrossScope(scope.map((item) => item.id))
@@ -481,7 +481,7 @@ describe('strategy resolution', () => {
   })
 
   test('the app-level policy wins, and is how a graduation gets rolled back', async () => {
-    setFanOutPolicy((id) => (id === 'polish.lint.issues' ? 'client' : undefined))
+    setFanOutPolicy((id) => (id === 'example.issues' ? 'client' : undefined))
     expect(resolveFanOutStrategy(listIssuesGraduated)).toBe('client')
 
     const transport = mockTransport({ '/a': ['a1'] })
@@ -502,8 +502,8 @@ describe('strategy resolution', () => {
     resolveFanOutStrategy(listIssues)
     resolveFanOutStrategy(listIssuesGraduated)
     expect(seen).toEqual([
-      { id: 'polish.lint.issues', platform: false },
-      { id: 'polish.lint.issues', platform: true },
+      { id: 'example.issues', platform: false },
+      { id: 'example.issues', platform: true },
     ])
   })
 })

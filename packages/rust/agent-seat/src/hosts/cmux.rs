@@ -4,8 +4,9 @@
 //! A caller session id is bound through `--description`: the create carries
 //! [`cmux_session_marker`], and a `find` with a session id keeps the
 //! workspaces whose listed description (or name or title) holds it; with
-//! none marked, or the list denied, it falls back to the cwd, leaving out
-//! workspaces marked for another session.
+//! none marked, or the list denied, it falls back to the cwd. It leaves out
+//! workspaces marked for another session, which it can tell only when the
+//! list is not denied. `close` with a session id never falls back.
 //!
 //! The control socket rejects callers not started inside cmux by default;
 //! then send, focus and capture report "not accepted / false / none", and
@@ -20,7 +21,8 @@ use serde_json::Value;
 use crate::contract::*;
 use crate::harness::{command_line, harness_or_null, session_via_terminal};
 use crate::hosts::{
-    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, strs,
+    FocusReader, HostRead, Probe, Runner, delivery, focus_move, opts, quiet_run, resolve_runner,
+    run, strs,
 };
 use crate::util::{non_empty, on_path, parse_json, real_resolve, session_id_slug};
 
@@ -382,15 +384,21 @@ impl FindPart for CmuxHost {
         let Some(runner) = self.runner() else {
             return Vec::new();
         };
-        self.locate(query, &HostRead::Quiet(&*runner))
+        self.locate(query, true, &HostRead::Quiet(&*runner))
     }
 }
 
 impl CmuxHost {
     /// The sessions at `query.cwd`, as `find` reports them: saved hook-store
-    /// rows first, then the workspaces cmux lists. `read` runs the cmux
-    /// commands.
-    fn locate(&self, query: &FindQuery, read: &HostRead<'_>) -> Vec<FoundSession> {
+    /// rows first, then the workspaces cmux lists. Without `cwd_fallback`, a
+    /// query with a session id gives only the workspace marked with that id.
+    /// `read` runs the cmux commands.
+    fn locate(
+        &self,
+        query: &FindQuery,
+        cwd_fallback: bool,
+        read: &HostRead<'_>,
+    ) -> Vec<FoundSession> {
         let cwd = Path::new(&query.cwd);
         let run_quiet = |argv: &[String]| read.read(argv, &opts(cwd, 10_000));
         let from_store = run_quiet(&cmux_sessions_argv(&query.cwd))
@@ -441,6 +449,9 @@ impl CmuxHost {
                     .map(|k| vec![bare_found(&query.cwd, k)])
                     .unwrap_or_default();
             }
+            if !cwd_fallback {
+                return Vec::new();
+            }
         }
         if !rows.is_empty() {
             return rows;
@@ -482,7 +493,7 @@ impl SendPart for CmuxHost {
             &opts(&req.cwd, 15_000),
         );
         if !ran(&typed) {
-            return SendReceipt::REFUSED;
+            return delivery(&typed);
         }
         let enter = run(
             &*runner,
@@ -518,7 +529,7 @@ impl FocusAttempt for CmuxHost {
             return Err(lookup.failure_or("cmux gave no workspace list."));
         }
         // The same lookup `find` does, reusing the list just read.
-        let found = self.locate(query, &HostRead::Focus(&lookup));
+        let found = self.locate(query, true, &HostRead::Focus(&lookup));
         let Some(handle) = found.first().and_then(|f| f.handle.clone().flatten()) else {
             return Err(FocusFailure::no_session(query, None));
         };
@@ -543,9 +554,14 @@ impl CapturePart for CmuxHost {
 impl ClosePart for CmuxHost {
     fn close(&self, query: &FindQuery) -> bool {
         // Only a workspace whose saved session names an agent, and only when
-        // exactly one such workspace is left.
+        // exactly one such workspace is left. With a session id, only the
+        // workspace marked with it: another one at the cwd may be another
+        // agent's, and closing it cannot be undone.
+        let Some(runner) = self.runner() else {
+            return false;
+        };
         let mut workspaces: Vec<String> = Vec::new();
-        for s in self.find(query) {
+        for s in self.locate(query, false, &HostRead::Quiet(&*runner)) {
             let handle = Self::handle_of(&s);
             if s.harness.is_some() && !handle.is_empty() {
                 let ws = workspace_of(handle).to_string();
@@ -554,7 +570,7 @@ impl ClosePart for CmuxHost {
                 }
             }
         }
-        let ([workspace], Some(runner)) = (workspaces.as_slice(), self.runner()) else {
+        let [workspace] = workspaces.as_slice() else {
             return false;
         };
         quiet_run(

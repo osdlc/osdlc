@@ -11,7 +11,12 @@
 
 import { strict as assert } from 'node:assert'
 
-import { commandWords, psProcessTableArgv, readProcessTable } from '@osdlc/process-table'
+import {
+  commandWords,
+  psProcessTableArgv,
+  readProcessTable,
+  readProcessTableAsync,
+} from '@osdlc/process-table'
 
 assert.deepEqual(commandWords('node  server.js --port 8080'), [
   'node',
@@ -43,6 +48,11 @@ const real = readProcessTable()
 if (process.platform === 'darwin' || process.platform === 'linux') {
   assert.ok(real !== null, 'the process table could not be read')
   assert.equal(real.rows.get(process.pid)?.ppid, process.ppid)
+  const later = await readProcessTableAsync()
+  assert.equal(
+    (await later?.cwds([process.pid]))?.get(process.pid),
+    real.cwds([process.pid]).get(process.pid),
+  )
 } else {
   assert.equal(real, null)
 }

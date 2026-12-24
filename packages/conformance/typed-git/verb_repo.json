@@ -32,6 +32,31 @@
           ]
         },
         {
+          "name": "topLevel keeps a space that ends the name",
+          "input": {
+            "method": "topLevel",
+            "replies": [
+              {
+                "stdout": "/repo \n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              }
+            ],
+            "returns": "/repo "
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "topLevel outside a repository is null",
           "input": {
             "method": "topLevel",
