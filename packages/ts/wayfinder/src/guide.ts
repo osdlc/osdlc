@@ -203,8 +203,8 @@ Both are personal, so only the user file may set them.
 
 A file may start with \`"$schema"\`, naming the JSON Schema an editor checks it
 against; every file ${BIN} writes has one. An unknown key is a warning that
-names the closest known key, and the rest of the file still loads. A value of
-the wrong type is an error.
+names the closest known key, and the rest of the file still loads.
+\`${BIN} config unset <key>\` removes it. A value of the wrong type is an error.
 
 Merging. Objects merge key by key. An ARRAY answers "which ones" wholesale, so
 a later layer replaces it rather than appending to it: \`--exclude\` REPLACES
@@ -222,7 +222,8 @@ takes the tree beneath it. Not glob syntax.
 resolves against the file that names it.
 
 \`${BIN} config explain <key>\` shows each layer's value for a key, which one won,
-and why a project value was ignored.
+and why a project value was ignored. A key that groups others is shown
+merged, with the layers it came from.
 
 Exit codes. 2 means the command cannot be run as typed: an unknown
 subcommand, a wrong argument count, an unknown setting, a value of the wrong

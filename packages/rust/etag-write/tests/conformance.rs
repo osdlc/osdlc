@@ -5,14 +5,15 @@
 //! the family's reference: its generator writes every `expect` and `error`. A
 //! case added on either side goes in the suite, never in one package's own
 //! tests. Every section and every case runs here, unless the case names
-//! another platform. The suite's sections must be exactly [`SECTIONS`], and a
-//! case key or input key this test does not know fails it, on every host,
-//! whether or not the case runs there. An `error` holds its kind only: the
-//! two implementations' messages differ by design.
+//! another platform or has a `skip` for `rust`. The suite's sections must be
+//! exactly [`SECTIONS`], and a case key or input key this test does not know
+//! fails it, on every host, whether or not the case runs there. An `error`
+//! holds its kind only: the two implementations' messages differ by design.
 //!
 //! Each case builds what its `existing` says in a scratch directory, calls the
 //! function, and compares the result and the file afterwards. A write also
-//! checks that no temp file is left beside the target.
+//! checks that no temp file is left beside the target, in every section but
+//! `write_atomic_mode`.
 //!
 //! An integration test, not a unit test, so it uses only the public API.
 

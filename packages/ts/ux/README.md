@@ -226,6 +226,14 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   override and isolate controls `U+202A`-`U+202E` and `U+2066`-`U+2069`). `StripControlsOptions` keeps line feeds
   (`newline: true`) or tabs (`tab: true`). A carriage return is always
   removed.
+- `` stripEach`${path}: ${error}` `` is a template tag for a line made of
+  untrusted values. It runs `stripControls` on each value on its own and
+  leaves the template's text as written. Cleaning the joined line is not
+  enough: a value that ends in an unfinished sequence, such as `ESC ]`, takes
+  the text after it along, and the rest of the line is lost.
+  `stripEach({ newline: true })` returns a tag (`StripEachTag`) that cleans
+  with those `StripControlsOptions`. Values are strings or numbers.
+  Experimental.
 - `controlPattern(options)` is a global `RegExp` matching, one character at
   a time, the control characters `stripControls` removes with the same
   options. It matches only the introducer of an escape sequence, not the
@@ -272,10 +280,11 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
 Strip first, then fit: `fitWidth` expects one line with no controls or tabs.
 
 ```ts
-import { controlPattern, displayWidth, fitWidth, reveal, revealLine, stripControls } from '@osdlc/ux'
+import { controlPattern, displayWidth, fitWidth, reveal, revealLine, stripControls, stripEach } from '@osdlc/ux'
 
 stripControls('a\x1b]52;c;cm0gLXJmIH4=\x07b') // 'ab': the clipboard write is gone
 stripControls('one\r\ntwo', { newline: true }) // 'one\ntwo'
+stripEach`cannot remove ${'/tmp/a\x1b]'}: ${'denied'}` // 'cannot remove /tmp/a: denied'
 'a\x1bb'.replace(controlPattern(), '\ufffd') // 'a\ufffdb': same length
 reveal('\x1b[31mred\n') // '\\u{001B}[31mred\n'
 revealLine('file\u202etxt.exe\n') // 'file\\u{202E}txt.exe\\n'
@@ -340,6 +349,8 @@ The experimental exports:
 
 - `reveal`
 - `revealLine`
+- `stripEach`
+- `StripEachTag`
 
 ## Runtimes and platforms
 
