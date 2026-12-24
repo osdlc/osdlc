@@ -245,6 +245,29 @@
           }
         },
         {
+          "name": "allow 'Bash(git)'",
+          "input": {
+            "entry": "Bash(git)",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(git)\" dropped: cursor matches the command name only; Shell(git) would allow more than Bash(git)"
+          }
+        },
+        {
+          "name": "deny 'Bash(git)'",
+          "input": {
+            "entry": "Bash(git)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(git)",
+            "support": "approximated",
+            "detail": "Bash(git) -> Shell(git) (command name only)"
+          }
+        },
+        {
           "name": "allow 'Shell(ls)'",
           "input": {
             "entry": "Shell(ls)",
