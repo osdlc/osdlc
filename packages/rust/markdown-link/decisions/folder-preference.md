@@ -12,7 +12,9 @@ with these rules, in order:
 4. A remaining tie is broken by a fixed path order that ignores case and
    accents, so the answer never depends on input order.
 
-`LinkIndex::resolve_from` applies rule 2. `LinkIndex::resolve` has no linking
+`LinkIndex::resolve_from` applies rule 2 before rule 1, a known difference
+from the table: from a note in `deeper/`, `[[suffix/target]]` opens
+`deeper/suffix/target.md` though `suffix/target.md` exists. `diverges_an_exact_path_loses_to_the_linking_notes_folder` pins it. `LinkIndex::resolve` has no linking
 note, so it skips rule 2.
 
 ## Why
