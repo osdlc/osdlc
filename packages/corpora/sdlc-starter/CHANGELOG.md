@@ -1,6 +1,6 @@
 # @osdlc/corpus-sdlc-starter
 
-## 0.1.1
+## [0.1.1] - 2026-12-08
 
 ### Patch Changes
 

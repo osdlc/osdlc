@@ -101,9 +101,10 @@ entering the folder. The worktree on the store's own HEAD branch (what `git
 symbolic-ref HEAD` names in the store, such as `main`) is the repository's
 checkout. With none on that branch, the first by path is. Either way git must
 say it is the top of a working tree: git lists a worktree whose folder is gone
-until it is pruned. When git lists none on disk, the first worktree the walk
-reaches stands: git lists one moved without `git worktree move` at its old path
-until `git worktree repair`. A worktree of the store that the walk reaches on its own,
+until it is pruned, and lists one moved or renamed without `git worktree move`
+at its old path until `git worktree repair`. When it lists worktrees but none is
+on disk, the first one the walk reaches stands, and for this the walk goes on
+into `proj`, `maxDepth` levels below it, skipping names that start with a dot. A worktree of the store that the walk reaches on its own,
 inside `proj`, under another root, or with the store outside every root,
 resolves to the same checkout. Each repository is resolved once, by its real
 common directory, so each store gives one row. A `.git` file pointing at a

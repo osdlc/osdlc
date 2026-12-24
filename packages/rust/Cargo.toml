@@ -143,17 +143,17 @@ walkdir = "2.5"
 # crates.io. release-plz publishes a crate before the crates that depend on it.
 agent-adapt = { path = "agent-adapt", version = "0.19.6" }
 command-seam = { path = "command-seam", version = "0.16.3" }
-config-layers = { path = "config-layers", version = "0.8.4" }
+config-layers = { path = "config-layers", version = "0.8.5" }
 detect-harness = { path = "detect-harness", version = "0.9.0" }
 etag-write = { path = "etag-write", version = "0.3.2" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.4" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
 harness-knowledge = { path = "harness-knowledge", version = "0.4.0" }
 idle-guard = { path = "idle-guard", version = "0.1.0" }
-markdown-contract = { path = "markdown-contract", version = "0.10.1", default-features = false }
-markdown-corpus = { path = "markdown-corpus", version = "0.7.3" }
+markdown-contract = { path = "markdown-contract", version = "0.10.2", default-features = false }
+markdown-corpus = { path = "markdown-corpus", version = "0.7.4" }
 markdown-link = { path = "markdown-link", version = "0.12.1" }
-markdown-relink = { path = "markdown-relink", version = "0.6.3" }
+markdown-relink = { path = "markdown-relink", version = "0.6.4" }
 markdown-vault-fs = { path = "markdown-vault-fs", version = "0.9.3", default-features = false }
 osdlc-agent-call = { path = "osdlc-agent-call", version = "0.19.0", default-features = false }
 osdlc-cli-tool = { path = "osdlc-cli-tool", version = "0.27.0" }
@@ -164,7 +164,7 @@ ref-lease = { path = "ref-lease", version = "0.1.0" }
 slug-collate = { path = "slug-collate", version = "0.2.0" }
 signed-request = { path = "signed-request", version = "0.1.2" }
 system-model = { path = "system-model", version = "0.10.1" }
-terminal-host = { path = "terminal-host", version = "0.3.3" }
+terminal-host = { path = "terminal-host", version = "0.3.4" }
 # 0.3.9 is the first tiered-dirs with a public `home_dir`, which detect-harness
 # and agent-observe call.
 tiered-dirs = { path = "tiered-dirs", version = "0.3.10" }
