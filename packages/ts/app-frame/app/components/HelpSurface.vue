@@ -10,7 +10,7 @@
  *
  * # `?doc=` is the address, and the container owns it
  *
- * Which page is open travels as a query param — `?doc=agent-pants/vault-layout`
+ * Which page is open travels as a query param — `?doc=notes/getting-started`
  * — for the reason `?section=` does in Settings: in a window it belongs in the
  * address bar, and in a modal it cannot be, so the surface takes it as a prop
  * and never learns which container it is in.

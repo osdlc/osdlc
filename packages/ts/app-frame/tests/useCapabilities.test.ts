@@ -77,7 +77,7 @@ describe('resolution is also by view', () => {
   test('a module id matches any of its functions', () => {
     expect(capabilityMatchesView({ views: ['checks'] }, view)).toBe(true)
     expect(capabilityMatchesView({ views: ['checks'] }, { moduleId: 'checks' })).toBe(true)
-    expect(capabilityMatchesView({ views: ['checks'] }, { moduleId: 'backup' })).toBe(false)
+    expect(capabilityMatchesView({ views: ['checks'] }, { moduleId: 'tasks' })).toBe(false)
   })
 
   test('a `module:fn` ref matches only that function', () => {
@@ -154,22 +154,22 @@ describe('resolving a lens', () => {
     })
 
   test('the lens whose id is the view, and nothing else', () => {
-    lens('agent-pants.note')
+    lens('notes.note')
     lens('checks.diff')
-    expect(resolveLens('agent-pants.note')?.id).toBe('agent-pants.note')
+    expect(resolveLens('notes.note')?.id).toBe('notes.note')
     expect(resolveLens('checks.diff')?.id).toBe('checks.diff')
   })
 
   test('a view nobody claimed resolves to nothing — which is what keeps the fallback', () => {
-    lens('agent-pants.note')
+    lens('notes.note')
     expect(resolveLens('nobody.registered.this')).toBeUndefined()
     // A document that names no view is the ordinary case, not an error.
     expect(resolveLens(undefined)).toBeUndefined()
   })
 
   test('a panel of the same name is not a lens', () => {
-    registerCapability({ id: 'agent-pants.note', title: 'Note', subjects: ['file'] })
-    expect(resolveLens('agent-pants.note')).toBeUndefined()
+    registerCapability({ id: 'notes.note', title: 'Note', subjects: ['file'] })
+    expect(resolveLens('notes.note')).toBeUndefined()
   })
 
   test('the subject axis is not consulted — the document already named itself', () => {
@@ -182,19 +182,19 @@ describe('resolving a lens', () => {
     // See resolveLens's doc comment in useCapabilities.ts (the view-axis
     // bullet) for why filtering by route would defeat the query's purpose.
     registerModule({
-      id: 'agent-pants',
-      title: 'Agent Pants',
+      id: 'notes',
+      title: 'Notes',
       provides: [
         {
-          id: 'agent-pants.note',
+          id: 'notes.note',
           title: 'Note',
           subjects: ['file'],
           slot: LENS_CAPABILITY_SLOT,
-          views: ['agent-pants'],
+          views: ['notes'],
         },
       ],
     })
-    expect(resolveLens('agent-pants.note')?.from).toBe('agent-pants')
+    expect(resolveLens('notes.note')?.from).toBe('notes')
   })
 })
 

@@ -16,6 +16,9 @@ import type { Grant } from './access'
 export type WebAccessListen = 'loopback' | 'allInterfaces' | { interfaces: string[] }
 
 /**
+ * The links to share, by the {@link Grant} each one carries. A URL holds its
+ * token, so whoever has the URL has the access.
+ *
  * @experimental
  */
 export interface WebAccessShareUrls {
@@ -26,6 +29,9 @@ export interface WebAccessShareUrls {
 }
 
 /**
+ * The state of the host's web server: what the user set, whether it runs, and
+ * the links to share.
+ *
  * @experimental
  */
 export interface WebAccessStatus {
@@ -47,6 +53,9 @@ export interface WebAccessStatus {
 }
 
 /**
+ * One network interface of the host, for the user to choose where the server
+ * listens.
+ *
  * @experimental
  */
 export interface WebAccessInterface {
@@ -69,6 +78,9 @@ export interface WebAccessConfig {
 }
 
 /**
+ * What the "Web access" settings section calls. {@link createWebAccessClient}
+ * makes one over Tauri or HTTP; an app with another transport writes its own.
+ *
  * @experimental
  */
 export interface WebAccessClient {
@@ -95,6 +107,8 @@ export type WebAccessInvoke = <T>(command: string, args?: Record<string, unknown
 export type WebAccessFetch = (path: string) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
 
 /**
+ * The transports {@link createWebAccessClient} chooses between.
+ *
  * @experimental
  */
 export interface CreateWebAccessClientOptions {

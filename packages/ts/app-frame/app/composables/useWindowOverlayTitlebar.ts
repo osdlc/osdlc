@@ -15,6 +15,11 @@ import { useShellChrome } from './useShellChrome'
 import { MAIN_SHELL_WINDOW_ID, useShellWindow } from './useShellWindow'
 
 /**
+ * True when the host's config asks for an overlay titlebar and this is the main
+ * window. Whatever fills the top strip must then leave room for the traffic
+ * lights and carry the drag region. It follows the config alone and does not
+ * check which OS or runtime the app is in.
+ *
  * @experimental
  */
 export function useWindowOverlayTitlebar(): ComputedRef<boolean> {

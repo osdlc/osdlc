@@ -69,6 +69,9 @@ export function carriedModuleQuery(route: { query: ViewScopeQuery }): Record<str
 }
 
 /**
+ * Where the route points: the module it belongs to, that module's sub-functions
+ * and the selected one. {@link useActiveSubFunction} computes it.
+ *
  * @experimental
  */
 export interface ActiveSubFunction {

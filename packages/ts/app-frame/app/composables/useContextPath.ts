@@ -60,6 +60,9 @@ export interface PathSegmentDot {
 export type PathSegmentKind = 'app' | 'scope' | 'pin' | 'experience' | 'leaf' | (string & {})
 
 /**
+ * One segment of the context path in the title bar, such as the app, the scope
+ * or the open document. A {@link PathSegmentProvider} supplies it.
+ *
  * @experimental
  */
 export interface PathSegment {
@@ -84,6 +87,9 @@ export interface PathSegment {
 }
 
 /**
+ * A source of path segments. Register it with {@link registerPathSegments}; the
+ * segments of every provider join into one path, sorted by `order`.
+ *
  * @experimental
  */
 export interface PathSegmentProvider {
@@ -145,6 +151,10 @@ export function registerPathSegments(provider: PathSegmentProvider): () => void 
 }
 
 /**
+ * Remove the provider registered under `id`, if there is one, whoever
+ * registered it. The function that {@link registerPathSegments} returns is the
+ * safer way out: it removes only its own registration.
+ *
  * @experimental
  */
 export function unregisterPathSegments(id: string): void {

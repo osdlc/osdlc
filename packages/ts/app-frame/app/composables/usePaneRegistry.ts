@@ -48,10 +48,17 @@ export type PaneRegistry = Record<PaneRegion, PaneRenderFn>
 export type PaneTitleRegistry = Record<PaneRegion, string>
 
 /**
+ * The injection key of the {@link PaneRegistry}. {@link providePaneRegistry}
+ * provides under it and {@link usePaneRegistry} injects it, so most code needs
+ * neither the key nor `inject`.
+ *
  * @experimental
  */
 export const PaneRegistryKey: InjectionKey<PaneRegistry> = Symbol('pane-registry')
 /**
+ * The injection key of the {@link PaneTitleRegistry}, which
+ * {@link providePaneRegistry} provides beside the content.
+ *
  * @experimental
  */
 export const PaneTitleRegistryKey: InjectionKey<PaneTitleRegistry> = Symbol('pane-title-registry')
