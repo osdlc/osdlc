@@ -618,7 +618,8 @@ format (a JSON envelope or an event stream), so metadata is captured.
   prompt from stdin. claude reads MCP server config, including `env` values,
   from a temp file. codex has no config-file option, so its MCP servers,
   including `env` values, go on the command line as `-c mcp_servers.*`
-  overrides. claude's `systemPrompt` and `appendSystemPrompt` are also argv.
+  overrides (a server whose name has anything but ASCII letters, digits, `-` and `_`,
+  which codex does not take, is skipped with a note). claude's `systemPrompt` and `appendSystemPrompt` are also argv.
   copilot, pi, qwen, droid, cursor and deepseek read the prompt from stdin.
   qwen's system prompts are argv. copilot, qwen,
   cursor and deepseek read MCP config from a temp file.
