@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { validateCanvasData } from '../../src/data/validation.ts'
 import { executeBatch, executeOperation } from '../../src/model/executor.ts'
-import type { CanvasOperation, ErrorCode } from '../../src/model/types.ts'
-import type { ICanvasContent, INode } from '../../src/types.ts'
+import type { CanvasOperation, ErrorCode, SizeDimension } from '../../src/model/types.ts'
+import type { ICanvasContent, IEdge, INode } from '../../src/types.ts'
 
 const box = { x: 0, y: 0, width: 100, height: 50 }
 const text = (id: string, over: Partial<typeof box> = {}): INode => ({
@@ -181,6 +181,20 @@ describe('a canvas that was already invalid', () => {
     ).toMatchObject({ success: true })
   })
 
+  it('takes an edge update that moves one end while the other points at no node', () => {
+    const set = (updates: Partial<IEdge>) =>
+      executeOperation(loaded(), { type: 'updateEdge', edgeId: 'e', updates })
+    expect(set({ fromNode: 'f', label: 'x' }).success).toBe(true)
+    const repaired = set({ toNode: 'f' })
+    expect(repaired.success).toBe(true)
+    if (repaired.success) expect(repaired.canvas.edges[0]).toMatchObject({ toNode: 'f' })
+    // Naming the missing node again sets it, so it is refused.
+    expect(set({ toNode: 'gone' })).toMatchObject({
+      success: false,
+      error: { code: 'INVALID_EDGE_ENDPOINT' },
+    })
+  })
+
   it('takes an update that repairs the property, and refuses another bad value', () => {
     const set = (subpath: string) =>
       executeOperation(loaded(), { type: 'updateNode', nodeId: 'f', updates: { subpath } })
@@ -220,6 +234,56 @@ describe('a missing coordinate', () => {
         error: { code: 'INVALID_POSITION' },
       })
     }
+  })
+})
+
+describe('a bad size on the node to match', () => {
+  /** Node `a` has a bad width, as an unvalidated file can. Its height is fine. */
+  const loaded = (width: unknown): ICanvasContent => ({
+    nodes: [
+      { ...text('a'), width } as INode,
+      text('b', { width: 20, height: 20 }),
+      text('c', { width: 30, height: 30 }),
+    ],
+    edges: [],
+  })
+  const match = (nodeIds: string[], dimension: SizeDimension): CanvasOperation => ({
+    type: 'matchNodeSize',
+    nodeIds,
+    dimension,
+  })
+
+  it.each([-5, 0, NaN, Infinity, undefined, null, '10'])('%s is not copied', (width) => {
+    for (const dimension of ['width', 'both'] as const) {
+      const before = loaded(width)
+      expect(executeOperation(before, match(['a', 'b', 'c'], dimension))).toMatchObject({
+        success: false,
+        error: {
+          code: 'INVALID_DIMENSIONS',
+          message: 'width must be a positive finite number',
+        },
+      })
+      expect(before).toEqual(loaded(width))
+    }
+  })
+
+  it('does not stop a match on the other dimension, or to a node with a good size', () => {
+    const height = executeOperation(loaded(-5), match(['a', 'b'], 'height'))
+    expect(height.success).toBe(true)
+    if (height.success) expect(height.canvas.nodes[1]).toMatchObject({ width: 20, height: 50 })
+
+    const repaired = executeOperation(loaded(-5), match(['b', 'a'], 'both'))
+    expect(repaired.success).toBe(true)
+    if (repaired.success) expect(repaired.canvas.nodes[0]).toMatchObject({ width: 20, height: 20 })
+  })
+
+  it('a bad height is refused the same way', () => {
+    const before: ICanvasContent = { nodes: [text('a', { height: 0 }), text('b')], edges: [] }
+    expect(executeOperation(before, match(['a', 'b'], 'both'))).toMatchObject({
+      success: false,
+      error: { code: 'INVALID_DIMENSIONS', message: 'height must be a positive finite number' },
+    })
+    expect(executeOperation(before, match(['a', 'b'], 'width')).success).toBe(true)
   })
 })
 

@@ -835,6 +835,350 @@
           "error": {
             "kind": "invalid_result"
           }
+        },
+        {
+          "name": "set_beside_an_empty_block_scalar_that_ends_the_document",
+          "input": {
+            "source": "a: 1\nb: |\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 2\nb: |\n"
+          }
+        },
+        {
+          "name": "removing_the_last_key_leaves_an_empty_block_scalar_as_the_last_line",
+          "input": {
+            "source": "a: |\nb: 1\n",
+            "edits": [
+              {
+                "Remove": {
+                  "key": "b"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: |\n"
+          }
+        },
+        {
+          "name": "a_keep_chomped_block_of_blank_lines_ends_the_document",
+          "input": {
+            "source": "a: 1\nb: |+\n\n\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 2\nb: |+\n\n\n"
+          }
+        },
+        {
+          "name": "a_block_scalar_whose_last_line_is_spaces_ends_the_document",
+          "input": {
+            "source": "a: 1\nb: |\n  x\n  ",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 2\nb: |\n  x\n  "
+          }
+        },
+        {
+          "name": "setting_an_empty_block_scalar_keeps_its_header_comment",
+          "input": {
+            "source": "a: | # note\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": "x"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: x # note\nb: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_block_scalar_keeps_its_header_comment",
+          "input": {
+            "source": "a: |- # note\n  old\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": "new\nlines\n"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: | # note\n  new\n  lines\nb: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_collection_keeps_the_comment_on_its_key",
+          "input": {
+            "source": "tags: # sorted\n  - a\n  - b\nn: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "tags",
+                  "value": [
+                    "x"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "tags: # sorted\n  - x\nn: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_collection_to_a_scalar_keeps_the_comment_on_its_key",
+          "input": {
+            "source": "tags: # sorted\n  - a\nn: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "tags",
+                  "value": "none"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "tags: none # sorted\nn: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_collection_keeps_the_comments_on_its_first_and_last_line",
+          "input": {
+            "source": "tags: # sorted\n  - a\n  - b # last\nn: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "tags",
+                  "value": [
+                    "x"
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "tags: # sorted # last\n  - x\nn: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_key_whose_value_is_only_an_anchor",
+          "input": {
+            "source": "a: &x\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": {
+                    "z": 1
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a:\n  z: 1\nb: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_key_whose_value_is_only_a_tag_keeps_its_comment",
+          "input": {
+            "source": "a: !!null # note\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 2 # note\nb: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_mapping_that_ends_in_a_key_with_no_value_keeps_the_final_newline",
+          "input": {
+            "source": "a:\n  b: 1\n  ? c\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 1\n"
+          }
+        },
+        {
+          "name": "setting_a_sequence_with_an_empty_last_item_keeps_the_comment_after_it",
+          "input": {
+            "source": "a:\n  - 1\n  - # last\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: 2 # last\nb: 1\n"
+          }
+        },
+        {
+          "name": "removing_a_sequence_before_an_explicit_key",
+          "input": {
+            "source": "a:\n- x\n? b\n: 1\n",
+            "edits": [
+              {
+                "Remove": {
+                  "key": "a"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "? b\n: 1\n"
+          }
+        },
+        {
+          "name": "a_nul_character_is_malformed",
+          "input": {
+            "source": "a: 1\nb: \u0000\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "error": {
+            "kind": "malformed_yaml"
+          }
+        },
+        {
+          "name": "a_string_with_a_u_feff_is_double_quoted",
+          "input": {
+            "source": "a: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": "x\ufeffy"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: \"x\\ufeffy\"\n"
+          }
+        },
+        {
+          "name": "the_length_that_breaks_a_double_quoted_string_counts_utf_16_units",
+          "input": {
+            "source": "a: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": "\u0001😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\ny"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: \"\\x01😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\n\n  y\"\n"
+          }
+        },
+        {
+          "name": "a_line_of_spaces_that_ends_a_block_scalar_goes_with_it",
+          "input": {
+            "source": "a: |\n  x\n   \n\nb: 1\n",
+            "edits": [
+              {
+                "Set": {
+                  "key": "a",
+                  "value": " lead\nz"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": true,
+            "bytes": "a: |2-\n   lead\n  z\n\nb: 1\n"
+          }
+        },
+        {
+          "name": "removing_an_absent_key_of_a_root_with_a_merge_key_is_a_no_op",
+          "input": {
+            "source": "x: &x {b: 2}\n<<: *x\na: 1\n",
+            "edits": [
+              {
+                "Remove": {
+                  "key": "b"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "changed": false,
+            "bytes": "x: &x {b: 2}\n<<: *x\na: 1\n"
+          }
         }
       ]
     }

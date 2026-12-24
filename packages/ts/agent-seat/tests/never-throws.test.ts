@@ -21,7 +21,7 @@ import { makeTmuxHost } from '../src/hosts/tmux.ts'
 import { subprocessTransport, type VscodeWindow } from '../src/hosts/vscode-client.ts'
 import { makeVscodeHost } from '../src/hosts/vscode.ts'
 import { makeWeztermHost } from '../src/hosts/wezterm.ts'
-import { anyCwd, pidAlive } from '../src/util.ts'
+import { anyCwd, pidAlive, tempCwd } from '../src/util.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'agent-seat-parts-'))
 afterAll(() => {
@@ -169,19 +169,22 @@ describe('tmux: a call that throws once the session was found', () => {
     return { host: makeTmuxHost({ runner }), verbs }
   }
   const refused = { accepted: false, ack: false }
+  // The text is in the pane.
+  const uncertain = { accepted: true, ack: false, uncertain: true }
   const message = { cwd: '/w', text: 'hi' }
 
   test.each([
-    [['load-buffer'], ['has-session', 'load-buffer']],
-    [['paste-buffer'], ['has-session', 'load-buffer', 'paste-buffer', 'delete-buffer']],
+    [['load-buffer'], refused, ['has-session', 'load-buffer']],
+    [['paste-buffer'], refused, ['has-session', 'load-buffer', 'paste-buffer', 'delete-buffer']],
     [
       ['paste-buffer', 'delete-buffer'],
+      refused,
       ['has-session', 'load-buffer', 'paste-buffer', 'delete-buffer'],
     ],
-    [['send-keys'], ['has-session', 'load-buffer', 'paste-buffer', 'send-keys']],
-  ])('send is not accepted when %j throws', (broken, called) => {
+    [['send-keys'], uncertain, ['has-session', 'load-buffer', 'paste-buffer', 'send-keys']],
+  ])('send answers when %j throws', (broken, receipt, called) => {
     const { host, verbs } = tmuxWith(broken)
-    expect(host.send!(message)).toEqual(refused)
+    expect(host.send!(message)).toEqual(receipt)
     expect(verbs).toEqual(called)
   })
 
@@ -231,6 +234,35 @@ describe("the process's own folder was removed", () => {
     cwd.mockReturnValue(removed)
     expect(anyCwd()).toBe(tmpdir())
   })
+
+  test.skipIf(process.platform === 'win32')(
+    'tempCwd is the temp directory while it can be entered, else /',
+    () => {
+      expect(tempCwd()).toBe(tmpdir())
+      const file = join(root, 'not-a-folder')
+      writeFileSync(file, '', { mode: 0o755 })
+      const list = (): Array<string | undefined> => {
+        const cwds: Array<string | undefined> = []
+        const runner: CommandRunner = {
+          run: (_argv, opts) => {
+            cwds.push(opts.cwd)
+            return { exitCode: 0, stdout: '', stderr: '' }
+          },
+        }
+        for (const make of [HOSTS.tmux!, HOSTS.orca!, HOSTS['herdr-app']!, HOSTS.herdr!]) {
+          make(runner).list!()
+        }
+        expect(cwds.length).toBeGreaterThan(3)
+        return [...new Set(cwds)]
+      }
+      expect(list()).toEqual([tmpdir()])
+      for (const gone of [removed, file]) {
+        vi.stubEnv('TMPDIR', gone)
+        expect(tempCwd()).toBe('/')
+        expect(list()).toEqual(['/'])
+      }
+    },
+  )
 
   test.each([
     ['process.cwd() throws', enoent],

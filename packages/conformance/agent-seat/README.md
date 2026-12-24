@@ -26,15 +26,15 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-862 cases.
+916 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
-| `argv` | 89 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
-| `parse` | 102 | every host's parsers of its app's output, and the send receipts built from a command result |
+| `argv` | 98 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
+| `parse` | 111 | every host's parsers of its app's output, and the send receipts built from a command result |
 | `names` | 19 | tmux session names, the otty tag, the cmux marker, the Herdr app space id, `hostRegistryDir` |
 | `harness` | 76 | `harnessArgv`, `harnessOrNull`, `validateHarness`, `withEnv`, `envPrefixLine`, `commandArgv`, `commandLine`, `sessionIdSlug` |
-| `native_send` | 4 | `harnessNativeSend`: `codex queue`, and null for a harness without one |
+| `native_send` | 5 | `harnessNativeSend`: `codex queue`, and null for a harness without one |
 | `contract` | 90 | each built-in host's name, platforms, hints, acks, waiting, pane variable and parts; `requirePart`; `supportsPlatform` |
 | `constants` | 11 | the exported constants |
 | `codex` | 37 | codex's rollout files: the sessions folder, the meta line, name and creation times, the day folders, the walk and `findCodexSessionId` |
@@ -44,18 +44,18 @@ case they skip without a `platforms` or `skip` reason.
 | `hc_socket` | 19 | where the Herdr app's core socket is looked for, and the core state |
 | `resolve_orca_handle` | 8 | `resolveOrcaHandle` over a scripted `orca terminal list` |
 | `open_workspace` | 5 | `ensureWorkspace`, over the JetBrains host |
-| `host_terminal` | 8 | the terminal host over a scripted stream runner |
-| `host_tmux` | 46 | the tmux host, including a held wait with its polls and deadline |
-| `host_wezterm` | 36 | the WezTerm host and its spawn records |
-| `host_cmux` | 32 | the cmux host |
+| `host_terminal` | 9 | the terminal host over a scripted stream runner |
+| `host_tmux` | 50 | the tmux host, including a held wait with its polls and deadline |
+| `host_wezterm` | 39 | the WezTerm host and its spawn records |
+| `host_cmux` | 36 | the cmux host |
 | `host_herdr` | 33 | the herdr host |
 | `host_herdr_app` | 43 | the Herdr app host over `hc` and `herdr-app` |
-| `host_orca` | 42 | the Orca host |
-| `host_otty` | 22 | the otty host |
-| `host_vscode` | 28 | the VS Code host over a scripted window transport |
-| `host_jetbrains` | 41 | the JetBrains host over its registry files and a scripted `curl` |
+| `host_orca` | 45 | the Orca host |
+| `host_otty` | 25 | the otty host |
+| `host_vscode` | 30 | the VS Code host over a scripted window transport |
+| `host_jetbrains` | 45 | the JetBrains host over its registry files and a scripted `curl` |
 | `host_window` | 10 | the window host over a scripted opener |
-| `list_harness_processes` | 25 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
+| `list_harness_processes` | 36 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
 
 Each section's `description` says what its inputs mean.
 

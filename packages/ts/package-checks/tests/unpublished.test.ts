@@ -30,11 +30,15 @@ test.skipIf(process.platform === 'win32')(
       path: join(root, 'packages/ts', name),
       ...extra,
     })
-    const crate = (name: string, version: string, publish = '') => {
+    // cargo gives null for no `publish`, [] for false, else the list.
+    const crate = (name: string, version: string, publish: false | string[] | null = null) => {
       mkdirSync(join(root, 'packages/rust', name), { recursive: true })
       const manifest_path = join(root, 'packages/rust', name, 'Cargo.toml')
-      writeFileSync(manifest_path, `[package]\nname = "${name}"\n${publish}`)
-      return { name, version, manifest_path }
+      writeFileSync(
+        manifest_path,
+        `[package]\nname = "${name}"\n${publish === null ? '' : `publish = ${JSON.stringify(publish)}\n`}`,
+      )
+      return { name, version, manifest_path, publish: publish === false ? [] : publish }
     }
     const program = (name: string, output: unknown) => {
       const file = join(root, name)
@@ -57,12 +61,15 @@ test.skipIf(process.platform === 'win32')(
     program('cargo', {
       packages: [
         crate('fresh', '0.1.0'),
-        crate('held', '0.1.0', 'publish = false\n'),
-        crate('held-done', '0.1.0', 'publish = false\n'),
-        crate('unfinished', '0.1.0', 'publish = false\n'),
+        crate('held', '0.1.0', false),
+        crate('held-done', '0.1.0', false),
+        crate('unfinished', '0.1.0', false),
         crate('bumped', '0.2.0'),
         crate('done', '0.1.0'),
-        crate('never', '0.1.0', 'publish = false\n'),
+        crate('both', '0.1.0', ['internal', 'crates-io']),
+        crate('elsewhere', '0.1.0', ['internal']),
+        crate('elsewhere-too', '0.2.0', ['internal']),
+        crate('never', '0.1.0', false),
       ],
     })
     writeFileSync(join(root, 'pnpm-workspace.yaml'), '')
@@ -88,6 +95,8 @@ test.skipIf(process.platform === 'win32')(
       unfinished: ['0.1.0'],
       bumped: ['0.1.0'],
       done: ['0.1.0'],
+      // Another crate that has the name on crates.io.
+      'elsewhere-too': ['0.1.0'],
     }
     globalThis.fetch = (async (url: string) => {
       const versions = published[url.slice(url.lastIndexOf('/') + 1)]
@@ -109,6 +118,7 @@ crates.io: needs a first release
   fresh 0.1.0: not on crates.io
   held 0.1.0: not on crates.io
   unfinished 0.1.0: on crates.io, but its setup is not finished
+  both 0.1.0: not on crates.io
 
 Publish them all: pnpm exec package-checks publish
 
@@ -121,7 +131,10 @@ Left to CI
     )
     const plan = planText(report)
     assert.match(plan, /^Plan\n\n1\. npm: .*\n.*@osdlc\/new[^]*\n2\. npm: [^]*@osdlc\/behind/)
-    assert.match(plan, /3\. crates\.io: .*\n {2}fresh .*\n {2}held .*\n {2}unfinished .*\n\nLeft/)
+    assert.match(
+      plan,
+      /3\. crates\.io: .*\n {2}fresh .*\n {2}held .*\n {2}unfinished .*\n {2}both .*\n\nLeft/,
+    )
   },
 )
 

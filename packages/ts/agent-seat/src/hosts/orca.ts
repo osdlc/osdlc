@@ -15,7 +15,6 @@
  */
 
 import { existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 
 import {
   failureText,
@@ -24,7 +23,7 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { samePath } from '../util.ts'
+import { delivery, samePath, tempCwd } from '../util.ts'
 
 import {
   FOCUSED,
@@ -107,7 +106,7 @@ function listOrca(
 ): { entries: OrcaTerminalEntry[]; complete: boolean; failed?: CommandResult } {
   const argv = (limit?: number): string[] =>
     cwd === null ? orcaListArgv(limit) : orcaFindArgv({ cwd }, limit)
-  const opts = { cwd: cwd ?? tmpdir(), timeoutMs: 30_000 }
+  const opts = { cwd: cwd ?? tempCwd(), timeoutMs: 30_000 }
   const first = runner.run(argv(), opts)
   if (!ran(first)) return { entries: [], complete: false, failed: first }
   const entries = parseOrcaTerminalList(first.stdout)
@@ -293,8 +292,8 @@ export function makeOrcaHost(
       }
       let res = trySend()
       if (res !== null && isOrcaHandleStale(res.stdout)) res = trySend()
-      if (res === null || !ran(res)) return { accepted: false, ack: false }
-      return parseOrcaSendResponse(res.stdout)
+      if (res === null) return { accepted: false, ack: false }
+      return ran(res) ? parseOrcaSendResponse(res.stdout) : delivery(res)
     },
     find(query: FindQuery): FoundSession[] {
       const bin = binary()

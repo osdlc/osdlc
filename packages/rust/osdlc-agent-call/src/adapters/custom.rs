@@ -105,9 +105,9 @@ impl fmt::Debug for CustomAdapter {
 
 /// An adapter for agents this crate has no built-in adapter for: aider,
 /// goose, anything with a one-shot CLI. Context, system prompts and schema
-/// are folded into the prompt, and `permissions.mode` is noted as dropped.
-/// The `args` builder handles any other spec field, and a field it leaves out
-/// is not noted. [`PlannedCall::argv`] starts with `command` (or
+/// are folded into the prompt, and `permissions.mode` and `permissions.tools`
+/// are noted as dropped. The `args` builder handles any other spec field, and
+/// a field it leaves out is not noted. [`PlannedCall::argv`] starts with `command` (or
 /// `[binary]`), and the adapter's [`command`](AgentAdapter::command) is set
 /// to it, so [`detect_agents`](crate::detect_agents) runs the whole prefix.
 pub fn custom_adapter(options: CustomAdapterOptions) -> CustomAdapter {

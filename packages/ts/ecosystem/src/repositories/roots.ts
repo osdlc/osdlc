@@ -218,7 +218,8 @@ function realpathOr(path: string): string {
   }
 }
 
-function isDirectory(path: string): boolean {
+/** Whether `path` is a directory, or a symlink to one. Never throws. */
+export function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory()
   } catch {
