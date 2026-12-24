@@ -7,7 +7,8 @@
 - The pack id `schema` is reserved. A pack with `pack: schema`, or a `requires` entry named
   `schema`, is an error with a message that says why. A test covers both.
 - The licence is `MIT OR Apache-2.0`, as for every library in this repository.
-- It supports Node 22 or later, on macOS and Linux. Windows is not tested.
+- It supports Node 22 or later, on macOS and Linux. Windows is tier 2: CI runs the tests there and
+  reports, but a failure does not block a release.
 
 ## Why
 
@@ -21,7 +22,8 @@ name of the tool that builds it. The package keeps the name and the format refus
 other choice, a different tool name, would give up the name that says what the tool reads.
 
 The code uses `node:fs`, `node:path` and `createRequire`. The `./ir` entry has no Node code.
-Nobody has run the tests on Windows, so the package does not claim it.
+The first version did not claim Windows, because nobody had run the tests there. The Windows tier-2
+workflow runs them now.
 
 ## Consequences
 
