@@ -20,11 +20,13 @@ use crate::{
 /// reads it: on Windows that is a drive or share and a root, such as `C:\v`.
 /// The guard reads no current directory. Join it yourself first.
 ///
-/// The guard knows its platform. On Windows it refuses a segment that is a
-/// device name or an alternate data stream ([`PathError::ReservedName`],
-/// [`PathError::AlternateStream`]). Elsewhere it accepts them and, when the
-/// path is accepted, sends each as a [`PathWarning`] to the handler set with
-/// [`Guard::with_warning_handler`]. With no handler, nothing is reported.
+/// The guard knows its platform. On Windows [`Guard::resolve`] refuses a
+/// segment that is a device name or an alternate data stream
+/// ([`PathError::ReservedName`], [`PathError::AlternateStream`]). Elsewhere it
+/// accepts them and, when the path is accepted, sends each as a
+/// [`PathWarning`] to the handler set with [`Guard::with_warning_handler`].
+/// With no handler, nothing is reported. [`Guard::contains`] and
+/// [`Guard::real_path`] do not check these names on any platform.
 ///
 /// `Guard` is `Clone`, `Send` and `Sync` when its resolver is.
 ///
@@ -89,8 +91,8 @@ impl<R: Resolver> Guard<R> {
     /// This guard, sending each [`PathWarning`] to `handler`.
     ///
     /// Off Windows, [`Guard::resolve`] calls `handler` once per device name or
-    /// stream in a path it accepts, in segment order. On Windows the guard
-    /// refuses such a path and never calls `handler`.
+    /// stream in a path it accepts, in segment order. On Windows it refuses
+    /// such a path and never calls `handler`.
     ///
     /// # Examples
     ///
@@ -411,7 +413,9 @@ impl<R: Resolver + ?Sized> Calls<'_, R> {
 /// The first missing component may be a dangling symlink, which
 /// `canonicalize` fails on just as on a missing name. A write through it
 /// lands at its target, so the walk reads the link and continues from the
-/// target, resolved against the link's directory when relative.
+/// target, resolved against the link's directory when relative. It does the
+/// same for a link on a path with more links than the operating system follows
+/// in one lookup.
 fn walk<R: Resolver + ?Sized>(calls: &mut Calls<R>, p: &Path, hops: usize) -> Option<PathBuf> {
     #[cfg(windows)]
     let folded = fold_text(p);
