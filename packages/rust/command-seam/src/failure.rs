@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 use crate::result::{
     CommandResult, FailureText, Outcome, SpawnProblem, StopReason, first_line, signal_name,
 };
+use crate::runner::CWD_DENIED;
 
 /// The kinds of failure a run can have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -13,7 +14,8 @@ pub enum CommandFailureKind {
     NotInstalled,
     /// The binary exists but cannot be run.
     NotExecutable,
-    /// The working directory is missing or is not a directory.
+    /// The working directory is missing, is not a directory or cannot be
+    /// entered.
     BadCwd,
     /// The runner killed the child at its timeout.
     Timeout,
@@ -153,6 +155,14 @@ pub fn build_failure(result: &CommandResult, context: &ClassifyContext<'_>) -> C
     match stop.reason {
         StopReason::Spawn(problem) => {
             let (kind, message) = match problem {
+                SpawnProblem::BadCwd
+                    if error.as_deref().is_some_and(|e| e.ends_with(CWD_DENIED)) =>
+                {
+                    (
+                        CommandFailureKind::BadCwd,
+                        format!("The working directory {CWD_DENIED}."),
+                    )
+                }
                 SpawnProblem::BadCwd => (
                     CommandFailureKind::BadCwd,
                     "The working directory is missing or is not a directory.".to_string(),
@@ -239,6 +249,26 @@ mod tests {
         let f =
             classify_failure(&spawn(SpawnProblem::BadCwd, "gone"), &ctx(Some("gh"), &[])).unwrap();
         assert_eq!(f.kind, CommandFailureKind::BadCwd);
+    }
+
+    #[test]
+    fn a_cwd_that_cannot_be_entered_says_so() {
+        let error = format!("spawn gh: cwd \"/x\" {CWD_DENIED}");
+        let f =
+            classify_failure(&spawn(SpawnProblem::BadCwd, &error), &ctx(Some("gh"), &[])).unwrap();
+        assert_eq!(f.kind, CommandFailureKind::BadCwd);
+        assert_eq!(
+            f.message,
+            "The working directory cannot be entered: permission denied."
+        );
+        assert_eq!(f.detail, Some(error));
+
+        let f =
+            classify_failure(&spawn(SpawnProblem::BadCwd, "gone"), &ctx(Some("gh"), &[])).unwrap();
+        assert_eq!(
+            f.message,
+            "The working directory is missing or is not a directory."
+        );
     }
 
     #[test]

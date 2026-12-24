@@ -133,7 +133,8 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
   `classify_failure` fail an accepted exit with it set
   (`CommandFailureKind::OutputIncomplete`), even when only stderr was cut
   short; to keep the stdout, call `run` and read the result.
-- A bad working directory, a missing binary and a non-executable file are
+- A bad working directory (missing, not a directory, or without search
+  permission), a missing binary and a non-executable file are
   distinct `SpawnProblem`s and `CommandFailureKind`s; `as_str()` gives a kind's
   stable kebab-case name, such as `not-installed`.
 - `run_observed` with a `RunObserver` reports the pid once the child started,
@@ -155,7 +156,7 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 | `failure.ts` (`classifyFailure`, `buildFailure`) | `classify_failure`, `build_failure`, `CommandFailure` | ported; spawn errors are structured, not regex-matched. Adds the kind `output-incomplete` for the stricter checked form |
 | `result.ts` (`ran`, `runFailed`, `stderrOrError`, `failureText`, `firstLine`) | same names, snake case | ported; `failureText`'s `both` flag is two functions, `failure_text` and `failure_text_both` |
 | `testing.ts` `fakeRunner`, `fakeNeverExited` | `testing::FakeRunner`, `fake_never_exited` | ported |
-| `which.ts` (POSIX) | `which` | ported over the `which` crate, which does the executable test: on unix a regular file `access(X_OK)` allows, on Windows each `PATHEXT` extension too (untested). The wrapper keeps the `PATH` fallbacks (`path`, else the parent's `PATH`, else `/usr/bin:/bin`) and resolves an empty or relative entry against `cwd`, as `execvp` does, so `~` is a folder named `~` |
+| `which.ts` (POSIX) | `which` | ported over the `which` crate, which does the executable test: on unix a regular file `access(X_OK)` allows, on Windows each `PATHEXT` extension too (untested). The wrapper keeps the `PATH` fallbacks (`path`, else the parent's `PATH`, else `/usr/bin:/bin`) and resolves an empty or relative entry against `cwd`, as `execvp` does, so `~` is a folder named `~`. The path found is absolute |
 | `quote.ts` `shellQuote`, `shellJoin` | `shell_quote`, `shell_join` | ported |
 | `BytesCommandRunner` | `CommandResult.stdout` is bytes | folded in; `stdout_lossy()` for text |
 | `runJson`, `parseJsonResult` | none | left out: no `serde_json` need yet |
@@ -167,7 +168,7 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 | `which`'s `absolutePathOnly` | `which_absolute` | ported |
 | `streamRunner`, `StreamRunner` | `StreamRunner`, `SpawnStreamRunner` | ported: inherited stdio, cwd, env and timeout; the result is a `CommandResult` with empty output. The `stdio` redirection to file descriptors and `quiet` are left out |
 | `stdio` option of the capture runners | none | left out |
-| `groups.ts` (`processGroup`, grace, `installGroupSignalForwarding`, `forwardedSignal`) | `RunOptions::process_group`, `ProcessGroups`, `kill_grace`, `ProcessGroups::stop_on_signals`, `Forwarded` | ported in part: signals are forwarded to the handles given, on request. No registry of live groups (a group outlives the host's exit only if its run returned first), no uninstall, and the host owns the exit, where the original sets the exit code and ends the process |
+| `groups.ts` (`processGroup`, grace, `installGroupSignalForwarding`, `forwardedSignal`) | `RunOptions::process_group`, `ProcessGroups`, `kill_grace`, `ProcessGroups::stop_on_signals`, `Forwarded` | ported in part: signals are forwarded to the handles given, on request. No registry of live groups (a host that exits before its runs return leaves their groups running), no uninstall, and the host owns the exit, where the original sets the exit code and ends the process |
 | `async.ts`, `stream.ts`, `process.ts`, `shell.ts`, fake process | none | out of scope: no async, no long-lived processes |
 
 ## Existing crates considered
