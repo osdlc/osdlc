@@ -180,8 +180,8 @@ fail closed: with no guard in front, a handler sees `webRemote` and `read`.
 
 Every response carries `Referrer-Policy: no-referrer` and
 `X-Content-Type-Options: nosniff`. Wrong tokens, bad `Host` headers and foreign
-origins can be reported to a callback (`GuardState::with_on_denied`), at most
-30 a minute.
+origins, and an admin link refused off a public name, can be reported to a
+callback (`GuardState::with_on_denied`), at most 30 a minute.
 
 ## Grants and contexts
 
@@ -208,10 +208,11 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
   is an allowed `Host`, and an allowed `Origin` only as `https://<name>` on a
   request for a public name. A request for a public name needs a token even
   from loopback, so a proxy on the same machine is covered too. The share
-  cookie on a public name carries `Secure`, and the request carries
-  `PublicHost` in its extensions. `origin_matches_public_host` is the Origin
-  check for a handler on such a request. `serve` refuses to start on a name
-  `normalize_public_host` drops, such as `https://app.example.com`.
+  cookie on a public name carries `Secure` (and is named `web_access_80` when
+  the `Host` has no port), and the request carries `PublicHost` in its
+  extensions. `origin_matches_public_host` is the Origin check for a handler on
+  such a request. `serve` refuses to start on a name `normalize_public_host`
+  drops, such as `https://app.example.com`.
 - `admin_public_only` (`GuardState::with_admin_over_public_only`): the admin
   token gives `admin` only on a public name and `full` anywhere else. It
   needs at least one public name. Its link is refused off a public name and
