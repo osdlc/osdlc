@@ -54,6 +54,39 @@ describe('emitTypes', () => {
     expect(emitTypes(r.ir!, 'b')).toContain('root?: { children?: unknown[] }')
   })
 
+  it('tags every declaration @experimental while the pack is 0.x', () => {
+    const source = (version: string) =>
+      emitTypes(
+        loadTree(
+          {
+            'a/pack.yaml': `pack: a
+version: ${version}
+enums: { E: [x] }
+aliases: { A: { type: string, description: 'Ends */ here.' } }
+records: { R: { description: "Two\\nlines.", props: {} } }
+kinds: { k: { props: { p: { type: string, description: A prop. } } } }
+relations: { r: { from: k, to: k } }
+`,
+          },
+          'a',
+        ).ir!,
+        'a',
+      )
+    const untagged = (ts: string) =>
+      ts.split('\n\n').filter((d) => /^export /m.test(d) && !d.includes('@experimental'))
+    const early = source('0.9.0')
+    // A comment holds a blank ` *` line, never an empty one, so each part is one declaration.
+    expect(early.match(/^export /gm)).toHaveLength(9)
+    expect(untagged(early)).toEqual([])
+    expect(early).toContain('/** @experimental */\nexport type E =')
+    expect(early).toContain('/**\n * Ends *\\/ here.\n *\n * @experimental\n */\nexport type A =')
+    expect(early).toContain(
+      '/**\n * Two\n * lines.\n *\n * @experimental\n */\nexport interface R ',
+    )
+    expect(early).toContain('  /** A prop. */\n  p?: string')
+    expect(source('1.0.0')).not.toContain('@experimental')
+  })
+
   it('types the bound validator by kind', () => {
     const r = validate('principle', {})
     if (r.ok) expectTypeOf(r.value).toEqualTypeOf<Principle>()
