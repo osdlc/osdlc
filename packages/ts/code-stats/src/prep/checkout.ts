@@ -8,24 +8,11 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { createGroupClassifier, type FileGroup } from '../groups.ts'
-import { detectLanguage } from '../scan/language.ts'
 import { nodeGuard } from '@osdlc/path-guard/node'
 import type { Git } from '@osdlc/typed-git'
 
 /** Files larger than this are not parsed: a bundle or a data dump is not worth the time. */
 const MAX_BYTES = 400_000
-
-const classify = createGroupClassifier()
-
-/**
- * The code-stats group of a path, by its name alone (no linguist attributes,
- * no content): enough to tell a test file from a source file among the
- * checkout's files, which the change's own report does not cover.
- */
-export function groupOf(path: string): FileGroup {
-  return classify({ path, category: detectLanguage(path)?.category ?? null })
-}
 
 export class Checkout {
   private listed: readonly string[] | undefined

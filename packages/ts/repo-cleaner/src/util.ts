@@ -14,6 +14,29 @@ export function isDir(path: string): boolean {
   }
 }
 
+/** True when `path` is a regular file, or a link to one; false otherwise, or when it cannot be read. */
+export function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * True unless `path` is known to be gone: one that cannot be looked at (its
+ * directory may not be entered, say) may well be there.
+ */
+export function mayExist(path: string): boolean {
+  try {
+    statSync(path)
+    return true
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException
+    return code !== 'ENOENT' && code !== 'ENOTDIR'
+  }
+}
+
 /**
  * `text` with every URL's credentials removed: the user-info before the last
  * `@` of a `scheme://` URL's host part (a password may hold an `@`, `?` or `#`
@@ -40,6 +63,17 @@ export function redactUrl(text: string): string {
  */
 export function errorText(err: unknown): string {
   return redactUrl(oneLine(rawErrorText(err)))
+}
+
+/**
+ * Why a checkout could not be read, as {@link errorText} says it, but in git's
+ * own words where it found no repository: they name the git dir it looked for,
+ * while the classified message advises to make a repository.
+ */
+export function readErrorText(err: unknown): string {
+  const failure = failureOf(err)
+  const said = failure?.kind === 'not-a-repo' ? failure.detail?.trim() : undefined
+  return said ? redactUrl(oneLine(said)) : errorText(err)
 }
 
 function rawErrorText(err: unknown): string {

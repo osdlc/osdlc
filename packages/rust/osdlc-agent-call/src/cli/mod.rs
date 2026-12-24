@@ -38,7 +38,7 @@ pub const EXIT_AGENT_ERROR: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
 /// Strict mode refused the call (approximated or dropped fields).
 pub const EXIT_STRICT: i32 = 3;
-/// SIGINT or SIGTERM stopped the run; 128 + SIGINT, as shells report it.
+/// SIGINT, SIGTERM or SIGHUP stopped the run; 128 + SIGINT whichever it was.
 pub const EXIT_INTERRUPTED: i32 = 130;
 
 /// The usage text, printed for `--help` and after a usage error.
@@ -47,7 +47,7 @@ pub const USAGE: &str = "usage: agent-call run <spec.yml|spec.json> [--agent <id
 
 exit codes: 0 success, 1 the agent run failed, 2 usage or spec error,
             3 strict mode refused the call (approximated or dropped fields),
-            130 interrupted by SIGINT or SIGTERM
+            130 interrupted by SIGINT, SIGTERM or SIGHUP
 ";
 
 /// A problem with the command line, the spec file or its inputs. Exit code 2.
@@ -75,7 +75,7 @@ pub struct CliIo<'a> {
     pub stderr: &'a mut dyn Write,
     /// The directory relative paths are read from.
     pub cwd: PathBuf,
-    /// Cancelled on SIGINT or SIGTERM, so the agent's process group is
+    /// Cancelled on SIGINT, SIGTERM or SIGHUP, so the agent's process group is
     /// stopped and the exit code is 130.
     pub cancel: CancelToken,
 }
@@ -155,7 +155,9 @@ pub fn explain_text(planned: &PlannedCall, extra: &[Unsupported]) -> String {
     name = "agent-call",
     disable_help_flag = true,
     disable_version_flag = true,
-    no_binary_name = true
+    no_binary_name = true,
+    // An option given twice takes the last value, as in the TypeScript twin.
+    args_override_self = true
 )]
 struct Args {
     #[arg(long)]
@@ -178,7 +180,8 @@ struct Args {
 /// strict mode refused the call, 130 interrupted.
 ///
 /// # Errors
-/// Only an I/O error writing to `io.stdout` or `io.stderr`.
+/// An I/O error writing to `io.stdout` or `io.stderr`, or creating the call's
+/// temp directory.
 pub fn main(args: &[String], io: &mut CliIo<'_>) -> std::io::Result<i32> {
     match run(args, io) {
         Ok(code) => Ok(code),

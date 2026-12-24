@@ -43,11 +43,15 @@ impl Default for ParseOptions {
 /// (claude's json envelope) it also fills `model` with the model that used
 /// the most tokens.
 ///
-/// Never fails. Empty or malformed output, or an unknown agent name, gives
-/// an output with empty `text` and every other field `None`; an adapter that
-/// reads the output but finds no result sets `is_error`. A `codex` text run
-/// reads its answer from a file the runner arranges, so `text` is stdout.
-/// Call `parse_result` directly if you need that.
+/// Never fails. An unknown agent name, or an adapter whose parser fails or
+/// panics, gives an output with empty `text` and every other field `None`.
+/// Empty or malformed output gives what the adapter's `parse_result` makes of
+/// it. For `json` and `stream-json` that is `is_error: Some(true)` with an
+/// `error_detail` from most adapters, and an empty `text` with
+/// `is_error: Some(false)` from codex and opencode. For `text` it is the trimmed
+/// stdout. Two adapters also read a file the runner arranges, which is not
+/// here: a `codex` text run's `text` is stdout, and `copilot` has no `usage`.
+/// Call `parse_result` with [`RawProcessOutput::files`] if you need those.
 ///
 /// Experimental.
 pub fn parse_output<'a>(
