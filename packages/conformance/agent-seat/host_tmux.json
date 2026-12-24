@@ -1926,6 +1926,76 @@
           ]
         },
         {
+          "name": "send when loading the buffer times out sends nothing",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "load-buffer",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "load-buffer",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send when the paste fails deletes the buffer",
           "input": {
             "script": [
@@ -2032,7 +2102,113 @@
           ]
         },
         {
-          "name": "send when Enter fails",
+          "name": "send when the paste times out is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "load-buffer",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-"
+                ]
+              },
+              {
+                "argv": [
+                  "paste-buffer",
+                  "-p",
+                  "-d",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-t",
+                  "=sd-70467eff2e0a:"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "load-buffer",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "paste-buffer",
+                  "-p",
+                  "-d",
+                  "-b",
+                  "sd-70467eff2e0a-buf",
+                  "-t",
+                  "=sd-70467eff2e0a:"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "delete-buffer",
+                  "-b",
+                  "sd-70467eff2e0a-buf"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when Enter fails is uncertain",
           "input": {
             "script": [
               {
@@ -2086,8 +2262,9 @@
             "steps": [
               {
                 "value": {
-                  "accepted": false,
-                  "ack": false
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
                 }
               }
             ],
@@ -2161,9 +2338,15 @@
                   "-p",
                   "-t",
                   "=sd-70467eff2e0a:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_dead}"
                 ],
-                "stdout": "700\t/dev/ttys020\tclaude: fixing tests\n"
+                "stdout": "700\t/dev/ttys020\tclaude: fixing tests\n0\n"
               }
             ],
             "steps": [
@@ -2206,7 +2389,13 @@
                   "-p",
                   "-t",
                   "=sd-70467eff2e0a:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_dead}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2233,9 +2422,15 @@
                   "-p",
                   "-t",
                   "=sd-pr_7-4e959588:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
                 ],
-                "stdout": "710\t/dev/ttys021\tzsh\n"
+                "stdout": "710\t/dev/ttys021\tzsh\n0\n"
               }
             ],
             "steps": [
@@ -2279,7 +2474,238 @@
                   "-p",
                   "-t",
                   "=sd-pr_7-4e959588:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find reports a dead pane as not alive",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "-u",
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "stdout": "710\t/dev/ttys021\tzsh\n1\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "sd-pr_7-4e959588",
+                    "sessionId": "pr 7",
+                    "pid": 710,
+                    "tty": "/dev/ttys021",
+                    "title": "zsh"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id reads a run-named session on its own",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "-u",
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-pr_7-4e959588"
+              },
+              {
+                "argv": [
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}"
+                ],
+                "stdout": "sd-run-1-pr_7-4e959588\nmain\n"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-run-1-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-run-1-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "stdout": "720\t/dev/ttys022\tclaude\n1\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "sd-run-1-pr_7-4e959588",
+                    "sessionId": "pr 7",
+                    "pid": 720,
+                    "tty": "/dev/ttys022",
+                    "title": "claude"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_dead}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-run-1-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-run-1-pr_7-4e959588:",
+                  "#{pane_dead}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2306,7 +2732,13 @@
                   "-p",
                   "-t",
                   "=sd-70467eff2e0a:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_dead}"
                 ],
                 "exitCode": 1,
                 "stderr": "can't find session: sd-70467eff2e0a"
@@ -2340,7 +2772,13 @@
                   "-p",
                   "-t",
                   "=sd-70467eff2e0a:",
-                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_dead}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000

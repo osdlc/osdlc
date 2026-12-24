@@ -1,8 +1,9 @@
 //! Planning an install: from the options to the list of steps that will run.
 //! Nothing here touches the disk or the network, so a plan can be shown
 //! (`--dry-run`) or checked in a test before anything happens. Only the
-//! defaults (home folder, temp folder, this machine's platform) read the
-//! process, and only the name of the default work folder is random.
+//! defaults (home folder, `RUNNER_TEMP`, temp folder, this machine's platform)
+//! and a relative home or work folder read the process, and only the name of
+//! the default work folder is random.
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
@@ -35,19 +36,21 @@ pub struct InstallOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// SHA-256 of the cursor tarball, 64 lowercase hex characters. Needed for a
-    /// cursor build with no built-in checksum. Refused for claude and codex,
-    /// which have no download to check. Cleaned as `version` is.
+    /// cursor build with no built-in checksum. Refused for claude and codex:
+    /// this crate checks no download of theirs. Cleaned as `version` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
-    /// The home folder the CLI goes under, in `.local/`. Default: the user's
-    /// home.
+    /// The home folder the CLI goes under, in `.local/`. A relative path starts
+    /// at the current folder; an empty one is refused. claude's installer gets
+    /// it as `HOME`. Default: the user's home.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<PathBuf>,
-    /// A scratch folder for downloads. An absolute path to a folder only you
-    /// can write to, since what is downloaded there is run. Default:
-    /// `agent-install` in `$RUNNER_TEMP` on a GitHub Actions runner, else a new
-    /// folder in the system temp folder, open to this user only and deleted
-    /// when the install succeeds.
+    /// A scratch folder for downloads, one that only you can write to, since
+    /// what is downloaded there is run. A relative path starts at the current
+    /// folder; an empty one is refused. Default: `agent-install` in
+    /// `$RUNNER_TEMP` on a GitHub Actions runner, else a new folder in the
+    /// system temp folder, open to this user only and deleted when the install
+    /// succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_dir: Option<PathBuf>,
     /// The operating system to plan for, as Node's `process.platform` names it
@@ -55,7 +58,7 @@ pub struct InstallOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
     /// The CPU architecture to plan for, as Node's `process.arch` or `uname -m`
-    /// names it. Default: this one.
+    /// names it. Default: this one. Only cursor's plan depends on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arch: Option<String>,
 }
@@ -145,21 +148,22 @@ pub enum InstallStep {
         /// The SHA-256 it must have, lowercase hex.
         sha256: String,
     },
-    /// Run a program and fail on a non-zero exit.
+    /// Run a program and fail unless it exits 0.
     Run {
         /// The program, looked up on `PATH`.
         command: String,
         /// Its arguments.
         args: Vec<String>,
     },
-    /// Point a symbolic link at a target, replacing what is there.
+    /// Point a symbolic link at a target, replacing a file or link that is
+    /// there, but not a folder.
     Symlink {
         /// What the link points at.
         target: PathBuf,
         /// The link.
         path: PathBuf,
     },
-    /// Run the installed CLI with `--version`, and fail unless it answers.
+    /// Run the installed CLI with `--version`, and fail unless it exits 0.
     Check {
         /// The installed CLI.
         cli: PathBuf,
@@ -195,10 +199,11 @@ const CURL_ARGS: [&str; 6] = ["-fsSL", "--proto", "=https", "--tlsv1.2", "--retr
 ///
 /// [`ErrorKind::Usage`] for options that cannot work (an unknown harness, a
 /// malformed version or checksum, a checksum for claude or codex, a home or
-/// work folder that is not UTF-8), [`ErrorKind::Unsupported`] for a platform
-/// the harness does not run on or a home folder that cannot be found, and
-/// [`ErrorKind::NoChecksum`] for a cursor build with no checksum to check it
-/// against.
+/// work folder that is an empty path or not UTF-8), [`ErrorKind::Unsupported`]
+/// for a platform the harness does not run on or a home folder that cannot be
+/// found, [`ErrorKind::NoChecksum`] for a cursor build with no checksum to
+/// check it against, and [`ErrorKind::Io`] for a relative home or work folder
+/// when the current folder cannot be read.
 ///
 /// ```
 /// use agent_install::{InstallOptions, InstallStep, plan_install};
@@ -270,13 +275,19 @@ pub(crate) fn plan_with(
 
     let home = match &options.home {
         Some(home) => home.clone(),
-        None => std::env::home_dir().ok_or_else(|| {
-            Error::new(
-                ErrorKind::Unsupported,
-                "cannot find the home folder; pass home",
-            )
-        })?,
+        // An empty `HOME` names no folder; newer Rust releases read the user's record then.
+        None => std::env::home_dir()
+            .filter(|home| !home.as_os_str().is_empty())
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorKind::Unsupported,
+                    "cannot find the home folder; pass home",
+                )
+            })?,
     };
+    // Programs run in the work folder and this process does not, so a relative path would name
+    // two folders.
+    let home = absolute("home", home)?;
     let given = options
         .work_dir
         .clone()
@@ -284,7 +295,7 @@ pub(crate) fn plan_with(
     // The system temp folder can be shared with other users, so the default there is a new
     // folder for this install alone.
     let temporary = given.is_none();
-    let work = given.unwrap_or_else(new_temp_dir);
+    let work = absolute("work folder", given.unwrap_or_else(new_temp_dir))?;
     utf8("home", &home)?;
     utf8("work folder", &work)?;
 
@@ -292,7 +303,9 @@ pub(crate) fn plan_with(
     let bin_dir = local.join("bin");
     let mut steps = vec![mkdir(&bin_dir)];
     if temporary {
-        steps.push(mkdir(&std::env::temp_dir()));
+        if let Some(temp) = work.parent() {
+            steps.push(mkdir(temp));
+        }
         steps.push(InstallStep::Mkdir {
             path: work.clone(),
             private: true,
@@ -302,15 +315,21 @@ pub(crate) fn plan_with(
     }
     let cli_path = match harness {
         Harness::Claude => {
-            // The official installer takes the version as its argument and installs to ~/.local/bin.
+            // The official installer takes the version as its argument and installs to
+            // $HOME/.local/bin.
             let script = work.join("claude-install.sh");
             steps.push(InstallStep::Download {
                 url: "https://claude.ai/install.sh".to_owned(),
                 to: script.clone(),
             });
             steps.push(InstallStep::Run {
-                command: "bash".to_owned(),
-                args: vec![text(&script), version.clone()],
+                command: "env".to_owned(),
+                args: vec![
+                    format!("HOME={}", text(local.parent().unwrap_or(&home))),
+                    "bash".to_owned(),
+                    text(&script),
+                    version.clone(),
+                ],
             });
             bin_dir.join("claude")
         }
@@ -476,7 +495,34 @@ fn runner_work_dir(runner_temp: Option<&str>) -> Option<PathBuf> {
 /// has to be new: the step that makes the folder fails if it is there.
 fn new_temp_dir() -> PathBuf {
     let id = RandomState::new().hash_one(std::process::id());
-    std::env::temp_dir().join(format!("agent-install-{id:016x}"))
+    temp_dir().join(format!("agent-install-{id:016x}"))
+}
+
+/// The system temp folder, `/tmp` when `TMPDIR` is empty, as in Node;
+/// `std::env::temp_dir` returns the empty path then.
+fn temp_dir() -> PathBuf {
+    let temp = std::env::temp_dir();
+    if temp.as_os_str().is_empty() {
+        PathBuf::from("/tmp")
+    } else {
+        temp
+    }
+}
+
+/// `path`, from the current folder when it is relative. A path with a root is
+/// kept as it is written.
+fn absolute(what: &str, path: PathBuf) -> Result<PathBuf> {
+    if path.as_os_str().is_empty() {
+        return Err(Error::new(
+            ErrorKind::Usage,
+            format!("the {what} is an empty path"),
+        ));
+    }
+    if path.has_root() {
+        return Ok(path);
+    }
+    std::path::absolute(&path)
+        .map_err(|e| Error::io(format!("cannot find the {what} {}", path.display()), e))
 }
 
 /// A path as text. Plans hold UTF-8 paths only ([`plan_install`] refuses
@@ -599,6 +645,18 @@ mod tests {
                 })
             );
         }
+    }
+
+    #[test]
+    fn a_relative_folder_starts_at_the_current_one() {
+        let here = std::env::current_dir().unwrap();
+        let options = InstallOptions::new("codex").home("h").platform("linux");
+        let plan = plan_with(&options, Some("r")).unwrap();
+        assert_eq!(plan.bin_dir, here.join("h").join(".local").join("bin"));
+        assert_eq!(plan.work_dir, here.join("r").join("agent-install"));
+
+        let plan = plan_install(&options.work_dir("w")).unwrap();
+        assert_eq!(plan.work_dir, here.join("w"));
     }
 
     #[test]

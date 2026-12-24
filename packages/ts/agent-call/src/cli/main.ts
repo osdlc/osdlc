@@ -30,7 +30,7 @@ export const USAGE = `usage: agent-call run <spec.yml|spec.json> [--agent <id>] 
 
 exit codes: 0 success, 1 the agent run failed, 2 usage or spec error,
             3 strict mode refused the call (approximated or dropped fields),
-            130 interrupted by SIGINT or SIGTERM
+            130 interrupted by SIGINT, SIGTERM or SIGHUP
 `
 
 /** Notes that make a call differ from what the spec asked for. */

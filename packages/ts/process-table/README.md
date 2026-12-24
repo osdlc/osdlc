@@ -5,8 +5,8 @@ with its parent and command line, and, for the processes you ask about, the
 terminal, the start time, the environment, the working folder and the exact
 arguments.
 
-It only reads. It is synchronous, has no native code, and its one dependency
-is [`@osdlc/command-seam`](https://www.npmjs.com/package/@osdlc/command-seam),
+It only reads. It has a synchronous and an async form, has no native code, and
+its one dependency is [`@osdlc/command-seam`](https://www.npmjs.com/package/@osdlc/command-seam),
 which runs `ps` and `lsof` and lets a test replace them.
 
 ## Why
@@ -117,6 +117,33 @@ Where each value comes from:
 | `first`     | `ps -o comm=`, exact                    | `/proc/<pid>/cmdline`, exact            |
 | `argv`      | null: the system call is not reachable  | `/proc/<pid>/cmdline`, exact            |
 
+### Without blocking
+
+`readProcessTable` and its methods block the event loop while `ps` or `lsof`
+runs. On macOS, `lsof` over many processes can take seconds. In a program that
+must stay responsive, such as a terminal UI or a server, use
+`readProcessTableAsync(options?)`. It gives the same results, as an
+`AsyncProcessTable`: `rows` is a plain `Map`, and `details`, `cwds` and `argv`
+return promises.
+
+```ts
+import { readProcessTableAsync } from '@osdlc/process-table'
+
+const table = await readProcessTableAsync({ signal: AbortSignal.timeout(5_000) })
+if (table !== null) {
+  const pids = [...table.rows.values()]
+    .filter((row) => row.ppid === process.pid)
+    .map((row) => row.pid)
+  const [details, cwds] = await Promise.all([table.details(pids), table.cwds(pids)])
+  console.log(details.size, cwds.size)
+}
+```
+
+`signal` stops the table's read and every later read of that table, and the
+`ps` or `lsof` that is running. An aborted read does not reject. The table is
+null, and a method leaves out each process it had not read. Check
+`signal.aborted` to tell that from a process that has gone.
+
 ### Exact arguments
 
 `command` is the arguments joined by spaces, and `commandWords(command)`
@@ -176,6 +203,10 @@ system. `psProcessTableArgv`, `psDetailsArgv`, `psFirstArgArgv` and
 `lsofCwdArgv` are the argument lists the package passes, so a fake can tell
 the calls apart and a test can assert which ran.
 
+`AsyncProcessTableOptions` is the same for `readProcessTableAsync`, with `ps`
+and `lsof` as `AsyncCommandRunner`s, and `signal`. `asAsync` from
+`@osdlc/command-seam` makes one of a sync fake.
+
 ```ts
 import { psProcessTableArgv, readProcessTable } from '@osdlc/process-table'
 
@@ -213,7 +244,7 @@ They change when a better source for a value is found.
 
 Node.js 22 or later, ESM only. Bun works too, through the compiled `dist/`.
 The tests run on Linux and macOS, and read the real table on both. Windows is
-not read: `readProcessTable` returns null.
+not read: both forms return null.
 
 It needs `ps` on both systems (procps on Linux; a container image may not
 have it) and `lsof` on macOS, which macOS ships.

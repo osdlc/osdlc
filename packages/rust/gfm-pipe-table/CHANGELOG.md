@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `delete_cell_splice` keeps a pipe that the rest of the row needs. Deleting the
+  first cell of a row with no opening pipe keeps the pipe after it as the
+  opening pipe: `a | | b` gives `| | b`, where it lost the empty cell, and
+  `a | - | b` gives `| - | b`, not a list item. Deleting the last cell of
+  `| | b` gives `| |`, and of `--- | ---` gives `--- |`. A row that is one cell
+  and no pipe becomes a lone `|`, not a blank line, which would end the table.
+- `pad_row_splice` adds a space before the closing pipe of a compact row whose
+  last backslash would escape it: `|a\` padded to 2 cells is `|a\ ||`.
+  `insert_cell_splice` and `pad_row_splice` do the same after a filler that
+  ends that way.
+- `to_csv` writes a record of one empty field as `""`. A blank last line adds
+  no record, so `grid_from_csv` lost it.
+- `sniff_delimiter`, `parse_delimited` and `read_delimited` count a CR alone as
+  a line break inside quotes and when sniffing, as they do between records. In
+  a file with only CR line breaks, the sniffed delimiter and the line numbers
+  after a quoted line break could be wrong. A quoted field with more than 50
+  CR line breaks, or with one and then text after its closing quote, now reads
+  as an unclosed quote, as it did with LF.
+
 ## [0.5.0] - 2026-11-01
 
 In step with `@osdlc/gfm-table` 0.5.0.
