@@ -20,17 +20,19 @@ function mount() {
     h(DsCommandPalette, {
       modelValue: true,
       groups: [{ items: [{ key: 'a', label: 'A' }] }],
+      scopes: [{ key: 'all', label: 'All' }],
       'onUpdate:modelValue': (v: boolean) => updates.push(v),
     }),
   )
   const field = mounted.host.querySelector('.ds-command-palette__input')!
-  const escape = () => {
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  const chip = mounted.host.querySelector('[data-scope]')!
+  const escape = (from: Element = field) => {
+    from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     const modal = mounted!.modal('Command palette')
     modal.content.onEscapeKeyDown!()
     modal.dismiss()
   }
-  return { updates, escape, modal: () => mounted!.modal('Command palette') }
+  return { updates, chip, escape, modal: () => mounted!.modal('Command palette') }
 }
 
 /** A `CloseWatcher` stand-in on a touch screen; `made` holds each one, newest last. */
@@ -62,6 +64,13 @@ describe('DsCommandPalette in its modal', () => {
     expect(updates).toEqual([])
     made.at(-1)!.onclose!()
     expect(updates).toEqual([false])
+  })
+
+  test('so is an Escape on a scope chip', () => {
+    stubCloseWatcher()
+    const { updates, chip, escape } = mount()
+    escape(chip)
+    expect(updates).toEqual([])
   })
 
   test('with no close watcher an Escape closes it', () => {

@@ -224,7 +224,7 @@ describe('async sources, newest request wins', () => {
     expect(asked.splice(0)).toEqual(['any', 'long'])
   })
 
-  test('a failing source marks the run failed and the others still answer; an abort is not a failure', async () => {
+  test('a failing source marks the run failed and the others still answer', async () => {
     const bad: PaletteSource = {
       id: 'bad',
       search: async () => {
@@ -241,8 +241,9 @@ describe('async sources, newest request wins', () => {
     const out = await createPaletteSourceRunner().run([bad, good], 'q')
     expect(out?.failed).toBe(true)
     expect(out?.rows.groups.map((g) => g.items.length)).toEqual([1])
-    const quiet = await createPaletteSourceRunner().run([aborted, good], 'q')
-    expect(quiet?.failed).toBe(false)
+    // Not replaced by a newer run, so the source stopped itself, such as on its own timeout.
+    const timedOut = await createPaletteSourceRunner().run([aborted, good], 'q')
+    expect(timedOut?.failed).toBe(true)
   })
 })
 

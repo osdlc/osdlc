@@ -78,6 +78,22 @@ function press(target: Element, key: string, init: KeyboardEventInit = {}) {
   )
 }
 
+describe('DsCommandPalette disabled rows', () => {
+  test('the arrows pass over them', () => {
+    const active: string[] = []
+    const rows = [
+      { key: 'a', label: 'A' },
+      { key: 'b', label: 'B', disabled: true },
+      { key: 'c', label: 'C' },
+    ]
+    const { mounted, input } = openPalette(active, { groups: [{ items: rows }] })
+    arrow(input, 'ArrowDown')
+    arrow(input, 'ArrowDown')
+    expect(active).toEqual(['a', 'c', 'a'])
+    mounted.unmount()
+  })
+})
+
 describe('DsCommandPalette ⌫ on an empty field', () => {
   test('emits backspace-empty when the field is empty', () => {
     let fired = 0
@@ -814,10 +830,11 @@ describe('DsCommandPalette scope chips', () => {
     mounted.unmount()
   })
 
-  test('a scope that names no chip leaves the first chip as the tab stop, and arrows go on from it', async () => {
+  test('a scope that names no chip becomes the first chip, and arrows go on from it', async () => {
     const { state, mounted } = scoped({ scope: 'gone' })
     expect(chips(mounted.host).map((el) => el.tabIndex)).toEqual([0, -1, -1, -1])
-    expect(pressed(mounted.host)).toEqual([])
+    expect(state.scope).toBe('all')
+    expect(pressed(mounted.host)).toEqual(['all'])
     press(chips(mounted.host)[0]!, 'ArrowRight')
     await nextTick()
     expect(state.scope).toBe('records')
