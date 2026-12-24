@@ -120,7 +120,8 @@ the standard.
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
   `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
-  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-git` and
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-gh`,
+  `typed-git` and
   `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
@@ -198,7 +199,7 @@ Developed here, in this repository:
 - `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
   `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
   copy, and their lookup; not on crates.io yet)
-- `packages/rust/idle-guard` (`idle-guard`, not on crates.io yet: idle-exit for a
+- `packages/rust/idle-guard` (`idle-guard` on crates.io: idle-exit for a
   long-running server, with busy tokens, an idle timer, a tower layer and a
   clean shutdown routine)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
@@ -222,7 +223,7 @@ Developed here, in this repository:
 - `packages/rust/path-guard` (`path-guard` on crates.io)
 - `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
-- `packages/rust/schedule-spec` (`schedule-spec`, not on crates.io yet: cron and
+- `packages/rust/schedule-spec` (`schedule-spec` on crates.io: cron and
   interval schedule math, and a plan for missed occurrences)
 - `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
   HMAC-SHA256 request signing and verification between two services, with a
@@ -282,6 +283,11 @@ Developed here, in this repository:
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
   and exact arguments; read-only, used by `agent-seat`)
+- `packages/ts/mac-vm` (`@osdlc/mac-vm` on npm once published, throwaway macOS
+  VMs on Tart for tests that need a real login session, launchd and restarts:
+  clone, run headless with shared folders, exec, copy files, reboot, delete;
+  it touches only VMs named `macvm-…` and runs only `tart` on the host; a
+  library and a `mac-vm` command)
 - `packages/ts/macos-procargs` (`@osdlc/macos-procargs` on npm, reads how a macOS
   process was started: every argument apart and whole, the executable path and
   the starting environment, from the kernel through Node.js's `node:ffi`;
@@ -352,6 +358,13 @@ Developed here, in this repository:
 - `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
   defaults object and a readable query string over them, so view state can
   live in a URL)
+- `packages/ts/pack-document` (`@osdlc/pack-document`, not on npm yet: the document
+  pack for pack-schema, the frontmatter base every markdown document carries and
+  the OKF provenance records, with TypeScript types)
+- `packages/ts/pack-intent` (`@osdlc/pack-intent`, not on npm yet: the intent
+  pack for pack-schema, the principles, standards, decisions, drivers, products,
+  capabilities, terms and references of a project, with TypeScript types, JSON
+  Schema and a validator)
 - `packages/ts/pack-schema` (`@osdlc/pack-schema` on npm, reads packs,
   versioned bundles of YAML files that declare kinds, records, enums and
   relations, and emits TypeScript types, JSON Schema, zod schemas and
@@ -359,13 +372,16 @@ Developed here, in this repository:
 - `packages/ts/pack-system` (`@osdlc/pack-system` on npm, the system
   pack for pack-schema, the kinds and relations of a system model, with
   TypeScript types, JSON Schema and a validator)
+- `packages/ts/pack-sdlc` (`@osdlc/pack-sdlc`, not on npm yet: the sdlc pack
+  for pack-schema, the work items, milestones, backlog, roadmaps, friction and
+  notes of a project, with TypeScript types, JSON Schema and a validator)
 - `packages/ts/system-model-contract` (`@osdlc/system-model-contract` on npm, the
   contract of a system model, the kind and relation registry, the instance format and the
   query, producer, resolver and store ports; the wire graph is `system-model`)
 - `packages/ts/system-model-views` (`@osdlc/system-model-views` on npm: view models
   over the system-model query port, a client and a handler for a static read API; no UI
   framework)
-- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue`, not on npm yet: Vue 3
+- `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
 - `packages/ts/panes-vue` (`@osdlc/panes-vue` on npm, a Vue 3 pane-layout primitive:
   resizable, collapsible and hideable regions in a row or column, themed
@@ -391,7 +407,12 @@ Developed here, in this repository:
   and panes, and registries that modules fill in for commands, panels,
   settings, context menus and deep links; built on `@osdlc/ui`; it ships as
   source, in the Nuxt layer shape)
-- `packages/ts/terminal-vue` (`@osdlc/terminal-vue`, not on npm yet: a Vue 3
+- `packages/ts/app-frame-terminal` (`@osdlc/app-frame-terminal`, not on npm yet: a
+  Nuxt layer that mounts `@osdlc/terminal-vue` in `@osdlc/app-frame`, with the
+  terminal frame module's plugin, a panel with tabs and splits, its settings
+  section, the Tauri capability and a mapping of the `--terminal-*` variables
+  onto the `--ds-*` tokens; it ships as source, in the Nuxt layer shape)
+- `packages/ts/terminal-vue` (`@osdlc/terminal-vue` on npm, a Vue 3
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
   themed through `--terminal-*` variables)
@@ -495,8 +516,10 @@ requests here.
    `Security:`. A summary without one goes under Changed. Start a breaking
    change's summary with `**Breaking:**`, before or after the group:
    `**Breaking:** Removed: the --old flag.`
-   Do not edit `version` or `CHANGELOG.md` by hand, except when an implementation
-   skips versions to catch up (see [Library families](#library-families)).
+   Do not edit `version` or `CHANGELOG.md` by hand, except for a library's
+   [first release](#publishing-a-new-library-for-the-first-time) and when an
+   implementation skips versions to catch up (see
+   [Library families](#library-families)).
 2. When the pull request merges, `packages-publish.yml` opens or updates one
    "Version Packages" pull request. It bumps each library's version and
    writes its CHANGELOG from the pending changesets. The root
@@ -513,6 +536,9 @@ requests here.
    updated (UTC), the items under their groups, the "Updated dependencies"
    lines as one item, and the entry under an `## [Unreleased]` heading. It
    changes only the new entries; older ones stay as they are.
+   `pnpm run check:changelogs` fails, in CI too, when a public package's
+   version has no dated heading, or when there are notes under
+   `## [Unreleased]`.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
 4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
@@ -550,10 +576,20 @@ mistake caught within hours, such as a leaked secret, and the owner does it.
 
 ### Publishing a new library for the first time
 
-`pnpm exec package-checks unpublished` lists every library, TypeScript and
-Rust, that still needs its owner's first step, and prints the commands to run:
-`stage` for npm packages (below) and `first-release` for crates
-([Releasing a Rust crate](#releasing-a-rust-crate), rule 3).
+`pnpm exec package-checks publish` finds every library, TypeScript and Rust,
+that needs its first release and publishes it (build the package checks first:
+`pnpm run build:tooling`). It shows the plan, checks the npm, crates.io and
+GitHub logins, and asks before it starts. `--dry-run` publishes nothing. When
+crates.io takes no more new crates for a while, it waits and goes on. It does
+the steps below for npm packages, and those of
+[Releasing a Rust crate](#releasing-a-rust-crate), rule 3, for crates.
+`package-checks unpublished` only lists the libraries, and
+`package-checks logins` only checks the logins.
+
+The pull request that adds a library writes its first CHANGELOG entry by
+hand, under `## [<version>] - <date>`, because no `changeset version` run
+writes one for the first release. `pnpm run check:changelogs --write` moves
+notes from `## [Unreleased]` under that heading, dated today.
 
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
@@ -640,7 +676,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `idle-guard`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 

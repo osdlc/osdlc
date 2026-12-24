@@ -42,7 +42,7 @@ way: --cached: just (stale: its files changed, 35s old; refresh usually about 14
 `--cached` against an empty store probes, stores the result, and says so.
 The `list` and `query` documents say which happened: `source` is `fresh` or
 `cached`, and `storedAt` is when the oldest stored rows were probed (null when
-fresh). Every `--json` document carries a `cache` array beside the catalog. See
+fresh). Both carry a `cache` array beside the rows. See
 [The task model and JSON](task-model.md#the-cache-array).
 
 `Ctrl+R` in the terminal UI and **Refresh** in the web view always run a
@@ -57,7 +57,8 @@ Each runner's stored answer is in one of three states:
 
 - **fresh**: the stored answer still holds.
 - **stale**: the answer was used and is out of date.
-- **miss**: nothing was stored, so the runner was probed now.
+- **miss**: nothing was stored, so the runner is probed now. A document shows
+  it as the `fresh` answer that probe gave, with its `probeMs`.
 
 A stale answer has a reason:
 
@@ -82,8 +83,9 @@ runner never measured here has no estimate, and the surfaces say
 ## Invalidation
 
 A stored entry carries a content hash over the files the probe depended on,
-never an mtime. Touching a file, or rewriting it with the same bytes, does
-not invalidate it.
+not an mtime. Touching a file, or rewriting it with the same bytes, does not
+invalidate it. The exception is a file over 4 MiB, which no runner reads: its
+size and mtime stand in for its bytes.
 
 For a parse runner the coverage is close to exact. Every file it reads is
 recorded, and every file pattern it lists is re-expanded on each read, so a

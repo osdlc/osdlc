@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/prettier-config",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "A shared Prettier config: no semicolons, single quotes, trailing commas, 100 columns. `.md` files are left alone.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

@@ -24,11 +24,13 @@ Node 22 or later and need no network.
 
 ```sh
 pnpm install
+pnpm --filter "@osdlc/markdown-vault-astro..." build
 cd packages/ts/markdown-vault-astro
 pnpm test
 ```
 
-`pnpm test` builds `dist/` first, because the command-line tests run the built
+The `build` line also builds the workspace packages this one depends on, whose
+compiled output the tests load. `pnpm test` builds this package's `dist/` first, because the command-line tests run the built
 `markdown-vault-astro` bin. `pnpm run coverage` reports test coverage. `pnpm run
 bench` runs the `transform` benchmark. `pnpm run smoke` runs `tests/smoke.mjs`,
 a short check of the built package under Node; build first. It is not

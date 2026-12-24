@@ -7,6 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-render@0.8.6
+  - @osdlc/markdown-render-vue@0.8.2
+  - @osdlc/node-tree-vue@0.4.1
+  - @osdlc/panes-vue@0.4.1
+  - @osdlc/ui@0.14.0
+
+### Fixed
+
+- 269fd90: a panel moved to another region stays there after a reload when the host sets `appConfig.shell.storagePrefix`. The moves were saved under the host's prefix but read under `frame`, because they were read at import, before the prefix was set.
+
+## [0.12.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/ui@0.13.0
+
+## [0.12.0] - 2026-12-23
+
 First public release. A Nuxt layer for the frame of a desktop-style app: panes and panel regions, a
 command palette, keybindings, and registries for modules, settings, context menus and deep links.
 
@@ -51,13 +75,6 @@ command palette, keybindings, and registries for modules, settings, context menu
   the palette opened, such as the terminal's tabs, instead of the most recent `main` source.
 - A panel tab's context menu offers "Move to New Window" and the move-to-region rows only in the
   workbench window, as the palette commands already did.
-
-## [0.12.1] - 2026-12-23
-
-### Changed
-
-- Updated dependencies:
-  - @osdlc/ui@0.13.0
 
 ## History before the first public release
 

@@ -17,7 +17,7 @@
  * every left-over git dir, and reports what each holds that removal would
  * lose. The sweep turns that into the same risks the worktree's own work
  * carries (`discard-changes`, `abandon-unmerged`); `run` reads it again just
- * before a forced remove and refuses if anything changed.
+ * before each remove and refuses if anything changed.
  */
 
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
@@ -27,7 +27,7 @@ import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
 import { porcelainPath } from './porcelain.ts'
 import type { SubmoduleEvidence } from './types.ts'
-import { errorText, isDir, plural } from './util.ts'
+import { isDir, isFile, mayExist, plural, readErrorText } from './util.ts'
 
 /** One submodule of a worktree, or a submodule git dir it keeps, and what removing the worktree would lose from it. */
 export interface Submodule {
@@ -48,7 +48,8 @@ export interface Submodule {
   /**
    * `git status --porcelain` lines inside it, a nested submodule's change
    * included, the lines of nested submodules that hold no change to keep
-   * (see {@link gitlinkChanges}) left out.
+   * (see {@link gitlinkChanges}) left out. When not populated, the files in its
+   * directory, which git shows nowhere.
    */
   dirtyFiles: number
   /**
@@ -62,7 +63,7 @@ export interface Submodule {
   stashes: number
   /** Files marked skip-worktree or assume-unchanged, whose edits status hides. */
   hiddenIndexPaths: string[]
-  /** Untracked or ignored directories inside it that hold a repository of their own. */
+  /** Directories inside it that hold a repository of their own; see {@link readIndexHazards}. */
   nestedRepositories: string[]
   /** Why it could not be read; null when it was. An unreadable submodule could hold anything. */
   error: string | null
@@ -91,12 +92,18 @@ export interface SubmoduleReport {
    * submodule directory is missing. Removing it then takes `--force`.
    */
   forceRequired: boolean
-  /** Submodules with modified, staged or untracked files. Removal discards them. */
+  /** Submodules with modified, staged or untracked files, or files where one is not checked out. Removal discards them. */
   dirty: Submodule[]
   /** Submodules holding commits or stashes no remote has. Removal deletes them. */
   unpushed: Submodule[]
   /** Submodules that could not be read, so nobody can say they are safe to lose. */
   unreadable: Submodule[]
+  /**
+   * Why the worktree itself could not be read; null when it was. Its own files
+   * are then not known: {@link worktreeDirtyFiles} is 0 and says nothing. One
+   * broken submodule is enough, since `git status` fails on it.
+   */
+  error: string | null
 }
 
 /**
@@ -104,14 +111,25 @@ export interface SubmoduleReport {
  * skip-worktree or assume-unchanged, whose edits status hides, and untracked
  * or ignored directories that hold a repository of their own: under an
  * untracked directory at any depth, but of an ignored one only the top is
- * checked, since listing what is under it (`node_modules`) is slow. For a
- * worktree and each submodule alike.
+ * checked, since listing what is under it (`node_modules`) is slow. So is a
+ * directory with tracked files that someone ran `git init` in, which git lists
+ * nowhere, and a repository in the place of a tracked file, which git shows as
+ * a change of that file, not always the same one. A path the index has as a
+ * submodule is not one of these. For a worktree and each submodule alike.
  */
 export function readIndexHazards(
   at: Git,
   dir: string,
 ): { hiddenIndexPaths: string[]; nestedRepositories: string[] } {
+  const tagged = at.lsFilesTagged()
+  const submodules = new Set(at.submodules().map((s) => s.path))
   const listed = new Set([
+    ...trackedDirectories(tagged.map((row) => row.path)),
+    ...at
+      .rawChecked(['ls-files', '-z', '--modified'])
+      .stdout.split('\0')
+      .filter((path) => path !== '' && !submodules.has(path))
+      .map((path) => `${path}/`),
     ...at.lsFiles({ others: true, directory: true }),
     // git does not go into a repository, and lists it as a directory.
     ...at.lsFiles({ others: true, excludeStandard: true }),
@@ -121,14 +139,38 @@ export function readIndexHazards(
       .stdout.split('\0'),
   ])
   return {
-    hiddenIndexPaths: at
-      .lsFilesTagged()
+    hiddenIndexPaths: tagged
       .filter((row) => row.tag === 'S' || row.tag !== row.tag.toUpperCase())
       .map((row) => row.path),
     nestedRepositories: [...listed].filter(
-      (p) => p.endsWith('/') && existsSync(join(dir, p, '.git')),
+      (p) => p.endsWith('/') && existsSync(join(dir, p, '.git')) && !throughLink(dir, p),
     ),
   }
+}
+
+/** Whether `path`, a `dir/` under `root`, is reached through a symbolic link: what is there stays when `root` goes. */
+function throughLink(root: string, path: string): boolean {
+  let at = root
+  return path
+    .split('/')
+    .filter((part) => part !== '')
+    .some((part) => {
+      at = join(at, part)
+      return lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true
+    })
+}
+
+/** Every directory that holds one of `paths`, as `dir/`, but for the top. */
+function trackedDirectories(paths: readonly string[]): Set<string> {
+  const out = new Set<string>()
+  for (const path of paths) {
+    for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
+      const dir = path.slice(0, end + 1)
+      if (out.has(dir)) break
+      out.add(dir)
+    }
+  }
+  return out
 }
 
 /**
@@ -226,11 +268,25 @@ function blank(path: string, recorded: string | null): Submodule {
   }
 }
 
+/**
+ * Throws when git would read another repository than the checkout at `dir`:
+ * where the `.git` in it is no repository, git goes on to the one around
+ * `dir`, and `dir` is then a directory in that one, with a prefix. Not asked
+ * for a regular `.git` file, as nearly every worktree and submodule has: git
+ * itself fails on one that leads nowhere.
+ */
+function assertOwnRepository(at: Git, dir: string): void {
+  if (!isFile(join(dir, '.git')) && at.revParse('--show-prefix') !== null) {
+    throw new Error('its .git is not a git repository')
+  }
+}
+
 /** Read the checked-out submodule at `dir`, then its own submodules. */
 function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[]): void {
   const at = git.at(dir)
   out.push(entry)
   try {
+    assertOwnRepository(at, dir)
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
     const work = unsharedWork(at, {}, entry.head !== null)
@@ -247,8 +303,29 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
     entry.dirtyFiles = status.dirtyFiles
     entry.missingSubmodules = withNested(status.missing, children)
   } catch (err) {
-    entry.error = errorText(err)
+    entry.error = readErrorText(err)
   }
+}
+
+/**
+ * What the directory of a submodule that is not checked out holds. It is
+ * empty when git makes it, and git shows nothing put there, neither in
+ * `status` nor in `ls-files --others`, but a removed worktree takes it along.
+ * Links are counted, not followed.
+ */
+function strayContent(dir: string): { dirtyFiles: number; nestedRepositories: string[] } {
+  const found = { dirtyFiles: 0, nestedRepositories: [] as string[] }
+  if (!isDir(dir)) return found
+  const walk = (under: string): void => {
+    for (const entry of readdirSync(join(dir, under), { withFileTypes: true })) {
+      const path = `${under}${entry.name}`
+      if (!entry.isDirectory()) found.dirtyFiles += 1
+      else if (existsSync(join(dir, path, '.git'))) found.nestedRepositories.push(`${path}/`)
+      else walk(`${path}/`)
+    }
+  }
+  walk('')
+  return found
 }
 
 function readSubmodule(
@@ -262,6 +339,11 @@ function readSubmodule(
   const dir = submoduleDir(parentDir, path)
   const entry = blank(label, recorded)
   if (!existsSync(join(dir, '.git'))) {
+    try {
+      if (!throughLink(parentDir, path)) Object.assign(entry, strayContent(dir))
+    } catch (err) {
+      entry.error = readErrorText(err)
+    }
     out.push(entry)
     return { path, entry }
   }
@@ -281,8 +363,9 @@ function readSubmodule(
  * {@link worktreeGitDirs}.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
- * `error` set, and in `unreadable`. Throws when the worktree's own status
- * cannot be read, as `git status` there would fail.
+ * `error` set, and in `unreadable`. Nor for the worktree itself: the report's
+ * own `error` says that git could not read it. One worktree nobody can read
+ * must not keep the repository's others from being judged.
  */
 export function inspectSubmodules(
   git: Git,
@@ -290,22 +373,23 @@ export function inspectSubmodules(
   opts: { gitDir?: string | null | undefined } = {},
 ): SubmoduleReport {
   const out: Submodule[] = []
-  const onDisk = existsSync(join(worktree, '.git'))
+  const onDisk = mayExist(join(worktree, '.git'))
   let gitDir = opts.gitDir ?? null
-  let topError: string | null = null
+  let error: string | null = null
   let top = { dirtyFiles: 0, lines: [] as string[], missing: [] as string[] }
   const children: { path: string; entry: Submodule }[] = []
   if (onDisk) {
     const at = git.at(worktree)
     try {
+      assertOwnRepository(at, worktree)
       gitDir ??= at.gitDir()
       for (const sub of at.submodules()) {
         children.push(readSubmodule(git, worktree, sub.path, sub.path, sub.commit, out))
       }
+      top = readStatus(at, worktree, children)
     } catch (err) {
-      topError = errorText(err)
+      error = readErrorText(err)
     }
-    top = readStatus(at, worktree, children)
   }
 
   // A git dir under `modules/` that no checkout above uses: a deinit leaves
@@ -327,12 +411,11 @@ export function inspectSubmodules(
         entry.unpushedCommits = work.unpushedCommits
         entry.stashes = work.stashes
       } catch (err) {
-        entry.error = errorText(err)
+        entry.error = readErrorText(err)
       }
       out.push(entry)
     }
   }
-  if (topError !== null) out.unshift({ ...blank('.', null), error: topError })
 
   return {
     submodules: out,
@@ -343,6 +426,7 @@ export function inspectSubmodules(
     dirty: out.filter((s) => s.dirtyFiles > 0),
     unpushed: out.filter((s) => s.unpushedCommits > 0 || s.stashes > 0),
     unreadable: out.filter((s) => s.error !== null),
+    error,
   }
 }
 
@@ -459,6 +543,11 @@ export function missingSubmodulesNote(paths: readonly string[]): string {
     : `Submodules ${paths.join(', ')} are not checked out (their directories are missing); not counted as dirty files.`
 }
 
+/** `Submodule sub is not checked out, but its directory holds 2 files; git status does not show them.` */
+export function strayFilesNote({ path, dirtyFiles }: Submodule): string {
+  return `Submodule ${path} is not checked out, but its directory holds ${plural(dirtyFiles, 'file', 'files')}; git status does not show ${dirtyFiles === 1 ? 'it' : 'them'}.`
+}
+
 /** The report as `evidence.submodules`, for a row and its plan fingerprint. */
 export function submoduleFacts(report: SubmoduleReport): SubmoduleEvidence[] {
   return report.submodules.map((s) => ({
@@ -474,12 +563,12 @@ export function submoduleFacts(report: SubmoduleReport): SubmoduleEvidence[] {
 }
 
 /**
- * Why a forced remove of a worktree with this report would lose something,
+ * Why the remove of a worktree with this report would lose something,
  * one sentence each; empty when it would lose nothing. The grants accept what
  * they accept in the worktree itself: `discard` (`discard-changes`) modified
  * and untracked files, `abandon` (`abandon-unmerged`) commits and stashes no
- * remote has. An unreadable submodule, hidden index flags and nested
- * repositories are never accepted.
+ * remote has. A worktree or submodule that could not be read, hidden index
+ * flags and nested repositories are never accepted.
  */
 export function submoduleHazards(
   report: SubmoduleReport,
@@ -489,6 +578,7 @@ export function submoduleHazards(
   const names = (subs: Submodule[]): string => subs.map((s) => s.path).join(', ')
   if (report.unreadable.length > 0)
     out.push(`could not read ${unreadablePhrase(report.unreadable)}`)
+  else if (report.error !== null) out.push(`could not read the worktree (${report.error})`)
   if (opts.abandon !== true && report.unpushed.length > 0) {
     const hold = report.unpushed.length === 1 ? 'holds' : 'hold'
     out.push(`${unpushedPhrase(report.unpushed)} ${hold} work no remote has`)

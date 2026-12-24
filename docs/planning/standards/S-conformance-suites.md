@@ -251,7 +251,7 @@ and points here.
 | agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
 | agent-observe        | TS, Rust `agent-observe`    | moved: `conformance/agent-observe/suite.json`                                       | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
-| cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
+| cli-tool             | TS, Rust `osdlc-cli-tool`   | moved: `conformance/cli-tool/suite.json`                                            | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |
 | color                | TS, Rust `srgb-color`       | `rust/srgb-color/tests/fixtures/parity.json`                                        | TS        |
 | command-seam         | TS, Rust                    | `rust/command-seam/tests/fixtures/parity.json`                                      | TS        |
@@ -276,7 +276,7 @@ and points here.
 | system-model         | TS, Rust                    | `rust/system-model/tests/fixtures/parity.json`                                      | TS        |
 | tiered-dirs          | TS, Rust                    | moved: `conformance/tiered-dirs/suite.json`                                         | TS        |
 | trust-repo           | TS, Rust                    | `rust/trust-repo/tests/fixtures/parity.json`                                        | TS        |
-| typed-gh             | TS, Rust                    | `rust/typed-gh/tests/fixtures/parity.json`                                          | TS        |
+| typed-gh             | TS, Rust                    | moved: `conformance/typed-gh/suite.json`                                            | TS        |
 | typed-git            | TS, Rust                    | moved: `conformance/typed-git/`, one file per section                               | TS        |
 | yaml-splice          | Rust, TS                    | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
 

@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/markdown-editor",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Obsidian-style live-preview markdown editor for CodeMirror 6, with a Vue 3 wrapper. Every live-preview decision comes from the Lezer markdown syntax tree, and every command edits by replacing exact ranges, so bytes outside a change stay untouched.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

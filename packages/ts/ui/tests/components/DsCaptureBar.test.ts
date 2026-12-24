@@ -112,6 +112,29 @@ describe('DsCaptureBar keyboard', () => {
     mounted.unmount()
   })
 
+  test('an Escape that cancels a composition does not reach a dialog around the bar', () => {
+    const { mounted, input } = mountBar()
+    const seen: string[] = []
+    const onKeydown = (event: KeyboardEvent) => seen.push(event.key)
+    window.addEventListener('keydown', onKeydown)
+
+    keydown(input, 'Escape', { isComposing: true })
+    keydown(input, 'Enter', { isComposing: true })
+    keydown(input, 'Escape')
+
+    window.removeEventListener('keydown', onKeydown)
+    expect(seen).toEqual(['Enter', 'Escape'])
+    mounted.unmount()
+  })
+
+  test('the busy spinner is a named image', () => {
+    const mounted = mountComponent(DsCaptureBar, { busy: true })
+    expect(mounted.host.querySelector('[aria-label="Interpreting"]')!.getAttribute('role')).toBe(
+      'img',
+    )
+    mounted.unmount()
+  })
+
   test('Tab is taken only when a proposal is on screen', () => {
     const withSlot = mountBar(true)
     const taken = keydown(withSlot.input, 'Tab')
@@ -218,10 +241,10 @@ describe('DsCaptureBar readout', () => {
 
   test('a hint with several keys is one label with a chip per key', () => {
     const bar = mountComponent(DsCaptureBar, {
-      hints: [{ keys: ['>', '⌘⇧P'], label: 'commands' }],
+      hints: [{ keys: ['>', '⇧⌘P'], label: 'commands' }],
     })
     const keys = [...bar.host.querySelectorAll('kbd')].map((el) => el.textContent)
-    expect(keys).toEqual(['>', '⌘⇧P'])
+    expect(keys).toEqual(['>', '⇧⌘P'])
     // One label, not one per key — the repeated label is what crowded the row.
     expect(bar.host.textContent?.match(/commands/g)).toHaveLength(1)
     bar.unmount()

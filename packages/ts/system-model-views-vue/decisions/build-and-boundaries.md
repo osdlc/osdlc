@@ -11,7 +11,8 @@
 - `ModelGraph` no longer imports the renderer's stylesheet. The host imports
   `@osdlc/graph-canvas-vue/style.css` and this package's `style.css` once, because built
   JavaScript that imports CSS fails under Node.
-- `treemapSvg` keeps a link only when it is relative or uses `http` or `https`.
+- `treemapSvg`, `ModelGraph` and the panels' `hrefOf` keep a link only when it is relative or uses
+  `http` or `https`.
 
 ## Why
 

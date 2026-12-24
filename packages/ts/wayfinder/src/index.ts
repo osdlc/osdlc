@@ -124,7 +124,7 @@ export interface CatalogDocument {
   storedAt: string | null
   /** Grouped, and in the configured runner order. */
   reports: RunnerReport[]
-  /** The groups with rows, in display order. */
+  /** The groups with a runner reported, in display order, then Skills when there are any. */
   groups: DocumentGroup[]
   /** The agent skills, as the `skills` setting chooses. */
   skills: SkillRow[]

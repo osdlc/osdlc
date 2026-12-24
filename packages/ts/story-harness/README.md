@@ -77,7 +77,8 @@ story-shots <package dir> [--update | --a11y | --walk] [--include p1,p2] [--excl
 baselines in `.storybook/baselines/`. Each story is shot as
 `<story id>--<theme>.png`. `--include` and `--exclude` take story id prefixes.
 `--update` writes the baselines instead of comparing, and deletes the
-baselines of stories that no longer exist, among those the filter covers.
+baselines of stories that no longer exist or are now skipped, among those the
+filter covers.
 Commit what it writes. On a failure, the expected, actual and diff images are
 in `<package dir>/test-results/story-shots/`.
 
@@ -96,7 +97,7 @@ Per story, `parameters.screenshot` (on the story or its meta) can set:
 
 | Key | Effect |
 |---|---|
-| `skip: '<why>'` | Leave the story out of the baselines and of `captureStories`. Perf scenes set it. |
+| `skip: '<why>'` | Leave the story out of every `story-shots` mode and of `captureStories`. Perf scenes set it. |
 | `narrow: true` | Also shoot it at the narrow viewport, 1024x720, as `<id>--<theme>--narrow.png`. |
 | `settleMs: n` | Wait `n` ms after `play` instead of the default 1500 ms. |
 
@@ -116,7 +117,7 @@ first run pulls the image without your Docker credentials, so Docker
 Desktop's credential helper is never asked; with a remote Docker context it
 uses your config. `--update` rewrites only the shots that no longer match, so
 an untouched story keeps its file byte for byte, and deletes the baselines of
-stories it did not shoot. A change that can change a shot (the pinned image, or how a story is opened, settled or shot) is released as a minor version, so a patch release never moves a
+stories it did not shoot, among those the filter covers. A change that can change a shot (the pinned image, or how a story is opened, settled or shot) is released as a minor version, so a patch release never moves a
 pixel.
 
 ## Accessibility check: `story-shots --a11y`
@@ -159,13 +160,13 @@ it holds every story's record.
 
 A walk starts with a zero-size `tabindex=-1` marker at the top of the body
 focused, and presses Tab until focus comes back to a stop already seen, leaves
-the page, leaves the story root, leaves an open modal dialog, or enters an
+the page, leaves the story root, reaches an element outside every open modal dialog, or enters an
 `<iframe>` (end reason `iframe`: the walk does not go into the frame, and it
 is not a finding). It records each stop: role and accessible name
-(Playwright's `ariaSnapshot`, with a computed fallback), a selector-like
+(Playwright's `ariaSnapshot`; for an element with no role, a role from its tag and its label or text), a selector-like
 description, its box, whether it is visible, in the viewport and not covered,
-and whether it showed a focus indicator. Transitions are switched off for the
-walk.
+and whether it showed a focus indicator. Transitions and animations are switched
+off for the walk, except inside shadow roots.
 
 The indicator is read from computed style: outline, box-shadow, border,
 background colour and image, text colour, opacity, filter, transform, accent
@@ -185,7 +186,8 @@ On the tab-order map, a stop's `pageBox` is where it was on the page at scroll
 scrolled away from 0, or `position: sticky` once the window has scrolled,
 cannot be placed reliably and has an empty box.
 
-Escape is pressed from the first stop inside a dialog. A dialog that closes
+Escape is pressed from the first stop inside a dialog, unless the dialog has
+closed by then, as one that closes when focus leaves it has. A dialog that closes
 should hand focus back to the element that was focused before the walk began
 (the opener, when `play` left one); focus that falls to the body, or lands
 anywhere but the opener, is recorded. A story that renders its dialog open has
@@ -257,9 +259,9 @@ export default defineStoryConfig({ port: 6106, mode: 'perf' })
 `storybook-static`) on `127.0.0.1:<port>`, runs `*.e2e.ts` in parallel
 (`mode: 'e2e'`) or `*.perf.ts` on one worker (`mode: 'perf'`) from `testDir`
 (default `tests-stories`), with no retries. It sets `STORY_PERF_FILE` to
-`<configDir>/test-results/story-perf.json` unless it is set already, and
-`STORY_PERF_RUN` to a new id, which keeps one run's report apart from the
-last. In `playwright test --ui` or watch mode the runner process stays up, so
+`<configDir>/test-results/story-perf.json` and `STORY_PERF_RUN` to a new id,
+which keeps one run's report apart from the last, each unless it is set
+already. In `playwright test --ui` or watch mode the runner process stays up, so
 its reruns share one id and one report.
 
 A perf spec, from [examples/perf.spec.ts](./examples/perf.spec.ts):
@@ -282,7 +284,7 @@ await noLongTasks(page, 'first rows', 'story:mount', 'story:first-rows')
 | `observeLongTasks(page)`, `longTasks(page, fromMark?, toMark?)` | A buffered `longtask` observer installed before any page script; the `LongTask` entries that overlap the span between two marks. |
 | `noLongTasks(page, name, fromMark, toMark)` | Records the long tasks between two marks and budgets them at none. Experimental. |
 | `mountedRows(page, selector?)`, `maxMountedRows(page, run, selector?)` | Rows mounted now, from the hook or a selector; the most mounted at once while `run` executes, sampled every frame. |
-| `holdKey(page, key, presses, intervalMs)`, `scrollSteps(page, selector, steps, px)` | Input at a fixed pace: a held key's repeats, and scrolling one frame apart. |
+| `holdKey(page, key, presses, intervalMs)`, `scrollSteps(page, selector, steps, px)` | Input at a fixed pace: whole key presses (`event.repeat` is false), and scrolling one frame apart. |
 | `paintedAt(page, selector)`, `responseEnd(page, urlPart)` | The time of the frame after a selector first matches, and the `responseEnd` of the latest matching request. Their difference is reply-to-paint. Experimental. |
 | `budget(name, value, limit)`, `record(name, value)`, `recordBrowser(page)` | Write the perf report: values, `Verdict`s, user agent, CPU model, and load average before and after, as a `PerfReport`. |
 
@@ -310,7 +312,8 @@ const close = await serveStatic('storybook-static', 6107)
 
 - `captureStories(CaptureOptions)` writes PNGs for docs, with no comparison.
   It serves the build, shoots every story with the id prefix, and names each
-  file after the id with the prefix removed. A page error or a failed story
+  file after the id with the prefix removed (a flat file whose whole id is the
+  prefix keeps the id). A page error or a failed story
   fails the run (it resolves `false`) after every story is shot. So does a
   filter that matches no story.
 - `captureCli(CaptureCliDefaults)` is the same as a script: it reads

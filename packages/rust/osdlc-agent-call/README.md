@@ -14,9 +14,9 @@ also converted into one conversation model, `agent-conversation/1`.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-call`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-call),
-numbered with it (0.18.0). Its README is the full guide to the call spec, the
-capability map per CLI and the security rules; they hold here too. Every type
-serializes with the TypeScript field names, so a spec, a planned call, a
+and shares its minor version, 0.19. That package's README is the full guide to
+the call spec, the capability map per CLI and the security rules; they hold here
+too. Every type serializes with the TypeScript field names, so a spec, a planned call, a
 result or a conversation passes between the two as JSON. A shared
 conformance suite checks that both give the same answers; see
 [Parity with the TypeScript package](#parity-with-the-typescript-package).
@@ -40,7 +40,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
   and `serde_yaml`. A library user can leave both out:
 
   ```toml
-  osdlc-agent-call = { version = "0.18", default-features = false }
+  osdlc-agent-call = { version = "0.19", default-features = false }
   ```
 
 ## Quick start
@@ -86,7 +86,8 @@ agent.
 - `on_output` gets each piece of output as it is read, as whole UTF-8
   characters tagged with its stream. Nothing past `max_output_bytes` is
   delivered.
-- `on_spawn` gets the pid and the argv once the agent started.
+- `on_spawn` gets the pid and the argv (temp-file paths filled in) once the
+  agent started.
 - `cancel` takes a `CancelToken`. Cancelling it stops the agent's process
   group; the result is `ok: false` with reason `timeout` and detail
   `aborted by the caller`.
@@ -105,8 +106,9 @@ agent-call run .github/agents/pr-answer.yml --input pr=42 --input request=@req.t
 
 The spec file (YAML or JSON), the options (`--agent`, `--root`, `--input`,
 `--explain`, `--dry-run`), strict mode, the JSON on stdout and the exit codes
-(0 ok, 1 the agent failed, 2 a usage or spec error, 3 a strict refusal, 130
-stopped by a signal) are the TypeScript `agent-call run`'s; see its README.
+(0 ok, 1 the agent failed or the output could not be written, 2 a usage or spec
+error, 3 a strict refusal, 130 stopped by SIGINT, SIGTERM or SIGHUP) are the
+TypeScript `agent-call run`'s; see its README.
 `osdlc_agent_call::cli::main` runs the same command line in process, with the
 output streams, the working directory and a cancel token passed in.
 
@@ -114,10 +116,10 @@ output streams, the working directory and a cancel token passed in.
 
 `session_id_from_argv(tool, argv)` is the inverse of the session flags the
 adapters and `interactive_argv` write: the id a command line opens or
-resumes, or `None`. It reads `--session-id <id>` and `--resume=<id>` for
-claude, `resume <id>` for codex, `--resume` and `--new-session-id` for cursor,
-`--session` for opencode and `--session-id` or `--session` for pi. A command
-line that forks (`--fork-session`, `--fork`) gives `None`, since the id on it
+resumes, or `None`. It reads `--session-id <id>`, `--resume=<id>` and `-r <id>`
+for claude, `resume <id>` for codex, `--resume` and `--new-session-id` for
+cursor, `--session` and `-s` for opencode and `--session-id` or `--session` for
+pi. A command line that forks (`--fork-session`, `--fork`) gives `None`, since the id on it
 is the parent's, as does a value that is not an id there (a picker, a session
 name, a pi session file). Use it on the command line of a process found
 running. The id is borrowed from `argv`.
@@ -195,8 +197,16 @@ unix.
   file that cannot be read, and the refusal when the host is stopping
   (`not started: the host is stopping (…)`).
 - Output that is not valid UTF-8 is decoded lossily, as Node.js does, but a
-  parser that throws in TypeScript may panic here; `parse_output` catches the
-  panic and returns the same "could not parse" result.
+  parser that throws in TypeScript may panic here. The panic is caught, with
+  the same result: `agent-error` from `call_agent`, an empty `text` from
+  `parse_output`.
+- Half of a character that is two UTF-16 units, such as an emoji, written as an
+  escape (`\ud83d` with no second half) reads as U+FFFD in an agent's output,
+  since a Rust string cannot hold it.
+- When the agent's process exits but one it started still holds its output open,
+  the call returns about a second later with the output read so far. The
+  TypeScript package waits for the output to close, or for the timeout to stop
+  the group.
 - JSON numbers go through `serde_json`, so an integer outside `i64`/`u64`
   becomes a float where JavaScript keeps a double throughout.
 - `timeout_ms` and `max_output_bytes` are `u64`, `limits.max_turns` is `u32`:
@@ -215,8 +225,9 @@ unix.
 - `claude_resume_argv` takes a typed spec, so the TypeScript checks of a
   wrongly typed argument have no counterpart.
 - On a platform without unix signals the cursor lock treats every recorded
-  pid as alive, so a stale lock is taken over by age only. A lock record whose
-  pid is `null` is reported without a pid.
+  pid as alive, so a stale lock that records one is never taken over and has to
+  be deleted by hand. A lock record whose pid is `null` is reported without a
+  pid.
 - The cursor lock keeps its own protocol (`<file>.agent-call.lock`), the
   TypeScript package's, so a Rust and a Node.js call take turns on one
   `.cursor/cli.json`. That is why it does not use `osdlc-file-lock`.
@@ -224,9 +235,10 @@ unix.
   the usage text after the message are the same); YAML is read with
   `serde_yaml`, which accepts a few documents the `yaml` package refuses (a
   non-string mapping key becomes its string form); the keys of the JSON on
-  stdout follow the struct order. A second SIGINT or SIGTERM ends the binary
-  at once. Paths are contained the way the TypeScript `cli/contain.ts` does,
-  not with `path-guard`, whose lexical rules refuse `a/../b`.
+  stdout follow the struct order. A second SIGINT, SIGTERM or SIGHUP ends the
+  binary at once, and an agent that ignores SIGTERM can outlive it. Paths are
+  contained the way the TypeScript `cli/contain.ts` does, not with `path-guard`,
+  whose lexical rules refuse `a/../b`.
   `osdlc-cli-tool` is not used because its exit-code table differs from
   `agent-call run`'s.
 

@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.25.1",
+  "referenceVersion": "0.25.2",
   "sections": {
     "url_git_ssh_url": {
       "description": "`gitSshUrl(ref)`: the SSH clone URL of a hosted reference, or null.",
@@ -483,6 +483,13 @@
           "expect": "git@github.com:acme/widgets.git#v1"
         },
         {
+          "name": "\"github:acme/wid%+1\"",
+          "input": {
+            "url": "github:acme/wid%+1"
+          },
+          "expect": null
+        },
+        {
           "name": "\"gitlab:group/sub/repo\"",
           "input": {
             "url": "gitlab:group/sub/repo"
@@ -731,6 +738,55 @@
           "name": "\"https://user:pw@host/a/b/\"",
           "input": {
             "url": "https://user:pw@host/a/b/"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:made@up@git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@git.example.com/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:made@up:x@git.example.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up:x@git.example.com:8443/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://made@up@git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://made@up@git.example.com/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:made@up@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@github.com/acme/widgets.git"
+          },
+          "expect": "git@github.com:acme/widgets.git"
+        },
+        {
+          "name": "\"https://user:made@up@/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:made@up@/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"ssh://me@corp.example@git.example.com:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://me@corp.example@git.example.com:2222/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user:pw@git.example.com/acme/wid@gets.git\"",
+          "input": {
+            "url": "https://user:pw@git.example.com/acme/wid@gets.git"
           },
           "expect": null
         },

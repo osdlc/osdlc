@@ -45,7 +45,9 @@
  *
  * Objects merge key by key. Everything else, scalars and arrays alike,
  * replaces the lower value whole. A project that says `order: ["just"]` means
- * that list, not that list appended to the user's.
+ * that list, not that list appended to the user's. `tools` is the exception:
+ * its modules load per layer (see `tools.ts`), so a project's list never
+ * replaces the user's, though the merged value shows only the project's.
  *
  * ## Unknown keys and broken files
  *
@@ -601,7 +603,11 @@ async function readConfigText(file: string): Promise<string | null> {
     if (bytesRead > MAX_CONFIG_BYTES) {
       throw new ConfigError(`${file}: cannot be read — it is larger than 1 MB`, file)
     }
-    return buffer.subarray(0, bytesRead).toString('utf8')
+    // Some Windows editors start a file with a byte order mark, which is not JSON.
+    return buffer
+      .subarray(0, bytesRead)
+      .toString('utf8')
+      .replace(/^\uFEFF/, '')
   } catch (err) {
     if (err instanceof ConfigError) throw err
     throw new ConfigError(`${file}: cannot be read — ${(err as Error).message}`, file)
@@ -718,6 +724,21 @@ export interface LoadedConfig {
 }
 
 /**
+ * Why a project's `runners.timeout` counts for nothing under the user's, or
+ * null when it applies or is not set: it can only lower the user's value.
+ */
+export function ignoredTimeout(
+  project: WayfinderConfig | null,
+  user: WayfinderConfig | null,
+): string | null {
+  const timeout = project?.runners?.timeout
+  const own = user?.runners?.timeout
+  if (timeout === undefined || typeof own !== 'number') return null
+  if (timeout !== null && timeout <= own) return null
+  return `a project file can only lower the limit below your user value (${own})`
+}
+
+/**
  * The project layer with what a project may not set removed, and a warning
  * for each removal that could have mattered.
  */
@@ -728,16 +749,11 @@ function projectRules(
 ): { project: WayfinderConfig; warnings: string[] } {
   const warnings: string[] = []
   const out: Record<string, unknown> = { ...project }
-  const timeout = project.runners?.timeout
-  const userTimeout = user?.runners?.timeout
-  if (
-    timeout !== undefined &&
-    typeof userTimeout === 'number' &&
-    (timeout === null || timeout > userTimeout)
-  ) {
+  const ignored = ignoredTimeout(project, user)
+  if (ignored !== null) {
     warnings.push(
-      `${locations.project}: runners.timeout ${JSON.stringify(timeout)} is ignored — a project ` +
-        `file can only lower the limit below your user value (${userTimeout})`,
+      `${locations.project}: runners.timeout ${JSON.stringify(project.runners!.timeout)} is ` +
+        `ignored — ${ignored}`,
     )
     const { timeout: _dropped, ...runners } = project.runners!
     out['runners'] = runners
@@ -1044,8 +1060,8 @@ export function setConfigValue<T extends object>(config: T, key: string, value: 
 
 /**
  * Remove a dotted path, returning a new document. A container left empty by
- * the removal is removed too. Any key may be unset, including one this
- * version does not know, so a stale setting can be removed.
+ * the removal is removed too. It takes any key, including one this version
+ * does not know, so `config unset` can remove a stale one.
  */
 export function unsetConfigValue<T extends object>(config: T, key: string): T {
   const segments = key.split('.')

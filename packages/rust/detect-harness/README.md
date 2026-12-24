@@ -93,9 +93,12 @@ The rule is the TypeScript package's, and the suite checks it case by case:
 - MCP args are redacted when they look like secrets: the value of a `--flag`
   whose name contains `token`, `secret`, `key`, `password` or `auth` (any
   case), as the next arg or in `--flag=value` form, unless the next arg starts
-  with `--`; a `KEY=value` arg whose `KEY` contains `token`, `secret`, `key` or
+  with `--`; a `KEY=value` arg whose `KEY` (all the text before the first `=`,
+  with no space or `://` in it) contains `token`, `secret`, `key` or
   `password`; the value of an `Authorization:` header arg and the token of a
-  `Bearer <token>` arg; the user part and query values of any arg with `://`.
+  `Bearer <token>` arg; the user part and query values of every URL in an arg
+  with `://`. A user part ends at the last `@` before the first `/`, `?`, `#`
+  or space.
 - `include_values: true` keeps every value above as written.
 - Credential files are tested for existence, never read for values. From
   `~/.claude.json`, only the `mcpServers` maps, this project's approval lists
@@ -238,13 +241,17 @@ counterpart. The differences:
   decomposition (most of Latin Extended-B: `ƀ`, `ɨ`, `ƶ`, `ǥ`, `ə`) sort
   after `z` here, next to their base letter in ICU; and scripts ICU orders
   against code point order (Georgian before Armenian) follow code point.
-  Two names JavaScript holds equal (the same text in two Unicode normal
-  forms) keep the listing's order there and code point order here.
+- A `config.toml` with an integer that does not fit in 64 bits is an error
+  here, as TOML asks; the TypeScript package reads it. A JSON file with a
+  number past the range of a double, or nested more than 127 deep, is an error
+  here too. Half of a surrogate pair in JSON (`"\ud83d"`) reads as U+FFFD
+  here, and JavaScript keeps it.
 - YAML front matter is read with `serde_yaml` rather than `yaml`. The suite
   holds them equal on the forms skills and commands use, and on YAML 1.1
   scalars (`yes`, `on`, `0o12`, `1_000`, timestamps, `~`), anchors, merge
   keys, multi-document and tab cases. Where they differ, the case is
-  skipped for Rust (`parse_frontmatter`): plain `012`, `09`, `0b101`,
+  skipped for Rust (`parse_frontmatter`): an integer that does not fit in 64
+  bits, which makes the block invalid here; plain `012`, `09`, `0b101`,
   `-0o7`, `+0x10` and `1e400`, which `yaml` resolves by YAML 1.2's core
   schema; a collection used as a key (named by its YAML text in
   TypeScript); and the tags `!!null ""`, `!!float 1`, `!!binary`, `!!set`,
@@ -258,7 +265,10 @@ counterpart. The differences:
   and paths are joined by `std::path` without folding `..`. Do not rely on
   Windows until CI covers it.
 - `platform: win32` on a unix host picks the Windows folders of the location
-  table, as in TypeScript, but `PATH` lookup still follows the host's rules.
+  table and splits `PATH` by the Windows rules, as in TypeScript, but whether
+  a file is there and can be run follows the host's rules, without `PATHEXT`.
+  A `PATH` entry or path with a drive (`C:\bin`) or backslashes finds nothing
+  there; the TypeScript package looks for such an entry in the current folder.
 
 ## Conformance
 

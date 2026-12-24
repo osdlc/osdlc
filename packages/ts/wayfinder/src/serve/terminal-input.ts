@@ -16,7 +16,7 @@ const PS_TIMEOUT_MS = 2_000
 const POLL_MS = 1_000
 
 /**
- * True when `ps -o tpgid= -o pgid=` output says the process leads the
+ * True when `ps -o tpgid= -o pgid=` output says the process is in the
  * terminal's foreground group: both ids are equal and positive. A process
  * with no terminal has a `tpgid` of 0 or -1.
  */

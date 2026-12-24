@@ -1,12 +1,6 @@
 [package]
 name = "terminal-host"
-version = "0.3.3"
-# Held back from release-plz until its owner publishes the first release from
-# their machine and adds the crate's trusted publisher on crates.io
-# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
-# line, and its entry in release-plz.toml, in a pull request of its own once
-# the first version is on crates.io.
-publish = false
+version = "0.3.4"
 edition.workspace = true
 # The floor for the default features and `http`. The `tauri` feature needs Rust 1.92, because
 # Tauri's gtk dependencies do.
@@ -63,7 +57,7 @@ vte = { workspace = true }
 axum = { workspace = true, features = ["http1", "json", "query", "tokio", "ws"], optional = true }
 subtle = { workspace = true, optional = true }
 tauri = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["net", "rt", "sync", "time"], optional = true }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync", "time"], optional = true }
 web-access = { workspace = true, optional = true }
 
 [build-dependencies]

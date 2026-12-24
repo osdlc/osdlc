@@ -5,12 +5,13 @@
  * `package-checks.json` can change the licence, author, base engine, config
  * packages and the catalog rule.
  *
- *   - `exports` has no `bun` condition. Every entry is `types` and `default`,
- *     both under dist/, except a stylesheet (`./X.css`) and a JSON Schema
- *     (`./schemas/X.json`), which are plain paths.
+ *   - `exports` has no `bun` condition. A stylesheet entry (`./X.css`) and a
+ *     JSON Schema entry (`./schemas/X.json`) are plain paths. The standard
+ *     also makes every other entry `types` and `default` under dist/; no check
+ *     here enforces that.
  *   - The tarball ships no TypeScript source. A hand-written `.d.ts` is fine.
  *   - The tarball ships no source maps: they would point at the unshipped source.
- *   - No script invokes bun, and `@types/bun` is not a dependency.
+ *   - No script invokes bun, and `@types/bun` is not a dependency of any kind.
  *   - tsconfig.json and tsconfig.build.json set no `customConditions`, map no
  *     `paths` entry to a file outside the package, and do not add bun types.
  *     Packages resolve each other through their built dist/, so a typecheck
@@ -43,14 +44,15 @@
  *     map, `sideEffects: false`, a SECURITY.md and a CONTRIBUTING.md.
  *
  * Each check returns a list of problems, empty when the package is fine.
- * tests/shape-ts.test.ts tests them.
+ * tests/shape-ts.test.ts tests them, and tests/shape-layer.test.ts the Nuxt
+ * layer rules.
  */
 import { posix } from 'node:path'
 
 import semver from 'semver'
 
 import { OSDLC } from './config.ts'
-import { section } from './markdown.ts'
+import { linesOf, section, showsInstall } from './markdown.ts'
 
 /** A parsed package.json: only the fields the checks read. */
 export interface PackageJson {
@@ -69,7 +71,14 @@ export interface PackageJson {
   optionalDependencies?: Record<string, string>
 }
 
-type DepField = 'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies'
+const DEP_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'peerDependencies',
+  'optionalDependencies',
+] as const
+
+type DepField = (typeof DEP_FIELDS)[number]
 
 /** A parsed tsconfig: only the fields the checks read. */
 export interface Tsconfig {
@@ -176,8 +185,15 @@ export function shippedSource(packedFiles: string[]): string[] {
 /** The scripts that invoke bun, as `name: command`. */
 export function bunScripts(scripts: Record<string, string> = {}): string[] {
   return Object.entries(scripts)
-    .filter(([, command]) => /(^|[\s;&|(])(bun|bunx)(\s|$)/.test(command))
+    .filter(([, command]) => /(^|[\s;&|()`]|-c\s*["'])(bun|bunx)($|[\s;&|()<>`])/.test(command))
     .map(([name, command]) => `${name}: ${command}`)
+}
+
+/** True when a `paths` target is outside the package: above it, or absolute. */
+function outsidePackage(target: string): boolean {
+  // `${configDir}` is the folder of the tsconfig, here the package.
+  const path = posix.normalize(target.replace(/^\$\{configDir\}/, '.'))
+  return path === '..' || path.startsWith('../') || posix.isAbsolute(path)
 }
 
 /** What is wrong with one parsed tsconfig, named `file` in the messages. */
@@ -189,13 +205,21 @@ export function tsconfigProblems(file: string, config: Tsconfig | undefined): st
   }
   for (const [alias, targets] of Object.entries(options.paths ?? {})) {
     for (const target of Array.isArray(targets) ? targets : []) {
-      if (posix.normalize(target).startsWith('..')) {
+      if (outsidePackage(target)) {
         problems.push(`${file} maps ${alias} to ${target}, outside the package`)
       }
     }
   }
-  if ((options.types ?? []).includes('bun')) problems.push(`${file} adds the bun types`)
+  if ((options.types ?? []).some((t) => /^(@types\/bun|bun-types|bun)(\/|$)/.test(t)))
+    problems.push(`${file} adds the bun types`)
   return problems
+}
+
+/** What is wrong when the package names `@types/bun` in any dependency field. */
+function bunTypesProblems(pkg: PackageJson): string[] {
+  return DEP_FIELDS.filter((field) => pkg[field]?.['@types/bun'] !== undefined).map(
+    (field) => `@types/bun is in ${field}; tests run on Vitest under Node`,
+  )
 }
 
 /**
@@ -225,9 +249,7 @@ export function shapeProblems({
     )
   }
   for (const s of bunScripts(pkg.scripts)) problems.push(`script invokes bun, use Node: ${s}`)
-  if (pkg.devDependencies?.['@types/bun'] !== undefined) {
-    problems.push('@types/bun is a devDependency; tests run on Vitest under Node')
-  }
+  problems.push(...bunTypesProblems(pkg))
   for (const [file, config] of Object.entries(tsconfigs)) {
     problems.push(...tsconfigProblems(file, config))
   }
@@ -253,8 +275,8 @@ const GITIGNORE_ENTRIES = ['node_modules/', 'dist/', 'coverage/']
 export function parseCatalog(text: string): Record<string, string> {
   const catalog: Record<string, string> = {}
   let inside = false
-  for (const line of text.split('\n')) {
-    if (/^catalog:\s*$/.test(line)) {
+  for (const line of linesOf(text)) {
+    if (/^catalog:\s*(#.*)?$/.test(line)) {
       inside = true
       continue
     }
@@ -297,7 +319,8 @@ export function enginesProblems(
   }
   const deps = { ...pkg.dependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies }
   for (const dep of Object.keys(deps).sort()) {
-    const depRange = engines[dep]
+    // An own key only: a dependency named `constructor` is not in the map.
+    const depRange = Object.hasOwn(engines, dep) ? engines[dep] : undefined
     if (depRange === undefined) continue
     if (!semver.subset(range, depRange)) {
       problems.push(
@@ -394,7 +417,7 @@ export function docsProblems(files: string[]): string[] {
 /** What is wrong with the first line of CHANGELOG.md. Nothing when there is no changelog. */
 export function changelogProblems(name: string, changelog: string | null): string[] {
   if (changelog === null) return []
-  const first = changelog.split('\n')[0]!
+  const first = linesOf(changelog)[0]!
   return first === `# ${name}`
     ? []
     : [`CHANGELOG.md starts ${JSON.stringify(first)}; start it "# ${name}"`]
@@ -414,7 +437,7 @@ export function readmeProblems(
   const install = section(readme, 'Install')
   if (install === null) {
     problems.push(`README.md has no "## Install" section; add one with \`npm install ${name}\``)
-  } else if (!install.split('\n').some((l) => l.includes('npm install') && l.includes(name))) {
+  } else if (!showsInstall(install, 'npm install', name)) {
     problems.push(`README.md "## Install" does not show \`npm install ${name}\``)
   }
   const licence = section(readme, 'Licence')
@@ -450,12 +473,13 @@ export function catalogProblems(pkg: PackageJson, catalog: Record<string, string
   const problems: string[] = []
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     for (const [dep, range] of Object.entries(pkg[field as DepField] ?? {})) {
-      if (dep in catalog && range !== 'catalog:') {
+      const pinned = Object.hasOwn(catalog, dep)
+      if (pinned && range !== 'catalog:') {
         problems.push(
           `${field}.${dep} is ${JSON.stringify(range)}; pnpm-workspace.yaml's catalog pins it, so write "catalog:"`,
         )
       }
-      if (range === 'catalog:' && !(dep in catalog)) {
+      if (range === 'catalog:' && !pinned) {
         problems.push(
           `${field}.${dep} is "catalog:" but pnpm-workspace.yaml's catalog has no ${dep}`,
         )
@@ -468,13 +492,8 @@ export function catalogProblems(pkg: PackageJson, catalog: Record<string, string
 /** What is left unresolved in the manifest `pnpm pack` wrote into the tarball. */
 export function packedManifestProblems(manifest: PackageJson): string[] {
   const problems: string[] = []
-  for (const field of [
-    'dependencies',
-    'devDependencies',
-    'peerDependencies',
-    'optionalDependencies',
-  ]) {
-    for (const [dep, range] of Object.entries(manifest[field as DepField] ?? {})) {
+  for (const field of DEP_FIELDS) {
+    for (const [dep, range] of Object.entries(manifest[field] ?? {})) {
       if (/^(catalog|workspace):/.test(range)) {
         problems.push(
           `the packed ${field}.${dep} is ${JSON.stringify(range)}; pack with pnpm so it becomes a version`,
@@ -489,7 +508,7 @@ export function packedManifestProblems(manifest: PackageJson): string[] {
 export function configPackageProblems(pkg: PackageJson, files: string[]): string[] {
   const problems: string[] = []
   if (pkg.type !== 'module') problems.push('type is not "module"; set "type": "module"')
-  if (pkg.exports === undefined || typeof pkg.exports !== 'object') {
+  if (pkg.exports === null || typeof pkg.exports !== 'object') {
     problems.push('exports is missing; map every file a consumer may name')
   }
   if (pkg.sideEffects !== false) problems.push('sideEffects is not false; set "sideEffects": false')
@@ -598,9 +617,7 @@ export function layerShapeProblems({
 }): string[] {
   const problems = layerPackedProblems(packedFiles)
   for (const s of bunScripts(pkg.scripts)) problems.push(`script invokes bun, use Node: ${s}`)
-  if (pkg.devDependencies?.['@types/bun'] !== undefined) {
-    problems.push('@types/bun is a devDependency; tests run on Vitest under Node')
-  }
+  problems.push(...bunTypesProblems(pkg))
   for (const [file, config] of Object.entries(tsconfigs)) {
     problems.push(...tsconfigProblems(file, config))
   }
@@ -702,15 +719,18 @@ export type ProbedPackage = PackageJson & {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>
 }
 
-/** The specifiers a consumer can load: `name` plus each `exports` subpath
- * (pattern subpaths skipped), or `name` alone for a `main`-only package. */
+/** The specifiers a consumer can load: `name` plus each `exports` subpath, or
+ * `name` alone for a `main`-only package. Pattern subpaths are skipped, and so
+ * is a subpath set to null, which `exports` closes on purpose. */
 export function entryPoints(pkg: ProbedPackage): string[] {
-  if (pkg.exports === undefined) return pkg.main ? [pkg.name] : []
+  // Node reads a null `exports` as none.
+  if (pkg.exports === undefined || pkg.exports === null) return pkg.main ? [pkg.name] : []
   if (typeof pkg.exports === 'string') return [pkg.name]
-  const keys = Object.keys(pkg.exports as object)
+  const targets = pkg.exports as Record<string, unknown>
+  const keys = Object.keys(targets)
   if (!keys.some((k) => k.startsWith('.'))) return [pkg.name] // conditions only
   return keys
-    .filter((k) => !k.includes('*') && k !== './package.json')
+    .filter((k) => !k.includes('*') && k !== './package.json' && targets[k] !== null)
     .map((k) => (k === '.' ? pkg.name : `${pkg.name}/${k.slice(2)}`))
 }
 

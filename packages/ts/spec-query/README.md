@@ -76,7 +76,7 @@ encode<T extends object>(value: T, defaults: T, options?: CodecOptions): string
 decode<T extends object>(query: string, defaults: T, options?: CodecOptions): T
 specQueryKeys<T extends object>(defaults: T, options?: CodecOptions): string[]
 
-type DeepPartial<T> = { [K in keyof T]?: /* arrays whole, objects recursed, else T[K] */ }
+type DeepPartial<T> = { [K in keyof T]?: /* objects recursed; scalars, arrays, functions, Date, Map, Set whole */ }
 interface SpecEntry {
   key: string
   value: string | string[] | null
@@ -96,9 +96,10 @@ Plain objects and arrays in the result are fresh copies; an opaque value is retu
 
 `merge` is the inverse: a stored or decoded diff back to a whole value. It
 recurses plain objects against the defaults, replaces arrays and scalars whole,
-ignores keys the defaults do not have, copies a `Date` or class instance by
-reference, and returns a fresh deep clone, so no
-caller ends up sharing structure with `defaults`.
+and ignores keys the defaults do not have. Plain objects and arrays in the
+result are fresh copies, so changing them leaves `defaults` alone; a `Date` or
+class instance is copied by reference. A few values do not survive the trip: see
+[Limits worth knowing](#limits-worth-knowing).
 
 `encodeEntries` is `diff` flattened to query pairs of RAW text — nothing
 escaped, no reserved characters. `decodeEntries` is its total inverse and takes
@@ -119,9 +120,9 @@ of the list.
 
 ```ts
 const DEFAULT_SPEC = {
-  scope: null,
+  scope: null as string | null,
   containment: 'nested',
-  facets: { kinds: [], query: '', searchMode: 'highlight' },
+  facets: { kinds: [] as string[], query: '', searchMode: 'highlight' },
   prune: { hideIsolated: false, minFanIn: 0, transitiveReduction: false },
   edges: { markCycles: true },
 }
@@ -160,12 +161,18 @@ copy of this package's escaping rules, and a copy drifts.
 `encodeEntries`/`decodeEntries` remove the need for one. Their values are raw:
 
 ```ts
-encodeEntries(view, DEFAULT_SPEC)
-// [ { key: 'facets.kinds', value: 'package,crate' },
-//   { key: 'facets.query', value: '100% & rising' },
-//   { key: 'scope', value: null } ]
+const view = {
+  ...DEFAULT_SPEC,
+  scope: 'packages/ts',
+  facets: { kinds: ['package', 'crate'], query: '100% & rising', searchMode: 'highlight' },
+}
 
-const view = decodeEntries(Object.entries(route.query), DEFAULT_SPEC)
+encodeEntries(view, DEFAULT_SPEC)
+// [ { key: 'scope', value: 'packages/ts' },
+//   { key: 'facets.kinds', value: 'package,crate' },
+//   { key: 'facets.query', value: '100% & rising' } ]
+
+decodeEntries(Object.entries(route.query), DEFAULT_SPEC)  // deep-equals `view`
 ```
 
 Three shapes of value, and nothing else:
@@ -174,7 +181,10 @@ Three shapes of value, and nothing else:
 | --- | --- | --- |
 | `string` | the field's text, verbatim | `key=value` |
 | `string[]` | an array whose elements must not be joined | a repeated key |
-| `null` | an explicit null | a valueless `key` |
+| `null` | an explicit null, which only `decodeEntries` meets | a valueless `key` |
+
+`encodeEntries` never writes a `null`: a null default that is still null is no
+difference, and a null over any other default is dropped.
 
 An array takes the `string[]` shape only when an element contains `,`; otherwise
 it is comma-joined, which is what keeps a link readable and hand-editable.
@@ -184,6 +194,18 @@ hand still reads.
 No character is reserved at this level. A value of exactly `~` is the text `~`,
 not a null, and `%2C` is those three characters. That is the difference from the
 joined grammar below, where both are escapes.
+
+A router hands out a repeated key as one pair that holds an array.
+`URLSearchParams` hands out separate pairs instead, and of separate pairs with
+the same key `decodeEntries` reads only the last. Group them first:
+
+```ts
+const pairs = [...new Set(params.keys())].map((key) => {
+  const values = params.getAll(key)
+  return [key, values.length > 1 ? values : values[0]] as const
+})
+decodeEntries(pairs, DEFAULT_SPEC)
+```
 
 ## Grammar
 
@@ -215,9 +237,11 @@ directions must be writable because defaults go both ways. Decode also accepts
 `true`/`false`; encode only ever emits `1`/`0`.
 
 **Numbers** are written with `String(n)`, so a decimal, or an exponent form for
-very large and small magnitudes (`1e+21`). On the way back they are parsed with
-`Number()`, which is wider than what encode writes: hex (`0x10`), binary,
-octal, exponent (`1e3`) and a leading `+` are all accepted. An empty or
+very large and small magnitudes. The `+` of an exponent is escaped like any
+other: `1e+21` is written `1e%2B21`, and a bare `1e+21` reads as `1e 21`, which
+does not parse. On the way back they are parsed with `Number()`, which is wider
+than what encode writes: hex (`0x10`), binary, octal, any exponent (`1e3`,
+`1e21`) and a leading `+` are all accepted. An empty or
 whitespace-only value, and anything that is not finite (`Infinity`, `NaN`,
 `1e999`) or does not parse, falls back to the default.
 
@@ -234,7 +258,9 @@ cannot be for this one, so the library says out loud what it assumes rather than
 pretending to derive it. For such a key, `decode` parses the value as a string
 (with `~` meaning null) and `encode` writes the string form.
 
-The escape hatch is `CodecOptions.types`:
+The escape hatch is `CodecOptions.types`, which declares the type for a key. It
+works for any default, not only `null`; a type declared for a group makes the
+group one field, in place of the fields under it:
 
 ```ts
 decode(query, DEFAULTS, { types: { 'focus.until': 'number' } })
@@ -264,6 +290,14 @@ Naming a group omits its whole subtree: `omit: ['prune']` drops
 
 ## Limits worth knowing
 
+- **`merge(diff(value, defaults), defaults)` gives `value` back only where the
+  defaults can hold it.** A key the defaults do not have is dropped, so an
+  open-ended record with the default `{}` comes back empty. A `null`, or anything
+  else that is not a plain object, over a default that is one gives the default
+  back; make the group's default `null` if it can be null. An `undefined` value,
+  or a key missing from `value`, reads as the default, and so does a `-0` over a
+  `0`. `value` and `defaults`
+  must themselves be plain objects, not arrays or class instances.
 - **The round trip holds over the supported domain, not over all of `T`.** A
   nested array of objects, a non-finite number and a lone surrogate (in a value
   or a key) are outside what the grammar carries. `encode` DROPS such a value

@@ -50,6 +50,37 @@ async function scenario(
   }
 }
 
+describe('a value that will not apply', () => {
+  test('a relative WAYFINDER_CONFIG is ignored by a user-layer write, which says so', async () => {
+    const s = await scenario({}, { WAYFINDER_CONFIG: 'mine.json' })
+    const set = await s.run(['config', 'set', '--user', 'open', 'web'])
+    expect(set.exit).toBe(0)
+    expect(set.err).toMatch(/WAYFINDER_CONFIG=mine\.json is ignored/)
+    expect(await s.file(s.userFile)).toMatchObject({ open: 'web' })
+    expect((await s.run(['config', 'unset', '--user', 'open'])).err).toMatch(/ignored/)
+    const project = await s.run(['config', 'set', '--project', 'discovery', 'git'])
+    expect(project.err).not.toMatch(/WAYFINDER_CONFIG/)
+  })
+
+  test('a project runners.timeout above the user value warns when written and in explain', async () => {
+    const s = await scenario({ user: { runners: { timeout: 30 } } })
+    const why = 'a project file can only lower the limit below your user value (30)'
+    const set = await s.run(['config', 'set', '--project', 'runners.timeout', '60'])
+    expect(set.exit).toBe(0)
+    expect(set.err).toContain(why)
+    expect((await s.run(['config', 'explain', 'runners.timeout'])).out).toContain(why)
+    const lower = await s.run(['config', 'set', '--project', 'runners.timeout', '5'])
+    expect(lower.err).not.toContain('ignored')
+    expect((await s.run(['config', 'explain', 'runners.timeout'])).out).not.toContain(why)
+  })
+
+  test('explain says a project adds to tools instead of replacing them', async () => {
+    const s = await scenario({ user: { tools: ['/a.mjs'] }, project: { tools: ['./b.mjs'] } })
+    const ran = await s.run(['config', 'explain', 'tools'])
+    expect(ran.err).toContain('the modules in your user config load too')
+  })
+})
+
 describe('config list', () => {
   test('names the layer that supplied each value, defaults included', async () => {
     const s = await scenario({ user: { open: 'web' }, project: { discovery: 'git' } })
@@ -207,6 +238,24 @@ describe('config set and unset', () => {
     expect(await s.file(s.projectFile)).toEqual({ $schema: CONFIG_SCHEMA_URL })
   })
 
+  test('unset removes an unknown key that a warning names, and refuses one that is not there', async () => {
+    const s = await scenario({ project: { discovry: 'git', runners: { ordr: [], order: ['x'] } } })
+    expect((await s.run(['config', 'list'])).err).toContain('unknown setting "runners.ordr"')
+    expect((await s.run(['config', 'unset', 'runners.ordr'])).exit).toBe(0)
+    expect((await s.run(['config', 'unset', 'discovry'])).out).toBe(
+      `${s.projectFile}: removed discovry\n`,
+    )
+    expect(await s.file(s.projectFile)).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
+      runners: { order: ['x'] },
+    })
+    const again = await s.run(['config', 'unset', 'discovry'])
+    expect(again.exit).toBe(2)
+    expect(again.err).toContain('did you mean discovery?')
+    // Not a setting, and every write puts it back.
+    expect((await s.run(['config', 'unset', '$schema'])).exit).toBe(2)
+  })
+
   test('unset of a key that is not set exits 1', async () => {
     const s = await scenario()
     const ran = await s.run(['config', 'unset', 'discovery'])
@@ -274,6 +323,21 @@ describe('config explain', () => {
         { layer: 'project', set: true, value: 'git', won: true, file: s.projectFile },
       ],
     })
+  })
+
+  test('a group is shown merged, as config get gives it', async () => {
+    const s = await scenario({
+      user: { runners: { disabled: ['moon'], timeout: 10 } },
+      project: { runners: { order: ['just'], timeout: 500 } },
+    })
+    const ran = await s.run(['config', 'explain', 'runners', '--json'])
+    const value = JSON.parse((await s.run(['config', 'get', 'runners'])).out) as unknown
+    expect(value).toMatchObject({ order: ['just'], disabled: ['moon'], timeout: 10 })
+    expect(ran.json()).toMatchObject({
+      value,
+      source: expect.stringContaining('user,project') as string,
+    })
+    expect(ran.err.match(/runners\.timeout/g)).toHaveLength(1)
   })
 
   test('a project allowExec: true is shown as ignored, with the reason', async () => {

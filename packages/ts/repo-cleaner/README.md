@@ -711,6 +711,12 @@ the work:
 - A worktree whose HEAD names no commit, on a branch with no commit yet or one
   that was deleted, keeps both risks: there is no commit to build on.
 
+A worktree whose uncommitted files were archived is not removed when its files,
+its index or its HEAD changed since, or when a new file that the snapshot leaves
+out is there. A file, a stash, or a commit on HEAD or a local branch that came
+into a submodule needs `discard-changes` or `abandon-unmerged` by name. Both are
+checked after the worktree's size is measured, right before the remove.
+
 An unattended run should not grant `discard-archived`.
 
 To restore from an archive, fetch it and read the parent that holds your work.
@@ -831,7 +837,7 @@ A **verdict** is what the sweep concluded about a row:
 | --- | --- | --- |
 | `delete` | Its work is on the default branch, or it is otherwise safe to lose | Deletes it, once its risks are allowed |
 | `review` | The signals are mixed, or it holds work | Deletes it only when picked and its risks are allowed |
-| `blocked` | Something rules removal out, such as a lock, a running process, or a submodule that cannot be read | Never deletes it; fix the cause and sweep again |
+| `blocked` | Something rules removal out, such as a lock, a running process, or a worktree or submodule that cannot be read | Never deletes it; fix the cause and sweep again |
 | `keep` | Structural (the default branch, the current checkout, the primary worktree, a symbolic branch the remote or the checkout reports as one, the branch it points to, and a branch that a rebase or bisect in progress uses), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 Deleting a symbolic branch deletes the branch it points to, so both are kept.
@@ -1178,9 +1184,16 @@ carries no command and no action:
 | `live-process` | A process other than an idle shell has its working directory in the worktree (`evidence.liveProcesses`), lock or not. |
 | `process-probe-failed` | The process table could not be read (no `lsof`, a timeout, an `lsof` that failed outright), so nobody can say the directory is idle. `evidence.processProbeError` has the message. |
 | `hidden-index-flags` | Files marked skip-worktree or assume-unchanged hide edits from `status`. |
-| `nested-repository` | An untracked directory, at any depth, or an ignored directory, at its top, is a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
+| `nested-repository` | A tracked file's path, a directory with tracked files, an untracked directory, at any depth, or an ignored directory, at its top, is a repository with its own history. One further down in an ignored directory is not looked for, and goes with the worktree as every ignored file does. |
 | `branch-in-other-worktree` | Another worktree has the same branch checked out (`evidence.otherWorktrees`). |
 | `submodule-unreadable` | A submodule could not be read, so nobody can say it is safe to lose (see [Submodules](#submodules)). |
+| `worktree-unreadable` | The worktree itself could not be read: its index is damaged, say, its `.git` file names a git dir that is gone, or you may not enter its directory. |
+
+A worktree that cannot be read is held back alone: the rest of the repository
+is judged as usual. Then `evidence.readError` says why, and
+`evidence.dirtyFiles` and `evidence.unpushedCommits` are absent, since what the
+worktree holds is not known. One broken submodule can be enough for that,
+because `git status` fails in the worktree too.
 
 ### Submodules
 
@@ -1202,15 +1215,17 @@ submodules too.
 | Found in a submodule | Effect on the worktree row |
 | --- | --- |
 | Commits on HEAD or a local branch that no remote-tracking ref holds, or a stash | `review`, carries `abandon-unmerged`; the reason names each submodule and what it holds |
-| Modified, staged or untracked files | `review`, carries `discard-changes`; `evidence.submoduleDirtyFiles` counts them |
+| Modified, staged or untracked files, or any file in the directory of one that is not checked out | `review`, carries `discard-changes`; `evidence.submoduleDirtyFiles` counts them |
 | Skip-worktree or assume-unchanged files, nested repositories | `hidden-index-flags`, `nested-repository`, with the submodule's path in front |
-| A git call that failed | `submodule-unreadable` blocker |
+| A git call that failed, or a directory that could not be read where one is not checked out | `submodule-unreadable` blocker |
 
 A worktree whose submodules are all clean and pushed is judged as any other,
 and when it is `delete` its command is `git worktree remove --force`
 (`evidence.forcedForSubmodules` is `true`, and the reason says why). Just before that
 remove, `clean` checks the worktree's own files and every submodule again,
-since git will not, and refuses the step if it would lose anything not allowed. A submodule's
+since git will not, and refuses the step if it would lose anything not allowed. Before any
+other remove it checks the submodules, nested repositories and index flags, which git does not
+look at either. A submodule's
 state is part of the plan fingerprint, so a submodule that moved since the plan
 drops the row first.
 
@@ -1893,7 +1908,8 @@ interface Row {
 ```
 
 `evidence` is typed for each kind: a worktree's `path`, `branch`, `head`,
-`dirtyFiles`, `unpushedCommits`, lock and process evidence, and `submodules`;
+`dirtyFiles` and `unpushedCommits` (or `readError`, when it could not be read),
+lock and process evidence, and `submodules`;
 a branch's `sha`, `upstream`, `track`; every kind's `merged`, `pr`,
 `uniqueCommits` and landing evidence.
 

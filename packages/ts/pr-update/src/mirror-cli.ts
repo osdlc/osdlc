@@ -93,7 +93,9 @@ const listOutput = z.object({
           .describe('The git directory that owns it, or null when its records do not say.'),
       }),
     )
-    .describe('Run worktrees of targets other than the project root. A dead run leaves its own.'),
+    .describe(
+      'The run worktrees in the cache, of every target, the project root included. A killed run leaves its own.',
+    ),
 })
 
 const pruneEntry = z.object({

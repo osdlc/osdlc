@@ -9,6 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import {
   GraphCanvas,
   categorical,
+  ink,
   link as linkColor,
   neutral,
   surface,
@@ -19,11 +20,12 @@ import {
   type ResolvedNodeStyle,
 } from '@osdlc/graph-canvas-vue'
 import type { GraphNode, GraphView } from '@osdlc/system-model-views'
+import { safeHref } from '../render/safe-href.ts'
 
 const props = withDefaults(
   defineProps<{
     graph: GraphView
-    /** Element id → URL; a click on a linked node navigates. */
+    /** Element id → URL, relative or `http(s)`; a click on a linked node navigates. */
     links?: Record<string, string>
     height?: number
     theme?: 'light' | 'dark'
@@ -108,33 +110,42 @@ const layout = computed<GraphCanvasLayout>(() => ({
   dagMode: props.graph.focus ? 'lr' : 'off',
 }))
 
-/** Kinds on this graph, for the legend. */
+/** Kinds on this graph that have a colour of their own, for the legend. */
 const present = computed(() => {
   const kinds = new Set(props.graph.nodes.map((n) => n.kind))
   return Object.entries(KIND_SLOT).filter(([k]) => kinds.has(k))
 })
 const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 
-// Frame the graph once the simulation has mostly settled, and again when it has.
+// Frame the graph once the simulation has mostly settled, and again when it has. The renderer
+// loads on demand: with none there yet (`zoomLevel()` is null), start counting again.
 const canvas: Ref<GraphCanvasHandle | null> = ref(null)
 const timers: ReturnType<typeof setTimeout>[] = []
 function frame() {
   timers.splice(0).forEach(clearTimeout)
-  for (const ms of [800, 2500]) timers.push(setTimeout(() => canvas.value?.zoomToFit(), ms))
+  for (const ms of [800, 2500]) timers.push(setTimeout(fit, ms))
+}
+function fit() {
+  if (canvas.value?.zoomLevel() === null) frame()
+  else canvas.value?.zoomToFit()
 }
 onMounted(frame)
 watch(() => props.graph, frame)
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 const hovered = ref<string | null>(null)
+const hrefOf = (id: string) => safeHref(props.links[id])
 function open(n: CanvasNode) {
-  const href = props.links[n.id]
+  const href = hrefOf(n.id)
   if (href) window.location.href = href
 }
 </script>
 
 <template>
-  <div class="sm-graph" :style="{ height: `${height}px`, background: surface(theme) }">
+  <div
+    class="sm-graph"
+    :style="{ height: `${height}px`, background: surface(theme), color: ink(theme) }"
+  >
     <GraphCanvas
       ref="canvas"
       :nodes="nodes"
@@ -159,7 +170,7 @@ function open(n: CanvasNode) {
         <i class="line" :style="{ background: categorical(theme)[6] }" />
         crosses repos
       </span>
-      <span v-if="hovered && links[hovered]" class="hint">click to open</span>
+      <span v-if="hovered && hrefOf(hovered)" class="hint">click to open</span>
     </div>
   </div>
 </template>

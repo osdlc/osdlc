@@ -55,8 +55,9 @@ export class FrameError extends Error {
 }
 
 const utf8 = new TextEncoder()
-// `fatal` so a bad payload is a FrameError rather than silent U+FFFD.
-const utf8Strict = new TextDecoder('utf-8', { fatal: true })
+// `fatal` so a bad payload is a FrameError rather than silent U+FFFD; `ignoreBOM`
+// so a leading U+FEFF stays in the text, as in the Rust codec.
+const utf8Strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 function text(bytes: Uint8Array, what: string): string {
   try {

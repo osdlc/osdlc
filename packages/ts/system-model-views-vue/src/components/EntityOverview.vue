@@ -11,17 +11,20 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DetailsClient, ModuleCell, PackageView, Ref } from '@osdlc/system-model-views'
 import {
+  blockNouns,
+  blocksIn,
   fmt,
   librariesByScope as groupLibraries,
   short,
   useEntityLoad,
 } from '../composables/useEntityLoad.ts'
+import { safeHref } from '../render/safe-href.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
 const props = defineProps<{
   client: DetailsClient
   id: string
-  /** Where a referenced element links, when the host has pages or routes for it. */
+  /** Where a capability links, when the host has a page or route: relative or `http(s)`. */
   hrefOf?: (ref: Ref) => string | undefined
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -54,19 +57,17 @@ const otherRoles = computed(() =>
     .sort((a, b) => b.lines - a.lines),
 )
 
-/** The largest modules drawn in the treemap. */
+/** The largest modules in the treemap's tree, the ones folded in the drawing too. */
 const largest = computed(() => {
   const out: ModuleCell[] = []
   const walk = (c: ModuleCell) => (c.kind === 'module' ? out.push(c) : c.children?.forEach(walk))
   if (level.value?.modules) walk(level.value.modules)
   return out.sort((a, b) => b.logic - a.logic).slice(0, 12)
 })
-const largestPackages = computed(() => {
-  const out: ModuleCell[] = []
-  const walk = (c: ModuleCell) => (c.kind === 'package' ? out.push(c) : c.children?.forEach(walk))
-  if (level.value?.modules) walk(level.value.modules)
-  return out.sort((a, b) => b.logic - a.logic).slice(0, 12)
-})
+const blocks = computed(() => blocksIn(level.value?.modules))
+const largestPackages = computed(() =>
+  [...blocks.value].sort((a, b) => b.logic - a.logic).slice(0, 12),
+)
 
 const librariesByScope = computed(() => groupLibraries(pkg.value?.libraries ?? []))
 const undeclared = computed(() =>
@@ -78,6 +79,7 @@ const kindOf = (t: PackageView['tasks'][number]) =>
     t.executes === 'remote' ? 'CI' : t.executes === 'container' ? 'container' : '',
   ].filter(Boolean)
 const open = (r: Ref) => emit('select', r.id)
+const linkOf = (r: Ref) => safeHref(props.hrefOf?.(r))
 </script>
 
 <template>
@@ -196,13 +198,13 @@ const open = (r: Ref) => emit('select', r.id)
         <table v-if="largestPackages.length" class="sm-ov-table">
           <thead>
             <tr>
-              <th>Largest packages inside</th>
+              <th>Largest {{ blockNouns(blocks).many }} inside</th>
               <th class="n">Files</th>
               <th class="n">Logic lines</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in largestPackages" :key="p.path">
+            <tr v-for="p in largestPackages" :key="p.ref?.id ?? p.path">
               <td>
                 <a v-if="p.ref" href="#" @click.prevent="open(p.ref)">{{ p.name }}</a>
                 <span class="sm-muted">{{ p.path }}</span>
@@ -284,7 +286,7 @@ const open = (r: Ref) => emit('select', r.id)
             <span class="sm-muted">{{ g.rows.length }}</span>
           </h3>
           <ul class="sm-list">
-            <li v-for="d in g.rows" :key="d.target.id">
+            <li v-for="(d, i) in g.rows" :key="i">
               <span>{{ d.target.label }}</span>
               <code class="sm-muted">{{ d.range }}</code>
             </li>
@@ -340,7 +342,7 @@ const open = (r: Ref) => emit('select', r.id)
             </span>
           </h3>
           <ul class="sm-list">
-            <li v-for="d in pkg.unusedDeps" :key="d.target.id">
+            <li v-for="(d, i) in pkg.unusedDeps" :key="i">
               <span>{{ d.target.label }}</span>
               <code class="sm-muted">{{ d.scope }}</code>
             </li>
@@ -380,7 +382,7 @@ const open = (r: Ref) => emit('select', r.id)
               </tr>
             </thead>
             <tbody>
-              <tr v-for="c in pkg.calls.slice(0, 25)" :key="c.target.id">
+              <tr v-for="(c, i) in pkg.calls.slice(0, 25)" :key="i">
                 <td>
                   <a v-if="c.target.kind === 'package'" href="#" @click.prevent="open(c.target)">
                     {{ c.target.label }}
@@ -406,7 +408,7 @@ const open = (r: Ref) => emit('select', r.id)
               </tr>
             </thead>
             <tbody>
-              <tr v-for="c in pkg.calledBy.slice(0, 25)" :key="c.source.id">
+              <tr v-for="(c, i) in pkg.calledBy.slice(0, 25)" :key="i">
                 <td>
                   <a href="#" @click.prevent="open(c.source)">{{ c.source.label }}</a>
                 </td>
@@ -443,7 +445,7 @@ const open = (r: Ref) => emit('select', r.id)
         <h2>Capabilities</h2>
         <ul class="sm-list">
           <li v-for="c in pkg.realizes" :key="c.id">
-            <a v-if="hrefOf?.(c)" :href="hrefOf(c)" target="_blank">{{ c.label }}</a>
+            <a v-if="linkOf(c)" :href="linkOf(c)" target="_blank">{{ c.label }}</a>
             <span v-else>{{ c.label }}</span>
           </li>
         </ul>

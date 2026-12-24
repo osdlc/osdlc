@@ -14,7 +14,7 @@
  * @experimental
  */
 
-import { daysInMonth, fromZoned, offsetAt } from './zoned/wallClock'
+import { daysInMonth, fromZoned } from './zoned/wallClock'
 
 export interface DsPropertyDateFormats {
   /** Pattern for a new date, e.g. `YYYY-MM-DD`. */
@@ -116,8 +116,18 @@ export function propertyDateTimeToIso(stored: string, timezone: string): string 
     number,
   ]
   // Range-checked: `Date.UTC` rolls overflow forward, so `2026-02-30` would
-  // read as March 2 and be written back over the note's text.
-  if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) || h > 23 || mi > 59 || s > 59)
+  // read as March 2 and be written back over the note's text. It also reads
+  // the years 0 to 99 as 1900 to 1999.
+  if (
+    y < 100 ||
+    mo < 1 ||
+    mo > 12 ||
+    d < 1 ||
+    d > daysInMonth(y, mo) ||
+    h > 23 ||
+    mi > 59 ||
+    s > 59
+  )
     return null
   const asUtc = Date.UTC(y, mo - 1, d, h, mi, s)
   const zone = m[8]
@@ -127,20 +137,11 @@ export function propertyDateTimeToIso(stored: string, timezone: string): string 
     const mins = (off[1] === '-' ? -1 : 1) * (Number(off[2]) * 60 + Number(off[3]))
     return new Date(asUtc - mins * 60_000).toISOString()
   }
-  const instant = fromZoned(
+  // `fromZoned` says how it reads a wall clock that a daylight-saving change skips or repeats.
+  return fromZoned(
     { year: y, month: mo, day: d, hour: h, minute: mi, second: s },
     timezone,
-  )
-  if (instant.getTime() + offsetAt(instant, timezone) === asUtc) return instant.toISOString()
-  // A wall clock the spring-forward gap skips names no instant. Read it with
-  // the offset in force before the change, so 02:30 moves forward to 03:30
-  // rather than back to 01:30. Clocks jump forward, so that offset is the
-  // smaller of the two either side of the gap.
-  const before = Math.min(
-    offsetAt(new Date(asUtc - 86_400_000), timezone),
-    offsetAt(new Date(asUtc + 86_400_000), timezone),
-  )
-  return new Date(asUtc - before).toISOString()
+  ).toISOString()
 }
 
 /** A picked day (`YYYY-MM-DD`) in `pattern`. */
