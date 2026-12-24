@@ -19,7 +19,8 @@ resolve, so it would have to be a regular dependency. That costs more than four 
   package and runs in a browser.
 - This package would have to narrow its Node range from `>=22` to the range of
   `@osdlc/system-model`.
-- Releases of `@osdlc/system-model` would bring releases of this package with no change of its own.
+- While `@osdlc/system-model` is 0.x, each of its minor releases would bring a release of this
+  package with no change of its own.
 
 ## Consequences
 
@@ -27,5 +28,6 @@ resolve, so it would have to be a regular dependency. That costs more than four 
   this package, and the packages that depend on it, when only `@osdlc/system-model` changes, because
   it counts dev dependencies.
 - The test compares shapes, not doc comments.
-- Between releases, the published versions of the two packages can differ until both are out.
+- A change to `Evidence` reaches npm in two releases, one for each package. Until both are out, the
+  published types differ.
 - Reopen this if this package needs more than one type from `@osdlc/system-model`.

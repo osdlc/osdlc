@@ -44,7 +44,8 @@ When the pack changes on purpose, update the snapshot in the same pull request.
 `Evidence` has the same shape here and in `@osdlc/system-model`. `tests/evidence.test.ts` compares
 the two. It is a type test, so a difference fails `pnpm run typecheck`, not `pnpm test`. It reads the
 built types of `@osdlc/system-model`, so build first. When it fails, change both types in the same
-pull request. [decisions/evidence-type.md](./decisions/evidence-type.md) says why there are two.
+pull request. [decisions/evidence-type.md](https://github.com/osdlc/osdlc/blob/main/packages/ts/system-model-contract/decisions/evidence-type.md)
+says why there are two.
 
 ## Code style
 
