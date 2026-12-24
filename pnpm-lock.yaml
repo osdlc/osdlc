@@ -1544,6 +1544,9 @@ importers:
       '@osdlc/json-canvas-core':
         specifier: workspace:^
         version: link:../json-canvas-core
+      '@tanstack/hotkeys':
+        specifier: ^1.1.0
+        version: 1.1.0
       dompurify:
         specifier: ^3.3.1
         version: 3.5.0

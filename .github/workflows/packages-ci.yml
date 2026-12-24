@@ -12,7 +12,7 @@
 # pull request checks every package, including the call from
 # packages-publish.yml. Here it also runs Node 26, builds the repo tooling
 # (@osdlc/package-checks and @osdlc/conformance-suites are workspace packages), and
-# checks the repo scripts.
+# checks the repo scripts and the CHANGELOG headings of every public package.
 #
 # The jobs below read the pick, so they start once `packages` ends.
 #
@@ -79,7 +79,8 @@ jobs:
       node: '["22", "24", "26"]'
       tooling-build: pnpm run build:tooling
       repo-checks: |
-        node --test scripts/bounded-run.test.ts scripts/changeset-version.test.ts
+        node --test scripts/bounded-run.test.ts scripts/changeset-version.test.ts scripts/changelog-check.test.ts
+        pnpm run check:changelogs
         pnpm run typecheck:scripts
 
   # Not required by the ruleset. Lint, format and the tarball checks read text
@@ -264,7 +265,8 @@ jobs:
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-git') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/config-layers') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ecosystem') ||
-      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pr-update'))
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pr-update') ||
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pack-schema'))
     uses: ./.github/workflows/packages-windows-tier2.yml
     with:
       packages: ${{ needs.packages.outputs.packages }}

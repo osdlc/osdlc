@@ -389,6 +389,20 @@ describe('resize', () => {
     expect(t.resizes).toEqual([[80, 24]])
   })
 
+  it('keeps its own newer size when the host sends one before it is reported', async () => {
+    const c = client()
+    await c.attach()
+    c.resize(90, 30)
+    // The new owner is told the size it reported last, which the view has left meanwhile.
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 100, rows: 40 } })
+    expect(s.events).toEqual(['resized 80x24'])
+    vi.advanceTimersByTime(100)
+    expect(t.resizes).toEqual([[90, 30]])
+    // The answer to a view that does not own the size.
+    t.push({ seq: 1n, body: { type: 'Resized', cols: 100, rows: 40 } })
+    expect(s.events).toEqual(['resized 80x24', 'resized 100x40'])
+  })
+
   it.each(['answers', 'refuses'])('waits until the host %s a focus call', async (how) => {
     let settle!: () => void
     const focus = () =>

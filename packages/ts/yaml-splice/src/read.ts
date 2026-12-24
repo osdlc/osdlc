@@ -13,10 +13,10 @@
  *
  * The events mirror the ones the Rust crate reads from `saphyr-parser`,
  * offsets included, so the ported span code finds the same ranges: an empty
- * value sits on its `:`, after its `-`, or at the next token after its
- * properties; a quoted scalar runs on over the blanks and comment after its
- * closing quote; a block scalar starts at its first content character and an
- * empty one at the next token; a block collection ends at the next token.
+ * value sits on its `:`, after its `-`, or right after its properties; a
+ * quoted scalar runs on over the blanks and comment after its closing quote; a
+ * block scalar starts at its `|` or `>`; a block collection ends at the next
+ * token.
  */
 import { CST, Composer, Parser, isAlias, isMap, isScalar, isSeq } from 'yaml'
 import type { Document, Node as AstNode, Scalar, YAMLMap } from 'yaml'
@@ -116,6 +116,8 @@ export function readDocument(src: string, events = true): ReadDocument {
 }
 
 function tokenise(src: string): { tokens: CST.Token[]; docs: Document.Parsed[] } {
+  // YAML allows no NUL, and `yaml` reads one as text.
+  if (src.includes('\0')) throw new YamlLoadError('invalid_yaml', 'a NUL character is not allowed')
   const tokens = Array.from(new Parser().parse(src))
   checkDirectives(tokens)
   const composer = new Composer(OPTIONS)
@@ -199,7 +201,9 @@ class Builder {
     } else {
       throw new YamlLoadError('invalid_yaml', 'a node of an unknown kind')
     }
-    if (anchor !== undefined) this.anchors.set(anchor, value)
+    // A node inside this one may have taken the name since: it came later, so
+    // the name stays with it.
+    if (anchor !== undefined && this.anchors.get(anchor) === OPEN) this.anchors.set(anchor, value)
     return value
   }
 
@@ -301,7 +305,7 @@ class Emitter {
     const props = doc.start.filter(isProp)
     const last = props[props.length - 1]
     if (doc.value !== undefined) this.node(doc.value, 0)
-    else if (last !== undefined) this.empty(this.next(tokenEnd(last)))
+    else if (last !== undefined) this.empty(tokenEnd(last))
     return this.out
   }
 
@@ -325,8 +329,8 @@ class Emitter {
     this.out.push(ev)
   }
 
-  private empty(at: number, end: number = at): void {
-    this.push({ kind: 'scalar', start: at, end, style: 'plain', text: '' })
+  private empty(at: number): void {
+    this.push({ kind: 'scalar', start: at, end: at, style: 'plain', text: '' })
   }
 
   /** The node in a slot, or the empty scalar a slot with no node holds. */
@@ -336,7 +340,7 @@ class Emitter {
       return
     }
     const last = props[props.length - 1]
-    this.empty(last === undefined ? bare : this.next(tokenEnd(last)))
+    this.empty(last === undefined ? bare : tokenEnd(last))
   }
 
   private node(t: CST.Token, _depth: number): void {
@@ -406,25 +410,16 @@ class Emitter {
     const sourceStart = lastProp === undefined ? t.offset : tokenEnd(lastProp)
     const sourceEnd = sourceStart + t.source.length
     const style = header?.source.startsWith('>') ? 'folded' : 'literal'
-    const text = scalarText(t)
-    // The first line with content: a block scalar with none is empty, and sits
-    // at the next token.
-    const lines = t.source.split('\n')
-    let lineAt = sourceStart
-    for (const line of lines) {
-      if (/[^ \r]/.test(line)) {
-        const lineLead = /^ */.exec(line)?.[0].length ?? 0
-        const valueLead = /^ */.exec(text.replace(/^\n+/, ''))?.[0].length ?? 0
-        const start = lineAt + Math.max(0, lineLead - valueLead)
-        // The span runs on over the blank lines after the content, to the
-        // first character of the next line with any.
-        this.push({ kind: 'scalar', start, end: this.pastBlanks(sourceEnd), style, text })
-        return
-      }
-      lineAt += line.length + 1
-    }
-    const at = this.next(sourceEnd)
-    this.push({ kind: 'scalar', start: at, end: at, style, text })
+    // The span runs on over the blank lines after the content, to the first
+    // character of the next line with any.
+    const end = this.pastBlanks(sourceEnd)
+    this.push({
+      kind: 'scalar',
+      start: header?.offset ?? t.offset,
+      end,
+      style,
+      text: scalarText(t),
+    })
   }
 
   /** The offset of the first token of an item that is not trivia. */
@@ -457,13 +452,13 @@ class Emitter {
     // The value: its properties follow the `:`.
     const afterColon = colon === undefined ? [] : sep.slice(sep.indexOf(colon) + 1)
     if (item.value === undefined && colon === undefined) {
-      this.missingValue(item)
+      this.missingValue(item.key)
       return
     }
     const value = item.value
     if (value?.type === 'block-seq' && value.indent === mapIndent) {
-      // A sequence at its key's own column starts, to the parser, at its
-      // first item's value rather than at its first `-`.
+      // A sequence at its key's own column starts, to the parser, at the
+      // properties or the value of its first item rather than at its first `-`.
       this.blockSeq(value, true)
       return
     }
@@ -471,21 +466,12 @@ class Emitter {
   }
 
   /**
-   * A key with no `:` at all: `? a` in a block mapping, or `{a, b: 1}`. The
-   * parser gives its null value the span of the next token, and for a comma,
-   * the blanks after it.
+   * A key with no `:` at all: `? a` in a block mapping, or `{a, b: 1}`. Its
+   * null value sits right after it.
    */
-  private missingValue(item: Item): void {
-    const key = item.key
-    const from = key === null || key === undefined ? this.itemStart(item) : significantEnd(key)
-    const at = this.next(from)
-    const end =
-      this.src[at] === ','
-        ? this.next(at + 1)
-        : at < this.src.length && '}]'.includes(this.src[at] as string)
-          ? at + 1
-          : at
-    this.empty(at, end)
+  private missingValue(key: CST.Token | null | undefined): void {
+    const last = this.out[this.out.length - 1] as Ev
+    this.empty(key === null || key === undefined ? last.end : significantEnd(key))
   }
 
   private blockSeq(t: CST.BlockSequence, indentless = false): void {
@@ -503,7 +489,7 @@ class Emitter {
     }
     const firstValue = this.out[startIdx + 1]
     if (indentless && firstValue !== undefined) {
-      const p = firstValue.start
+      const p = first?.start.find(isProp)?.offset ?? firstValue.start
       this.out[startIdx] = { kind: 'seqStart', start: p, end: p, style: null, text: '' }
     }
     const end = this.next(significantEnd(t))
@@ -539,8 +525,7 @@ class Emitter {
     }
     const close = t.end.find((tok) => tok.type === 'flow-map-end' || tok.type === 'flow-seq-end')
     const at = close === undefined ? significantEnd(t) : close.offset
-    // Like a quoted scalar, the closing bracket runs on over blanks and a comment.
-    const end = close === undefined ? at : this.quotedEnd(at + 1)
+    const end = close === undefined ? at : at + 1
     this.push({ kind: isMap ? 'mapEnd' : 'seqEnd', start: at, end, style: null, text: '' })
   }
 
@@ -549,7 +534,7 @@ class Emitter {
     const hasColon = (item.sep ?? []).some((x) => x.type === 'map-value-ind')
     if (!hasColon && (item.key === undefined || item.key === null) && item.value !== undefined) {
       this.slot(item.value, item.start.filter(isProp), 0)
-      this.missingValue({ start: item.start, key: item.value })
+      this.missingValue(item.value)
       return
     }
     this.pair(item, -1)

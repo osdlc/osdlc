@@ -279,8 +279,10 @@ function withAncestors(pids: readonly number[], table: ReadonlyMap<number, Proce
 
 /**
  * The listed panes by terminal, by process id, and by host and handle. A pane without a handle
- * cannot be named, so it is left out. So is a dead pane: nothing runs in it, and the terminal
- * it had may by now be another's.
+ * cannot be named, so it is left out. A session that is not alive is a dead tmux pane, or a pane
+ * whose app recognises no agent in it. Nothing runs in a dead pane, and the terminal and the
+ * process id it had may by now be another's, so it is found by neither. tmux is the built-in host
+ * that has one, and it reports the terminal.
  */
 function paneIndex(hosts: Record<string, SessionListing>): {
   byTty: Map<string, Pane>
@@ -292,8 +294,9 @@ function paneIndex(hosts: Record<string, SessionListing>): {
   const byHandle = new Map<string, Pane>()
   for (const [host, listing] of Object.entries(hosts)) {
     for (const s of listing.sessions) {
-      if (typeof s.handle !== 'string' || !s.alive) continue
+      if (typeof s.handle !== 'string') continue
       const pane = { host, handle: s.handle, tty: s.tty ?? null }
+      if (!s.alive && pane.tty !== null) continue
       byHandle.set(handleKey(host, s.handle), pane)
       if (pane.tty !== null && !byTty.has(pane.tty)) byTty.set(pane.tty, pane)
       if (typeof s.pid === 'number' && !byPid.has(s.pid)) byPid.set(s.pid, pane)

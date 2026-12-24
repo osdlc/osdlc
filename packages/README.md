@@ -520,8 +520,10 @@ requests here.
    `Security:`. A summary without one goes under Changed. Start a breaking
    change's summary with `**Breaking:**`, before or after the group:
    `**Breaking:** Removed: the --old flag.`
-   Do not edit `version` or `CHANGELOG.md` by hand, except when an implementation
-   skips versions to catch up (see [Library families](#library-families)).
+   Do not edit `version` or `CHANGELOG.md` by hand, except for a library's
+   [first release](#publishing-a-new-library-for-the-first-time) and when an
+   implementation skips versions to catch up (see
+   [Library families](#library-families)).
 2. When the pull request merges, `packages-publish.yml` opens or updates one
    "Version Packages" pull request. It bumps each library's version and
    writes its CHANGELOG from the pending changesets. The root
@@ -538,6 +540,9 @@ requests here.
    updated (UTC), the items under their groups, the "Updated dependencies"
    lines as one item, and the entry under an `## [Unreleased]` heading. It
    changes only the new entries; older ones stay as they are.
+   `pnpm run check:changelogs` fails, in CI too, when a public package's
+   version has no dated heading, or when there are notes under
+   `## [Unreleased]`.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
 4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
@@ -584,6 +589,11 @@ the steps below for npm packages, and those of
 [Releasing a Rust crate](#releasing-a-rust-crate), rule 3, for crates.
 `package-checks unpublished` only lists the libraries, and
 `package-checks logins` only checks the logins.
+
+The pull request that adds a library writes its first CHANGELOG entry by
+hand, under `## [<version>] - <date>`, because no `changeset version` run
+writes one for the first release. `pnpm run check:changelogs --write` moves
+notes from `## [Unreleased]` under that heading, dated today.
 
 npm can only set up trusted publishing on a package that already exists, so
 CI cannot publish a new library's first version. Before its first release
