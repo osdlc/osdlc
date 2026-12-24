@@ -99,7 +99,7 @@ export function loadCorpusSource(rel: string): string {
 export function loadExpected(rel: string): ExpectedFinding[] {
   const name = baseName(rel)
   const shared = sharedCases.get(name.replace(/\.expected\.json$/, '.md'))
-  if (shared !== undefined) return shared.expect.findings
+  if (shared !== undefined) return shared.expect['findings'] as ExpectedFinding[]
   return JSON.parse(readFileSync(new URL(name, TS_ONLY_URL), 'utf8')) as ExpectedFinding[]
 }
 
