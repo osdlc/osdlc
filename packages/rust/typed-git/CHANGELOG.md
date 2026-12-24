@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.3](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.2...typed-git/v0.25.3) - 2026-12-24
+
+### Other
+
+- read a remote's host after the last @, in TypeScript and Rust
+
 ## [0.25.2](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.1...typed-git/v0.25.2) - 2026-12-21
 
 ### Other
