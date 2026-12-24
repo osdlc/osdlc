@@ -16,33 +16,21 @@
 // and in each only the new entry, so older entries stay as they are. The new
 // entry is found by comparing each CHANGELOG.md before and after the run, so
 // it does not matter where changesets put it.
+//
+// It stops before it changes anything when scripts/changelog-check.ts finds a
+// problem, such as a first release whose notes are still under Unreleased.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+
+import { headingLines, workspace, workspaceProblems } from './changelog-check.ts'
 
 /** The Keep a Changelog groups, in the order an entry lists them. */
 export const GROUPS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'] as const
 export type Group = (typeof GROUPS)[number]
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** A `## ` heading line, outside fenced code, at each index of `lines`. */
-function headingLines(lines: string[]): boolean[] {
-  let fence: string | null = null
-  return lines.map((line) => {
-    const f = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence !== null) {
-      if (f !== undefined && f[0] === fence[0] && f.length >= fence.length) fence = null
-      return false
-    }
-    if (f !== undefined) {
-      fence = f
-      return false
-    }
-    return line.startsWith('## ')
-  })
-}
 
 /**
  * The entry `changeset version` added to a CHANGELOG: `after` is `before`
@@ -163,31 +151,16 @@ export function rewriteChangelog(
   return insertEntry(before, entry, name)
 }
 
-type Pkg = { name: string; dir: string; version: string | undefined; changelog: string | null }
-
-function workspace(root: string): Pkg[] {
-  const listed = JSON.parse(
-    execFileSync('pnpm', ['-r', 'ls', '--depth', '-1', '--json'], { cwd: root, encoding: 'utf8' }),
-  ) as { name?: string; path: string }[]
-  return listed
-    .filter((p) => p.path !== root && p.name !== undefined)
-    .map((p) => {
-      const file = join(p.path, 'CHANGELOG.md')
-      const manifest = JSON.parse(readFileSync(join(p.path, 'package.json'), 'utf8')) as {
-        version?: string
-      }
-      return {
-        name: p.name!,
-        dir: p.path,
-        version: manifest.version,
-        changelog: existsSync(file) ? readFileSync(file, 'utf8') : null,
-      }
-    })
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd()
   const before = workspace(root)
+  // A new entry goes below any notes left under Unreleased, so stop before
+  // `changeset version` changes a file.
+  const problems = workspaceProblems(root, before)
+  if (problems.length > 0) {
+    console.error(`Fix these first (\`pnpm run check:changelogs\`):\n  ${problems.join('\n  ')}`)
+    process.exit(1)
+  }
   execFileSync('pnpm', ['exec', 'changeset', 'version'], { cwd: root, stdio: 'inherit' })
   const date = new Date().toISOString().slice(0, 10)
   const old = new Map(before.map((p) => [p.dir, p]))

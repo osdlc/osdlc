@@ -829,7 +829,9 @@ impl LogOptions {
         self
     }
 
-    /// `--relative`: report paths relative to the client's cwd.
+    /// `--relative`: report paths relative to the client's cwd, and leave out
+    /// changes outside it. The user's `diff.relative=true` does the same for
+    /// `name_status` and `numstat`.
     #[must_use]
     pub fn relative(mut self, relative: bool) -> Self {
         self.relative = relative;
@@ -1233,8 +1235,13 @@ fn merge_base(a: &str, b: &str) -> Result<GitVerb<Option<String>>, GitFailure> {
     .env("LC_ALL", "C"))
 }
 
-/// Subject line of a rev's commit (`log -1 --format=%s <rev> --`), or
-/// `None`.
+/// Keeps a signature check out of `log`'s stdout: under `log.showSignature`
+/// git prints gpg's or ssh's words before each signed commit's own output,
+/// also with a `--format`.
+const NO_SHOW_SIGNATURE: &str = "--no-show-signature";
+
+/// Subject line of a rev's commit
+/// (`log --no-show-signature -1 --format=%s <rev> --`), or `None`.
 ///
 /// `absent: [128]`, which git also uses for a broken repository, the same
 /// overload as [`show_at_rev`]. Only trailing newlines are removed: a
@@ -1243,6 +1250,7 @@ fn log_subject(rev: &str) -> Result<GitVerb<Option<String>>, GitFailure> {
     Ok(GitVerb::new(
         [
             OsString::from("log"),
+            NO_SHOW_SIGNATURE.into(),
             "-1".into(),
             "--format=%s".into(),
             positional("log_subject", "rev", rev)?,
@@ -1268,10 +1276,6 @@ fn range_tokens(method: &str, tokens: &[String]) -> Result<Vec<OsString>, GitFai
         .collect()
 }
 
-/// Changed paths (`git diff --name-only -z`).
-///
-/// `absent: []`: no changes is exit 0 with empty stdout. Outside a
-/// repository `git diff` exits 129 (a usage error), which fails.
 /// `--find-renames` (the default here), `--no-renames`, or
 /// `--find-renames=<n>%`: rename detection pinned, whatever `diff.renames`
 /// says. A threshold above 100, or with `no_renames`, is refused.
@@ -1293,6 +1297,10 @@ fn rename_arg(
     }
 }
 
+/// Changed paths (`git diff --name-only -z`).
+///
+/// `absent: []`: no changes is exit 0 with empty stdout. Outside a
+/// repository `git diff` exits 129 (a usage error), which fails.
 fn diff_name_only(opts: &DiffNameOnlyOptions) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
     let mut argv: Vec<OsString> = vec!["diff".into(), "--name-only".into(), "-z".into()];
     if opts.cached {
@@ -1522,7 +1530,7 @@ fn log_revs(method: &str, sel: &RevSelection) -> Result<Vec<OsString>, GitFailur
 }
 
 fn log_argv(method: &str, opts: &LogOptions) -> Result<Vec<OsString>, GitFailure> {
-    let mut argv = vec![OsString::from("log")];
+    let mut argv = vec![OsString::from("log"), NO_SHOW_SIGNATURE.into()];
     if let Some(format) = &opts.format {
         argv.push(format!("--format={format}").into());
     }
@@ -1577,7 +1585,8 @@ fn log(opts: &LogOptions) -> Result<GitVerb<String>, GitFailure> {
     })
 }
 
-/// `<short sha> <subject>` lines (`log --format=tformat:%h %s`).
+/// `<short sha> <subject>` lines
+/// (`log --no-show-signature --format=tformat:%h %s`).
 /// A format, `name_status` or `numstat` would change the line shape, and a
 /// patch (`patch`, `context`, `relative`) would put diff text among the
 /// lines, so each is refused.
@@ -1622,11 +1631,18 @@ fn rev_list_count(sel: &RevSelection) -> Result<GitVerb<u64>, GitFailure> {
     }))
 }
 
-/// `log -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --`.
+/// `log --no-show-signature -g -z --format=%H%x1f%gD%x1f%gs
+/// [--max-count=<n>] <ref> --`.
 fn reflog(reference: &str, opts: &ReflogOptions) -> Result<GitVerb<Vec<ReflogEntry>>, GitFailure> {
-    let mut argv: Vec<OsString> = ["log", "-g", "-z", "--format=%H%x1f%gD%x1f%gs"]
-        .map(OsString::from)
-        .into();
+    let mut argv: Vec<OsString> = [
+        "log",
+        NO_SHOW_SIGNATURE,
+        "-g",
+        "-z",
+        "--format=%H%x1f%gD%x1f%gs",
+    ]
+    .map(OsString::from)
+    .into();
     if let Some(n) = opts.max_count {
         argv.push(format!("--max-count={n}").into());
     }
@@ -1891,9 +1907,10 @@ impl Git {
         self.exec(merge_base(a, b)?)
     }
 
-    /// The subject line of `rev`'s commit (`log -1 --format=%s <rev> --`), or
-    /// `None` on exit 128 (no commits yet, a rev that does not resolve, or a
-    /// broken repository). Only trailing newlines are removed. To tell an
+    /// The subject line of `rev`'s commit
+    /// (`log --no-show-signature -1 --format=%s <rev> --`), or `None` on exit
+    /// 128 (no commits yet, a rev that does not resolve, or a broken
+    /// repository). Only trailing newlines are removed. To tell an
     /// empty history from a broken one, probe
     /// [`resolve_ref("HEAD")`](Self::resolve_ref) first.
     ///
@@ -1909,6 +1926,12 @@ impl Git {
     /// unless [`no_renames`](DiffNameOnlyOptions::no_renames). `--` follows
     /// the range even with no paths.
     ///
+    /// Paths are relative to the repository root, unless the user's
+    /// `diff.relative` is on: then, from a directory below the root, they are
+    /// relative to that directory and changes outside it are left out.
+    /// [`diff_name_status`](Self::diff_name_status) does not follow that
+    /// setting.
+    ///
     /// # Errors
     /// A range that does not resolve (128), a cwd outside a repository
     /// (`git diff` exits 129 there), a refused range token, or a refused
@@ -1918,7 +1941,8 @@ impl Git {
     }
 
     /// The `diff --stat [range…] [--] [paths]` summary as raw stdout; empty
-    /// when nothing changed.
+    /// when nothing changed. It follows the user's `color.ui`, `color.diff`
+    /// and `diff.relative`.
     ///
     /// # Errors
     /// A range that does not resolve, a cwd outside a repository, or a
@@ -1929,7 +1953,9 @@ impl Git {
 
     /// `diff --check`: whitespace errors and leftover conflict markers in
     /// the unstaged changes. Findings (exit 1 or 2) are a result with `ok:
-    /// false` and git's report, not a failure.
+    /// false` and git's report, not a failure. It follows the user's
+    /// `color.ui`, `color.diff` and `diff.relative`, which from a directory
+    /// below the root leaves the changes outside it unchecked.
     ///
     /// # Errors
     /// Any other non-zero exit, such as 129 outside a repository.
@@ -2050,7 +2076,8 @@ impl Git {
     }
 
     /// `git log` as raw stdout: the caller's format, unsplit and untrimmed.
-    /// The argv is flags, then the revs, then `--not` and the exclusions,
+    /// `log.showSignature` adds nothing to it (`--no-show-signature`). The
+    /// argv is flags, then the revs, then `--not` and the exclusions,
     /// then `--` (when there is a rev or a path) and the paths.
     ///
     /// # Errors
@@ -2073,8 +2100,9 @@ impl Git {
     }
 
     /// `<short sha> <subject>` lines, newest first
-    /// (`log --format=tformat:%h %s … --`), as `log --oneline` prints them
-    /// without decorations, so `log.decorate` cannot add ref names. Takes
+    /// (`log --no-show-signature --format=tformat:%h %s … --`), as
+    /// `log --oneline` prints them without decorations, so `log.decorate`
+    /// cannot add ref names. Takes
     /// [`log`](Self::log)'s revision, path and limit options.
     ///
     /// # Errors
@@ -2102,8 +2130,8 @@ impl Git {
     }
 
     /// The reflog of `reference` (`HEAD` for HEAD's own), newest first
-    /// (`log -g -z --format=%H%x1f%gD%x1f%gs [--max-count=<n>] <ref> --`). A
-    /// ref with no reflog is empty.
+    /// (`log --no-show-signature -g -z --format=%H%x1f%gD%x1f%gs
+    /// [--max-count=<n>] <ref> --`). A ref with no reflog is empty.
     ///
     /// # Errors
     /// A ref that does not exist, HEAD on an unborn branch included; a
@@ -2365,9 +2393,15 @@ mod tests {
     #[test]
     fn log_subject_trims_only_trailing_newlines() {
         let (g, _) = git(&[
-            ("log -1 --format=%s HEAD --", ok("  indented subject\n\n")),
-            ("log -1 --format=%s empty --", ok("\n")),
-            ("log -1 --format=%s nope --", CommandResult::exited(128)),
+            (
+                "log --no-show-signature -1 --format=%s HEAD --",
+                ok("  indented subject\n\n"),
+            ),
+            ("log --no-show-signature -1 --format=%s empty --", ok("\n")),
+            (
+                "log --no-show-signature -1 --format=%s nope --",
+                CommandResult::exited(128),
+            ),
         ]);
         assert_eq!(
             g.log_subject("HEAD").unwrap().as_deref(),
@@ -2746,15 +2780,15 @@ mod tests {
         assert_eq!(
             calls[..4],
             [
-                "log --format=%H --max-count=32 --no-merges --reverse task/x --not main \
+                "log --no-show-signature --format=%H --max-count=32 --no-merges --reverse task/x --not main \
                  origin/main --",
-                "log --format=format:%x1e%H%x1f%s --no-renames --name-status --numstat \
+                "log --no-show-signature --format=format:%x1e%H%x1f%s --no-renames --name-status --numstat \
                  --relative origin/main..HEAD -- .",
-                "log",
-                "log '--format=tformat:%h %s' --max-count=5 a..b --",
+                "log --no-show-signature",
+                "log --no-show-signature '--format=tformat:%h %s' --max-count=5 a..b --",
             ]
         );
-        assert!(calls[4].starts_with("log --relative --patch --no-color"));
+        assert!(calls[4].starts_with("log --no-show-signature --relative --patch --no-color"));
         assert!(!calls[4].contains("--no-relative"));
         assert!(calls[4].ends_with("--unified=3 HEAD --"));
         assert!(calls[5].contains("--no-relative"));
@@ -2816,10 +2850,10 @@ mod tests {
         assert_eq!(
             keys(&r),
             [
-                "log HEAD --not main --remotes --branches=feature '--glob=refs/notes/*' -- .",
-                "log HEAD --not '--remotes=origin/*' --",
-                "log HEAD --",
-                "log --not --branches '--tags=v*' --glob=a --glob=b --",
+                "log --no-show-signature HEAD --not main --remotes --branches=feature '--glob=refs/notes/*' -- .",
+                "log --no-show-signature HEAD --not '--remotes=origin/*' --",
+                "log --no-show-signature HEAD --",
+                "log --no-show-signature --not --branches '--tags=v*' --glob=a --glob=b --",
             ]
         );
     }
@@ -2876,7 +2910,7 @@ mod tests {
             [
                 "rev-list --count HEAD --branches --not --remotes --",
                 "rev-list --count --tags=v1 '--glob=refs/x/*' --not a --",
-                "log a..b --remotes=origin -- p",
+                "log --no-show-signature a..b --remotes=origin -- p",
             ]
         );
     }
@@ -3010,7 +3044,10 @@ mod tests {
                 .unwrap(),
             ["abc", "def"]
         );
-        assert_eq!(keys(&r), ["log --format=%H --max-count=2"]);
+        assert_eq!(
+            keys(&r),
+            ["log --no-show-signature --format=%H --max-count=2"]
+        );
         let (g, _) = answering(CommandResult::exited(128));
         assert!(g.log(&LogOptions::new()).is_err());
         assert!(g.log_lines(&LogOptions::new()).soft().unwrap().is_empty());

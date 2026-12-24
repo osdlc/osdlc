@@ -15,11 +15,11 @@
  */
 
 import { readdirSync, rmSync, statSync } from 'node:fs'
-import { hostname, tmpdir } from 'node:os'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { ensureDir, readJsonOrNull, writeJsonAtomic } from '../util.ts'
+import { delivery, ensureDir, readJsonOrNull, tempCwd, writeJsonAtomic } from '../util.ts'
 import { isRecord, nonEmptyString, parseJsonOrNull } from '../json.ts'
 
 import type {
@@ -496,7 +496,7 @@ export function makeWeztermHost(
           timeoutMs: 15_000,
           input: req.text,
         })
-        if (!ran(text)) return { accepted: false, ack: false }
+        if (!ran(text)) return delivery(text)
         const enter = r.run(weztermSendTextArgv(pane.paneId, true, '\r'), {
           cwd: req.cwd,
           timeoutMs: 15_000,
@@ -531,7 +531,7 @@ export function makeWeztermHost(
       // machine (an ssh session) or unreadable is listed with an empty cwd: left out, a
       // complete listing would say the session is gone. No answer from a GUI/mux may mean
       // none runs or that the call failed, so that listing is not complete.
-      const list = listing(tmpdir())
+      const list = listing(tempCwd())
       if (list === null) return { sessions: [], complete: false }
       const panes = list.rows.map((r) => ({
         paneId: r.paneId,

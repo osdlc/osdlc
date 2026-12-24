@@ -28,14 +28,16 @@
 //! Extended-B), the few Han ideographs ICU places out of code point order,
 //! scripts whose ICU order is not their code point order (ICU puts Georgian
 //! before Armenian), unassigned code points, and
-//! non-ASCII digits. Names that compare equal (the same text in two normal
-//! forms) break the tie by code point, where JavaScript keeps the listing's
-//! order.
+//! non-ASCII digits. Two different names that compare equal (the same text in
+//! two normal forms) are ordered by UTF-16 code unit, as the TypeScript
+//! package orders them.
 
 use std::cmp::Ordering;
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::canonical_combining_class;
+
+use crate::json::utf16_cmp;
 
 /// Spaces, punctuation and symbols, in ICU's order: ASCII, Latin-1, General
 /// Punctuation and the basic arrows. Other symbols (emoji, dingbats) follow
@@ -310,7 +312,7 @@ pub(crate) fn locale_cmp(a: &str, b: &str) -> Ordering {
         .cmp(&primary(&y))
         .then_with(|| secondary(&x).cmp(&secondary(&y)))
         .then_with(|| tertiary(&x).cmp(&tertiary(&y)))
-        .then_with(|| a.cmp(b))
+        .then_with(|| utf16_cmp(a, b))
 }
 
 #[cfg(test)]
@@ -329,6 +331,15 @@ mod tests {
             sorted(&["b", "B", "a", "_x", "1", "a-b", "ab", "Zed", "z"]),
             ["_x", "1", "a", "a-b", "ab", "b", "B", "z", "Zed"]
         );
+    }
+
+    /// Both decompose to one ideograph. By code point U+FA30 comes first, by
+    /// UTF-16 code unit U+2F805.
+    #[test]
+    fn equal_names_are_ordered_by_utf16_code_unit() {
+        assert_eq!(locale_cmp("\u{2F805}", "\u{FA30}"), Ordering::Less);
+        assert_eq!(locale_cmp("e\u{301}", "\u{e9}"), Ordering::Less);
+        assert_eq!(locale_cmp("a", "a"), Ordering::Equal);
     }
 
     /// The order Node's `localeCompare` (ICU 78) gives these names.

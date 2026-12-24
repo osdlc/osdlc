@@ -14,8 +14,8 @@ export interface DepDecl {
   /**
    * The depended-on package's real name. For a cargo dependency renamed via
    * `package = "…"` (in the manifest or in the workspace root it inherits
-   * from) or an npm alias (`npm:<name>@…`), this is the real name, not the
-   * alias.
+   * from), an npm alias (`npm:<name>@…`) or a pnpm one (`workspace:<name>@…`),
+   * this is the real name, not the alias.
    */
   name: string
   kind: DepKind
@@ -35,7 +35,10 @@ export interface ManifestInfo {
   name: string | null
   /** Declared version, when it is a plain string. */
   version: string | null
-  /** Node `"private": true`, or cargo `publish = false` or `publish = []`. */
+  /**
+   * Node `"private": true`, or cargo `publish = false` or `publish = []`, own
+   * or inherited from `[workspace.package]`.
+   */
   private: boolean
   description: string | null
   /** Workspace declarations: node `workspaces` globs, or cargo `[workspace].members`. */
@@ -55,9 +58,9 @@ export interface ManifestInfo {
   hasBin: boolean
   deps: DepDecl[]
   /**
-   * Set when the manifest could not be parsed. The entry still appears in the
-   * walk result (with empty/default fields) so a malformed file never aborts
-   * the walk — it just carries its error.
+   * Set when the manifest could not be read or parsed. The entry still appears
+   * in the walk result (with empty/default fields) so a malformed file never
+   * aborts the walk — it just carries its error.
    *
    * Explicitly `null` rather than absent, so a serialized `ManifestInfo` has
    * the same key set as the Rust peer's `Option<String>`.
@@ -69,28 +72,35 @@ export interface ManifestInfo {
 export interface GraphNode {
   /**
    * Stable id: the manifest name when it has one, else its root-relative dir
-   * (`'.'` for the walk root). De-collided with a suffix if two manifests
-   * would otherwise share an id — see the graph `warnings`.
+   * (`'.'` for the walk root). A manifest whose name is taken goes by its dir,
+   * else by a suffixed name — see the graph `warnings`. An external node goes
+   * by the dependency's name, a directory group by its dir, each with a suffix
+   * when that is taken.
    */
   id: string
   name: string | null
   /**
-   * Root-relative dir for in-set manifests and synthetic groups; null for
-   * external nodes.
+   * Root-relative dir for in-set manifests, the repo and directory groups;
+   * null for external nodes and their groups.
    */
   dir: string | null
   /**
    * For in-set nodes, the manifest's ecosystem. For external nodes, the
-   * ecosystem of the (first) manifest that declared the dependency. For a
-   * synthetic group, null — a directory belongs to no ecosystem.
+   * ecosystem of the manifests that declared the dependency, and for an
+   * external group that of its nodes. Null for the repo and a directory group
+   * — a directory belongs to no ecosystem.
    */
   ecosystem: Ecosystem | null
-  /** True for a dependency named by some manifest but not present in the walked set. */
+  /**
+   * True for a dependency named by some manifest but not present in the walked
+   * set, and for the group such nodes gather under.
+   */
   external: boolean
   kind: NodeKind
   /**
-   * The containing node's id. Null for containment roots: the repo node, and
-   * any external node not placed under an external group.
+   * The containing node's id. Null for containment roots: the repo node, each
+   * external group, and any external node not placed under one. Null on every
+   * node until `applyContainment` runs.
    */
   parent: string | null
   /** The full manifest, for in-set nodes. */

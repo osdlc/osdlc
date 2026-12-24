@@ -1,21 +1,18 @@
 import type { FileContent, LinguistAttributes } from '../types.ts'
-import {
-  createGroupClassifier,
-  FILE_GROUPS,
-  isUnreviewed,
-  kindInGroup,
-  type GroupRules,
-} from '../groups.ts'
-import { addKindCounts, countKinds, emptyKindCounts, firstLine, splitLines } from '../scan/kinds.ts'
+import { createGroupClassifier, isUnreviewed, kindInGroup, type GroupRules } from '../groups.ts'
+import { countKinds, firstLine, splitLines } from '../scan/kinds.ts'
 import { createScannerRegistry, type ScannerRegistry } from '../scan/registry.ts'
 import { listed, READER_NAME } from './notes.ts'
 import type { CountReport } from './schema.ts'
+import { createTally } from './tally.ts'
 
 /**
  * A file to count: its path, its content as read, and what `.gitattributes` says about it.
  */
 export interface CountFile {
   path: string
+  /** The path from the repository's root, when `path` is from a directory below it. Default `path`. */
+  rootPath?: string | undefined
   content: FileContent
   attributes?: LinguistAttributes | undefined
 }
@@ -31,8 +28,6 @@ export interface CountOptions {
   detail?: boolean
 }
 
-type Language = CountReport['languages'][number]
-
 /**
  * Assembles a {@link CountReport} from files read: an array, or any iterable,
  * such as one that reads each file as it is asked for, so only one is held.
@@ -45,23 +40,13 @@ export function buildCountReport(
 ): CountReport {
   const registry = options.registry ?? createScannerRegistry()
   const classifyGroup = createGroupClassifier(options.groups)
-  const total = emptyKindCounts()
-  const languages = new Map<string | null, Language>()
-  const groups = Object.fromEntries(
-    FILE_GROUPS.map((g) => [
-      g,
-      { files: 0, lines: 0, kinds: isUnreviewed(g) ? null : emptyKindCounts() },
-    ]),
-  ) as CountReport['groups']
+  const tally = createTally()
   const fileList: NonNullable<CountReport['fileList']> = []
   const skipped: CountReport['skipped'] = []
   let unknown = 0
   const failed: Record<'table' | 'one-line', string[]> = { table: [], 'one-line': [] }
-  let lines = 0
-  let read = 0
 
   for (const file of files) {
-    read += 1
     if (file.content.kind !== 'text') {
       skipped.push({ path: file.path, reason: file.content.kind })
       continue
@@ -70,40 +55,22 @@ export function buildCountReport(
     const language = registry.languageOf(file.path, firstLine(text))
     const group = classifyGroup({
       path: file.path,
+      rootPath: file.rootPath,
       category: language.category,
       attributes: file.attributes,
       text,
     })
-    const g = groups[group]
     // Generated and vendored files are counted by lines only, so they are not scanned.
-    const scan = g.kinds === null ? null : registry.scan(text, file.path)
+    const scan = isUnreviewed(group) ? null : registry.scan(text, file.path)
     const lineCount = scan === null ? splitLines(text).length : scan.kinds.length
-    g.files += 1
-    g.lines += lineCount
-    lines += lineCount
-    let kinds = null
-    if (scan !== null && g.kinds !== null) {
-      kinds = countKinds(scan.kinds.map((k) => kindInGroup(group, k)))
-      addKindCounts(g.kinds, kinds)
-      addKindCounts(total, kinds)
-      const row = languages.get(scan.name) ?? {
-        language: scan.name,
-        files: 0,
-        lines: 0,
-        kinds: emptyKindCounts(),
-      }
-      row.files += 1
-      row.lines += lineCount
-      addKindCounts(row.kinds, kinds)
-      languages.set(scan.name, row)
-      if (scan.fallback?.reason === 'unknown-language') unknown += 1
-      else if (scan.fallback !== null && scan.reader !== 'scanner') {
-        failed[scan.reader].push(`${file.path} (${scan.fallback.detail})`)
-      }
+    const kinds = scan === null ? null : countKinds(scan.kinds.map((k) => kindInGroup(group, k)))
+    if (scan?.fallback?.reason === 'unknown-language') unknown += 1
+    else if (scan !== null && scan.fallback !== null && scan.reader !== 'scanner') {
+      failed[scan.reader].push(`${file.path} (${scan.fallback.detail})`)
     }
-    if (options.detail === true) {
-      fileList.push({ path: file.path, language: language.name, group, lines: lineCount, kinds })
-    }
+    const row = { path: file.path, language: language.name, group, lines: lineCount, kinds }
+    tally.add(row)
+    if (options.detail === true) fileList.push(row)
   }
 
   const notes: string[] = []
@@ -123,13 +90,7 @@ export function buildCountReport(
     schema: 1,
     source,
     paths: [...paths],
-    files: read - skipped.length,
-    lines,
-    kinds: total,
-    languages: [...languages.values()].sort(
-      (a, b) => b.lines - a.lines || (a.language ?? '').localeCompare(b.language ?? ''),
-    ),
-    groups,
+    ...tally.counts(),
     fileList: options.detail === true ? fileList : null,
     skipped,
     notes,

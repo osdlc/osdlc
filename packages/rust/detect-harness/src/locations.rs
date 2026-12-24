@@ -224,8 +224,8 @@ pub struct ProcessSigns {
     /// The basename of the process's first argument, one per command name the
     /// harness is started by.
     pub names: Vec<String>,
-    /// A part of a later argument that must also be there, for a name another
-    /// program could carry (Cursor's `agent`).
+    /// A part of an argument, the process's own path included, that must also
+    /// be there, for a name another program could carry (Cursor's `agent`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker: Option<String>,
     /// First arguments, after the name, of processes that carry the name and
