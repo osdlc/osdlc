@@ -21,12 +21,12 @@ import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
 import {
   createSourceRunner,
   sourceItemKey,
-  type PaletteSearchContext,
-  type PaletteSource as CoreSource,
+  type PaletteItem as SourceRow,
+  type PaletteSource as RowSource,
 } from '@osdlc/command-palette'
 import { createPaletteContributions } from '@osdlc/command-palette/vue'
 
-export { sourceItemKey, type PaletteSearchContext }
+export { sourceItemKey }
 
 /** A token in the palette's field. ⌫ in an empty field calls `remove`. */
 export interface PaletteToken {
@@ -61,6 +61,14 @@ export interface PaletteGroup {
   items: PaletteItem[]
 }
 
+/** What a source is asked for besides the query. */
+export interface PaletteSearchContext {
+  /** The active scope chip's id, or `undefined` for all. */
+  scope?: string
+  /** Aborted when a newer request supersedes this one. Pass it to `fetch`. */
+  signal: AbortSignal
+}
+
 /**
  * Rows that arrive asynchronously for a query, such as a server search.
  *
@@ -69,7 +77,17 @@ export interface PaletteGroup {
  * signal. A source that throws marks the run as failed; the other sources' rows
  * still show.
  */
-export type PaletteSource = CoreSource<PaletteItem>
+export interface PaletteSource {
+  /** Unique within the contribution. */
+  id: string
+  /** The heading of the group its rows form. */
+  label?: string
+  /** Fewer typed characters than this and the source is not asked. Default 1. */
+  minChars?: number
+  /** The scope ids the source answers under. Omitted: every scope. */
+  scopes?: readonly string[]
+  search: (query: string, context: PaletteSearchContext) => Promise<PaletteItem[]>
+}
 
 export interface CommandPaletteContribution {
   /** An icon name drawn at the start of the field, before the token. */
@@ -127,16 +145,20 @@ export interface ResolvedPalette {
   leads: Map<string, PaletteLead>
 }
 
+/** A row under its palette-wide key. */
+interface KeyedRow {
+  key: string
+  item: PaletteItem
+}
+
 function resolveRows(
-  groups: readonly { label?: string; items: readonly PaletteItem[] }[],
-  keyOf: (groupIndex: number, itemKey: string) => string,
+  groups: readonly { label?: string; rows: readonly KeyedRow[] }[],
 ): ResolvedPalette {
   const runners = new Map<string, () => void | Promise<void>>()
   const leads = new Map<string, PaletteLead>()
-  const resolved = groups.map((group, gi) => ({
-    label: group.label,
-    items: group.items.map((item) => {
-      const key = keyOf(gi, item.key)
+  const resolved = groups.map(({ label, rows }) => ({
+    label,
+    items: rows.map(({ key, item }) => {
       runners.set(key, item.run)
       if (item.lead) leads.set(key, item.lead)
       return { key, label: item.label, trailingText: item.hint, disabled: item.disabled }
@@ -149,7 +171,12 @@ function resolveRows(
 export function resolvePaletteContribution(
   contribution: CommandPaletteContribution | null,
 ): ResolvedPalette {
-  return resolveRows(contribution?.groups ?? [], contributedItemKey)
+  return resolveRows(
+    (contribution?.groups ?? []).map(({ label, items }, gi) => ({
+      label,
+      rows: items.map((item) => ({ key: contributedItemKey(gi, item.key), item })),
+    })),
+  )
 }
 
 export interface PaletteSourceRun {
@@ -174,13 +201,33 @@ export interface PaletteSourceRunner {
   cancel: () => void
 }
 
+/**
+ * The source as the package's runner takes it. The runner copies the rows it gets, so each one
+ * carries the source's own row, which may be a class instance.
+ */
+function toRowSource(source: PaletteSource): RowSource<SourceRow & KeyedRow> {
+  return {
+    id: source.id,
+    label: source.label,
+    minChars: source.minChars,
+    scopes: source.scopes,
+    search: async (query, context) =>
+      (await source.search(query, context)).map((item) => ({
+        key: item.key,
+        label: item.label,
+        item,
+      })),
+  }
+}
+
 export function createPaletteSourceRunner(): PaletteSourceRunner {
   const runner = createSourceRunner()
   return {
     async run(sources, query, scope) {
-      const found = await runner.run(sources, query, scope)
-      // The runner has already given each row its palette-wide key.
-      return found && { rows: resolveRows(found.groups, (_, key) => key), failed: found.failed }
+      const found = await runner.run(sources.map(toRowSource), query, scope)
+      if (!found) return null
+      const rows = resolveRows(found.groups.map(({ label, items }) => ({ label, rows: items })))
+      return { rows, failed: found.failed }
     },
     cancel: runner.cancel,
   }

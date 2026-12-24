@@ -79,6 +79,12 @@ describe('DsCommandPalette in its modal', () => {
     expect(updates[0]).toBe(false)
   })
 
+  test('an Escape on a scope chip closes it once', () => {
+    const { updates, chip, escape } = mount()
+    escape(chip)
+    expect(updates).toEqual([false])
+  })
+
   test('a press on a toast leaves it open', () => {
     const { modal } = mount()
     const card = document.createElement('div')

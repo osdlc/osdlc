@@ -17,7 +17,7 @@ export type DsPaletteModifiers = PaletteModifiers
 // attributes. Wiring the actual ⌘K shortcut and building the item list from app
 // routes/actions is a consuming-app concern.
 //
-// Disabled rows show, but the arrow keys skip them and they are never active.
+// Disabled rows show, but the arrow keys skip them and the palette never makes one active.
 //
 // Do NOT use for a persistently-open list (use `DsMenu` directly) or a
 // single flat list with no search need (also `DsMenu`) — this component's
@@ -157,26 +157,28 @@ const { groups: filteredGroups, items: flatItems, announcement } = palette
 // Mounted already open, as under a host's own `v-if`, the first row is active too.
 if (props.modelValue && activeKey.value === null) activeKey.value = topHit(flatItems.value)
 
-/** `useCommandPalette` closes on Escape; two of them are not its to handle. */
-function guardEscape(handle: (event: KeyboardEvent) => void) {
-  return (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      // It discards the composition, and the dialog around the field would close on it.
-      if (isComposingKey(event)) return event.stopPropagation()
-      if (backActive()) return
-    }
-    handle(event)
-  }
-}
-
 function inputProps() {
   const attrs = palette.getInputProps()
-  return { ...attrs, onKeydown: guardEscape(attrs.onKeydown) }
+  return {
+    ...attrs,
+    onKeydown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        // It discards the composition, and the dialog around the field would close on it.
+        if (isComposingKey(event)) return event.stopPropagation()
+        if (backActive()) return
+      }
+      attrs.onKeydown(event)
+    },
+  }
 }
 
 function chipProps(chip: DsPaletteScope) {
   const attrs = palette.getScopeProps(chip)
-  return { ...attrs, onKeydown: guardEscape(attrs.onKeydown) }
+  return {
+    ...attrs,
+    // The modal closes on Escape, or leaves it to the close watcher.
+    onKeydown: (event: KeyboardEvent) => event.key !== 'Escape' && attrs.onKeydown(event),
+  }
 }
 
 // `content` is spread onto the dialog element, so the look reaches the surface
