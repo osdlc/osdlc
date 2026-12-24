@@ -65,6 +65,29 @@ async function holdRefLock(repo: string, ref: string): Promise<{ release: () => 
   }
 }
 
+/**
+ * Git options for `repo` whose first fetch that needs a pack loses a race: git
+ * runs the hook after the fetch read the local refs and before it locks them,
+ * and the hook runs `command`, as another process in the ref store would.
+ * `raced` tells whether that worked. git ignores the hook in a repository's own
+ * config, hence `GIT_CONFIG_GLOBAL`.
+ */
+function raceTheFetch(repo: string, command: string) {
+  const file = (name: string) => join(env.root, name).replaceAll('\\', '/')
+  writeFileSync(
+    file('race.sh'),
+    `[ -e '${file('raced')}' ] || { ${command} && : > '${file('raced')}'; }\nexec "$@"\n`,
+  )
+  writeFileSync(
+    file('race.gitconfig'),
+    `[uploadpack]\n\tpackObjectsHook = "sh '${file('race.sh')}'"\n`,
+  )
+  return {
+    raced: () => existsSync(file('raced')),
+    opts: { cwd: repo, env: { GIT_CONFIG_GLOBAL: file('race.gitconfig') } },
+  }
+}
+
 function installAuthorityHook(name: string, body: string): void {
   const hook = join(env.authority, 'hooks', name)
   mkdirSync(dirname(hook), { recursive: true })
@@ -484,6 +507,20 @@ describe('fetchRef', () => {
     }
   }, 30_000)
 
+  test('retries when another process deletes the local ref during the fetch', () => {
+    const s1 = commit({ n: 1 })
+    casCreate(env.authority, REF, s1, at(env.worker))
+    const reader = env.reader('deleted')
+    fetchRef(env.authority, REF, at(reader))
+    const s2 = commit({ n: 2 }, s1)
+    casReplace(env.authority, REF, s1, s2, at(env.worker))
+    // The hook runs in the authority, with GIT_DIR set to it.
+    const gitDir = join(reader, '.git').replaceAll('\\', '/')
+    const race = raceTheFetch(reader, `git --git-dir='${gitDir}' update-ref -d ${REF}`)
+    expect(fetchRef(env.authority, REF, race.opts).sha).toBe(s2)
+    expect(race.raced()).toBe(true)
+  })
+
   test('retries while another process holds the local ref lock', async () => {
     const sha = commit()
     casCreate(env.authority, REF, sha, at(env.worker))
@@ -534,6 +571,20 @@ describe('fetchNamespace', () => {
     fetchNamespace(env.authority, 'refs/locks', at(reader))
     env.authorityGit.rawChecked(['update-ref', '-d', REF])
     expect(fetchNamespace(env.authority, 'refs/locks', at(reader))).toEqual({})
+  })
+
+  test('retries when another process deletes a local ref during the fetch', () => {
+    const s1 = commit({ n: 1 })
+    casCreate(env.authority, REF, s1, at(env.worker))
+    const reader = env.reader('deleted-ns')
+    fetchNamespace(env.authority, 'refs/locks', at(reader))
+    const s2 = commit({ n: 2 }, s1)
+    casReplace(env.authority, REF, s1, s2, at(env.worker))
+    // The hook runs in the authority, with GIT_DIR set to it.
+    const gitDir = join(reader, '.git').replaceAll('\\', '/')
+    const race = raceTheFetch(reader, `git --git-dir='${gitDir}' update-ref -d ${REF}`)
+    expect(fetchNamespace(env.authority, 'refs/locks', race.opts)).toEqual({ [REF]: s2 })
+    expect(race.raced()).toBe(true)
   })
 
   test('retries while another process holds a local ref lock', async () => {

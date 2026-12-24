@@ -16,7 +16,9 @@ pub enum PushOutcome {
 pub enum FetchFailure {
     /// The authority has no such ref.
     RefNotFound,
-    /// Another process holds the local ref. It clears in milliseconds: retry.
+    /// Another process got to the local ref first: it holds the ref's lock, or
+    /// it moved or deleted the ref during the fetch. It clears in milliseconds:
+    /// retry.
     LockContention,
     /// git failed for any other reason.
     GitFailed,
@@ -66,15 +68,35 @@ const NOT_FOUND_MARKERS: [&str; 5] = [
 ];
 
 /// git's messages when another process in the same ref store got to a local
-/// ref first: it holds the ref's lock file, or it moved the ref between this
-/// fetch reading it and writing it. Both clear on a retry. Other
-/// `cannot lock ref` failures, such as a directory/file ref clash, are
-/// permanent.
-const LOCAL_LOCK_MARKERS: [&str; 2] = [".lock': file exists", "but expected"];
+/// ref first: it holds the ref's lock file, or it moved or deleted the ref
+/// between this fetch reading it and writing it. All of them clear on a retry.
+/// The first two, and the one [`ref_deleted`] looks for, are `cannot lock ref`
+/// failures, the only form before git 2.51. Since then git also writes
+/// `fetching ref <ref> failed: <reason>`, where `reference already exists` can
+/// mean a held lock file. Other failures to update a local ref, such as a
+/// directory/file ref clash, are permanent.
+const LOCAL_LOCK_MARKERS: [&str; 5] = [
+    ".lock': file exists",
+    "but expected",
+    "failed: incorrect old value provided",
+    "failed: reference does not exist",
+    "failed: reference already exists",
+];
 
 fn has(text: &str, markers: &[&str]) -> bool {
     let low = text.to_lowercase();
     markers.iter().any(|m| low.contains(m))
+}
+
+/// Whether git found a local ref gone when it came to lock it:
+/// `cannot lock ref '<ref>': unable to resolve reference '<ref>'`. With a reason
+/// after the last quote (`: reference broken`), the ref cannot be read, which a
+/// retry does not fix.
+fn ref_deleted(text: &str) -> bool {
+    text.lines().any(|line| {
+        line.contains("unable to resolve reference '")
+            && line.trim_end_matches('\r').ends_with('\'')
+    })
 }
 
 /// Classify the stderr of a failed fetch, run in the C locale.
@@ -82,7 +104,7 @@ fn has(text: &str, markers: &[&str]) -> bool {
 pub fn fetch_failure(stderr: &str) -> FetchFailure {
     if has(stderr, &NOT_FOUND_MARKERS) {
         FetchFailure::RefNotFound
-    } else if has(stderr, &LOCAL_LOCK_MARKERS) {
+    } else if has(stderr, &LOCAL_LOCK_MARKERS) || ref_deleted(stderr) {
         FetchFailure::LockContention
     } else {
         FetchFailure::GitFailed
