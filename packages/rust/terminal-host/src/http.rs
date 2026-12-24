@@ -45,6 +45,7 @@
 //!
 //! In guarded mode the token endpoint is a 404, which tells a page its mode.
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -59,7 +60,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
+use tokio::runtime::RuntimeFlavor;
 use tokio::sync::mpsc;
+use tokio::task::{JoinHandle, spawn_blocking};
 use web_access::{AccessContext, Grant};
 
 use crate::wire::encode_attach_reply;
@@ -73,6 +76,12 @@ pub const TOKEN_HEADER: &str = "x-terminal-token";
 
 /// Frames queued for one socket; a full queue is [`Delivery::Lagging`].
 const QUEUE_FRAMES: usize = 1024;
+
+/// Input queued behind a write that blocks; more closes the socket.
+const INPUT_MAX: usize = 64 * 1024 * 1024;
+
+/// Why the socket closes on a frame a client may not send.
+const BAD_FRAME: &str = "bad terminal frame";
 
 /// Decides whether a request the web-access guard admitted may use the
 /// terminal. See [`TerminalHttp::guarded`].
@@ -345,22 +354,31 @@ async fn spawn(
 ) -> Reply<crate::SessionInfo> {
     // Opening a PTY and forking is blocking work; keep it off the runtime's workers.
     let host = Arc::clone(&t.host);
-    let info = tokio::task::spawn_blocking(move || host.spawn(req))
+    let info = spawn_blocking(move || host.spawn(req))
         .await
         .map_err(|e| HostError::Io(std::io::Error::other(e)))??;
     Ok(Json(info))
 }
 
-/// Not `spawn_blocking`: blocking tasks on different threads could reorder
-/// keystrokes. It blocks only while the child leaves a full PTY buffer unread;
-/// a per-session writer task would fix that, if it ever matters.
+/// Not `spawn_blocking`: requests handled one after the other could then reach
+/// the PTY in another order. The write blocks while the child leaves a full PTY buffer unread,
+/// so `in_place` keeps that from stalling the rest of the server.
 async fn write(
     State(t): State<TerminalHttp>,
     Query(q): Query<WriteQuery>,
     body: Bytes,
 ) -> Result<StatusCode, ApiError> {
-    t.host.write(&q.id, q.attachment.map(AttachmentId), &body)?;
+    in_place(|| t.host.write(&q.id, q.attachment.map(AttachmentId), &body))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Runs `f` here and now, handing this worker's other tasks to another thread
+/// first. A current-thread runtime has no other, and waits for `f`.
+fn in_place<R>(f: impl FnOnce() -> R) -> R {
+    match tokio::runtime::Handle::current().runtime_flavor() {
+        RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
+        _ => f(),
+    }
 }
 
 async fn resize(
@@ -450,7 +468,7 @@ async fn attach(
     // socket that opens and closes. Early frames queue behind the reply.
     let host = Arc::clone(&t.host);
     let id = q.id.clone();
-    let info = tokio::task::spawn_blocking(move || host.attach(&id, Arc::new(SocketSink(tx))))
+    let info = spawn_blocking(move || host.attach(&id, Arc::new(SocketSink(tx))))
         .await
         .map_err(|e| HostError::Io(std::io::Error::other(e)))??;
     // Created before `on_upgrade`: if the upgrade fails the closure is dropped
@@ -469,27 +487,130 @@ async fn serve_socket(
     info: AttachInfo,
     mut frames: mpsc::Receiver<Vec<u8>>,
 ) {
-    let reason = pump(&mut socket, &*guard.host, &guard.id, &info, &mut frames).await;
-    if let Err(code) = reason {
+    let mut input = Input::new(&guard);
+    let reason = pump(&mut socket, &mut input, &info, &mut frames).await;
+    // Detaches, so flow control no longer waits for this client's acks.
+    drop(guard);
+    if let Err((code, reason)) = reason {
         let _ = socket
             .send(Message::Close(Some(CloseFrame {
                 code,
-                reason: "bad terminal frame".into(),
+                reason: reason.into(),
             })))
             .await;
     }
-    // `guard` drops here and detaches.
+    // Closed first: what is left to write can wait for the program for long.
+    drop(socket);
+    input.finish().await;
+}
+
+/// What the client sent for the PTY, applied in order, one write at a time. A
+/// write can block for as long as the program does not read. It runs on a
+/// blocking thread, so the socket goes on taking frames, the acks above all: the
+/// program may not read before they let its output go on.
+///
+/// Past [`INPUT_MAX`] the socket is closed. Leaving frames in it instead would
+/// leave the acks behind them there too.
+struct Input {
+    host: Arc<dyn SessionHost>,
+    id: SessionId,
+    attachment: AttachmentId,
+    queue: VecDeque<Queued>,
+    /// Bytes in the queued writes.
+    queued: usize,
+    writing: Option<JoinHandle<Result<(), HostError>>>,
+}
+
+enum Queued {
+    Write(Vec<u8>),
+    Resize(u16, u16),
+}
+
+impl Input {
+    fn new(guard: &AttachGuard) -> Self {
+        Self {
+            host: Arc::clone(&guard.host),
+            id: guard.id.clone(),
+            attachment: guard.attachment,
+            queue: VecDeque::new(),
+            queued: 0,
+            writing: None,
+        }
+    }
+
+    /// Applies what is queued, up to and including the next write.
+    fn advance(&mut self) -> Result<(), HostError> {
+        while self.writing.is_none() {
+            match self.queue.pop_front() {
+                None => break,
+                Some(Queued::Resize(cols, rows)) => {
+                    self.host.resize(&self.id, self.attachment, cols, rows)?;
+                }
+                Some(Queued::Write(data)) => {
+                    // What `write` does for a `from`. Done here, as the client may
+                    // be detached by the time the write runs.
+                    if let Err(e) = self.host.focus(&self.id, self.attachment) {
+                        // Left for `finish`, which writes for a client that is gone.
+                        self.queue.push_front(Queued::Write(data));
+                        return Err(e);
+                    }
+                    self.queued -= data.len();
+                    self.write(vec![data]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, all: Vec<Vec<u8>>) {
+        let (host, id) = (Arc::clone(&self.host), self.id.clone());
+        self.writing = Some(spawn_blocking(move || {
+            all.iter().try_for_each(|data| host.write(&id, None, data))
+        }));
+    }
+
+    /// Waits for the write under way; pending while there is none.
+    async fn written(&mut self) -> Result<(), HostError> {
+        let Some(writing) = &mut self.writing else {
+            return std::future::pending().await;
+        };
+        let result = writing.await;
+        self.writing = None;
+        let result = result.unwrap_or_else(|e| Err(HostError::Io(std::io::Error::other(e))));
+        if result.is_err() {
+            // What follows a gap is not what the client typed.
+            self.queue.clear();
+        }
+        result
+    }
+
+    /// Writes the rest of what a client sent before it went.
+    async fn finish(mut self) {
+        if self.writing.is_some() && self.written().await.is_err() {
+            return;
+        }
+        let rest: Vec<_> = std::mem::take(&mut self.queue)
+            .into_iter()
+            .filter_map(|q| match q {
+                Queued::Write(data) => Some(data),
+                Queued::Resize(..) => None,
+            })
+            .collect();
+        if !rest.is_empty() {
+            self.write(rest);
+            let _ = self.written().await;
+        }
+    }
 }
 
 /// Runs until either side ends. `Err` carries the close code for a client that
-/// sent something other than a binary client frame.
+/// sent something other than a binary client frame, or too much input.
 async fn pump(
     socket: &mut WebSocket,
-    host: &dyn SessionHost,
-    id: &SessionId,
+    input: &mut Input,
     info: &AttachInfo,
     frames: &mut mpsc::Receiver<Vec<u8>>,
-) -> Result<(), u16> {
+) -> Result<(), (u16, &'static str)> {
     if socket
         .send(Message::Binary(encode_attach_reply(info).into()))
         .await
@@ -498,32 +619,44 @@ async fn pump(
         return Ok(());
     }
     loop {
-        tokio::select! {
+        let applied = tokio::select! {
             out = frames.recv() => {
                 // The sender lives in the host; it is gone once the host dropped the attachment.
                 let Some(bytes) = out else { return Ok(()) };
                 if socket.send(Message::Binary(bytes.into())).await.is_err() {
                     return Ok(());
                 }
+                continue;
             }
+            written = input.written() => written.and_then(|()| input.advance()),
             msg = socket.recv() => match msg {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return Ok(()),
-                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
-                Some(Ok(Message::Text(_))) => return Err(1003),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                Some(Ok(Message::Text(_))) => return Err((1003, BAD_FRAME)),
                 Some(Ok(Message::Binary(bytes))) => {
-                    let Ok(frame) = Frame::decode(&bytes) else { return Err(1007) };
-                    let applied = match frame.body {
-                        Body::Input { data } => host.write(id, Some(info.attachment), &data),
-                        Body::Resize { cols, rows } => host.resize(id, info.attachment, cols, rows),
-                        Body::Ack { bytes } => host.ack(id, info.attachment, bytes),
-                        _ => return Err(1003),
-                    };
-                    if applied.is_err() {
-                        // Session or attachment gone, or a PTY write or resize failed.
-                        return Ok(());
+                    let Ok(frame) = Frame::decode(&bytes) else { return Err((1007, BAD_FRAME)) };
+                    match frame.body {
+                        Body::Ack { bytes } => input.host.ack(&input.id, info.attachment, bytes),
+                        Body::Input { data } => {
+                            if input.writing.is_some() && input.queued + data.len() > INPUT_MAX {
+                                return Err((1009, "too much input waiting"));
+                            }
+                            input.queued += data.len();
+                            input.queue.push_back(Queued::Write(data));
+                            input.advance()
+                        }
+                        Body::Resize { cols, rows } => {
+                            input.queue.push_back(Queued::Resize(cols, rows));
+                            input.advance()
+                        }
+                        _ => return Err((1003, BAD_FRAME)),
                     }
                 }
             }
+        };
+        if applied.is_err() {
+            // Session or attachment gone, or a PTY write or resize failed.
+            return Ok(());
         }
     }
 }
@@ -555,6 +688,31 @@ mod tests {
             attachment: info.attachment,
         });
         assert_eq!(host.list()[0].attachments, 0);
+        host.kill(&id, None).unwrap();
+    }
+
+    #[tokio::test]
+    async fn input_queued_when_its_client_is_detached_is_written_whole() {
+        let host: Arc<dyn SessionHost> = Arc::new(InProcessHost::new(HostConfig::default()));
+        let id = host
+            .spawn(SpawnRequest::default().with_command("/bin/cat"))
+            .unwrap()
+            .id;
+        let info = host.attach(&id, Arc::new(Null)).unwrap();
+        let guard = AttachGuard {
+            host: Arc::clone(&host),
+            id: id.clone(),
+            attachment: info.attachment,
+        };
+        let mut input = Input::new(&guard);
+        for data in ["one\n", "two\n"] {
+            input.queued += data.len();
+            input.queue.push_back(Queued::Write(data.into()));
+        }
+        drop(guard);
+        assert!(matches!(input.advance(), Err(HostError::NoAttachment(..))));
+        input.finish().await;
+        assert_eq!(host.stats(&id).unwrap().bytes_out, 8);
         host.kill(&id, None).unwrap();
     }
 }

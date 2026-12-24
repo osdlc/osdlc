@@ -211,6 +211,100 @@ describe('rules', () => {
   })
 })
 
+describe('an inherited rule on a prop declared anew', () => {
+  const rule = {
+    forbiddenWhen: '{ forbiddenWhen: { prop: c, where: { s: open } } }',
+    allowedWhen: '{ allowedWhen: { prop: c, where: { s: closed } } }',
+    matchesWhen:
+      "{ matchesWhen: { prop: c, where: { s: open }, spec: { type: string, pattern: '^y' } } }",
+  }
+  const base = (r: string, name = 'R') =>
+    `  ${name}: { props: { s: { type: string }, c: { type: string } }, rules: [${r}] }\n`
+  const defaulted = (kind: string) =>
+    `rules.0 of a.R: 'c' has a default, so it is always present; ${kind} cannot test it`
+
+  it.each(Object.entries(rule))('is refused when the prop gains a default: %s', (kind, r) => {
+    const yaml = `records:\n${base(r)}kinds:\n  k: { extends: R, props: { c: { type: string, default: x } } }\n`
+    expect(brief(one(yaml).errors)).toEqual([['kinds.k.props.c', defaulted(kind)]])
+  })
+
+  it('is refused at `extends` when a later base gives the default', () => {
+    const D = '  D: { props: { c: { type: string, default: x } } }\n'
+    const kind = (bases: string) =>
+      `records:\n${base(rule.forbiddenWhen)}${D}kinds:\n  k: { extends: [${bases}], props: {} }\n`
+    expect(brief(one(kind('R, D')).errors)).toEqual([
+      ['kinds.k.extends', defaulted('forbiddenWhen')],
+    ])
+    // An earlier base's default is replaced with the prop.
+    const ir = irOf(kind('D, R'))
+    expect(readers(ir, 'k', { s: 'open' })).toEqual(all(true))
+    expect(readers(ir, 'k', { s: 'open', c: 'x' })).toEqual(all(false))
+  })
+
+  it('is refused once, where the default is, not in what extends that', () => {
+    const yaml = `records:\n  Leaf: { extends: Mid, props: {} }\n${base(rule.forbiddenWhen)}  Mid: { extends: R, props: { c: { type: string, default: x } } }\nkinds:\n  k: { extends: Leaf, props: {} }\n`
+    expect(brief(one(yaml).errors)).toEqual([['records.Mid.props.c', defaulted('forbiddenWhen')]])
+  })
+
+  it('is refused for each rule on the prop, named where it is declared', () => {
+    const rules = [rule.matchesWhen, rule.matchesWhen.replace('open', 'closed')].join(', ')
+    const yaml = `records:\n${base(rules)}  Mid: { extends: R, props: {} }\nkinds:\n  k: { extends: Mid, props: { c: { type: string, default: x } } }\n`
+    const message = defaulted('matchesWhen')
+    expect(brief(one(yaml).errors)).toEqual([
+      ['kinds.k.props.c', message],
+      ['kinds.k.props.c', message.replace('rules.0', 'rules.1')],
+    ])
+  })
+
+  it('is refused at `document.type` when that gives the prop', () => {
+    const yaml =
+      'records:\n  R: { props: { type: { list: { type: string } } }, rules: [{ contains: { prop: type, pattern: ^a } }] }\nkinds:\n  k: { extends: R, props: {}, document: { type: adr } }\n'
+    expect(brief(one(yaml).errors)).toEqual([
+      ['kinds.k.document.type', "rules.0 of a.R: 'type' is not a list"],
+    ])
+  })
+
+  it('is refused in the file and pack of the new declaration', () => {
+    const r = loadTree(
+      {
+        'a/pack.yaml': head('a', `records:\n${base(rule.forbiddenWhen)}`),
+        'b/pack.yaml': head('b', "requires: { a: '*' }\ninclude: [more.yaml]\n"),
+        'b/more.yaml':
+          'kinds:\n  k: { extends: a.R, props: { c: { type: string, default: x } } }\n',
+      },
+      'b',
+    )
+    expect(brief(r.errors)).toEqual([['kinds.k.props.c', defaulted('forbiddenWhen')]])
+    expect(r.errors[0]!.file).toMatch(/more\.yaml$/)
+  })
+
+  it('is refused when the prop is no longer the shape the rule reads', () => {
+    const matches = `records:\n${base(rule.matchesWhen)}kinds:\n  k: { extends: R, props: { c: { type: integer } } }\n`
+    expect(brief(one(matches).errors)).toEqual([
+      [
+        'kinds.k.props.c',
+        "rules.0 of a.R: its spec is a string, but 'c' is a number; it can never hold",
+      ],
+    ])
+    const contains =
+      'records:\n  R: { props: { t: { list: { type: string } } }, rules: [{ contains: { prop: t, pattern: ^a } }] }\nkinds:\n  k: { extends: R, props: { t: { type: string } } }\n'
+    expect(brief(one(contains).errors)).toEqual([
+      ['kinds.k.props.t', "rules.0 of a.R: 't' is not a list"],
+    ])
+  })
+
+  it('holds when the prop is narrowed, or is one requiredWhen names and gains a default', () => {
+    const narrowed = irOf(
+      `records:\n${base(rule.forbiddenWhen)}kinds:\n  k: { extends: R, props: { s: { enum: [closed, done] }, c: { enum: [x, y] } } }\n`,
+    )
+    expect(readers(narrowed, 'k', { s: 'closed', c: 'x' })).toEqual(all(true))
+    const required = irOf(
+      `records:\n${base('{ requiredWhen: { prop: c, where: { s: open } } }')}kinds:\n  k: { extends: R, props: { c: { type: string, default: x } } }\n`,
+    )
+    expect(createValidator(required)('k', { s: 'open' }).value).toEqual({ s: 'open', c: 'x' })
+  })
+})
+
 describe('the validator does not read what an object has from its prototype', () => {
   it('so a __proto__ key does not stand in for a required prop', () => {
     const ir = irOf(

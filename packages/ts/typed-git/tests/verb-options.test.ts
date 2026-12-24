@@ -151,7 +151,7 @@ describe('argv, the same on both clients', () => {
   })
 
   test('hasStagedChanges reads exit 1 as true and 0 as false; anything else throws', async () => {
-    const argv = 'diff --cached --quiet'
+    const argv = 'diff --no-relative --cached --quiet'
     for (const [exitCode, want] of [
       [0, false],
       [1, true],
@@ -159,7 +159,7 @@ describe('argv, the same on both clients', () => {
       const { s, sync, asyncGit } = clients({ [argv]: { exitCode } })
       expect(sync.hasStagedChanges()).toBe(want)
       expect(await asyncGit.hasStagedChanges()).toBe(want)
-      expect(s.calls).toEqual([['diff', '--cached', '--quiet']])
+      expect(s.calls).toEqual([['diff', '--no-relative', '--cached', '--quiet']])
     }
     const { sync, asyncGit } = clients({ [argv]: { exitCode: 129, stderr: 'usage' } })
     expect(() => sync.hasStagedChanges()).toThrow(FailureError)

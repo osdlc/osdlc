@@ -106,6 +106,11 @@ describe('padRowSplice', () => {
     expect(pad('| a', 2)).toBe('| a |  |')
   })
 
+  test('a trailing backslash does not escape the new pipe', () => {
+    expect(pad('|a\\', 2)).toBe('|a\\ ||')
+    expect(pad('|a\\\\', 2)).toBe('|a\\\\||')
+  })
+
   test('a wide enough row is left alone', () => {
     expect(pad('| a | b |', 2)).toBeNull()
   })
@@ -132,6 +137,15 @@ describe('deleteCellSplice', () => {
 
   test('an unclosed last cell takes the pipe before it', () => {
     expect(del('| a | b', 1)).toBe('| a ')
+  })
+
+  test('keeps the pipe that the rest of the row needs', () => {
+    expect(del('a | | b', 0)).toBe('| | b')
+    expect(del('a | - | b', 0)).toBe('| - | b')
+    expect(del('a |', 0)).toBe('|')
+    expect(del('a', 0)).toBe('|')
+    expect(del('| | b', 1)).toBe('| |')
+    expect(del('--- | ---', 1)).toBe('--- |')
   })
 
   test('a missing cell leaves the row alone', () => {
