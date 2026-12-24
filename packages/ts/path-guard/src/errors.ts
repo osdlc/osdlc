@@ -10,8 +10,8 @@
  * - `escapes`: the path is proved to lie outside the root, or the `Resolver`
  *   gave a real path that is not canonical, which the guard does not trust.
  * - `unresolvable`: the check followed more than `MAX_LINK_HOPS` links, spent
- *   its resolver calls or met a path that is too long for the operating
- *   system, so it cannot prove where the path lands.
+ *   its resolver calls or, except on Windows, met a path that is too long for
+ *   the operating system, so it cannot prove where the path lands.
  * - `empty_root`: the root is the empty path.
  * - `not_under_root`: `lexical.toRelative` was given a path that does not
  *   start with the root.
