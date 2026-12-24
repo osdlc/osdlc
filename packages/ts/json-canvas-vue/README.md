@@ -35,7 +35,8 @@ npm install @osdlc/json-canvas-vue
 
 `pnpm add @osdlc/json-canvas-vue` and `yarn add @osdlc/json-canvas-vue` work
 too. Vue `^3.5.2` is a peer dependency. The package depends on
-`@osdlc/json-canvas-core` and [DOMPurify](https://github.com/cure53/DOMPurify).
+`@osdlc/json-canvas-core`, [DOMPurify](https://github.com/cure53/DOMPurify) and
+[TanStack Hotkeys](https://tanstack.com/hotkeys).
 
 ESM only. Node.js 22 or later. The package ships compiled JavaScript and
 declarations in `dist/`, so no bundler setting is needed for it.
