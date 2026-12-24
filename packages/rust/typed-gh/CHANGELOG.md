@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- "API rate limit already exceeded", GitHub's words once the limit is spent, is
+  `GhFailureKind::RateLimited`. Over GraphQL it was `Exit`, and with a 403
+  `NotAuthenticated`, whose hint is to check the token's permission.
+- A run stopped for writing more output than the run options allow, or one the
+  runner lost track of, says so before gh's stderr. `GhError::detail` held the
+  stderr alone.
+
 ## [0.22.0]
 
 First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.

@@ -25,7 +25,8 @@ import { type Failure } from '@osdlc/result'
  *   api.github.com", "Could not resolve host", "dial tcp", "i/o timeout");
  * - `not-found`: GitHub has no such thing, or hides it ("Could not resolve to a
  *   PullRequest", "HTTP 404", "no pull requests found for branch");
- * - `rate-limited`: "API rate limit exceeded", "secondary rate limit", "HTTP 429";
+ * - `rate-limited`: "API rate limit exceeded", "API rate limit already exceeded",
+ *   "secondary rate limit", "HTTP 429";
  * - `unreadable`: `gh` exited 0 but its output could not be read completely
  *   (malformed JSON, a partial GraphQL answer, a review-thread list cut short).
  */
@@ -50,7 +51,7 @@ const INSTALL_HINT = 'Install it from https://cli.github.com, then run `gh auth 
 
 /** gh's own refusal of a flag, command or `--json` field it does not have, at the start of a line. */
 const TOO_OLD = /^(?:unknown (?:flag|shorthand flag|command)\b|Unknown JSON field:)/m
-const RATE_LIMITED = /API rate limit exceeded|secondary rate limit|rate limit exceeded|HTTP 429/i
+const RATE_LIMITED = /rate limit (?:already )?exceeded|secondary rate limit|HTTP 429/i
 const NOT_AUTHENTICATED =
   /gh auth login|HTTP 401|HTTP 403|Bad credentials|authentication required|not logged in/i
 const NETWORK =
