@@ -35,7 +35,8 @@ npm install @osdlc/json-canvas-vue
 
 `pnpm add @osdlc/json-canvas-vue` and `yarn add @osdlc/json-canvas-vue` work
 too. Vue `^3.5.2` is a peer dependency. The package depends on
-`@osdlc/json-canvas-core` and [DOMPurify](https://github.com/cure53/DOMPurify).
+`@osdlc/json-canvas-core`, [DOMPurify](https://github.com/cure53/DOMPurify) and
+[TanStack Hotkeys](https://tanstack.com/hotkeys).
 
 ESM only. Node.js 22 or later. The package ships compiled JavaScript and
 declarations in `dist/`, so no bundler setting is needed for it.
@@ -172,6 +173,27 @@ const nodeComponents: NodeComponents = { text: Shout }
 
 Pass it as `:node-components="nodeComponents"`. A kind you leave out keeps the
 built-in body. Group nodes cannot be replaced.
+
+## Keyboard
+
+While the board has focus:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl/Cmd+A | Select every node |
+| Ctrl/Cmd+Z, then Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y | Undo, redo |
+| Ctrl/Cmd+`=` or `+`, `-`, `0` | Zoom in, zoom out, reset the zoom |
+| Delete or Backspace | Delete the selected nodes |
+| Escape | Clear the selection |
+| Space, held | Pan by dragging |
+
+On a `readonly` board only the zoom chords work.
+
+Ctrl and Cmd both count on every platform. The letters also work on a layout
+that does not type them, such as Ctrl+Z on a Russian keyboard. A letter or zoom
+chord with another modifier is left to the browser, except the Shift that your
+layout needs to type the symbol or digit. Delete, Backspace, Escape and Space
+act whatever modifier is held.
 
 ## Read-only
 

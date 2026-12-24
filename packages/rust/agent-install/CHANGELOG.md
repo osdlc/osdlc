@@ -16,6 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   arguments, output and exit codes. Checked against the shared conformance
   suite `packages/conformance/agent-install/suite.json`.
 
+- `process_groups` in `RunOptions` and `CliOptions`: a command-seam
+  `ProcessGroups` handle that stops a running install.
+
+### Fixed
+
+- claude is installed under `home`. Its installer read the user's `HOME`
+  whatever `home` said, so the last step found no CLI under `home`. The plan's
+  step is now `env HOME=<home> bash <script> <version>`.
+- SIGINT, SIGTERM or SIGHUP sent to the `agent-install` command stops the
+  program it is running, and the command exits 128 plus the signal's number.
+  The program was left running.
+- A relative home or work folder, `HOME`, `RUNNER_TEMP` or `TMPDIR` starts at
+  the current folder. The steps used it from two folders. An empty path is
+  refused as `usage`, and an empty `TMPDIR` means `/tmp`.
+- The error of a program that ran out of time, or that a signal ended, says so
+  before the program's own text.
+- An unknown option that holds a space is named whole.
+
 ### Security
 
 - Without `RUNNER_TEMP`, downloads go to a new folder in the system temp folder

@@ -153,6 +153,14 @@ fn golden_vectors_encode_and_decode() {
 }
 
 #[test]
+fn hex_with_anything_but_digits_is_refused() {
+    assert_eq!(from_hex("0aFF"), Some(vec![0x0a, 0xff]));
+    for bad in ["0", "0g", "+1", "\u{e9}"] {
+        assert_eq!(from_hex(bad), None, "{bad}");
+    }
+}
+
+#[test]
 fn malformed_frames_are_rejected() {
     assert_eq!(Frame::decode(&[1, 0, 0]), Err(FrameError::Short(3)));
     let mut bad = vec![0x7f];

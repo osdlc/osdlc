@@ -4,13 +4,13 @@
  *
  * A flow element is a bracketed, comma-separated value, so each edit is one
  * replacement, insertion or deletion inside the brackets. New values are
- * written in flow style, on one line (`flowText` in render.ts has the one
- * exception).
+ * written in flow style, on one line.
  */
 import { keyEq } from './edit.ts'
 import {
   type Cx,
   type Edits,
+  MERGED,
   ambiguousAt,
   conflictAt,
   mismatch,
@@ -21,7 +21,15 @@ import {
 } from './path.ts'
 import { flowKey, flowText } from './render.ts'
 import { rangeIsStringKey } from './resolve.ts'
-import { type FlowElem, type Range, flowElems, skipNode } from './spans.ts'
+import {
+  type FlowElem,
+  type Range,
+  flowElems,
+  flowValueHasComment,
+  hasComment,
+  isBareKey,
+  skipNode,
+} from './spans.ts'
 import { trim, trimEndChars, trimStartChars } from './text.ts'
 import { type YamlValue, isEmptyCollection, sameValue } from './value.ts'
 
@@ -87,12 +95,8 @@ function vivify(cx: Cx, elem: FlowElem, depth: number): Edits {
   const next = depth + 1
   const lastNext = next + 1 === cx.path.length
   switch (cx.op.kind) {
-    case 'set': {
-      if (cx.src.slice(elem.valueRange.start, elem.valueRange.end).includes('#')) {
-        throw unsupported(cx, 'a comment inside the flow collection')
-      }
-      return [{ range: elem.valueRange, text: flowText(nest(cx, next, cx.op.value)) }]
-    }
+    case 'set':
+      return replace(cx, elem, nest(cx, next, cx.op.value))
     case 'remove':
       if (lastNext) return []
       break
@@ -105,6 +109,17 @@ function vivify(cx: Cx, elem: FlowElem, depth: number): Edits {
       break
   }
   throw notFound(cx, next)
+}
+
+/**
+ * `value` in the place of an element's value, after a `:` of its own for a key
+ * that has none. A comment inside the old value is a refusal, so none is lost.
+ */
+function replace(cx: Cx, elem: FlowElem, value: YamlValue): Edits {
+  if (flowValueHasComment(cx.events, cx.src, elem)) {
+    throw unsupported(cx, 'a comment inside the flow collection')
+  }
+  return [{ range: elem.valueRange, text: `${isBareKey(elem) ? ': ' : ''}${flowText(value)}` }]
 }
 
 /** The last segment names an element that exists. */
@@ -120,7 +135,7 @@ function leaf(
     case 'set': {
       const current = elemValue(child, elems, i)
       if (current !== undefined && sameValue(current, cx.op.value)) return []
-      return [{ range: elem.valueRange, text: flowText(cx.op.value) }]
+      return replace(cx, elem, cx.op.value)
     }
     case 'remove':
       return remove(cx, openIdx, elems, i)
@@ -139,6 +154,7 @@ function leaf(
 
 /** The last segment names an element that is not there. */
 function absent(cx: Cx, elems: readonly FlowElem[], depth: number, last: boolean): Edits {
+  if (cx.op.kind !== 'set' && elems.some((e) => e.key?.text === '<<')) throw unsupported(cx, MERGED)
   const seg = cx.path[depth] as string | number
   switch (cx.op.kind) {
     case 'set': {
@@ -189,12 +205,10 @@ function append(cx: Cx, elems: readonly FlowElem[], text: string): Edits {
 function remove(cx: Cx, openIdx: number, elems: readonly FlowElem[], i: number): Edits {
   const src = cx.src
   const elem = elems[i] as FlowElem
-  const hasHash = (r: Range): boolean => src.slice(r.start, r.end).includes('#')
+  const hasHash = (r: Range): boolean => hasComment(src.slice(r.start, r.end))
   let range: Range
   if (elems.length === 1) {
     const open = (cx.events[openIdx]?.start ?? 0) + 1
-    // The end event's span starts at the closing bracket. Its end can run
-    // on over a comment after the collection.
     const close = cx.events[skipNode(cx.events, openIdx) - 1]?.start ?? 0
     if (src[close] !== '}' && src[close] !== ']') {
       throw unsupported(cx, 'a flow collection whose end was not found')
@@ -210,10 +224,10 @@ function remove(cx: Cx, openIdx: number, elems: readonly FlowElem[], i: number):
     range = { start: (elems[i - 1] as FlowElem).valueRange.end, end: elem.valueRange.end }
   }
   // A `#` in a scalar is text. Between elements, between a key and its value,
-  // or inside a nested collection it may be a comment.
+  // or between the scalars of a nested collection it may be a comment.
   const keyGap =
     elem.key !== undefined && hasHash({ start: elem.key.range.end, end: elem.valueRange.start })
-  const nested = cx.events[elem.valueIdx]?.kind !== 'scalar' && hasHash(elem.valueRange)
+  const nested = flowValueHasComment(cx.events, src, elem)
   let separator: boolean
   if (elems.length === 1) separator = false
   else if (i === 0)

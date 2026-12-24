@@ -318,15 +318,19 @@ export function trustCommand<G extends FlagSpec = Record<never, never>>(
           }
           if (!result.changed) {
             ctx.note(
-              result.trusted
-                ? `${result.root} has no marker to remove; it is trusted by ${result.by ?? 'policy'}${result.rule !== undefined ? ` ('${result.rule}')` : ''}, which --untrust does not change`
-                : `not trusted: ${result.root}`,
+              !result.trusted
+                ? `not trusted: ${nameOf(result)}`
+                : byWholeRepo(result)
+                  ? `${nameOf(result)} has no grant to remove; ${WHOLE_REPO}`
+                  : `${nameOf(result)} has no marker to remove; it is trusted by ${decidedBy(result)}, which --untrust does not change`,
             )
             return outcome(output, EXIT.error)
           }
           if (result.trusted) {
             ctx.note(
-              `${result.root} is still trusted by ${result.by ?? 'policy'}${result.rule !== undefined ? ` ('${result.rule}')` : ''}; removing the marker changes nothing`,
+              byWholeRepo(result)
+                ? `${nameOf(result)} is still trusted; ${WHOLE_REPO}`
+                : `${nameOf(result)} is still trusted by ${decidedBy(result)}; removing the marker changes nothing`,
             )
           }
           return output
@@ -342,23 +346,46 @@ export function trustCommand<G extends FlagSpec = Record<never, never>>(
   }) as DataCommand
 }
 
+/**
+ * How a line names an entry: its root, and its scope when it has one, as in
+ * `/repo (mise)`. Each part is made safe by itself, so an unfinished escape
+ * sequence in one cannot take the text after it.
+ */
+function nameOf(entry: Pick<z.infer<typeof EntrySchema>, 'root' | 'scope'>): string {
+  return `${safe(entry.root)}${entry.scope !== undefined ? ` (${safe(entry.scope)})` : ''}`
+}
+
+/** What trusts a trusted entry: the layer, then the policy rule that matched. */
+function decidedBy(entry: TrustEntry): string {
+  const by = safe(entry.by ?? 'policy')
+  return entry.rule !== undefined ? `${by} ('${safe(entry.rule)}')` : by
+}
+
+/**
+ * Whether an entry that names a scope, and whose own grant is gone, is trusted
+ * by a marker all the same. Only the whole repository's marker is left then.
+ */
+function byWholeRepo(entry: TrustEntry): boolean {
+  return entry.scope !== undefined && entry.trusted && entry.by === 'marker'
+}
+
+const WHOLE_REPO = 'the whole repository is trusted, which --untrust --scope does not change'
+
 function trustText(output: z.infer<typeof TrustOutputSchema>): string {
   const [first] = output.roots
   switch (output.action) {
     case 'list':
-      return output.roots
-        .map((r) => `${r.root}${r.scope !== undefined ? ` (${r.scope})` : ''}\n`)
-        .join('')
-    case 'show':
-      return `${first!.trusted ? 'trusted' : 'not trusted'} ${first!.root}${first!.by !== null && first!.trusted ? ` (by ${first!.by})` : ''}\n`
+      return output.roots.map((r) => `${nameOf(r)}\n`).join('')
+    case 'show': {
+      const { trusted, by, rule } = first!
+      if (!trusted) return `not trusted ${nameOf(first!)}\n`
+      const matched = rule !== undefined ? ` '${safe(rule)}'` : ''
+      return `trusted ${nameOf(first!)}${by !== null ? ` (by ${safe(by)}${matched})` : ''}\n`
+    }
     case 'untrust':
     case 'untrust-all':
-      return output.changed
-        ? output.roots
-            .map((r) => `untrusted ${r.root}${r.scope !== undefined ? ` (${r.scope})` : ''}\n`)
-            .join('')
-        : ''
+      return output.changed ? output.roots.map((r) => `untrusted ${nameOf(r)}\n`).join('') : ''
     case 'trust':
-      return `${output.changed ? 'trusted' : 'already trusted'} ${first!.root}\n`
+      return `${output.changed ? 'trusted' : 'already trusted'} ${nameOf(first!)}\n`
   }
 }

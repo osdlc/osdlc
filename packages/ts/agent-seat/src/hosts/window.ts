@@ -12,7 +12,6 @@
  */
 
 import { existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
 import {
@@ -26,6 +25,7 @@ import {
 import { supportsPlatform, type CommandRequest, type Host } from '../contract.ts'
 import { sessionViaTerminal } from '../harness.ts'
 import { commandLine } from '../command-line.ts'
+import { tempCwd } from '../util.ts'
 
 export const TERMINAL_APP_PATH = '/System/Applications/Utilities/Terminal.app'
 
@@ -111,7 +111,7 @@ export function makeWindowHost(
       if (bin === undefined) throw new Error('window opener returned an empty argv')
       const res = resolveRunner(bin, opts.runner).run(argv.slice(1), {
         // Not `req.cwd`: the window does its own `cd`, so a missing directory shows in the window.
-        cwd: tmpdir(),
+        cwd: tempCwd(),
         timeoutMs: 120_000,
       })
       if (!ran(res)) throw new Error(`opening a window failed: ${failureText(res)}`)

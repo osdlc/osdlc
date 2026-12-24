@@ -176,6 +176,8 @@ function configStore(opts: CommandEnvOptions = {}): ConfigStore {
     },
 
     async unset(ctx, layer, key) {
+      // Not a setting, and the write would put it back.
+      if (key === '$schema') throw new ConfigUsageError(`unknown setting: ${key}`)
       return removeSetting(await target(ctx, layer), key).catch(asCommandError)
     },
 

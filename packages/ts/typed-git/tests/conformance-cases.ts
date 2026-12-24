@@ -166,6 +166,7 @@ const URLS = [
   'mailto:acme@example.com',
   'not a url',
   'github:acme/widgets#v1',
+  'github:acme/wid%+1',
   'gitlab:group/sub/repo',
   'bitbucket:team/repo',
   'sourcehut:~u/r',
@@ -320,6 +321,10 @@ const READ_REMOTES: [string, Record<string, string>?][] = [
   ['git@work:acme/widgets.git', { work: 'github.com' }],
   ['git@work:acme/widgets.git', { work: 'git.example.com' }],
   ['git@work:acme/widgets.git'],
+  // ssh matches a `Host` pattern by letter case.
+  ['git@GitHub-Work:acme/widgets.git', { 'GitHub-Work': 'github.com' }],
+  ['ssh://git@GitHub-Work:22/acme/widgets', { 'GitHub-Work': 'github.com' }],
+  ['git@GitHub-Work:acme/widgets.git', { 'github-work': 'github.com' }],
   ['work:acme/widgets.git', { work: 'github.com' }],
   ['ssh://git@work/acme/widgets.git', { work: 'github.com' }],
   ['ssh://git@work:2222/acme/widgets.git', { work: 'git.example.com' }],
@@ -488,6 +493,10 @@ const CLASSIFY: [string, Reply, string[]?][] = [
       128,
       "fatal: unable to access 'https://git.example.com/acme/widgets.git/': Failed to connect to git.example.com port 443 after 3 ms: Couldn't connect to server\n",
     ),
+  ],
+  [
+    'a local file git may not read is not an unreachable remote',
+    exit(128, "fatal: unable to access '/home/a/.gitconfig': Permission denied\n"),
   ],
   ['authentication failed', AUTH],
   [
@@ -701,16 +710,26 @@ sections['verb_refs'] = {
     v('currentBranch detached is null', 'currentBranch', [], { replies: [ok('\n')] }),
     v('currentBranch with no output is null', 'currentBranch', [], { replies: [ok('')] }),
     v('currentBranch outside a repository fails', 'currentBranch', [], { replies: [NOT_A_REPO] }),
-    v('branches', 'branches', [], { replies: [ok('main\nfeature/x\n')] }),
-    v('branches matching a pattern', 'branches', ['feat*'], { replies: [ok('feature/x\n')] }),
+    v('branches', 'branches', [], { replies: [ok('refs/heads/main\nrefs/heads/feature/x\n')] }),
+    v('branches matching a pattern', 'branches', ['feat*'], {
+      replies: [ok('refs/heads/feature/x\n')],
+    }),
+    v('branches on a detached HEAD', 'branches', [], {
+      replies: [ok('(HEAD detached at 1a2b3c4)\nrefs/heads/main\n')],
+    }),
+    v('branches during a rebase', 'branches', [], {
+      replies: [ok('(no branch, rebasing topic)\nrefs/heads/main\nrefs/heads/topic\n')],
+    }),
     v('branches none', 'branches', [], { replies: [ok('')] }),
     v('branches with CRLF and blank lines', 'branches', [], {
-      replies: [ok('main\r\n\r\ndev\r\n')],
+      replies: [ok('refs/heads/main\r\n\r\nrefs/heads/dev\r\n')],
     }),
     dash('pattern', 'branches', ['-r']),
-    v('branchExists', 'branchExists', ['main'], { replies: [ok('main\n')] }),
+    v('branchExists', 'branchExists', ['main'], { replies: [ok('refs/heads/main\n')] }),
     v('branchExists false', 'branchExists', ['nope'], { replies: [ok('')] }),
-    v('branchExists is an exact match', 'branchExists', ['feat'], { replies: [ok('feature\n')] }),
+    v('branchExists is an exact match', 'branchExists', ['feat'], {
+      replies: [ok('refs/heads/feature\n')],
+    }),
     dash('branch', 'branchExists', ['-d']),
     v('objectExists', 'objectExists', [A], { replies: [ok()] }),
     v('objectExists false', 'objectExists', [A], { replies: [exit(1)] }),
@@ -724,6 +743,10 @@ sections['verb_repo'] = {
     'Repository location, the git version, and the raw escape hatch. Paths git prints are returned as given on unix; those cases are unix-only.',
   cases: [
     v('topLevel', 'topLevel', [], { replies: [ok('/repo\n')], platforms: UNIX }),
+    v('topLevel keeps a space that ends the name', 'topLevel', [], {
+      replies: [ok('/repo \n')],
+      platforms: UNIX,
+    }),
     v('topLevel outside a repository is null', 'topLevel', [], { replies: [NOT_A_REPO] }),
     v('topLevel in a bare repository is null', 'topLevel', [], {
       replies: [exit(128, 'fatal: this operation must be run in a work tree\n')],
@@ -1658,6 +1681,9 @@ sections['verb_objects'] = {
         ok(`${A} blob 6\nhello\n\n${B} blob 4\n\x00\x01\x02\x03\n`),
       ],
     }),
+    v('catFileBatch of a submodule, as git 2.51 answers', 'catFileBatch', [['HEAD:lib']], {
+      replies: [ok(`${A} submodule\n`)],
+    }),
     v('catFileBatch over maxBytes', 'catFileBatch', [['HEAD:big']], {
       options: { maxBytes: 3 },
       replies: [ok(`${A} blob 10\n`)],
@@ -2168,7 +2194,7 @@ sections['verb_worktrees'] = {
     }),
     v('worktreeCreate checks out an existing branch', 'worktreeCreate', ['wts', 'feature', 'one'], {
       fs: {},
-      replies: [ok('feature\n')],
+      replies: [ok('refs/heads/feature\n')],
       platforms: UNIX,
     }),
     v('worktreeCreate with a hooks path', 'worktreeCreate', ['wts', 'feature', 'one'], {
@@ -2503,6 +2529,12 @@ sections['verb_write'] = {
     v('merge failure with no unmerged paths', 'merge', ['feature'], {
       replies: [exit(1, 'error: Your local changes would be overwritten\n'), ok('')],
     }),
+    v('merge refused by a hook after a clean auto-merge', 'merge', ['feature'], {
+      replies: [exit(1, 'refused\n', 'Auto-merging a.txt\n')],
+    }),
+    v('merge conflict git gives no path line for', 'merge', ['feature'], {
+      replies: [exit(1, '', 'Automatic merge failed; fix conflicts and then commit the result.\n')],
+    }),
     dash('ref', 'merge', ['--abort']),
     v('mergeAbort', 'mergeAbort', []),
     v('rebase clean', 'rebase', ['main'], {
@@ -2510,6 +2542,20 @@ sections['verb_write'] = {
     }),
     v('rebase up to date', 'rebase', ['main'], {
       replies: [ok('Current branch feature is up to date.\n')],
+    }),
+    v('rebase up to date, with CRLF', 'rebase', ['main'], {
+      replies: [ok('Current branch feature is up to date.\r\n')],
+    }),
+    v('rebase refused over an unmerged index is a failure', 'rebase', ['main'], {
+      replies: [
+        exit(1, 'error: cannot rebase: You have unstaged changes.\n', 'a.txt: needs merge\n'),
+      ],
+    }),
+    v('rebase of a detached HEAD up to date', 'rebase', ['main'], {
+      replies: [ok('HEAD is up to date.\n')],
+    }),
+    v('rebase of a commit whose subject says up to date', 'rebase', ['main'], {
+      replies: [ok('Applying: docs: say when a cache is up to date\n')],
     }),
     v('rebase with every option', 'rebase', ['main'], {
       options: { autostash: true, upstream: 'origin/main', forkPoint: true },
@@ -2537,9 +2583,77 @@ sections['verb_write'] = {
     v('rebase failure that is no conflict', 'rebase', ['nope'], {
       replies: [exit(128, "fatal: invalid upstream 'nope'\n")],
     }),
+    v('rebase conflict of the apply backend', 'rebase', ['main'], {
+      replies: [
+        exit(
+          1,
+          'error: Failed to merge in the changes.\n',
+          'Applying: one\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nPatch failed at 0001 one\n',
+        ),
+      ],
+    }),
+    v('rebase of the apply backend stopped by an untracked file', 'rebase', ['main'], {
+      replies: [
+        exit(
+          1,
+          'error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nerror: Failed to merge in the changes.\n',
+          'Applying: two\nPatch failed at 0002 two\n',
+        ),
+      ],
+    }),
     dash('onto', 'rebase', ['-i']),
     v('rebaseAbort', 'rebaseAbort', []),
     v('rebaseContinue', 'rebaseContinue', [], { replies: [ok('')] }),
+    v('rebaseContinue with a path still unmerged', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          '',
+          'a.txt: needs merge\nYou must edit all merge conflicts and then\nmark them as resolved using git add\n',
+        ),
+      ],
+    }),
+    v('rebaseContinue with a path still unmerged, with CRLF', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          '',
+          'a.txt: needs merge\r\nYou must edit all merge conflicts and then\r\nmark them as resolved using git add\r\n',
+        ),
+      ],
+    }),
+    v('rebaseContinue with an unstaged change and no conflict', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          '',
+          'You must edit all merge conflicts and then\nmark them as resolved using git add\n',
+        ),
+      ],
+    }),
+    v(
+      'rebaseContinue stopped after a commit whose subject says needs merge',
+      'rebaseContinue',
+      [],
+      {
+        replies: [
+          exit(
+            1,
+            'error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n',
+            '[detached HEAD 1a2b3c4] wip: needs merge\n 1 file changed, 1 insertion(+)\n',
+          ),
+        ],
+      },
+    ),
+    v('rebaseContinue stopped by an untracked file', 'rebaseContinue', [], {
+      replies: [
+        exit(
+          1,
+          'Rebasing (2/2)\rerror: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\n',
+          '[detached HEAD 1a2b3c4] one\n 1 file changed, 1 insertion(+)\n',
+        ),
+      ],
+    }),
     v('rebaseContinue conflict', 'rebaseContinue', [], {
       replies: [
         exit(

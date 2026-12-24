@@ -70,11 +70,14 @@ impl From<&crate::Aspect> for Aspect {
 /// One package, crate, directory, or external dependency.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemNode {
-    /// Stable within one payload: the manifest's name, else its root-relative
-    /// directory. Synthetic nodes use a `:`-bearing id (`repo:root`,
-    /// `external:node`) that no real package name can collide with.
+    /// Unique within one payload: the manifest's name, else its root-relative
+    /// directory. A directory group goes by its directory too, and a taken id
+    /// gets a fallback, reported in `warnings` unless the node is external. The
+    /// repo and the external groups have fixed ids (`repo:root`,
+    /// `external:node`, `external:rust`) that no other node can take.
     pub id: String,
-    /// What to show. Never empty — a nameless manifest falls back to its dir.
+    /// What to show. Never empty — a nameless manifest falls back to its dir,
+    /// or at the root to `Node workspace` or `Rust workspace`.
     pub label: String,
     /// Root-relative directory, `""` for the repo itself. `None` for nodes
     /// that are not on disk here (externals and their groups).
@@ -83,23 +86,26 @@ pub struct SystemNode {
     /// and each external group — a registry package is not within the repo.
     pub parent: Option<String>,
     /// `repo` | `group` | `package` | `crate` | `external`. `group` is
-    /// synthetic: a directory that holds manifests but declares none.
+    /// synthetic: a directory that holds manifests but declares none, or, with
+    /// `external` set, all of one ecosystem's external dependencies.
     pub kind: String,
     /// `node` | `rust`, or `None` for a directory, which belongs to neither.
     pub ecosystem: Option<String>,
-    /// Named by some manifest but not present in the walked tree.
+    /// Named by some manifest but not present in the walked tree, or the group
+    /// that holds such nodes.
     pub external: bool,
     /// The manifest's own `description`, when it declares one.
     pub description: Option<String>,
-    /// npm `"private": true`, or cargo `publish = false`.
+    /// npm `"private": true`, or cargo `publish = false` or `publish = []`, own
+    /// or inherited from `[workspace.package]`.
     pub private: bool,
     /// Derived hint: npm `main` points at `nuxt.config.ts` — a Nuxt layer.
     pub is_nuxt_layer: bool,
     /// Derived hint: npm `bin` entries, or cargo `[[bin]]` sections.
     pub has_bin: bool,
-    /// Set when this node's manifest could not be parsed. The node still
-    /// appears: a half-written manifest the operator cannot see is worse than
-    /// one marked.
+    /// Set when this node's manifest could not be read or parsed. The node
+    /// still appears: a half-written manifest the operator cannot see is worse
+    /// than one marked.
     pub error: Option<String>,
     /// What this node IS, technologically, and what makes anyone think so.
     ///
