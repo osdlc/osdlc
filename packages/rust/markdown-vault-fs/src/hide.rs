@@ -5,12 +5,15 @@
 //!
 //! - An entry written `/.../` is a regular expression, matched
 //!   case-insensitively anywhere in the vault-relative path (JS `RegExp` with
-//!   the `i` flag, `test`). JS syntax that Rust's `regex` lacks, such as
-//!   lookaround, does not compile; that entry is skipped with a warning.
+//!   the `i` flag, `test`). `\w`, `\d` and `\b` know ASCII only, as in JS, so
+//!   `\w` does not match `é`. JS syntax that Rust's `regex` lacks, such as
+//!   lookaround, does not compile; that entry is skipped with a warning. A
+//!   few rare forms compile and read otherwise than in JS, such as `[^]`,
+//!   `\<` and `\p`.
 //! - Any other entry is a case-insensitive prefix of the vault-relative path.
 //!   It is a string prefix, not a path-segment one: `Arch` hides `Archive/`
-//!   and `Archived.md`. A folder entry may end with `/`, which keeps
-//!   `Archive/` from hiding `Archive 2.md`.
+//!   and `Archived.md`. A folder entry may end with `/`: `Archive/` does not
+//!   hide `Archive 2.md`.
 //! - Each entry is trimmed first, and blank entries are ignored.
 //!
 //! Obsidian tests file paths only. A folder is hidden when its path plus `/`
@@ -87,8 +90,9 @@ pub fn load(vfs: &dyn Vfs, vault_dir: &Path) -> HideList {
 /// The `userIgnoreFilters` entries in the text of an `app.json`, and a
 /// warning for each item that is not a string. An empty file, or one with no
 /// such key, is an empty list. Text that is not a JSON object, or a key that
-/// is not a list, is an error.
+/// is not a list, is an error. A byte order mark at the start is ignored.
 pub fn parse_app_json(text: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if text.trim().is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -140,7 +144,7 @@ impl HideRules {
                 continue;
             }
             match regex_body(entry) {
-                Some(body) => match regex::RegexBuilder::new(body)
+                Some(body) => match regex::RegexBuilder::new(&js_regex(body))
                     .case_insensitive(true)
                     .build()
                 {
@@ -199,6 +203,96 @@ fn regex_body(entry: &str) -> Option<&str> {
     (!inner.is_empty()).then_some(inner)
 }
 
+/// A JS pattern in the syntax of the `regex` crate, where the two read the
+/// same text differently: `\w`, `\d` and `\b` are Unicode-aware in `regex` and
+/// ASCII in JS (no `u` flag), and inside `[...]` a `[`, `&&`, `~~` or `--` is
+/// an operator in `regex` and plain characters in JS.
+fn js_regex(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut class = None;
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        // What the class holds after this character, unless it says otherwise.
+        let next = match class {
+            Some(Class::Dash) => Class::Closed,
+            _ => Class::Open,
+        };
+        match c {
+            '\\' => {
+                let set = match chars.next() {
+                    Some('d') => "[0-9]",
+                    Some('D') => "[^0-9]",
+                    Some('w') => "[0-9A-Za-z_]",
+                    Some('W') => "[^0-9A-Za-z_]",
+                    Some('s') => r"\s",
+                    Some('S') => r"\S",
+                    Some('b') if class.is_none() => r"(?-u:\b)",
+                    Some('B') if class.is_none() => r"(?-u:\B)",
+                    escaped => {
+                        out.push('\\');
+                        out.extend(escaped);
+                        class = class.map(|_| next);
+                        continue;
+                    }
+                };
+                out.push_str(set);
+                class = class.map(|_| match next {
+                    Class::Open => Class::Set,
+                    closed => closed,
+                });
+            }
+            '[' if class.is_none() => {
+                out.push('[');
+                if chars.as_str().starts_with('^') {
+                    chars.next();
+                    out.push('^');
+                }
+                class = Some(Class::Closed);
+            }
+            ']' => {
+                out.push(']');
+                class = None;
+            }
+            // Between two characters it makes a range. Beside a set such as
+            // `\w` it is plain, and what it leads to starts no range.
+            '-' if matches!(class, Some(Class::Open | Class::Set))
+                && !matches!(chars.as_str().as_bytes(), [] | [b']', ..]) =>
+            {
+                let to_set = matches!(
+                    chars.as_str().as_bytes(),
+                    [b'\\', b'd' | b'D' | b'w' | b'W' | b's' | b'S', ..]
+                );
+                let range = class == Some(Class::Open) && !to_set;
+                out.push_str(if range { "-" } else { r"\-" });
+                class = Some(Class::Dash);
+            }
+            '[' | '&' | '~' | '-' if class.is_some() => {
+                out.push('\\');
+                out.push(c);
+                class = Some(next);
+            }
+            _ => {
+                out.push(c);
+                class = class.map(|_| next);
+            }
+        }
+    }
+    out
+}
+
+/// Where [`js_regex`] is inside a `[...]`: what a `-` would mean next.
+#[derive(Clone, Copy, PartialEq)]
+enum Class {
+    /// After a character that can start a range.
+    Open,
+    /// After a set such as `\w`.
+    Set,
+    /// After the `-` that follows either.
+    Dash,
+    /// At the start, or after a range: a `-` is a plain character.
+    Closed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +339,49 @@ mod tests {
         let r = rules(&["/^daily/"]);
         assert!(r.hides("Daily/2026.md", false));
         assert!(!r.hides("Notes/daily.md", false));
+    }
+
+    #[test]
+    fn a_regex_reads_a_pattern_as_javascript_does() {
+        // Each answer is what `new RegExp(body, 'i').test(path)` gives in Node.
+        for (body, path, hidden) in [
+            (r"\bTODO\b", "工作TODO.md", true),
+            (r"\BTODO", "工作TODO.md", false),
+            (r"\BTODO", "xTODO.md", true),
+            (r"^\w+\.md$", "Café.md", false),
+            (r"^\w+\.md$", "Cafe.md", true),
+            (r"^\W", "Über.md", true),
+            (r"^\d", "٣.md", false),
+            (r"^\D", "٣.md", true),
+            (r"^[\w-]+\.md$", "é-1.md", false),
+            (r"^[\w-]+\.md$", "e-1.md", true),
+            (r"^[^\w]", "é.md", true),
+            (r"^[\W]", "é.md", true),
+            (r"^[\D]", "٣.md", true),
+            (r"[[]x", "a[x.md", true),
+            (r"[[abc]]", "a.md", false),
+            (r"[[abc]]", "a].md", true),
+            (r"^[a&&b]", "a.md", true),
+            (r"^[~~x]", "~.md", true),
+            (r"^[\]x]\d", "]1.md", true),
+            (r"^[!--]", "#.md", true),
+            (r"^[!--]", "a.md", false),
+            (r"^[a-c--/]", "b.md", true),
+            (r"^[a-c--/]", "..md", true),
+            (r"^[a-c--/]", "+.md", false),
+            (r"^[\w--]", "-.md", true),
+            (r"^[\w--9]", "..md", false),
+            (r"^[!-\d]", "-.md", true),
+            (r"^[!-\d]", "#.md", false),
+            (r"^[\w\s-.]+$", "a b-c.d", true),
+            (r"^[\s-_]", "-.md", true),
+            (r"\(old\)", "A (Old).md", true),
+            (r"^A\/b", "a/B.md", true),
+        ] {
+            let (r, warnings) = HideRules::parse(&[format!("/{body}/")]);
+            assert_eq!(warnings, Vec::<String>::new(), "{body}");
+            assert_eq!(r.hides(path, false), hidden, "/{body}/ on {path}");
+        }
     }
 
     #[test]
@@ -327,6 +464,18 @@ mod tests {
             assert!(list.rules.is_empty());
             assert_eq!(list.error, None);
         }
+    }
+
+    #[test]
+    fn load_reads_a_file_that_starts_with_a_byte_order_mark() {
+        let list = load(
+            &vault(Some("\u{feff}{\"userIgnoreFilters\":[\"Archive/\"]}")),
+            Path::new("/v"),
+        );
+        assert_eq!(list.error, None);
+        assert!(list.rules.hides("Archive/old.md", false));
+        let empty = load(&vault(Some("\u{feff}")), Path::new("/v"));
+        assert_eq!(empty.error, None);
     }
 
     #[test]
