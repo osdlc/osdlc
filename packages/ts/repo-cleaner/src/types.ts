@@ -105,6 +105,7 @@ export type Blocker =
   | 'nested-repository'
   | 'branch-in-other-worktree'
   | 'submodule-unreadable'
+  | 'worktree-unreadable'
 
 /** Why a merged PR does not prove that a tip landed. */
 export type PrEvidenceGap = 'other-repo' | 'other-base' | 'head-moved'
@@ -222,7 +223,14 @@ export interface WorktreeEvidence extends LandingEvidence {
   onDisk?: boolean
   /** The directory is there but is no longer a checkout (its `.git` is gone). */
   directoryLeft?: boolean
+  /** Absent when `readError` is set: what the worktree holds is then not known. */
   dirtyFiles?: number
+  /**
+   * Why the worktree could not be read, one broken submodule being enough. The
+   * row is then `blocked`. Absent when it could be.
+   */
+  readError?: string
+  /** Absent when `readError` is set. */
   unpushedCommits?: number
   /** What `unpushedCommits` was counted against: the upstream, or the default branch. */
   compareAgainst?: string

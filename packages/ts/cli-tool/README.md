@@ -814,7 +814,10 @@ Each store method receives the command context, so it can read `ctx.cwd`,
 (`configCommands(store, { globals })`), so its input is typed against them.
 
 - `config explain <key>` (when the store has `explain`) shows each layer from
-  the default up, the value it sets, which layer won and why. A layer marked
+  the default up, the value it sets, which layer won and why. When the highest
+  value is an object, the answer is the effective value from the store's
+  `list`, as `config get` gives it, and each layer it was merged from has
+  `won: true` and is in `source` (`default,user`). A layer marked
   `allowed: false`, such as a user-only key in a project file, is shown as
   ignored. It answers `{ key, value, source, reason, layers }` and exits 1 when
   no layer sets the key.
@@ -829,7 +832,11 @@ Each store method receives the command context, so it can read `ctx.cwd`,
   (`--user`, `--project`). A value is read as JSON, else as the bare string; a number too large for JSON (`1e400`) is a usage error.
   An unknown key or a wrong value exits 2 with a did-you-mean, from every
   command: a key the store's `resolveKey` answers `undefined` for (`get`,
-  `unset`), or a `ConfigUsageError` from `set`, `unset` or `explain`. A known
+  `unset`), or a `ConfigUsageError` from `set`, `unset` or `explain`. `unset`
+  asks the store first, so it can remove an unknown key that a typo or an older
+  version left in the file; the usage error is for a key the store did not
+  remove. The adapters refuse an `unset` of a key that `resolveKey` does not
+  know. A known
   `get` with no value or an `unset` of a key not set in that layer exits 1. A
   store without `resolveKey` cannot tell an unknown key from an unset one, so
   `get` then exits 1 for both. `get` of a key below a listed setting reads it out of that
@@ -847,7 +854,8 @@ Each store method receives the command context, so it can read `ctx.cwd`,
   `--untrust` removes one grant: the whole-repository one, or with `--scope`
   that scope's. `--untrust-all` (when the service has `untrustAll`) removes
   every grant of the root. Either one with nothing to remove prints the answer
-  and exits 1. A `--scope` that is empty, `*` or has controls or space at
+  and exits 1. The text names an entry's scope after its root, `/repo (moon)`,
+  and `--show` names the policy rule that matched. A `--scope` that is empty, `*` or has controls or space at
   either end is a usage error.
 - `parseRepo` on the trust service adds an optional `repository` argument, so
   a person can grant trust to a clone by its name rather than its folder:
@@ -955,6 +963,11 @@ The server binds 127.0.0.1 only. Every request passes, in order:
 
 The body is read only after these checks, up to 1 MiB (413), and must be
 `application/json` (415).
+
+`serveHttp` hands its handler a web `Request`, so it refuses what a `Request`
+cannot hold before these checks, the same way on every path: a request target
+that is not a valid URL, such as `http://[bad` (400), and the `TRACE` method
+(405). The handler does not run.
 
 With `Accept: application/x-ndjson`, a call streams: one line per event, then
 the document or the error as the last line. A call that fails or is refused
