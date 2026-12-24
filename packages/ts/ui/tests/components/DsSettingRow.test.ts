@@ -59,7 +59,7 @@ describe('DsSettingRow', () => {
       {
         default: ((slot: { describedBy?: string }) =>
           h('button', { role: 'switch', 'aria-describedby': slot.describedBy })) as () => unknown,
-        below: () => h('p', { role: 'alert' }, 'Foreman did not answer.'),
+        below: () => h('p', { role: 'alert' }, 'The server did not answer.'),
       },
     )
     const row = mounted.host.querySelector('[role="group"]')!
