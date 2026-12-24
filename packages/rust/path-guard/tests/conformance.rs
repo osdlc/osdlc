@@ -548,6 +548,15 @@ fn check_against_the_filesystem(section: &str, case: &Case) -> Result<(), String
     let (accepted, landed) = match section {
         "resolve_on_disk" => {
             let input: OnDiskInput = case.input();
+            // Windows holds no name over 255 characters, so such a path lands
+            // nowhere and there is no place to compare the answer with.
+            if input
+                .path
+                .split('/')
+                .any(|n| n.encode_utf16().count() > 255)
+            {
+                return Ok(());
+            }
             let dir = scratch(&input.tree());
             let root = dir.path().join(&input.root);
             let accepted = Guard::std().resolve(&root, &input.path).is_ok();
