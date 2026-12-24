@@ -993,12 +993,13 @@ fn a_dangling_link_through_dotdot_pairs_costs_calls_in_proportion_to_its_target(
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("root");
     std::fs::create_dir(&root).unwrap();
-    let pairs = "zz/../".repeat(160);
+    // Short enough that the joined path fits in macOS's `PATH_MAX`, 1024, under its long temp folder.
+    let pairs = "zz/../".repeat(100);
     symlink(format!("{pairs}new.md"), root.join("d"));
     let fs = Counting::new();
     let got = Guard::new(&fs).resolve(&root, "d");
     assert!(got.is_ok(), "{got:?}");
-    assert!(fs.0.get() < 2 * 160 + 64, "{} resolver calls", fs.0.get());
+    assert!(fs.0.get() < 2 * 100 + 64, "{} resolver calls", fs.0.get());
 }
 
 /// The root of the current directory: `/` on Unix, the drive root, such as
