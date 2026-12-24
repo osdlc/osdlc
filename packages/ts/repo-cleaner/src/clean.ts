@@ -123,7 +123,7 @@ import {
   sweepNotes,
   type RepoNote,
 } from './types.ts'
-import { errorText } from './util.ts'
+import { errorText, mayExist } from './util.ts'
 import {
   operationsPhrase,
   reflogOnlyCommits,
@@ -1119,11 +1119,13 @@ function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean)
       `${path} has ${report.worktreeDirtyFiles} modified or untracked file(s) since the sweep`,
     )
   }
-  const own = readIndexHazards(git.at(path), path)
-  if (own.nestedRepositories.length > 0) {
-    reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
+  if (report.error === null) {
+    const own = readIndexHazards(git.at(path), path)
+    if (own.nestedRepositories.length > 0) {
+      reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
+    }
+    if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
   }
-  if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
   reasons.push(...submoduleHazards(report, { discard: a.discardNamed, abandon: a.abandonNamed }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
@@ -1346,7 +1348,7 @@ function execute(
       // A worktree whose directory is gone goes on its own.
       if (row.evidence.directoryLeft !== true) {
         // Judged with no directory, so nobody looked at what is in this one.
-        if (existsSync(row.name)) {
+        if (mayExist(row.name)) {
           const reason = `${row.name} is there again`
           throw new Refusal(`refused: ${reason}`, {
             code: 'unsafe-force',
