@@ -68,22 +68,33 @@ assert_eq!(compose(s.yaml, s.body, s.shape), note);
   a caller can report that note as malformed rather than read it as body.
 - `compose(frontmatter, body, shape)` rebuilds the note. `frontmatter` is
   `None` for no block, `Some("")` for an empty block, or the YAML text.
-  Passing back what `split` returned gives the original text.
+  Passing back what `split` returned gives the original text. New YAML text is
+  not checked: a `---` line inside it ends the block there when the note is
+  next split. With `None`, a body that itself starts with a `---` block is
+  read as frontmatter then.
 - `NoteShape` holds the framing: `bom`, `open_eol` (an `OpenEol`, `Lf` or
   `Crlf`), `close_eol` (a `CloseEol`, which can also be `None` when the note
   ends at the closing fence) and `close_sep`. Take it from `split` and pass it
   to `compose`. Do not build one by hand: it is `#[non_exhaustive]` and a
   minor release may add a field. Build one for a new note with `new_shape`.
+  The shape of a note with no block has LF fences, whatever line endings the
+  body uses. To add a block to a CRLF note, use `new_shape` with
+  `eol: OpenEol::Crlf` and `bom: s.shape.bom`, where `s` is what `split`
+  returned.
 - `new_shape(opts)` returns the `NoteShape` for a new note that has no source
   text to split. Its `NewShapeOptions` are `eol` (`OpenEol::Lf` by default,
   or `OpenEol::Crlf`) for both fences and `bom` (`false` by default). Pass the
   YAML text the way `split` returns it, without the line break before the
-  closing fence: trim the trailing newline a YAML serializer adds.
-- `split_lenient(content)` reads hand-written input that `split` rejects:
-  a leading BOM, blank lines or indentation before the opening fence, and
-  trailing spaces on the fence lines. The closing fence must not be indented.
-  It returns a `LenientSplit` (`yaml` and `body`), or `None` when there is no
-  block. It keeps no framing, so use it to read, not to rewrite.
+  closing fence: trim the trailing newline a YAML serializer adds. With
+  `OpenEol::Crlf`, end the text's lines in `\r\n` and the text itself in `\r`.
+- `split_lenient(content)` reads looser hand-written input than `split`: it
+  allows blank lines or indentation before the opening fence, and trailing
+  whitespace on the fence lines. Like `split`, it accepts a leading BOM. The
+  closing fence must not be indented. A `---` line with trailing whitespace
+  closes the block here but not in `split`, so the two can end the same block
+  at different lines. It returns a `LenientSplit` (`yaml` and `body`), or
+  `None` when there is no block. It keeps no framing, so use it to read, not to
+  rewrite.
 
 ```rust
 use frontmatter_lossless::{compose, new_shape, NewShapeOptions};
@@ -143,15 +154,15 @@ UTF-16 code units, and its tests convert them before comparing.
 
 ## Stability
 
-Every public item is stable from 1.0.0. A breaking change needs a new major
-version and is listed in the CHANGELOG under "Breaking". `NoteShape` and
-`Split` are `#[non_exhaustive]`, so a later minor release can add a field
+Every public item is stable. A breaking change needs a new major version and is
+listed in the CHANGELOG under "Breaking". `NoteShape`, `Split` and
+`LenientSplit` are `#[non_exhaustive]`, so a later minor release can add a field
 without breaking callers. There are no experimental items.
 
 ## Runtimes and platforms
 
-Any platform Rust supports, tested on Linux and macOS. The code is pure `std`
-string handling with no file system or platform code.
+Any platform Rust supports, tested on Linux, macOS and Windows. The code
+is pure `std` string handling with no file system or platform code.
 
 ## License
 
