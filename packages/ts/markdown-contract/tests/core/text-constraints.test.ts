@@ -140,6 +140,73 @@ describe('forbids — a section must NOT contain a phrase, reported at the sourc
     expect(lines('## Notes\n\n    ok\n    TODO\n')).toEqual([4])
   })
 
+  it('reports a hit on its real line where the text has fewer line breaks than the source', () => {
+    const lines = (source: string): (number | undefined)[] => {
+      const node = parse(`## Notes\n\n${source}`).root.sections[0]!
+      return forbids([{ pattern: 'TODO' }])
+        .run(node, ctx)
+        .map((f) => f.pos?.line)
+    }
+    expect(lines('a  \nTODO\nTODO\n')).toEqual([4, 5])
+    expect(lines('a\\\n**b\nTODO** `TODO`\n')).toEqual([5, 5])
+    expect(lines('![i](u)\nTODO\n')).toEqual([4])
+    expect(lines("[a](u\n'title') TODO\nTODO\n")).toEqual([4, 5])
+    expect(lines('- a\n\n  TODO\n')).toEqual([5])
+    expect(lines('-\n  TODO\n')).toEqual([4])
+    expect(lines('- [ ]\n  TODO\n')).toEqual([4])
+    expect(lines('> a  \n> TODO ^id\n')).toEqual([4])
+    expect(lines('> - [ ]\n>   TODO\n')).toEqual([4])
+    expect(lines('a\\\r\nTODO\r\nTODO\r\n')).toEqual([4, 5])
+    expect(lines('- a\n\n  TODO\n- TODO\n')).toEqual([5, 6])
+  })
+
+  it('reports a hit after a line break written as a character reference on its real line', () => {
+    const lines = (source: string): (number | undefined)[] =>
+      forbids([{ pattern: 'TODO' }])
+        .run(parse(`## Notes\n\n${source}`).root.sections[0]!, ctx)
+        .map((f) => f.pos?.line)
+    expect(lines('&#10;TODO\nTODO\n\na&#x0A;b\nTODO\nc TODO&NewLine;TODO\n')).toEqual([
+      3, 4, 7, 8, 8,
+    ])
+    expect(lines('\\&#10;TODO&#10;\nTODO\n')).toEqual([3, 4])
+    // Text, not character references: another case, and too many digits.
+    expect(lines('&newline;&#00000010; a\nTODO\n&#10; TODO\n')).toEqual([4, 5])
+    // The second item is placed on a line that the first one's text reaches into.
+    expect(lines('- a&#10;b\n- TODO\n')).toEqual([4])
+  })
+
+  it('reports a hit in a footnote definition on its real line', () => {
+    const { findings } = contract({
+      body: sections({ allowUnknown: true }, []),
+      rules: [textRule({ forbids: [{ pattern: 'TODO' }] })],
+    }).validate('a[^1]\n\n[^1]: b  \n    TODO\n', { path: 'd.md' })
+    expect(findings.map((f) => f.pos?.line)).toEqual([4])
+  })
+
+  it('reports the line of the scope text for a block changed after parsing', () => {
+    const node = parse('## Notes\n\na  \nb  \nc\n').root.sections[0]!
+    const block = node.blocks[0] as Extract<BlockNode, { kind: 'paragraph' }>
+    block.text = 'longer text TODO'
+    const hits = forbids([{ pattern: 'TODO' }]).run(node, ctx)
+    expect(hits.map((f) => f.pos?.line)).toEqual([3])
+  })
+
+  it('places many hits in one long paragraph without reading it again for each', () => {
+    const node = parse(`## Notes\n\n${'TODO *a*  \n'.repeat(8000)}`).root.sections[0]!
+    const start = performance.now()
+    const hits = forbids([{ pattern: 'TODO' }]).run(node, ctx)
+    expect(performance.now() - start).toBeLessThan(2000)
+    expect([hits.length, hits[7999]?.pos?.line]).toEqual([8000, 8002])
+  })
+
+  it('reads a text with very many line breaks written as references', () => {
+    const start = performance.now()
+    const node = parse(`## Notes\n\n${'&#10;'.repeat(150000)}TODO\n`).root.sections[0]!
+    expect(performance.now() - start).toBeLessThan(10000)
+    const hits = forbids([{ pattern: 'TODO' }]).run(node, ctx)
+    expect(hits.map((f) => f.pos?.line)).toEqual([3])
+  })
+
   it('reads a quote, each paragraph on its own line', () => {
     const node = parse('## Notes\n\n> ok\n> TODO\n>\n> - TODO\n').root.sections[0]!
     const hits = forbids([{ pattern: 'TODO' }]).run(node, ctx)
