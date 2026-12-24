@@ -15,11 +15,12 @@
 # that changed none of the above checks none.
 #
 # The jobs read the pick. `core` and `minimal-versions` test the picked
-# crates, and `lint` documents them; `wasm` and `gh-releases` run when a crate
-# they build is picked, and so do the feature steps of `lint`. The other
-# checks run over the whole workspace when any crate is picked. A crate that
-# is not picked is not built, so a change that breaks it only through the
-# features another crate turns on shows on main, where every crate is built.
+# crates, and `lint` documents them; `wasm`, `terminal-host` and `gh-releases`
+# run when a crate they build is picked, and so do the feature steps of
+# `lint`. The other checks run over the whole workspace when any crate is
+# picked. A crate that is not picked is not built, so a change that breaks it
+# only through the features another crate turns on shows on main, where every
+# crate is built.
 #
 # The workflow always runs, so its final `rust` job always reports. That job
 # is the one to require in the "Protect main" ruleset. A workflow-level
@@ -171,7 +172,7 @@ jobs:
           cargo doc $PACKAGES --no-deps --locked
 
       # The other steps build with default features only. Each step below, down
-      # to fleet-tauri's, runs when a crate it names is picked.
+      # to terminal-host's, runs when a crate it names is picked.
       - name: yaml-splice without default features
         if: contains(fromJSON(needs.changes.outputs.crates), 'yaml-splice')
         run: |
@@ -206,9 +207,12 @@ jobs:
           cargo clippy -p glob-intersect --no-default-features --all-targets --locked -- -D warnings
           cargo test -p glob-intersect --no-default-features --locked
 
-      # `tauri` holds all but one function of the crate, and builds against WebKitGTK.
+      # The next two steps build against WebKitGTK. In fleet-tauri, `tauri`
+      # holds all but one function of the crate.
       - uses: ./.github/actions/rust-tauri-libs
-        if: contains(fromJSON(needs.changes.outputs.crates), 'fleet-tauri')
+        if: >-
+          contains(fromJSON(needs.changes.outputs.crates), 'fleet-tauri') ||
+          contains(fromJSON(needs.changes.outputs.crates), 'terminal-host')
 
       - name: fleet-tauri with its tauri feature
         if: contains(fromJSON(needs.changes.outputs.crates), 'fleet-tauri')
@@ -221,6 +225,7 @@ jobs:
       # Only on the pinned toolchain: `tauri` needs a newer Rust than the MSRV.
       # The `terminal-host` job checks `http` alone.
       - name: terminal-host with its tauri and http features
+        if: contains(fromJSON(needs.changes.outputs.crates), 'terminal-host')
         run: |
           cargo clippy -p terminal-host --features tauri,http --all-targets --locked -- -D warnings
           cargo test -p terminal-host --features tauri,http --locked
@@ -291,7 +296,7 @@ jobs:
   # on it, as `core / msrv` does. The crate is Unix only, so not on Windows.
   terminal-host:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: contains(fromJSON(needs.changes.outputs.crates || '[]'), 'terminal-host')
     name: terminal-host http (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
