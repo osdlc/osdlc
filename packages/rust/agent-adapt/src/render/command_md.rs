@@ -87,10 +87,10 @@ pub(crate) fn render_command_md_reporting(
     };
     let mut b = FrontmatterBuilder::new(&dialect);
     if fields.name {
-        b.scalar("name", &command.slug);
+        b.text("name", &command.slug);
     }
     if let Some(description) = command.description.as_deref() {
-        b.scalar("description", description);
+        b.text("description", description);
     }
     if fields.argument_hint
         && let Some(hint) = command.argument_hint.as_deref()
@@ -109,7 +109,7 @@ pub(crate) fn render_command_md_reporting(
     if fields.model
         && let Some(model) = command.model.as_deref()
     {
-        b.scalar("model", model);
+        b.text("model", model);
     }
     if let Some(tools_key) = fields.tools_key {
         let translated: Vec<String> = command
@@ -349,5 +349,18 @@ mod tests {
 
         assert!(out.starts_with("---\n"), "{out}");
         assert!(out.trim_end().ends_with("---"), "{out}");
+    }
+
+    #[test]
+    fn a_name_that_looks_typed_is_quoted() {
+        let mut command = command();
+        command.slug = "404".to_owned();
+        let out = render_command_md(
+            &command,
+            RuntimeId::ClaudeCode,
+            &CLAUDE_CODE_FIELDS,
+            &ToolRegistry::default(),
+        );
+        assert!(out.contains("\nname: \"404\"\n"), "{out}");
     }
 }

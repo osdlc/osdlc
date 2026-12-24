@@ -81,7 +81,8 @@ use std::str::FromStr;
 #[non_exhaustive]
 pub enum TagDialect {
     /// Obsidian's rule: Unicode alphabet, at least one char that is not a
-    /// number, code and link destinations blanked first, `(` also opens a tag.
+    /// number, code, link destinations and reference definitions blanked
+    /// first, `(` also opens a tag.
     #[default]
     Obsidian,
     /// Unicode alphabet, any first character in the class, code scanned,
@@ -186,7 +187,7 @@ impl FromStr for TagDialect {
 pub fn inline_tags(body: &str, dialect: TagDialect) -> Vec<String> {
     match dialect {
         TagDialect::Obsidian => scan(
-            &blank_link_syntax(&markdown_link::strip_code(body)),
+            &blank_link_syntax(&markdown_link::strip_code(body), body),
             &OBSIDIAN,
         ),
         TagDialect::Unicode => scan(body, &UNICODE),
@@ -321,20 +322,116 @@ fn scan(text: &str, rule: &Rule) -> Vec<String> {
 /// reference definition's line after its `]:`. Newlines and the char count are
 /// kept. The TypeScript twin's `blankLinkSyntax` follows the same steps.
 ///
+/// `text` is `source` with its code blanked, char for char. `source` tells a
+/// line that is blank from one that holds only code, and gives the text of a
+/// label, which CommonMark reads before code.
+///
 /// A source approximation of CommonMark, not a parser. A destination is the
-/// balanced `(...)` right after a `]` that closes an open `[` in the same
-/// paragraph. A definition is a line of up to three spaces, `[label]:`, where
-/// the label does not start with `^` (a footnote, whose text is rendered),
-/// and the line starts the text, follows a blank line or follows another
-/// definition.
-fn blank_link_syntax(text: &str) -> String {
+/// balanced `(...)` right after a `]` that closes an open `[`, with no blank
+/// line and no block code in between. A definition is a line of up to three
+/// spaces, `[label]:`, where the label does not start with `^` (a footnote,
+/// whose text is rendered), and the line starts the text or follows a blank
+/// line, block code, a heading, a thematic break or another definition. The
+/// README lists where this differs from the renderer.
+fn blank_link_syntax(text: &str, source: &str) -> String {
     if !text.contains(']') {
         return text.to_owned();
     }
     let mut chars: Vec<char> = text.chars().collect();
+    let source_lines: Vec<&str> = source.split('\n').collect();
+    if text != source {
+        mark_code_span_lines(&mut chars, &source_lines);
+    }
     blank_destinations(&mut chars);
-    blank_definitions(&mut chars);
+    // Most bodies define no reference; skip reading them line by line.
+    if text.contains("]:") {
+        blank_definitions(&mut chars, &source_lines);
+    }
     chars.into_iter().collect()
+}
+
+/// Put a backtick back on each line that holds only inline code, which
+/// blanking made look like a blank line. The line is paragraph text, so it
+/// ends no paragraph. A backtick is no part of a tag or of link syntax, and
+/// nothing else is on the line.
+///
+/// Block code stays blank, because a paragraph does end there. A line is
+/// inline code when a `(` put before its code stays text and the rest is still
+/// code. A line that is only part of a code span is not found.
+fn mark_code_span_lines(chars: &mut [char], source_lines: &[&str]) {
+    let alone: Vec<bool> = source_lines.iter().map(|l| is_code_alone(l)).collect();
+    if !alone.contains(&true) {
+        return;
+    }
+    let probe: Vec<String> = source_lines
+        .iter()
+        .zip(&alone)
+        .map(|(line, &alone)| {
+            if alone {
+                before_text(line, "(")
+            } else {
+                (*line).to_owned()
+            }
+        })
+        .collect();
+    let probe = markdown_link::strip_code(&probe.join("\n"));
+    let mut start = 0usize;
+    for (line, alone) in probe.split('\n').zip(alone) {
+        let end = line_end(chars, start);
+        if alone
+            && line
+                .trim_start_matches(is_blank_char)
+                .strip_prefix('(')
+                .is_some_and(is_blank_line)
+            && chars[start..end].iter().copied().all(is_blank_char)
+        {
+            chars[start] = '`';
+        }
+        start = end + 1;
+    }
+}
+
+/// Whether `line` would be only inline code in a paragraph.
+fn is_code_alone(line: &str) -> bool {
+    let text = line.trim_start_matches(is_blank_char);
+    text.starts_with(['`', '$', '<'])
+        && markdown_link::strip_code(&format!("({text}"))
+            .strip_prefix('(')
+            .is_some_and(is_blank_line)
+}
+
+/// `line` with `mark` put between its indentation and its text.
+fn before_text(line: &str, mark: &str) -> String {
+    let text = line.trim_start_matches(is_blank_char);
+    let indent = &line[..line.len() - text.len()];
+    format!("{indent}{mark}{text}")
+}
+
+/// The index of the newline that ends the line at `start`, or the end.
+fn line_end(chars: &[char], start: usize) -> usize {
+    chars[start..]
+        .iter()
+        .position(|&c| c == '\n')
+        .map_or(chars.len(), |p| start + p)
+}
+
+fn indent_of(line: &str) -> usize {
+    line.bytes().take_while(|&b| b == b' ').count()
+}
+
+/// CommonMark's blank line: spaces and tabs only. The `\r` is a CRLF's.
+fn is_blank_line(line: &str) -> bool {
+    line.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
+}
+
+fn is_blank_char(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\r')
+}
+
+/// Whether the `\` at `i` escapes a character. Before a newline it is a hard
+/// line break or a plain `\`, and the newline may still end the paragraph.
+fn escapes(chars: &[char], i: usize) -> bool {
+    chars.get(i + 1) != Some(&'\n')
 }
 
 fn blank_destinations(chars: &mut [char]) {
@@ -347,7 +444,7 @@ fn blank_destinations(chars: &mut [char]) {
     let mut i = 0usize;
     while i < chars.len() {
         match chars[i] {
-            '\\' => i += 1,
+            '\\' if escapes(chars, i) => i += 1,
             '\n' if ends_paragraph(chars, i) => open = 0,
             '[' => open += 1,
             ']' if open > 0 => {
@@ -373,7 +470,7 @@ fn paren_closes(chars: &[char]) -> Vec<Option<usize>> {
     let mut i = 0usize;
     while i < chars.len() {
         match chars[i] {
-            '\\' => i += 1,
+            '\\' if escapes(chars, i) => i += 1,
             '\n' if ends_paragraph(chars, i) => stack.clear(),
             '(' => stack.push(i),
             ')' => {
@@ -396,61 +493,103 @@ fn ends_paragraph(chars: &[char], i: usize) -> bool {
         .is_none_or(|&c| c == '\n' || c == '\r')
 }
 
-fn blank_definitions(chars: &mut [char]) {
+/// Reads block markers from `source_lines`: in `chars`, the spaces of a blanked
+/// code span would pass for indentation or for the rest of a heading line.
+fn blank_definitions(chars: &mut [char], source_lines: &[&str]) {
+    // Whether a definition may start here, and whether the line before is text
+    // of a paragraph that is in no list item, block quote or table.
     let mut may_start = true;
+    let mut in_paragraph = false;
     let mut start = 0usize;
-    while start < chars.len() {
-        let end = chars[start..]
-            .iter()
-            .position(|&c| c == '\n')
-            .map_or(chars.len(), |p| start + p);
+    for source_line in source_lines {
+        let end = line_end(chars, start);
         let line = &chars[start..end];
-        if line.iter().all(|c| c.is_whitespace()) {
-            may_start = true;
-        } else if let Some(colon) = definition_colon(line).filter(|_| may_start) {
+        if line.iter().copied().all(is_blank_char) {
+            (may_start, in_paragraph) = (true, false);
+        } else if let Some(colon) = may_start
+            .then(|| definition_colon(line, source_line))
+            .flatten()
+        {
             blank(&mut chars[start + colon + 1..end]);
+        } else if is_atx_heading(source_line) || is_underline_or_break(source_line, in_paragraph) {
+            (may_start, in_paragraph) = (true, false);
         } else {
-            may_start = is_atx_heading(line);
+            in_paragraph = (may_start || in_paragraph) && !is_in_container(source_line);
+            may_start = false;
         }
         start = end + 1;
     }
 }
 
+/// Whether `line` may be in a list item, a block quote, a table or an HTML
+/// block. An indented line may go on with a list item. A `=` line or a short `-` line under one is not an underline.
+fn is_in_container(line: &str) -> bool {
+    let text = line.trim_start_matches(is_blank_char);
+    let number = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let marker = if number.len() < text.len() {
+        number.strip_prefix(['.', ')'])
+    } else {
+        text.strip_prefix(['-', '+', '*'])
+    };
+    text.len() < line.len()
+        || text.starts_with(['>', '<'])
+        || text.contains('|')
+        || marker.is_some_and(|rest| rest.chars().next().is_none_or(is_blank_char))
+}
+
 /// Whether `line` is an ATX heading: up to three spaces, one to six `#`, then a
 /// space, a tab or the end of the line. A heading is not a paragraph, so a
 /// definition may follow it directly.
-fn is_atx_heading(line: &[char]) -> bool {
-    let indent = line.iter().take_while(|&&c| c == ' ').count();
-    if indent > 3 {
+fn is_atx_heading(line: &str) -> bool {
+    let indent = indent_of(line);
+    let rest = line[indent..].trim_start_matches('#');
+    let hashes = line.len() - indent - rest.len();
+    indent <= 3 && (1..=6).contains(&hashes) && rest.chars().next().is_none_or(is_blank_char)
+}
+
+/// Whether `line` is a setext heading's underline or a thematic break. Like an
+/// ATX heading, neither is a paragraph. A run of `=`, or of one or two `-`, is
+/// an underline only `in_paragraph`, right after a paragraph's text.
+fn is_underline_or_break(line: &str, in_paragraph: bool) -> bool {
+    let indent = indent_of(line);
+    let marks = line[indent..].trim_end_matches(is_blank_char);
+    let Some(mark) = marks.chars().next().filter(|_| indent <= 3) else {
         return false;
+    };
+    match mark {
+        '=' => in_paragraph && marks.chars().all(|c| c == mark),
+        '-' | '*' | '_' => {
+            let count = marks.chars().filter(|&c| c == mark).count();
+            (count >= 3 && marks.chars().all(|c| c == mark || is_blank_char(c)))
+                || (in_paragraph && mark == '-' && count == marks.len())
+        }
+        _ => false,
     }
-    let hashes = line[indent..].iter().take_while(|&&c| c == '#').count();
-    (1..=6).contains(&hashes)
-        && line
-            .get(indent + hashes)
-            .is_none_or(|&c| c == ' ' || c == '\t' || c == '\r')
 }
 
 /// The index of the `:` in a `[label]:` line, or `None` when the line is not
-/// one.
-fn definition_colon(line: &[char]) -> Option<usize> {
-    let indent = line.iter().take_while(|&&c| c == ' ').count();
+/// one. `source` is the line before its code was blanked. The label is read
+/// from it, because CommonMark reads a definition before code. The brackets
+/// around the label must not be code, which a span from the line before can be.
+fn definition_colon(line: &[char], source: &str) -> Option<usize> {
+    let indent = indent_of(source);
     if indent > 3 || line.get(indent) != Some(&'[') || line.get(indent + 1) == Some(&'^') {
         return None;
     }
-    let mut j = indent + 1;
     let mut label = false;
-    while j < line.len() {
-        match line[j] {
-            '\\' => j += 1,
+    let mut chars = source.chars().enumerate().skip(indent + 1);
+    while let Some((j, c)) = chars.next() {
+        match c {
+            '\\' => {
+                label = true;
+                chars.next();
+            }
             '[' => return None,
-            ']' => break,
-            c if !c.is_whitespace() => label = true,
-            _ => {}
+            ']' => return (label && line[j..].starts_with(&[']', ':'])).then_some(j + 1),
+            _ => label |= !is_blank_char(c),
         }
-        j += 1;
     }
-    (label && line.get(j) == Some(&']') && line.get(j + 1) == Some(&':')).then_some(j + 1)
+    None
 }
 
 fn blank(chars: &mut [char]) {
@@ -552,22 +691,26 @@ mod tests {
         assert_eq!((closes[0], closes[2], closes[10]), (Some(8), Some(4), None));
     }
 
-    /// One paragraph of unclosed destinations. Matching each `(` by scanning
-    /// forward made this quadratic: tens of seconds at the largest size. The
-    /// bound is wide on purpose: it catches the shape of the cost, not a
-    /// slowdown.
+    /// Matching each `(` of unclosed destinations by scanning forward made this
+    /// quadratic: tens of seconds at the largest size. The other bodies take the
+    /// line by line passes. The bound is wide on purpose: it catches the shape of
+    /// the cost, not a slowdown.
     #[test]
-    fn blanking_is_linear_in_unclosed_destinations() {
-        for n in [25_000, 50_000, 100_000] {
-            let body = "[a](".repeat(n);
-            let started = std::time::Instant::now();
-            assert_eq!(blank_link_syntax(&body), body);
-            let elapsed = started.elapsed();
-            assert!(
-                elapsed < std::time::Duration::from_secs(10),
-                "{} KB took {elapsed:?}",
-                body.len() / 1000
-            );
+    fn blanking_is_linear() {
+        for unit in ["[a](", "`x`\n", "[`x`]: #d\n", "a\n=\n", "- - ", "\\\n"] {
+            for n in [25_000, 50_000, 100_000] {
+                let body = format!("]:\n{}", unit.repeat(n));
+                // The code is blanked by hand, to leave the first `strip_code`
+                // pass out of the time.
+                let text = body.replace("`x`", "   ");
+                let started = std::time::Instant::now();
+                assert_eq!(blank_link_syntax(&text, &body).len(), body.len());
+                let elapsed = started.elapsed();
+                assert!(
+                    elapsed < std::time::Duration::from_secs(10),
+                    "{n} times {unit:?} took {elapsed:?}"
+                );
+            }
         }
     }
 }

@@ -1,6 +1,10 @@
 //! Task and step bindings (mirror of `binding.ts`); see [`Binding`].
 
+use std::fmt;
+
 use indexmap::IndexMap;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 
 use crate::choose::{Choice, ChooseContext, choose_from_profile, ref_profile};
@@ -8,15 +12,43 @@ use crate::profile::{Profile, ProfileError, parse_profile};
 use crate::reference::{RefParseError, parse_ref};
 
 /// A task or step binding: exactly one of a profile or a single reference (`tool`). Other keys
-/// are ignored, as in TypeScript.
-#[derive(Debug, Clone, Default, Deserialize)]
+/// are ignored, as in TypeScript. A value that is not an object does not deserialize, where the
+/// TypeScript returns `binding-invalid`.
+#[derive(Debug, Clone, Default)]
 pub struct Binding {
     /// A profile name, or an inline list of references walked as an unnamed profile.
-    #[serde(default, deserialize_with = "present_profile")]
     pub profile: Option<BindingProfile>,
     /// A single reference, walked as a one-entry profile.
-    #[serde(default, deserialize_with = "present_tool")]
     pub tool: Option<BindingTool>,
+}
+
+/// The fields of a [`Binding`] object.
+#[derive(Deserialize)]
+struct BindingFields {
+    #[serde(default, deserialize_with = "present_profile")]
+    profile: Option<BindingProfile>,
+    #[serde(default, deserialize_with = "present_tool")]
+    tool: Option<BindingTool>,
+}
+
+/// Written by hand to take an object only: a derived one also fills the fields from a list by
+/// position, so `["small"]` would name the profile `small`.
+impl<'de> Deserialize<'de> for Binding {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct ObjectOnly;
+        impl<'de> Visitor<'de> for ObjectOnly {
+            type Value = Binding;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a binding object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Binding, A::Error> {
+                let BindingFields { profile, tool } =
+                    BindingFields::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(Binding { profile, tool })
+            }
+        }
+        d.deserialize_map(ObjectOnly)
+    }
 }
 
 /// A binding's `tool`: a reference, or any other value (a number, a list,

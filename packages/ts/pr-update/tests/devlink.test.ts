@@ -16,4 +16,8 @@ describe('DEVLINK_SPEC', () => {
     expect(isCheckout(DEVLINK_SPEC, root)).toBe(true)
     expect(isCheckout(DEVLINK_SPEC, fileURLToPath(new URL('../..', import.meta.url)))).toBe(false)
   })
+
+  test('the installed command runs, not a copy that a project has in its node_modules', () => {
+    expect(DEVLINK_SPEC.projectLayer ?? false).toBe(false)
+  })
 })

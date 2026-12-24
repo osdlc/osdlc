@@ -88,7 +88,9 @@ impl fmt::Display for HarnessId {
     }
 }
 
-/// The knowledge slug for a short id; a slug resolves to itself; `None` for anything else.
+/// The knowledge slug for a short id; a slug in [`HARNESS_SLUGS`] resolves to
+/// itself. `None` for anything else, a slug of the file with no short id
+/// (`gemini-cli`) included.
 pub fn slug_for(harness: &str) -> Option<&'static str> {
     HARNESS_SLUGS
         .iter()
@@ -96,7 +98,8 @@ pub fn slug_for(harness: &str) -> Option<&'static str> {
         .map(|(_, slug)| *slug)
 }
 
-/// The short id for a knowledge slug; an id resolves to itself; `None` for anything else.
+/// The short id for a knowledge slug; an id resolves to itself. `None` for
+/// anything else, a slug of the file with no short id (`gemini-cli`) included.
 pub fn id_for(harness: &str) -> Option<HarnessId> {
     HarnessId::ALL
         .into_iter()
@@ -134,7 +137,8 @@ pub fn credential_env(harness: &str) -> Result<Vec<String>, LookupError> {
 /// The variable that moves the harness's config folder. Weak and disputed
 /// values are skipped, as in [`fact`]. `None` when the harness is unknown, the
 /// file states none, or the file says the variable moves the folder only partly
-/// (`supported` is `partial` or `false`). `harness` is an id or a slug.
+/// or not at all (`supported` is `partial` or `false`). `harness` is an id or a
+/// slug.
 ///
 /// # Errors
 ///

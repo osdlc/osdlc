@@ -65,9 +65,12 @@ impl MachineProbe for LiveMachineProbe {
 }
 
 /// Runs `argv` with its program found only on an absolute `PATH` entry: its
-/// stdout when it exits 0.
+/// stdout when it exits 0. It runs in the working directory, or in `/` when
+/// that is gone (a removed worktree). The commands this crate runs so do not
+/// depend on it.
 fn run_absolute(argv: &[&str]) -> Option<String> {
-    run_absolute_in(argv, &std::env::current_dir().ok()?)
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    run_absolute_in(argv, &cwd)
 }
 
 fn run_absolute_in(argv: &[&str], cwd: &Path) -> Option<String> {
@@ -126,6 +129,10 @@ static MACHINE_GUID: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// What systemd writes in the machine-id file of a system image whose id is
+/// set on first boot. It is the same on every machine, so it is no id.
+const UNINITIALIZED: &str = "uninitialized";
+
 /// The platform's own machine UUID, or `None` when it cannot be read.
 fn platform_uuid(probe: &(impl MachineProbe + ?Sized)) -> Option<String> {
     match probe.platform() {
@@ -138,15 +145,11 @@ fn platform_uuid(probe: &(impl MachineProbe + ?Sized)) -> Option<String> {
                     .map(|m| m.as_str()),
             )
         }
-        Platform::Linux => {
-            clean(probe.read_file(Path::new("/etc/machine-id")).as_deref()).or_else(|| {
-                clean(
-                    probe
-                        .read_file(Path::new("/var/lib/dbus/machine-id"))
-                        .as_deref(),
-                )
-            })
-        }
+        Platform::Linux => ["/etc/machine-id", "/var/lib/dbus/machine-id"]
+            .iter()
+            .find_map(|path| {
+                clean(probe.read_file(Path::new(path)).as_deref()).filter(|id| id != UNINITIALIZED)
+            }),
         Platform::Windows => {
             let out = probe.run(&[
                 "reg",
@@ -179,11 +182,24 @@ fn sha256_hex16(text: &str) -> String {
 /// same way, with a different seed so the two never collide. The seeds are
 /// part of the format, shared with the TypeScript twin.
 pub fn derive_machine_id(probe: &(impl MachineProbe + ?Sized)) -> String {
-    let seed = match platform_uuid(probe) {
-        Some(uuid) => format!("sdlc-machine:{uuid}"),
-        None => format!("sdlc-machine-host:{}", probe.hostname()),
+    derive(probe).0
+}
+
+/// The id, and whether it came from the platform UUID rather than the hostname.
+fn derive(probe: &(impl MachineProbe + ?Sized)) -> (String, bool) {
+    let uuid = platform_uuid(probe);
+    let id = match &uuid {
+        Some(uuid) => id_of_uuid(uuid),
+        None => format!(
+            "m-{}",
+            sha256_hex16(&format!("sdlc-machine-host:{}", probe.hostname()))
+        ),
     };
-    format!("m-{}", sha256_hex16(&seed))
+    (id, uuid.is_some())
+}
+
+fn id_of_uuid(uuid: &str) -> String {
+    format!("m-{}", sha256_hex16(&format!("sdlc-machine:{uuid}")))
 }
 
 fn is_machine_id(text: &str) -> bool {
@@ -227,9 +243,12 @@ fn cache_host_key(probe: &(impl MachineProbe + ?Sized)) -> String {
 /// written on this host, else [`derive_machine_id`], which is then written
 /// there (mode 0600 on Unix) with this host's key. This way only the first
 /// command probes the platform. The file holds only the derived id and a hash
-/// of the hostname, never the hardware UUID. A cache written by another host,
-/// or in the older id-only form, is derived again and rewritten. A failed
-/// write is ignored.
+/// of the hostname, never the hardware UUID. An id derived from the hostname,
+/// because the UUID could not be read, is not written: one failed probe would
+/// otherwise change the machine's id for good. A cache written by another
+/// host, in the older id-only form, or with the id that `uninitialized` in
+/// `/etc/machine-id` used to give, is not read, and is rewritten once there is
+/// an id to write. A failed write is ignored.
 ///
 /// Internal in the TypeScript twin; public here so the conformance suite can
 /// run it.
@@ -247,14 +266,14 @@ pub fn resolve_machine_id(
         let mut words = text.split(js::is_js_whitespace).filter(|w| !w.is_empty());
         let cached = words.next();
         let key = words.next();
-        if let Some(cached) = cached.filter(|c| is_machine_id(c))
+        if let Some(cached) = cached.filter(|c| is_machine_id(c) && *c != id_of_uuid(UNINITIALIZED))
             && key == Some(host_key.as_str())
         {
             return cached.to_string();
         }
     }
-    let id = derive_machine_id(probe);
-    if let Some(path) = cache_path {
+    let (id, from_uuid) = derive(probe);
+    if let Some(path) = cache_path.filter(|_| from_uuid) {
         // An unwritable cache only costs the next probe.
         let _ = write_cache(path, &format!("{id} {host_key}\n"));
     }
@@ -285,7 +304,8 @@ static MACHINE_ID: OnceLock<String> = OnceLock::new();
 /// unset or blank, it reads the cache file `$XDG_CACHE_HOME/sdlc/machine-id`
 /// (default `~/.cache/sdlc/machine-id`). When the cache holds no id written
 /// on this host, it probes the platform (it runs `ioreg` on macOS or `reg` on
-/// Windows, and reads `/etc/machine-id` on Linux) and writes the cache file.
+/// Windows, and reads `/etc/machine-id` on Linux) and writes the cache file,
+/// unless the probe failed and the id is the hostname's.
 /// Later calls return the same value. Functions that would call it take an
 /// optional machine id, so a caller can avoid the call.
 pub fn machine_id() -> String {

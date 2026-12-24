@@ -240,6 +240,28 @@
           }
         },
         {
+          "name": "a rate limit already spent, over GraphQL with no status",
+          "input": {
+            "exitCode": 1,
+            "stderr": "gh: API rate limit already exceeded for user ID 1.\n"
+          },
+          "expect": {
+            "kind": "rate-limited",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a 403 that is a rate limit already spent",
+          "input": {
+            "exitCode": 1,
+            "stderr": "HTTP 403: API rate limit already exceeded for user ID 1.\n"
+          },
+          "expect": {
+            "kind": "rate-limited",
+            "tooOld": false
+          }
+        },
+        {
           "name": "a secondary rate limit",
           "input": {
             "exitCode": 1,
@@ -860,6 +882,66 @@
           }
         },
         {
+          "name": "a block string holding an escaped triple quote and mutation is not one",
+          "input": {
+            "query": "query { a(s: \"\"\" \\\"\"\" } mutation \"\"\") }"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query=query { a(s: \"\"\" \\\"\"\" } mutation \"\"\") }"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a backslash before an escaped triple quote does not end a block string",
+          "input": {
+            "query": "query { a(s: \"\"\" \\\\\"\"\" } mutation \"\"\") }"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query=query { a(s: \"\"\" \\\\\"\"\" } mutation \"\"\") }"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a comment ended by a carriage return can hold mutation",
+          "input": {
+            "query": "query { a } # mutation\r"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query=query { a } # mutation\r"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a query with a string left open is sent, for GitHub to refuse",
+          "input": {
+            "query": "query { a(s: \"x) }"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query=query { a(s: \"x) }"
+            ],
+            "env": {}
+          }
+        },
+        {
           "name": "a mutation is refused",
           "input": {
             "query": "mutation { addStar(input: {starrableId: \"x\"}) { clientMutationId } }"
@@ -908,6 +990,87 @@
           "name": "a mutation after an escaped quote is refused",
           "input": {
             "query": "query { a(s: \"\\\"\") } mutation { x }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation after an escaped triple quote in a block string is refused",
+          "input": {
+            "query": "query { a(s: \"\"\"x \\\"\"\" y\"\"\") } mutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation that holds a block string, after an escaped triple quote in one, is refused",
+          "input": {
+            "query": "query { a(s: \"\"\"x \\\"\"\" y\"\"\") } mutation { z(b: \"\"\"c\"\"\") }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation on the line after a comment that a carriage return ends is refused",
+          "input": {
+            "query": "query { a } # c\rmutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation after a backslash and an escaped triple quote is refused",
+          "input": {
+            "query": "query { a(s: \"\"\"x\\\\\"\"\" y\"\"\") } mutation { z(b: \"\"\"c\"\"\") }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation after a comment that a carriage return and line feed end is refused",
+          "input": {
+            "query": "query { a } # c\r\nmutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation after a string left open is refused",
+          "input": {
+            "query": "query { a(s: \"x) }\nmutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation after a block string left open is refused",
+          "input": {
+            "query": "query { a(s: \"\"\"x) } mutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a mutation right after a digit is refused",
+          "input": {
+            "query": "query { a } 1mutation { z }"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a query named mutation is refused",
+          "input": {
+            "query": "query mutation { x }"
           },
           "error": {
             "kind": "refused"

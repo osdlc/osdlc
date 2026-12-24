@@ -8,7 +8,7 @@ use crate::chains::{ChainSkipReason, expand_chain, traits_miss};
 use crate::reference::{Qualifiers, Ref, Tier, Trait, format_ref};
 use crate::resolve::{ResolveContext, Resolved, resolve_ref};
 
-/// Why a wildcard passed a candidate over: the chain's reason, or `unresolved` (an effort the tool lacks).
+/// Why a wildcard passed a candidate over: the chain's reason, or `unresolved` (an effort the tool lacks, say).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WildcardSkipReason {
@@ -16,7 +16,8 @@ pub enum WildcardSkipReason {
     NotAgent,
     /// The model lacks a trait the wildcard asks for.
     MissingTrait,
-    /// The candidate does not resolve (an effort the tool lacks).
+    /// The candidate does not resolve, such as for an effort the tool lacks or, under `strict`, a
+    /// pinned model the catalogue does not know.
     Unresolved,
 }
 
@@ -46,7 +47,8 @@ pub struct WildcardSkip {
 pub struct Expansion {
     /// The candidates, resolved, in chain order.
     pub entries: Vec<Resolved>,
-    /// The candidates passed over: an embedding or non-agent model, a missing trait, an effort the tool lacks.
+    /// The candidates passed over: an embedding or non-agent model, a pinned image-output model the
+    /// entry did not ask for, a missing trait, a candidate that does not resolve.
     pub skipped: Vec<WildcardSkip>,
 }
 
@@ -75,7 +77,7 @@ pub fn entry_traits_miss(
 /// the reference's `ctx` qualifier and effort. The chain passes over a model
 /// that is `embedding`, an unasked image-output model, not `agent`, or fails
 /// the trait filter (see `expand_chain` for the image-out rule); a candidate is also skipped when it
-/// does not resolve (an effort the tool lacks). An empty result is the walk's
+/// does not resolve (an effort the tool lacks, say). An empty result is the walk's
 /// to skip.
 pub fn expand_wildcard(r: &Ref, ctx: &ResolveContext) -> Expansion {
     let mut out = Expansion::default();

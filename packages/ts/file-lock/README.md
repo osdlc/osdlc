@@ -397,9 +397,7 @@ one lock file in turn: a lock written by either is claimed, taken over and
 released by the other. The two form the `file-lock` family, held to one
 [conformance suite](https://github.com/osdlc/osdlc/tree/main/packages/conformance/file-lock),
 whose `SPEC.md` states the protocol. The crate's README lists what each has that
-the other does not. Two failures are handled only here so far: the crate reports
-a stale lock it may not delete as held by nobody it can name, and its release
-does not rename back a lock that the system will not hard-link.
+the other does not.
 
 ## Stability
 

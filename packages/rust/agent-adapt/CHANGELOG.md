@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- An agent's tool list is written under `tools` for Claude Code. It was under
+  `allowed-tools`, which is no key of a Claude Code subagent, so an agent
+  limited to a few tools got all of them. An agent whose list names no tool
+  Claude Code knows may now fail to start.
+- A plugin render refuses a role whose slug would leave `roles/`, as it does for
+  an agent's and a script's. The install helpers already refused to write it;
+  a caller that writes the tree itself did not have that check.
+
+### Fixed
+
+- Rendered frontmatter parses, and a string in it stays a string:
+  - A map key is quoted when it needs it, in an override, in `metadata` and in
+    every other nested map. OpenCode's `permission` override with its `*` entry
+    made a file no YAML parser accepts.
+  - A string that YAML reads as a date, a number, a boolean or a null is quoted
+    in a name, a description, a list, `metadata` and an override. A skill named
+    `404` or `null` lost its name, and `updated: 2026-10-01` under `metadata`
+    became a date. `FrontmatterBuilder::scalar` still writes such text plain,
+    and `FrontmatterBuilder::list` now quotes it.
+  - A multi-line value whose first line starts with a space or a tab, and a value with a
+    control character or a Unicode line separator, no longer break the file.
+- An override that repeats what is already written is reported as redundant
+  whatever its quoting, and leaves the file's bytes alone. Before, one with a
+  comma in it was missed.
+- A hook's matcher is translated as tool names only on the events that match on
+  a tool. A `UserPromptExpansion` hook on a command named `edit` was written
+  with `Edit` and never ran. A `null` matcher override takes the matcher away,
+  where it wrote the text `null`.
+- The longest `Hook::timeout_ms` no longer overflows, which panicked in a debug
+  build.
+- A skill resource named `SKILL.md`, in any casing, is refused. It replaced the
+  rendered skill.
+- OpenCode's user scope is `~/.config/opencode/` for skills, agents and
+  commands, where it documents them, not `~/.opencode/`. A skill or agent
+  installed there before stays there.
+- `naming::deduplicate_tool_names` leaves the first `read-1` alone in
+  `read, read, read-1`. It renamed it to `read-1-1`.
+- The arguments section of a Codex CLI prompt names `$1` to `$9` only, the
+  positional placeholders Codex has.
+- The asset claims say where a harness does not read the file this crate writes:
+  Claude Code's hooks, Codex CLI's agents, OpenCode's MCP config, and Amp's
+  agents and MCP config.
+- A TOML failure in `mcp::render::render_codex_toml` is `Error::TomlSer`, as
+  that variant says, not `Error::Serialization`.
+- Docs: which dialects keep `disable-model-invocation`, which runtimes render
+  hooks and commands, what a zero timeout means, and several comments.
+
 ## [0.19.6](https://github.com/osdlc/osdlc/compare/agent-adapt/v0.19.5...agent-adapt/v0.19.6) - 2026-12-13
 
 ### Other

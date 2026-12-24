@@ -36,7 +36,8 @@ impl Locator {
 
     /// `raw` with `/` separators and `.` and `..` resolved, joined onto the
     /// base when relative; `None` when empty or absent. A `..` that climbs
-    /// above the start of a relative path is kept.
+    /// above the start of a relative path is kept, and a relative path with
+    /// nothing left is `.`.
     pub(crate) fn path(&self, raw: Option<&str>) -> Option<String> {
         let raw = raw.filter(|p| !p.is_empty())?;
         // Most paths are already normal: one copy, no taking apart.
@@ -51,7 +52,12 @@ impl Locator {
             Some(base) => format!("{}/{path}", base.raw),
             None => path,
         };
-        Some(Parts::of(&joined).render())
+        let path = Parts::of(&joined).render();
+        Some(if path.is_empty() {
+            ".".to_owned()
+        } else {
+            path
+        })
     }
 
     /// The base for `path`: none when it is absolute.
@@ -75,7 +81,7 @@ fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || drive_prefix(path).is_some()
 }
 
-fn drive_prefix(path: &str) -> Option<&str> {
+pub(crate) fn drive_prefix(path: &str) -> Option<&str> {
     let bytes = path.as_bytes();
     (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':').then(|| &path[..2])
 }
@@ -151,7 +157,12 @@ mod tests {
             }
             _ => path,
         };
-        Parts::of(&joined).render()
+        let path = Parts::of(&joined).render();
+        if path.is_empty() {
+            ".".to_owned()
+        } else {
+            path
+        }
     }
 
     #[test]
@@ -185,6 +196,17 @@ mod tests {
         assert_eq!(resolve("a.rs", Some("")), "a.rs");
         assert_eq!(resolve("src/a.rs", Some("")), "src/a.rs");
         assert_eq!(resolve("./src/../a.rs", Some("")), "a.rs");
+    }
+
+    #[test]
+    fn a_path_with_nothing_left_is_the_folder_itself() {
+        assert_eq!(resolve(".", None), ".");
+        assert_eq!(resolve("./", Some("")), ".");
+        assert_eq!(resolve("a/..", Some(".")), ".");
+        assert_eq!(resolve("..", Some("pkg")), ".");
+        assert_eq!(resolve(".", Some("pkg")), "pkg");
+        assert_eq!(resolve("/a/..", None), "/");
+        assert_eq!(resolve("C:.", None), "C:");
     }
 
     #[test]

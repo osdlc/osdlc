@@ -126,7 +126,7 @@ wraps it.
 | The hand-off uses the running bun | The first `bun` on PATH can be a proto shim, which refuses to start bun a second time. That breaks the hand-off. cli-tool does the same from 0.15 ([#592](https://github.com/osdlc/osdlc/pull/592)); sdlc keeps its copy until it moves to 0.15. |
 | A direct source run skips the layers | Without it, sdlc's tests ran the user's linked checkout. A script or test runs the file it names. |
 | The launch layer is stored for the orchestrator | cli-tool deletes `SDLC_LAUNCH_LAYER` once it reads it. The orchestrator needs the layer later, to tell installed code (`local`) from dev code. |
-| No project layer yet | cli-tool finds a checkout by the package name at its root. sdlc's root is the monorepo's, so sdlc sets no `packageName`. |
+| No project layer yet | cli-tool finds a checkout by the package name at its root. sdlc's root is the monorepo's, so sdlc sets no `packageName`, which the layer needs. |
 | The compiled entry skips the hook | A release binary is a fixed build, and runs its own code. |
 | A hand-off costs more | About 0.40 s, against 0.25 s with the old bash launcher. The first process loads sdlc's modules before it hands off. |
 

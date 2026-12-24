@@ -181,6 +181,7 @@ function memory(tree: Tree): { resolver: Resolver; scratch: string } {
         continue
       }
       const next = at(current, seg)
+      if (seg.length > 255) fail('ENAMETOOLONG')
       const entry = entries.get(next) ?? fail('ENOENT')
       if (entry.type === 'link') {
         if (++hops > 40) fail('ELOOP')

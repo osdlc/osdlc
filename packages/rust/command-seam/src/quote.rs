@@ -68,11 +68,13 @@ pub struct EmptyArgv;
 /// - [`CommandShell::PowerShell`]: `& <words>`. The call operator is always
 ///   written, so a quoted program path runs. A word is bare when it starts
 ///   with a letter or one of `_-./\` and holds only letters, digits and
-///   `_-./\:=`; any other is single-quoted, each single quote (the
-///   typographic ones too) doubled. With `cwd`:
+///   `_-./\:=`, unless it has one leading `-` and a `.` after its second
+///   character, where PowerShell would split it; any other is single-quoted,
+///   each single quote (the typographic ones too) doubled. With `cwd`:
 ///   `if (Set-Location -LiteralPath <dir> -PassThru) { <line> }`, which runs
-///   the command only when the location changed. Windows PowerShell 5.1 drops
-///   an empty argument and mangles one holding `"` when it calls a program.
+///   the command only when the location changed. Windows PowerShell 5.1 and
+///   PowerShell before 7.3 drop an empty argument and mangle one holding `"`
+///   when they call a program.
 ///
 /// The TypeScript twin's `commandString` (its `cmd` shell is not ported).
 ///
@@ -133,7 +135,12 @@ fn ps_word(word: &str) -> String {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || "_-./\\".contains(c))
         && chars.all(|c| c.is_ascii_alphanumeric() || "_-./\\:=".contains(c));
-    if inert {
+    // PowerShell reads such a word as a parameter name and splits it at its
+    // first `.`: a bare `-Da.b=c` reaches the program as `-Da` and `.b=c`.
+    let split = word
+        .strip_prefix('-')
+        .is_some_and(|rest| !rest.starts_with('-') && rest.chars().skip(1).any(|c| c == '.'));
+    if inert && !split {
         return word.to_string();
     }
     let mut out = String::with_capacity(word.len() + 2);
@@ -216,10 +223,14 @@ mod tests {
                 Some("C:\\w")
             )
             .unwrap(),
-            "if (Set-Location -LiteralPath C:\\w -PassThru) { & 'C:\\x y\\p.exe' -- -n.v '\u{2019}\u{2019}' }"
+            "if (Set-Location -LiteralPath C:\\w -PassThru) { & 'C:\\x y\\p.exe' -- '-n.v' '\u{2019}\u{2019}' }"
         );
         assert_eq!(ps_word(""), "''");
         assert_eq!(ps_word("1a"), "'1a'");
+        assert_eq!(ps_word("-Da.b=c"), "'-Da.b=c'");
+        for bare in ["-Da=c", "--a.b=c", "-", "-.a", "a-b.c"] {
+            assert_eq!(ps_word(bare), bare);
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -134,7 +134,6 @@ impl RunOptions {
 
     /// Gives the child exactly these variables and nothing inherited.
     #[must_use]
-    /// Replaces the whole environment with these variables.
     pub fn env_replace<I, K, V>(mut self, vars: I) -> Self
     where
         I: IntoIterator<Item = (K, V)>,
@@ -357,6 +356,32 @@ pub(crate) fn spawn_problem(error: &std::io::Error) -> SpawnProblem {
     }
 }
 
+/// The end of a [`cwd_error`] for a folder the child may not enter, which is how
+/// [`crate::build_failure`] tells it from a missing one.
+pub(crate) const CWD_DENIED: &str = "cannot be entered: permission denied";
+
+/// The error of a run whose working directory cannot be used, else `None`. It is
+/// checked before the spawn, because `std` reports a missing one as `NotFound`
+/// and one without search permission as `PermissionDenied`, the same as it does
+/// for the binary.
+pub(crate) fn cwd_error(name: &str, cwd: &Path) -> Option<String> {
+    let denied = |e: &std::io::Error| e.kind() == ErrorKind::PermissionDenied;
+    let problem = match std::fs::metadata(cwd) {
+        // Looking up `.` in a folder takes the permission that entering it does.
+        // Any other error of that lookup, as for a path near the length limit,
+        // is left to the spawn.
+        Ok(meta) if meta.is_dir() => {
+            if !cfg!(unix) || !std::fs::metadata(cwd.join(".")).is_err_and(|e| denied(&e)) {
+                return None;
+            }
+            CWD_DENIED
+        }
+        Err(e) if denied(&e) => CWD_DENIED,
+        _ => "is missing or is not a directory",
+    };
+    Some(format!("spawn {name}: cwd {cwd:?} {problem}"))
+}
+
 fn run_process(
     binary: &OsStr,
     args: &[OsString],
@@ -366,12 +391,7 @@ fn run_process(
     let start = Instant::now();
     let name = binary.to_string_lossy();
 
-    // `std` reports a missing working directory as NotFound, the same as a
-    // missing binary, so check it first to tell the two apart.
-    if let Some(cwd) = &opts.cwd
-        && !cwd.is_dir()
-    {
-        let error = format!("spawn {name}: cwd {cwd:?} is missing or is not a directory");
+    if let Some(error) = opts.cwd.as_deref().and_then(|cwd| cwd_error(&name, cwd)) {
         return spawn_failure(SpawnProblem::BadCwd, error, start);
     }
 
@@ -548,6 +568,15 @@ pub(crate) fn stop(child: &mut Child, opts: &RunOptions) -> (Option<ExitStatus>,
     #[cfg(not(unix))]
     let _ = opts;
     (kill(child), SIGKILL)
+}
+
+/// The error `input_failed` gets when the child ended before it read all
+/// its input.
+pub(crate) fn unread_input() -> std::io::Error {
+    std::io::Error::new(
+        ErrorKind::BrokenPipe,
+        "the child ended before it read all of its input",
+    )
 }
 
 fn kill(child: &mut Child) -> Option<ExitStatus> {

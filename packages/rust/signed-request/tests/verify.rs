@@ -372,10 +372,11 @@ impl Clock for TickingClock {
 }
 
 #[test]
-fn verify_reads_the_clock_once_so_a_request_in_the_last_second_cannot_be_replayed() {
-    // The request is signed `window` seconds ago: its last second to pass the window is `NOW`.
-    // The clock moves one second on every read. If verify() read it twice (window check, then
-    // the replay insert), the nonce would be stored as already expired and a replay accepted.
+fn a_request_in_the_last_second_of_its_window_cannot_be_replayed() {
+    // The request is signed `window` seconds before `NOW`: its last second to pass the window.
+    // The clock moves one second on every read, and verify() reads it twice. If only the first
+    // reading were checked against the window, the nonce would be stored as already expired and
+    // a replay accepted.
     let signer = Signer::new(
         "tnt_a",
         1,
@@ -385,7 +386,7 @@ fn verify_reads_the_clock_once_so_a_request_in_the_last_second_cannot_be_replaye
         Arc::new(ManualClock::new(NOW)),
     );
     let clock = Arc::new(TickingClock {
-        now: std::sync::atomic::AtomicI64::new(NOW),
+        now: std::sync::atomic::AtomicI64::new(NOW - 1),
         step: 1,
     });
     let verifier = Verifier::new(
@@ -401,11 +402,83 @@ fn verify_reads_the_clock_once_so_a_request_in_the_last_second_cannot_be_replaye
         .unwrap();
     let p = parse(&h);
     assert!(verifier.verify(&p, "GET", "/x", b"", &keys).is_ok());
-    // The same second again: the request must be refused as a replay.
-    clock.now.store(NOW, std::sync::atomic::Ordering::SeqCst);
+    // The same two seconds again: the request must be refused as a replay.
+    clock
+        .now
+        .store(NOW - 1, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
         verifier.verify(&p, "GET", "/x", b"", &keys).map(|_| ()),
         Err(VerifyError::Replay)
+    );
+    // The window ends between the two readings: refused, not accepted a second time.
+    clock.now.store(NOW, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        verifier.verify(&p, "GET", "/x", b"", &keys).map(|_| ()),
+        Err(VerifyError::Stale)
+    );
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// A manual clock that runs `hook` once, after taking a reading and before returning it: what
+/// another thread does between a verifier's reading and its use.
+struct InterruptedClock {
+    clock: ManualClock,
+    hook: std::sync::Mutex<Option<Hook>>,
+}
+
+impl Clock for InterruptedClock {
+    fn now_unix(&self) -> i64 {
+        let now = self.clock.now_unix();
+        let hook = self.hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
+        now
+    }
+}
+
+#[test]
+fn a_nonce_dropped_while_a_replay_is_being_checked_does_not_let_the_replay_in() {
+    let clock = Arc::new(InterruptedClock {
+        clock: ManualClock::new(NOW),
+        hook: std::sync::Mutex::new(None),
+    });
+    let mut cfg = VerifierConfig::new(Direction::TenantToControl, "control");
+    cfg.replay_per_key = 2;
+    let verifier = Arc::new(Verifier::new(cfg, clock.clone()));
+    let signer = Signer::new(
+        "tnt_a",
+        1,
+        SECRET,
+        Direction::TenantToControl,
+        "control",
+        clock.clone(),
+    );
+    let signed =
+        |ts: i64, nonce: &str| parse(&signer.sign_at("GET", "/x", b"", ts, nonce).unwrap());
+    let keys = [VerifyKey {
+        epoch: 1,
+        secret: SECRET.to_vec(),
+    }];
+    // Two requests in the last second of their window fill the key's quota.
+    let captured = signed(NOW - 60, "nonce-captured-1");
+    let other = signed(NOW - 60, "nonce-captured-2");
+    assert!(verifier.verify(&captured, "GET", "/x", b"", &keys).is_ok());
+    assert!(verifier.verify(&other, "GET", "/x", b"", &keys).is_ok());
+    // The replay reads the clock at `NOW`. Before it goes on, a second passes, and a fresh
+    // request finds the quota full and drops the two expired nonces.
+    let fresh = signed(NOW, "nonce-of-fresh-one");
+    let (v, c, k) = (verifier.clone(), clock.clone(), keys.clone());
+    *clock.hook.lock().unwrap() = Some(Box::new(move || {
+        c.clock.advance(1);
+        assert!(v.verify(&fresh, "GET", "/x", b"", &k).is_ok());
+    }));
+    assert_eq!(
+        verifier
+            .verify(&captured, "GET", "/x", b"", &keys)
+            .map(|_| ()),
+        Err(VerifyError::Stale)
     );
 }
 
