@@ -40,14 +40,13 @@ import {
 
 import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { withEnv } from './command-line.ts'
-import { anyCwd, realResolve, sleepSync, which } from './util.ts'
+import { anyCwd, delivery, realResolve, sleepSync, which } from './util.ts'
 import { isRecord, parseJsonOrNull, strOrNull } from './json.ts'
 
 // `contract.ts` imports only types from this file (`Harness` for
 // `SessionRequest.harness`), so the values imported back here make no runtime cycle.
 import {
   hostCanWait,
-  quietRun,
   type CommandRequest,
   type HostName,
   type SendReceipt,
@@ -180,12 +179,17 @@ function codexNativeSend(
   opts: { runner?: CommandRunner | undefined },
 ): NativeSendResult {
   const runner = resolveRunner('codex', opts.runner)
-  // The runner throws on text it cannot pass at all (a NUL byte): nothing was sent.
-  const out = quietRun(runner, ['queue', '--thread', sessionId, '--message', text], {
-    cwd: anyCwd(),
-    timeoutMs: 30_000,
-  })
-  return { accepted: out !== null, ack: false }
+  try {
+    return delivery(
+      runner.run(['queue', '--thread', sessionId, '--message', text], {
+        cwd: anyCwd(),
+        timeoutMs: 30_000,
+      }),
+    )
+  } catch {
+    // The runner throws on text it cannot pass at all (a NUL byte): nothing was sent.
+    return { accepted: false, ack: false }
+  }
 }
 
 /**

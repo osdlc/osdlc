@@ -30,7 +30,7 @@ export const rustEcosystem: EcosystemDef = {
 const CARGO_DEP_TABLES: ReadonlyArray<[string, DepFactKind]> = [
   ['dependencies', 'prod'],
   ['dev-dependencies', 'dev'],
-  ['dev_dependencies', 'dev'], // deprecated cargo alias, still accepted
+  ['dev_dependencies', 'dev'], // deprecated, accepted before edition 2024
   ['build-dependencies', 'build'],
   ['build_dependencies', 'build'],
 ]
@@ -61,30 +61,39 @@ export function parseCargo(text: string, path: string): CargoFact {
       if (isTable(platform)) deps.push(...cargoDeps(platform))
     }
   }
-  const pkg = isTable(doc['package']) ? doc['package'] : {}
+  // `[project]` is the deprecated name of `[package]`, accepted before edition 2024.
+  const declared = doc['package'] ?? doc['project']
+  const pkg = isTable(declared) ? declared : {}
   const workspace = isTable(doc['workspace']) ? doc['workspace'] : {}
   const strings = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []
   const members = strings(workspace['members'])
   const exclude = strings(workspace['exclude'])
   const renames = workspaceRenames(workspace['dependencies'])
+  const inherited = isTable(workspace['package']) ? workspace['package'] : {}
   return {
     manifestPath: path,
     // Any `[workspace.…]` table makes the file a workspace root, not only `[workspace]`.
     workspace: isTable(doc['workspace']),
     ...(typeof pkg['name'] === 'string' ? { name: pkg['name'] } : {}),
     ...(typeof pkg['version'] === 'string' ? { version: pkg['version'] } : {}),
-    // `publish = []` allows no registry, the same as `publish = false`.
-    ...(pkg['publish'] === false || (Array.isArray(pkg['publish']) && pkg['publish'].length === 0)
-      ? { private: true }
+    ...(publishesNowhere(pkg['publish']) ? { private: true } : {}),
+    ...(isTable(pkg['publish']) && pkg['publish']['workspace'] === true
+      ? { inheritsPublish: true }
       : {}),
     ...(typeof pkg['description'] === 'string' ? { description: pkg['description'] } : {}),
     ...(members.length > 0 ? { workspaceMembers: members } : {}),
     ...(exclude.length > 0 ? { workspaceExclude: exclude } : {}),
     ...(renames !== undefined ? { workspaceRenames: renames } : {}),
+    ...(publishesNowhere(inherited['publish']) ? { workspacePrivate: true } : {}),
     ...(Array.isArray(doc['bin']) && doc['bin'].length > 0 ? { hasBin: true } : {}),
     ...(deps.length > 0 ? { deps } : {}),
   }
+}
+
+/** Whether a `publish` value allows no registry: `false`, or `[]`. */
+function publishesNowhere(publish: unknown): boolean {
+  return publish === false || (Array.isArray(publish) && publish.length === 0)
 }
 
 /** The dependencies in one level's tables: the top level's, or one target platform's. */

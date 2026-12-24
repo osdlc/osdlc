@@ -483,6 +483,13 @@
           "expect": "git@github.com:acme/widgets.git#v1"
         },
         {
+          "name": "\"github:acme/wid%+1\"",
+          "input": {
+            "url": "github:acme/wid%+1"
+          },
+          "expect": null
+        },
+        {
           "name": "\"gitlab:group/sub/repo\"",
           "input": {
             "url": "gitlab:group/sub/repo"

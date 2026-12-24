@@ -20,7 +20,7 @@ export const read = (value: Record<string, unknown>, key: string): unknown =>
   key in Object.prototype && !Object.hasOwn(value, key) ? undefined : value[key]
 
 /** JSON with object keys sorted, so equal values, as JSON Schema's `uniqueItems` reads them, match. */
-const canonical = (v: unknown): string =>
+export const canonical = (v: unknown): string =>
   JSON.stringify(v, (_, x: unknown) =>
     isObject(x)
       ? Object.fromEntries(

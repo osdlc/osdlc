@@ -105,17 +105,20 @@ pub struct GitFixture {
     git: Git,
 }
 
+/// A client at `dir` under `identity`, or [`IDENTITY`]. `init` and `clone`
+/// run through it too, so a `GIT_CONFIG_GLOBAL` in the identity also keeps
+/// out what they read, such as `init.templateDir`.
+fn client_at(dir: &Path, identity: Option<&[(String, String)]>) -> Git {
+    match identity {
+        Some(identity) => Git::new(dir).with_envs(identity.iter().cloned()),
+        None => Git::new(dir).with_envs(IDENTITY),
+    }
+}
+
 impl GitFixture {
-    /// Wraps `dir`, which already holds a repository.
-    fn at(
-        dir: PathBuf,
-        identity: Option<&[(String, String)]>,
-        bare: bool,
-    ) -> Result<Self, FixtureError> {
-        let git = match identity {
-            Some(identity) => Git::new(&dir).with_envs(identity.iter().cloned()),
-            None => Git::new(&dir).with_envs(IDENTITY),
-        };
+    /// Wraps `dir`, which already holds a repository, and `git`, the client
+    /// at it.
+    fn at(dir: PathBuf, git: Git, bare: bool) -> Result<Self, FixtureError> {
         // A developer with `commit.gpgsign = true` globally would otherwise
         // fail every fixture commit, on their machine only, and Git for
         // Windows' system `core.autocrlf = true` would write the files git
@@ -309,12 +312,13 @@ pub fn make_git_fixture(opts: &MakeGitFixtureOptions) -> Result<GitFixture, Fixt
     if opts.bare {
         init.push("--bare".to_string());
     }
-    let made = Git::new(&dir).raw_checked(init);
+    let git = client_at(&dir, opts.identity.as_deref());
+    let made = git.raw_checked(init);
     if let Err(failure) = made {
         let _ = fs::remove_dir_all(&dir);
         return Err(failure.into());
     }
-    GitFixture::at(dir, opts.identity.as_deref(), opts.bare)
+    GitFixture::at(dir, git, opts.bare)
 }
 
 /// Options for [`make_origin_and_checkout`].
@@ -422,7 +426,9 @@ pub fn make_origin_and_checkout(
     let dir = fixture_dir(None, opts.parent.as_deref(), None, "typed-git-checkout-")?;
     // `-c`, as the clone has no config of its own until it is made: its
     // first checkout must not take the machine's `core.autocrlf` either.
-    let cloned = Git::new(&dir)
+    let git = client_at(&dir, opts.identity.as_deref());
+    let cloned = git
+        .clone()
         .with_config("core.autocrlf", "false")
         .raw_checked([
             "clone".as_ref(),
@@ -437,7 +443,7 @@ pub fn make_origin_and_checkout(
         let _ = fs::remove_dir_all(&dir);
         return Err(failure.into());
     }
-    let checkout = GitFixture::at(dir, opts.identity.as_deref(), false)?;
+    let checkout = GitFixture::at(dir, git, false)?;
     Ok(OriginAndCheckout { checkout, origin })
 }
 

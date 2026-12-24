@@ -6,13 +6,20 @@
 
 import { readFileSync } from 'node:fs'
 
+import { forwardedExitCode, installGroupSignalForwarding } from '@osdlc/command-seam'
+
 import { main } from './cli.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string
 }
 
-process.exitCode = await main(
+// Each program runs in a process group of its own, which a signal to this process does not reach.
+// While one runs, SIGINT, SIGTERM or SIGHUP stops it, and the command exits 128 plus the signal's
+// number.
+installGroupSignalForwarding()
+
+const code = await main(
   process.argv.slice(2),
   {
     stdout: (text) => process.stdout.write(text),
@@ -21,3 +28,4 @@ process.exitCode = await main(
   },
   pkg.version,
 )
+process.exitCode = forwardedExitCode() ?? code

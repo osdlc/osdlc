@@ -1014,8 +1014,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1062,8 +1064,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1124,8 +1128,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1172,8 +1178,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1234,8 +1242,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1282,8 +1292,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1344,8 +1356,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1392,8 +1406,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1454,8 +1470,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1502,8 +1520,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1564,8 +1584,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1612,8 +1634,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1674,8 +1698,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1722,8 +1748,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1784,8 +1812,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1832,8 +1862,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -1894,8 +1926,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -1942,8 +1976,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2004,8 +2040,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2052,8 +2090,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2114,8 +2154,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2162,8 +2204,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2224,8 +2268,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2272,8 +2318,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2334,8 +2382,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2382,8 +2432,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2444,8 +2496,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2492,8 +2546,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2554,8 +2610,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2602,8 +2660,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -2664,8 +2724,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -2712,8 +2774,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -9965,8 +10029,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -10013,8 +10079,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -10061,8 +10129,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -10109,8 +10179,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -10157,8 +10229,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -10205,8 +10279,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.0.0"
                 ]
@@ -10714,8 +10790,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -10876,8 +10954,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/w/claude-install.sh",
                   "2.1.319"
                 ]
@@ -10893,49 +10973,18 @@
           ]
         },
         {
-          "name": "a relative home",
+          "name": "an empty home is refused",
           "input": {
-            "home": "h",
+            "home": "",
             "workDir": "/w",
             "platform": "linux",
             "arch": "x64",
             "harness": "codex"
           },
-          "expect": {
-            "harness": "codex",
-            "version": "0.162.0",
-            "binDir": "h/.local/bin",
-            "cliPath": "h/.local/bin/codex",
-            "workDir": "/w",
-            "steps": [
-              {
-                "kind": "mkdir",
-                "path": "h/.local/bin"
-              },
-              {
-                "kind": "mkdir",
-                "path": "/w"
-              },
-              {
-                "kind": "run",
-                "command": "npm",
-                "args": [
-                  "install",
-                  "--global",
-                  "--prefix",
-                  "h/.local",
-                  "@openai/codex@0.162.0"
-                ]
-              },
-              {
-                "kind": "check",
-                "cli": "h/.local/bin/codex"
-              }
-            ]
-          },
-          "platforms": [
-            "unix"
-          ]
+          "error": {
+            "kind": "usage",
+            "message": "the home is an empty path"
+          }
         },
         {
           "name": "a work folder with a quote",
@@ -10968,8 +11017,10 @@
               },
               {
                 "kind": "run",
-                "command": "bash",
+                "command": "env",
                 "args": [
+                  "HOME=/h",
+                  "bash",
                   "/tmp/it's/claude-install.sh",
                   "2.1.319"
                 ]
@@ -11058,77 +11109,18 @@
           ]
         },
         {
-          "name": "a relative work folder",
+          "name": "an empty work folder is refused",
           "input": {
             "home": "/h",
-            "workDir": "w",
+            "workDir": "",
             "platform": "linux",
             "arch": "x64",
             "harness": "cursor"
           },
-          "expect": {
-            "harness": "cursor",
-            "version": "2026.11.05-86047df",
-            "binDir": "/h/.local/bin",
-            "cliPath": "/h/.local/bin/agent",
-            "workDir": "w",
-            "steps": [
-              {
-                "kind": "mkdir",
-                "path": "/h/.local/bin"
-              },
-              {
-                "kind": "mkdir",
-                "path": "w"
-              },
-              {
-                "kind": "download",
-                "url": "https://downloads.cursor.com/lab/2026.11.05-86047df/linux/x64/agent-cli-package.tar.gz",
-                "to": "w/cursor-agent.tar.gz"
-              },
-              {
-                "kind": "verify-sha256",
-                "file": "w/cursor-agent.tar.gz",
-                "sha256": "170b77786cbf4c93064d64fff12b71a178b968730561c64afc2e8e752535442e"
-              },
-              {
-                "kind": "remove",
-                "path": "/h/.local/share/cursor-agent/versions/2026.11.05-86047df"
-              },
-              {
-                "kind": "mkdir",
-                "path": "/h/.local/share/cursor-agent/versions/2026.11.05-86047df"
-              },
-              {
-                "kind": "run",
-                "command": "tar",
-                "args": [
-                  "--strip-components=1",
-                  "-xzf",
-                  "w/cursor-agent.tar.gz",
-                  "-C",
-                  "/h/.local/share/cursor-agent/versions/2026.11.05-86047df"
-                ]
-              },
-              {
-                "kind": "symlink",
-                "target": "/h/.local/share/cursor-agent/versions/2026.11.05-86047df/cursor-agent",
-                "path": "/h/.local/bin/agent"
-              },
-              {
-                "kind": "symlink",
-                "target": "/h/.local/share/cursor-agent/versions/2026.11.05-86047df/cursor-agent",
-                "path": "/h/.local/bin/cursor-agent"
-              },
-              {
-                "kind": "check",
-                "cli": "/h/.local/bin/agent"
-              }
-            ]
-          },
-          "platforms": [
-            "unix"
-          ]
+          "error": {
+            "kind": "usage",
+            "message": "the work folder is an empty path"
+          }
         }
       ]
     },
@@ -11505,7 +11497,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.\n",
+            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,\n128 plus the signal's number when a signal stopped the install.\n",
             "stderr": ""
           }
         },
@@ -11523,7 +11515,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.\n",
+            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,\n128 plus the signal's number when a signal stopped the install.\n",
             "stderr": ""
           }
         },
@@ -11598,7 +11590,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.\n",
+            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,\n128 plus the signal's number when a signal stopped the install.\n",
             "stderr": ""
           }
         },
@@ -11617,7 +11609,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.\n",
+            "stdout": "agent-install: install a pinned coding-agent CLI\n\nUsage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]\n\n  <harness>       claude, codex, cursor\n  @<version>      the version to install. Defaults: claude 2.1.319, codex 0.162.0, cursor 2026.11.05-86047df\n  --sha256 <hex>  SHA-256 of the cursor tarball, for a build with no built-in checksum\n  --dry-run       print the steps and run nothing\n  --json          print one JSON document on stdout\n  --version       print agent-install's version\n  -h, --help      print this help\n\nPrints the installed CLI's path. On a GitHub Actions runner it also adds the\nCLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.\n\nExit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,\n128 plus the signal's number when a signal stopped the install.\n",
             "stderr": ""
           }
         },
@@ -11954,7 +11946,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
+            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ env HOME=/h bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
             "stderr": ""
           },
           "platforms": [
@@ -12001,7 +11993,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
+            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ env HOME=/h bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
             "stderr": ""
           },
           "platforms": [
@@ -12046,7 +12038,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "{\"schemaVersion\":1,\"kind\":\"agent-install-plan\",\"harness\":\"claude\",\"version\":\"2.1.319\",\"binDir\":\"/h/.local/bin\",\"cliPath\":\"/h/.local/bin/claude\",\"workDir\":\"/r/agent-install\",\"steps\":[{\"kind\":\"mkdir\",\"path\":\"/h/.local/bin\"},{\"kind\":\"mkdir\",\"path\":\"/r/agent-install\"},{\"kind\":\"download\",\"url\":\"https://claude.ai/install.sh\",\"to\":\"/r/agent-install/claude-install.sh\"},{\"kind\":\"run\",\"command\":\"bash\",\"args\":[\"/r/agent-install/claude-install.sh\",\"2.1.319\"]},{\"kind\":\"check\",\"cli\":\"/h/.local/bin/claude\"}]}\n",
+            "stdout": "{\"schemaVersion\":1,\"kind\":\"agent-install-plan\",\"harness\":\"claude\",\"version\":\"2.1.319\",\"binDir\":\"/h/.local/bin\",\"cliPath\":\"/h/.local/bin/claude\",\"workDir\":\"/r/agent-install\",\"steps\":[{\"kind\":\"mkdir\",\"path\":\"/h/.local/bin\"},{\"kind\":\"mkdir\",\"path\":\"/r/agent-install\"},{\"kind\":\"download\",\"url\":\"https://claude.ai/install.sh\",\"to\":\"/r/agent-install/claude-install.sh\"},{\"kind\":\"run\",\"command\":\"env\",\"args\":[\"HOME=/h\",\"bash\",\"/r/agent-install/claude-install.sh\",\"2.1.319\"]},{\"kind\":\"check\",\"cli\":\"/h/.local/bin/claude\"}]}\n",
             "stderr": ""
           },
           "platforms": [
@@ -12114,7 +12106,7 @@
           },
           "expect": {
             "exit": 0,
-            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
+            "stdout": "+ mkdir -p /h/.local/bin\n+ mkdir -p /r/agent-install\n+ curl -fsSL --proto =https --tlsv1.2 --retry 3 https://claude.ai/install.sh -o /r/agent-install/claude-install.sh\n+ env HOME=/h bash /r/agent-install/claude-install.sh 2.1.319\n+ /h/.local/bin/claude --version\n",
             "stderr": ""
           },
           "platforms": [
