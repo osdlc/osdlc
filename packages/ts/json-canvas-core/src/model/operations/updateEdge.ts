@@ -43,13 +43,16 @@ export function handleUpdateEdge(canvas: ICanvasContent, op: UpdateEdgeOperation
     }
   }
 
-  // Everything else the canvas validator would reject, such as an unknown side
+  // Everything else the canvas validator would reject, such as an unknown side.
+  // A new endpoint was found above, and a missing node at an endpoint the update
+  // leaves alone does not stop it, so all of them count as known. Reading the
+  // canvas for them would make every update cost the number of nodes.
   const merged: IEdge = { ...existing, ...op.updates }
-  const nodeIds = new Set(canvas.nodes.map((node) => node.id))
+  const endpoints = new Set([existing.fromNode, existing.toNode, merged.fromNode, merged.toNode])
   const badEdge = badElement(
     problemsFromUpdate(
-      validateEdge(existing, 'edge', nodeIds),
-      validateEdge(merged, 'edge', nodeIds),
+      validateEdge(existing, 'edge', endpoints),
+      validateEdge(merged, 'edge', endpoints),
       op.updates,
       'edge',
     ),
