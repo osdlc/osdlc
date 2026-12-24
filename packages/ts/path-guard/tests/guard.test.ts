@@ -561,8 +561,11 @@ describe('a path of many segments takes linear time', () => {
     { on: 'a fake filesystem', guard: new PathGuard(table({ '/v': '/v' })), root: () => at('/v') },
     { on: 'the real disk', guard: nodeGuard, root: () => realpathSync.native(tmp) },
   ]
+  // macOS calls a path this long too long before it looks for the first name, so there the guard
+  // refuses it. Elsewhere the first missing name ends the lookup.
+  const accepted = cases.filter((c) => c.guard !== nodeGuard || process.platform !== 'darwin')
 
-  test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+  test.each(accepted)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
     let got = ''
     expect(elapsed(() => (got = guard.resolve(root(), names)))).toBeLessThan(LINEAR_MS)
     expect(got === join(root(), names)).toBe(true)
@@ -575,14 +578,14 @@ describe('a path of many segments takes linear time', () => {
     expect(got === join(at('/v/m'), names)).toBe(true)
   })
 
-  test.each(cases)('contains, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+  test.each(accepted)('contains, on $on', { timeout: 120_000 }, ({ guard, root }) => {
     let got = false
     const inner = `${root()}/${names}`
     expect(elapsed(() => (got = guard.contains(root(), inner)))).toBeLessThan(LINEAR_MS)
     expect(got).toBe(true)
   })
 
-  test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+  test.each(accepted)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
     let got = ''
     const path = `${root()}/${names}`
     expect(elapsed(() => (got = guard.realPath(path)))).toBeLessThan(LINEAR_MS)
