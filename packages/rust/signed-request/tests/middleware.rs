@@ -210,3 +210,16 @@ async fn protect_covers_nested_routes_when_it_wraps_the_nest_and_not_routes_adde
         200
     );
 }
+
+#[tokio::test]
+async fn a_protected_router_that_is_nested_checks_the_target_without_the_prefix() {
+    // Documented as something not to do: the prefix is stripped before the check.
+    let r = rig(|_| {}, 1024);
+    let inner = Router::new().route("/x", get(|| async { "ok" }));
+    let app = Router::new().nest("/api", protect(inner, r.guard.clone()));
+    let s = signer("tnt_a", &r.clock);
+    assert_eq!(status(&app, signed(&s, "GET", "/api/x", b"")).await, 401);
+    let mut req = signed(&s, "GET", "/x", b"");
+    *req.uri_mut() = "/api/x".parse().unwrap();
+    assert_eq!(status(&app, req).await, 200);
+}

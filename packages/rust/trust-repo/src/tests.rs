@@ -480,3 +480,59 @@ fn store_dir_expands_a_tilde_before_two_slashes() {
         Path::new("/home/u/st/t/trusted")
     );
 }
+
+/// Makes `good`, and an untrusted `bad` whose folders go deeper than `PATH_MAX`. The kernel opens
+/// `bad/evil` as a folder inside `bad`, though its links read as text name `good`, and
+/// `bad/s/s/s/out` as `good`. Returns the real path of the folder that holds both.
+#[cfg(target_os = "linux")]
+fn folders_deeper_than_path_max(dir: &Path) -> PathBuf {
+    let base = std::fs::canonicalize(dir).unwrap();
+    std::fs::create_dir(base.join("good")).unwrap();
+    std::fs::create_dir(base.join("bad")).unwrap();
+    let script = r#"set -e; top=$PWD; d=$(printf 'd%.0s' $(seq 200)); up=$(printf '../%.0s' $(seq 26))
+for i in 1 2 3; do mkdir -p $d/$d/$d/$d/$d/$d/$d/$d; ln -s $d/$d/$d/$d/$d/$d/$d/$d s; cd -P s; done
+ln -s "$top/../good" out; mkdir -p in/x/y; ln -s in/x/y hop
+cd "$top"; mkdir $d/good; ln -s s/s/s/hop/"$up"good evil"#;
+    let made = std::process::Command::new("bash")
+        .args(["-c", script])
+        .current_dir(base.join("bad"))
+        .status();
+    assert!(made.unwrap().success());
+    let id = |path: &str| {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(base.join(path)).unwrap().ino()
+    };
+    assert_eq!(id("bad/evil"), id(&format!("bad/{}/good", "d".repeat(200))));
+    assert_eq!(id("bad/s/s/s/out"), id("good"));
+    base
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_root_whose_real_path_is_too_long_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = folders_deeper_than_path_max(dir.path());
+    let store = TrustStore::at(base.join("store"));
+    store.trust(&base.join("good")).unwrap();
+    let typed = format!("bad/s/s/s/hop/{}good", "../".repeat(26));
+    for root in ["bad/evil", &typed, "bad/s/s/s"] {
+        let root = base.join(root);
+        assert!(root.is_dir());
+        for answer in [store.is_trusted(&root), store.untrust(&root)] {
+            assert!(
+                matches!(answer, Err(TrustError::Resolve { .. })),
+                "{root:?}"
+            );
+        }
+        assert!(matches!(
+            store.trust(&root),
+            Err(TrustError::Resolve { .. })
+        ));
+        assert!(matches!(
+            resolve_exec_gate(&store, &root, true, None),
+            Err(TrustError::Resolve { .. })
+        ));
+    }
+    assert!(store.is_trusted(&base.join("good")).unwrap());
+    assert!(!store.is_trusted(&base.join("bad")).unwrap());
+}

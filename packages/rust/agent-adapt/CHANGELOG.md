@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- An agent's tool list is written under `tools` for Claude Code. It was under
+  `allowed-tools`, which is no key of a Claude Code subagent, so an agent
+  limited to a few tools got all of them. An agent whose list names no tool
+  Claude Code knows may now fail to start.
+- A plugin render refuses a role whose slug would leave `roles/`, as it does for
+  an agent's and a script's. The install helpers already refused to write it;
+  a caller that writes the tree itself did not have that check.
+
 ### Fixed
 
 - Rendered frontmatter parses, and a string in it stays a string:

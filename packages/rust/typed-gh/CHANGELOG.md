@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A run stopped for writing more output than the run options allow, or one the
   runner lost track of, says so before gh's stderr. `GhError::detail` held the
   stderr alone.
+- `graphql` and `graphql_paginate` also refuse a mutation or subscription that
+  stands after a block string holding `\"""`, on the line after a comment ended
+  by a carriage return alone, or right after a digit. A document with a string
+  left open, which GitHub refuses, is refused if it holds either word anywhere.
 
 ## [0.22.0]
 

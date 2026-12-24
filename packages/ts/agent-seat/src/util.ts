@@ -143,9 +143,17 @@ function absolute(p: string): string {
   return isAbsolute(p) && process.platform !== 'win32' ? p : resolve(p)
 }
 
-/** The real path of `p`: symlinks in the part that exists resolved, the rest re-attached. */
+/**
+ * The real path of `p`: symlinks in the part that exists resolved, the rest re-attached. `p` made
+ * absolute and otherwise as given when it is or leads to a path too long for the operating system.
+ */
 export function realResolve(p: string): string {
-  return nodeGuard.realPath(absolute(p))
+  const abs = absolute(p)
+  try {
+    return nodeGuard.realPath(abs)
+  } catch {
+    return abs
+  }
 }
 
 /** Whether `a` and `b` are one place once symlinks are resolved (`/tmp` and `/private/tmp` on macOS). */

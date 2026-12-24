@@ -253,9 +253,9 @@ impl CommandError {
 ///
 /// - `--help` and `--version` print on stdout and return 0, or 1 when stdout
 ///   fails other than by closing.
-/// - Another parse error prints clap's message on stderr and returns 2. With a
-///   `--json` token in the raw argv before any `--`, the error document
-///   (`code: "usage"`) also goes to stdout.
+/// - Another parse error prints clap's message on stderr, made safe as
+///   [`safe`] makes it, and returns 2. With a `--json` token in the raw argv
+///   before any `--`, the error document (`code: "usage"`) also goes to stdout.
 /// - A success prints [`Report::render_text`], or under `--json` the document,
 ///   and returns 0 or the [`Outcome`]'s code; an [`Outcome::written`] prints
 ///   nothing.
@@ -299,7 +299,11 @@ where
                         message: message.trim().to_owned(),
                         exit: Exit::Usage.code(),
                         hint: Some(hint.to_owned()),
-                        stderr_text: text,
+                        // clap quotes argv, which may be text from outside the
+                        // tool, and removes only some of its controls. The text
+                        // is whole here, so a sequence an argument leaves
+                        // unfinished takes the rest of its line.
+                        stderr_text: safe(&text),
                     };
                     emit_error(ctx, wants_json, &shown)
                 }

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A path whose real path is too long for the system to name is `PathError::Unresolvable`,
+  and `contains` answers false for it. It used to be judged by its text, so a
+  link out of the root through very deep folders was not seen.
+
 ## [0.3.5](https://github.com/osdlc/osdlc/compare/path-guard/v0.3.4...path-guard/v0.3.5) - 2026-12-13
 
 ### Other

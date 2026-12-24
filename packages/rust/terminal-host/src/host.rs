@@ -36,8 +36,8 @@ pub struct HostConfig {
     pub spawn_policy: Arc<dyn SpawnPolicy>,
     /// Added to the detected profiles, replacing any with the same id.
     pub extra_profiles: Vec<Profile>,
-    /// Where a session starts when the request names no cwd; `$HOME` when
-    /// `None`. A headless host sets it to its working folder.
+    /// Where a session starts when the request names no cwd, or one that is
+    /// not a directory; `$HOME` when `None`. A headless host sets it to its working folder.
     pub default_cwd: Option<PathBuf>,
     /// Makes each session's screen model; see [`crate::screen`].
     pub screen: ScreenFactory,
@@ -169,15 +169,13 @@ impl InProcessHost {
         let cwd = req
             .cwd
             .clone()
-            .or_else(|| self.cfg.default_cwd.clone())
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .or_else(|| std::env::current_dir().ok())
+            .or_else(|| self.default_cwds().next())
             .unwrap_or_else(|| PathBuf::from("/"));
         let mut args = profile.args.clone();
         if req.profile.is_some() && profile.takes_args {
             args.extend(req.args.iter().cloned());
         }
-        let spawn = ResolvedSpawn {
+        let mut spawn = ResolvedSpawn {
             program: profile.path.clone(),
             args,
             cwd,
@@ -190,7 +188,36 @@ impl InProcessHost {
             .spawn_policy
             .check_env(&req.env)
             .map_err(HostError::Refused)?;
+        // `portable-pty` would start in `HOME`, which the request can set, and the
+        // policy would not know. The asked folder is checked first all the same, so
+        // that a refused caller does not learn whether it exists.
+        if !spawn.cwd.is_dir() {
+            let default = self
+                .default_cwds()
+                .find(|dir| dir.is_dir())
+                .unwrap_or_else(|| PathBuf::from("/"));
+            let asked = std::mem::replace(&mut spawn.cwd, default);
+            // The policy's reason would name the host's own folder.
+            self.cfg.spawn_policy.check(&spawn).map_err(|_| {
+                let asked = asked.display();
+                HostError::Refused(format!(
+                    "cwd is not a directory, nor is the default permitted: {asked}"
+                ))
+            })?;
+        }
         Ok((spawn, profile))
+    }
+
+    /// Where a session starts when its request names no folder, or one that is
+    /// not a directory, in order.
+    fn default_cwds(&self) -> impl Iterator<Item = PathBuf> {
+        [
+            self.cfg.default_cwd.clone(),
+            std::env::var_os("HOME").map(PathBuf::from),
+            std::env::current_dir().ok(),
+        ]
+        .into_iter()
+        .flatten()
     }
 
     /// The child's environment: the process's, then the terminal defaults, the
@@ -244,6 +271,11 @@ impl SessionHost for InProcessHost {
         cmd.env_clear();
         for (k, v) in self.child_env(&profile, &req) {
             cmd.env(k, v);
+        }
+        // Gone since the policy allowed it; see `resolve`.
+        if !spawn.cwd.is_dir() {
+            let gone = format!("the starting folder is gone: {}", spawn.cwd.display());
+            return Err(HostError::Pty(gone));
         }
         let child = pair
             .slave

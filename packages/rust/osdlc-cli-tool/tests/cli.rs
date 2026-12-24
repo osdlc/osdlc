@@ -318,6 +318,30 @@ fn a_clap_usage_error_exits_2_with_the_message_on_stderr_and_no_json_flag_nothin
 }
 
 #[test]
+fn a_clap_usage_error_prints_no_terminal_control_an_argument_holds() {
+    let run = app(&["greeter", "a\u{9b}31mb\u{1b}]0;t\u{7}c\u{202e}d\r"]);
+    assert_eq!(run.exit, 2);
+    assert!(
+        run.err
+            .starts_with("error: unrecognized subcommand 'abcd'\n"),
+        "{:?}",
+        run.err
+    );
+
+    // An unfinished sequence takes no more than its line, and the document
+    // says the same.
+    let run = app(&["greeter", "a\u{9d}b", "--json"]);
+    let doc: ErrorDocument = run.json().unwrap();
+    assert_eq!(doc.message, "unrecognized subcommand 'a");
+    assert!(
+        run.err
+            .starts_with("error: unrecognized subcommand 'a\n\nUsage: "),
+        "{:?}",
+        run.err
+    );
+}
+
+#[test]
 fn help_and_version_exit_0_on_stdout() {
     let help = app(&["greeter", "--help"]);
     assert_eq!(help.exit, 0);

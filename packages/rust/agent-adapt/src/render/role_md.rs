@@ -20,7 +20,9 @@ const ROLE_DIALECT: FrontmatterDialect = FrontmatterDialect {
     emit_user_invocable_default: false,
 };
 
-/// Where a role lands in an exported tree.
+/// Where a role lands in an exported tree. The slug is joined as it is: a
+/// composition refuses one that would leave `roles/`, and a caller that uses
+/// this path alone has to check it, as [`crate::paths::join_within`] does.
 pub fn role_path(role: &Role) -> PathBuf {
     PathBuf::from(format!("roles/{}.md", role.slug))
 }

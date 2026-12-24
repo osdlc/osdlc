@@ -21,7 +21,7 @@
 import { CST, Composer, Parser, isAlias, isMap, isScalar, isSeq } from 'yaml'
 import type { Document, Node as AstNode, Scalar, YAMLMap } from 'yaml'
 
-import { type YamlValue, copyValue, countNodes, keyText } from './value.ts'
+import { type YamlValue, copyValue, countNodes, keyText, nestsDeeperThan } from './value.ts'
 
 /**
  * How many nodes aliases may expand to in one document. The value is a tree,
@@ -29,6 +29,17 @@ import { type YamlValue, copyValue, countNodes, keyText } from './value.ts'
  * exponentially. YAML sets no limit; the family's SPEC.md sets this one.
  */
 export const MAX_ALIAS_EXPANSION_NODES = 10_000
+
+/**
+ * How many collections deep a document's value may nest, a copy an alias stands
+ * for included. Reading, comparing and rendering recurse once per level, and so
+ * does `yaml`, so a short text such as `- - - …` would overflow the stack. The
+ * Rust crate has the same limit.
+ */
+export const MAX_NESTING = 255
+
+const nestsTooDeep = (): YamlLoadError =>
+  new YamlLoadError('invalid_yaml', `collections nest more than ${MAX_NESTING} levels deep`)
 
 /** Why a document cannot be read. */
 export type LoadErrorKind =
@@ -119,6 +130,7 @@ function tokenise(src: string): { tokens: CST.Token[]; docs: Document.Parsed[] }
   // YAML allows no NUL, and `yaml` reads one as text.
   if (src.includes('\0')) throw new YamlLoadError('invalid_yaml', 'a NUL character is not allowed')
   const tokens = Array.from(new Parser().parse(src))
+  checkNesting(tokens)
   checkDirectives(tokens)
   const composer = new Composer(OPTIONS)
   const docs = Array.from(composer.compose(tokens)) as Document.Parsed[]
@@ -128,6 +140,35 @@ function tokenise(src: string): { tokens: CST.Token[]; docs: Document.Parsed[] }
   if (first !== undefined) throw new YamlLoadError('invalid_yaml', first.message)
   return { tokens, docs }
 }
+
+/** Refuses collections nested past {@link MAX_NESTING}, before `yaml` recurses into them. */
+function checkNesting(tokens: readonly CST.Token[]): void {
+  const todo: [CST.Token, number][] = []
+  const visit = (t: CST.Token | null | undefined, depth: number): void => {
+    if (t !== null && t !== undefined && ('items' in t || t.type === 'document'))
+      todo.push([t, depth])
+  }
+  for (const t of tokens) visit(t, 0)
+  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+    const [t, depth] = next
+    if (t.type === 'document') visit(t.value, depth)
+    if (!('items' in t)) continue
+    if (depth === MAX_NESTING) throw nestsTooDeep()
+    for (const item of t.items) {
+      // A pair in a flow sequence is a mapping of its own.
+      const pair = t.type === 'flow-collection' && t.start.source === '[' && isPair(item)
+      if (pair && depth + 1 === MAX_NESTING) throw nestsTooDeep()
+      visit(item.key, depth + (pair ? 2 : 1))
+      visit(item.value, depth + (pair ? 2 : 1))
+    }
+  }
+}
+
+/** Whether an item of a flow sequence is a pair, `[a: 1]` or `[? a]`. */
+const isPair = (item: Item): boolean =>
+  item.key !== undefined ||
+  item.start.some((t) => t.type === 'explicit-key-ind') ||
+  (item.sep ?? []).some((t) => t.type === 'map-value-ind')
 
 /**
  * Two directive errors `yaml` does not report (YAML 1.2.2, 6.8): directives
@@ -185,6 +226,8 @@ const OPEN = Symbol('open')
 class Builder {
   private readonly anchors = new Map<string, YamlValue | typeof OPEN>()
   private budget = MAX_ALIAS_EXPANSION_NODES
+  /** How many collections the node being built is inside of. */
+  private depth = 0
 
   build(node: AstNode | null | undefined): YamlValue {
     if (node === null || node === undefined) return null
@@ -193,9 +236,13 @@ class Builder {
     if (anchor !== undefined) this.anchors.set(anchor, OPEN)
     let value: YamlValue
     if (isMap(node)) {
+      this.depth++
       value = this.mapping(node)
+      this.depth--
     } else if (isSeq(node)) {
+      this.depth++
       value = node.items.map((item) => this.build(item as AstNode | null))
+      this.depth--
     } else if (isScalar(node)) {
       value = scalarValue(node)
     } else {
@@ -224,6 +271,8 @@ class Builder {
       )
     }
     this.budget -= cost
+    // The nodes are within the limit, but a copy can go past it.
+    if (nestsDeeperThan(value, MAX_NESTING - this.depth)) throw nestsTooDeep()
     return copyValue(value)
   }
 
@@ -508,9 +557,7 @@ class Emitter {
     })
     for (const item of t.items) {
       if (isTriviaItem(item)) continue
-      const pairInSeq =
-        !isMap &&
-        (item.key !== undefined || (item.sep ?? []).some((x) => x.type === 'map-value-ind'))
+      const pairInSeq = !isMap && isPair(item)
       if (isMap) {
         this.flowPair(item)
       } else if (pairInSeq) {

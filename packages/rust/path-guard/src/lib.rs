@@ -108,9 +108,12 @@ pub enum PathError {
     #[error("path escapes the root: {0:?} resolves outside {1:?}")]
     Escapes(String, PathBuf),
     /// The check could not finish: the path passes through more than
-    /// [`MAX_LINK_HOPS`] symlinks, such as a loop, or spends the check's
-    /// resolver-call budget. Holds the input.
-    #[error("path cannot be resolved: {0:?} follows too many links or spends the call budget")]
+    /// [`MAX_LINK_HOPS`] symlinks, such as a loop, spends the check's
+    /// resolver-call budget, or is or leads to a path that is too long for
+    /// the operating system. Holds the input.
+    #[error(
+        "path cannot be resolved: {0:?} follows too many links, spends the call budget or is too long"
+    )]
     Unresolvable(String),
     /// The root was the empty path, which would hold every path.
     #[error("{argument} is empty")]
@@ -213,7 +216,9 @@ pub trait Resolver {
     /// # Errors
     ///
     /// Returns the resolver's I/O error when `p` cannot be resolved, which it
-    /// must do when `p` does not exist.
+    /// must do when `p` does not exist. The guard reads every error as "does
+    /// not exist" but one: off Windows, [`io::ErrorKind::InvalidFilename`]
+    /// says that a path is too long to tell, and the check gives up.
     fn canonicalize(&self, p: &Path) -> io::Result<PathBuf>;
 
     /// The target text of the symlink at `p`, unresolved, as
@@ -223,7 +228,8 @@ pub trait Resolver {
     ///
     /// # Errors
     ///
-    /// Returns the resolver's I/O error when `p` is not a symlink.
+    /// Returns the resolver's I/O error when `p` is not a symlink. As in
+    /// [`Resolver::canonicalize`], `InvalidFilename` makes the check give up.
     fn read_link(&self, p: &Path) -> io::Result<PathBuf>;
 }
 

@@ -178,7 +178,27 @@
               "dangling": "/nonexistent-agent-call-target"
             }
           },
-          "expect": "<dir>/dangling",
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"dangling\" cannot be resolved"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "symlink through another symlink's parent",
+          "input": {
+            "path": "sly",
+            "symlinks": {
+              "up": "/",
+              "sly": "up/.."
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"sly\" escapes --root"
+          },
           "platforms": [
             "unix"
           ]

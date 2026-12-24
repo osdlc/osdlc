@@ -34,7 +34,8 @@ const MAX_SLUG: usize = 220;
 /// What can go wrong with the store.
 #[derive(Debug, thiserror::Error)]
 pub enum TrustError {
-    /// A root that cannot be resolved: it is relative or empty.
+    /// A root that cannot be resolved: it is relative or empty, or is or leads to a path that is
+    /// too long for the operating system.
     #[error("cannot resolve {path}: {source}")]
     Resolve {
         /// The root as given.
@@ -202,7 +203,8 @@ impl TrustStore {
     /// still be found and removed.
     ///
     /// # Errors
-    /// [`TrustError::Resolve`] when `root` is relative or empty.
+    /// [`TrustError::Resolve`] when `root` is relative or empty, or when it is or leads to a path
+    /// that is too long for the operating system.
     pub fn resolve_root(&self, root: &Path) -> Result<PathBuf, TrustError> {
         path_guard::Guard::std()
             .real_path(root)

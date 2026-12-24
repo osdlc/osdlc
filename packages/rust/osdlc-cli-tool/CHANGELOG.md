@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Under `--json`, a command line that lacks a subcommand says so in the error
   document's `message`, where it used to give what the command is for. A
   message that quotes a value with a blank line in it is no longer cut there.
+- A command line clap rejects is reported on stderr with terminal controls
+  removed, as every other error line is. A carriage return, C1 controls and
+  bidirectional controls in an argument used to reach the terminal.
 - `--help` and `--version` exit 1 when stdout fails other than by closing, as
   a report does.
 

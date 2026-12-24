@@ -317,8 +317,11 @@ impl Verifier {
     ///
     /// The checks run in this order: keys given, timestamp in the window, a key for the
     /// presented epoch, the MAC (constant time), and only then is the nonce recorded, so a forged
-    /// request never reaches the replay cache. The clock is read once, and that reading is used
-    /// both for the window and for the replay cache.
+    /// request never reaches the replay cache.
+    ///
+    /// The clock is read a second time while the replay cache is locked. The timestamp must lie in
+    /// the window at that reading too, and the replay cache uses it. So a request whose nonce was
+    /// dropped while this call was running is stale here.
     ///
     /// # Errors
     ///
@@ -338,8 +341,7 @@ impl Verifier {
         if keys.is_empty() {
             return Err(VerifyError::UnknownKey);
         }
-        let now = self.clock.now_unix();
-        self.check_window(presented, now)?;
+        self.precheck(presented)?;
         let key = keys
             .iter()
             .find(|k| k.epoch == presented.epoch)
@@ -366,10 +368,17 @@ impl Verifier {
         }
         // Only a request that proved the key reaches the cache, so strangers cannot fill it.
         let expires = presented.ts.saturating_add(self.window);
-        self.replay
+        let mut replay = self
+            .replay
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(&presented.key_id, &presented.nonce, now, expires)?;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Another call may have dropped this nonce as expired since the first reading. Unless it
+        // was set back, a clock read under the lock is at or past that call's reading, so the
+        // window check refuses the request.
+        let now = self.clock.now_unix();
+        self.check_window(presented, now)?;
+        replay.insert(&presented.key_id, &presented.nonce, now, expires)?;
+        drop(replay);
         Ok(Verified {
             key_id: presented.key_id.clone(),
             epoch: presented.epoch,

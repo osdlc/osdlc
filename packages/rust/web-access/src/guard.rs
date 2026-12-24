@@ -339,12 +339,15 @@ impl Tokens {
         self.0.is_empty()
     }
 
-    /// The token to put in a share link: the first full one, else the first.
-    /// An admin token is never picked over a full one, so the default link
-    /// never carries a shell credential.
+    /// The token to put in a share link: the first full one, else the first
+    /// that is not an admin one, else the first. So the default link carries a
+    /// shell credential only when the set holds nothing else.
     pub fn share_token(&self) -> Option<&Token> {
-        let pick = self.0.iter().find(|e| e.grant == Grant::Full);
-        pick.or(self.0.first()).map(|e| &e.token)
+        let first = |want: fn(Grant) -> bool| self.0.iter().find(|e| want(e.grant));
+        first(|g| g == Grant::Full)
+            .or_else(|| first(|g| g != Grant::Admin))
+            .or(self.0.first())
+            .map(|e| &e.token)
     }
 
     /// The grant and id of the entry equal to `presented`. Tokens are unique
@@ -1474,6 +1477,14 @@ mod tests {
             .and_then(|t| t.with(tok(TOKEN), Grant::Full))
             .unwrap();
         assert_eq!(t.share_token().map(Token::as_str), Some(TOKEN));
+        // Nor is it when there is a read token and no full one.
+        let t = Tokens::none()
+            .with(tok(ADMIN_TOKEN), Grant::Admin)
+            .and_then(|t| t.with(tok(READ_TOKEN), Grant::Read))
+            .unwrap();
+        assert_eq!(t.share_token().map(Token::as_str), Some(READ_TOKEN));
+        let t = Tokens::none().with(tok(ADMIN_TOKEN), Grant::Admin).unwrap();
+        assert_eq!(t.share_token().map(Token::as_str), Some(ADMIN_TOKEN));
     }
 
     #[tokio::test]
@@ -1910,10 +1921,14 @@ mod tests {
         .with_read_safe([RouteRule::new(Some(Method::POST), "/notes/*", ())]);
         let app = Router::new()
             .route("/notes/{*name}", post(|| async { "read" }))
+            .route("/notes/", post(|| async { "created" }))
             .layer(axum::middleware::from_fn_with_state(Arc::new(state), guard));
         let h = [(TOKEN_HEADER, READ_TOKEN)];
         let res = status(app.clone(), req("POST", "/notes/my%20note", LAN, &h)).await;
         assert_eq!(res.status(), StatusCode::OK);
+        // The prefix with a trailing slash can be a route of its own.
+        let res = status(app.clone(), req("POST", "/notes/", LAN, &h)).await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
         // The prefix itself must be spelled as the rule spells it.
         let res = status(app, req("POST", "/n%6ftes/a", LAN, &h)).await;
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
