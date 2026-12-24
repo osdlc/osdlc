@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 import { closestMatches } from '@osdlc/config-layers/did-you-mean'
+import { controlPattern } from '@osdlc/ux'
 
 import {
   CommandError,
@@ -268,6 +269,18 @@ function safeTable(rows: readonly (readonly string[])[], indent?: string, gap?: 
   )
 }
 
+/**
+ * `value` as JSON that is safe to print and still parses to `value`. JSON
+ * leaves DEL, the C1 controls and the bidirectional controls as they are, and
+ * U+009D in one string would take the strings after it, so they are escaped.
+ */
+function jsonText(value: unknown): string {
+  return (JSON.stringify(value) ?? 'undefined').replace(
+    controlPattern(),
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+}
+
 /** Where each layer's file is, one line each, safe to print. */
 function layerLines(locations: readonly ConfigLocation[]): string {
   return safeTable(
@@ -356,7 +369,8 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
   const known = (key: string): string => {
     if (store.resolveKey === undefined) return key
     const resolved = store.resolveKey(key)
-    if (resolved === undefined) throw new UsageError(`unknown setting: ${key}${unknownKey(key)}`)
+    if (resolved === undefined)
+      throw new UsageError(safeEach`unknown setting: ${key}${unknownKey(key)}`)
     return resolved
   }
   /** The exposure of a write of `key`: `cli-only` when it may reach one of `cliOnlyKeys`. */
@@ -388,11 +402,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       // The locations go to stderr so the listing stays greppable.
       ctx.io.stderr(layerLines(output.locations))
       return safeTable(
-        output.settings.map((s) => [
-          s.key,
-          JSON.stringify(s.value) ?? 'undefined',
-          safeEach`(${s.source})`,
-        ]),
+        output.settings.map((s) => [s.key, jsonText(s.value), safeEach`(${s.source})`]),
       )
     },
   })
@@ -410,9 +420,9 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       warnAll(ctx, warnings)
       const found = effective(settings, key)
       if (found !== undefined) return found
-      throw new CommandError(`no value for ${key}${unknownKey(typed)}`)
+      throw new CommandError(safeEach`no value for ${key}${unknownKey(typed)}`)
     },
-    text: (output) => safe(`${JSON.stringify(output.value)}\n`),
+    text: (output) => `${jsonText(output.value)}\n`,
   })
 
   const set = kit.command({
@@ -448,12 +458,12 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
         return { key: canonical(key), value: written.value, layer, file: written.file, ...dry }
       } catch (err) {
         if (err instanceof ConfigUsageError)
-          throw new UsageError(`${err.message}${unknownKey(key)}`)
+          throw new UsageError(safeEach`${err.message}${unknownKey(key)}`)
         throw err
       }
     },
     text: (o) =>
-      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
+      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${jsonText(o.value)}\n`,
   })
 
   const unset = kit.command({
@@ -484,7 +494,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
             : await store.unset(ctx, layer, typed)
       } catch (err) {
         if (err instanceof ConfigUsageError) {
-          throw new UsageError(`${err.message}${unknownKey(typed)}`)
+          throw new UsageError(safeEach`${err.message}${unknownKey(typed)}`)
         }
         throw err
       }
@@ -532,7 +542,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
               found = await explainStore(ctx, key)
             } catch (err) {
               if (err instanceof ConfigUsageError) {
-                throw new UsageError(`${err.message}${unknownKey(key)}`)
+                throw new UsageError(safeEach`${err.message}${unknownKey(key)}`)
               }
               throw err
             }
@@ -550,7 +560,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
             const merged = o.layers.filter((l) => l.won).length > 1
             const rows = o.layers.map((l) => [
               l.layer,
-              l.set ? (JSON.stringify(l.value) ?? 'undefined') : '-',
+              l.set ? jsonText(l.value) : '-',
               l.won
                 ? merged
                   ? 'merged'
@@ -573,7 +583,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
               })),
               o.value,
             )
-            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${reason})\n`
+            const head = safeEach`${o.key} = ${jsonText(o.value)}  (${reason})\n`
             return head + safeTable(rows, '  ')
           },
         })

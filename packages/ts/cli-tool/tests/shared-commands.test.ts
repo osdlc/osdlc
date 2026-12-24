@@ -773,7 +773,7 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     defaultLayer: 'project',
     dryRun: true,
     async list() {
-      return { settings: [{ key: `a${END}`, value: '\x9d', source: `project${END}` }] }
+      return { settings: [{ key: `a${END}`, value: ['\x9d', 'b'], source: `project${END}` }] }
     },
     async locations() {
       return [{ layer: 'project', path: `/r/t.json${END}`, exists: false, envVar: `T_FILE${END}` }]
@@ -834,9 +834,33 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     expect(unset.out).toContain('none = undefined  (no layer sets it)\n')
   })
 
+  test('config get prints JSON that parses to the value', async () => {
+    const { out } = await text('get', `a${END}`)
+    expect(out).toBe('["\\u009d","b"]\n')
+    expect(JSON.parse(out)).toEqual(['\x9d', 'b'])
+  })
+
+  test('an unknown key keeps its suggestion', async () => {
+    const app = defineApp({
+      name: 't',
+      version: '0.1.0',
+      summary: 'a tool',
+      commands: {
+        config: configCommands({
+          ...store,
+          keys: ['workspace.color'],
+          resolveKey: (key) => (key === 'workspace.color' ? key : undefined),
+        }),
+      },
+    })
+    const r = await runApp(app, ['config', 'get', `workspace.color${END}`])
+    expect(r.exit).toBe(2)
+    expect(r.err).toContain('unknown setting: workspace.color; did you mean workspace.color?')
+  })
+
   test('config list and config path', async () => {
     const listed = await text('list')
-    expect(listed.out).toBe('a  "  (project)\n')
+    expect(listed.out).toBe('a  ["\\u009d","b"]  (project)\n')
     expect(listed.err).toBe(LOCATION)
     expect((await text('path')).out).toBe(LOCATION)
   })

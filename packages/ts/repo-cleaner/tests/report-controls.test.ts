@@ -142,3 +142,18 @@ test('a path that ends in an unfinished escape sequence hides nothing after it',
     /^removed https:\/\/host\.example\/r\S* {2}\S+\/a\n$/,
   )
 })
+
+test('the error of a repository shows after a path that ends in an unfinished escape sequence', async () => {
+  const parent = makeBareAndWorker()
+  cleanups.push(parent.cleanup)
+  const root = join(parent.parent, 'empty\x1b]')
+  mkdirSync(root)
+  sh(root, ['init', '-q', '-b', 'main'])
+  let err = ''
+  await main(['clean', '--yes', root], {
+    cwd: parent.parent,
+    env: { ...process.env, XDG_CACHE_HOME: parent.parent },
+    io: { stdout: () => {}, stderr: (text) => void (err += text) },
+  })
+  expect(err).toMatch(/^repo-cleaner clean: \S+\/empty: \S/m)
+})
