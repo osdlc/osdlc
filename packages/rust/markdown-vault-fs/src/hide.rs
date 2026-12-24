@@ -203,10 +203,18 @@ fn regex_body(entry: &str) -> Option<&str> {
     (!inner.is_empty()).then_some(inner)
 }
 
+/// What JS's `\s` matches, as the inside of a `regex` class.
+macro_rules! js_space {
+    () => {
+        r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"
+    };
+}
+
 /// A JS pattern in the syntax of the `regex` crate, where the two read the
 /// same text differently: `\w`, `\d` and `\b` are Unicode-aware in `regex` and
-/// ASCII in JS (no `u` flag), and inside `[...]` a `[`, `&&`, `~~` or `--` is
-/// an operator in `regex` and plain characters in JS.
+/// ASCII in JS (no `u` flag), `\s` holds U+0085 in `regex` and U+FEFF in JS,
+/// and inside `[...]` a `[`, `&&`, `~~` or `--` is an operator in `regex` and
+/// plain characters in JS.
 fn js_regex(pattern: &str) -> String {
     let mut out = String::with_capacity(pattern.len());
     let mut class = None;
@@ -224,8 +232,8 @@ fn js_regex(pattern: &str) -> String {
                     Some('D') => "[^0-9]",
                     Some('w') => "[0-9A-Za-z_]",
                     Some('W') => "[^0-9A-Za-z_]",
-                    Some('s') => r"\s",
-                    Some('S') => r"\S",
+                    Some('s') => concat!("[", js_space!(), "]"),
+                    Some('S') => concat!("[^", js_space!(), "]"),
                     Some('b') if class.is_none() => r"(?-u:\b)",
                     Some('B') if class.is_none() => r"(?-u:\B)",
                     escaped => {
@@ -375,6 +383,12 @@ mod tests {
             (r"^[!-\d]", "#.md", false),
             (r"^[\w\s-.]+$", "a b-c.d", true),
             (r"^[\s-_]", "-.md", true),
+            (r"^[\s-_]", "A.md", false),
+            (r"^[\S-_]", " .md", false),
+            (r"a\sb", "a b.md", true),
+            (r"^\S", "\u{feff}a.md", false),
+            (r"^[^\s]", "\u{feff}a.md", false),
+            (r"a\Sb", "a\u{85}b.md", true),
             (r"\(old\)", "A (Old).md", true),
             (r"^A\/b", "a/B.md", true),
         ] {
