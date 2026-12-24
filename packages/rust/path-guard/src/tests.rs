@@ -251,6 +251,31 @@ fn resolve_sends_no_warning_for_a_path_it_refuses() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
+/// Only `resolve` checks the names: `contains` and `real_path` neither refuse
+/// one on Windows nor warn elsewhere.
+#[test]
+fn contains_and_real_path_do_not_check_windows_names() {
+    struct Nothing;
+    impl Resolver for Nothing {
+        fn canonicalize(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        }
+        fn read_link(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        }
+    }
+    let seen = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&seen);
+    let guard = Guard::new(Nothing).with_warning_handler(move |_| *count.lock().unwrap() += 1);
+    let root = cwd_root().join("v");
+    for name in ["NUL", "ab:c"] {
+        let path = root.join("d").join(name);
+        assert_eq!(guard.contains(&root, &path), Ok(true), "{name}");
+        assert_eq!(guard.real_path(&path), Ok(path), "{name}");
+    }
+    assert_eq!(*seen.lock().unwrap(), 0);
+}
+
 /// The crate never writes to the console, handler or not.
 #[test]
 fn the_crate_prints_nothing() {
@@ -429,6 +454,19 @@ fn resolve_follows_max_link_hops_links_and_refuses_one_more() {
         disk().resolve(over.path(), "l0"),
         Err(PathError::Unresolvable(_))
     ));
+}
+
+/// `here` resolves, so it is not one of the `MAX_LINK_HOPS` that `l0` needs.
+#[test]
+fn a_link_that_resolves_does_not_count_as_a_hop() {
+    let vault = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vault.path().join("real")).unwrap();
+    symlink("real", vault.path().join("here"));
+    link_chain(&vault.path().join("real"), MAX_LINK_HOPS);
+    assert_eq!(
+        disk().resolve(vault.path(), "here/l0").unwrap(),
+        vault.path().join("here/l0")
+    );
 }
 
 #[test]
@@ -746,10 +784,11 @@ fn a_root_whose_real_path_is_not_absolute_holds_nothing() {
         guard.resolve(&root, "out/passwd"),
         Err(PathError::Escapes(..))
     ));
-    assert!(matches!(
+    // The error holds the real root, empty because it is not trusted.
+    assert_eq!(
         guard.resolve(&root, "new.md"),
-        Err(PathError::Escapes(..))
-    ));
+        Err(PathError::Escapes("new.md".into(), PathBuf::new()))
+    );
     assert_eq!(guard.contains(&root, &root.join("out/passwd")), Ok(false));
     // The answer is always absolute: a real path that is not falls back to
     // the text fold.
