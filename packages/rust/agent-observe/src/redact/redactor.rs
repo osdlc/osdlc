@@ -12,7 +12,7 @@
 use std::fmt;
 use std::sync::LazyLock;
 
-use regex::{Captures, Regex};
+use regex::{Captures, Match, Regex};
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -292,6 +292,8 @@ const MAX_JSON_DEPTH: usize = 64;
 const ENV_MIN_LENGTH: usize = 8;
 const FAILED_CLOSED: &str = "[REDACTED:redactor-error]";
 const ENTROPY_MIN: f64 = 4.0;
+/// The shortest value, in UTF-16 code units, that is a secret when no quote closes it.
+const MIN_OPEN: usize = 6;
 /// An unterminated PEM block is redacted to its end, up to this many UTF-16 code units.
 const PEM_OPEN_CAP: usize = 16384;
 
@@ -304,33 +306,55 @@ fn compile(pattern: &str) -> Regex {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Check {
     None,
-    /// The first `assigned-secret` rule's bare-value check.
+    /// At least [`MIN_OPEN`] UTF-16 code units. The `regex` crate counts a
+    /// character outside the BMP once where JavaScript counts it twice, so
+    /// the pattern asks for half as many characters and this for the rest.
+    Length,
+    /// [`Check::Length`], and the first `assigned-secret` rule's check.
     AssignedBare,
-    /// The second `assigned-secret` rule's bare-value check.
+    /// [`Check::Length`], and the second `assigned-secret` rule's check.
     AssignedLine,
     /// Shannon entropy of at least [`ENTROPY_MIN`].
     Entropy,
 }
 
-/// Trailing characters trimmed off an unquoted value.
+/// Trailing characters trimmed off a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Trim {
     None,
-    /// `[,;)}\]]+$`
+    /// `\\+$`
+    Backslash,
+    /// `[,;)}\]\\]+$`
     Punctuation,
     /// `\s+$`
     Space,
 }
 
-/// A regex whose last matched value group (`v1`, `v2`...) is the secret; the
-/// rest of the match is kept as context.
+/// A regex whose group `v1` is the secret; the rest of the match is kept as
+/// context.
 struct GroupRule {
     id: &'static str,
     key: Option<KeyPattern>,
     re: Regex,
-    values: Vec<usize>,
+    value: usize,
     trim: Trim,
     check: Check,
+}
+
+/// A pattern that ends where the secret starts. Its groups `slashes` and
+/// `quote` are the quote that opens the value, with the backslashes in front
+/// of it when the text is JSON inside a string (`\"`); unset when the value
+/// has none. A scan finds the end, since a value may hold quotes of its own.
+struct ScanRule {
+    id: &'static str,
+    key: KeyPattern,
+    slashes: Option<usize>,
+    quote: Option<usize>,
+    /// Where a value that no quote opens ends; `None` when a quote must.
+    header_end: Option<fn(&str, usize) -> usize>,
+    /// The shortest value, in UTF-16 code units, that is a secret when a
+    /// quote closes it.
+    min: usize,
 }
 
 /// The start of a rule's pattern, up to its value, for a rule whose key has a
@@ -338,7 +362,8 @@ struct GroupRule {
 /// and `pass` stand for `token(?!izer)` and `(?<![A-Za-z])pass`, and
 /// [`KeyPattern::next`] checks them. A key is found and checked before its
 /// value is read: a value can run to the end of the text, and reading it for
-/// each key that is then refused takes quadratic time.
+/// each key that is then refused takes quadratic time. A [`ScanRule`]'s
+/// pattern is a key pattern alone.
 struct KeyPattern {
     re: Regex,
     tok: Option<usize>,
@@ -359,8 +384,8 @@ impl KeyPattern {
         }
     }
 
-    /// Where the first key at or after `pos` that passes its lookarounds starts.
-    fn next(&self, text: &str, mut pos: usize) -> Option<usize> {
+    /// The first key at or after `pos` that passes its lookarounds.
+    fn next<'t>(&self, text: &'t str, mut pos: usize) -> Option<Captures<'t>> {
         while pos <= text.len() {
             let caps = self.re.captures_at(text, pos)?;
             let start = caps.get(0)?.start();
@@ -376,7 +401,7 @@ impl KeyPattern {
                     .is_some_and(|c| c.is_ascii_alphabetic())
             });
             if !tokenizer && !in_word {
-                return Some(start);
+                return Some(caps);
             }
             pos = start + char_len_at(text, start);
         }
@@ -387,13 +412,10 @@ impl KeyPattern {
 impl GroupRule {
     fn new(id: &'static str, pattern: &str, trim: Trim, check: Check) -> Self {
         let re = compile(pattern);
-        let values = (1..)
-            .map_while(|i| group_index(&re, &format!("v{i}")))
-            .collect();
         Self {
             id,
             key: None,
-            values,
+            value: group_index(&re, "v1").unwrap_or(0),
             trim,
             check,
             re,
@@ -415,7 +437,7 @@ impl GroupRule {
             return self.re.captures_at(text, pos);
         };
         loop {
-            let start = key.next(text, pos)?;
+            let start = key.next(text, pos)?.get(0)?.start();
             let caps = self.re.captures_at(text, start)?;
             let found = caps.get(0)?.start();
             if found == start {
@@ -430,8 +452,17 @@ impl GroupRule {
 
 /// `\b` as JavaScript reads it without the `u` flag: an ASCII word boundary.
 const B: &str = r"(?-u:\b)";
-/// JavaScript's `.` without the `s` flag.
-const DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
+/// The quote that may end a key, behind the backslashes that JSON inside a
+/// string puts in front of it.
+const Q: &str = r#"(?:\\{0,15}["'])?"#;
+/// The quote that opens a value, for a [`ScanRule`].
+const OPEN: &str = r#"(?P<slashes>\\{0,15})(?P<quote>["'])"#;
+/// The keys of the first `assigned-secret` rule: a key name (any prefix), then
+/// an identifier tail so `SECRET_KEY`, `client_secret_key` and
+/// `STRIPE_SECRET_KEY` match; `auth` takes no tail so `author:` does not, and
+/// `pass` stands alone so `bypass` and `pass_through` do not. `tokenizer` is a
+/// model setting.
+const ASSIGNED_KEY: &str = r"(?:(?i-u:password|passwd|pwd|secret|(?P<tok>token)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}|(?i-u:auth)|(?P<pass>(?i-u:pass(?:phrase)?)))";
 
 static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
     let ws = format!("[{WS}]");
@@ -451,6 +482,8 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
             Trim::None,
             Check::None,
         ),
+        // The limits count characters, where JavaScript counts UTF-16 code units,
+        // so a longer name or password of emoji is redacted here only.
         GroupRule::new(
             "connection-password",
             &format!(
@@ -462,26 +495,10 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
         GroupRule::new(
             "auth-scheme",
             &format!(
-                r#"{B}(?i-u:(?:proxy-)?authorization)["']?{ws}{{0,4}}[:=]{ws}{{0,4}}["']?(?i-u:basic|bearer|token){ws}{{1,5}}(?P<v1>[^{WS}"']{{6,}})"#
+                r#"{B}(?i-u:(?:proxy-)?authorization){Q}{ws}{{0,4}}[:=]{ws}{{0,4}}{Q}(?i-u:basic|bearer|token){ws}{{1,5}}(?P<v1>[^{WS}"']{{3,}})"#
             ),
-            Trim::None,
-            Check::None,
-        ),
-        GroupRule::new(
-            "auth-digest",
-            &format!(
-                r#"{B}(?i-u:(?:proxy-)?authorization)["']?{ws}{{0,4}}[:=]{ws}{{0,4}}["']?(?i-u:digest){ws}{{1,5}}(?P<v1>[^\r\n]{{6,400}})"#
-            ),
-            Trim::None,
-            Check::None,
-        ),
-        GroupRule::new(
-            "cookie",
-            &format!(
-                r#"{B}(?i-u:(?:set-)?cookie)["']?{ws}{{0,4}}[:=]{ws}{{0,4}}["']?(?P<v1>[^\r\n"']{{6,2000}})"#
-            ),
-            Trim::None,
-            Check::None,
+            Trim::Backslash,
+            Check::Length,
         ),
         GroupRule::new(
             "bearer",
@@ -489,18 +506,11 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
             Trim::None,
             Check::None,
         ),
-        // Key name (any prefix), then an identifier tail so SECRET_KEY,
-        // client_secret_key and STRIPE_SECRET_KEY match; `auth` takes no tail so
-        // `author:` does not, and `pass` stands alone so `bypass` and
-        // `pass_through` do not. `tokenizer` is a model setting.
+        // An unquoted value; a quoted one is the scan rule's.
         GroupRule::keyed(
             "assigned-secret",
-            &format!(
-                r#"(?:(?i-u:password|passwd|pwd|secret|(?P<tok>token)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{{0,30}}|(?i-u:auth)|(?P<pass>(?i-u:pass(?:phrase)?)))["']?{ws}{{0,8}}[:=]"#
-            ),
-            &format!(
-                r#"{ws}{{0,8}}(?:"(?P<v1>(?:[^"\\\r\n]|\\{DOT}){{1,2000}})"|'(?P<v2>(?:[^'\\\r\n]|\\{DOT}){{1,2000}})'|(?P<v3>[^{WS}"']{{6,}}))"#
-            ),
+            &format!(r"{ASSIGNED_KEY}{Q}{ws}{{0,8}}[:=]"),
+            &format!(r#"{ws}{{0,8}}(?P<v1>[^{WS}"']{{3,}})"#),
             Trim::Punctuation,
             Check::AssignedBare,
         ),
@@ -512,7 +522,7 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
             &format!(
                 r#"(?:(?i-u:password|passwd|pwd|secret)[A-Za-z0-9_-]{{0,30}}|(?P<pass>(?i-u:pass(?:phrase)?)))["']?(?:{ws}{{0,8}}:|{ws}{{1,8}}=)"#
             ),
-            &format!(r#"[ \t]{{1,8}}(?P<v1>[^{WS}"'][^\r\n]{{5,399}})"#),
+            &format!(r#"[ \t]{{1,8}}(?P<v1>[^{WS}"'][^\r\n]{{2,399}})"#),
             Trim::Space,
             Check::AssignedLine,
         ),
@@ -521,10 +531,48 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
         GroupRule::new(
             "high-entropy",
             &format!(
-                r#"(?i-u:key|token|secret|bearer|authorization)[{WS}:="'(\[]{{1,20}}(?P<v1>[A-Za-z0-9+/=_-]{{20,}})"#
+                r#"(?i-u:key|token|secret|bearer|authorization)(?:[{WS}:="'(\[]|\\{{1,15}}["']){{1,20}}(?P<v1>[A-Za-z0-9+/=_-]{{20,}})"#
             ),
             Trim::None,
             Check::Entropy,
+        ),
+    ]
+});
+
+static SCAN_RULES: LazyLock<Vec<ScanRule>> = LazyLock::new(|| {
+    let ws = format!("[{WS}]");
+    let rule = |id, pattern: &str, header_end, min| {
+        let key = KeyPattern::new(pattern);
+        ScanRule {
+            id,
+            slashes: group_index(&key.re, "slashes"),
+            quote: group_index(&key.re, "quote"),
+            key,
+            header_end,
+            min,
+        }
+    };
+    vec![
+        rule(
+            "auth-digest",
+            &format!(
+                r"{B}(?i-u:(?:proxy-)?authorization){Q}{ws}{{0,4}}[:=]{ws}{{0,4}}(?:{OPEN})?(?i-u:digest){ws}{{1,5}}"
+            ),
+            Some(digest_end),
+            MIN_OPEN,
+        ),
+        rule(
+            "cookie",
+            &format!(r"{B}(?i-u:(?:set-)?cookie){Q}{ws}{{0,4}}[:=]{ws}{{0,4}}(?:{OPEN})?"),
+            Some(header_end),
+            MIN_OPEN,
+        ),
+        // The quoted values of the first `assigned-secret` rule's keys.
+        rule(
+            "assigned-secret",
+            &format!(r"{ASSIGNED_KEY}{Q}{ws}{{0,8}}[:=]{ws}{{0,8}}{OPEN}"),
+            None,
+            1,
         ),
     ]
 });
@@ -534,18 +582,29 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
 /// name.
 static PASSWORD_LIKE_KEY: LazyLock<Regex> =
     LazyLock::new(|| compile(r"^[A-Za-z0-9_-]*(?i-u:pass|pwd|secret)"));
-/// The key is exactly `pwd` (the shell's working directory variable), whose
-/// path value is no secret.
-static PWD_PATH_KEY: LazyLock<Regex> =
-    LazyLock::new(|| compile(&format!(r#"^["']?(?i-u:pwd)["']?[{WS}]*[:=]"#)));
+static PWD_KEY: LazyLock<Regex> =
+    LazyLock::new(|| compile(&format!(r#"^(?i-u:pwd)(?:\\*["'])?[{WS}]*[:=]"#)));
+/// What may stand right before `pwd` in a shell's own variables: nothing, a
+/// flag's dashes, or `OLD`. Not a `.`, `?`, `&` or `;`, as in `db.pwd=`,
+/// `?user=u&pwd=` and `Uid=sa;Pwd=`. In JSON, `\n`, `\r` or `\t` may
+/// stand there for a line break or a tab.
+static PWD_BEFORE: LazyLock<Regex> =
+    LazyLock::new(|| compile(r"(?:^|[^A-Za-z0-9_.?&;-]|\\[nrt])-*(?i-u:old)?$"));
 /// A key that counts tokens (`input_tokens`), whose number is not a secret.
-static TOKEN_COUNT_KEY: LazyLock<Regex> =
-    LazyLock::new(|| compile(&format!(r#"^[A-Za-z0-9_-]*(?i-u:tokens)["']?[{WS}]*[:=]"#)));
-static PATH_VALUE: LazyLock<Regex> = LazyLock::new(|| compile(r"^(?:[/~]|[A-Za-z]:[\\/])"));
-/// A key whose number is a count or a limit, not a secret: `token_count`.
-static COUNT_KEY: LazyLock<Regex> =
-    LazyLock::new(|| compile(r"(?i-u:count|limit|budget|total|max|min)"));
-/// Object keys whose value is a secret, but for `token(?!s|izer)`, which
+static TOKEN_COUNT_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    compile(&format!(
+        r#"^[A-Za-z0-9_-]*(?i-u:tokens)(?:\\*["'])?[{WS}]*[:=]"#
+    ))
+});
+static PATH_VALUE: LazyLock<Regex> = LazyLock::new(|| compile(r"^(?:/|~(?:/|$)|[A-Za-z]:[\\/])"));
+/// The words of a key whose number is a count or a limit, not a secret:
+/// `token_count`, `tokenLimit`.
+static COUNT_WORD: LazyLock<Regex> = LazyLock::new(|| {
+    compile(
+        r"^(?:counts?|limits?|budgets?|totals?|max|maximum|min|minimum|(?:max|min|total)tokens?|tokens?(?:count|limit|budget|total|max|min))$",
+    )
+});
+/// Object keys whose value is a secret, but for `token`, which
 /// [`is_secret_key`] checks by hand.
 static SECRET_KEY: LazyLock<Regex> = LazyLock::new(|| {
     compile(
@@ -622,62 +681,248 @@ fn char_len_at(text: &str, at: usize) -> usize {
     text[at..].chars().next().map_or(1, char::len_utf8)
 }
 
+/// Whether the unquoted `value` is a path under `PWD` or `OLDPWD`, the shell's
+/// directories, which is no secret. The match starts at `pwd`, so only the
+/// text before it tells `PWD` from `DB_PWD`.
+fn is_pwd_path(text: &str, whole: &Match<'_>, value: &str) -> bool {
+    let mut from = whole.start().saturating_sub(64);
+    while !text.is_char_boundary(from) {
+        from += 1;
+    }
+    PWD_KEY.is_match(whole.as_str())
+        && PWD_BEFORE.is_match(&text[from..whole.start()])
+        && PATH_VALUE.is_match(value)
+}
+
 fn group_ranges(text: &str, rule: &GroupRule, out: &mut Vec<RedactionRange>) {
     let mut pos = 0;
     while pos <= text.len() {
         let Some(caps) = rule.find(text, pos) else {
             break;
         };
-        let Some(whole) = caps.get(0) else { break };
-        pos = if whole.end() == whole.start() {
-            whole.end() + char_len_at(text, whole.end())
-        } else {
-            whole.end()
+        let (Some(whole), Some(span)) = (caps.get(0), caps.get(rule.value)) else {
+            break;
         };
-        let Some((found, span)) = rule
-            .values
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(n, &i)| caps.get(i).map(|m| (n, m)))
-        else {
-            continue;
-        };
-        let last = found + 1 == rule.values.len();
-        let start = span.start();
-        let mut end = span.end();
-        // Only an unquoted value (the last group) can carry trailing
-        // punctuation that is not its own.
-        if last {
-            let value = &text[start..end];
-            end = start
-                + match rule.trim {
-                    Trim::None => value.len(),
-                    Trim::Punctuation => value.trim_end_matches([',', ';', ')', '}', ']']).len(),
-                    Trim::Space => value.trim_end_matches(js::is_js_whitespace).len(),
-                };
-        }
-        if end <= start {
+        let counted = matches!(
+            rule.check,
+            Check::Length | Check::AssignedBare | Check::AssignedLine
+        );
+        if counted && js::utf16_len(span.as_str()) < MIN_OPEN {
+            // Too short, so no match at this start.
+            pos = whole.start() + char_len_at(text, whole.start());
             continue;
         }
-        let value = &text[start..end];
+        pos = whole.end();
+        let mut value = span.as_str();
+        if rule.check == Check::AssignedLine {
+            // The pattern's limit of 400, counted in UTF-16 code units.
+            pos = advance_utf16(text, span.start(), 400).min(whole.end());
+            value = &text[span.start()..pos];
+        }
+        let value = match rule.trim {
+            Trim::None => value,
+            Trim::Backslash => value.trim_end_matches('\\'),
+            Trim::Punctuation => value.trim_end_matches([',', ';', ')', '}', ']', '\\']),
+            Trim::Space => value.trim_end_matches(js::is_js_whitespace),
+        };
+        if value.is_empty() {
+            continue;
+        }
         let matched = whole.as_str();
-        let pwd_path = || PWD_PATH_KEY.is_match(matched) && PATH_VALUE.is_match(value);
         let keep = match rule.check {
-            Check::None => true,
+            Check::None | Check::Length => true,
             Check::AssignedBare => {
-                !last
-                    || (!looks_like_code(value, PASSWORD_LIKE_KEY.is_match(matched))
-                        && !(TOKEN_COUNT_KEY.is_match(matched) && is_digits(value))
-                        && !pwd_path())
+                !looks_like_code(value, PASSWORD_LIKE_KEY.is_match(matched))
+                    && !(TOKEN_COUNT_KEY.is_match(matched) && is_digits(value))
+                    && !is_pwd_path(text, &whole, value)
             }
-            Check::AssignedLine => !last || (!looks_like_code(value, true) && !pwd_path()),
+            Check::AssignedLine => {
+                !looks_like_code(value, true) && !is_pwd_path(text, &whole, value)
+            }
             Check::Entropy => shannon_entropy(value) >= ENTROPY_MIN,
         };
         if keep {
-            out.push(RedactionRange::new(start, end, rule.id));
+            let start = span.start();
+            out.push(RedactionRange::new(start, start + value.len(), rule.id));
         }
     }
+}
+
+fn scan_ranges(text: &str, rule: &ScanRule, out: &mut Vec<RedactionRange>) {
+    let mut pos = 0;
+    while let Some(caps) = rule.key.next(text, pos) {
+        let Some(whole) = caps.get(0) else { break };
+        let start = whole.end();
+        pos = start;
+        let group = |i: Option<usize>| i.and_then(|i| caps.get(i)).map_or("", |m| m.as_str());
+        let mut shortest = MIN_OPEN;
+        let mut next = None;
+        let (end, length) = if let Some(&quote) = group(rule.quote).as_bytes().first() {
+            let close = quote_close(text, start, quote, group(rule.slashes).len());
+            if close.after.is_some() {
+                shortest = rule.min;
+            }
+            if rule.header_end.is_none() {
+                // The quote closes a string that ends in the key:
+                // `msg="invalid token:" id=1`, `log("token:", token)`,
+                // `{"stdout":"Password:","exit":1}`.
+                let value = &text[start..close.end];
+                let skip = if close.after.is_some() && !close.outer {
+                    value.trim_matches(js::is_js_whitespace) == ","
+                } else {
+                    value.chars().next().is_some_and(|c| {
+                        matches!(c, ',' | ';' | ':' | '.' | '+' | '>' | ')' | ']' | '}')
+                            || js::is_js_whitespace(c)
+                    })
+                };
+                if skip {
+                    continue;
+                }
+            }
+            // A header printed with its quotes not escaped:
+            // `"cookie": "theme="dark"; sid=..."`.
+            let end = rule.header_end.map_or(close.end, |unquoted| {
+                let closed = close
+                    .after
+                    .is_none_or(|after| after_value(text[after..].chars().next()));
+                close.end.max(if closed {
+                    header_end(text, start)
+                } else {
+                    unquoted(text, start)
+                })
+            });
+            // A key inside the value may have a value that runs past this
+            // one's end. When only `header_end` got here, the line would be
+            // read again for every header in it.
+            if end == close.end {
+                next = Some(start);
+            }
+            (end, js::utf16_len(&text[start..end]))
+        } else {
+            let end = rule.header_end.map_or(start, |f| f(text, start));
+            // Up to four spaces in front count: `Cookie: a=bcd` is long enough.
+            let spaces = text[..start]
+                .chars()
+                .rev()
+                .take(4)
+                .take_while(|&c| js::is_js_whitespace(c))
+                .count();
+            (end, js::utf16_len(&text[start..end]) + spaces)
+        };
+        if length < shortest || end <= start {
+            continue;
+        }
+        out.push(RedactionRange::new(start, end, rule.id));
+        pos = next.unwrap_or(end);
+    }
+}
+
+/// Where a value ends: [`quote_close`].
+struct Close {
+    end: usize,
+    /// The offset past the closing quote; `None` when the line ends first.
+    after: Option<usize>,
+    /// The quote closes a string around the value.
+    outer: bool,
+}
+
+/// Where the value from `start`, opened by `quote` behind `slashes`
+/// backslashes, ends. JSON inside a string escapes its quotes once for each
+/// string around it: an opening `\"` is closed by a `\"`, while `\\\"` is a
+/// quote of the value's own. A quote behind fewer backslashes closes a string
+/// around the value, and so the value too.
+fn quote_close(text: &str, start: usize, quote: u8, slashes: usize) -> Close {
+    let mut run = 0;
+    let mut end = text.len();
+    for (at, &b) in text.as_bytes().iter().enumerate().skip(start) {
+        if b == b'\n' || b == b'\r' {
+            end = at;
+            break;
+        }
+        if b == quote {
+            let outer = run < slashes;
+            if outer || run % (2 * (slashes + 1)) == slashes {
+                return Close {
+                    end: at - if outer { run } else { slashes },
+                    after: Some(at + 1),
+                    outer,
+                };
+            }
+        }
+        run = if b == b'\\' { run + 1 } else { 0 };
+    }
+    Close {
+        end,
+        after: None,
+        outer: false,
+    }
+}
+
+/// The most backslashes in front of a quote that JSON inside strings is
+/// followed through.
+const MAX_SLASHES: usize = 15;
+
+/// Whether `next` follows a quoted value inside a header's value.
+fn after_quoted(next: Option<char>) -> bool {
+    next.is_none_or(|c| matches!(c, ';' | ',' | '"' | '\'' | '\\') || js::is_js_whitespace(c))
+}
+
+/// Whether `next` follows the quote that closes a whole header value. After
+/// anything else it is a quote inside it.
+fn after_value(next: Option<char>) -> bool {
+    after_quoted(next) || matches!(next, Some(':' | ')' | '}' | ']'))
+}
+
+/// Where a header value from `start`, with no quote of its own around it,
+/// ends: the end of the line, or a quote that closes a string around the
+/// header (`-H "Cookie: a=b"`). A quoted value inside it (`theme="dark";
+/// sid=...`) is part of it: its quote stands after a `=`, and a `;`, a `,`, a
+/// space, a quote, a backslash or the end follows it. Its quote has
+/// [`MAX_SLASHES`] backslashes at most, so that few quotes on a line are
+/// looked for in vain.
+fn header_end(text: &str, start: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut run = 0;
+    let mut at = start;
+    while let Some(&b) = bytes.get(at) {
+        match b {
+            b'\n' | b'\r' => return at,
+            b'"' | b'\'' => {
+                let open = at - run;
+                if open == start || bytes[open - 1] != b'=' || run > MAX_SLASHES {
+                    return open;
+                }
+                let close = quote_close(text, at + 1, b, run);
+                let Some(after) = close.after else {
+                    return open;
+                };
+                if close.outer {
+                    return close.end;
+                }
+                if !after_quoted(text[after..].chars().next()) {
+                    return open;
+                }
+                at = after;
+                run = 0;
+                continue;
+            }
+            b'\\' => run += 1,
+            _ => run = 0,
+        }
+        at += 1;
+    }
+    text.len()
+}
+
+/// [`header_end`] for a digest. The parameters may be written in a way it does
+/// not follow, so 400 UTF-16 code units of the line always go, unless a quote
+/// opens and closes the value.
+fn digest_end(text: &str, start: usize) -> usize {
+    let limit = advance_utf16(text, start, 400);
+    let line = text[start..limit]
+        .find(['\n', '\r'])
+        .map_or(limit, |at| start + at);
+    line.max(header_end(text, start))
 }
 
 /// The byte offset `units` UTF-16 code units after `from`, or the end.
@@ -717,6 +962,9 @@ fn builtin_ranges(text: &str, out: &mut Vec<RedactionRange>) {
     pem_ranges(text, out);
     for rule in GROUP_RULES.iter() {
         group_ranges(text, rule, out);
+    }
+    for rule in SCAN_RULES.iter() {
+        scan_ranges(text, rule, out);
     }
 }
 
@@ -763,18 +1011,56 @@ fn secret_env_values(env: &[(String, String)], extra: &[String]) -> Vec<(String,
     out
 }
 
+/// The words of `key`, split at case changes and at anything that is not a
+/// letter or a digit, in lower case.
+fn key_words(key: &str) -> Vec<String> {
+    let chars: Vec<char> = key.chars().collect();
+    let mut words = vec![String::new()];
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_ascii_alphanumeric() {
+            words.push(String::new());
+            continue;
+        }
+        let before = i.checked_sub(1).map(|j| chars[j]);
+        let starts = c.is_ascii_uppercase()
+            && (before.is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                || (before.is_some_and(|b| b.is_ascii_uppercase())
+                    && chars.get(i + 1).is_some_and(char::is_ascii_lowercase)));
+        if starts {
+            words.push(String::new());
+        }
+        if let Some(word) = words.last_mut() {
+            word.push(c.to_ascii_lowercase());
+        }
+    }
+    words
+}
+
+/// Whether a number under `key` is a count or a limit. Whole words only:
+/// `adminPassword` holds `min`.
+fn is_count_key(key: &str) -> bool {
+    key_words(key).iter().any(|word| COUNT_WORD.is_match(word))
+}
+
 /// Whether an object key's value is a secret: `auth` only exactly (`author`
 /// is not one), `pass` only as a whole segment (`db_pass`, not `bypass`),
-/// `token` not as a plural (`input_tokens`, a count) or `tokenizer`. `pwd`
-/// is left out: as a key it is usually a directory.
+/// `token` not as a plural (`input_tokens`, a count) or `tokenizer`. A
+/// plural's `s` ends a word, so `tokenString`, `tokenSource` and `tokenstore`
+/// are no plurals. `pwd` is left out: as a key it is usually a directory.
 fn is_secret_key(key: &str) -> bool {
     if SECRET_KEY.is_match(key) {
         return true;
     }
+    let bytes = key.as_bytes();
     let lower = key.to_ascii_lowercase();
     lower.match_indices("token").any(|(at, _)| {
-        let rest = &lower[at + 5..];
-        !(rest.starts_with('s') || rest.starts_with("izer"))
+        let after = bytes.get(at + 6);
+        let plural = match (bytes[at + 4], bytes.get(at + 5)) {
+            (_, Some(b's')) => !after.is_some_and(u8::is_ascii_lowercase),
+            (b'N', Some(b'S')) => !after.is_some_and(u8::is_ascii_alphabetic),
+            _ => false,
+        };
+        !plural && !lower[at + 5..].starts_with("izer")
     })
 }
 
@@ -941,7 +1227,7 @@ impl Redactor {
     ///   `cookie`, `authorization`, `auth`...), a non-empty string, an object
     ///   or an array is replaced whole. So is a string under `session`.
     /// - A number under a secret-named key is replaced too, unless the key
-    ///   reads as a count or limit (`token_count`, `max_retries`) or is a
+    ///   has a word for a count or limit (`token_count`, `tokenLimit`) or is a
     ///   token plural (`input_tokens`, `tokensUsed`). Booleans are kept.
     /// - Two keys that redact to the same text are kept apart as `key`,
     ///   `key#2`...
@@ -978,7 +1264,7 @@ impl Redactor {
                         && match item {
                             Value::String(s) => !s.is_empty(),
                             Value::Object(_) | Value::Array(_) => true,
-                            Value::Number(_) => !COUNT_KEY.is_match(k),
+                            Value::Number(_) => !is_count_key(k),
                             _ => false,
                         })
                         || (SECRET_STRING_KEY.is_match(k)
@@ -1021,9 +1307,17 @@ mod tests {
 
     #[test]
     fn every_built_in_rule_compiles() {
-        assert_eq!(GROUP_RULES.len(), 10);
+        assert_eq!(GROUP_RULES.len(), 8);
         for rule in GROUP_RULES.iter() {
-            assert!(!rule.values.is_empty(), "{}", rule.id);
+            assert_ne!(rule.value, 0, "{}", rule.id);
+        }
+        assert_eq!(SCAN_RULES.len(), 3);
+        for rule in SCAN_RULES.iter() {
+            assert!(
+                rule.slashes.is_some() && rule.quote.is_some(),
+                "{}",
+                rule.id
+            );
         }
         let _ = PEM_BEGIN.as_str();
     }
@@ -1069,6 +1363,39 @@ mod tests {
         ] {
             assert_eq!(r.redact(text).text.as_str(), expected);
         }
+    }
+
+    /// Texts that make a scan for a closing quote read far, many times over.
+    #[test]
+    fn many_open_quotes_take_linear_time() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = redactor();
+            let fill = |unit: &str| unit.repeat(200_000 / unit.len());
+            // Each quote stands behind one more backslash than the one before,
+            // so none closes another.
+            let rising: String = (200..640)
+                .map(|run| format!("cookie: a={}\"", "\\".repeat(run)))
+                .collect();
+            for text in [
+                rising,
+                fill("cookie: a=\""),
+                fill("cookie: a=\"b\"; "),
+                fill("cookie=\\\\\",=\""),
+                fill("cookie:\"=\"\";cookie=\\\"=\"\";"),
+                fill("password=\\\"token=\\\\\\\"cookie: a='"),
+                fill("password=\"token='secret=\\\""),
+                format!("password=\"{}", fill("\\")),
+            ] {
+                r.redact(&text);
+            }
+            let _ = done.send(());
+        });
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .is_ok()
+        );
     }
 
     /// Every `tokenizer:` is a refused key whose value is the rest of the

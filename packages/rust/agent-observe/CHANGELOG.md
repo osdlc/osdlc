@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The redactor let some secrets through, and now replaces them: a path-like
+  value under a key that only ends in `PWD` (`DB_PWD=/...`, `db.pwd=/...`); a
+  number under a key that holds `min`, `count` or another count word inside a longer word
+  (`adminPassword`, `accountToken`); a value under `tokenString`, `tokenSource`
+  and other keys where an `s` follows `token` without making a plural; the rest
+  of a cookie or digest header after a quoted value or past 2000 or 400
+  characters; a quoted value past 2000 characters, or one of 6 or more cut off
+  before its closing quote, unless it starts with a space or with punctuation
+  that follows a string; keys and values in JSON inside a string (`\"password\":\"...\"`); and a
+  short value with characters outside the BMP, such as emoji.
 - `Redactor::redact` took minutes on 200 KB of text that repeats a key it
   leaves alone, such as `tokenizer:`. It now takes time in proportion to the
   text.
