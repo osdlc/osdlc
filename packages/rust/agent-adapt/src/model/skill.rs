@@ -20,13 +20,15 @@ use crate::Argument;
 ///   authoring UIs can round-trip it.
 /// * [`Skill::allowed_tools`] holds *canonical* tool names (see
 ///   [`crate::tools`]). Per-runtime translation happens at render time.
-/// * [`Skill::argument_hint`], [`Skill::model_override`],
+/// * [`Skill::argument_hint`], [`Skill::argument_names`],
+///   [`Skill::model_override`],
 ///   [`Skill::context_mode`], [`Skill::user_invocable`], and
 ///   [`Skill::disable_model_invocation`] map onto
 ///   [`crate::AGENT_SKILLS_EXTENSION_FIELDS`] — keys Claude Code defines
 ///   and the Agent Skills specification does not. Setting them is
 ///   lossless for a Claude Code render and a no-op everywhere else, since
-///   every other dialect omits them.
+///   every other dialect omits them — but for
+///   [`Skill::disable_model_invocation`], which Cursor's and Pi's keep.
 /// * [`Skill::context_mode`] — `Some("fork")` emits `context: fork`,
 ///   `None` omits it.
 /// * [`Skill::user_invocable`] defaults to `true`. Render impls emit
