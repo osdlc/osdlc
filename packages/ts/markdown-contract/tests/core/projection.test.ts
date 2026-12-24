@@ -225,6 +225,9 @@ describe('list items', () => {
   test('raw leaves out a task checkbox, which checked carries', () => {
     const item = listOf('## W\n\n- [x] done *now*\n').items[0]!
     expect([item.checked, item.raw]).toEqual([true, 'done *now*'])
+    const below = listOf('## W\n\n-\n  [x] done\n  now\n').items[0]!
+    expect([below.checked, below.raw]).toEqual([true, 'done\nnow'])
+    expect(listOf('## W\n\n-\n  [x]\n  done\n').items[0]!.raw).toBe('done')
   })
 
   test('raw keeps a trailing ^id that binds to the list', () => {

@@ -83,8 +83,10 @@ pub enum BodyLinkKind {
 pub struct BodyLink {
     /// Which syntax produced the link.
     pub kind: BodyLinkKind,
-    /// The reference as written between the delimiters, with any code inside it
-    /// blanked to spaces.
+    /// The reference as written between the delimiters. In a wikilink or
+    /// embed, any code inside it is blanked to spaces, and so is an HTML
+    /// comment under [`ScanOptions::skip_html_comments`]. A markdown link's URL
+    /// has nothing blanked.
     pub raw: String,
     /// What resolution runs against. A wikilink's `raw` minus `#heading` /
     /// `^block` / `|alias` and the `\` escaping the pipe; a markdown link's URL
@@ -120,11 +122,11 @@ pub enum AbandonReason {
     /// A `[` or `]` came before the closing `]]`: `[[` never nests, so
     /// `[[a [1]]]` and `[[x]y]]` are not links.
     Bracket,
-    /// Closed, but the target is empty once the code inside it is blanked:
-    /// ``[[`Note`]]``.
+    /// Closed and holding code, with an empty target once that code is
+    /// blanked: ``[[`Note`]]``.
     Code,
-    /// Closed with an empty target: `[[]]`, `[[ |alias]]`, or `[[#Heading]]`
-    /// when [`ScanOptions::self_links`] is off.
+    /// Closed with an empty target and no code: `[[]]`, `[[ |alias]]`, or
+    /// `[[#Heading]]` when [`ScanOptions::self_links`] is off.
     EmptyTarget,
     /// No `]]` before the end of the body.
     Unclosed,
@@ -210,7 +212,8 @@ pub fn body_links_spanned(body: &str) -> Vec<BodyLink> {
 }
 
 /// [`body_links_spanned`] under `options`: which code rules apply, whether
-/// HTML comments hide links, and whether `[[#Heading]]` is a link.
+/// HTML comments hide links, whether `[[#Heading]]` is a link, and which
+/// markdown links count.
 ///
 /// Code and comments are found in one pass, left to right, so a `<!--` inside
 /// code does not open a comment and a backtick inside a comment does not open
@@ -221,7 +224,7 @@ pub fn body_links_spanned_with(body: &str, options: &ScanOptions) -> Vec<BodyLin
 
 /// [`body_links_spanned_with`], and each `[[` it gave up on
 /// ([`AbandonedLink`]): one holding a `[` or `]`, one whose target is empty
-/// or only code, and one never closed.
+/// once code is blanked, and one never closed.
 ///
 /// # Examples
 ///

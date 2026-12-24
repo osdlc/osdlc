@@ -23,11 +23,12 @@
 //! leaves it, back to `starting`, for a new run of the same harness session.
 //! Any other `state_changed` is ignored by the reducer (reported in
 //! `ignored`, still present in the log). A repeated `ended`, a `resumed` on a
-//! session that has not ended, or a `host_attached` on an ended session, is
-//! ignored the same way. `output`, `outcome`, `pr_linked`, `named`,
-//! `interrupted`, `closed` and `harness_session_resolved` still apply after
-//! the end, since each describes the session, not its state. `interrupted`
-//! and `closed` set no record field.
+//! session that has not ended, or a `host_attached`, `pid_recorded` or `done`
+//! on an ended session, is ignored the same way. `output`, `outcome`,
+//! `pr_linked`, `named`, `interrupted`, `closed`, `usage_sample` and
+//! `harness_session_resolved` still apply after the end, since each describes
+//! the session, not its state. `interrupted`, `closed` and `usage_sample` set
+//! no record field.
 //!
 //! Keys renamed in 0.3.3 of the TypeScript twin: the `launched` event and the
 //! record write `harness`, `launchFlags` and `pin`. Logs and records written
@@ -785,7 +786,7 @@ pub struct SessionRecord<V: SessionVocabulary> {
     pub origin: SessionOrigin,
     /// Who ran it.
     pub author: SessionAuthor<V::Harness>,
-    /// The current state. `ended` is final.
+    /// The current state. Only a `resumed` event leaves `ended`.
     pub state: SessionRunState,
     /// How it ended. `None` until an `outcome` event arrives.
     #[serde(deserialize_with = "js::de::required")]

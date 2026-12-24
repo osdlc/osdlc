@@ -25,7 +25,8 @@ runs several checks can prefix each with the check's name, as `<check>/<rule>`.
 
 Readers are tolerant: unknown fields, elements and records are ignored. A
 malformed document is its format's `Error` variant, saying where; a
-well-formed one with nothing in it gives no findings and zero counts.
+well-formed one with nothing in it gives no findings and zero counts. A leading
+byte order mark is skipped.
 
 ## Formats
 
@@ -40,8 +41,8 @@ One finding per line. The default layout is `path:line: message` or
   back to common ones (`warn`, `info`, `hint`, ...), then to `error`.
 
 A Windows `C:\src\a.rs:12: msg` keeps its drive and becomes `C:/src/a.rs`.
-Non-blank lines that do not match are returned in `Report::unmatched`; the
-nothing follows from them.
+Non-blank lines that do not match are returned in `Report::unmatched`; no
+finding or fact follows from them.
 
 ### sarif
 
@@ -86,14 +87,14 @@ per-file totals.
 | | `rule` group | `rule`; default `lines` | |
 | | `message` group | `message` | |
 | | `col` group | `col` | |
-| sarif | `ruleId`, else `rule.id`, else the `id` of the rule at `ruleIndex`, else at `rule.index` (an index that is negative, past the last rule, or written with a fraction or exponent names no rule) | `rule`; default `sarif` | `results`, `results_error`, `results_warning`, `results_note` |
-| | `level`, else the rule's `defaultConfiguration.level`, else `warning`; `none` is `note`, an unknown word `warning` | `level` | |
+| sarif | `ruleId`, else `rule.id`, else the `id` of the rule at `ruleIndex`, else at `rule.index` (an index that is negative, past the last rule, or written with a fraction or exponent names no rule). An index counts in the driver's rules, or in those of the extension that `rule.toolComponent` names by `index` or `guid` | `rule`; default `sarif` | `results`, `results_error`, `results_warning`, `results_note` |
+| | `level`, else `none` when `kind` is given and is not `fail`, else the rule's `defaultConfiguration.level`, else `warning`; `none` is `note`, an unknown word `warning` | `level` | |
 | | `message.text`, else `message.markdown` | `message` | |
-| | first location `artifactLocation.uri`, `file://` stripped | `path` (normalised) | |
+| | first location `artifactLocation.uri`; a `file:` URI without its scheme, a `localhost` host and the `/` before a Windows drive | `path` (normalised) | |
 | | `region.startLine` / `startColumn` / `endLine` (a number written with a fraction or an exponent, below 1 or too large for a line is none) | `line` / `col` / `end_line` | |
-| | first of `partialFingerprints`, else `fingerprints` | `fingerprint` | |
+| | first of `partialFingerprints` by name, else of `fingerprints` | `fingerprint` | |
 | junit | `<failure>` / `<error>` in a `<testcase>` | one finding, level `error` | `tests`, `failures`, `errors`, `skipped`, `time` |
-| | `classname` + `.` + `name`, or `name` alone when `classname` is absent or empty | `rule` | |
+| | `classname` + `.` + `name`, or one alone when the other is absent or empty | `rule`; empty without both | |
 | | `message` attribute, else first non-blank line of the text, else `type`, else `test failed` / `test errored` | `message` | |
 | | `file`, `line` attributes | `path` (normalised), `line` | |
 | lcov | `SF` (or upstream lcov's synonym `KF`), `DA`, `LF`, `LH` | none | `files`, `lines_found`, `lines_hit`, `lines_percent` |
@@ -101,19 +102,25 @@ per-file totals.
 | | `FN`, `FNDA`, `FNF`, `FNH` | | `functions_*` when present |
 | | a blank line or `#` comment, anywhere | skipped | |
 
-In every format a path uses `/`, is normalised lexically, and is joined onto
-the `paths_from` option when relative; an empty `paths_from` is the repository
-root, like `.`. An empty path (a SARIF `"uri": ""` or bare `file://`, a JUnit
-`file=""`) is no path. A line or column below 1 is none.
+In every format a finding's path uses `/`, is normalised lexically, and is
+joined onto the `paths_from` option when relative; an empty `paths_from` is the
+repository root, like `.`. A path with nothing left is `.`. An empty path (a
+SARIF `"uri": ""` or bare `file://`, a JUnit `file=""`) is no path. A line or
+column below 1 is none. The path of an lcov `FileCoverage` is as the tracefile
+gives it.
 
 `lines_percent` (and the branch and function equivalents) is rounded to two
 decimals and omitted when nothing was found. `time` is the sum of the test
-cases' `time`, else the root element's.
+cases' `time`, else the root element's. A `time` that is not a finite number is
+none; `1,234.5`, as older Maven Surefire writes 1234.5, is one.
 
 ## Deliberately not read
 
 - SARIF: `originalUriBaseIds` (a `uriBaseId` is not resolved; the uri is left
-  as given), percent-decoding of uris, locations after the first, `codeFlows`,
+  as given), percent-decoding of uris, a location given only as an `index` into
+  `artifacts`, locations after the first, a message given only as an `id` (it
+  reads as empty) and the `arguments` of a message, `ruleConfigurationOverrides`,
+  `baselineState` (a result marked `absent` is still a finding), `codeFlows`,
   `suppressions`, `fixes`.
 - JUnit: `<system-out>`, `<system-err>`, `<properties>`, and the suites' own
   count attributes (counts come from the test cases, so nesting never double

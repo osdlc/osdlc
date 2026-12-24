@@ -54,7 +54,7 @@ subtle = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The tests and examples answer with `axum::Json`.
+# The tests answer with `axum::Json`.
 axum = { workspace = true, features = ["json"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

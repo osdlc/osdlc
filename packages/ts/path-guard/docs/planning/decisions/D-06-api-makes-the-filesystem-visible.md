@@ -234,6 +234,8 @@ review.
   up, it returns the absolute path with `..` folded as text. The answer never
   holds a `..`. A missing path is not an error. In Rust, `Guard::real_path`
   returns `Result<PathBuf, PathError>`, and its only error is `NotAbsolute`.
+  Since 2026-12, a path too long for the operating system is an error too, kind
+  `unresolvable`, in both languages.
 
 ## Why
 

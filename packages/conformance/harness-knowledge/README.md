@@ -55,9 +55,9 @@ Both compare the message too.
 
 ## Not in the suite
 
-- The data file's own checks (it validates against its schema, every value
-  names a known harness and subject and is found by lookup): each package
-  tests them on the file it ships.
+- The data file's own checks (every value names a known harness and subject
+  and is found by lookup): each package tests them on the file it ships. The
+  TypeScript package also validates its file against the schema.
 - The Rust crate's copy against the TypeScript build: the crate's
   `tests/data.rs` and the `harness-reference` workflow.
 - `DATA_DIR`: deprecated in TypeScript, absent in Rust.

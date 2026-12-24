@@ -138,7 +138,7 @@ pub struct SpawnRequest {
     pub command: Option<String>,
     /// Arguments for `command`; for a profile, only when it takes them.
     pub args: Vec<String>,
-    /// The starting directory; the host's default when `None`.
+    /// The starting directory; the host's default when `None` or not a directory.
     pub cwd: Option<std::path::PathBuf>,
     /// Variables for the child, over the profile's and the host's.
     pub env: std::collections::BTreeMap<String, String>,

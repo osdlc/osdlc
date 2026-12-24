@@ -10,7 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
-import { basename, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 
 import {
   homeDir,
@@ -215,6 +215,99 @@ describe('isTrusted', () => {
     expect(await store.isTrusted(repo)).toBe(false)
     expect(await store.list()).toEqual([])
   })
+
+  test('a marker that does not hold its root is not a grant, matching list()', async () => {
+    const { env, home: h } = await home()
+    const store = trustStore({ tool: 'tooly', env, home: h })
+    const repo = await root()
+    const whole = await store.trust(repo)
+    const scoped = await store.trust(repo, 'just')
+    expect(await store.untrust(repo)).toBe(true)
+    const key = whole.root
+
+    for (const text of ['x\n', `${key}x\n`, `${key} \n`, key.slice(0, -1)]) {
+      await writeFile(whole.marker, text, 'utf-8')
+      expect(await store.isTrusted(repo)).toBe(false)
+      expect(await store.list()).toEqual([])
+      expect(await store.untrust(repo)).toBe(false)
+    }
+    for (const text of ['x\njust\n', `${key}\nmise\n`, `${key}\n`, 'just\n', '\njust\n']) {
+      await writeFile(scoped.marker, text, 'utf-8')
+      expect(await store.isTrusted(repo, 'just')).toBe(false)
+      expect(await store.listGrants()).toEqual([])
+      expect(await store.untrust(repo, 'just')).toBe(false)
+    }
+    // Trusting again writes the marker anew.
+    expect((await store.trust(repo)).alreadyTrusted).toBe(false)
+    expect((await store.trust(repo, 'just')).alreadyTrusted).toBe(false)
+    expect((await store.listGrants()).map((g) => g.scope)).toEqual(['*', 'just'])
+  })
+
+  test('a marker edited by hand still counts', async () => {
+    const { env, home: h } = await home()
+    const store = trustStore({ tool: 'tooly', env, home: h })
+    const repo = await root()
+    const { root: key, marker } = await store.trust(repo)
+    for (const end of ['', '\r\n', '\nmy note\n', '\r\nmy note\r\n']) {
+      await writeFile(marker, `${key}${end}`, 'utf-8')
+      expect(await store.isTrusted(repo)).toBe(true)
+      expect(await store.list()).toEqual([key])
+    }
+    await store.untrust(repo)
+    const scoped = await store.trust(repo, 'just')
+    for (const end of ['\njust', '\r\njust\r\n', '\njust\nmy note\n']) {
+      await writeFile(scoped.marker, `${key}${end}`, 'utf-8')
+      expect(await store.isTrusted(repo, 'just')).toBe(true)
+      expect(await store.listGrants()).toMatchObject([{ root: key, scope: 'just' }])
+    }
+  })
+})
+
+/** Trusts a new folder `name`, whole and for one scope, and checks that each grant is found. */
+async function checkRepositoryNamed(name: string): Promise<void> {
+  const { env, home: h } = await home()
+  const store = trustStore({ tool: 'tooly', env, home: h })
+  const repo = join(await root(), name)
+  await mkdir(repo)
+  const key = await store.resolveRoot(repo)
+  expect(basename(key)).toBe(name)
+
+  await store.trust(repo, 'just')
+  expect(await store.isTrusted(repo)).toBe(false)
+  expect(await store.isTrusted(repo, 'just')).toBe(true)
+  await store.trust(repo)
+  expect(await store.isTrusted(repo)).toBe(true)
+  expect(await store.list()).toEqual([key])
+  expect((await store.listGrants()).map((g) => [g.root, g.scope])).toEqual([
+    [key, '*'],
+    [key, 'just'],
+  ])
+  expect(await store.untrustAll(repo)).toEqual(['*', 'just'])
+  expect(await store.isTrusted(repo, 'just')).toBe(false)
+  expect(await store.list()).toEqual([])
+}
+
+describe.skipIf(process.platform === 'win32')('a repository with an odd folder name', () => {
+  test.each(['app ', 'a\nb', 'app\n', 'app\r', 'a\r\nb', 'a\njust', '\n', ' '])(
+    'is trusted, listed and removed: %j',
+    checkRepositoryNamed,
+  )
+
+  // The longest names `trust` could write before it cut them, 220 characters for a whole
+  // repository and 231 for a scope, are kept, or their grants would be lost.
+  test.each([220, 221, 231, 232, 255])(
+    'of %i characters is trusted, listed and removed',
+    async (length) => {
+      const name = 'y'.repeat(length)
+      await checkRepositoryNamed(name)
+      const store = trustStore({ tool: 'tooly', dir: await root() })
+      const repo = join(await root(), name)
+      const marker = basename(await store.markerPath(repo))
+      expect(marker.replace(/-[0-9a-f]{16}$/, '')).toBe('y'.repeat(220))
+      const folder = basename(dirname(await store.markerPath(repo, 'just')))
+      expect(folder.replace(/-[0-9a-f]{16}\.scopes$/, '')).toBe('y'.repeat(Math.min(length, 231)))
+    },
+  )
 })
 
 describe('list', () => {

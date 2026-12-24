@@ -283,6 +283,18 @@ describe('adversarial timing (100 KiB)', () => {
     passKeys: fill('pass:'),
     spacedValue: fill('password: ' + 'a '.repeat(300) + '\n'),
     spacedIni: fill('db_pass = x '),
+    cookieOpen: fill('cookie: a="'),
+    cookieQuoted: fill('cookie: a="b"; '),
+    escapedOpen: fill('password=\\"'),
+    escapedLevels: fill('password=\\"token=\\\\\\"cookie: a=\''),
+    backslashes: 'password="' + fill('\\'),
+    // Each quote stands behind one more backslash than the one before, so none closes another.
+    risingEscapes: Array.from({ length: 330 }, (_, i) => `cookie: a=${'\\'.repeat(130 + i)}"`).join(
+      '',
+    ),
+    evenEscapes: fill('cookie=\\\\",="'),
+    headerInHeader: fill('cookie:"="";cookie=\\"="";'),
+    quotedKeys: fill('password="token=\'secret=\\"'),
   }
   for (const [name, text] of Object.entries(inputs)) {
     test(`input '${name}' redacts within budget`, async () => {

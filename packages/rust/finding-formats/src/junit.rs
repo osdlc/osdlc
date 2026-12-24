@@ -61,7 +61,7 @@ impl Problem {
                     .find(|l| !l.is_empty())
                     .map(str::to_owned)
             })
-            .or(self.kind.filter(|k| !k.is_empty()))
+            .or(self.kind.filter(|k| !k.trim().is_empty()))
             .unwrap_or_else(|| fallback.to_owned())
     }
 }
@@ -147,10 +147,10 @@ impl<'a> State<'a> {
                 // The tag was checked when it opened, so this does not fail.
                 let [class, name, file, line] =
                     attributes(&case.start, ["classname", "name", "file", "line"])?;
-                let name = name.unwrap_or_default();
-                let rule = match class.filter(|c| !c.is_empty()) {
-                    Some(class) => format!("{class}.{name}"),
-                    None => name.into_owned(),
+                let [class, name] = [class, name].map(|part| part.filter(|p| !p.is_empty()));
+                let rule = match (class, name) {
+                    (Some(class), Some(name)) => format!("{class}.{name}"),
+                    (class, name) => class.or(name).unwrap_or_default().into_owned(),
                 };
                 let path = locator.path(file.as_deref());
                 let line = Locator::line(line.and_then(|n| n.trim().parse().ok()));
@@ -183,7 +183,9 @@ impl<'a> State<'a> {
         facts.set("failures", Fact::Int(self.failures));
         facts.set("errors", Fact::Int(self.errors));
         facts.set("skipped", Fact::Int(self.skipped));
-        if let Some(time) = self.case_time.or(self.root_time) {
+        let time = self.case_time.or(self.root_time);
+        // Finite times can still add up to infinity, which JSON cannot hold.
+        if let Some(time) = time.filter(|t| t.is_finite()) {
             facts.set("time", Fact::Float(time));
         }
         self.report
@@ -194,8 +196,8 @@ pub(crate) fn read_junit(input: &str, options: &Options) -> Result<Report, Error
     let mut reader = Reader::from_str(input);
     // `<x/>` reads as `<x></x>`: every element has one start and one end.
     reader.config_mut().expand_empty_elements = true;
-    let fail = |reader: &Reader<&[u8]>, message: String| {
-        let at = usize::try_from(reader.buffer_position()).unwrap_or(input.len());
+    let fail = |at: u64, message: String| {
+        let at = usize::try_from(at).unwrap_or(input.len());
         let before = &input[..at.min(input.len())];
         Error::Junit {
             line: before.matches('\n').count() + 1,
@@ -207,9 +209,10 @@ pub(crate) fn read_junit(input: &str, options: &Options) -> Result<Report, Error
     let locator = Locator::new(options.paths_from.as_deref());
     let mut state = State::default();
     loop {
+        let start = reader.buffer_position();
         let event = reader
             .read_event()
-            .map_err(|e| fail(&reader, e.to_string()))?;
+            .map_err(|e| fail(reader.error_position(), e.to_string()))?;
         match event {
             Event::Start(start) => state.open(start),
             Event::End(end) => state.close(end.local_name().as_ref(), &locator),
@@ -219,13 +222,16 @@ pub(crate) fn read_junit(input: &str, options: &Options) -> Result<Report, Error
                 None => Ok(()),
             },
         }
-        .map_err(|message| fail(&reader, message))?;
+        .map_err(|message| fail(start, message))?;
     }
     if !state.seen_element {
-        return Err(fail(&reader, "no root element".to_owned()));
+        return Err(fail(reader.buffer_position(), "no root element".to_owned()));
     }
     if state.depth != 0 {
-        return Err(fail(&reader, "unexpected end of document".to_owned()));
+        return Err(fail(
+            reader.buffer_position(),
+            "unexpected end of document".to_owned(),
+        ));
     }
     Ok(state.finish())
 }
@@ -252,7 +258,31 @@ fn attributes<'e, const N: usize>(
     Ok(found)
 }
 
-/// A `time` attribute as seconds, if it is a number.
+/// A `time` attribute as seconds, if it is a finite number. Some reporters
+/// write `NaN`, which would make the whole sum `NaN`.
 fn seconds(time: Option<Cow<'_, str>>) -> Option<f64> {
-    time.and_then(|t| t.trim().parse().ok())
+    let time = time?;
+    let time = time.trim();
+    let seconds: f64 = match ungrouped(time) {
+        Some(time) => time.parse(),
+        None => time.parse(),
+    }
+    .ok()?;
+    seconds.is_finite().then_some(seconds)
+}
+
+/// `1,234.5`, as older Maven Surefire writes 1234.5, without the commas; `None`
+/// for anything else. The point is required: `1,234` may be a decimal comma.
+fn ungrouped(time: &str) -> Option<String> {
+    let (whole, fraction) = time.split_once('.')?;
+    let (first, rest) = whole.split_once(',')?;
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let grouped = matches!(first.len(), 1..=3)
+        && digits(first)
+        && !first.starts_with('0')
+        && digits(fraction)
+        && rest
+            .split(',')
+            .all(|group| group.len() == 3 && digits(group));
+    grouped.then(|| format!("{}.{fraction}", whole.replace(',', "")))
 }

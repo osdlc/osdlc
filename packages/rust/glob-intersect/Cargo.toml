@@ -1,6 +1,6 @@
 # The Rust peer of `@osdlc/intersect` (packages/ts/intersect): do two globs
 # share a common matching path? Pure pattern algebra, with no filesystem access
-# except through the opt-in `fs` feature.
+# except through the `fs` feature, on by default.
 #
 # tests/conformance.rs runs the family's conformance suite,
 # packages/conformance/intersect/suite.json, which the TypeScript package runs
@@ -28,7 +28,7 @@ include = [
 
 [features]
 # `fs` mirrors the TypeScript package's `@osdlc/intersect/fs` entry point: the
-# only layer that reads disk and the only one carrying a dependency. Default-on
+# only layer that reads disk and the only one that needs `walkdir`. Default-on
 # so `cargo test -p glob-intersect` covers it; `default-features = false` buys
 # the pure core with `thiserror` alone.
 default = ["fs"]

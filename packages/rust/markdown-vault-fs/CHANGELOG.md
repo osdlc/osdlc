@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `is_system_path` knows more spellings of `_system`: other letters that fold to
+  the same ones, characters that draw nothing, and dots, spaces or a stream name
+  at the end. A character that draws nothing before a `.` or `_` no longer makes
+  a hidden name visible.
+- Windows: a drive inside a walk root or a path is refused.
+
 ## [0.9.3](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.9.2...markdown-vault-fs/v0.9.3) - 2026-12-21
 
 ### Other

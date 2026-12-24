@@ -1,7 +1,7 @@
 ---
 id: T-07
 type: task
-state: open
+state: done
 created: 2026-10-20
 ---
 
@@ -12,7 +12,10 @@ created: 2026-10-20
 The terms in [`terms/`](../terms/) describe the 0.3.0 API that
 [D-06](../decisions/D-06-api-makes-the-filesystem-visible.md) sets.
 
-## Today
+## Before
+
+Done in [#390](https://github.com/osdlc/osdlc/pull/390). This section says how
+the terms were before it.
 
 The terms name 0.2 exports and the 0.2 meaning of `escapes`:
 

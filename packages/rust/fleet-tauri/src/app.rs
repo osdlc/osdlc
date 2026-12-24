@@ -8,7 +8,8 @@ use tauri::{Manager, Runtime};
 /// Everything [`FleetError`] and Tauri's own path resolution can fail with.
 #[derive(Debug, thiserror::Error)]
 pub enum FleetTauriError {
-    /// A fleet failure: an invalid vendor or key, or an override variable that is refused.
+    /// A fleet failure: an invalid vendor or key, a `FLEET_*` variable that is refused or
+    /// required, or a base directory this machine lacks.
     #[error(transparent)]
     Fleet(#[from] FleetError),
     /// Tauri could not resolve a path.
@@ -45,7 +46,8 @@ impl AppDirs {
     /// rules of [`Fleet::new`]: in a cargo test binary an unset `FLEET_ROOT` reads as
     /// [`fleet::test_root`], and with `FLEET_REQUIRE_OVERRIDE` set an OS
     /// fallback is [`FleetError::OverrideRequired`]. So a test over a mock
-    /// app, or an app a test spawns, never resolves the real homes.
+    /// app that cargo runs never resolves the real homes, and neither does an
+    /// app a test spawns with `FLEET_REQUIRE_OVERRIDE` set.
     ///
     /// # Errors
     ///
@@ -207,8 +209,8 @@ mod tests {
 
     #[test]
     fn in_a_test_binary_resolve_stays_under_the_scratch_root() {
-        if std::env::var_os(fleet::ROOT_VAR).is_some_and(|v| !v.is_empty()) {
-            return; // An explicit root wins; nothing to prove here.
+        if fleet::ENV_VARS.is_overridden(|name| std::env::var_os(name)) {
+            return; // An explicit override wins; nothing to prove here.
         }
         let root = fleet::test_root().expect("cargo runs this test binary");
         let app = conforming_app();

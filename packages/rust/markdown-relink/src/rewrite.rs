@@ -8,13 +8,15 @@
 //! "what should those bytes say now", against the corpus as it will be *after*
 //! the move.
 //!
-//! # The four decisions, stated once
+//! # The decisions, stated once
 //!
 //! | situation | outcome |
 //! |---|---|
-//! | the text as written still names the moved file, uniquely | **no edit** — a pure folder move leaves `[[Alpha]]` alone, and a case-only rename leaves everything alone |
+//! | the text as written still names the moved file, uniquely or by a `./` or `../` path from the linking note | **no edit** — a pure folder move leaves `[[Alpha]]` alone, and a case-only rename leaves every link alone that still opens the note |
 //! | it no longer names it (a rename, or a pathed link whose folder changed) | rewrite to the shortest form that does, **at least as qualified as the author wrote it** |
 //! | the bare name would now be ambiguous | rewrite qualified, and say so (`ambiguous_link`) |
+//! | even the whole vault path would open another file from this note | rewrite as a `../` path from the note, and say so (`ambiguous_link`) |
+//! | no text opens it from this note, as where two paths differ only by case | write its path, and say so (`ambiguous_link`) |
 //! | it never named it (a link broken before the rename) | not this module's business — the planner filters those out and diagnoses them |
 //!
 //! The "at least as qualified as the author wrote it" clause is what keeps
@@ -29,31 +31,62 @@ use markdown_link::BodyLink;
 use markdown_link::BodyLinkKind;
 use markdown_link::code::CodeRules;
 
-use crate::plan::{Corpus, Resolution};
+use crate::plan::{Corpus, Resolution, is_note, key_path};
 
 /// What to do with one inbound link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LinkOutcome {
     /// The link already says the right thing. Not an absence of an answer — a
     /// *verified* one: the text was resolved against the post-move corpus and
-    /// found to still name the moved file on its own.
+    /// found to still name the moved file, or to be what would be written.
     Unchanged,
-    /// Replace the link target with `text`.
+    /// Replace the link target with `text`. The two are the same when there is
+    /// nothing better to write and only the note about it matters.
     Rewrite {
         /// The new target text.
         text: String,
-        /// The bare name would have been ambiguous, so the form is qualified.
-        qualified: bool,
+        /// What to say about it, if anything.
+        note: Note,
     },
+}
+
+/// What a rewrite has to say beside the new text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Note {
+    /// Nothing: the text is the plain one.
+    Plain,
+    /// The bare name would have been ambiguous, so the form is qualified.
+    Qualified,
+    /// No text opens the moved file from the note, as where two paths differ
+    /// only by case. The one written is its path.
+    Unreachable,
+}
+
+/// The `ambiguous_link` detail for a rewrite, or `None` when it needs none.
+pub(crate) fn detail(note: Note, current: &str, text: &str) -> Option<String> {
+    match note {
+        Note::Plain => None,
+        Note::Qualified => Some(format!(
+            "`{current}` would be ambiguous after the move; qualified to `{text}`"
+        )),
+        Note::Unreachable if text == current => Some(format!(
+            "no link in place of `{current}` opens the moved file from this note; \
+             left as written"
+        )),
+        Note::Unreachable => Some(format!(
+            "no link in place of `{current}` opens the moved file from this note; \
+             written as `{text}`"
+        )),
+    }
 }
 
 /// The byte range **within `body`** that names the target file.
 ///
-/// `None` when the link's own syntax cannot be found where the scanner said it
-/// was — possible where a link straddles a code-span boundary, because
-/// `strip_code` blanks by character and a blanked multi-byte character is one
-/// byte shorter than it was. A missed link is reported; a splice at a guessed
-/// offset would corrupt the note.
+/// `None` when the bytes up to the end of the target are not the ones the
+/// scanner read: it blanks code inside a link, so in ``[[`x` Alpha]]`` the
+/// target it reports does not sit where its offset says. Code after the
+/// target, in a heading or an alias, does not matter. A missed link is
+/// reported; a splice at a guessed offset would corrupt the note.
 pub(crate) fn target_span(body: &str, link: &BodyLink) -> Option<Range<usize>> {
     match link.kind {
         BodyLinkKind::Wikilink | BodyLinkKind::Embed => {
@@ -67,11 +100,12 @@ pub(crate) fn target_span(body: &str, link: &BodyLink) -> Option<Range<usize>> {
                 } else {
                     2
                 };
-            if body.get(inner_start..inner_start + link.raw.len()) != Some(link.raw.as_str()) {
-                return None;
-            }
+            // `raw` has code blanked, which can change its length, so only
+            // the part up to the end of the target has to match the body.
             let target = markdown_link::target_range(&link.raw)?;
-            Some(inner_start + target.start..inner_start + target.end)
+            let read = link.raw.get(..target.end)?;
+            (body.get(inner_start..inner_start + target.end) == Some(read))
+                .then(|| inner_start + target.start..inner_start + target.end)
         }
         BodyLinkKind::Markdown => {
             let span = body.get(link.byte_start..link.byte_end)?;
@@ -110,9 +144,17 @@ pub(crate) fn target_span(body: &str, link: &BodyLink) -> Option<Range<usize>> {
 
 /// What one inbound link's target should say after the move.
 ///
-/// `post` is the corpus **as it will be**, `to` the destination path, and
-/// `current` the exact bytes [`target_span`] picked out.
-pub(crate) fn plan_link(post: &Corpus, to: &str, link: &BodyLink, current: &str) -> LinkOutcome {
+/// `post` is the corpus **as it will be**, `from` and `to` the linked file's
+/// paths before and after, `note` the linking note's path **after** the move
+/// (it may be moving too), and `current` the exact bytes [`target_span`]
+/// picked out.
+pub(crate) fn plan_link(
+    post: &Corpus,
+    (from, to): (&str, &str),
+    note: &str,
+    link: &BodyLink,
+    current: &str,
+) -> LinkOutcome {
     // The no-edit rule, and the only one that needs the hypothetical corpus to
     // state at all: does the text the author wrote still name the moved file,
     // on its own, unambiguously? A pure folder move that keeps the basename
@@ -123,25 +165,120 @@ pub(crate) fn plan_link(post: &Corpus, to: &str, link: &BodyLink, current: &str)
     {
         return LinkOutcome::Unchanged;
     }
+    // A `./` or `../` target names one path from the note, however many files
+    // share the name.
+    if post.resolve_relative(&link.target, note) == Some(to) {
+        return LinkOutcome::Unchanged;
+    }
+    let opens = |target: &str| post.resolve_lenient(target, note).as_deref() == Some(to);
+    // Names are matched without case, so a case-only rename makes no name more
+    // contested than it was.
+    if from.to_lowercase() == to.to_lowercase() && opens(&link.target) {
+        return LinkOutcome::Unchanged;
+    }
 
-    let (text, qualified) = match link.kind {
+    let markdown = link.kind == BodyLinkKind::Markdown;
+    let (mut text, qualified) = if markdown {
         // A markdown link's URL is a path, so there is no "bare name" to
-        // preserve and no ambiguity to resolve: the full vault-relative path is
-        // unambiguous under this vault's suffix resolution and under a reader
-        // that treats the URL as vault-absolute. Recomputing it relative to the
-        // linking note is a real feature and belongs with folder moves (v2),
-        // where the linking note can itself be the thing that moved.
-        BodyLinkKind::Markdown => (encode_md_url(to), false),
-        BodyLinkKind::Wikilink | BodyLinkKind::Embed => {
-            let author_depth = current.split('/').filter(|s| !s.is_empty()).count();
-            post.qualified_form(to, author_depth)
+        // preserve: it becomes the full vault-relative path, which this
+        // vault's suffix resolution reads. Keeping the author's relative form
+        // is a feature this crate does not have.
+        (md_url(to), false)
+    } else {
+        let author_depth = current.split('/').filter(|s| !s.is_empty()).count();
+        post.qualified_form(to, author_depth)
+    };
+    let written_opens = |text: &str| {
+        if markdown {
+            markdown_link::is_vault_link_url(text) && opens(&markdown_link::md_link_target(text))
+        } else {
+            opens(text)
         }
     };
+    let mut note_to_reader = if qualified {
+        Note::Qualified
+    } else {
+        Note::Plain
+    };
+    // A path that is the tail of a longer one is no unique suffix even when it
+    // is written whole, and a note in the longer path's folder opens that file
+    // for it: `[[Alpha]]` in `Deep/` is `Deep/Alpha.md`, never the `Alpha.md`
+    // at the root. A path from the note's own folder names the right one.
+    if !written_opens(&text) {
+        let relative = if markdown {
+            md_url(&relative_path(note, to))
+        } else {
+            encode_wikilink(&relative_path(note, &key_path(to)))
+        };
+        note_to_reader = if written_opens(&relative) {
+            text = relative;
+            Note::Qualified
+        } else {
+            Note::Unreachable
+        };
+    }
 
-    if text == current {
+    if text == current && note_to_reader != Note::Unreachable {
         LinkOutcome::Unchanged
     } else {
-        LinkOutcome::Rewrite { text, qualified }
+        LinkOutcome::Rewrite {
+            text,
+            note: note_to_reader,
+        }
+    }
+}
+
+/// `to` as a path from the folder of `note`, starting with `./` or `../` as
+/// [`markdown_link::join_relative`] needs it. Both are vault-relative.
+fn relative_path(note: &str, to: &str) -> String {
+    let folder: Vec<&str> = match note.rsplit_once('/') {
+        Some((dir, _)) => dir.split('/').collect(),
+        None => Vec::new(),
+    };
+    let to: Vec<&str> = to.split('/').collect();
+    let shared = folder
+        .iter()
+        .zip(&to[..to.len() - 1])
+        .take_while(|(a, b)| a == b)
+        .count();
+    let up = folder.len() - shared;
+    let mut out = if up == 0 {
+        "./".to_string()
+    } else {
+        "../".repeat(up)
+    };
+    out.push_str(&to[shared..].join("/"));
+    out
+}
+
+/// Percent-encode the characters a wikilink target cannot hold: `#` and `|`
+/// end it, a `[` or `]` stops the scanner reading a link at all, and a
+/// backtick can open or close code with another one in the paragraph.
+///
+/// [`markdown_link::normalize_target`] decodes a target, so the encoded text
+/// resolves to the file the plain one names.
+pub(crate) fn encode_wikilink(target: &str) -> String {
+    let mut out = String::with_capacity(target.len());
+    for ch in target.chars() {
+        match ch {
+            '#' => out.push_str("%23"),
+            '[' => out.push_str("%5B"),
+            ']' => out.push_str("%5D"),
+            '|' => out.push_str("%7C"),
+            '`' => out.push_str("%60"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// The markdown URL for a path. A note's extension is written in lower case,
+/// because the scanner takes no other: `[t](New.md)` opens `New.MD`, and
+/// `[t](New.MD)` is no link.
+fn md_url(path: &str) -> String {
+    match path.len().checked_sub(3) {
+        Some(at) if is_note(path) => format!("{}.md", encode_md_url(&path[..at])),
+        _ => encode_md_url(path),
     }
 }
 
@@ -151,20 +288,26 @@ pub(crate) fn plan_link(post: &Corpus, to: &str, link: &BodyLink, current: &str)
 /// early or change how it is read, under markdown_link's inline-link grammar
 /// (see `UrlScan::destination` in `markdown-link/src/spanned.rs`) or under a
 /// markdown parser, plus `%` so a literal one survives the round trip
-/// through [`markdown_link::percent_decode`]. Non-ASCII is left alone: a
-/// vault full of Cyrillic and CJK note names reads better unencoded, every
-/// consumer here decodes UTF-8 fine, and encoding it would churn every
-/// such link the first time one is touched.
+/// through [`markdown_link::percent_decode`]. Non-ASCII is left alone, apart
+/// from whitespace such as U+202F in a macOS screenshot's name, which ends a
+/// URL: a vault full of Cyrillic and CJK note names reads better unencoded,
+/// every consumer here decodes UTF-8 fine, and encoding it would churn every
+/// such link the first time one is touched. A `|` would end a table cell, and a
+/// backtick can pair up with another as code. A `:` is encoded in the first
+/// segment only, where `Note: x.md` would read as a URL with the scheme `Note`.
 pub(crate) fn encode_md_url(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     for ch in path.chars() {
         match ch {
-            ' ' | '\t' | '\n' | '\r' | '(' | ')' | '<' | '>' | '%' | '#' | '?' | '[' | ']' => {
-                let mut buf = [0u8; 4];
-                for b in ch.encode_utf8(&mut buf).as_bytes() {
+            '(' | ')' | '<' | '>' | '%' | '#' | '?' | '[' | ']' | '|' | '`' => {
+                let _ = write!(out, "%{:02X}", ch as u32);
+            }
+            _ if ch.is_whitespace() => {
+                for b in ch.encode_utf8(&mut [0; 4]).bytes() {
                     let _ = write!(out, "%{b:02X}");
                 }
             }
+            ':' if !out.contains('/') => out.push_str("%3A"),
             _ => out.push(ch),
         }
     }
