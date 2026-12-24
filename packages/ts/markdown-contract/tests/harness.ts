@@ -6,8 +6,9 @@
  *
  *  - **Lazy contracts.** A fixture builds its contract through `build: () => contract(...)`,
  *    so a contract that throws while it is built fails its own test, not the whole file.
- *  - **Tolerant finding match.** Findings are compared on `{ id, level?, line?, hint? }` in
- *    the engine's order. `level`, `line` and `hint` are checked only when the golden sets them.
+ *  - **Tolerant finding match.** Findings are compared on `{ id, level?, line?, section?, hint? }`
+ *    in the engine's order. `level`, `line`, `section` and `hint` are checked only when the golden
+ *    sets them.
  *  - **Goldens are the source of truth.** A validation case's expected findings live beside its
  *    document: in the conformance suite for a shared fixture, in `tests/fixtures/ts-only/` for a
  *    TypeScript-only one. The fixture module keeps only the contract and the wiring.
@@ -93,7 +94,7 @@ export function loadCorpusSource(rel: string): string {
 /**
  * Loads a validation case's expected findings: the suite case for the `.md` of the same name,
  * else the `<source-basename>.expected.json` file beside it in `tests/fixtures/ts-only/`. A list
- * of `{ id, level?, line?, hint? }` in engine order. `[]` means the document passes.
+ * of `{ id, level?, line?, section?, hint? }` in engine order. `[]` means the document passes.
  */
 export function loadExpected(rel: string): ExpectedFinding[] {
   const name = baseName(rel)
