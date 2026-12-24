@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `slugify` and `slugify_with`:
+  - A capital sigma that ends a word becomes `ς`. `ΟΔΟΣ` slugged to the
+    misspelt `οδοσ`, and now slugs to `οδος`, as `Οδός` does.
+  - Characters that draw nothing no longer reach a slug. `™️` and `1️⃣` left an
+    invisible variation selector in it, and a Hangul filler counted as a letter.
+  - A soft hyphen, a zero-width joiner, a word joiner, the Mongolian vowel
+    separator, and a zero-width non-joiner after a virama or before a kept
+    mark, no longer split a word: `ශ්‍රී` slugged as two words.
+  - The Hebrew point varika (`U+FB1E`), the newer Arabic vowel and Quranic marks
+    and the Cyrillic combining letter `U+1E08F` are dropped like the others, and
+    the wavy hamza below (`U+065F`) is kept like the other hamzas.
+- `compare`, `compare_paths` and `path_sort_key` fold `ς` with `σ`, so `ΟΔΟΣ` and
+  `οδος` differ only by case. Only the order of Greek text changes.
+
+As with 0.2.0, keep the slugs you have stored, since these titles slug
+differently now.
+
 ## [0.2.0](https://github.com/osdlc/osdlc/compare/slug-collate/v0.1.1...slug-collate/v0.2.0) - 2026-10-30
 
 ### Changed
