@@ -64,6 +64,7 @@
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/system-model": "workspace:^",
     "@osdlc/tsconfig": "workspace:^",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",

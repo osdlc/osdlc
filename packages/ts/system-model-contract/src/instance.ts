@@ -9,6 +9,8 @@
 /**
  * One reason a claim holds: what kind of source, how strong, where, and what was found.
  *
+ * `Evidence` in `@osdlc/system-model` has the same shape, and a type test keeps the two the same.
+ *
  * @experimental
  */
 export interface Evidence {

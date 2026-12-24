@@ -39,6 +39,13 @@ pnpm run format:check
 The registry is read from `@osdlc/pack-system`. `tests/registry.snapshot.json` pins what it reads.
 When the pack changes on purpose, update the snapshot in the same pull request.
 
+## The `Evidence` type
+
+`Evidence` has the same shape here and in `@osdlc/system-model`. `tests/evidence.test.ts` compares
+the two. It is a type test, so a difference fails `pnpm run typecheck`, not `pnpm test`. It reads the
+built types of `@osdlc/system-model`, so build first. When it fails, change both types in the same
+pull request. [decisions/evidence-type.md](./decisions/evidence-type.md) says why there are two.
+
 ## Code style
 
 - Use TypeScript, ES modules and explicit `.ts` import paths.
