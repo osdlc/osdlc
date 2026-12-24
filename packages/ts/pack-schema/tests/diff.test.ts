@@ -403,6 +403,27 @@ describe('diffPacks', () => {
     ])
   })
 
+  it('says so when the required pack is reached through a record of this one', () => {
+    const noted = (a: Partial<Pack>, b: Partial<Pack>) =>
+      diffPacks(pack('0.1.0', a), pack('0.2.0', b)).changes.map((c) => [
+        c.path,
+        c.message.includes('replaces one of q.B '),
+      ])
+    const above = (props: Record<string, Prop>): Partial<Pack> => ({
+      records: { A: { extends: ['q.B'], props: {} } },
+      kinds: { k: { extends: ['p.A'], props } },
+    })
+    expect(noted(above({}), above({ x: text }))).toEqual([[X, true]])
+    const beside = (props: Record<string, Prop>): Partial<Pack> => ({
+      records: { A: { props } },
+      kinds: { k: { extends: ['q.B', 'p.A'], props: {} } },
+    })
+    expect(noted(beside({}), beside({ x: text }))).toEqual([
+      ['records.A.props.x', false],
+      [X, true],
+    ])
+  })
+
   it.each<[string, string, Level | undefined, string, boolean]>([
     ['0.1.0', '0.1.0', undefined, '0.1.0', true],
     ['0.1.1', '0.1.0', undefined, '0.1.1', false],

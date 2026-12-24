@@ -13,6 +13,7 @@
  * requires is not seen: a new prop there that may replace an inherited one says so.
  */
 import semver from 'semver'
+import { localName } from './ir.ts'
 import { ANY_KIND, ruleSpec } from './pack.ts'
 import type {
   DocumentSpec,
@@ -184,10 +185,10 @@ function changes(from: Pack, to: Pack): Change[] {
     fixed(a.default, b.default, `${path}.default`)
   }
 
-  function newProp(b: Prop, path: string, foreign: string[] = []): void {
+  function newProp(b: Prop, path: string, met: string[] = []): void {
     if (needed(b)) return add('breaking', path, 'added, and it is required')
-    const check = foreign.length
-      ? `; breaking if it replaces one of ${foreign.join(', ')} with a narrower one`
+    const check = met.length
+      ? `; breaking if it replaces one of ${met.join(', ')} with a narrower one`
       : ''
     add('addition', path, `added${check}`)
   }
@@ -221,12 +222,7 @@ function changes(from: Pack, to: Pack): Change[] {
       b: (y, at, key) => {
         const base = inherited(from, a, key)
         if (base) prop(base.prop, y, at)
-        else
-          newProp(
-            y,
-            at,
-            (b.extends ?? []).filter((e) => !e.startsWith(`${to.pack}.`)),
-          )
+        else newProp(y, at, foreign(to, b))
       },
     })
     // A prop another base now gives: one that a base declares in both versions is reported there.
@@ -234,6 +230,11 @@ function changes(from: Pack, to: Pack): Change[] {
       if (get(a.props, key) || get(b.props, key)) continue
       const [x, y] = [inherited(from, a, key), inherited(to, b, key)]
       if (x && y && x.from !== y.from) prop(x.prop, y.prop, `${path}.props.${key}`)
+      if (x || !y) continue
+      // New at that base, and reported there: here it may meet records that base does not extend.
+      const there = foreign(to, get(to.records, localName(y.from))!)
+      const met = foreign(to, b).filter((e) => !there.includes(e))
+      if (met.length) newProp(y.prop, `${path}.props.${key}`, met)
     }
     rules(a.rules ?? [], b.rules ?? [], `${path}.rules`)
   }
@@ -338,7 +339,7 @@ function bases(pack: Pack, r: RecordDecl, seen = new Set<string>()): (RecordDecl
   return [...(r.extends ?? [])].reverse().flatMap((name) => {
     if (!name.startsWith(`${pack.pack}.`) || seen.has(name)) return []
     seen.add(name)
-    const b = get(pack.records, name.slice(pack.pack.length + 1))
+    const b = get(pack.records, localName(name))
     return b ? [{ ...b, name }, ...bases(pack, b, seen)] : []
   })
 }
@@ -346,6 +347,15 @@ function bases(pack: Pack, r: RecordDecl, seen = new Set<string>()): (RecordDecl
 interface Named {
   name: string
 }
+
+/** The records of other packs that `r` extends, itself or through records of `pack`. */
+const foreign = (pack: Pack, r: RecordDecl): string[] => [
+  ...new Set(
+    [r, ...bases(pack, r)]
+      .flatMap((b) => b.extends ?? [])
+      .filter((e) => !e.startsWith(`${pack.pack}.`)),
+  ),
+]
 
 /** The prop `key` that `r` takes from the records of `pack` it extends, and which gives it. */
 function inherited(

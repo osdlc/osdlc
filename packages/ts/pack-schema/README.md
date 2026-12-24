@@ -348,7 +348,7 @@ acme 0.1.0 -> 0.1.1: needs a minor bump, 0.2.0 or later; 0.1.1 is too small
 
 | Level      | Needs                              | Such as                                                                                                                                                                                                 |
 | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a default set, changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
+| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a relation given its first props; a default set, changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
 | `addition` | a minor release                    | a declaration, optional prop, enum value or ref target added; a pattern, bound or rule removed or loosened; a kind's `version` changed                                                                 |
 | `patch`    | a patch release                    | a description, `meta` or a rule's message changed; declarations put in another order                                                                                                                    |
 
