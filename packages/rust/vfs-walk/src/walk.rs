@@ -8,17 +8,25 @@
 //! 4. enter a folder; stat a file, apply [`WalkOptions::symlinks`] and list
 //!    it.
 //!
-//! The starting folder's own name is never judged: the caller chose it.
+//! The starting folder is never judged, neither its name nor whether it is a
+//! symlink: the caller chose it.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use vfs_seam::{Metadata, Vfs, VfsError};
+use vfs_seam::{DirEntry, Metadata, Vfs, VfsError};
 
 /// What the walk does with a symlink.
 ///
 /// A [`Vfs`] lists a symlinked folder as a file, so under every policy the
-/// walk never enters one and never follows a link.
+/// walk never enters one it finds and never follows a link it finds. The
+/// folder the walk starts in is the caller's choice: it is entered even when
+/// it is a symlink, or is reached through one, under every policy.
+///
+/// The stat is what tells a symlink from a file. An entry that cannot be
+/// statted is not known to be a symlink, so [`Symlinks::Skip`] and
+/// [`Symlinks::Refuse`] let it through unless [`Errors::Propagate`] fails the
+/// walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Symlinks {
     /// List it like a file, with [`Entry::is_symlink`] set. Its size and time
@@ -40,7 +48,8 @@ pub enum Errors {
     #[default]
     Skip,
     /// As [`Errors::Skip`], and record each error in
-    /// [`WalkOutcome::errors`].
+    /// [`WalkOutcome::errors`]. [`walk_subtree`] returns them; [`walk`] drops
+    /// them.
     Report,
     /// Fail the walk with [`WalkError::Io`].
     Propagate,
@@ -103,8 +112,8 @@ pub struct Entry {
     pub size: u64,
     /// Last modification in nanoseconds since the Unix epoch
     /// ([`Metadata::modified_ns`]), from the same [`Vfs::metadata`] call that
-    /// produced `size`. `None` when the host could not supply one, which a
-    /// cache must treat as never fresh.
+    /// produced `size`. `None` when the host could not supply one or the file
+    /// could not be statted, which a cache must treat as never fresh.
     pub mtime_ns: Option<i64>,
     /// The entry is a symlink. `size` and `mtime_ns` describe the link; a
     /// cache that stamps file contents must re-stat through it.
@@ -150,7 +159,9 @@ pub enum WalkError {
 /// Every file under `root` through `vfs`, in walk order.
 ///
 /// With the default options nothing fails. [`Symlinks::Refuse`] and
-/// [`Errors::Propagate`] turn a symlink or an I/O error into an error.
+/// [`Errors::Propagate`] turn a symlink or an I/O error into an error. Under
+/// [`Errors::Report`], [`walk_subtree`] returns what was skipped; this
+/// function drops it.
 pub fn walk(vfs: &dyn Vfs, root: &Path, opts: &WalkOptions<'_>) -> Result<Vec<Entry>, WalkError> {
     Ok(walk_subtree(vfs, root, "", opts)?.entries)
 }
@@ -161,7 +172,12 @@ pub fn walk(vfs: &dyn Vfs, root: &Path, opts: &WalkOptions<'_>) -> Result<Vec<En
 ///
 /// Naming entries from `root` lets a caller walk several subtrees of one
 /// tree and key them all the same way, and lets the filter judge the whole
-/// path, folders above `sub` included.
+/// path, folders above `sub` included. The filter and the two name lists are
+/// not asked about `sub` itself or the folders above it.
+///
+/// Empty and `.` segments in `sub` are dropped, so `./a//b/` is `a/b`. The
+/// others are kept as they are, `..` too, and nothing here keeps the walk
+/// inside `root`: a caller that takes `sub` from someone else checks it first.
 pub fn walk_subtree(
     vfs: &dyn Vfs,
     root: &Path,
@@ -175,10 +191,10 @@ pub fn walk_subtree(
     };
     let rel: String = sub
         .split('/')
-        .filter(|seg| !seg.is_empty())
+        .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect::<Vec<_>>()
         .join("/");
-    walker.dir(&join_rel(root, &rel), &rel)?;
+    walker.run(join_rel(root, &rel), rel)?;
     Ok(walker.out)
 }
 
@@ -189,16 +205,29 @@ struct Walker<'a, 'f> {
     out: WalkOutcome,
 }
 
+/// A folder the walk is in, with its entries still to visit.
+struct Folder {
+    path: PathBuf,
+    /// Relative to the walk's root, empty for the root.
+    rel: String,
+    entries: std::vec::IntoIter<DirEntry>,
+}
+
 impl Walker<'_, '_> {
-    /// Lists `dir` (relative `rel`, empty for the root) and visits its
-    /// entries in name order.
-    fn dir(&mut self, dir: &Path, rel: &str) -> Result<(), WalkError> {
-        let mut entries = match self.vfs.read_dir(dir) {
-            Ok(entries) => entries,
-            Err(e) => return self.error(e),
-        };
-        entries.sort_by(|a, b| a.name.cmp(&b.name));
-        for entry in entries {
+    /// Walks the folder `path` (relative `rel`, empty for the root), depth
+    /// first and in name order.
+    ///
+    /// The folders the walk is in are a `Vec` and not calls of this function,
+    /// so a deep tree cannot overflow the thread's stack, which would abort
+    /// the process.
+    fn run(&mut self, path: PathBuf, rel: String) -> Result<(), WalkError> {
+        let mut open = Vec::new();
+        open.extend(self.list(path, rel)?);
+        while let Some(folder) = open.last_mut() {
+            let Some(entry) = folder.entries.next() else {
+                open.pop();
+                continue;
+            };
             let name = entry.name;
             if self.opts.skip_names.contains(&name) {
                 continue;
@@ -206,10 +235,10 @@ impl Walker<'_, '_> {
             if entry.is_dir && self.opts.prune_dirs.contains(&name) {
                 continue;
             }
-            let child_rel = if rel.is_empty() {
+            let child_rel = if folder.rel.is_empty() {
                 name.clone()
             } else {
-                format!("{rel}/{name}")
+                format!("{}/{name}", folder.rel)
             };
             if let Some(filter) = self.opts.filter {
                 let candidate = Candidate {
@@ -221,9 +250,9 @@ impl Walker<'_, '_> {
                     continue;
                 }
             }
-            let path = dir.join(&name);
+            let path = folder.path.join(&name);
             if entry.is_dir {
-                self.dir(&path, &child_rel)?;
+                open.extend(self.list(path, child_rel)?);
             } else {
                 self.file(path, child_rel)?;
             }
@@ -231,6 +260,23 @@ impl Walker<'_, '_> {
         Ok(())
     }
 
+    /// Lists the folder `path` and sorts its entries by name. `None` when it
+    /// cannot be listed and the error policy carries on.
+    fn list(&mut self, path: PathBuf, rel: String) -> Result<Option<Folder>, WalkError> {
+        let mut entries = match self.vfs.read_dir(&path) {
+            Ok(entries) => entries,
+            Err(e) => return self.error(e).map(|()| None),
+        };
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(Some(Folder {
+            path,
+            rel,
+            entries: entries.into_iter(),
+        }))
+    }
+
+    /// Stats the file `path` (relative `rel`), applies the symlink policy and
+    /// lists it.
     fn file(&mut self, path: PathBuf, rel: String) -> Result<(), WalkError> {
         let meta = match self.vfs.metadata(&path) {
             Ok(m) => Some(m),
@@ -367,9 +413,95 @@ mod tests {
             out.entries[0].abs,
             Path::new(R).join("a").join("b").join("c.md")
         );
-        // Empty segments are dropped, so `a//b/` is `a/b`.
-        let same = walk_subtree(&d, Path::new(R), "a//b/", &opts).unwrap();
-        assert_eq!(rels(same.entries), vec!["a/b/c.md"]);
+        // Empty and `.` segments are dropped, so each of these is `a/b`, for
+        // the filter too.
+        for sub in ["a//b/", "./a/b", "a/./b/."] {
+            let same = walk_subtree(&d, Path::new(R), sub, &opts).unwrap();
+            assert_eq!(same.entries, out.entries, "{sub}");
+        }
+        let dot = walk_subtree(&d, Path::new(R), ".", &opts).unwrap();
+        assert!(dot.entries.is_empty(), "the filter refuses the folder `a`");
+    }
+
+    /// A tree of `levels` nested folders named `a`, each with a file `z`
+    /// after it. `MemVfs` takes too long to build one this deep.
+    #[derive(Debug)]
+    struct Deep {
+        levels: usize,
+    }
+
+    impl Vfs for Deep {
+        fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
+            // `/r` is level 0 and each `/a` adds one.
+            let level = (path.as_os_str().len() - R.len()) / 2;
+            let entry = |name: &str, is_dir| DirEntry {
+                name: name.to_owned(),
+                is_dir,
+            };
+            let mut entries = vec![entry("z", false)];
+            if level < self.levels {
+                entries.push(entry("a", true));
+            }
+            Ok(entries)
+        }
+        fn metadata(&self, _: &Path) -> Result<Metadata, VfsError> {
+            Ok(Metadata::file_ns(1, None))
+        }
+        fn exists(&self, _: &Path) -> bool {
+            true
+        }
+        fn is_executable(&self, _: &Path) -> bool {
+            false
+        }
+        fn read_file(&self, _: &Path) -> Result<Vec<u8>, VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_file(&self, _: &Path, _: &[u8]) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn create_dir_all(&self, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn set_executable(&self, _: &Path, _: bool) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn rename(&self, _: &Path, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn remove(&self, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_if(
+            &self,
+            _: &Path,
+            _: &[u8],
+            _: vfs_seam::Expect<'_>,
+        ) -> Result<vfs_seam::WriteOutcome, VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_if_guarantee(&self) -> vfs_seam::WriteIfGuarantee {
+            unimplemented!("the walk only lists and stats")
+        }
+    }
+
+    #[test]
+    fn a_deep_tree_does_not_overflow_the_stack() {
+        // A walk that called itself for each folder aborted the process here.
+        // The small stack makes it do so in a release build too.
+        let entries = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                let deep = Deep { levels: 4_000 };
+                walk(&deep, Path::new(R), &WalkOptions::default()).unwrap()
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(entries.len(), 4_001);
+        // `a` sorts before `z`, so the deepest file comes first and the
+        // root's own comes last.
+        assert_eq!(entries[0].rel.len(), 2 * 4_000 + 1);
+        assert_eq!(entries[4_000].rel, "z");
     }
 
     #[test]
@@ -447,5 +579,11 @@ mod tests {
         };
         let err = walk(&NativeVfs, d.path(), &refuse).unwrap_err();
         assert!(matches!(err, WalkError::Symlink(_)), "{err}");
+
+        // The starting folder is the caller's choice, a symlink or not.
+        for opts in [WalkOptions::default(), skip, refuse] {
+            let out = walk_subtree(&NativeVfs, d.path(), "dirlink", &opts).unwrap();
+            assert_eq!(rels(out.entries), vec!["dirlink/inner.md"], "{opts:?}");
+        }
     }
 }
