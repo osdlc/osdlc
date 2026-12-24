@@ -25,7 +25,7 @@ part when it is missing, never a silent fallback to another host.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-seat`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-seat),
-numbered with it (0.15.0). Its README and guide describe each host, the
+numbered with it (0.16). Its README and guide describe each host, the
 session ids and the send receipts; they hold here too. A shared conformance
 suite checks that both give the same answers; see
 [Parity with the TypeScript package](#parity-with-the-typescript-package).
@@ -187,8 +187,10 @@ one `ps` or `lsof` call may take (15 seconds by default).
 
 ### Testing
 
-Every host's options take a `runner` (a `command_seam::CommandRunner`), so a
-test replaces the app with a recording fake. Hosts that sleep or read the
+A host's options take the `runner` it calls its app through (a
+`command_seam::CommandRunner`), so a test replaces the app with a recording
+fake. `terminal` takes a `stream_runner` and `vscode` a `transport`, and
+`herdr-app` takes an `app_runner` too. Hosts that sleep or read the
 time take a `sleep` and a `now`. `HostRegistry::new` builds a registry from
 your own hosts. The argv builders and parsers of each host (`tmux_create_argv`,
 `parse_wezterm_list`, ...) are public and pure.
@@ -221,7 +223,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 865 cases. The TypeScript package writes the expected answers;
+sections, 919 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived
@@ -253,9 +255,9 @@ The suite's README lists what it leaves out.
 
 - `pid_alive` on Windows trusts the pid (any positive pid is alive), since
   there is no signal-0 probe without `unsafe`. The IDE registry files are
-  not checked for owner and mode there either, as in TypeScript.
-- On Windows the VS Code request has no timeout: a window that never
-  answers blocks the call.
+  not checked for owner and mode there either, as in TypeScript. A VS Code
+  request returns at its time limit there too, but the thread that reads the
+  pipe stays until the window answers or closes it.
 - Text from the operating system differs: a spawn failure's detail and an
   unreadable file's message.
 - `list_harness_processes` takes the hosts as its first argument, where the
@@ -284,8 +286,9 @@ on macOS only and reads a file Claude Code does not document.
 Linux and macOS are supported; the crate's tests and the suite run on unix.
 The crate builds on Windows, where it is untested: env overrides and hosts
 that hand a terminal one command line go through Windows PowerShell, as in
-TypeScript, and a session there gets no `AGENT_SEAT_SESSION_ID`. Which hosts
-run where is each host's `platforms()`. The minimum supported Rust version
+TypeScript, and only the `terminal` and `window` hosts set
+`AGENT_SEAT_SESSION_ID` there. Which hosts run where is each host's
+`platforms()`. The minimum supported Rust version
 is 1.89.
 
 ## License

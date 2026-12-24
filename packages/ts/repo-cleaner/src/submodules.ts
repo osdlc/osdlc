@@ -27,7 +27,7 @@ import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
 
 import { porcelainPath } from './porcelain.ts'
 import type { SubmoduleEvidence } from './types.ts'
-import { errorText, isDir, plural } from './util.ts'
+import { isDir, isFile, mayExist, plural, readErrorText } from './util.ts'
 
 /** One submodule of a worktree, or a submodule git dir it keeps, and what removing the worktree would lose from it. */
 export interface Submodule {
@@ -98,6 +98,12 @@ export interface SubmoduleReport {
   unpushed: Submodule[]
   /** Submodules that could not be read, so nobody can say they are safe to lose. */
   unreadable: Submodule[]
+  /**
+   * Why the worktree itself could not be read; null when it was. Its own files
+   * are then not known: {@link worktreeDirtyFiles} is 0 and says nothing. One
+   * broken submodule is enough, since `git status` fails on it.
+   */
+  error: string | null
 }
 
 /**
@@ -262,11 +268,25 @@ function blank(path: string, recorded: string | null): Submodule {
   }
 }
 
+/**
+ * Throws when git would read another repository than the checkout at `dir`:
+ * where the `.git` in it is no repository, git goes on to the one around
+ * `dir`, and `dir` is then a directory in that one, with a prefix. Not asked
+ * for a regular `.git` file, as nearly every worktree and submodule has: git
+ * itself fails on one that leads nowhere.
+ */
+function assertOwnRepository(at: Git, dir: string): void {
+  if (!isFile(join(dir, '.git')) && at.revParse('--show-prefix') !== null) {
+    throw new Error('its .git is not a git repository')
+  }
+}
+
 /** Read the checked-out submodule at `dir`, then its own submodules. */
 function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[]): void {
   const at = git.at(dir)
   out.push(entry)
   try {
+    assertOwnRepository(at, dir)
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
     const work = unsharedWork(at, {}, entry.head !== null)
@@ -283,7 +303,7 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
     entry.dirtyFiles = status.dirtyFiles
     entry.missingSubmodules = withNested(status.missing, children)
   } catch (err) {
-    entry.error = errorText(err)
+    entry.error = readErrorText(err)
   }
 }
 
@@ -322,7 +342,7 @@ function readSubmodule(
     try {
       if (!throughLink(parentDir, path)) Object.assign(entry, strayContent(dir))
     } catch (err) {
-      entry.error = errorText(err)
+      entry.error = readErrorText(err)
     }
     out.push(entry)
     return { path, entry }
@@ -343,8 +363,9 @@ function readSubmodule(
  * {@link worktreeGitDirs}.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
- * `error` set, and in `unreadable`. Throws when the worktree's own status
- * cannot be read, as `git status` there would fail.
+ * `error` set, and in `unreadable`. Nor for the worktree itself: the report's
+ * own `error` says that git could not read it. One worktree nobody can read
+ * must not keep the repository's others from being judged.
  */
 export function inspectSubmodules(
   git: Git,
@@ -352,22 +373,23 @@ export function inspectSubmodules(
   opts: { gitDir?: string | null | undefined } = {},
 ): SubmoduleReport {
   const out: Submodule[] = []
-  const onDisk = existsSync(join(worktree, '.git'))
+  const onDisk = mayExist(join(worktree, '.git'))
   let gitDir = opts.gitDir ?? null
-  let topError: string | null = null
+  let error: string | null = null
   let top = { dirtyFiles: 0, lines: [] as string[], missing: [] as string[] }
   const children: { path: string; entry: Submodule }[] = []
   if (onDisk) {
     const at = git.at(worktree)
     try {
+      assertOwnRepository(at, worktree)
       gitDir ??= at.gitDir()
       for (const sub of at.submodules()) {
         children.push(readSubmodule(git, worktree, sub.path, sub.path, sub.commit, out))
       }
+      top = readStatus(at, worktree, children)
     } catch (err) {
-      topError = errorText(err)
+      error = readErrorText(err)
     }
-    top = readStatus(at, worktree, children)
   }
 
   // A git dir under `modules/` that no checkout above uses: a deinit leaves
@@ -389,12 +411,11 @@ export function inspectSubmodules(
         entry.unpushedCommits = work.unpushedCommits
         entry.stashes = work.stashes
       } catch (err) {
-        entry.error = errorText(err)
+        entry.error = readErrorText(err)
       }
       out.push(entry)
     }
   }
-  if (topError !== null) out.unshift({ ...blank('.', null), error: topError })
 
   return {
     submodules: out,
@@ -405,6 +426,7 @@ export function inspectSubmodules(
     dirty: out.filter((s) => s.dirtyFiles > 0),
     unpushed: out.filter((s) => s.unpushedCommits > 0 || s.stashes > 0),
     unreadable: out.filter((s) => s.error !== null),
+    error,
   }
 }
 
@@ -545,8 +567,8 @@ export function submoduleFacts(report: SubmoduleReport): SubmoduleEvidence[] {
  * one sentence each; empty when it would lose nothing. The grants accept what
  * they accept in the worktree itself: `discard` (`discard-changes`) modified
  * and untracked files, `abandon` (`abandon-unmerged`) commits and stashes no
- * remote has. An unreadable submodule, hidden index flags and nested
- * repositories are never accepted.
+ * remote has. A worktree or submodule that could not be read, hidden index
+ * flags and nested repositories are never accepted.
  */
 export function submoduleHazards(
   report: SubmoduleReport,
@@ -556,6 +578,7 @@ export function submoduleHazards(
   const names = (subs: Submodule[]): string => subs.map((s) => s.path).join(', ')
   if (report.unreadable.length > 0)
     out.push(`could not read ${unreadablePhrase(report.unreadable)}`)
+  else if (report.error !== null) out.push(`could not read the worktree (${report.error})`)
   if (opts.abandon !== true && report.unpushed.length > 0) {
     const hold = report.unpushed.length === 1 ? 'holds' : 'hold'
     out.push(`${unpushedPhrase(report.unpushed)} ${hold} work no remote has`)

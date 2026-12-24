@@ -2,6 +2,7 @@ import { code, codeCell, signed, table } from '../report/markdown.ts'
 import { renderDiff } from '../report/render.ts'
 import type { DiffReport } from '../report/schema.ts'
 import { STATS_SECTION, type MarkedSection } from '../report/splice.ts'
+import { isTestFile } from '../test-file.ts'
 import type { PackageMap } from './packages.ts'
 
 /**
@@ -123,7 +124,7 @@ export function riskSignals(r: DiffReport): string[] {
       const l = f.kindOperations?.logic
       return n + (l === undefined ? 0 : l.added + l.changed + l.removed)
     }, 0)
-  if (sourceLogic > 0 && r.groups.tests.files === 0) {
+  if (sourceLogic > 0 && !r.fileList.some(isTestFile)) {
     out.push(`Source logic changed (${sourceLogic} lines) with no test file changed`)
   }
   if (r.groups.instructions.files > 0) {
