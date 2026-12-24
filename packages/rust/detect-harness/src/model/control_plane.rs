@@ -22,11 +22,11 @@ use serde_json::Value;
 use super::schema::{HarnessHook, HarnessMcpServer, HarnessPermissions};
 use crate::collate::locale_cmp;
 use crate::contract::{JsonRead, realpath};
-use crate::json::{Json, js_ordered, strings};
+use crate::json::{Json, js_ordered, parse_json, strings};
 use crate::locations::Scope;
 use crate::path;
 use crate::read::hooks::{events_of, parse_nested_hooks};
-use crate::read::manifest::{ManifestReader, manifest_objects};
+use crate::read::manifest::{ManifestReader, manifest_blocks, plugin_servers};
 use crate::read::mcp::{Origin, parse_json_mcp, servers_of};
 
 /// Options shared by the control-plane readers.
@@ -53,7 +53,7 @@ pub struct ClaudeControlPlane {
 /// unreadable, malformed or not an object.
 pub(crate) fn load_json(p: &str) -> Option<Json> {
     let text = std::fs::read(p).ok()?;
-    match js_ordered(serde_json::from_str(&String::from_utf8_lossy(&text)).ok()?) {
+    match js_ordered(parse_json(&String::from_utf8_lossy(&text)).ok()?) {
         Value::Object(map) => Some(map),
         _ => None,
     }
@@ -156,6 +156,32 @@ fn merge_rules(lists: Vec<Vec<String>>) -> Vec<String> {
 /// file names. Absent sources contribute nothing.
 pub fn read_claude_control_plane(root: &str, options: ControlPlaneOptions) -> ClaudeControlPlane {
     let redact = !options.include_values;
+    let settings = read_settings(root, redact);
+
+    let mcp_path = path::join(root, &[".mcp.json"]);
+    let mut lists = vec![
+        load_json(&mcp_path)
+            .map(|m| parse_mcp_servers(m.get("mcpServers"), &mcp_path, redact))
+            .unwrap_or_default(),
+    ];
+    lists.extend(settings.mcp_servers);
+
+    ClaudeControlPlane {
+        hooks: sort_hooks(settings.hooks),
+        mcp_servers: merge_servers(lists),
+        permissions: settings.permissions,
+    }
+}
+
+/// What `.claude/settings.json` and `.claude/settings.local.json` hold.
+struct Settings {
+    hooks: Vec<HarnessHook>,
+    /// One list per file, in increasing precedence.
+    mcp_servers: Vec<Vec<HarnessMcpServer>>,
+    permissions: HarnessPermissions,
+}
+
+fn read_settings(root: &str, redact: bool) -> Settings {
     // Increasing precedence: project settings, then local settings.
     let scopes: Vec<(String, Json)> = [
         path::join(root, &[".claude", "settings.json"]),
@@ -179,43 +205,31 @@ pub fn read_claude_control_plane(root: &str, options: ControlPlaneOptions) -> Cl
                 .collect(),
         )
     };
-    let permissions = HarnessPermissions {
-        allow: rules("allow"),
-        deny: rules("deny"),
-        ask: rules("ask"),
-    };
-
-    let hooks = sort_hooks(
-        scopes
+    Settings {
+        hooks: scopes
             .iter()
             .flat_map(|(p, v)| parse_hooks(v.get("hooks"), p))
             .collect(),
-    );
-
-    let mcp_path = path::join(root, &[".mcp.json"]);
-    let mut lists = vec![
-        load_json(&mcp_path)
-            .map(|m| parse_mcp_servers(m.get("mcpServers"), &mcp_path, redact))
-            .unwrap_or_default(),
-    ];
-    lists.extend(
-        scopes
+        mcp_servers: scopes
             .iter()
-            .map(|(p, v)| parse_mcp_servers(v.get("mcpServers"), p, redact)),
-    );
-
-    ClaudeControlPlane {
-        hooks,
-        mcp_servers: merge_servers(lists),
-        permissions,
+            .map(|(p, v)| parse_mcp_servers(v.get("mcpServers"), p, redact))
+            .collect(),
+        permissions: HarnessPermissions {
+            allow: rules("allow"),
+            deny: rules("deny"),
+            ask: rules("ask"),
+        },
     }
 }
 
 /// Read the control plane of a plugin folder. On top of the project-scope
 /// sources of [`read_claude_control_plane`] this reads `hooks/hooks.json` and
 /// the `hooks` and `mcpServers` fields of the plugin manifest, each an inline
-/// object, a path inside the plugin, or a list of those. Servers from the
-/// project-scope sources replace same-named servers from the manifest.
+/// object, a path inside the plugin, or a list of those. Of same-named servers
+/// the last wins, in the order Claude Code loads them: `.mcp.json`, the
+/// manifest's in order, then the settings files. A plugin's `.mcp.json` may
+/// leave out the `mcpServers` wrapper, unless it is a link out of the plugin,
+/// as [`crate::detect`] reads it.
 ///
 /// `manifest` is the parsed `plugin.json`, or empty when the plugin has none.
 pub fn read_plugin_control_plane(
@@ -224,25 +238,39 @@ pub fn read_plugin_control_plane(
     options: ControlPlaneOptions,
 ) -> ClaudeControlPlane {
     let redact = !options.include_values;
-    let project = read_claude_control_plane(root, options);
+    let settings = read_settings(root, redact);
 
     let hooks_path = path::join(root, &["hooks", "hooks.json"]);
-    let mut plugin_hooks = load_json(&hooks_path)
+    let mut hooks = load_json(&hooks_path)
         .map(|h| parse_hooks(Some(&events_of(&h)), &hooks_path))
         .unwrap_or_default();
-    for block in manifest_objects(&FsReader, root, manifest.get("hooks")) {
-        plugin_hooks.extend(parse_hooks(Some(&events_of(&block)), root));
+    for block in manifest_blocks(&FsReader, root, manifest.get("hooks"), &hooks_path) {
+        if let JsonRead::Parsed(object) = &block.read {
+            hooks.extend(parse_hooks(Some(&events_of(object)), root));
+        }
     }
+    hooks.extend(settings.hooks);
 
-    let manifest_servers = manifest_objects(&FsReader, root, manifest.get("mcpServers"))
-        .iter()
-        .flat_map(|b| parse_mcp_servers(Some(&servers_of(b)), root, redact))
-        .collect();
+    let mcp_path = path::join(root, &[".mcp.json"]);
+    let mut lists = vec![
+        load_json(&mcp_path)
+            .map(|m| {
+                let servers = plugin_servers(&FsReader, root, &mcp_path, &m);
+                parse_mcp_servers(servers.as_ref(), &mcp_path, redact)
+            })
+            .unwrap_or_default(),
+    ];
+    lists.extend(
+        manifest_blocks(&FsReader, root, manifest.get("mcpServers"), &mcp_path)
+            .iter()
+            .filter_map(|b| b.read.value())
+            .map(|b| parse_mcp_servers(Some(&servers_of(b)), root, redact)),
+    );
+    lists.extend(settings.mcp_servers);
 
-    plugin_hooks.extend(project.hooks);
     ClaudeControlPlane {
-        hooks: sort_hooks(plugin_hooks),
-        mcp_servers: merge_servers(vec![manifest_servers, project.mcp_servers]),
-        permissions: project.permissions,
+        hooks: sort_hooks(hooks),
+        mcp_servers: merge_servers(lists),
+        permissions: settings.permissions,
     }
 }
