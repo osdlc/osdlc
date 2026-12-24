@@ -10,16 +10,18 @@ import { describe, expect, test } from 'vitest'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import type { AsyncCommandRunner } from '@osdlc/command-seam'
+
 import { EXEC_MAX_AGE_MS, MODEL_VERSION, entryPath, type CacheEntry } from '../src/cache.ts'
 import { MAX_FINGERPRINT_FILES } from '../src/fingerprint.ts'
 import type { CollectOptions, DetectOptions } from '../src/contract.ts'
 import type { ProviderResult, Task } from '../src/model.ts'
 import { nodeScripts, pnpm } from '../src/plugins/node/index.ts'
 import { pythonTools } from '../src/plugins/python/index.ts'
-import { procfile } from '../src/plugins/runners/index.ts'
+import { just, procfile } from '../src/plugins/runners/index.ts'
 import { createProject } from '../src/project.ts'
 import type { ProjectProfile, ToolDef } from '../src/tool.ts'
-import { fakeRunners, fixtureRoot, removeRoot } from './support.ts'
+import { fakeRunners, fakeWhich, fixtureRoot, removeRoot } from './support.ts'
 
 const CHAIN = [{ label: 'runner', hint: 'the runner' }]
 
@@ -124,6 +126,27 @@ function throwingTool(id: string): ToolDef {
         },
       },
     },
+  }
+}
+
+/** A tool that runs until its signal aborts, then answers as a killed process does. */
+function hangingRunner(binary: string): AsyncCommandRunner {
+  return {
+    binary,
+    run: (_argv, opts) =>
+      new Promise((resolve) => {
+        const killed = () =>
+          resolve({
+            exitCode: 1,
+            stdout: '',
+            stderr: '',
+            neverExited: true,
+            reason: 'abort',
+            error: 'The operation was aborted',
+          })
+        if (opts.signal?.aborted === true) killed()
+        else opts.signal?.addEventListener('abort', killed, { once: true })
+      }),
   }
 }
 
@@ -988,6 +1011,91 @@ describe('runners.collectAndStore', () => {
       await writeFile(blocked, '')
       const { stored } = await s.project.runners.collectAndStore(profile, blocked, s.options)
       await expect(stored).resolves.toBeUndefined()
+    } finally {
+      await removeRoot(root)
+      await removeRoot(cache)
+    }
+  })
+
+  test('a runner stopped by an abort is not stored; one that had answered is', async () => {
+    const root = await fixtureRoot({ 'alpha.txt': 'build\n', justfile: 'deploy env:\n  echo hi\n' })
+    const cache = await fixtureRoot({})
+    try {
+      const dump = { recipes: { deploy: { name: 'deploy', parameters: [{ name: 'env' }] } } }
+      const answering = fakeRunners([{ binary: 'just', argv: [], stdout: JSON.stringify(dump) }])
+      const options = { allowExec: true, which: fakeWhich({ just: '/opt/fake/just' }) }
+      const s = setup([parseTool('alpha'), just], { ...options, makeRunner: answering.make })
+      const profile = await detect(s, root)
+
+      // Aborts once alpha has answered, while `just --dump` is still running.
+      const stopped = async () => {
+        const stop = new AbortController()
+        const { catalog, stored } = await s.project.runners.collectAndStore(profile, cache, {
+          ...s.options,
+          makeRunner: hangingRunner,
+          signal: stop.signal,
+          onReport: ({ runner }) => {
+            if (runner === 'alpha') stop.abort(new Error('stopped'))
+          },
+        })
+        await stored
+        return catalog.reports.find((r) => r.runner === 'just')!
+      }
+
+      // The fallback still answers `ok`, so the status alone does not keep it out.
+      const partial = await stopped()
+      expect(partial.status).toBe('ok')
+      expect(partial.tasks.map((t) => t.path.at(-1))).toEqual(['deploy'])
+      expect(partial.tasks[0]?.parameters).toEqual([])
+      const cold = await s.project.runners.readCached(profile, cache, s.options)
+      expect(stateOf(cold.runners, 'alpha')).toBe('fresh')
+      expect(stateOf(cold.runners, 'just')).toBe('miss')
+
+      // A complete entry from before stays as it was.
+      const full = await s.project.runners.collectAndCache(profile, cache, s.options)
+      await stopped()
+      const warm = await s.project.runners.readCached(profile, cache, s.options)
+      expect(warm.allFresh).toBe(true)
+      expect(warm.catalog?.reports).toEqual(full.reports)
+      expect(warm.catalog?.reports.at(-1)?.tasks[0]?.parameters).toHaveLength(1)
+    } finally {
+      await removeRoot(root)
+      await removeRoot(cache)
+    }
+  })
+
+  test('an abort from the first report does not drop a runner that had answered too', async () => {
+    const root = await fixtureRoot({ 'alpha.txt': 'build\n', 'beta.txt': 'test\n' })
+    const cache = await fixtureRoot({})
+    try {
+      // Both answer in the same turn, so beta has answered when alpha's report
+      // aborts. A check of the signal made after beta's report is awaited would
+      // drop it.
+      const together = (id: string): ToolDef => ({
+        ...parseTool(id),
+        roles: {
+          runner: {
+            kind: 'parse',
+            chain: CHAIN,
+            collect: () =>
+              Promise.resolve({ status: 'ok', tasks: [task(id, 'build')], diagnostics: [] }),
+          },
+        },
+      })
+      const s = setup([together('alpha'), together('beta')])
+      const profile = await detect(s, root)
+      const stop = new AbortController()
+      const { stored } = await s.project.runners.collectAndStore(profile, cache, {
+        ...s.options,
+        signal: stop.signal,
+        onReport: () => stop.abort(new Error('stopped')),
+      })
+      await stored
+      const cached = await s.project.runners.readCached(profile, cache, s.options)
+      expect(cached.runners.map((r) => [r.runner, r.state])).toEqual([
+        ['alpha', 'fresh'],
+        ['beta', 'fresh'],
+      ])
     } finally {
       await removeRoot(root)
       await removeRoot(cache)

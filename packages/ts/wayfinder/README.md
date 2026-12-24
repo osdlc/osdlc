@@ -323,8 +323,8 @@ folder unpacked from an archive or copied from a shared drive can name any
 owner. Owner trust fits clones you made yourself. `trust.paths` is the
 stronger form: a repository cannot choose where it sits on your disk.
 
-`way trust --show` reports which layer decided (`by` and `rule`). A plain
-`way trust` still writes a marker on a root the policy already trusts, because
+`way trust --show` reports which layer decided and the rule that matched (`by`
+and `rule` under `--json`). A plain `way trust` still writes a marker on a root the policy already trusts, because
 the policy can change later and the marker stays. `--untrust` tells you when
 the policy still covers the root after the marker is removed.
 
