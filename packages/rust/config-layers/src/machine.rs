@@ -1192,11 +1192,18 @@ mod tests {
         fn a_string_load_reads_as_something_else_is_quoted() {
             let tmp = tempfile::tempdir().unwrap();
             let m = tree(tmp.path());
+            assert!(misread("1_000") && misread("0b11"));
             for text in [
                 "1_000", "0b11", "0B11", "0O17", "0X1f", "-0x1f", "+0b1", "0x1_F", "tRue", "nUll",
                 "-.nan", ".iNf",
             ] {
-                let quoted = format!("\"{text}\"");
+                // Which of these it misreads depends on the serde-saphyr release: 2.2
+                // reads `0B11` as the string.
+                let quoted = if misread(text) {
+                    format!("\"{text}\"")
+                } else {
+                    text.to_string()
+                };
                 fs::write(m.path(), "a:\n  k: 1 # why\nz: 2\n").unwrap();
                 m.set("a.k", json!(text)).unwrap();
                 assert_eq!(
@@ -1296,7 +1303,16 @@ mod tests {
             let tmp = tempfile::tempdir().unwrap();
             let m = app(tmp.path());
             fs::write(m.path(), "theme: dark\n").unwrap();
-            // `load` reads the key `nUll` as null, and then the file as malformed.
+            // serde-saphyr 2.0 reads the key `nUll` as null, and then the file as
+            // malformed. 2.2 reads it as the string, so there `set` writes it.
+            if parse_typed::<serde_json::Value>("nUll: 1\n").is_ok() {
+                m.set("library", json!({ "nUll": 1 })).unwrap();
+                assert_eq!(
+                    fs::read_to_string(m.path()).unwrap(),
+                    "theme: dark\nlibrary:\n  nUll: 1\n"
+                );
+                return;
+            }
             let err = m.set("library", json!({ "nUll": 1 })).unwrap_err();
             assert!(matches!(err, FileProblem::Malformed { .. }), "{err:?}");
             assert_eq!(fs::read_to_string(m.path()).unwrap(), "theme: dark\n");
