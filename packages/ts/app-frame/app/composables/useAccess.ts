@@ -48,7 +48,13 @@ function ensureLoaded(): void {
   started = true
   mine.load().then(
     (state) => {
-      if (provider === mine) loaded.value = state
+      if (provider !== mine) return
+      // A provider may pass a response body straight through, an error body included.
+      if (!Array.isArray(state?.permissions)) {
+        console.warn('[access] load gave no permissions; staying denied')
+        return
+      }
+      loaded.value = state
     },
     (error) => console.warn('[access] load failed; staying denied:', error),
   )

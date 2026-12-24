@@ -84,6 +84,8 @@ export interface WebAccessConfig {
  * @experimental
  */
 export interface WebAccessClient {
+  /** True when `set` and `rotateToken` always refuse, so the section shows no form. */
+  readOnly?: boolean
   status(): Promise<WebAccessStatus>
   interfaces(): Promise<WebAccessInterface[]>
   /** Apply a config and return the resulting status. */
@@ -154,6 +156,7 @@ export function createWebAccessClient(options: CreateWebAccessClientOptions): We
   const desktopOnly = () =>
     Promise.reject(new Error('Web access can only be changed from the desktop app'))
   return {
+    readOnly: true,
     status: async () => ({
       ...(await get<WebAccessStatus>('status')),
       shareUrls: { read: [], full: [], admin: [] },
