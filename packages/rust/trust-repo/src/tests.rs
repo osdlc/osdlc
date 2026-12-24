@@ -160,7 +160,9 @@ fn trust_does_not_follow_a_marker_that_is_a_link() {
     let (dir, store, repo) = store_and_repo();
     // The store's owner linked the marker in from elsewhere, as a dotfiles manager does.
     let outside = dir.path().join("outside-marker");
-    std::fs::write(&outside, format!("{}\n", repo.display())).unwrap();
+    // A marker counts when it holds the resolved root. macOS's temporary folder is behind a link.
+    let root = store.resolve_root(&repo).unwrap();
+    std::fs::write(&outside, format!("{}\n", root.display())).unwrap();
     std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::create_dir_all(store.dir()).unwrap();
     std::os::unix::fs::symlink(&outside, store.marker_path(&repo).unwrap()).unwrap();
@@ -458,7 +460,8 @@ fn list_does_not_read_a_file_that_is_not_a_marker() {
         link_to_itself(name);
     }
     assert_eq!(store.list().unwrap(), [trusted.root]);
-    let unreadable = link_to_itself("repo-0123456789abcdef");
+    // Not a name from above in lower case: that is the same file on macOS.
+    let unreadable = link_to_itself("repo-fedcba9876543210");
     assert!(matches!(
         store.list(),
         Err(TrustError::Io { path, .. }) if path == unreadable
