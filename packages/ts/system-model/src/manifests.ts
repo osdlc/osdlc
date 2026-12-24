@@ -24,8 +24,9 @@ export type DepFactSpecifierKind = 'workspace' | 'file' | 'path' | 'registry' | 
  */
 export interface DepFact {
   /**
-   * The real package name: a cargo rename's `package = "…"` or an npm alias's
-   * `npm:<name>@…`, not the key it is declared under.
+   * The real package name: a cargo rename's `package = "…"`, an npm alias's
+   * `npm:<name>@…` or a pnpm alias's `workspace:<name>@…`, not the key it is
+   * declared under.
    */
   name: string
   kind: DepFactKind
@@ -71,11 +72,16 @@ export interface CargoFact {
   manifestPath: string
   /** Whether it declares a `[workspace]` table, `[workspace.dependencies]` and the like included. */
   workspace: boolean
-  /** `[package].name`. Absent for a virtual workspace root. */
+  /** `[package].name`, or `[project].name` in an old crate. Absent for a virtual workspace root. */
   name?: string | undefined
   version?: string | undefined
-  /** `[package].publish` is `false` or `[]`. */
+  /**
+   * `[package].publish` is `false` or `[]`. Detection has already set it on a
+   * crate with {@link inheritsPublish} whose workspace is private.
+   */
   private?: boolean | undefined
+  /** `[package].publish` is `{ workspace = true }`. */
+  inheritsPublish?: boolean | undefined
   description?: string | undefined
   /** `[workspace].members`. Omitted when empty. */
   workspaceMembers?: string[] | undefined
@@ -87,6 +93,8 @@ export interface CargoFact {
    * applied them to the `deps` of the workspace's crates.
    */
   workspaceRenames?: Record<string, string> | undefined
+  /** `[workspace.package].publish` is `false` or `[]`. */
+  workspacePrivate?: boolean | undefined
   /** `[[bin]]` sections present. */
   hasBin?: boolean | undefined
   /** Every dependency: the top-level tables, then each `[target.…]` platform's. Omitted when none. */
