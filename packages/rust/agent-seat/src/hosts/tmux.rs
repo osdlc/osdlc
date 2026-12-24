@@ -6,7 +6,8 @@
 //! a session id is named from it ([`tmux_id_session_name`]), so two sessions
 //! in one worktree get two tmux sessions; a request without an id (or a
 //! session opened before this binding existed) falls back to the name
-//! derived from the cwd ([`tmux_session_name`]).
+//! derived from the cwd ([`tmux_session_name`]). `close` and `interrupt` with
+//! an id never fall back.
 
 use base64::Engine;
 use command_seam::{failure_text, ran, shell_join};
@@ -15,8 +16,8 @@ use crate::codex::{Clock, Sleep};
 use crate::contract::*;
 use crate::harness::{command_argv, session_via_terminal};
 use crate::hosts::{
-    Probe, Runner, focus_failure, focus_move, never_exited, opts, quiet_run, resolve_runner, run,
-    stderr, stdout, strs,
+    Probe, Runner, delivery, focus_failure, focus_move, never_exited, opts, quiet_run,
+    resolve_runner, run, stderr, stdout, strs,
 };
 use crate::util::{now_ms, on_path, safe_name, session_id_slug, short_hash, sleep_ms, tmpdir};
 
@@ -67,10 +68,13 @@ fn pane_target(name: &str) -> String {
 }
 
 /// The command a session runs, as tmux arguments. tmux splits its command
-/// line on an argument ending in `;`, so then the whole command goes as one
-/// shell string, `exec <quoted argv>`.
+/// line on an argument ending in `;`, and gives a command of one word to its
+/// shell, which would split a path that holds a space. In both cases the
+/// whole command goes as one shell string, `exec <quoted argv>`. A lone word
+/// the shell reads as it stands goes as it is.
 fn session_command(argv: Vec<String>) -> Vec<String> {
-    if argv.iter().any(|a| a.ends_with(';')) {
+    let split = argv.iter().any(|a| a.ends_with(';'));
+    if split || (argv.len() == 1 && shell_join(&argv) != argv[0]) {
         vec![format!("exec {}", shell_join(&argv))]
     } else {
         argv
@@ -256,6 +260,14 @@ pub fn tmux_live_pane_argv(name: &str) -> Vec<String> {
     argv
 }
 
+/// `argv` (of [`tmux_pane_argv`] or [`tmux_live_pane_argv`]) with a second
+/// line printed after the pane's: `1` when the pane is dead.
+fn with_pane_dead(mut argv: Vec<String>, name: &str) -> Vec<String> {
+    argv.extend(strs([";", "display-message", "-p", "-t"]));
+    argv.extend([pane_target(name), "#{pane_dead}".into()]);
+    argv
+}
+
 /// The `pid`, `tty` and `title` of a pane, from the three fields tmux
 /// printed for it.
 struct PaneFields {
@@ -276,11 +288,9 @@ impl PaneFields {
         }
     }
 
-    /// The fields of one line of [`tmux_pane_argv`]'s output; all `None`
-    /// for no line.
-    fn of_line(out: Option<&str>) -> Self {
-        let line = out.unwrap_or_default();
-        let line = line.strip_suffix('\n').unwrap_or(line);
+    /// The fields of the first line of [`tmux_pane_argv`]'s output; all
+    /// `None` for no line.
+    fn of_line(line: &str) -> Self {
         let mut parts = line.splitn(3, '\t');
         let pid = parts.next().unwrap_or_default();
         let tty = parts.next().unwrap_or_default();
@@ -515,7 +525,7 @@ impl TmuxHost {
         let wait = req.wait.as_ref();
         let deadline = wait
             .and_then(|w| w.timeout_ms)
-            .map(|t| self.now() + i64::try_from(t).unwrap_or(i64::MAX));
+            .map(|t| self.now().saturating_add_unsigned(t));
         let kill = || {
             run(
                 &*self.runner(),
@@ -682,14 +692,19 @@ impl SendPart for TmuxHost {
                 &["delete-buffer".into(), "-b".into(), tmux_buffer_name(&name)],
                 &opts(&req.cwd, 15_000),
             );
-            return SendReceipt::REFUSED;
+            return delivery(&paste);
         }
         let enter = run(
             &*runner,
             &tmux_send_enter_argv(&name),
             &opts(&req.cwd, 15_000),
         );
-        SendReceipt::sent_if(ran(&enter))
+        // The text is in the pane even if Enter failed; do not paste it again.
+        if ran(&enter) {
+            SendReceipt::SENT
+        } else {
+            SendReceipt::UNCERTAIN
+        }
     }
 }
 
@@ -702,7 +717,8 @@ impl FindPart for TmuxHost {
         let runner = self.runner();
         let mut panes: Vec<(String, String)> = Vec::new();
         let live = self.live_session_by(query, true, &mut |name, cwd| {
-            let out = quiet_run(&*runner, &tmux_live_pane_argv(name), &opts(cwd, 10_000));
+            let argv = with_pane_dead(tmux_live_pane_argv(name), name);
+            let out = quiet_run(&*runner, &argv, &opts(cwd, 10_000));
             if let Some(out) = &out {
                 panes.push((name.to_string(), out.clone()));
             }
@@ -711,22 +727,28 @@ impl FindPart for TmuxHost {
         let Some((name, session_id)) = live else {
             return Vec::new();
         };
-        let line = match panes.into_iter().find(|(n, _)| *n == name) {
-            Some((_, out)) => Some(out),
-            None => quiet_run(&*runner, &tmux_pane_argv(&name), &opts(&query.cwd, 10_000)),
+        let out = match panes.into_iter().find(|(n, _)| *n == name) {
+            Some((_, out)) => out,
+            None => {
+                let argv = with_pane_dead(tmux_pane_argv(&name), &name);
+                quiet_run(&*runner, &argv, &opts(&query.cwd, 10_000)).unwrap_or_default()
+            }
         };
+        let mut lines = out.split('\n');
+        let pane = PaneFields::of_line(lines.next().unwrap_or_default());
         // tmux cannot tell which harness runs in the pane, and has no
         // output-recency signal.
         let mut found = FoundSession {
             cwd: query.cwd.clone(),
             harness: None,
-            alive: true,
+            // A dead pane is kept on the screen by `remain-on-exit`.
+            alive: lines.next() != Some("1"),
             last_output_at: None,
             handle: Some(Some(name)),
             session_id: Some(session_id),
             ..Default::default()
         };
-        PaneFields::of_line(line.as_deref()).apply(&mut found);
+        pane.apply(&mut found);
         vec![found]
     }
 }
@@ -812,5 +834,49 @@ impl InterruptPart for TmuxHost {
             &tmux_interrupt_argv(&name),
             &opts(&query.cwd, 10_000),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use command_seam::CommandResult;
+    use command_seam::testing::FakeRunner;
+
+    use super::*;
+
+    #[test]
+    fn the_longest_wait_holds_until_the_pane_is_dead() {
+        let polls = AtomicUsize::new(0);
+        let runner = FakeRunner::from_fn(move |args, _| {
+            let poll = args[0] == "display-message";
+            let seen = if poll {
+                polls.fetch_add(1, Ordering::Relaxed)
+            } else {
+                0
+            };
+            assert!(seen <= 2, "the wait goes on after the pane is dead");
+            let dead = seen == 2;
+            Some(CommandResult::exited(0).stdout(if dead { "1 3\n" } else { "0 \n" }))
+        });
+        let host = make_tmux_host(TmuxOptions {
+            runner: Some(Arc::new(runner)),
+            sleep: Some(Arc::new(|_| {})),
+            now: Some(Arc::new(|| 1_796_560_200_000)),
+            ..Default::default()
+        });
+        let code = host.terminal(&CommandRequest {
+            cwd: "/work/app".into(),
+            argv: vec!["claude".into()],
+            title: "t".into(),
+            wait: Some(WaitRequest {
+                timeout_ms: Some(u64::MAX),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(code.ok(), Some(3));
     }
 }

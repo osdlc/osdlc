@@ -30,7 +30,7 @@ import { join } from 'node:path'
 import { compareNames } from '../collate.ts'
 import { asObject, loadJson, strings } from '../json.ts'
 import { eventsOf, parseNestedHooks } from '../read/hooks.ts'
-import { manifestObjects, type ManifestReader } from '../read/manifest.ts'
+import { manifestBlocks, pluginServers, type ManifestReader } from '../read/manifest.ts'
 import { parseJsonMcp, serversOf } from '../read/mcp.ts'
 import { REDACTED } from '../read/redact.ts'
 import type { Hook, McpServer } from '../report.ts'
@@ -142,6 +142,28 @@ export function readClaudeControlPlane(
   options: ControlPlaneOptions = {},
 ): ClaudeControlPlane {
   const redact = options.includeValues !== true
+  const settings = readSettings(root, redact)
+  const mcpPath = join(root, '.mcp.json')
+  const mcpJson = loadJson(mcpPath)
+  return {
+    hooks: sortHooks(settings.hooks),
+    mcpServers: mergeServers(
+      mcpJson ? parseMcpServers(mcpJson['mcpServers'], mcpPath, redact) : [],
+      ...settings.mcpServers,
+    ),
+    permissions: settings.permissions,
+  }
+}
+
+/** What `.claude/settings.json` and `.claude/settings.local.json` hold. */
+interface Settings {
+  hooks: HarnessHook[]
+  /** One list per file, in increasing precedence. */
+  mcpServers: HarnessMcpServer[][]
+  permissions: HarnessPermissions
+}
+
+function readSettings(root: string, redact: boolean): Settings {
   // Increasing precedence: project settings, then local settings.
   const scopes = [
     join(root, '.claude', 'settings.json'),
@@ -153,30 +175,22 @@ export function readClaudeControlPlane(
 
   const rules = (key: 'allow' | 'deny' | 'ask'): string[] =>
     mergeRules(scopes.map((s) => strings(asObject(s.value['permissions'])?.[key])))
-  const permissions: HarnessPermissions = {
-    allow: rules('allow'),
-    deny: rules('deny'),
-    ask: rules('ask'),
+  return {
+    hooks: scopes.flatMap((s) => parseHooks(s.value['hooks'], s.path)),
+    mcpServers: scopes.map((s) => parseMcpServers(s.value['mcpServers'], s.path, redact)),
+    permissions: { allow: rules('allow'), deny: rules('deny'), ask: rules('ask') },
   }
-
-  const hooks = sortHooks(scopes.flatMap((s) => parseHooks(s.value['hooks'], s.path)))
-
-  const mcpPath = join(root, '.mcp.json')
-  const mcpJson = loadJson(mcpPath)
-  const mcpServers = mergeServers(
-    mcpJson ? parseMcpServers(mcpJson['mcpServers'], mcpPath, redact) : [],
-    ...scopes.map((s) => parseMcpServers(s.value['mcpServers'], s.path, redact)),
-  )
-
-  return { hooks, mcpServers, permissions }
 }
 
 /**
  * Read the control plane of a plugin folder. On top of the project-scope
  * sources of {@link readClaudeControlPlane} this reads `hooks/hooks.json` and the
  * `hooks` and `mcpServers` fields of the plugin manifest, each an inline object,
- * a path inside the plugin, or a list of those. Servers from the project-scope
- * sources replace same-named servers from the manifest.
+ * a path inside the plugin, or a list of those. Of same-named servers the last
+ * wins, in the order Claude Code loads them: `.mcp.json`, the manifest's in
+ * order, then the settings files. A plugin's `.mcp.json` may leave out the
+ * `mcpServers` wrapper, unless it is a link out of the plugin, as `detect()`
+ * reads it.
  *
  * @param manifest The parsed `plugin.json`, or `{}` when the plugin has none.
  *
@@ -188,24 +202,33 @@ export function readPluginControlPlane(
   options: ControlPlaneOptions = {},
 ): ClaudeControlPlane {
   const redact = options.includeValues !== true
-  const project = readClaudeControlPlane(root, options)
+  const settings = readSettings(root, redact)
+
+  // The objects a manifest field stands for: inline ones, and the files it names.
+  const declared = (
+    field: 'hooks' | 'mcpServers',
+    defaultFile: string,
+  ): Record<string, unknown>[] =>
+    manifestBlocks(fsReader, root, manifest[field], defaultFile).flatMap(({ read }) =>
+      read.status === 'parsed' ? [read.value] : [],
+    )
 
   const hooksPath = join(root, 'hooks', 'hooks.json')
   const hooksFile = loadJson(hooksPath)
-  const pluginHooks = [
-    ...(hooksFile ? parseHooks(eventsOf(hooksFile), hooksPath) : []),
-    ...manifestObjects(fsReader, root, manifest['hooks']).flatMap((b) =>
-      parseHooks(eventsOf(b), root),
-    ),
-  ]
-
-  const manifestServers = manifestObjects(fsReader, root, manifest['mcpServers']).flatMap((b) =>
-    parseMcpServers(serversOf(b), root, redact),
+  const hooks = [...(hooksFile ? [hooksFile] : []), ...declared('hooks', hooksPath)].flatMap((b) =>
+    parseHooks(eventsOf(b), root),
   )
 
+  const mcpPath = join(root, '.mcp.json')
+  const mcpFile = loadJson(mcpPath)
+  const servers = [
+    mcpFile ? pluginServers(fsReader, root, mcpPath, mcpFile) : null,
+    ...declared('mcpServers', mcpPath).map(serversOf),
+  ].map((map) => parseMcpServers(map, root, redact))
+
   return {
-    hooks: sortHooks([...pluginHooks, ...project.hooks]),
-    mcpServers: mergeServers(manifestServers, project.mcpServers),
-    permissions: project.permissions,
+    hooks: sortHooks([...hooks, ...settings.hooks]),
+    mcpServers: mergeServers(...servers, ...settings.mcpServers),
+    permissions: settings.permissions,
   }
 }

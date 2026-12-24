@@ -12,10 +12,8 @@
  * subprocess, so it goes through the command seam like every other one.
  */
 
-import { tmpdir } from 'node:os'
-
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isCompiledBinary, pidAlive, which } from '../util.ts'
+import { cutShort, isCompiledBinary, pidAlive, tempCwd, which } from '../util.ts'
 import { isRecord, parseJsonOrNull } from '../json.ts'
 
 import { deepestContaining, readHostRegistry, type RegistryTrustOptions } from './registry.ts'
@@ -56,11 +54,13 @@ export type VscodeTransport = (
 
 /**
  * Program run by the one-shot child. stdin: `{endpoint, line, timeoutMs}`;
- * stdout: the window's reply line, or `{"ok":false,"error":...}` on a
- * connect/timeout failure. Plain CommonJS so `node -e` and `bun -e` both run it.
+ * stdout: the window's reply line, or `{"ok":false,"error":...}` when there
+ * is none: {@link TIMED_OUT}, {@link NO_REPLY}, or the socket's error when the
+ * line was not sent. Plain CommonJS so `node -e` and `bun -e` both run it.
  */
 export const CLIENT_SOURCE = `
 const net = require('node:net')
+const noReply = 'the window closed the connection without a reply'
 let input = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (d) => (input += d))
@@ -69,15 +69,26 @@ process.stdin.on('end', () => {
   const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); process.exit(0) }
   const s = net.connect(endpoint)
   let buf = ''
+  let sent = false
   s.setEncoding('utf8')
   const t = setTimeout(() => out({ ok: false, error: 'timed out' }), timeoutMs)
-  s.on('connect', () => s.write(line + '\\n'))
+  s.on('connect', () => s.write(line + '\\n', (e) => { sent = !e }))
   s.on('data', (d) => { buf += d; const i = buf.indexOf('\\n'); if (i >= 0) { clearTimeout(t); process.stdout.write(buf.slice(0, i) + '\\n'); process.exit(0) } })
-  s.on('error', (e) => out({ ok: false, error: e.message }))
+  s.on('error', (e) => out({ ok: false, error: sent ? noReply : e.message }))
+  s.on('close', () => out({ ok: false, error: noReply }))
 })
 `
 
 const REQUEST_TIMEOUT_MS = 10_000
+
+/** The error of a request the window did not answer within its limit; {@link CLIENT_SOURCE} spells it out too. */
+export const TIMED_OUT = 'timed out'
+
+/**
+ * The error of a request the window may have read, whose connection ended before a whole reply
+ * line; {@link CLIENT_SOURCE} spells it out too.
+ */
+export const NO_REPLY = 'the window closed the connection without a reply'
 
 /** `available()` / discovery pings: a hung window must not stall host detection for 10s each. */
 export const PING_TIMEOUT_MS = 1_500
@@ -119,10 +130,11 @@ export function subprocessTransport(runner?: CommandRunner | undefined): VscodeT
   return (window, body, timeoutMs = REQUEST_TIMEOUT_MS) => {
     const line = JSON.stringify({ id: '1', token: window.token, ...body })
     const res = run.run(['-e', CLIENT_SOURCE], {
-      cwd: tmpdir(),
+      cwd: tempCwd(),
       input: JSON.stringify({ endpoint: window.endpoint, line, timeoutMs }),
       timeoutMs: timeoutMs + 5_000,
     })
+    if (cutShort(res)) return { ok: false, error: TIMED_OUT }
     if (!ran(res)) return { ok: false, error: failureText(res) }
     return parseReply(res.stdout)
   }

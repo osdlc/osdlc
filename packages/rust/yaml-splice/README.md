@@ -84,7 +84,9 @@ with `cargo run --example frontmatter`.
 
 - **`Set`** writes a value at a key. If the current value is equal, nothing
   changes. If it differs, only the value's bytes are replaced; a trailing
-  comment on the same line stays. If the key is absent, a new entry is added
+  comment on the same line stays, and so does a comment on the key's own line
+  over a value that starts below it (`tags: # sorted`). Other comments inside
+  the old value go with it. If the key is absent, a new entry is added
   after the last top-level entry (before a `...` document-end line, if there
   is one).
 - **`Remove`** deletes the key, its value lines and the comment on its last
@@ -126,8 +128,9 @@ with a comma or a bracket is quoted, one with a line break is double-quoted.
 after the last one, as `, d: 1`. A collection written one element to a line
 gets the new element on a line of its own, at the same indent. `RemovePath`
 deletes the element and one comma, and the only element leaves `{}` or `[]`. A
-comment inside the collection that the edit would delete is refused as
-`UnsupportedPath`, so no comment is lost. Under a block key, an empty flow
+comment inside the collection that the edit would delete, in a replaced element
+too, is refused as `UnsupportedPath`. A flow collection that is replaced as a
+whole under a block key or item loses the comments inside it. Under a block key, an empty flow
 collection (`a: {}`) given a path is replaced by a block collection, as an
 empty value is.
 
@@ -149,16 +152,21 @@ empty value is.
   name that another key has at a different depth is fine.
 
 A path through an alias (`*x`), or through a merge key (`<<`), is
-`UnsupportedPath`, as is a flow mapping that is the whole document. An edit
+`UnsupportedPath`, as is a flow mapping that is the whole document. So is
+removing or renaming a key that a mapping below the root with a `<<` does not
+hold itself, because the merged mapping may hold it. An edit
 inside an anchored node that an alias reads from is refused as
 `InvalidResult`, because the alias would change too.
 
 New values are written the way the npm `yaml` package (version 2) writes them:
 the same quoting, the same block or flow layout, the same number formatting.
 So a file written from Rust and one written from JavaScript with `yaml` do not
-differ. One exception: a string that starts with U+FEFF is written
-double-quoted, with U+FEFF escaped as `\ufeff`. `yaml` writes it plain, and
-at the start of a document a reader then drops it as a byte-order mark.
+differ, except for a few strings. One that holds U+FEFF is written
+double-quoted, with U+FEFF escaped as `\ufeff`. `yaml` writes it plain, where
+YAML does not allow it, and at the start of a document a reader drops it as a
+byte-order mark. One with a line break is written on one line in a flow
+collection. One with a line that starts like a document marker (`---`), or that
+starts with a line break, may be laid out another way as a sequence item.
 
 The document's line ending (LF or CRLF) is used for new lines. A UTF-8 BOM
 stays at byte zero.
@@ -171,6 +179,11 @@ byte span.
 
 - Input that is not UTF-8, not well-formed YAML, a stream of several
   documents, a `%` directive, or a root that is not a mapping.
+- A few well-formed documents that the parser, `saphyr-parser`, cannot read
+  (`MalformedYaml`): a tab between `:` and a value, a surrogate pair written
+  as two escapes (`"\ud83d\ude00"`), a flow collection right after the `:` of
+  a plain key (`{a:[1]}`), and a flow mapping with a comma as the value of a
+  pair in a flow sequence (`[a: {b: 1, c: 2}]`; `[{a: {b: 1, c: 2}}]` reads).
 - A document whose mappings the reader refuses (`MalformedYaml`): one that
   repeats a key, which YAML forbids; one with a sequence or a mapping as a
   key; or one with two different keys that read as the same text, such as
@@ -199,8 +212,8 @@ byte span.
     against it;
   - a `Remove` keeps such a less-indented comment, and it would join the
     previous key's block scalar;
-  - a `Remove` leaves an empty block scalar (`a: |`) as the document's last
-    line, which the parser then reads as a line break;
+  - an item with a comment on its line is set to a mapping or a sequence that
+    ends in a block scalar, which the comment would join;
   - a `Remove` moves a line that starts with U+FEFF to byte zero of a
     document without a BOM, where a reader drops it as a byte-order mark;
   - a `Set` writes a string whose first non-empty line holds only spaces
@@ -227,7 +240,7 @@ byte span.
 | | `yaml-splice` | `yaml-edit` | `yamlpatch` | parse and re-serialize (`serde_yaml` and others) |
 |---|---|---|---|---|
 | Keeps comments and formatting outside the edit | yes | yes | yes | no |
-| Edits nested keys by path | no | yes | yes | yes |
+| Edits nested keys by path | yes | yes | yes | yes |
 | Byte-identical no-op when nothing changes | yes | no | not stated | no |
 | New values written as the npm `yaml` package writes them | yes | no | no | no |
 | Checks that other keys did not change | yes | no | not stated | n/a |
@@ -237,9 +250,9 @@ The `yaml-edit` cells for the no-op and result-check rows come from a measuremen
 [COMPARISON.md](https://github.com/osdlc/osdlc/blob/main/packages/rust/yaml-splice/COMPARISON.md).
 `yaml-edit` is a lossless syntax tree for general YAML editing. `yamlpatch`
 applies patch operations at paths and keeps formatting. Pick one of them when
-you edit nested structure. Pick yaml-splice when you change a few top-level
-fields and want the smallest possible diff, or output that matches JavaScript's
-`yaml`.
+you need more than setting, removing and renaming keys and items, such as
+reordering. Pick yaml-splice when you change a few fields and want the smallest
+possible diff, or output that matches JavaScript's `yaml`.
 
 ## Which test shows what
 
@@ -263,6 +276,8 @@ fields and want the smallest possible diff, or output that matches JavaScript's
 | A change that would alter a neighbour is refused | `edit::frontmatter_tests::an_edit_that_would_change_a_neighbour_is_refused` |
 | A `.nan` elsewhere does not block an edit | `edit::frontmatter_tests::a_nan_neighbour_does_not_block_an_edit` |
 | A trailing comment moves to the header of a new block value | `splice::tests::a_trailing_comment_moves_to_the_header_of_a_new_block_value` |
+| A comment on the key's own line stays | family `edit` `setting_a_collection_keeps_the_comment_on_its_key`, `setting_a_block_scalar_keeps_its_header_comment` |
+| A key that a merge key may hold is not removed or renamed | family `edit_path` `remove_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused`, `rename_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused` |
 | Hostile input does not panic | `family::no_panic_on_hostile_input`, `fuzz_chars::mutated_documents_never_panic` |
 | Keys and values of hard characters are written and read back | `fuzz_chars::every_sample_is_written_and_read_back`, `random_mixes_are_written_and_read_back` |
 | A U+FEFF never ends up at byte zero | family `edit` `a_key_starting_with_u_feff_is_quoted_so_it_is_not_read_as_a_bom`, `a_remove_that_would_leave_u_feff_at_byte_zero_is_refused` |

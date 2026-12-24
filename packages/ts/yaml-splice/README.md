@@ -185,19 +185,28 @@ Each export has TSDoc in the source. Your editor shows it.
   key of a mapping leaves `{}`, and the only item of a sequence `[]`. A path
   that steps a key into a sequence, an index into a mapping, or anything into
   a scalar is `PathTypeMismatch`. An empty path, a path through an alias or a
-  merge key, a path below a key of a flow mapping that is the whole document,
-  and an append to a flow collection, or a removal from one, that would lose or
-  move a comment are `UnsupportedPath`. A `SetPath` that replaces a collection
-  drops the comments before its last part; one after it stays. Filling an empty
+  merge key, a removal or a rename of a key that a mapping below the root with a
+  `<<` does not hold itself, a path below a key of a flow mapping that is the whole document,
+  and an append to a flow collection, or a change or a removal in one, that
+  would lose or move a comment are `UnsupportedPath`. A `Set` or `SetPath` that
+  replaces a block value keeps the comment on its key's line (`tags: # sorted`)
+  and one after its last part, and drops the others inside it. Filling an empty
   `{}` or `[]` drops a comment inside it, or is refused as `UnsupportedPath`
   when it sits in another flow collection.
 - Setting a top-level key, or a key of a block mapping, also removes a tag or an
   anchor before the old value. On a sequence item and in a nested flow
-  collection the tag or anchor stays, and the new value is read with it. A value
+  collection the tag or anchor stays, and the new value is read with it, unless
+  the item becomes a mapping or a sequence written on the line of its `-`, where
+  it would belong to the first key or item. A value
   that would not read back as asked is `InvalidResult`, such as `3` for the item
   `- !!str 2`.
 - New lines use the document's first line ending (LF or CRLF). A BOM stays at
   byte zero.
+- Values are written as `yaml` writes them at line width 0, except for a few
+  strings. One that holds U+FEFF is double-quoted, with it escaped as `\ufeff`.
+  One with a line break is written on one line in a flow collection. One with a
+  line that starts like a document marker (`---`), or that starts with a line
+  break, may be laid out another way as a sequence item.
 - The document is read as `parseYaml` reads it, so a duplicate key, a
   collection key or two keys with the same text is `MalformedYaml`.
 - `NaN` and `±Infinity` anywhere in a `Set` value are refused as

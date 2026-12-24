@@ -71,6 +71,8 @@ import { treemapSvg } from '@osdlc/system-model-views-vue/render/treemap-svg'
 const svg = treemapSvg(moduleCell, { width: 640, height: 360, href: (cell) => `/p/${cell.name}/` })
 ```
 
+The SVG has no element ids, so one page can hold several inline, each with its own `treemapVars`.
+
 `href` is optional. A link is kept when it is relative or uses `http` or `https`. Any other scheme,
 such as `javascript:`, is dropped. The same holds for the `links` of `ModelGraph` and
 `<system-model-graph>`, and for `hrefOf`.

@@ -79,6 +79,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `send` answers `SendReceipt::UNCERTAIN`, not `REFUSED`, when the app's
+  command was stopped before it exited, as at the time limit: the text may be
+  in the session, and a caller that tried its next route could deliver it
+  twice. This holds for every host with a `send` part and for
+  `harness_native_send`. On JetBrains and VS Code it holds too when the app
+  may have taken the request and gave no reply, and on tmux when the text was
+  pasted and the Enter after it failed. A Herdr app command that could not
+  start is `REFUSED`.
+- cmux: `close` with a session id closes only the workspace marked with that
+  id. With no marked workspace, or with the workspace list refused, it closed
+  the one agent workspace at the cwd, which could be another agent's.
+- otty: `send` types only when exactly one tagged tab shows an agent. It typed
+  into the first of several.
+- tmux: a command of one word whose path holds a space runs. tmux gives a lone
+  word to its shell, which split it. A shell command line given as one word no
+  longer runs there, as on every other host. `find` reports `alive: false` for
+  a dead pane, as `list` does.
+- `terminal`: an empty `argv` is refused when `env` is set too. It ran `env`
+  alone.
+- `list_harness_processes` places a harness in an Orca or Herdr app terminal
+  in which the app shows no agent, and reads the process table as
+  `@osdlc/process-table` 0.1.1 does: a program whose name starts with
+  another's is another program, a process that has exited and is not collected
+  yet keeps no details, the first of two values for one variable is the one
+  read (Linux), and a no-break space or a line separator in a command line
+  neither splits an argument nor hides the process.
+- A byte that is not UTF-8 no longer hides a process's arguments or
+  environment, an IDE registry file or the Herdr core's `config.toml`.
+- The commands that are about no folder run in `/` when the temporary folder
+  is missing or cannot be entered, and `TMP` and `TEMP` are read after an
+  unset or empty `TMPDIR`. With no `HOME`, the home folder is the one the
+  system has on record.
+- `pid_alive` is false for zero and a negative number. A negative pid in an
+  IDE registry file panicked in a debug build and could read as alive.
+- A sign inside a `%XX` escape of a WezTerm cwd, or inside a hexadecimal
+  number, is refused.
+- The longest `wait_ms` and `timeout_ms` no longer overflow: that panicked in
+  a debug build, and in a release build ended the wait at once.
+- A failure to write a session's pane record no longer panics when nobody
+  reads stderr.
+- Docs: which hosts set `AGENT_SEAT_SESSION_ID` on Windows, that the VS Code
+  request has a time limit there too, what `focus: false` does on each host,
+  when `processes` is left off a session, and several comments.
 - The Orca host keeps a truncated listing's first page, marked incomplete,
   when the re-list with `--limit` is not a listing. It used to return no
   terminals, marked complete.

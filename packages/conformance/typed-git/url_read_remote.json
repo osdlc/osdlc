@@ -71,6 +71,48 @@
           }
         },
         {
+          "name": "\"git@GitHub-Work:acme/widgets.git\" with GitHub-Work=github.com",
+          "input": {
+            "url": "git@GitHub-Work:acme/widgets.git",
+            "aliases": {
+              "GitHub-Work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@GitHub-Work:22/acme/widgets\" with GitHub-Work=github.com",
+          "input": {
+            "url": "ssh://git@GitHub-Work:22/acme/widgets",
+            "aliases": {
+              "GitHub-Work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@GitHub-Work:acme/widgets.git\" with github-work=github.com",
+          "input": {
+            "url": "git@GitHub-Work:acme/widgets.git",
+            "aliases": {
+              "github-work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github-work",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
           "name": "\"work:acme/widgets.git\" with work=github.com",
           "input": {
             "url": "work:acme/widgets.git",

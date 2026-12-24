@@ -16,6 +16,7 @@ import { describe, expect, test } from 'vitest'
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
+import type { Host } from '../src/contract.ts'
 import {
   cmuxCloseArgv,
   cmuxCreateArgv,
@@ -251,9 +252,7 @@ describe('cmux host', () => {
       sessions: [{ agent: 'claude', cwd: '/w', workspace_id: 'W1', surface_id: 'S1' }],
     })
     const single = scripted((argv) => (argv[0] === 'sessions' ? ok(one) : ok()))
-    expect(makeCmuxHost({ runner: single.runner }).close!({ cwd: '/w', sessionId: 's-1' })).toBe(
-      true,
-    )
+    expect(makeCmuxHost({ runner: single.runner }).close!({ cwd: '/w' })).toBe(true)
     expect(single.calls.at(-1)).toEqual(['workspace', 'close', 'W1'])
     // Two agent rows at /w, in two workspaces: any pick could close another session's.
     const two = JSON.stringify({
@@ -269,6 +268,37 @@ describe('cmux host', () => {
     expect(makeCmuxHost({ runner: none.runner }).close!({ cwd: '/w' })).toBe(false)
   })
 
+  test('close with a session id closes only the workspace marked with it', () => {
+    const mine = { id: 'W1', cwd: '/w', description: cmuxSessionMarker('s-1') }
+    const query = { cwd: '/w', sessionId: 's-1' }
+    const closed = (list: CommandResult): { ok: boolean; calls: string[][] } => {
+      const { runner, calls } = scripted((argv) =>
+        argv[0] === 'sessions' ? ok(sessionsJson) : argv[2] === 'list' ? list : ok(),
+      )
+      const host = makeCmuxHost({ runner })
+      return { ok: host.close!(query), calls: calls.filter((c) => c[1] === 'close') }
+    }
+    expect(closed(ok(JSON.stringify([mine])))).toEqual({
+      ok: true,
+      calls: [['workspace', 'close', 'W1']],
+    })
+    // The one agent workspace at /w may be another agent's.
+    expect(closed(ok(JSON.stringify([{ id: 'W1', cwd: '/w' }])))).toEqual({ ok: false, calls: [] })
+    expect(closed(denied)).toEqual({ ok: false, calls: [] })
+    // With no binary there is nothing to ask.
+    const { runner, calls } = scripted(() => ok())
+    expect(makeCmuxHost({ binary: null, runner }).close!(query)).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  test('close with a session id asks a replaced find', () => {
+    const { runner, calls } = scripted(() => ok())
+    const found = { cwd: '/w', harness: 'claude', alive: true, lastOutputAt: null, handle: 'W9/S1' }
+    const host: Host = { ...makeCmuxHost({ runner }), find: () => [found] }
+    expect(host.close!({ cwd: '/w', sessionId: 's-1' })).toBe(true)
+    expect(calls).toEqual([['workspace', 'close', 'W9']])
+  })
+
   test('close never closes a workspace found only by cwd (the workspace-list fallback)', () => {
     const list = JSON.stringify([{ ref: 'workspace:2', cwd: '/w' }])
     const { runner, calls } = scripted((argv) =>
@@ -280,7 +310,7 @@ describe('cmux host', () => {
     expect(calls.some((c) => c[0] === 'workspace' && c[1] === 'close')).toBe(false)
   })
 
-  test('a session id changes nothing: cmux cannot bind a pane to one, so it resolves by cwd', () => {
+  test('a session id with no marked workspace changes nothing for find: it resolves by cwd', () => {
     const { runner } = scripted((argv) => (argv[0] === 'sessions' ? ok(sessionsJson) : ok()))
     const host = makeCmuxHost({ runner })
     expect(host.find!({ cwd: '/w', sessionId: 's-1' })).toEqual(host.find!({ cwd: '/w' }))
