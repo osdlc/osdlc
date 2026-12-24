@@ -48,7 +48,8 @@ futures-util = { version = "0.3", default-features = false }
 # web-access mints its tokens from the OS random source with `getrandom::fill`,
 # new in 0.3.
 getrandom = "0.3"
-globset = { version = "0.4", default-features = false }
+# markdown-contract uses `GlobBuilder::empty_alternates`, new in 0.4.11.
+globset = { version = "0.4.11", default-features = false }
 # signed-request's HMAC-SHA256 signatures.
 hmac = "0.12"
 # The benchmarks under each crate's benches/ (bench/README.md). No default
