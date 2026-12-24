@@ -1,6 +1,6 @@
 # @osdlc/calendar-layout
 
-## 0.1.0
+## [0.1.0] - 2026-12-24
 
 First release. Where events sit in a calendar, as numbers, in plain TypeScript.
 
