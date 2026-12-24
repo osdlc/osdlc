@@ -6,6 +6,9 @@ import { FIXTURES, loadTree, PATHS, tree } from './helpers.ts'
 
 const head = (id: string, more = '') => `pack: ${id}\nversion: 0.1.0\n${more}`
 
+/** An error names its file with the platform's separator: compare it with `/`. */
+const slashed = (path: string) => path.replaceAll('\\', '/')
+
 describe('loadPack', () => {
   it('reads every key of the format and qualifies names', () => {
     const { pack, errors } = loadPack(PATHS.base)
@@ -125,7 +128,7 @@ describe('loadPack', () => {
   ])('reports %s with its file and path', (_, yaml, file, path, message) => {
     const r = loadTree({ 'a/pack.yaml': yaml }, 'a')
     expect(r.errors.length).toBeGreaterThan(0)
-    expect(r.errors[0]!.file.endsWith(file)).toBe(true)
+    expect(slashed(r.errors[0]!.file).endsWith(file)).toBe(true)
     expect(r.errors[0]!.path).toBe(path)
     expect(r.errors[0]!.message).toMatch(message)
   })
@@ -141,12 +144,12 @@ describe('loadPack', () => {
       },
       'a',
     )
-    expect(r.errors.map((e) => [e.file.split('/').slice(-2).join('/'), e.path, e.message])).toEqual(
-      [
-        ['kinds/k.yaml', 'kinds.k', 'already declared in this pack'],
-        ['a/pack.yaml', 'include', "'none/*.yaml' matches no files"],
-      ],
-    )
+    expect(
+      r.errors.map((e) => [slashed(e.file).split('/').slice(-2).join('/'), e.path, e.message]),
+    ).toEqual([
+      ['kinds/k.yaml', 'kinds.k', 'already declared in this pack'],
+      ['a/pack.yaml', 'include', "'none/*.yaml' matches no files"],
+    ])
   })
 
   it('rejects the reserved pack id `schema`, as the pack and as a required pack', () => {
@@ -271,7 +274,7 @@ describe('compile', () => {
     const bare = { ...files, 'b/pack.yaml': files['b/pack.yaml'].replace("'[[T-1]]'", 'T-1') }
     expect(loadTree(bare, 'b').errors).toEqual([
       expect.objectContaining({
-        file: expect.stringMatching(/b\/pack\.yaml$/),
+        file: expect.stringMatching(/b[\\/]pack\.yaml$/),
         path: 'augment.a.w.props.owner.default',
       }),
     ])
@@ -424,7 +427,7 @@ describe('compile', () => {
     )
     expect(r.errors).toEqual([
       {
-        file: expect.stringMatching(/b\/pack\.yaml$/),
+        file: expect.stringMatching(/b[\\/]pack\.yaml$/),
         path,
         message: expect.stringMatching(message),
       },
