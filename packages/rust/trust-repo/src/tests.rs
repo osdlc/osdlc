@@ -334,6 +334,7 @@ fn withheld_hint_names_the_command_and_the_flag() {
 }
 
 /// Trusts a new folder `name` and checks that the store then finds, lists and removes it.
+#[cfg(unix)]
 fn check_a_repository_named(name: &std::ffi::OsStr) {
     let dir = tempfile::tempdir().unwrap();
     let store = TrustStore::at(dir.path().join("trusted"));
