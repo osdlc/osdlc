@@ -1094,6 +1094,270 @@
           ]
         },
         {
+          "name": "send when the text call does not start",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "stop": "spawn",
+                "error": "spawn wezterm ENOENT"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when the text times out is uncertain",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when the text call is ended by a signal is uncertain",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "stop": "signal"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send when Enter fails is uncertain",
           "input": {
             "files": [

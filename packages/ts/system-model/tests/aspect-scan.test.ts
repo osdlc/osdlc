@@ -112,4 +112,17 @@ describe('scanAspects', () => {
       }
     }
   })
+
+  test('an .mts or .cts entry point is typescript', () => {
+    for (const main of ['src/index.mts', 'src/index.cts', 'dist/index.d.mts']) {
+      const manifest = { ...at('packages/pkg-a'), entry: { main, types: null } }
+      expect(scanAspects(manifest)).toEqual([
+        {
+          id: 'typescript',
+          tier: 1,
+          evidence: [{ kind: 'manifest', tier: 1, source: 'package.json#main', found: main }],
+        },
+      ])
+    }
+  })
 })

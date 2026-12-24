@@ -1191,7 +1191,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "feature"
                 ]
               },
@@ -1222,7 +1223,7 @@
             ],
             "replies": [
               {
-                "stdout": "feature\n"
+                "stdout": "refs/heads/feature\n"
               }
             ],
             "fs": {}
@@ -1233,7 +1234,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "feature"
                 ]
               },
@@ -1277,7 +1279,8 @@
                 "argv": [
                   "branch",
                   "--list",
-                  "--format=%(refname:lstrip=2)",
+                  "--no-column",
+                  "--format=%(refname)",
                   "feature"
                 ]
               },

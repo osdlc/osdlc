@@ -201,6 +201,11 @@ export interface FoundSession {
   cwd: string
   /** Best-known harness identity, or null when the host cannot tell (e.g. tmux — see `hosts/tmux.ts`). */
   harness: Harness | null
+  /**
+   * Whether an agent (or, for some hosts, any terminal) is live there. On tmux false is a dead
+   * pane, kept by `remain-on-exit`. `listHarnessProcesses` places no process in a session that is
+   * false and has a `tty`.
+   */
   alive: boolean
   /** ISO timestamp of last output, or null when the host has no such signal (tmux always null). */
   lastOutputAt: string | null
@@ -242,7 +247,7 @@ export interface FoundSession {
    * environment ({@link Host.paneEnv}). An empty array means none was found in the pane the
    * host reported, which for tmux is the session's current pane. A host that marks its panes
    * has it left off while a harness process is running whose environment could not be read
-   * (another user's): that process may be in any of them.
+   * (such as another user's): that process may be in any of them.
    */
   processes?: HarnessProcess[]
 }
@@ -347,10 +352,11 @@ export interface SendReceipt {
    */
   ack: boolean
   /**
-   * True when the host accepted the send but ITSELF says it cannot tell
-   * whether the text landed (herdr's `timeout` / `agent_prompt_stalled`, Orca's
-   * input-accepted without a `turn_started` stage). The text may well be in the
-   * session, so a caller must not send it again.
+   * True when the host cannot tell whether the text landed: its app says so
+   * (herdr's `timeout` / `agent_prompt_stalled`, Orca's input-accepted without a
+   * `turn_started` stage), gave no answer before it was stopped or closed the
+   * connection, or took the text and not the Enter after it. The text may well be in
+   * the session, so a caller must not send it again.
    */
   uncertain?: boolean
 }
