@@ -167,13 +167,13 @@ are not supported and would otherwise be read as plain text:
 | A number range | `a{1..3}` | List the values: `a{1,2,3}`. |
 | A `{...}` group that holds a `/` | `{x/y,z}` | Use one pattern per branch: `["x/y", "z"]`. |
 | A `[...]` class that holds a `/` | `[a/b]` | Write it without the class. |
-| An extglob | `+(a\|b)`, `@(a\|b)`, `!(b)`, `?(a)`, `*(a)` | Use `{a,b}`, or escape the `(` to match it as text. |
+| An extglob, also one that holds a `/` | `+(a\|b)`, `@(a\|b)`, `!(b)`, `?(a)`, `*(a)`, `+(a/b)` | Use `{a,b}`, or escape the `(` to match it as text. |
 
 A pattern nested more than 64 `{` groups deep throws `PATTERN_TOO_DEEP`.
 
 These are not errors, and behave as follows:
 
-- An unclosed `{` or `[`, and a stray `}` or `]`, is plain text. An unclosed `{` still counts
+- An unclosed `{` or `[`, a stray `}` or `]`, and an extglob with no `)` anywhere after it, is plain text. An unclosed `{` still counts
   towards the 64-deep limit.
 - A letter range such as `{a..c}` is not expanded. It is a one-branch group that matches the text `a..c`.
 - `[[:alpha:]]` is not a POSIX class. A leading `!` is not negation.
