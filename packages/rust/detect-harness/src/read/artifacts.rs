@@ -262,7 +262,8 @@ pub fn scan_plugin_artifacts(
 }
 
 /// Instruction files at `locs`: a file location when it exists, a folder's
-/// `.md` and `.mdc` files.
+/// `.md` and `.mdc` files. In project mode a file whose link leads out of the
+/// project is not listed.
 pub fn scan_instructions(ctx: &ProviderContext, locs: &[Located]) -> Vec<Instruction> {
     fn walk(
         ctx: &ProviderContext,
@@ -278,7 +279,10 @@ pub fn scan_instructions(ctx: &ProviderContext, locs: &[Located]) -> Vec<Instruc
             let abs = path::join(d, &[&e.name]);
             if e.is_directory {
                 walk(ctx, &abs, scope, seen, out);
-            } else if e.is_file && (e.name.ends_with(".md") || e.name.ends_with(".mdc")) {
+            } else if e.is_file
+                && (e.name.ends_with(".md") || e.name.ends_with(".mdc"))
+                && ctx.exists(&abs)
+            {
                 out.push(Instruction { path: abs, scope });
             }
         }

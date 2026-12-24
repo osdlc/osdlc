@@ -174,9 +174,10 @@ repository, and the locator asks git for its worktrees. The repository has no
 main checkout, so its row is the worktree on the store's own HEAD branch, or,
 when no worktree is on it, the first by path. Either must still be on disk. A
 worktree of it the walk reaches directly gives the same row, wherever the
-store is. When git lists no worktree on disk, the row is the first one the
-walk reaches: git lists a worktree moved without `git worktree move` at its old
-path. Run `git worktree repair` in it, or a later `git worktree prune` drops it.
+store is. git lists a worktree moved or renamed without `git worktree move` at
+its old path. When none it lists is on disk, the row is the first one the walk
+reaches, and for this the walk goes on into `proj`, `maxDepth` levels below it.
+Run `git worktree repair` in it, or a later `git worktree prune` drops it.
 
 The same goes for a worktree of any bare repository that the walk reaches
 under a root, such as one beside `widgets.git`, and to a linked worktree of a

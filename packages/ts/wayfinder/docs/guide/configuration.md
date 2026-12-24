@@ -257,7 +257,8 @@ document, as `locations`.
 files.
 
 `explain` shows each layer from the default up, the value it sets, and which
-one won. A value that does not count, such as `open` in a project file or a
+one won. For a group such as `runners`, it shows the merged value and which
+layers it came from. A value that does not count, such as `open` in a project file or a
 project's `runners.timeout` above your own, is shown and marked ignored.
 
 `set --project` refuses what a project file may not hold: `allowExec: true`,
@@ -266,12 +267,16 @@ project's `runners.timeout` above your own, is shown and marked ignored.
 the web view's server refuses those writes.
 
 An unknown key in a file is a warning naming the file and the key, with the
-closest known key when one is near, and the rest of the file still loads. A malformed file or a wrong-typed value is an
+closest known key when one is near, and the rest of the file still loads.
+`way config unset <key>` removes such a key from the project file, or with
+`--user` from yours. It reads a dot as a level, so a key with a dot in its own
+name, such as `"runners.order"`, is removed by editing the file. A malformed file or a wrong-typed value is an
 error naming the file and the problem.
 
 ## Exit codes
 
 - **2**: the command cannot run as typed. An unknown subcommand, a wrong
-  argument count, an unknown setting, or a value of the wrong type.
+  argument count, an unknown setting, or a value of the wrong type. `unset` of
+  an unknown key that the file has removes it instead.
 - **1**: a well-formed command failed against the state it found. A file
   that will not parse, or an `unset` on a key that is not set there.

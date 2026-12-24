@@ -55,8 +55,10 @@ export function edit(source: Uint8Array, edits: readonly Edit[], opts: Options):
   let current = body
   let changed = false
   for (const e of edits) {
-    const [next, did] = applyOne(current, e, opts, eol, bomLen)
-    changed ||= did
+    const [next, rewrote] = applyOne(current, e, opts, eol, bomLen)
+    // A value that differs can be written as the bytes that are there: the
+    // float `-0` over the integer `-0`.
+    changed ||= rewrote && next !== current
     current = next
   }
   // An edit that changes nothing returns the input bytes, untouched.
@@ -374,7 +376,7 @@ export function rename(
 export function ambiguous(current: string, key: string, at: KeySpan, bomLen: number): EditError {
   return new EditError(
     'AmbiguousKey',
-    `key ${JSON.stringify(key)} is ambiguous: it resolves to more than one existing top-level key`,
+    `key ${JSON.stringify(key)} is ambiguous: it resolves to more than one existing key`,
     byteSpan(current, at.keyRange, bomLen),
   )
 }

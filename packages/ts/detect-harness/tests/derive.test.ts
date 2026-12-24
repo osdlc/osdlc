@@ -309,7 +309,7 @@ describe('readPlugin — Claude Code plugin layouts', () => {
     expect(readPlugin(root).hooks.map((h) => h.action)).toEqual(['stop.sh'])
   })
 
-  test('a project-scope MCP server replaces the same-named plugin.json server', () => {
+  test('a plugin.json MCP server replaces the same-named .mcp.json server, as in Claude Code', () => {
     writeFileSync(
       join(root, '.claude-plugin', 'plugin.json'),
       JSON.stringify({
@@ -320,12 +320,15 @@ describe('readPlugin — Claude Code plugin layouts', () => {
     )
     writeFileSync(
       join(root, '.mcp.json'),
-      JSON.stringify({ mcpServers: { docs: { command: 'from-mcp-json' } } }),
+      JSON.stringify({
+        mcpServers: { docs: { command: 'from-mcp-json' }, own: { command: 'only-mcp-json' } },
+      }),
     )
 
     const byName = Object.fromEntries(readPlugin(root).mcpServers.map((s) => [s.name, s]))
-    expect(byName['docs']!.command).toBe('from-mcp-json')
+    expect(byName['docs']!.command).toBe('from-manifest')
     expect(byName['extra']!.command).toBe('only-manifest')
+    expect(byName['own']!.command).toBe('only-mcp-json')
   })
 
   test('a plugin.json that is valid JSON but not an object gives the placeholder metadata', () => {
