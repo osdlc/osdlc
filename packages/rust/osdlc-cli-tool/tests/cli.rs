@@ -619,9 +619,10 @@ fn a_usage_message_that_quotes_a_blank_line_stays_whole() {
     assert!(hint.starts_with("tip: to pass '--a"), "{hint}");
 
     // An error clap's derive makes has no parts to ask for, only its text.
+    // clap 4.5.0 starts it with a capital, later releases do not.
     let doc: ErrorDocument = keys(&["keys", "name", "--json"]).json().unwrap();
     assert_eq!(
-        doc.message,
+        doc.message.to_lowercase(),
         "the following required argument was not provided: name"
     );
     assert!(doc.hint.unwrap().starts_with("Usage: "));
