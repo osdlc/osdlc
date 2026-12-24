@@ -1276,6 +1276,83 @@
           ]
         },
         {
+          "name": "send when typing times out is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\"}]}"
+              },
+              {
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send when Enter fails is uncertain",
           "input": {
             "script": [
@@ -1743,6 +1820,245 @@
                 "part": "close",
                 "args": {
                   "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id closes its marked workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf-ws1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf-ws2\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:pr_7-4e959588\"},{\"id\":\"ws2\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id leaves the one unmarked workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf-ws2\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws2\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id with the workspace list denied",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf-ws2\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "Access denied"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
                 }
               }
             ]

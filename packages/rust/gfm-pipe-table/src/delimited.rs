@@ -177,13 +177,19 @@ pub struct DelimitedRead {
     pub bom: bool,
 }
 
+/// Whether the byte at `i` ends a line: an LF, or a CR with no LF after it.
+fn ends_line(bytes: &[u8], i: usize) -> bool {
+    bytes[i] == b'\n' || (bytes[i] == b'\r' && bytes.get(i + 1) != Some(&b'\n'))
+}
+
 /// Count a delimiter per line outside quotes, over the first `max_lines`
 /// lines.
 fn delimiter_counts(text: &str, delim: u8, max_lines: usize) -> Vec<usize> {
     let mut counts = Vec::new();
     let mut n = 0;
     let mut quoted = false;
-    for b in text.bytes() {
+    let bytes = text.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
         if counts.len() >= max_lines {
             break;
         }
@@ -191,7 +197,7 @@ fn delimiter_counts(text: &str, delim: u8, max_lines: usize) -> Vec<usize> {
             quoted = !quoted;
         } else if !quoted && b == delim {
             n += 1;
-        } else if !quoted && b == b'\n' {
+        } else if !quoted && ends_line(bytes, i) {
             counts.push(n);
             n = 0;
         }
@@ -250,7 +256,7 @@ fn find_closing_quote(bytes: &[u8], from: usize) -> Option<usize> {
     let mut i = from;
     while i < bytes.len() {
         match bytes[i] {
-            b'\n' => {
+            b'\n' | b'\r' if ends_line(bytes, i) => {
                 breaks += 1;
                 if breaks > 50 {
                     return None;
@@ -266,17 +272,17 @@ fn find_closing_quote(bytes: &[u8], from: usize) -> Option<usize> {
 }
 
 fn count_breaks(bytes: &[u8], from: usize, to: usize) -> usize {
-    bytes[from.min(to)..to]
-        .iter()
-        .filter(|&&b| b == b'\n')
-        .count()
+    (from..to).filter(|&i| ends_line(bytes, i)).count()
 }
 
 /// Parse RFC 4180 records, tolerant of bad input. A leading BOM is dropped.
 /// A quoted field may hold delimiters, `""` and line breaks. An unclosed
-/// quote is read as literal text up to the next delimiter or line end. Text
-/// after a closing quote is kept. Blank lines add no record; a line holding
-/// only `""` is a record of one empty field. Records end at CRLF, LF or CR.
+/// quote is read as literal text up to the next delimiter or line end. A quote
+/// also counts as unclosed when there are more than 50 line breaks before it
+/// closes, or when there is at least one line break and text follows the
+/// closing quote. Other text after a closing quote is kept. Blank lines add no
+/// record; a line holding only `""` is a record of one empty field. Records
+/// end at CRLF, LF or CR, and each counts as one line break inside quotes too.
 /// Each record carries the byte offsets of its fields, so a caller can
 /// rewrite one field without touching the rest of the text.
 ///
@@ -529,6 +535,8 @@ impl ReadDelimitedOptions {
 /// tolerantly. A row whose field count differs from the header's (or, with
 /// no header, the widest row's) is reported as an issue on its line and kept
 /// as written: short rows are not padded, long rows keep their extra fields.
+/// A row with a quoting problem reports only its quoting problems, not its
+/// field count.
 ///
 /// Experimental: any release may change or remove it.
 pub fn read_delimited(text: &str, options: &ReadDelimitedOptions) -> DelimitedRead {

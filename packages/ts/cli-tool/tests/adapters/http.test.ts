@@ -666,6 +666,27 @@ describe('serveHttp', () => {
     expect([res.status, res.body]).toEqual([500, 'internal error'])
   })
 
+  test('a request that a web Request cannot hold is refused, and the handler does not run', async () => {
+    const seen: string[] = []
+    const server = await serveHttp((request) => {
+      seen.push(request.url)
+      return new Response('ok')
+    })
+    running.push(server)
+    for (const path of ['http://[bad', 'http://', 'http://a:99999/']) {
+      const res = await send(server, { path })
+      expect([path, res.status, res.body]).toEqual([path, 400, 'bad request'])
+    }
+    const trace = await send(server, { method: 'TRACE', path: '/' })
+    expect([trace.status, trace.body]).toEqual([405, 'method not allowed'])
+    expect(trace.headers['allow']).toBe('GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS')
+    // With no body left unread, the connection stays open.
+    expect(trace.headers['connection']).toBe('keep-alive')
+    expect(seen).toEqual([])
+    // The server still answers what comes after.
+    expect((await send(server, { path: '/a' })).status).toBe(200)
+  })
+
   test('a large body streams out whole, and a body-less response ends', async () => {
     const big = 'x'.repeat(8 * 1024 * 1024)
     const server = await serveHttp((req) =>

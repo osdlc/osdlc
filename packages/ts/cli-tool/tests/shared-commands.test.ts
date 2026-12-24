@@ -279,6 +279,35 @@ describe('config', () => {
     )
   })
 
+  test('config unset removes an unknown key that the file has', async () => {
+    const store = memoryStore()
+    store.files['project'] = { discovry: 'git' }
+    const app = appWith({
+      ...store,
+      resolveKey: (key) => (KEYS.includes(key) ? key : undefined),
+    })
+    // From the command line only, with no cliOnlyKeys on the store either.
+    const called = await app.call(
+      ['config', 'unset'],
+      { key: 'discovry' },
+      { cwd: '/r', env: {} },
+      { surface: 'mcp' },
+    )
+    expect(called.status).toBe('refused')
+    expect(store.files['project']).toEqual({ discovry: 'git' })
+    expect(await runApp(app, ['config', 'unset', 'discovry', '--user'])).toMatchObject({ exit: 2 })
+    expect(await runApp(app, ['config', 'unset', 'discovry'])).toMatchObject({
+      exit: 0,
+      out: '/project.json: removed discovry\n',
+      err: '',
+    })
+    expect(store.files['project']).toEqual({})
+    // Gone now, so it is a typo again.
+    const again = await runApp(app, ['config', 'unset', 'discovry'])
+    expect(again.exit).toBe(2)
+    expect(again.err).toContain('unknown setting: discovry; did you mean discovery?')
+  })
+
   test('a key resolveKey cannot resolve is a usage error for get and unset', async () => {
     const store = memoryStore()
     const app = appWith({
@@ -366,7 +395,7 @@ describe('trust', () => {
       'not trusted /repo\n',
     )
     const policy = await runApp(app, ['trust', '--show'], { cwd: '/policy/x' })
-    expect(policy).toMatchObject({ exit: 0, out: 'trusted /policy/x (by path)\n' })
+    expect(policy).toMatchObject({ exit: 0, out: "trusted /policy/x (by path '/policy/**')\n" })
   })
 
   test('--untrust removes the marker; with none it prints the answer and exits 1', async () => {
@@ -403,6 +432,63 @@ describe('trust', () => {
       cwd: '/a',
     })
     expect(scoped.json()).toMatchObject({ roots: [{ root: '/a', scope: 'moon' }] })
+  })
+
+  test('a scoped answer names the scope in every mode', async () => {
+    const granted = new Set<string>()
+    const entry = (scope?: string): TrustEntry => {
+      const trusted = granted.has('*') || (scope !== undefined && granted.has(scope))
+      return {
+        root: '/repo',
+        trusted,
+        by: trusted ? 'marker' : null,
+        ...(scope !== undefined ? { scope } : {}),
+      }
+    }
+    const app = appWith(memoryStore(), {
+      scopes: true,
+      async trust(_ctx, { scope }) {
+        const changed = !granted.has(scope ?? '*')
+        granted.add(scope ?? '*')
+        return { ...entry(scope), changed }
+      },
+      async untrust(_ctx, { scope }) {
+        const changed = granted.delete(scope ?? '*')
+        return { ...entry(scope), changed }
+      },
+      show: async (_ctx, { scope }) => entry(scope),
+      list: async () => [],
+    })
+    const run = async (...args: string[]) => {
+      const { exit, out, err } = await runApp(app, ['trust', ...args])
+      return { exit, out, err }
+    }
+    const moon = ['--scope', 'moon']
+
+    expect(await run('--show', ...moon)).toMatchObject({ out: 'not trusted /repo (moon)\n' })
+    expect(await run('--untrust', ...moon)).toEqual({
+      exit: 1,
+      out: '',
+      err: 't: not trusted: /repo (moon)\n',
+    })
+    expect(await run(...moon)).toMatchObject({ exit: 0, out: 'trusted /repo (moon)\n' })
+    expect(await run(...moon)).toMatchObject({ out: 'already trusted /repo (moon)\n' })
+    expect(await run('--show', ...moon)).toMatchObject({
+      out: 'trusted /repo (moon) (by marker)\n',
+    })
+
+    // The whole repository trusted as well: the scope stays trusted without its own grant.
+    expect(await run()).toMatchObject({ out: 'trusted /repo\n' })
+    expect(await run('--untrust', ...moon)).toEqual({
+      exit: 0,
+      out: 'untrusted /repo (moon)\n',
+      err: 't: /repo (moon) is still trusted; the whole repository is trusted, which --untrust --scope does not change\n',
+    })
+    expect(await run('--untrust', ...moon)).toEqual({
+      exit: 1,
+      out: '',
+      err: 't: /repo (moon) has no grant to remove; the whole repository is trusted, which --untrust --scope does not change\n',
+    })
   })
 
   test('two modes together are a usage error', async () => {
@@ -679,6 +765,107 @@ describe('text output drops terminal controls', () => {
   })
 })
 
+describe('a value that ends in an unfinished escape sequence hides nothing after it', () => {
+  // ESC ] opens a string that runs to the end of the line when nothing ends it.
+  const END = '\x1b]'
+  const store: ConfigStore = {
+    layers: ['project'],
+    defaultLayer: 'project',
+    dryRun: true,
+    async list() {
+      return { settings: [{ key: `a${END}`, value: '\x9d', source: `project${END}` }] }
+    },
+    async locations() {
+      return [{ layer: 'project', path: `/r/t.json${END}`, exists: false, envVar: `T_FILE${END}` }]
+    },
+    async set(_ctx, _layer, _key, value) {
+      return { file: `/r/t.json${END}`, value }
+    },
+    async unset(_ctx, _layer, key) {
+      return { file: `/r/t.json${END}`, removed: !key.startsWith('none') }
+    },
+    async explain() {
+      return {
+        layers: [
+          { layer: `default${END}`, set: true, value: 1 },
+          { layer: 'project', set: true, value: 2, allowed: false, note: `user only${END}` },
+        ],
+      }
+    },
+  }
+  const run = (...argv: string[]) => {
+    const app = defineApp({
+      name: 't',
+      version: '0.1.0',
+      summary: 'a tool',
+      commands: { config: configCommands(store) },
+    })
+    return runApp(app, ['config', ...argv])
+  }
+  const text = async (...argv: string[]) => {
+    const r = await run(...argv)
+    expect(r.exit).toBe(0)
+    return r
+  }
+  const LOCATION = 'project: /r/t.json (missing) (from T_FILE)\n'
+
+  test('config unset', async () => {
+    expect((await text('unset', `a${END}`)).out).toBe('/r/t.json: removed a\n')
+    expect((await text('unset', 'a', '--dry-run')).out).toBe('/r/t.json: would remove a\n')
+    const missing = await run('unset', `none${END}`)
+    expect(missing.exit).toBe(1)
+    expect(missing.err).toContain('none is not set in /r/t.json\n')
+  })
+
+  test('config set', async () => {
+    expect((await text('set', `a${END}`, '1')).out).toBe('/r/t.json: a = 1\n')
+  })
+
+  test('config explain', async () => {
+    const { out } = await text('explain', `a${END}`)
+    expect(out.split('\n')[0]).toBe(
+      'a = 1  (default is the highest layer allowed to set it; project is ignored (user only))',
+    )
+    expect(out).toContain('\n  default  1  wins\n')
+    expect(out).toContain('\n  project  2  ignored: user only\n')
+  })
+
+  test('config explain of a merged object', async () => {
+    const app = defineApp({
+      name: 't',
+      version: '0.1.0',
+      summary: 'a tool',
+      commands: {
+        config: configCommands({
+          ...store,
+          async list() {
+            return { settings: [{ key: 'a', value: { x: 1, y: 2 }, source: 'project' }] }
+          },
+          async explain() {
+            return {
+              layers: [
+                { layer: `user${END}`, set: true, value: { x: 1 } },
+                { layer: `project${END}`, set: true, value: { y: 2 } },
+              ],
+            }
+          },
+        }),
+      },
+    })
+    const { out } = await runApp(app, ['config', 'explain', 'a'])
+    expect(out.split('\n')[0]).toBe('a = {"x":1,"y":2}  (merged from user and project)')
+    const json = (await runApp(app, ['config', 'explain', 'a', '--json'])).json()
+    expect(json).toMatchObject({ reason: `merged from user${END} and project${END}` })
+  })
+
+  test('config list and config path', async () => {
+    const listed = await text('list')
+    expect(listed.out).toBe('a  "  (project)\n')
+    expect(listed.err).toBe(LOCATION)
+    expect((await text('path')).out).toBe(LOCATION)
+  })
+})
+
 describe('a plain Error that quotes a repository file', () => {
   const ESC = '\u001b'
   const C1_CSI = '\u009b'
@@ -737,6 +924,20 @@ describe('config edge cases', () => {
     const r = await runApp(appWith(), ['config', 'set', 'discovery', '1e400'])
     expect(r.exit).toBe(2)
     expect(r.err).toContain('1e400 is too large for a number')
+  })
+
+  test('get of a key more than one level above the listed ones nests them', async () => {
+    const store = memoryStore()
+    store.list = async () => ({
+      settings: [
+        { key: 'a.b', value: { x: 1, y: 1 }, source: 'user' },
+        { key: 'a.b.y', value: 2, source: 'project' },
+        { key: 'a.c.d', value: [3], source: 'user' },
+      ],
+    })
+    const r = await runApp(appWith(store), ['config', 'get', 'a', '--json'])
+    expect(r.json()).toMatchObject({ value: { b: { x: 1, y: 2 }, c: { d: [3] } } })
+    expect(r.json()).toMatchObject({ source: 'user,project' })
   })
 
   test('get of a key above a listed one keeps a __proto__ part as a key', async () => {

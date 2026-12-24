@@ -286,6 +286,83 @@
           ]
         },
         {
+          "name": "send skips a tagged shell beside the one agent",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"zsh\"},{\"id\":\"p2\",\"title\":\"docs [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hello",
+                  "key:Enter"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hello",
+                  "key:Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "send never to an untagged pane",
           "input": {
             "script": [
@@ -346,6 +423,56 @@
                   "--json"
                 ],
                 "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\",\"foreground_process\":\"zsh\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with two tagged agent panes is not accepted",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":\"p2\",\"title\":\"docs [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"}]}"
               }
             ],
             "steps": [
@@ -505,6 +632,85 @@
                 "value": {
                   "accepted": false,
                   "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send that times out is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p2\",\"title\":\"[sd-70467eff2e0a]\",\"agent\":\"claude\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
                 }
               }
             ],
