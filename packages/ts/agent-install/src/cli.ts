@@ -45,7 +45,8 @@ Usage: agent-install <harness>[@<version>] [--sha256 <hex>] [--dry-run] [--json]
 Prints the installed CLI's path. On a GitHub Actions runner it also adds the
 CLI's folder to GITHUB_PATH, and writes cli-path and version to GITHUB_OUTPUT.
 
-Exit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed.
+Exit codes: 0 installed, 1 the install failed, 2 the command cannot run as typed,
+128 plus the signal's number when a signal stopped the install.
 `
 
 /**

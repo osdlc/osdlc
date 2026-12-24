@@ -8,20 +8,21 @@ use std::io;
 #[non_exhaustive]
 pub enum ErrorKind {
     /// The options cannot work: an unknown harness, a malformed version or
-    /// checksum.
+    /// checksum, a home or work folder that is an empty path or not UTF-8.
     Usage,
-    /// The harness does not install on this operating system or CPU.
+    /// The harness does not install on this operating system or CPU, or the
+    /// home folder cannot be found.
     Unsupported,
     /// A cursor build has no built-in checksum and none was passed.
     NoChecksum,
     /// A download did not match its checksum.
     ChecksumMismatch,
-    /// A step failed: a download, an installer, or the installed CLI's
-    /// `--version`.
+    /// A program failed: curl, an installer, npm, tar, or the installed CLI's
+    /// `--version`. Also an install that its host stopped.
     StepFailed,
-    /// A file step (a folder, a link, reading a download) failed with an I/O
-    /// error. The TypeScript package lets Node's own error through here; its
-    /// command reports both as `error`.
+    /// A folder, file or link could not be made, removed, read or written. The
+    /// TypeScript package lets Node's own error through here; both commands
+    /// report it as `error`.
     Io,
 }
 
@@ -77,8 +78,9 @@ impl Error {
         }
     }
 
-    /// What went wrong. [`ErrorKind::Usage`] means fix the options; the others
-    /// mean look at the machine.
+    /// What went wrong. [`ErrorKind::Usage`] means fix the options, and
+    /// [`ErrorKind::NoChecksum`] means pass `sha256`; the others mean look at
+    /// the machine or the download.
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }

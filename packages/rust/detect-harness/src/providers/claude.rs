@@ -18,7 +18,8 @@
 //!     `projects[<root>]` of `~/.claude.json`;
 //!   - when `managed-mcp.json` parses, only its servers are active;
 //!   - of same-named active servers outside plugins, the one from the highest
-//!     scope wins.
+//!     scope wins; of one plugin's same-named servers, the one declared last
+//!     (`.mcp.json` first, then `plugin.json`'s `mcpServers` in order).
 //!
 //! Nothing else in `~/.claude.json` is reported; its `oauthAccount` key
 //! counts as sign-in evidence by name only.
@@ -56,7 +57,7 @@ use crate::read::artifacts::{
 };
 use crate::read::auth::{AuthSources, auth_evidence};
 use crate::read::hooks::{events_of, parse_nested_hooks};
-use crate::read::manifest::manifest_objects;
+use crate::read::manifest::{ManifestBlock, manifest_blocks, plugin_servers};
 use crate::read::mcp::{Origin, mark_active, parse_json_mcp, servers_of};
 use crate::read::redact::redact_url;
 use crate::read::sources::{SourceLog, config_dirs, locate};
@@ -158,6 +159,27 @@ struct Contents {
     mcp_servers: Vec<McpServer>,
 }
 
+/// The objects among `blocks`, each with the file it came from: the file it
+/// names, or the manifest for an inline one. A file is recorded in `log`.
+fn record_blocks(
+    log: &mut SourceLog,
+    plugin: &Plugin,
+    kind: &str,
+    blocks: Vec<ManifestBlock>,
+    manifest_path: &str,
+) -> Vec<(Json, String)> {
+    let mut out = Vec::new();
+    for ManifestBlock { file, read } in blocks {
+        if let Some(file) = &file {
+            log.record(file, plugin.scope, kind, &read, None);
+        }
+        if let JsonRead::Parsed(object) = read {
+            out.push((object, file.unwrap_or_else(|| manifest_path.to_owned())));
+        }
+    }
+    out
+}
+
 /// What one installed plugin folder contributes.
 fn read_plugin_folder(
     ctx: &ProviderContext,
@@ -194,13 +216,12 @@ fn read_plugin_folder(
     if hooks_read != JsonRead::Absent {
         log.record(&hooks_path, plugin.scope, "hooks", &hooks_read, None);
     }
-    let mut hook_blocks: Vec<(Json, &str)> = Vec::new();
-    if let JsonRead::Parsed(v) = &hooks_read {
-        hook_blocks.push((v.clone(), &hooks_path));
+    let mut hook_blocks: Vec<(Json, String)> = Vec::new();
+    if let JsonRead::Parsed(v) = hooks_read {
+        hook_blocks.push((v, hooks_path.clone()));
     }
-    for block in manifest_objects(ctx, root, manifest.get("hooks")) {
-        hook_blocks.push((block, &manifest_path));
-    }
+    let named = manifest_blocks(ctx, root, manifest.get("hooks"), &hooks_path);
+    hook_blocks.extend(record_blocks(log, plugin, "hooks", named, &manifest_path));
     let hooks = hook_blocks
         .iter()
         .flat_map(|(block, source)| {
@@ -213,19 +234,28 @@ fn read_plugin_folder(
     if mcp_read != JsonRead::Absent {
         log.record(&mcp_path, plugin.scope, "mcp", &mcp_read, None);
     }
-    let mut mcp_blocks: Vec<(Json, &str)> = Vec::new();
+    let mut mcp_servers = Vec::new();
     if let JsonRead::Parsed(v) = &mcp_read {
-        mcp_blocks.push((v.clone(), &mcp_path));
+        let servers = plugin_servers(ctx, root, &mcp_path, v);
+        mcp_servers.extend(parse_json_mcp(
+            servers.as_ref(),
+            &origin_at(&mcp_path),
+            redact,
+        ));
     }
-    for block in manifest_objects(ctx, root, manifest.get("mcpServers")) {
-        mcp_blocks.push((block, &manifest_path));
+    let named = manifest_blocks(ctx, root, manifest.get("mcpServers"), &mcp_path);
+    for (block, source) in record_blocks(log, plugin, "mcp", named, &manifest_path) {
+        mcp_servers.extend(parse_json_mcp(
+            Some(&servers_of(&block)),
+            &origin_at(&source),
+            redact,
+        ));
     }
-    let mcp_servers = mcp_blocks
-        .iter()
-        .flat_map(|(block, source)| {
-            parse_json_mcp(Some(&servers_of(block)), &origin_at(source), redact)
-        })
-        .collect();
+    // Of one plugin's same-named servers, Claude Code keeps the one declared last.
+    let mut names = HashSet::new();
+    for s in mcp_servers.iter_mut().rev() {
+        s.active = names.insert(s.name.clone());
+    }
 
     let found = scan_plugin_artifacts(ctx, root, &from);
     Contents {

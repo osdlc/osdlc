@@ -3,6 +3,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
+use crate::containment::SYNTHETIC_IDS;
 use crate::model::{DependencyGraph, Ecosystem, GraphEdge, GraphNode, ManifestInfo, NodeKind};
 
 /// What `build_dependency_graph` accepts.
@@ -28,7 +29,9 @@ pub fn build_dependency_graph(
 ) -> DependencyGraph {
     let mut warnings = Vec::new();
     let mut nodes: Vec<GraphNode> = Vec::new();
-    let mut used_ids: HashSet<String> = HashSet::new();
+    // Kept free for `apply_containment`: nothing checks a manifest's name, so one could be
+    // `repo:root`.
+    let mut used_ids: HashSet<String> = SYNTHETIC_IDS.map(str::to_string).into();
     // `{ecosystem}:{name}` -> node id, for edge resolution.
     let mut by_name: HashMap<String, String> = HashMap::new();
 
@@ -86,14 +89,10 @@ pub fn build_dependency_graph(
     let mut externals: HashMap<String, String> = HashMap::new();
     let mut external_nodes: Vec<GraphNode> = Vec::new();
 
-    // Snapshot the declaring side first: resolving a dependency can mint a new
-    // external node, and growing `nodes` while borrowing it would not compile.
-    let declarers: Vec<(String, ManifestInfo)> = nodes
-        .iter()
-        .filter_map(|n| n.manifest.clone().map(|m| (n.id.clone(), m)))
-        .collect();
-
-    for (node_id, manifest) in declarers {
+    for node in &nodes {
+        let Some(manifest) = &node.manifest else {
+            continue;
+        };
         for dep in &manifest.deps {
             let key = format!("{}:{}", manifest.ecosystem.as_str(), dep.name);
             let to = match by_name.get(&key) {
@@ -127,7 +126,7 @@ pub fn build_dependency_graph(
                 }
             };
             edges.push(GraphEdge {
-                from: node_id.clone(),
+                from: node.id.clone(),
                 to,
                 kind: dep.kind,
                 specifier_kind: dep.specifier_kind,

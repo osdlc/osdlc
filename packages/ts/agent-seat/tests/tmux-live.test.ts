@@ -9,7 +9,15 @@
  * server on that socket only — never by process name.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -185,6 +193,30 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     expect(other?.processes).toEqual([])
     expect(host.close!({ cwd, sessionId })).toBe(true)
   }, 30_000)
+
+  test('a program whose path holds a space runs with no other argument, and its dead pane is found as dead', async () => {
+    const cwd = join(root, 'spaced dir')
+    mkdirSync(cwd, { recursive: true })
+    const program = join(cwd, 'my agent')
+    const script = '#!/bin/sh\necho started > started.txt\nread -r line\necho "$line" > got.txt\n'
+    writeFileSync(program, script, { mode: 0o755 })
+    // tmux gives a command of one word to its shell.
+    host.terminal!({ cwd, argv: [program], title: 'tmux-lone' })
+    expect(await waitFor(join(cwd, 'started.txt'), 10_000, (t) => t !== '')).toBe('started\n')
+    const [found] = host.find!({ cwd })
+    expect(found).toMatchObject({ alive: true })
+    // The program ends once it has its line, and the option keeps its pane.
+    const keep = ['set-option', '-t', found!.handle!, 'remain-on-exit', 'on']
+    expect(spawnRunner('tmux').run(keep, { cwd: root, timeoutMs: 10_000 }).exitCode).toBe(0)
+    expect(host.send!({ cwd, text: 'end' })).toEqual({ accepted: true, ack: false })
+    expect(await waitFor(join(cwd, 'got.txt'), 10_000, (t) => t !== '')).toBe('end\n')
+    const deadline = Date.now() + 10_000
+    while (host.find!({ cwd })[0]?.alive === true && Date.now() < deadline) await sleep(50)
+    expect(host.find!({ cwd })).toMatchObject([{ handle: found!.handle, alive: false }])
+    const listed = host.list!().sessions.find((s) => s.handle === found!.handle)
+    expect(listed).toMatchObject({ alive: false })
+    expect(host.close!({ cwd })).toBe(true)
+  }, 40_000)
 
   test('a send to a cwd with no session is not accepted, so the Router falls through', () => {
     const receipt = host.send!({ cwd: join(root, 'nobody-here'), text: 'hello' })

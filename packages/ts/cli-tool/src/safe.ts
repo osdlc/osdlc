@@ -3,9 +3,10 @@
  * print on a terminal, or shown with its hidden characters made visible.
  */
 
-import { stripControls } from '@osdlc/ux'
+import { stripControls, stripEach, type StripEachTag } from '@osdlc/ux'
 
-export { reveal, revealLine } from '@osdlc/ux'
+export { reveal, revealLine, stripEach } from '@osdlc/ux'
+export type { StripControlsOptions, StripEachTag } from '@osdlc/ux'
 
 /**
  * `text` with every terminal control removed except line feeds and tabs, so
@@ -14,6 +15,12 @@ export { reveal, revealLine } from '@osdlc/ux'
 export function safe(text: string): string {
   return stripControls(text, { newline: true, tab: true })
 }
+
+/**
+ * A template tag that makes each value put into it {@link safe} on its own, so
+ * a sequence left unfinished in one cannot take the text after it.
+ */
+export const safeEach: StripEachTag = stripEach({ newline: true, tab: true })
 
 /**
  * {@link safe} for text that must stay on one line (a list entry, a value in

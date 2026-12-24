@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.4](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.3...markdown-corpus/v0.7.4) - 2026-12-24
+
+### Added
+
+- *(markdown-corpus)* register the family, with recorded differences, and the packages table
+
+### Other
+
+- Merge remote-tracking branch 'origin/main' into feat/markdown-corpus
+
 ## [0.7.3](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.2...markdown-corpus/v0.7.3) - 2026-12-21
 
 ### Other

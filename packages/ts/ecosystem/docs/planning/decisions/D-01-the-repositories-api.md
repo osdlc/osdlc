@@ -65,7 +65,9 @@ created: 2026-11-23
   lists worktrees in no set order. Either must be the top of a working tree,
   since git keeps listing a worktree whose folder is gone. When git lists none
   on disk, the first worktree the walk reaches stands, since git lists one moved
-  without `git worktree move` at its old path until it is repaired. A worktree
+  without `git worktree move` at its old path until it is repaired. Only then
+  does the walk go on into `proj`, where one renamed in place sits, and only
+  when git lists a worktree at all. A worktree
   of the store the walk reaches itself resolves the same way, wherever the store is.
   typed-git's `mainCheckout` answers null there for `proj/.bare` but `proj`
   for a bare `proj/.git`, so its answer counts only when it is the top of a

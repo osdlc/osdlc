@@ -29,6 +29,14 @@ pub(crate) fn absolute(path: &Path) -> PathBuf {
     resolve(&std::env::current_dir().unwrap_or_default(), path)
 }
 
+/// `path` made absolute against the current directory, for a path this process
+/// and a git run in another directory both read. Unlike [`absolute`], it keeps
+/// `..` on unix, so a symlink before it still counts. If the current directory cannot
+/// be read, `path` is left as it is.
+pub(crate) fn anchored(path: PathBuf) -> PathBuf {
+    std::path::absolute(&path).unwrap_or(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,5 +61,9 @@ mod tests {
     fn absolute_starts_at_the_current_directory() {
         let here = std::env::current_dir().unwrap();
         assert_eq!(absolute(Path::new("x/../y")), here.join("y"));
+        assert_eq!(anchored("x/y".into()), here.join("x/y"));
+        assert_eq!(anchored(here.join("x")), here.join("x"));
+        #[cfg(unix)]
+        assert_eq!(anchored("x/../y".into()), here.join("x/../y"));
     }
 }
