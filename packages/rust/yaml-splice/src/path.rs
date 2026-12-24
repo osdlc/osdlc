@@ -141,9 +141,7 @@ pub(crate) fn apply(
             let (next, changed) = set(current, parsed, first, &nested, opts, eol, bom_len)?;
             return finish(&cx, parsed, next, changed);
         }
-        (_, Some(root))
-            if starts_with(current, parse::node_start(&events, current, root), b'{') =>
-        {
+        (_, Some(root)) if starts_with(current, parse::node_start(&events, root), b'{') => {
             return Err(unsupported(
                 &cx,
                 "a flow mapping as the document root is not edited",
@@ -229,6 +227,9 @@ fn unsupported(cx: &Cx<'_>, message: &str) -> EditError {
     }
 }
 
+/// Why an absent key of a mapping with a `<<` is not taken as absent.
+const MERGED: &str = "the mapping merges keys (`<<`) that may hold it";
+
 mod flow;
 
 // --- the walk ---------------------------------------------------------------
@@ -294,10 +295,7 @@ fn absent(
     last: bool,
 ) -> Result<Edits, EditError> {
     if !matches!(cx.op, Op::Set(_)) && entries.iter().any(|e| e.span.key == "<<") {
-        return Err(unsupported(
-            cx,
-            "the mapping merges keys (`<<`) that may hold it",
-        ));
+        return Err(unsupported(cx, MERGED));
     }
     match cx.op {
         Op::Set(value) => {
@@ -389,7 +387,7 @@ fn walk_seq(
     let Some(items) = parse::seq_items(cx.events, cx.src, seq_idx, hard_stop) else {
         return Err(unsupported(
             cx,
-            "a sequence with an empty, anchored or tagged item is not edited",
+            "a sequence with an item that is empty, or whose `-` is not found, is not edited",
         ));
     };
     let last = depth + 1 == cx.path.len();
@@ -469,7 +467,13 @@ fn key_text(key: &str) -> Result<String, EditError> {
 /// The spaces before the line's content at `pos`: a key's own column, which
 /// differs from its line's indent for the first key of a `- key:` item.
 fn column(src: &str, pos: usize) -> String {
-    " ".repeat(pos - line_start(src, pos))
+    " ".repeat(column_at(src, pos))
+}
+
+/// The column of `pos` in characters, as YAML counts indentation: a non-ASCII
+/// anchor name can come before the first key of an item.
+fn column_at(src: &str, pos: usize) -> usize {
+    src[line_start(src, pos)..pos].chars().count()
 }
 
 /// The offset just past the line break that ends the line holding `pos`, or
@@ -539,17 +543,38 @@ fn replace_item(
     item: &ItemSpan,
     value: &Value,
 ) -> Result<(Range<usize>, String), EditError> {
-    let start = item.value_range.start;
-    let text = item_text(cx, start - line_start(cx.src, start), value)?;
+    let mut start = item.value_range.start;
+    // An anchor or a tag before the old value stays, but not in front of a
+    // compact collection, where it would belong to the first key.
+    let lead = &cx.src[item.dash + 1..start];
+    if value.is_collection() && !value.is_empty_collection() && !lead.contains('\n') {
+        start -= lead.trim_start().len();
+    }
+    let text = item_text(cx, column_at(cx.src, start), value)?;
     // The value replaces what follows the `-` on its line. `KeySpan` already
     // carries what `value_edit` needs to keep a trailing comment.
     let span = KeySpan {
         key: String::new(),
         key_range: item.dash..item.dash + 1,
-        assign_end: item.value_range.start,
+        assign_end: start,
         value_range: item.value_range.clone(),
     };
     Ok(item_edit(cx.src, &span, text))
+}
+
+/// Where the entry whose key starts at `key` begins on its line: at the `?` of
+/// an explicit key, or at an anchor or a tag before the key.
+fn entry_start(src: &str, key: usize) -> usize {
+    let line = line_start(src, key);
+    let mut start = key;
+    loop {
+        let head = src[line..start].trim_end_matches([' ', '\t']);
+        let token = &head[head.rfind([' ', '\t']).map_or(0, |i| i + 1)..];
+        if head.len() == start - line || !(token == "?" || token.starts_with(['&', '!'])) {
+            return start;
+        }
+        start = line + head.len() - token.len();
+    }
 }
 
 /// A new key after the last entry of a block mapping, at the keys' column.
@@ -563,7 +588,7 @@ fn append_entry_line(
     let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
         return Err(unsupported(cx, "the mapping has no editable key"));
     };
-    let indent = column(cx.src, first.span.key_range.start);
+    let indent = column(cx.src, entry_start(cx.src, first.span.key_range.start));
     let assign =
         value_assignment(value, &indent, cx.eol).map_err(|e| EditError::UnrenderableValue {
             key: key.to_string(),
@@ -591,7 +616,7 @@ fn append_item(
     let (Some(first), Some(last)) = (items.first(), items.last()) else {
         return Err(unsupported(cx, "the sequence has no editable item"));
     };
-    let col = first.dash - line_start(cx.src, first.dash);
+    let col = column_at(cx.src, first.dash);
     let line = format!("{}- {}", " ".repeat(col), item_text(cx, col + 2, value)?);
     Ok(insert_line(
         cx,
@@ -621,7 +646,7 @@ fn insert_line(
     parent: Option<Parent<'_>>,
     line: String,
 ) -> Edits {
-    let parent_col = parent.map_or(0, |p| p.at() - line_start(cx.src, p.at()));
+    let parent_col = parent.map_or(0, |p| column_at(cx.src, p.at()));
     let mut p = line_end_after(cx.src, after);
     if keeps_trailing_blanks(cx, last_idx) {
         while is_blank_line(cx.src, p) {
@@ -671,36 +696,15 @@ fn keeps_trailing_blanks(cx: &Cx<'_>, value_idx: usize) -> bool {
     else {
         return false;
     };
-    if !matches!(
+    let block = matches!(
         ev.kind,
         EvKind::Scalar(
             _,
             saphyr_parser::ScalarStyle::Literal | saphyr_parser::ScalarStyle::Folded,
             ..
         )
-    ) {
-        return false;
-    }
-    // The span starts at the content, so the header is the last non-blank
-    // line before it.
-    let start = parse::byte_index(cx.src, ev.span.start.index());
-    let mut end = line_start(cx.src, start);
-    while end > 0 {
-        let from = line_start(cx.src, end - 1);
-        let line = cx.src[from..end].trim_end_matches(['\r', '\n']);
-        if !line.trim().is_empty() {
-            let code = line
-                .char_indices()
-                .find(|&(i, c)| c == '#' && line[..i].ends_with([' ', '\t']))
-                .map_or(line, |(i, _)| &line[..i]);
-            return code
-                .split_whitespace()
-                .next_back()
-                .is_some_and(|header| header.contains('+'));
-        }
-        end = from;
-    }
-    false
+    );
+    block && parse::block_header(&cx.src[ev.start..]).contains('+')
 }
 
 /// Removes a key and its lines. The first key of a `- key:` item keeps the
@@ -847,8 +851,8 @@ fn nest(cx: &Cx<'_>, from: usize, value: &Value) -> Result<Value, EditError> {
 
 // --- the edit applied in memory ---------------------------------------------
 
-/// `edit` applied to the parsed document, to compare the written bytes with.
-/// `Err(())` is an edit that cannot be applied; `Err(Some(e))` is a refusal.
+/// `op` applied to the parsed document, to compare the written bytes with.
+/// `Err(())` is an edit that cannot be applied.
 fn apply_model(
     root: &mut Value,
     path: &[PathSegment],
