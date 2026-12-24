@@ -348,19 +348,24 @@ acme 0.1.0 -> 0.1.1: needs a minor bump, 0.2.0 or later; 0.1.1 is too small
 
 | Level      | Needs                              | Such as                                                                                                                                                                                                 |
 | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a default changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
+| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a default set, changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
 | `addition` | a minor release                    | a declaration, optional prop, enum value or ref target added; a pattern, bound or rule removed or loosened; a kind's `version` changed                                                                 |
 | `patch`    | a patch release                    | a description, `meta` or a rule's message changed; declarations put in another order                                                                                                                    |
 
 A change the command cannot show to be harmless is breaking. It does not compare two patterns, for
-example, so a looser pattern counts as breaking too.
+example, so a looser pattern counts as breaking too. Two kinds of addition can still reach a consumer:
+
+- A reader may meet a value it did not expect: a new enum value, or no value in a prop that is now
+  optional or nullable.
+- A new optional prop checks a key that a record which is not `strict` let through unchecked.
 
 It exits 0 when the new version is `needs` or later, 1 when it is too small, and 2 when it cannot
 compare the files: one does not read as a `pack.json`, or they are of two packs. A prerelease such as
 `0.2.0-rc.1` counts as `0.2.0`. `--json` prints `{ pack, from, to, changes, bump, needs, ok }`.
 
-It reads only the two files, so it does not see a change in a pack that this one requires, or that a
-new prop replaces one inherited from a required pack.
+It reads only the two files, so it does not see a change in a pack that this one requires. A new
+prop on a record that extends one of a required pack may replace a prop it inherits. The command lists
+it as an addition and says to check that.
 
 ## A pack package
 

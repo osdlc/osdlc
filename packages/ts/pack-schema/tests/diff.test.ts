@@ -69,7 +69,7 @@ const CASES: [string, Partial<Pack>, Partial<Pack>, string[], string[]][] = [
     'a default',
     prop(text),
     prop({ ...text, default: 'a' }),
-    [`addition ${X}.default`],
+    [`breaking ${X}.default`],
     [`breaking ${X}.default`],
   ],
   [
@@ -263,9 +263,34 @@ const CASES: [string, Partial<Pack>, Partial<Pack>, string[], string[]][] = [
     'a prop of a relation',
     relation({}),
     relation({ props: { x: text } }),
-    ['addition relations.r.props.x'],
+    ['breaking relations.r.props', 'addition relations.r.props.x'],
     ['breaking relations.r.props.x'],
   ],
+  [
+    'a second prop of a relation',
+    relation({ props: { x: text } }),
+    relation({ props: { x: text, z: text } }),
+    ['addition relations.r.props.z'],
+    ['breaking relations.r.props.z'],
+  ],
+  ...(
+    [
+      ['sealed', { sealed: true }],
+      ['kinds.k.sealed', kind({ sealed: true } as Partial<KindDecl>)],
+      ['records.R.sealed', record({ sealed: true } as Partial<RecordDecl>)],
+      ['relations.r.sealed', relation({ sealed: true } as Partial<RelationDecl>)],
+      ['enums.E.a.sealed', { enums: { E: [{ value: 'a', sealed: true }] } }],
+      ['augment.q.B.sealed', { augment: { 'q.B': { props: {}, sealed: true } } }],
+    ] as [string, Partial<Pack>][]
+  ).map(([path, to]): (typeof CASES)[number] => [
+    `an unknown key at ${path}`,
+    JSON.parse(
+      JSON.stringify(to, (k, v: unknown) => (k === 'sealed' ? undefined : v)),
+    ) as Partial<Pack>,
+    to,
+    [`breaking ${path}`],
+    [`breaking ${path}`],
+  ]),
   [
     'an augmented prop',
     {},
@@ -351,6 +376,31 @@ describe('diffPacks', () => {
         { records: { B: base(text) }, kinds: own({}) },
       ),
     ).toEqual(['patch '])
+  })
+
+  it('compares a prop that another base now gives, at each record that takes it', () => {
+    const records = (b: Record<string, Prop>): Partial<Pack> => ({
+      records: { A: { props: { x: text } }, B: { props: b } },
+      kinds: { k: { extends: ['p.A', 'p.B'], props: {} } },
+    })
+    expect(found(records({}), records({ x: { type: 'integer' } }))).toEqual([
+      `breaking ${X}.type`,
+      'addition records.B.props.x',
+    ])
+  })
+
+  it('says when a new prop may replace one a required pack gives', () => {
+    const r = diffPacks(
+      pack('0.1.0', kind({ extends: ['q.B'] })),
+      pack('0.2.0', kind({ extends: ['q.B'], props: { x: text } })),
+    )
+    expect(r.changes).toEqual([
+      {
+        level: 'addition',
+        path: X,
+        message: 'added; breaking if it replaces one of q.B with a narrower one',
+      },
+    ])
   })
 
   it.each<[string, string, Level | undefined, string, boolean]>([

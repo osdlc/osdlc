@@ -2,10 +2,15 @@
  * Comparing two versions of a pack's `pack.json`: what changed, and the smallest version bump
  * the changes need. Not part of the public API: the `diff` command is.
  *
- * A change is `breaking` when a value that was valid may fail, or a name a consumer may use is
- * gone. Whatever this module cannot show to be harmless is breaking: a changed pattern, say, or a
+ * The levels are semver's for a schema. `breaking`: a value that was valid may fail, or a name a
+ * consumer may use is gone. `addition`: the schema admits or names more. Two additions can still
+ * reach a consumer, and are additions because every growth of a schema would else be breaking: a
+ * reader may meet a value it did not expect (an enum value, a prop now optional or nullable), and
+ * a new optional prop constrains a key that a record which is not strict let through unchecked.
+ *
+ * Whatever else this module cannot show to be harmless is breaking: a changed pattern, say, or a
  * key it does not know. Only the two files are read, so what a pack inherits from a pack it
- * requires is not seen.
+ * requires is not seen: a new prop there that may replace an inherited one says so.
  */
 import semver from 'semver'
 import { ANY_KIND, ruleSpec } from './pack.ts'
@@ -115,6 +120,17 @@ function changes(from: Pack, to: Pack): Change[] {
     for (const k of keys) if (!same(a[k], b[k])) add('patch', path ? `${path}.${k}` : k, 'changed')
   }
 
+  /** The keys of a declaration that nothing here reads: a later pack format may add one. */
+  function unknown(a: object, b: object, read: readonly string[], path: string): void {
+    for (const k of union(a, b))
+      if (!read.includes(k))
+        fixed(
+          (a as Record<string, unknown>)[k],
+          (b as Record<string, unknown>)[k],
+          path ? `${path}.${k}` : k,
+        )
+  }
+
   /** A key whose every change breaks a consumer. */
   function fixed(a: unknown, b: unknown, path: string): void {
     if (!same(a, b)) add('breaking', path, `changed from ${show(a)} to ${show(b)}`)
@@ -163,22 +179,26 @@ function changes(from: Pack, to: Pack): Change[] {
     if (!needed(a) && needed(b)) add('breaking', path, 'now required')
     else if (needed(a) && !needed(b)) add('addition', path, 'no longer required')
     if (same(a.default, b.default)) return
-    // Without its default, or with another, a value that leaves the prop out reads differently.
-    if (a.default === undefined) add('addition', `${path}.default`, `set to ${show(b.default)}`)
-    else fixed(a.default, b.default, `${path}.default`)
+    // A value that leaves the prop out reads differently, and as defaults are filled in before
+    // rules run, a new one can make a rule fail.
+    fixed(a.default, b.default, `${path}.default`)
   }
 
-  const newProp = (b: Prop, path: string) =>
-    add(
-      needed(b) ? 'breaking' : 'addition',
-      path,
-      needed(b) ? 'added, and it is required' : 'added',
-    )
+  function newProp(b: Prop, path: string, foreign: string[] = []): void {
+    if (needed(b)) return add('breaking', path, 'added, and it is required')
+    const check = foreign.length
+      ? `; breaking if it replaces one of ${foreign.join(', ')} with a narrower one`
+      : ''
+    add('addition', path, `added${check}`)
+  }
 
   const props = (a: Props | undefined, b: Props | undefined, path: string) =>
-    entries(a, b, `${path}.props`, prop, { b: newProp })
+    entries(a, b, `${path}.props`, prop, {
+      b: (y, at) => newProp(y, at),
+    })
 
-  function record(a: RecordDecl, b: RecordDecl, path: string): void {
+  function record(a: RecordDecl, b: RecordDecl, path: string, more: string[] = []): void {
+    unknown(a, b, [...RECORD_KEYS, ...more], path)
     docs(a, b, ['description'], path)
     fixed(a.extends ?? [], b.extends ?? [], `${path}.extends`)
     // Unset takes `strict` from the bases, one of which may set it.
@@ -195,15 +215,26 @@ function changes(from: Pack, to: Pack): Change[] {
     entries(a.props, b.props, `${path}.props`, prop, {
       a: (x, at, key) => {
         const base = inherited(to, b, key)
-        if (base) prop(x, base, at)
+        if (base) prop(x, base.prop, at)
         else add('breaking', at, 'removed')
       },
       b: (y, at, key) => {
         const base = inherited(from, a, key)
-        if (base) prop(base, y, at)
-        else newProp(y, at)
+        if (base) prop(base.prop, y, at)
+        else
+          newProp(
+            y,
+            at,
+            (b.extends ?? []).filter((e) => !e.startsWith(`${to.pack}.`)),
+          )
       },
     })
+    // A prop another base now gives: one that a base declares in both versions is reported there.
+    for (const key of new Set(bases(to, b).flatMap((r) => Object.keys(r.props)))) {
+      if (get(a.props, key) || get(b.props, key)) continue
+      const [x, y] = [inherited(from, a, key), inherited(to, b, key)]
+      if (x && y && x.from !== y.from) prop(x.prop, y.prop, `${path}.props.${key}`)
+    }
     rules(a.rules ?? [], b.rules ?? [], `${path}.rules`)
   }
 
@@ -217,7 +248,7 @@ function changes(from: Pack, to: Pack): Change[] {
   }
 
   function kind(a: KindDecl, b: KindDecl, path: string): void {
-    record(a, b, path)
+    record(a, b, path, ['version', 'meta', 'document'])
     docs(a, b, ['meta'], path)
     if (a.version !== b.version)
       add('addition', `${path}.version`, `changed from ${show(a.version)} to ${show(b.version)}`)
@@ -233,7 +264,9 @@ function changes(from: Pack, to: Pack): Change[] {
     )
     for (const v of a) {
       const w = b.find((x) => x.value === v.value)
-      if (w) docs(v, w, ['description', 'meta'], `${path}.${v.value}`)
+      if (!w) continue
+      docs(v, w, ['description', 'meta'], `${path}.${v.value}`)
+      unknown(v, w, ['value', 'description', 'meta'], `${path}.${v.value}`)
     }
   }
 
@@ -242,10 +275,14 @@ function changes(from: Pack, to: Pack): Change[] {
     names(a.from, b.from, `${path}.from`)
     names(a.to, b.to, `${path}.to`)
     fixed(a.inverse, b.inverse, `${path}.inverse`)
+    unknown(a, b, ['description', 'meta', 'from', 'to', 'inverse', 'props'], path)
+    if (!Object.keys(a.props ?? {}).length && Object.keys(b.props ?? {}).length)
+      add('breaking', `${path}.props`, 'its first props, so a ref can no longer store it')
     props(a.props, b.props, path)
   }
 
   docs(from, to, ['description'], '')
+  unknown(from, to, PACK_KEYS, '')
   entries(
     from.requires,
     to.requires,
@@ -262,9 +299,11 @@ function changes(from: Pack, to: Pack): Change[] {
   entries(from.kinds, to.kinds, 'kinds', kind)
   entries(from.relations, to.relations, 'relations', relation)
   // A new target adds props to a kind or record that has values already.
-  const augmented = union(from.augment, to.augment)
-  for (const t of augmented)
-    props(get(from.augment, t)?.props, get(to.augment, t)?.props, `augment.${t}`)
+  for (const t of union(from.augment, to.augment)) {
+    const [a, b] = [get(from.augment, t), get(to.augment, t)]
+    props(a?.props, b?.props, `augment.${t}`)
+    unknown(a ?? {}, b ?? {}, ['props'], `augment.${t}`)
+  }
 
   // Order is all that is left to differ: of declarations, props, enum values or ref targets.
   const content = (p: Pack) => JSON.stringify({ ...p, version: undefined })
@@ -274,6 +313,10 @@ function changes(from: Pack, to: Pack): Change[] {
 }
 
 type Props = Record<string, Prop>
+
+const RECORD_KEYS = ['description', 'extends', 'strict', 'props', 'rules']
+const PACK_KEYS =
+  'pack version description requires records aliases enums kinds relations augment'.split(' ')
 
 /** The bounds, each with whether a change from `a` to `b` admits all it did. */
 const LOOSER: Partial<Record<string, (a: number, b: number) => boolean>> = {
@@ -290,20 +333,28 @@ const LOOSER: Partial<Record<string, (a: number, b: number) => boolean>> = {
 /** Whether a value must give the prop: a default stands in for one it leaves out. */
 const needed = (p: Prop): boolean => p.required === true && p.default === undefined
 
-/** The prop `key` that `r` takes from the records of `pack` it extends, the last one winning. */
+/** The records of `pack` that `r` extends, at any depth, the one whose props win first. */
+function bases(pack: Pack, r: RecordDecl, seen = new Set<string>()): (RecordDecl & Named)[] {
+  return [...(r.extends ?? [])].reverse().flatMap((name) => {
+    if (!name.startsWith(`${pack.pack}.`) || seen.has(name)) return []
+    seen.add(name)
+    const b = get(pack.records, name.slice(pack.pack.length + 1))
+    return b ? [{ ...b, name }, ...bases(pack, b, seen)] : []
+  })
+}
+
+interface Named {
+  name: string
+}
+
+/** The prop `key` that `r` takes from the records of `pack` it extends, and which gives it. */
 function inherited(
   pack: Pack,
   r: RecordDecl,
   key: string,
-  seen: readonly string[] = [],
-): Prop | undefined {
-  for (const base of [...(r.extends ?? [])].reverse()) {
-    if (!base.startsWith(`${pack.pack}.`) || seen.includes(base)) continue
-    const b = get(pack.records, base.slice(pack.pack.length + 1))
-    const hit = b && (get(b.props, key) ?? inherited(pack, b, key, [...seen, base]))
-    if (hit) return hit
-  }
-  return undefined
+): { prop: Prop; from: string } | undefined {
+  const from = bases(pack, r).find((b) => get(b.props, key))
+  return from && { prop: get(from.props, key)!, from: from.name }
 }
 
 /** A rule as what it checks: without its message, or the description of the spec it holds. */
