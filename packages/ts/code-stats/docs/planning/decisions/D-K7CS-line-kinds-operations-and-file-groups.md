@@ -50,7 +50,12 @@ moved to osdlc/osdlc for its first public release. It has three commands, `count
   side of its place, unless one side is short enough to compare in full.
 - **File groups.** Caller globs first, then `linguist-generated`, `linguist-vendored` and
   `linguist-documentation`, read at the measured commit and on by default, then general rules:
-  lockfiles, minified files, `DO NOT EDIT` and `@generated` markers, vendor directories.
+  lockfiles, minified files, `DO NOT EDIT` and `@generated` markers, vendor directories, and the
+  documentation paths of linguist's `documentation.yml`. Its directories keep linguist's anchors,
+  most of them at the repository's root: on sksizer/dev a `docs/` at any depth would also take in
+  the source of a module of that name. Its file names (`README`, `LICENSE`) leave code alone, which
+  linguist's do not: across this repository they would take 20 test files such as
+  `readme.test.ts`.
 - **Lexing beyond scc's table**, in the overlay: regex, character and percent literals, strings
   that cross lines where the language allows it, string interpolation (`${…}`, `#{…}`, `$(…)`)
   that may hold quotes of its own, heredocs anywhere on a line, C++ raw strings, Markdown fences,

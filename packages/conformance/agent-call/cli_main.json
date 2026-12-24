@@ -96,7 +96,7 @@
           },
           "expect": {
             "exitCode": 0,
-            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n",
             "stderr": ""
           },
           "platforms": [
@@ -125,7 +125,7 @@
           },
           "expect": {
             "exitCode": 0,
-            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n",
             "stderr": ""
           },
           "platforms": [
@@ -155,7 +155,7 @@
           },
           "expect": {
             "exitCode": 0,
-            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n",
             "stderr": ""
           },
           "platforms": [
@@ -183,7 +183,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
@@ -213,7 +213,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
@@ -244,7 +244,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
@@ -602,6 +602,46 @@
           ]
         },
         {
+          "name": "an option given twice takes the last value",
+          "input": {
+            "args": [
+              "run",
+              "sub/spec.yml",
+              "--agent",
+              "nope",
+              "--root",
+              "nowhere",
+              "--root",
+              "sub",
+              "--agent",
+              "codex",
+              "--dry-run",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "root outside the file",
           "input": {
             "args": [
@@ -697,7 +737,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
@@ -729,7 +769,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: Option '--agent <value>' argument missing\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: Option '--agent <value>' argument missing\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
@@ -761,7 +801,7 @@
           "expect": {
             "exitCode": 2,
             "stdout": "",
-            "stderr": "agent-call: Option '--dry-run' does not take an argument\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+            "stderr": "agent-call: Option '--dry-run' does not take an argument\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT, SIGTERM or SIGHUP\n\n"
           },
           "platforms": [
             "unix"
