@@ -105,8 +105,9 @@ serde = { version = "1.0.220", features = ["derive"] }
 serde_json = "1.0.127"
 # 0.9.4 is the first serde_yaml that rejects a duplicate mapping key, and 0.9.13
 # the first that reads `True`, `FALSE` and `NULL` as a boolean and null, which
-# detect-harness's frontmatter cases expect.
-serde_yaml = "0.9.13"
+# detect-harness's frontmatter cases expect. 0.9.20 is the first that reads a
+# document of only comments as null, which markdown-contract's frontmatter expects.
+serde_yaml = "0.9.20"
 # command-seam installs signal actions without `unsafe`, to forward SIGINT,
 # SIGTERM and SIGHUP to a child. 0.4.0 pins libc to =0.2.156, which rustix 1.1 does not accept. 0.4.3 is what
 # alacritty_terminal 0.26 (terminal-host) needs.
