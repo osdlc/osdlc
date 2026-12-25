@@ -116,6 +116,10 @@ describe('stripEach', () => {
     expect(stripEach`plain`).toBe('plain')
     expect(stripEach``).toBe('')
   })
+
+  test('keeps template text that holds an invalid escape, as written', () => {
+    expect(stripEach`C:\users: ${'x'}`).toBe('C:\\users: x')
+  })
 })
 
 describe('controlPattern', () => {

@@ -19,6 +19,7 @@ created: 2026-11-24
 - Both run in the same pinned container as the baseline check, one mode per
   run, and read and write no baselines. axe-core is installed in the
   container at the version pinned in `story-shots.sh`.
+  [D-09](D-09-shots-and-axe-in-one-visit.md) amends "one mode per run".
 - The rules are exported from `./a11y`, with no Node imports.
 
 ## Why
