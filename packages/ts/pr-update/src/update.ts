@@ -91,7 +91,7 @@ import {
   keptIsCurrent,
   keptOwnerElsewhere,
   keptTreeCheck,
-  keptFolderProblem,
+  keptFolderStays,
   KeptRefusedError,
   keptRefusal,
   listKept,
@@ -1304,7 +1304,7 @@ function settleKept(
         }
         const tree = treeOf(git, place, record)
         if (tree.kind === 'forged') continue
-        const why = keptFolderProblem(place, record)
+        const why = keptFolderStays(place, record)
         if (why !== null) {
           onRefused(keptRefusal(place, record, why))
           continue
@@ -1337,7 +1337,7 @@ function settleKept(
       const tree = treeOf(git, place, record)
       if (tree.kind === 'forged' || child) return true
       if (args.retryFailed === true || moved) {
-        const why = keptFolderProblem(place, record)
+        const why = keptFolderStays(place, record)
         if (why !== null) return skip(`kept worktree ${record.path} stays: ${why}`)
         const done = writes ? discard(git, group.path, place, record) : 'removed'
         if (done === 'busy') {

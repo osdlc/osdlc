@@ -26,7 +26,13 @@ import { Git } from '@osdlc/typed-git'
 
 import { main } from '../src/cli.ts'
 import { CLONE_MARKER } from '../src/mirror.ts'
-import { discardKept, keepWorktree, type KeptPlace } from '../src/update/kept.ts'
+import {
+  discardKept,
+  keepWorktree,
+  keptFolderStays,
+  type KeptPlace,
+  type KeptRecord,
+} from '../src/update/kept.ts'
 import { ownedUnder } from '../src/update/registrations.ts'
 import { prUpdatePaths } from '../src/machine.ts'
 import { allToolsInstalled, isolatedEnv } from './support.ts'
@@ -430,4 +436,26 @@ describe('kept push', () => {
       expect(existsSync(join(markers, 'pre-receive'))).toBe(true)
     },
   )
+})
+
+test('a kept tree whose owner cannot be read stays, with the reason, and the run goes on', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pr-update-kept-owner-'))
+  try {
+    const tree = join(realpathSync.native(root), 'tree')
+    mkdirSync(tree)
+    const place = {
+      root,
+      rootCheck: {
+        owned: (_: unknown, path: string): boolean => {
+          if (path === tree) throw new Error('the access list cannot be read\nat line 2')
+          return true
+        },
+        folders: {},
+      },
+    } as unknown as KeptPlace
+    const record = { path: tree } as KeptRecord
+    expect(keptFolderStays(place, record)).toBe('the access list cannot be read')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

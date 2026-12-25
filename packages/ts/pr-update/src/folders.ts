@@ -22,6 +22,8 @@ import {
 /**
  * Whether the file at `path`, whose stat is `st`, belongs to the person running pr-update. The
  * default is {@link ownedByMe}; a test injects its own, since it cannot change an owner.
+ *
+ * @throws when the owner cannot be read (on Windows, an access list that cannot be).
  */
 export type OwnedCheck = (st: Stats, path: string) => boolean
 
@@ -189,10 +191,12 @@ export function foldersProblem(
 
 /**
  * What is wrong with the folders between `root` and `path` ({@link foldersProblem}), or with
- * `path` itself, which must be the person's own and no symbolic link; null when nothing is. Every walk that removes
- * something asks it first: nothing is removed from a folder someone else could write to.
+ * `path` itself, which must be the person's own and no symbolic link; null when nothing is.
+ * Every walk that removes something asks it first: nothing is removed from a folder someone else
+ * could write to.
  *
- * A folder that cannot be read throws, as reading it would.
+ * A folder that cannot be read throws, as reading it would, and so does an access list that
+ * cannot, that of `path` included.
  *
  * `root` is compared by its real path (`realOr`), since `path` may come from git, which names a
  * worktree by its real path, while `root` is spelled as configured. A `path` spelled through

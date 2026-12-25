@@ -322,8 +322,13 @@ function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneSta
     [path, at],
     [marker, mark],
   ] as const) {
-    if (!owned(st, what))
-      return { foreign: `${what} belongs to another user, so ${path} is not used` }
+    let mine: boolean
+    try {
+      mine = owned(st, what)
+    } catch (e) {
+      return { foreign: `${(e as Error).message}, so ${path} is not used`, readError: e }
+    }
+    if (!mine) return { foreign: `${what} belongs to another user, so ${path} is not used` }
   }
   const config = join(path, 'config')
   const conf = lstatOrNull(config)

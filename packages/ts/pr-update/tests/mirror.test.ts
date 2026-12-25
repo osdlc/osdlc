@@ -1194,7 +1194,7 @@ describe('a clone pr-update did not make, or that is not yours, is not used', ()
         return true
       }
     expect(checkClone(root, clone, fails(clone))).toEqual({
-      foreign: `${clone} cannot be read, so it is not used`,
+      foreign: `the access list of ${clone} cannot be read (blocked), so ${clone} is not used`,
       readError: new Error(`the access list of ${clone} cannot be read (blocked)`),
     })
     expect(() => checkMirrorDir(root, undefined, fails(marker))).toThrow(

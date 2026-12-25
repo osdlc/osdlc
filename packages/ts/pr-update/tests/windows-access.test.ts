@@ -8,7 +8,7 @@ import {
   type Stats,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 import { runChecked, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -169,6 +169,13 @@ describe('accessReader', () => {
     expect(asked).toHaveLength(1)
   })
 
+  test('a path too long for .NET is handed over in the form it takes', () => {
+    const dir = join(scratch, ...Array.from({ length: 5 }, () => 'd'.repeat(60)))
+    mkdirSync(dir, { recursive: true })
+    accessReader(() => powershell).read(dir, statSync(dir))
+    expect(asked).toEqual([[win32.toNamespacedPath(realOr(dir))]])
+  })
+
   test('a file that changed is read again', () => {
     const reader = accessReader(() => powershell)
     const st = statSync(scratch)
@@ -218,7 +225,7 @@ describe('what cannot be read', () => {
         if (st.isSymbolicLink()) throw new Error('asked about the link')
         return true
       },
-      { platform: 'linux', uid: 1, gid: 1 },
+      { platform: 'win32', access: () => profile },
     )
     expect(why).toBe(`${at} is a symbolic link`)
   })
