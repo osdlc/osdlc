@@ -300,7 +300,7 @@ fn agrees_non_markdown_files_need_their_extension() {
 // Step 4 vs the crate's basename fallback — the largest behavioural difference
 // ---------------------------------------------------------------------------
 
-/// `LinkIndex::resolve` (src/lib.rs:368-373) retries a pathed miss as its bare
+/// `LinkIndex::resolve_from` retries a pathed miss as its bare
 /// basename. Obsidian has no such step: candidates come from the basename
 /// multimap and step 9 can only *remove* them, so when the written folder does
 /// not suffix-match any candidate the result is `[]` — an unresolved link.
@@ -366,8 +366,8 @@ fn agrees_a_link_to_nothing_resolves_to_nothing() {
 // Step 6 — relative links
 // ---------------------------------------------------------------------------
 
-/// `normalize_target` (src/lib.rs:310-312) strips a leading `./` and treats the
-/// rest as a vault-wide target. Obsidian resolves `./` against the SOURCE
+/// With no linking note, `resolve` has only `normalize_target`, which strips a
+/// leading `./` and leaves a vault-wide target. Obsidian resolves `./` against the SOURCE
 /// note's folder, so the two answers only coincide by luck.
 #[test]
 fn diverges_dot_slash_is_flattened_instead_of_resolved_against_the_source() {
@@ -379,8 +379,8 @@ fn diverges_dot_slash_is_flattened_instead_of_resolved_against_the_source() {
     // Some("relative/nested/sibling.md").
 }
 
-/// `../` is not handled at all: it survives normalisation, misses the index,
-/// and then the basename fallback discards the whole relative prefix.
+/// With no linking note, `../` is not handled at all: it survives
+/// normalisation, misses the index, and then the basename fallback discards the whole relative prefix.
 #[test]
 fn diverges_dot_dot_slash_falls_through_to_the_basename_fallback() {
     assert_eq!(
@@ -455,6 +455,24 @@ fn agrees_an_exact_path_beats_a_longer_path_that_ends_with_it() {
     );
 }
 
+/// Only from the root, though. `resolve_from` looks for a candidate in the
+/// linking note's folder first, so from inside `deeper/` the longer path wins.
+/// `resolve_strict` takes the exact path from anywhere.
+#[test]
+fn diverges_an_exact_path_loses_to_the_linking_notes_folder() {
+    let idx = fixture();
+    let from = "deeper/some-note.md";
+    assert_eq!(
+        idx.resolve_from("suffix/target", from),
+        Some("deeper/suffix/target.md")
+    );
+    assert_eq!(
+        idx.resolve_strict("suffix/target", from),
+        Ok("suffix/target.md")
+    );
+    // Obsidian: Some("suffix/target.md"), from any folder.
+}
+
 // ---------------------------------------------------------------------------
 // Step 8 — rooted links
 // ---------------------------------------------------------------------------
@@ -492,7 +510,7 @@ fn diverges_rooted_links_fall_back_instead_of_failing() {
 }
 
 /// And a rooted link to a vault-root file fails, because the fallback bails
-/// when the only slash is at index 0 (src/lib.rs:370-372).
+/// when the only slash is at index 0.
 #[test]
 fn diverges_a_rooted_link_to_a_root_level_file_resolves_to_nothing() {
     let idx = fixture();
@@ -609,7 +627,7 @@ fn agrees_matching_is_case_insensitive_including_non_ascii() {
 
 /// Obsidian NFC-normalises BOTH the path index and the linktext before
 /// comparing, precisely so a macOS-decomposed filename matches a composed link.
-/// `normalize_target` (src/lib.rs:308-318) does no normalisation at all, so an
+/// `normalize_target` does no Unicode normalisation at all, so an
 /// NFD path and an NFC link are two different keys.
 #[test]
 fn diverges_no_nfc_normalisation_on_either_side() {
@@ -633,7 +651,7 @@ fn diverges_no_nfc_normalisation_on_either_side() {
 }
 
 /// Obsidian folds `U+00A0` and `U+202F` to a plain space in PATHS (`Ml` inside
-/// `normalizePath`) and `U+00A0` only in LINK TEXT. `wikilink` folds neither,
+/// `normalizePath`) and `U+00A0` only in LINK TEXT. This crate folds neither,
 /// which diverges in both directions.
 #[test]
 fn diverges_no_nbsp_folding_in_paths_or_link_text() {
@@ -648,7 +666,7 @@ fn diverges_no_nbsp_folding_in_paths_or_link_text() {
     );
 
     // U+202F is Obsidian's own asymmetry bug: the path folds, the link text
-    // does not, so the link NEVER matches its file. `wikilink` folds neither
+    // does not, so the link NEVER matches its file. This crate folds neither
     // and therefore resolves where Obsidian silently fails.
     assert_eq!(
         idx.resolve("nnbsp\u{202f}name"),
@@ -842,9 +860,9 @@ fn agrees_embeds_and_links_are_distinct_kinds() {
 
 /// The compiler needs to REFUSE `![[note#heading]]` and `![[note#^blockid]]`
 /// in Alpha. `body_links` cannot express that: `RawLink` carries only
-/// target/kind/field (src/lib.rs:31-38), so a sectioned embed is
-/// indistinguishable from a whole-note embed once harvested. Only the
-/// lower-level `parse_inner` retains the subpath.
+/// target/kind/field, so a sectioned embed is indistinguishable from a
+/// whole-note embed once harvested. `body_links_spanned` and the lower-level
+/// `parse_inner` retain the subpath.
 #[test]
 fn diverges_body_links_discards_the_subpath_a_compiler_must_refuse_on() {
     // `parsing/subpaths.md` writes `![[note]]`, `![[note#Heading]]` and
@@ -896,7 +914,8 @@ fn agrees_non_markdown_embeds_are_harvested_with_their_extension() {
 
 /// `body_links` reports no byte or char offsets, so a caller cannot splice a
 /// rewritten link back into the source. Obsidian's `LinkCache`/`EmbedCache`
-/// carry `position`, which is what the compiler's rewrite step needs.
+/// carry `position`, which is what the compiler's rewrite step needs, and so
+/// does what `body_links_spanned` returns.
 #[test]
 fn diverges_harvested_links_carry_no_position() {
     // `parsing/embeds.md` writes `[[snippet]]` twice, in two different places.
@@ -1120,7 +1139,7 @@ fn diverges_markdown_links_to_unrenderable_files_are_not_harvested() {
 // ---------------------------------------------------------------------------
 
 /// Obsidian's `FrontmatterLinkCache` carries the full YAML key path, so a link
-/// nested inside a mapping is addressable. `frontmatter_links` (src/lib.rs:224)
+/// nested inside a mapping is addressable. `frontmatter_links`
 /// labels everything with the TOP-LEVEL key only.
 #[test]
 fn diverges_nested_frontmatter_links_report_only_the_top_level_key() {

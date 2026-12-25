@@ -84,8 +84,10 @@ export interface Runners {
    * `stored` settles once the store is written. Await `stored` before the
    * process exits.
    *
-   * A runner that had not answered when `options.signal` aborted is not
-   * stored, here or by `collectAndCache`, because its report can be partial.
+   * A runner that had a tool killed by a timeout or a signal, or had not
+   * answered when `options.signal` aborted or command-seam's signal
+   * forwarding began to end the process, is not stored, here or by
+   * `collectAndCache`, because its report can be partial.
    *
    * @experimental
    */

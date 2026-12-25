@@ -648,6 +648,14 @@
           "expect": false
         },
         {
+          "name": "negated class: a range that ends at U+D7FF leaves the characters above the surrogates",
+          "input": {
+            "a": "[!\u0000-퟿]",
+            "b": "?"
+          },
+          "expect": true
+        },
+        {
           "name": "depth: 64 nested brace groups are accepted",
           "input": {
             "a": "{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
@@ -764,6 +772,50 @@
           "error": {
             "kind": "unsupported_syntax"
           }
+        },
+        {
+          "name": "syntax: an extglob holding a slash throws UNSUPPORTED_SYNTAX",
+          "input": {
+            "a": "+(a/b)",
+            "b": "a"
+          },
+          "error": {
+            "kind": "unsupported_syntax"
+          }
+        },
+        {
+          "name": "syntax: an extglob that closes two segments on throws UNSUPPORTED_SYNTAX",
+          "input": {
+            "a": "src/@(a/b/c)",
+            "b": "a"
+          },
+          "error": {
+            "kind": "unsupported_syntax"
+          }
+        },
+        {
+          "name": "syntax: +(a/b with no closing parenthesis is plain text",
+          "input": {
+            "a": "+(a/b",
+            "b": "\\+\\(a/b"
+          },
+          "expect": true
+        },
+        {
+          "name": "syntax: +(a\\)/b with an escaped closing parenthesis is plain text",
+          "input": {
+            "a": "+(a\\)/b",
+            "b": "\\+\\(a\\)/b"
+          },
+          "expect": true
+        },
+        {
+          "name": "syntax: +\\(a/b) with an escaped opening parenthesis is plain text",
+          "input": {
+            "a": "+\\(a/b)",
+            "b": "\\+\\(a/b\\)"
+          },
+          "expect": true
         },
         {
           "name": "syntax: x}/{y as a pattern is plain text and matches itself",
@@ -885,6 +937,17 @@
           "input": {
             "a": "[A-Z]",
             "b": "q",
+            "opts": {
+              "caseInsensitive": true
+            }
+          },
+          "expect": true
+        },
+        {
+          "name": "caseInsensitive: a negated class that folds away a to z still meets ?",
+          "input": {
+            "a": "[!\u0000-`]",
+            "b": "?",
             "opts": {
               "caseInsensitive": true
             }
@@ -1439,6 +1502,25 @@
           "expect": "`"
         },
         {
+          "name": "witness: a negated range that ends at U+D7FF gives U+E000",
+          "input": {
+            "a": "[!\u0000-퟿]",
+            "b": "?"
+          },
+          "expect": ""
+        },
+        {
+          "name": "witness: a negated class that folds away a to z gives the character after z",
+          "input": {
+            "a": "[!\u0000-`]",
+            "b": "?",
+            "opts": {
+              "caseInsensitive": true
+            }
+          },
+          "expect": "{"
+        },
+        {
           "name": "witness: keeps searching past an empty segment before a brace of nothing",
           "input": {
             "a": "a/**/{,x}",
@@ -1957,6 +2039,49 @@
           "error": {
             "kind": "io_error"
           }
+        },
+        {
+          "name": "filesInScope: a .. in cwd is resolved in the text of the path",
+          "input": {
+            "tree": [
+              "a.ts"
+            ],
+            "cwd": "missing/..",
+            "patterns": [
+              "**"
+            ]
+          },
+          "expect": [
+            "a.ts"
+          ]
+        },
+        {
+          "name": "filesInScope: a cwd of link/.. is the directory that holds the link, also with absolute",
+          "input": {
+            "tree": [
+              "a/b/c.ts",
+              "a/d.ts",
+              "top.ts"
+            ],
+            "symlinks": {
+              "link": "a/b"
+            },
+            "cwd": "link/..",
+            "patterns": [
+              "**"
+            ],
+            "opts": {
+              "absolute": true
+            }
+          },
+          "expect": [
+            "a/b/c.ts",
+            "a/d.ts",
+            "top.ts"
+          ],
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "filesInScope: an unreadable directory throws IO_ERROR",

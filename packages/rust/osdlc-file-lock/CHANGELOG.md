@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.4](https://github.com/osdlc/osdlc/compare/osdlc-file-lock/v0.4.3...osdlc-file-lock/v0.4.4) - 2026-12-25
+
+### Other
+
+- report a lock that can never be taken instead of waiting, and keep a taker's lock on release
+
 ## [0.4.3](https://github.com/osdlc/osdlc/compare/osdlc-file-lock/v0.4.2...osdlc-file-lock/v0.4.3) - 2026-12-13
 
 ### Other

@@ -6,7 +6,7 @@
 //! the tags found in a body under all three dialects, and each `tag_at` case
 //! the tag at an offset. This crate is the
 //! family's reference: its generator, `tests/conformance/write.rs`, writes
-//! every `expect` from `tests/conformance/run.rs`, which this test shares.
+//! every `expect` but `renderer_only`'s from `tests/conformance/run.rs`, which this test shares.
 //!
 //! The `renderer_only` section is the answer of a renderer that reads the
 //! syntax tree, where a source scan cannot match it (markup right before a

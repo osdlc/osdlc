@@ -33,6 +33,23 @@ describe('wrapText', () => {
     expect(wrapText(text, 20)).toBe(text)
   })
 
+  test('closes a fence only with one of the same character, as long or longer, and no text after', () => {
+    const blocks = [
+      '````\n```\na b c d e f\n```\ng h i j k l\n````',
+      '```\n```js\na b c d e f\n```',
+      '~~~ sh\n```\na b c d e f\n~~~',
+      '```\na b c d e f\n`````',
+      '  ```\na b c d e f\n  ```  ',
+    ]
+    for (const block of blocks) {
+      expect(wrapText(`${block}\none two three`, 9)).toBe(`${block}\none two\nthree`)
+    }
+  })
+
+  test('inline code at the start of a line opens no fenced block', () => {
+    expect(wrapText('```a``` b c d e', 9)).toBe('```a``` b\nc d e')
+  })
+
   test('counts wide characters as two columns', () => {
     expect(wrapText('日本語 日本語 日本語', 14)).toBe('日本語 日本語\n日本語')
   })

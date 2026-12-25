@@ -123,7 +123,7 @@ import {
   sweepNotes,
   type RepoNote,
 } from './types.ts'
-import { errorText, mayExist } from './util.ts'
+import { errorText, mayExist, readErrorText } from './util.ts'
 import {
   operationsPhrase,
   reflogOnlyCommits,
@@ -1120,11 +1120,15 @@ function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean)
     )
   }
   if (report.error === null) {
-    const own = readIndexHazards(git.at(path), path)
-    if (own.nestedRepositories.length > 0) {
-      reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
+    try {
+      const own = readIndexHazards(git.at(path), path)
+      if (own.nestedRepositories.length > 0) {
+        reasons.push(`${path} holds nested repositories (${own.nestedRepositories.join(', ')})`)
+      }
+      if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
+    } catch (err) {
+      reasons.push(`could not read the worktree (${readErrorText(err)})`)
     }
-    if (own.hiddenIndexPaths.length > 0) reasons.push(`${path} hides edits behind index flags`)
   }
   reasons.push(...submoduleHazards(report, { discard: a.discardNamed, abandon: a.abandonNamed }))
   if (reasons.length > 0) {

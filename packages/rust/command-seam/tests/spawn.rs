@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use command_seam::{
     ClassifyContext, CommandFailureKind, CommandRunner, Outcome, RunOptions, SpawnProblem,
-    SpawnRunner, StopReason, args, classify_failure, run_checked, shell_join,
+    SpawnRunner, SpawnStreamRunner, StopReason, StreamRunner, args, classify_failure, run_checked,
+    shell_join,
 };
 
 fn sh(script: &str, opts: &RunOptions) -> command_seam::CommandResult {
@@ -159,6 +160,51 @@ fn a_cwd_that_is_a_file_is_bad_cwd_too() {
         r.stop().unwrap().reason,
         StopReason::Spawn(SpawnProblem::BadCwd)
     );
+}
+
+#[test]
+fn a_cwd_without_search_permission_is_bad_cwd_not_not_executable() {
+    use std::fs::{Permissions, metadata, set_permissions};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let locked = dir.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    set_permissions(&locked, Permissions::from_mode(0o644)).unwrap();
+    // Root enters any folder, so there is nothing to see when it runs the tests.
+    if metadata(locked.join(".")).is_ok() {
+        return;
+    }
+    let opts = RunOptions::in_dir(&locked);
+    for r in [
+        sh("true", &opts),
+        SpawnStreamRunner::new("true").run(&[], &opts),
+    ] {
+        assert_eq!(
+            r.stop().unwrap().reason,
+            StopReason::Spawn(SpawnProblem::BadCwd)
+        );
+        let f = classify_failure(&r, &ClassifyContext::default()).unwrap();
+        assert_eq!(f.kind, CommandFailureKind::BadCwd);
+        assert_eq!(
+            f.message,
+            "The working directory cannot be entered: permission denied."
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cwd_just_under_the_path_length_limit_is_used() {
+    // 4095 bytes is the longest path Linux takes, so nothing can be added to it.
+    let dir = tempfile::tempdir().unwrap();
+    let mut deep = dir.path().canonicalize().unwrap();
+    while deep.as_os_str().len() < 4095 {
+        let left = 4095 - deep.as_os_str().len() - 1;
+        deep.push("d".repeat(if left <= 100 { left } else { 50 }));
+    }
+    std::fs::create_dir_all(&deep).unwrap();
+    let r = sh("exit 0", &RunOptions::in_dir(&deep));
+    assert_eq!(r.outcome, Outcome::Exited(0));
 }
 
 #[test]

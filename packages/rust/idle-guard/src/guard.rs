@@ -44,7 +44,7 @@ pub trait BusySource: Send + Sync {
 pub struct Status {
     /// Whether any token is held or any source is busy.
     pub busy: bool,
-    /// How long the guard has been quiet.
+    /// How long the guard has been quiet. Zero while it is busy.
     pub idle_for: Duration,
     /// Each active reason and how many holds it has.
     pub reasons: BTreeMap<String, usize>,
@@ -56,6 +56,8 @@ pub struct Status {
 struct State {
     last_activity: Duration,
     held: BTreeMap<&'static str, usize>,
+    /// How many tokens have been dropped, so a check can tell that one was.
+    released: u64,
     draining: bool,
 }
 
@@ -157,7 +159,7 @@ impl IdleGuard {
         let polled = self.busy_sources();
         let now = self.inner.clock.now();
         let mut st = lock(&self.inner.state);
-        if !polled.is_empty() {
+        if !polled.is_empty() || !st.held.is_empty() {
             // A source that is busy now and quiet a second later has just been active.
             st.last_activity = now;
         }
@@ -177,7 +179,7 @@ impl IdleGuard {
         }
     }
 
-    /// How long the guard has been quiet.
+    /// How long the guard has been quiet. Zero while it is busy.
     pub fn idle_for(&self) -> Duration {
         self.status().idle_for
     }
@@ -195,7 +197,9 @@ impl IdleGuard {
 
     /// If the guard is idle, stop taking new requests ([`crate::IdleLayer`] answers 503) and return
     /// true. Check and flag are one step: a request that arrives first makes this false, one after
-    /// is refused, never cut off. The flag then stays set; a busy source still makes this false.
+    /// is refused, never cut off. The flag then stays set until
+    /// [`cancel_shutdown`](Self::cancel_shutdown). A later call is false while a source is busy, and
+    /// true otherwise, even with a token held.
     pub fn begin_shutdown(&self) -> bool {
         let polled = self.busy_sources();
         let now = self.inner.clock.now();
@@ -214,12 +218,24 @@ impl IdleGuard {
         st.draining
     }
 
-    /// True when shutdown has begun, nothing is held and no source is busy: flush and exit. A
-    /// source that turns busy after this check is polled, not locked, so nothing holds it off.
+    /// True when shutdown has begun, nothing is held and no source is busy: flush and exit. Nothing
+    /// holds off a source that turns busy, or a [`busy`](Self::busy) token taken, after this check.
+    /// Sources are asked one by one, so work that moves from one source to another meanwhile can be
+    /// missed: hold a token across such a move.
     pub fn commit_shutdown(&self) -> bool {
-        let polled = self.busy_sources();
-        let st = lock(&self.inner.state);
-        st.draining && st.held.is_empty() && polled.is_empty()
+        loop {
+            let released = lock(&self.inner.state).released;
+            let polled = self.busy_sources();
+            let st = lock(&self.inner.state);
+            if !st.draining || !st.held.is_empty() || !polled.is_empty() {
+                return false;
+            }
+            // A token dropped since the poll may have left its work to a source that had already
+            // answered "not busy". Ask again.
+            if st.released == released {
+                return true;
+            }
+        }
     }
 
     /// Undo [`begin_shutdown`](Self::begin_shutdown) (work appeared) and restart the idle count.
@@ -244,6 +260,7 @@ impl IdleGuard {
                 st.held.remove(reason);
             }
         }
+        st.released = st.released.wrapping_add(1);
         st.last_activity = now;
     }
 }
@@ -440,5 +457,57 @@ mod tests {
         assert!(g.begin_shutdown());
         assert!(g.is_draining());
         assert!(g.begin_shutdown());
+    }
+
+    #[test]
+    fn a_held_token_means_no_quiet_time() {
+        let (clock, g) = guard();
+        let token = g.busy("job");
+        clock.advance(3 * 60 * MIN);
+        let s = g.status();
+        assert!(s.busy);
+        assert_eq!(s.idle_for, Duration::ZERO);
+        assert_eq!(g.idle_for(), Duration::ZERO);
+        drop(token);
+    }
+
+    /// Hands work over from a token to itself while it is asked: it answers "not busy", and then
+    /// the work turns the source busy and drops its token, as a job does that leaves a pending
+    /// write behind.
+    struct Handover {
+        token: Mutex<Option<BusyToken>>,
+        pending: AtomicBool,
+    }
+    impl BusySource for Handover {
+        fn reason(&self) -> &'static str {
+            "pending-write"
+        }
+        fn busy(&self) -> bool {
+            let answer = self.pending.load(Ordering::SeqCst);
+            if let Some(token) = lock(&self.token).take() {
+                self.pending.store(true, Ordering::SeqCst);
+                drop(token);
+            }
+            answer
+        }
+    }
+
+    #[test]
+    fn commit_sees_work_handed_from_a_token_to_a_source() {
+        let (clock, g) = guard();
+        let source = Arc::new(Handover {
+            token: Mutex::new(None),
+            pending: AtomicBool::new(false),
+        });
+        g.add_source(source.clone());
+        clock.advance(10 * MIN);
+        assert!(g.begin_shutdown());
+        *lock(&source.token) = Some(g.busy("job"));
+        assert!(
+            !g.commit_shutdown(),
+            "the source turned busy during the check"
+        );
+        source.pending.store(false, Ordering::SeqCst);
+        assert!(g.commit_shutdown());
     }
 }

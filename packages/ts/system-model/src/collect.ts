@@ -17,7 +17,7 @@
  * The cache (`cached.ts`) sits above this and uses `probeObserver`.
  */
 
-import type { AsyncCommandRunner } from '@osdlc/command-seam'
+import { forwardedSignal, type AsyncCommandRunner } from '@osdlc/command-seam'
 
 import {
   boundRunners,
@@ -79,8 +79,9 @@ export interface ProbeRecord {
 
 export interface InternalCollectOptions extends CollectOptions {
   /**
-   * Called for each probe that answered before its timeout and before
-   * `signal` aborted. Not called for a withheld runner.
+   * Called for each probe whose answer can be stored: it came before the
+   * timeout, before `signal` aborted or a signal was forwarded, and with none
+   * of the runner's tools killed. Not called for a withheld runner.
    */
   probeObserver?: ((probe: ProbeRecord) => void) | undefined
 }
@@ -237,14 +238,20 @@ export async function collectRunners(
       const own: RunnerContext = {
         ...ctx,
         signal: ownSignal,
-        runner: boundRunners(makeRunner, ownSignal, limit),
+        // Without execution, the context's own runner stays: it refuses every call.
+        runner: allowExec ? boundRunners(makeRunner, ownSignal, limit) : ctx.runner,
       }
-      const recording = observer === undefined ? own : recordReads(own, reads, queries, lookups)
-
-      // Whether the caller had aborted by the time the runner answered. Read
-      // then, because another runner's callback can abort before the report
-      // is handled below.
-      let stopped = false
+      // Whether the answer can be partial: a tool of this runner was killed, or
+      // by the time the runner answered the caller had aborted or the host was
+      // stopping on a signal. The last two are read then, because another
+      // runner's callback can abort before the report is handled below.
+      let partial = false
+      const recording =
+        observer === undefined
+          ? own
+          : recordReads(own, reads, queries, lookups, () => {
+              partial = true
+            })
       const startedAt = performance.now()
       const work = (async (): Promise<RunnerReport> => {
         try {
@@ -253,7 +260,7 @@ export async function collectRunners(
         } catch (err) {
           return failed(describe(err))
         } finally {
-          stopped = signal.aborted
+          partial ||= signal.aborted || forwardedSignal() !== undefined
         }
       })()
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -273,9 +280,9 @@ export async function collectRunners(
       const durationMs = performance.now() - startedAt
       options.onProbe?.({ runner: spec.id, durationMs })
       // A probe cut off at its timeout read only part of what it needs, so it
-      // is not stored. Nor is one that was still running when the caller
-      // aborted: with its tool killed, a runner can still answer `ok`, with less.
-      if (answer !== null && !stopped) {
+      // is not stored. Nor is a partial one: with its tool killed, a runner can
+      // still answer `ok`, with less.
+      if (answer !== null && !partial) {
         observer?.({
           runner: spec.id,
           kind: spec.role.kind,
@@ -356,15 +363,32 @@ export function execWithheldReport(
   }
 }
 
-/** A copy of a context that records every path read, pattern listed and binary looked up through it. */
+/**
+ * A copy of a context that records every path read, pattern listed and binary
+ * looked up through it. `onKilled` is called when a command it ran was killed:
+ * by its timeout, or by a signal such as a forwarded Ctrl-C. A tool that
+ * catches the signal and exits by itself does not count as killed.
+ */
 function recordReads<C extends ProviderContext>(
   ctx: C,
   reads: Set<string>,
   queries: Set<string>,
   lookups: Map<string, string | null>,
+  onKilled: () => void,
 ): C {
   return {
     ...ctx,
+    runner: (binary: string) => {
+      const inner = ctx.runner(binary)
+      return {
+        binary: inner.binary,
+        run: async (argv, opts) => {
+          const result = await inner.run(argv, opts)
+          if (result.reason === 'signal' || result.reason === 'timeout') onKilled()
+          return result
+        },
+      }
+    },
     which: (binary: string) => {
       const found = ctx.which(binary)
       lookups.set(binary, found)

@@ -303,7 +303,7 @@ pub enum ConceptKind {
 }
 
 impl ConceptKind {
-    /// Every variant, in declaration order.
+    /// Every variant, in the order [`concepts`] and [`matrix`] list them.
     pub const ALL: &'static [ConceptKind] = &[
         ConceptKind::Field,
         ConceptKind::Asset,
@@ -544,7 +544,7 @@ pub fn concepts() -> Vec<Concept> {
             key: kind.as_str().to_owned(),
             summary: format!("does this crate render a {} for the runtime", kind.as_str()),
             note: Some(
-                "a claim about this crate's renderers; whether the harness reads what they write is what the hook-event claims source",
+                "a claim about this crate's renderers; a claim's own note says where the harness is known not to read what they write",
             ),
             evidence: None,
         });
@@ -731,6 +731,21 @@ pub(crate) fn derived_assets(runtime: RuntimeId) -> BTreeMap<AssetKind, Claim> {
             (*kind, Claim::derived(support, source))
         })
         .collect()
+}
+
+/// Adds to one derived asset claim a caveat the derivation cannot know: that
+/// the harness does not read the file this crate writes.
+pub(crate) fn note_asset(
+    assets: &mut BTreeMap<AssetKind, Claim>,
+    kind: AssetKind,
+    note: &'static str,
+    evidence: Evidence,
+) {
+    let claim = assets
+        .get_mut(&kind)
+        .expect("derived_assets answers every asset kind");
+    claim.note = Some(note);
+    claim.evidence = Some(evidence);
 }
 
 /// Override-key claims read from one dialect: every field it renders, under
@@ -1139,6 +1154,33 @@ mod tests {
                 "{}",
                 kind.as_str()
             );
+        }
+    }
+
+    /// The gaps between the files this crate writes and the ones each harness
+    /// reads.
+    #[test]
+    fn a_file_the_harness_does_not_read_is_noted_with_a_source() {
+        for (runtime, kinds) in [
+            (RuntimeId::ClaudeCode, &[AssetKind::Hook][..]),
+            (RuntimeId::CodexCli, &[AssetKind::Agent]),
+            (
+                RuntimeId::OpenCode,
+                &[AssetKind::Hook, AssetKind::McpServer],
+            ),
+            (
+                RuntimeId::Amp,
+                &[AssetKind::Agent, AssetKind::Hook, AssetKind::McpServer],
+            ),
+        ] {
+            let assets = runtimes::declaration_for(runtime).assets;
+            for (kind, claim) in &assets {
+                assert_eq!(
+                    claim.note.is_some() && claim.evidence.is_some(),
+                    kinds.contains(kind),
+                    "{runtime:?} {kind:?}"
+                );
+            }
         }
     }
 

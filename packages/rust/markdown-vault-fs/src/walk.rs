@@ -35,6 +35,7 @@ use vfs_seam::{Vfs, VfsError};
 use vfs_walk::{Candidate, Symlinks};
 
 use crate::hide::{self, HideRules};
+use crate::path::is_ignorable;
 
 /// Which entries a walk can see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,10 @@ pub enum Visibility {
 
 impl Visibility {
     fn skips(&self, name: &str) -> bool {
+        // A file system that skips characters that draw nothing opens
+        // `.obsidian` under a name that starts with one. A note with nothing
+        // else before its `.md` counts as hidden too.
+        let name = name.trim_start_matches(is_ignorable);
         match self {
             Visibility::ContentNotes => name.starts_with('.') || name.starts_with('_'),
             Visibility::IncludingUnderscore => name.starts_with('.'),
@@ -152,7 +157,8 @@ pub struct WalkOptions {
     /// semantics the node scanners already have, and "fixing" it to globbing
     /// would silently change which files people's saved excludes match.
     pub exclude: Vec<String>,
-    /// Skip files smaller than this. Use it to drop icons and other tiny images.
+    /// Skip files smaller than this. Use it to drop icons and other tiny
+    /// images. A symlink is measured by its own size, not its target's.
     pub min_bytes: u64,
     /// Vault-relative subtrees to walk, in precedence order. Empty — the
     /// default — walks the whole vault.
@@ -173,8 +179,9 @@ pub struct WalkOptions {
     pub hide: Hide,
     /// Fail the walk with [`WalkError::Symlink`] on a symlink the walk can
     /// see, instead of listing it. Off by default: a symlink is listed as a
-    /// file (see [`Entry::is_symlink`]) and a symlinked folder is never
-    /// entered.
+    /// file (see [`Entry::is_symlink`]) and a symlinked folder below the
+    /// walk's start is never entered. The start itself, the vault folder or a
+    /// root, is entered even where it is a symlink, with this on too.
     pub refuse_symlinks: bool,
     /// What the walk does when a folder cannot be listed or a file cannot be
     /// statted. [`Errors::Skip`] by default: a folder that cannot be listed
@@ -273,7 +280,10 @@ pub struct WalkOutcome {
     pub entries: Vec<Entry>,
     /// Configured roots that do not exist. Reported, never fatal: a vault
     /// legitimately lacks a root until the user creates it, and the UI says so
-    /// rather than silently reporting zero files.
+    /// rather than silently reporting zero files. A root the walk cannot get
+    /// at for another reason, such as a folder above it that it may not
+    /// enter, is here under [`Errors::Skip`] only: [`Errors::Report`] puts it
+    /// in [`WalkOutcome::errors`], and [`Errors::Propagate`] fails the walk.
     pub missing_roots: Vec<String>,
     /// Each folder the walk could not list and each file it lists but could
     /// not stat, in the order met, once each. A file that went away between
@@ -350,11 +360,12 @@ pub fn walk_reporting(
     if rooted {
         for root in &opts.roots {
             let rel = relative_root(root);
+            let start = join_rel(vault_dir, &rel);
             // A root that climbs out of the vault yields nothing.
-            if rel.split('/').any(|seg| seg == "..") {
+            if climbs_out(vault_dir, &start) || rel.split('/').any(|seg| seg == "..") {
                 continue;
             }
-            if !vfs.exists(&join_rel(vault_dir, &rel)) {
+            if !vfs.exists(&start) && (opts.errors == Errors::Skip || !unreachable(vfs, &start)) {
                 missing_roots.push(root.clone());
                 continue;
             }
@@ -404,6 +415,19 @@ pub fn walk_reporting(
         entries,
         missing_roots,
         errors,
+    })
+}
+
+/// Whether `path`, which [`Vfs::exists`] denies, may be there all the same:
+/// a stat fails, and not because nothing is there or the host has no such
+/// names.
+fn unreachable(vfs: &dyn Vfs, path: &Path) -> bool {
+    use std::io::ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
+    vfs.metadata(path).is_err_and(|e| {
+        !matches!(
+            e.kind(),
+            NotFound | NotADirectory | InvalidFilename | InvalidInput
+        )
     })
 }
 
@@ -525,7 +549,8 @@ impl WalkOptions {
     /// when the file system answers for a name the first listing lacked.
     ///
     /// Expects the normalised form [`crate::path::lexical::validate_relative`]
-    /// returns. A path with an empty, `.` or `..` segment is outside.
+    /// returns. A path with an empty, `.` or `..` segment is outside, and so is
+    /// one with a drive in it (`Notes/C:/x.md`) on Windows.
     pub fn admission(&self, vfs: &dyn Vfs, vault_dir: &Path, rel: &str) -> Admission {
         let hide = self.hide_rules(vfs, vault_dir);
         let mut listings = Listings::default();
@@ -585,6 +610,7 @@ impl WalkOptions {
         if rel
             .split('/')
             .any(|s| s.is_empty() || s == "." || s == "..")
+            || climbs_out(vault_dir, &join_rel(vault_dir, rel))
             || !self.visibility.admits_path(rel)
             || hide.is_some_and(|h| h.hides_path(rel, false))
             || !self.collects(rel, rel.rsplit('/').next().unwrap_or(rel))
@@ -618,7 +644,10 @@ impl WalkOptions {
             self.roots
                 .iter()
                 .map(|r| relative_root(r))
-                .filter(|root| !root.split('/').any(|seg| seg == ".."))
+                .filter(|root| {
+                    !climbs_out(vault_dir, &join_rel(vault_dir, root))
+                        && !root.split('/').any(|seg| seg == "..")
+                })
                 .filter_map(|root| start_of(&root))
                 .collect()
         };
@@ -701,6 +730,13 @@ fn relative_root(root: &str) -> String {
         .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Whether `joined`, [`join_rel`]'s answer, left the vault: on Windows a
+/// segment that names a drive (`C:`) or starts with `\` replaces the vault
+/// folder.
+fn climbs_out(vault_dir: &Path, joined: &Path) -> bool {
+    !joined.starts_with(vault_dir)
 }
 
 /// Folder listings read for one admission or one batch.
@@ -1065,6 +1101,11 @@ mod tests {
         assert!(!p.admits_path("Notes/.env"));
         // A leading dot is not the same as a dot in the name.
         assert!(p.admits_path("Notes/v1.2 comparison.md"));
+        // Nor does a character that draws nothing hide the dot.
+        assert!(!p.admits_path("\u{200c}.obsidian/workspace.json"));
+        assert!(!Visibility::ContentNotes.admits_path("\u{feff}_system/x.md"));
+        assert!(p.admits_path("\u{feff}Notes/a.md"));
+        assert!(!p.admits_path("Notes/\u{200b}.md"));
         assert!(p.admits_path("My ..dotfiles note.md"));
     }
 
@@ -1351,6 +1392,9 @@ mod tests {
         /// The folder at `path` cannot be listed, as one searchable but not
         /// readable leaves it.
         List,
+        /// Nothing at or under `path` can be reached, as a folder above it
+        /// that is not searchable leaves it.
+        Reach,
         /// The file at `path` stats as a folder, as one replaced by a folder
         /// after its folder was listed does.
         Folder,
@@ -1377,11 +1421,14 @@ mod tests {
                 };
                 return self.inner.metadata(&real);
             }
+            if self.call == Call::Reach && path.starts_with(&self.path) {
+                return Err(denied(path));
+            }
             if path == self.path {
                 match &self.call {
                     Call::Stat => return Err(denied(path)),
                     Call::Folder => return Ok(vfs_seam::Metadata::dir_ns(None)),
-                    Call::Alias(_) | Call::List => {}
+                    Call::Alias(_) | Call::List | Call::Reach => {}
                 }
             }
             self.inner.metadata(path)
@@ -1390,7 +1437,9 @@ mod tests {
             self.inner.read_file(path)
         }
         fn read_dir(&self, path: &Path) -> Result<Vec<vfs_seam::DirEntry>, vfs_seam::VfsError> {
-            if self.call == Call::List && path == self.path {
+            if (self.call == Call::List && path == self.path)
+                || (self.call == Call::Reach && path.starts_with(&self.path))
+            {
                 return Err(denied(path));
             }
             if let Call::Alias(real) = &self.call
@@ -1418,7 +1467,7 @@ mod tests {
             self.inner.create_dir_all(path)
         }
         fn exists(&self, path: &Path) -> bool {
-            self.inner.exists(path)
+            !(self.call == Call::Reach && path.starts_with(&self.path)) && self.inner.exists(path)
         }
         fn is_executable(&self, path: &Path) -> bool {
             self.inner.is_executable(path)
@@ -1603,6 +1652,64 @@ mod tests {
                 .errors
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_root_that_cannot_be_reached_is_an_error_not_a_missing_root() {
+        let d = fixture();
+        let vfs = Denied {
+            inner: &d,
+            path: Path::new(V).join("Zed/deep"),
+            call: Call::Reach,
+        };
+        let opts = |errors| WalkOptions {
+            roots: vec!["Notes".into(), "Zed/deep".into(), "nope".into()],
+            errors,
+            ..WalkOptions::content_notes()
+        };
+        let notes = ["Notes/alpha.md", "Notes/beta.md"];
+
+        let out = walk_reporting(&vfs, Path::new(V), &opts(Errors::Report)).unwrap();
+        assert_eq!(rels(out.entries), notes);
+        assert_eq!(out.missing_roots, ["nope"]);
+        let paths: Vec<&Path> = out.errors.iter().map(|e| e.path()).collect();
+        assert_eq!(paths, [Path::new(V).join("Zed/deep")]);
+
+        assert!(matches!(
+            walk(&vfs, Path::new(V), &opts(Errors::Propagate)),
+            Err(WalkError::Io(e)) if e.path() == Path::new(V).join("Zed/deep")
+        ));
+
+        // A walk that skips errors has nowhere else to say it.
+        let out = walk_reporting(&vfs, Path::new(V), &opts(Errors::Skip)).unwrap();
+        assert_eq!(rels(out.entries), notes);
+        assert_eq!(out.missing_roots, ["Zed/deep", "nope"]);
+        assert!(out.errors.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_not_there_is_missing_under_every_error_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = dir.path();
+        std::fs::write(v.join("a.md"), "x").unwrap();
+        std::os::unix::fs::symlink(v.join("gone"), v.join("dangling")).unwrap();
+        // Nothing there, a path through a file, a link to nothing, and names
+        // no file can have.
+        let long = "x".repeat(300);
+        let roots: Vec<String> = ["nope", "a.md/x", "dangling", &long, "a\0b"]
+            .map(String::from)
+            .into();
+        for errors in [Errors::Skip, Errors::Report, Errors::Propagate] {
+            let opts = WalkOptions {
+                roots: roots.clone(),
+                errors,
+                ..WalkOptions::content_notes()
+            };
+            let out = walk_reporting(&vfs_seam::NativeVfs, v, &opts).unwrap();
+            assert_eq!(out.missing_roots, roots, "{errors:?}");
+            assert!(out.errors.is_empty(), "{errors:?}");
+        }
     }
 
     #[test]
@@ -1960,6 +2067,14 @@ mod tests {
         };
         assert!(listed(&rooted).contains(&"linked/sub/note.md".to_string()));
         assert!(rooted.admits(&vfs, v, "linked/sub/note.md"));
+
+        // Also by a walk that refuses the symlinks below its start.
+        std::fs::remove_file(v.join("real/link.md")).unwrap();
+        let both = WalkOptions {
+            refuse_symlinks: true,
+            ..rooted
+        };
+        assert_eq!(listed(&both), ["linked/sub/note.md"]);
     }
 
     #[test]
@@ -1993,6 +2108,42 @@ mod tests {
     #[test]
     fn a_root_that_climbs_out_yields_nothing() {
         let d = fixture();
+        #[cfg(windows)]
+        for root in ["C:/v", "D:", "Notes/C:/v"] {
+            let opts = attachments_in(&[root]);
+            let out = walk_reporting(&d, Path::new(V), &opts).unwrap();
+            assert!(
+                out.entries.is_empty() && out.missing_roots.is_empty(),
+                "{root}"
+            );
+            let inside = format!("{root}/a.md");
+            assert_eq!(
+                opts.admission(&d, Path::new(V), &inside),
+                Admission::Outside
+            );
+        }
+        // With no roots, only the check on the path itself refuses these.
+        #[cfg(windows)]
+        for rel in ["Notes/C:/v/a.md", "D:/a.md"] {
+            let opts = WalkOptions::notes_and_attachments();
+            assert_eq!(opts.admission(&d, Path::new(V), rel), Admission::Outside);
+        }
+        assert!(climbs_out(Path::new(V), Path::new("/elsewhere")));
+        assert!(climbs_out(Path::new(V), Path::new("/vb/Notes")));
+        for (vault, root) in [
+            (V, ""),
+            (V, "Notes"),
+            ("/v/", "Notes"),
+            ("v", "Notes"),
+            (".", "Notes"),
+            ("", "Notes"),
+        ] {
+            let vault = Path::new(vault);
+            assert!(
+                !climbs_out(vault, &join_rel(vault, root)),
+                "{vault:?} {root}"
+            );
+        }
         assert!(rels(w(&d, &attachments_in(&["../v"]))).is_empty());
     }
 
