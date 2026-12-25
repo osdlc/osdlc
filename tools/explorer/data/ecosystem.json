@@ -2061,10 +2061,10 @@
         "target": "packages/ts/markdown-contract"
       },
       "status": "published",
-      "version": "0.10.3",
+      "version": "0.10.4",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-contract",
       "published": {
-        "npm": "0.10.3",
+        "npm": "0.10.4",
         "crates": null
       },
       "twin": "markdown-contract-rs",
