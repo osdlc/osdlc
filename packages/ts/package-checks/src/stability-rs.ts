@@ -10,8 +10,8 @@
  *     release.
  *
  * Any other `**Stability:**` line, such as `**Stability:** follows serde_json
- * 1.x`, says enough for the item to count as marked, and puts it in neither
- * tier. `//! **Stability:** unstable` marks a whole module, by its file name.
+ * 1.x`, counts as a marker of neither tier. Where one item is stable, the README
+ * names that item too. `//! **Stability:** unstable` marks a whole module, by its file name.
  *
  * The scanner reads lines, not Rust's grammar. It relies on rustfmt's layout,
  * which every crate here has: a top-level item starts in the first column.

@@ -39,7 +39,8 @@ package` in CI builds the crate from that list.
     "experimental" or "unstable" and ends with a colon.
   - An item that is stable says `**Stability:** stable in 0.x`. When one item
     does, every public item carries a marker, and the section names each
-    stable one.
+    stable one. A `**Stability:**` line in other words, such as `follows
+    serde_json 1.x`, is a marker too, and the section names that item as well.
 
 A crate with `publish = false`, or with a `publish` list that leaves out
 `crates-io`, does not go to crates.io. It keeps the code-health

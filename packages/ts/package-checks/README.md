@@ -207,7 +207,9 @@ These items are experimental and may change in a patch release:
   introduction says "experimental" or "unstable" and ends with a colon. They
   and the marked items must be the same.
 - Once one item is marked `**Stability:** stable in 0.x`, every public item
-  needs a marker, and the section names each stable one. A paragraph that
+  needs a marker, and the section names each stable one. A `**Stability:**` line
+  in other words, such as `follows serde_json 1.x`, is a marker too, and the
+  section names that item as well. A paragraph that
   starts `Stable in 0.x:` must name exactly those.
 - Items match by their last path segment, and a macro is written `name!`.
 
