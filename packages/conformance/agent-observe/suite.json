@@ -13874,7 +13874,7 @@
       ]
     },
     "secret_rules": {
-      "description": "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. The case is named after the rule, whose id another rule's range may hide in the result.",
+      "description": "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. A case is named after its rule, whose id another rule's range may hide in the result.",
       "cases": [
         {
           "name": "1password-secret-key",
@@ -14923,10 +14923,10 @@
         {
           "name": "curl-auth-user",
           "input": {
-            "dotted": "curl \r-u·=\"8PdwAs·s5J78qbn·B:\" "
+            "dotted": "curl \r-u·=\"8PdwAs·s5J78qbn·B:\""
           },
           "expect": {
-            "text": "curl \r-u=[REDACTED:curl-auth-user] ",
+            "text": "curl \r-u=[REDACTED:curl-auth-user]",
             "redactions": {
               "curl-auth-user": 1
             }
@@ -19294,10 +19294,10 @@
         {
           "name": "anthropic-key",
           "input": {
-            "dotted": "\\bsk-ant·-api90-d·qgBoFk87·TXkpB2nI·lzjvK1jj·p5ZTVhoQ·cb8oBWsV·Lqth48i3·Ysa83klW·rvqrpfG4·Dtlq2PWt·fuHs6UEz·I1hipRT3·1DRaidG0·c1vLH2QM·4nLiV65"
+            "dotted": "\\xCdsk-a·nt-api88·-BoFk87T·XkpB2nIl·zjvK1jjp·5ZTVhoQc·b8oBWsVL·qth48i3Y·sa83klWr·vqrpfG4D·tlq2PWtf·uHs6UEzI·1hipRT31·DRaidG0c·1vLH2QM4·nLiV"
           },
           "expect": {
-            "text": "\\b[REDACTED:anthropic-key]",
+            "text": "\\xCd[REDACTED:anthropic-key]",
             "redactions": {
               "anthropic-key": 1
             }
@@ -19342,10 +19342,10 @@
         {
           "name": "npm-token",
           "input": {
-            "dotted": "%FDnpm_B·AJtoJSwu·KngWuztW·Y7tnd5jE·BXzSj8ze·cVC"
+            "dotted": "\\UfE8daA·efnpm_uK·ngWuztWY·7tnd5jEB·XzSj8zec·VCMaI1QO·j1"
           },
           "expect": {
-            "text": "%FD[REDACTED:npm-token]",
+            "text": "\\UfE8daAef[REDACTED:npm-token]",
             "redactions": {
               "npm-token": 1
             }
@@ -19354,10 +19354,10 @@
         {
           "name": "github-token",
           "input": {
-            "dotted": "\\u7BB5gh·u_vjRdKi·cwN9Vs1T·I7kcSMaJ·ZWNvGeZt·LRwNSasu·vL"
+            "dotted": "%b4ghs_3·913_eeyf·.kqO6CLY·h7vpnINF·XHFp.EmG·VD1Y7"
           },
           "expect": {
-            "text": "\\u7BB5[REDACTED:github-token]",
+            "text": "%b4[REDACTED:github-token]",
             "redactions": {
               "github-token": 1
             }
@@ -19378,10 +19378,10 @@
         {
           "name": "slack-token",
           "input": {
-            "dotted": "\\txapp-w·6oZp6Orj·yYZ0HrBa·relt-H-o·J0lv1iNd·cF9Nozwl·4w-Pzj5f·XVdpOFKH·svW-YYYb·x6aFcoB6·CtWKG4NS·6P-A7BHb·SMUT-KPY·YaG2xuGv·Oug"
+            "dotted": "\\xA2xoxb·-Zp6Orjy·YZ0HrBar·eltKD5-T·koJ0lv1i·NdcF9Noz·wl4w-Pzj·5fXVdpOF·KHsvW-YY·Ybx6aFco·B6CtWKG4·NS6P-A7B·HbSMUT-P·YYaG2xuG·-W0WtkF3·jdpCupSt·oNR-dOWl·-IlTbD2g·eELVgP-m·U27kcqY6·h7W6uCNN·OuZfMUY-·bS0nZXui·O2l8ozo3·LPgYM6Qd·e-DJlXe6·llc9Mo7m·4QQafk5B·Y-5969-H·ekmx5gRz·3D-9FXRN·pvzpQ-js·9kWuUm56·qi4dqkN7·v0EMqB2-·V9tMPtbU·x0LUn3en·-DTJiHpe·SH4RTTgC·pspy-sqe·MD8UVsk1·fd-zPy-y·WkFgt-q3·1XOGbeoo·q-J2ZBHO·Ik-oSWRm·2cuy2GE6·m3-P"
           },
           "expect": {
-            "text": "\\t[REDACTED:slack-token]",
+            "text": "\\xA2[REDACTED:slack-token]",
             "redactions": {
               "slack-token": 1
             }
@@ -19450,10 +19450,10 @@
         {
           "name": "grafana-token",
           "input": {
-            "dotted": "\\ufAfBgl·c_r7725W·zkkL1KdO·6yv5e3qp·F4K5LaLK·QKtxqhp5·8W1"
+            "dotted": "\\UfAfB20·7bglc_5W·zkkL1KdO·6yv5e3qp·F4K5LaLK·QKtxqhp"
           },
           "expect": {
-            "text": "\\ufAfB[REDACTED:grafana-token]",
+            "text": "\\UfAfB207b[REDACTED:grafana-token]",
             "redactions": {
               "grafana-token": 1
             }
@@ -19498,10 +19498,10 @@
         {
           "name": "databricks-token",
           "input": {
-            "dotted": "0dapi3AD·8C1e7DCb·e10C5Af2·EacDcF0F·8Cf54"
+            "dotted": "\\rdapiD8·C1e7DCbe·10C5Af2E·acDcF0F8·Cf545F"
           },
           "expect": {
-            "text": "0[REDACTED:databricks-token]",
+            "text": "\\r[REDACTED:databricks-token]",
             "redactions": {
               "databricks-token": 1
             }
@@ -19534,10 +19534,10 @@
         {
           "name": "cloudflare-token",
           "input": {
-            "dotted": "%B0cfat_·L2eA1gKm·2JQtJuhB·vHZD2GNv·bkTGubtg·aTJZkWoq·8e94d1dc·"
+            "dotted": "\\U2e3Fe4·1ecfut_2·JQtJuhBv·HZD2GNvb·kTGubtga·TJZkWoqG·YucHq5re·6a6ec14"
           },
           "expect": {
-            "text": "%B0[REDACTED:cloudflare-token]",
+            "text": "\\U2e3Fe41e[REDACTED:cloudflare-token]",
             "redactions": {
               "cloudflare-token": 1
             }
@@ -19565,6 +19565,18 @@
             "redactions": {
               "github-oauth-url": 1,
               "connection-password": 1
+            }
+          }
+        },
+        {
+          "name": "a token in a terminal colour",
+          "input": {
+            "dotted": "\u001b[1;38;2·;255;100·;100mhf_·JNEPEsvZ·qDTGiPXo·JqBlSQOE·WyZcIZWM·PV\u001b[0m"
+          },
+          "expect": {
+            "text": "\u001b[1;38;2;255;100;100m[REDACTED:huggingface-token]\u001b[0m",
+            "redactions": {
+              "huggingface-token": 1
             }
           }
         }

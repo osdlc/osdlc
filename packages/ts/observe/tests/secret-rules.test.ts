@@ -167,12 +167,38 @@ test.each(Object.entries(TOKENS))('%s, twice with one character between', async 
   }
 })
 
-test.each(['-u me:', "-H 'X-Api-Key: "])('a curl secret after a long body: %s', async (option) => {
+test.each([
+  ['curl-auth-user', (secret: string) => `-u me:${secret}`],
+  ['curl-auth-header', (secret: string) => `-H 'X-Api-Key: ${secret}'`],
+])('%s finds a secret after a long body', (id, option) => {
   const secret = run(ALNUM, 20)
-  const text = `curl https://host.com -d '${'{"a": 1} '.repeat(200)}' ${option}${secret}`
-  expect(
-    leaks((await redactor.redact(`${text}${option[1] === 'H' ? "'" : ''}`)).text, secret),
-  ).toBe(false)
+  const text = `curl https://host.com -d '${'{"a": 1} '.repeat(200)}' ${option(secret)}`
+  const found = secretRuleFinder(file)(text).filter((range) => range[2] === id)
+  expect(found.map(([start, end]) => text.slice(start, end)).join()).toContain(secret)
+})
+
+test('both of two curl options are redacted', async () => {
+  const [a, b] = [run(ALNUM, 16), run(ALNUM, 16)]
+  const out = (await redactor.redact(`curl -u one:${a} -u two:${b} https://host.com`)).text
+  expect(leaks(out, a) || leaks(out, b), out).toBe(false)
+})
+
+test.each([
+  '\x1b[1;38;2;255;100;100m',
+  '\x1b[38;2;255;255;255;48;2;10;10;10m',
+  '\x1b[38:5:208m',
+  '\x1b[2K\x1b[1G\x1b[?25h',
+  '\\u{1b}[32m',
+  '^[[32m',
+  '\\v',
+  '\\x0c',
+  '\\U0001f60a',
+])('a token after %j', async (before) => {
+  for (const make of Object.values(TOKENS)) {
+    const token = make()
+    const out = (await redactor.redact(before + token)).text
+    expect(leaks(out, token), out).toBe(false)
+  }
 })
 
 describe('what is no secret stays', () => {
@@ -214,6 +240,8 @@ describe('the rule file', () => {
         `${rule.keywords[0]!} `,
         `${rule.keywords[0]!}=`,
         `-${rule.keywords[0]!}1_`,
+        ` ${rule.keywords[0]!} -u a:"`,
+        ` ${rule.keywords[0]!} -H "X-Key: `,
       ]) {
         const started = performance.now()
         find(unit.repeat(Math.ceil((25 * 1024) / unit.length)))

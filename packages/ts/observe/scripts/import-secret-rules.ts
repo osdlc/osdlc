@@ -94,29 +94,31 @@ const PROGRAM_FILTERS: Record<string, SecretRuleTest[]> = {
  * JavaScript. 64 and 63 are the most an email's name and a domain's label may have.
  *
  * The curl rules lose the run from `curl` to the option, since a long body may stand between them.
- * Their keyword still asks for `curl` in the text.
+ * Their keyword still asks for `curl` in the text. The one for `-u` also leaves the space after the
+ * secret, which the next option starts with.
  */
-const LIMITS: Record<string, [from: string, to: string]> = {
+const LIMITS: Record<string, [from: string, to: string][]> = {
   'curl-auth-header': [
-    String.raw`\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r]`,
-    String.raw`[ \t\n\r]`,
+    [String.raw`\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r]`, String.raw`[ \t\n\r]`],
   ],
   'curl-auth-user': [
-    String.raw`\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r]`,
-    String.raw`[ \t\n\r]`,
+    [String.raw`\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r]`, String.raw`[ \t\n\r]`],
+    [String.raw`(?:\s|\z)`, ''],
   ],
-  'maptiler-api-key-url': ['(?:[a-z0-9-]+\\.)*maptiler', '(?:[a-z0-9-]{1,63}\\.){0,8}maptiler'],
+  'maptiler-api-key-url': [['(?:[a-z0-9-]+\\.)*maptiler', '(?:[a-z0-9-]{1,63}\\.){0,8}maptiler']],
   'upstash-developer-api-key.1': [
-    '[a-z0-9_+%.-]+@[a-z0-9-]+(?:[.][a-z0-9-]+)+:',
-    '[a-z0-9_+%.-]{1,64}@[a-z0-9-]{1,63}(?:[.][a-z0-9-]{1,63}){1,8}:',
+    [
+      '[a-z0-9_+%.-]+@[a-z0-9-]+(?:[.][a-z0-9-]+)+:',
+      '[a-z0-9_+%.-]{1,64}@[a-z0-9-]{1,63}(?:[.][a-z0-9-]{1,63}){1,8}:',
+    ],
   ],
 }
 
 function limited(id: string, regex: string): string {
-  const limit = LIMITS[id]
-  if (!limit) return regex
-  if (!regex.includes(limit[0])) throw new Error(`${id}: the run to limit is not in its regex`)
-  return regex.replaceAll(...limit)
+  return (LIMITS[id] ?? []).reduce((out, [from, to]) => {
+    if (!out.includes(from)) throw new Error(`${id}: the run to limit is not in its regex`)
+    return out.replaceAll(from, to)
+  }, regex)
 }
 
 /** The rules whose capture groups hold a small part of the secret. All of the match is taken. */

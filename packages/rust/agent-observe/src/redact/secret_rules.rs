@@ -249,7 +249,15 @@ mod tests {
     fn a_hostile_text_takes_bounded_time() {
         // The dearest patterns, on 100 KiB that nearly match over and over.
         let started = std::time::Instant::now();
-        for unit in ["curl ", "maptiler.com.a1", "aiven=", "-ghs_1_", "upstash=a"] {
+        for unit in [
+            "curl ",
+            " curl -u a:\"",
+            " curl -H \"X-Key: ",
+            "maptiler.com.a1",
+            "aiven=",
+            "-ghs_1_",
+            "upstash=a",
+        ] {
             let text = unit.repeat(100 * 1024 / unit.len());
             ShippedRules.ranges(&text).unwrap();
         }

@@ -13,7 +13,7 @@ import { sampleOf, seeded } from './sample-secret.ts'
 
 const SUITE = resolve(import.meta.dirname, '../../../conformance/agent-observe/suite.json')
 const DESCRIPTION =
-  "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. The case is named after the rule, whose id another rule's range may hide in the result."
+  "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. A case is named after its rule, whose id another rule's range may hide in the result."
 
 /** A text in which `rule` finds a secret. */
 function sampleFor(rule: SecretRuleFile['rules'][number], file: SecretRuleFile): string {
@@ -29,17 +29,28 @@ function sampleFor(rule: SecretRuleFile['rules'][number], file: SecretRuleFile):
   throw new Error(`${rule.id}: no sample found`)
 }
 
+const dotted = (text: string) => ({ dotted: text.replace(/[\s\S]{8}/g, '$&\u00B7') })
+
 export function writeSecretRuleCases(file: SecretRuleFile): void {
   const suite = JSON.parse(readFileSync(SUITE, 'utf8')) as {
     sections: Record<string, { description: string; cases: unknown[] }>
   }
   suite.sections['secret_rules'] = {
     description: DESCRIPTION,
-    cases: file.rules.map((rule) => ({
-      name: rule.id,
-      input: { dotted: sampleFor(rule, file).replace(/[\s\S]{8}/g, '$&\u00B7') },
-      expect: null,
-    })),
+    cases: [
+      ...file.rules.map((rule) => ({
+        name: rule.id,
+        input: dotted(sampleFor(rule, file)),
+        expect: null,
+      })),
+      {
+        name: 'a token in a terminal colour',
+        input: dotted(
+          `\x1b[1;38;2;255;100;100m${sampleOf('hf_[A-Za-z]{34}', seeded('colour'))}\x1b[0m`,
+        ),
+        expect: null,
+      },
+    ],
   }
   writeFileSync(SUITE, `${JSON.stringify(suite, null, 2)}\n`)
 }

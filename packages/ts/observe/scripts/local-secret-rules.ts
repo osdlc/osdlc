@@ -12,11 +12,10 @@ import type { UpstreamRule } from './import-secret-rules.ts'
 
 /**
  * What may stand before a token: anything but a letter, or an escape that ends in one. That is a
- * terminal's colour (`ESC[32m`, also written `\u001b[32m`), `\n` or `\u003c` when the text is JSON
- * inside a string, and `%3D` in a URL.
+ * terminal sequence such as a colour (`ESC[1;32m`, whose ESC a log may write in many ways, so only
+ * the part from `[` is asked for), `\n`, `\x0c` or `\u003c` in a quoted string, and `%3D` in a URL.
  */
-const ESC = String.raw`(?:\x1b|\\(?:u001[bB]|x1[bB]|e|033))`
-const BEFORE = String.raw`(?:^|[^A-Za-z]|\\[bfnrt]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2}|${ESC}\[[0-9;]{0,16}[A-Za-z])`
+const BEFORE = String.raw`(?:^|[^A-Za-z]|\\[abfnrtv]|\\x[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\U[0-9A-Fa-f]{8}|%[0-9A-Fa-f]{2}|\[[0-?]{0,64}[A-Za-z])`
 
 /** A token that starts with one of `prefixes`. */
 function token(id: string, prefixes: string[], pattern: string): UpstreamRule {
