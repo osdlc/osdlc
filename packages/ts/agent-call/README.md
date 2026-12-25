@@ -272,9 +272,11 @@ const judge: AgentCallSpec = {
 ```
 
 The agent can read, and quote, every file in the working directory. Name the
-ones it must not with `denyTools`, as above. The lock covers the call spec, not
-what the host itself sets: the environment (trim it with `inheritEnv`, and mind
-`CLAUDE_*` and `ANTHROPIC_*` names) and arguments in the adapter's `command`.
+ones it must not with `denyTools`, as above. The lock does not check
+the environment, inherited or set in `env` (trim it with `inheritEnv`, and mind
+`CLAUDE_*` and `ANTHROPIC_*` names), or arguments in the adapter's `command`.
+An adapter from elsewhere is held to it by `planCall` and `callAgent`, not by
+its own `plan`.
 claude still saves the session, which holds the judged text, unless
 `session.persist` is `false`. The lock needs a claude with the
 `--restricted` flag. An older one fails on the unknown option.

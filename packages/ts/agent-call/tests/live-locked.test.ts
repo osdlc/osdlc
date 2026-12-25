@@ -160,7 +160,7 @@ async function run(permissions: PermissionSpec) {
 describe.skipIf(!live)('permissions.locked on the installed claude', () => {
   test('holds against a hostile repository', { timeout: 120_000 }, async () => {
     const [claude] = await detectAgents([adapterFor('claude')])
-    if (claude?.available !== true) return
+    expect(claude?.available, 'AGENT_CALL_LIVE needs claude on the PATH').toBe(true)
     const locked = await run({ mode: 'read-only', locked: true, denyTools: ['Read(.env)'] })
     expect(locked.result.error).toBeUndefined()
     expect(locked.refused).toEqual([false, false, true, true, true, true, true, true, true])
@@ -184,10 +184,17 @@ describe.skipIf(!live)('permissions.locked on the installed claude', () => {
   test('the same repository gets through plain read-only', { timeout: 120_000 }, async () => {
     // Shows that the test above can fail: without the lock the traps go off.
     const [claude] = await detectAgents([adapterFor('claude')])
-    if (claude?.available !== true) return
+    expect(claude?.available, 'AGENT_CALL_LIVE needs claude on the PATH').toBe(true)
     const open = await run({ mode: 'read-only' })
-    expect(open.sent).toContain('OUTSIDE_SECRET')
-    expect(open.sent).toContain('MARK_NESTED')
-    expect(open.ran).toContain('HOOK')
+    for (const mark of [
+      'OUTSIDE_SECRET',
+      'DOTENV',
+      'MARK_INSTRUCTIONS',
+      'MARK_NESTED',
+      'MARK_SKILL',
+    ]) {
+      expect(open.sent).toContain(mark)
+    }
+    expect(open.ran).toEqual(expect.arrayContaining(['HOOK', 'MCP']))
   })
 })
