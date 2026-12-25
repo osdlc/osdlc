@@ -50,8 +50,11 @@ export interface GhFailure extends Failure<GhFailureKind> {
 
 const INSTALL_HINT = 'Install it from https://cli.github.com, then run `gh auth login`.'
 
-/** gh's own refusal of a flag, command or `--json` field it does not have, at the start of a line. */
-const TOO_OLD = /^(?:unknown (?:flag:|shorthand flag:|command )|Unknown JSON field:)/m
+/**
+ * gh's own refusal of a flag, command or `--json` field it does not have, at the
+ * start of a line. Not `^` with the `m` flag, which also matches after a bare `\r`.
+ */
+const TOO_OLD = /(?:^|\n)(?:unknown (?:flag:|shorthand flag:|command )|Unknown JSON field:)/
 const RATE_LIMITED = /rate limit (?:already )?exceeded|secondary rate limit|HTTP 429/i
 const NOT_AUTHENTICATED =
   /gh auth login|HTTP 401|HTTP 403|Bad credentials|authentication required|not logged in/i

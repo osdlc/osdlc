@@ -52,14 +52,23 @@ pub(crate) fn read_pages(stdout: &[u8]) -> Result<Vec<Value>, String> {
 /// `stdout`, with the comma dropped from an output that starts `[,`: newer
 /// gh's splice of an empty first page. No JSON starts that way.
 fn without_leading_comma(stdout: &[u8]) -> Cow<'_, [u8]> {
-    let after_comma = stdout
-        .trim_ascii_start()
+    let after_comma = trim_json_start(stdout)
         .strip_prefix(b"[")
-        .and_then(|rest| rest.trim_ascii_start().strip_prefix(b","));
+        .and_then(|rest| trim_json_start(rest).strip_prefix(b","));
     match after_comma {
         Some(rest) => Cow::Owned([b"[", rest].concat()),
         None => Cow::Borrowed(stdout),
     }
+}
+
+/// `text` from its first byte that is not JSON's white space.
+/// `trim_ascii_start` drops a form feed too, which JSON does not allow.
+fn trim_json_start(text: &[u8]) -> &[u8] {
+    let start = text
+        .iter()
+        .position(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
+        .unwrap_or(text.len());
+    &text[start..]
 }
 
 #[cfg(test)]

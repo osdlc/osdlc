@@ -11,3 +11,4 @@
 - A `repo` of `o/.` or `o/..` throws `RangeError`. Surrounding space and one trailing `.git` are dropped, where space threw and `.git` was kept.
 - `headRepositoryOwner` is `null`, not `''`, for an owner with no login.
 - `PullRequest`, and `GhPrJson` in `./testing`, have a new field, `closedAt`: code that builds one whole must set it.
+- `parseJsonPages` takes only JSON's own white space around a page. It took any, such as a no-break space.

@@ -22,6 +22,7 @@ import {
   type GhVerb,
   checkTarget,
   hostOf,
+  isData,
   readGraphqlErrors,
   repoOf,
 } from './verbs.ts'
@@ -174,9 +175,7 @@ function dataOf(r: CommandResult): Record<string, unknown> | null {
   if (response === null) return null
   if (readGraphqlErrors(response['errors']).length > 0) return null
   const data = response['data']
-  return data !== null && typeof data === 'object' && !Array.isArray(data)
-    ? (data as Record<string, unknown>)
-    : null
+  return isData(data) ? data : null
 }
 
 /**

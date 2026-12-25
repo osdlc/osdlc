@@ -200,6 +200,33 @@
           "expect": {
             "pages": null
           }
+        },
+        {
+          "name": "a no-break space before a page is not JSON",
+          "input": {
+            "stdout": " [1]"
+          },
+          "expect": {
+            "pages": null
+          }
+        },
+        {
+          "name": "a no-break space between two pages is not JSON",
+          "input": {
+            "stdout": "{\"a\":1} {\"a\":2}"
+          },
+          "expect": {
+            "pages": null
+          }
+        },
+        {
+          "name": "a form feed before a spliced page is not JSON",
+          "input": {
+            "stdout": "\f[,1]"
+          },
+          "expect": {
+            "pages": null
+          }
         }
       ]
     },
@@ -540,6 +567,17 @@
           "input": {
             "exitCode": 1,
             "stderr": "unknown flag --x"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a refusal after a bare carriage return is not at the start of a line",
+          "input": {
+            "exitCode": 1,
+            "stderr": "x\runknown flag: --y"
           },
           "expect": {
             "kind": "exit",
@@ -1646,6 +1684,15 @@
           },
           "error": {
             "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a form feed before the answer is dropped",
+          "input": {
+            "stdout": "\f{}"
+          },
+          "expect": {
+            "body": {}
           }
         }
       ]

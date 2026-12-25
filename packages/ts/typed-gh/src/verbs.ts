@@ -795,7 +795,7 @@ function missingToPage(query: string): string | undefined {
 }
 
 /** Whether `data` is an object, as a GraphQL answer's always is. */
-function isData(data: unknown): boolean {
+export function isData(data: unknown): data is Record<string, unknown> {
   return data !== null && typeof data === 'object' && !Array.isArray(data)
 }
 
@@ -1090,9 +1090,10 @@ function parseApi(r: CommandResult, withHeaders: boolean): ApiResponse {
   }
   let body: unknown = null
   let malformed = false
-  if (trimAscii(bodyText) !== '') {
+  const json = trimAscii(bodyText)
+  if (json !== '') {
     try {
-      body = JSON.parse(bodyText)
+      body = JSON.parse(json)
     } catch {
       malformed = true
     }
