@@ -51,7 +51,9 @@ jobs:
 The agent workflows `claude.yml`, `codex.yml` and `cursor.yml` are reusable
 too: another repository calls them with `secrets: inherit` and sets a few
 variables (see [`claude-pr`](claude-pr/#use-the-workflow)). They fetch their
-actions from their own commit, so the pin covers the actions as well.
+actions from their own commit, so the pin covers the actions as well. It does
+not cover the skills: each run installs them from the current `main` of
+[osdlc/marketplace](https://github.com/osdlc/marketplace).
 
 Inside this repository, call an action by local path
 (`./packages/gh-actions/<name>`) from a checkout of the default branch, not of a

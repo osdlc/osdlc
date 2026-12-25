@@ -348,6 +348,14 @@ check "cursor: skill text inlined" grep -q 'code-review — the review itself' "
 check "cursor: ask mode, trusted workspace" grep -q -- '-p --trust --output-format json --mode ask' "$FAKE_DIR/args"
 check "cursor: writes denied while running" grep -q '"deny":\["Write(\*\*)"' "$FAKE_DIR/cli.json"
 check "cursor: cli.json removed afterwards" test ! -e "$T/repo/.cursor/cli.json"
+# The marketplace cannot be cloned: the run says so and the agent never starts.
+for clone_req in "review|@cursor review" "run|@cursor /craft:code-review"; do
+  rm -rf "$RUNNER_TEMP/cursor-pr-marketplace"
+  CURSOR_MARKETPLACE="$T/missing" run cursor "${clone_req%%|*}" good "${clone_req#*|}"
+  [ "$status" != 0 ] && ok "cursor ${clone_req%%|*}: a failed clone fails the run" || bad "cursor ${clone_req%%|*}: a failed clone fails the run"
+  check "cursor ${clone_req%%|*}: the reason is the result" grep -q 'Could not clone osdlc/marketplace' "$RUNNER_TEMP/cursor-pr-result.json"
+  check "cursor ${clone_req%%|*}: the agent did not start" test ! -e "$FAKE_DIR/keys"
+done
 mkdir -p "$T/repo/.cursor"
 echo '{"keep":1}' > "$T/repo/.cursor/cli.json"
 run cursor answer good
