@@ -94,7 +94,8 @@ view.fit() // attach draws at the PTY's size; go back to the element's
   importing the package never touches the DOM. The view uses xterm 6 with the WebGL addon, and uses
   the DOM renderer after a context loss. A hidden view (`setVisible(false)`) releases its WebGL
   context and takes one back when it is shown. Fit follows a
-  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons.
+  `ResizeObserver`, one fit per frame; the first waits until the element has held one size for two
+  frames, so a panel that is still opening never gives the PTY a sliver. The view loads the search, unicode 11, web links, clipboard and image addons.
   A link opens on a cmd or ctrl click, or on any click with `linkActivation: 'click'`; an OSC 8
   hyperlink also asks first, because its text can hide its address. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
