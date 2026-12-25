@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.1.1] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/typed-git@0.25.3
+
 ## [0.1.0] - 2026-12-23
 
 First public release, as `@osdlc/dossier`. It asks a repository about its code from the command

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-25
+
+### Changed
+
+- 4c0f5f2: `fetchRef` and `fetchNamespace` retry when another process deletes a local ref during the fetch, as a pruning fetch does. They also read how git 2.51 and later word a lost race for a local ref (`fetching ref <ref> failed: …`), a held lock file included. Before, each of these was a `GitFailed` on the first attempt.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/typed-git@0.25.3
+
 ## [0.4.3] - 2026-12-23
 
 ### Fixed

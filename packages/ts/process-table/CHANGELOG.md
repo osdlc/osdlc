@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Changed
+
+- 3bd6a93: `readProcessTableAsync`: the process table, and each process's details, working folder and arguments, read without blocking the event loop while `ps` or `lsof` runs. It gives the same results as `readProcessTable`, takes `AsyncCommandRunner`s for `ps` and `lsof`, and an optional `signal` that stops the reads. New types: `AsyncProcessTable` and `AsyncProcessTableOptions`.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed

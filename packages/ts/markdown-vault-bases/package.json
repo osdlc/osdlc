@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/markdown-vault-bases",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Runs Obsidian Bases (.base) files against a folder of Markdown notes, in memory. It evaluates their filters, formulas, views and summaries, with no Obsidian app.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
