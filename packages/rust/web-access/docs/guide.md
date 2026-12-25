@@ -355,6 +355,10 @@ let options = ServeOptions {
 };
 ```
 
+To serve HTTPS, set `ServeOptions::tls` (with the crate's `tls` feature) or
+keep the app on loopback behind a tunnel. The README's
+[HTTPS](../README.md#https) section shows both.
+
 Behind a reverse proxy that ends TLS on another machine, list the public names
 and, with admin access on, keep the admin grant to them. The README's
 [Behind a TLS proxy](../README.md#behind-a-tls-proxy) section says what each
@@ -560,7 +564,7 @@ What it does not protect against, and what to do instead:
 
 | Limit | What it means | Do instead |
 |---|---|---|
-| Plain HTTP | Someone who can read the network traffic can read the token. | Use it only on networks you trust, or behind TLS (for example a VPN or Tailscale Serve). |
+| Plain HTTP by default | Someone who can read the network traffic can read the token. | Serve over [HTTPS](../README.md#https), with a certificate or through a tunnel such as Tailscale Serve, or use it only on networks you trust. |
 | Cookies are not kept apart by port | Browsers send a host's cookies to every port on it. Another server on the same address can read `web_access_20015`. The port in the name only stops two servers overwriting each other's cookie. | Do not run untrusted servers on the same address as a shared app, especially with admin on. |
 | Open connections survive a revoke in your own server | Under `serve`, `replace_tokens` closes the connections of a withdrawn token at once, and `SharingRuntime` uses it when sharing or admin is turned off or a token is rotated. If you put the guard in your own server, an open WebSocket or stream keeps going until it closes. | Close long-lived connections yourself when the grant they were opened with is withdrawn. |
 | Reverse proxies | Behind a proxy on the same machine, every request comes from loopback, so every request is `WebLocal`. | Do not put a proxy in front, or turn `loopback_open` off and do not trust `WebLocal`. A TLS proxy on another machine works with `public_hosts`. |

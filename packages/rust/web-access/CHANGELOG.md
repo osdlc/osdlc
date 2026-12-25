@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   answers a wrong token from that address with 429 and `Retry-After` for 30
   seconds, then for twice as long each time, up to 15 minutes. A valid token
   always passes. Attempts refused with 429 are not reported to `on_denied`.
+- `ServeOptions::tls` and `Tls::from_pem`, with the new `tls` feature: `serve`
+  speaks HTTPS with the app's certificate. Links are then `https://`, the share
+  cookies carry `Secure`, and an `Origin` must be `https://`. Experimental.
+- The README says how to serve over HTTPS without a certificate of your own,
+  through Tailscale Serve.
 
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 

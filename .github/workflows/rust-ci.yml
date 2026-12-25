@@ -207,6 +207,13 @@ jobs:
           cargo clippy -p glob-intersect --no-default-features --all-targets --locked -- -D warnings
           cargo test -p glob-intersect --no-default-features --locked
 
+      - name: web-access with its tls feature
+        if: contains(fromJSON(needs.changes.outputs.crates), 'web-access')
+        run: |
+          cargo clippy -p web-access --features tls --all-targets --locked -- -D warnings
+          cargo test -p web-access --features tls --locked
+          RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p web-access --features tls --locked
+
       # The next two steps build against WebKitGTK. In fleet-tauri, `tauri`
       # holds all but one function of the crate.
       - uses: ./.github/actions/rust-tauri-libs

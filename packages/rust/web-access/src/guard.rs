@@ -14,7 +14,8 @@
 //!    with an `Origin` header has an allowed Origin, else 403. An upgrade may
 //!    also come from a desktop webview's own origin (`tauri://localhost`,
 //!    `http(s)://tauri.localhost`). A public name is an allowed Origin only as
-//!    `https://`, and only on a request whose `Host` is a public name.
+//!    `https://`, and only on a request whose `Host` is a public name. Under
+//!    [`crate::ServeOptions::tls`] every allowed Origin is `https://`.
 //! 3. The path normalises (see [`normalize_path`]), else 400: no `.`/`..`
 //!    segment, no `\` or encoded `/`. Deny rules ([`crate::HostPolicy`]) match
 //!    the normalised path; read-safe rules match the raw path.
@@ -30,8 +31,8 @@
 //!    when the link was opened from another site. It wins over any cookie of
 //!    the same name, so opening another share link replaces it. A
 //!    [`Grant::Admin`] token sets its own cookie ([`admin_cookie_name`]), so
-//!    opening a full or read link does not replace it. On a public name the
-//!    cookie carries `Secure`. [`GuardState::with_cookie_max_age`] gives a
+//!    opening a full or read link does not replace it. On a public name, and
+//!    under [`crate::ServeOptions::tls`], the cookie carries `Secure`. [`GuardState::with_cookie_max_age`] gives a
 //!    non-admin cookie a lifetime. With
 //!    [`GuardState::with_admin_over_public_only`], an admin token's link on a
 //!    `Host` that is not a public name sets no cookie and is refused 401.
@@ -103,9 +104,10 @@ const COOKIE_PREFIX: &str = "web_access_";
 /// sets and reads only its own port's cookie, so a cookie another server on
 /// this address set (or was handed) is ignored.
 ///
-/// The guard takes the port from the request's `Host`, and 80 when that names
-/// none. So on a public name without a port the cookie is `web_access_80`,
-/// whatever port the server listens on.
+/// The guard takes the port from the request's `Host`. When that names none it
+/// is 80, or 443 under [`crate::ServeOptions::tls`]. So behind a TLS proxy, on
+/// a public name without a port, the cookie is `web_access_80`, whatever port
+/// the server listens on.
 pub fn cookie_name(port: u16) -> String {
     format!("{COOKIE_PREFIX}{port}")
 }
@@ -399,6 +401,8 @@ pub struct GuardState {
     /// passes as an Origin only over `https://`.
     public_hosts: Vec<String>,
     admin_public_only: bool,
+    /// Whether this server ends TLS itself, so every request came over HTTPS.
+    tls: bool,
     /// `Max-Age` of a non-admin share cookie; `None` is a session cookie.
     cookie_max_age: Option<Duration>,
     live_hosts: Option<LiveHosts>,
@@ -432,6 +436,7 @@ impl GuardState {
             allowed_hosts: hosts,
             public_hosts: Vec::new(),
             admin_public_only: false,
+            tls: false,
             cookie_max_age: None,
             live_hosts: None,
             policy,
@@ -498,6 +503,14 @@ impl GuardState {
     /// the browser session.
     pub fn with_cookie_max_age(mut self, age: Duration) -> Self {
         self.cookie_max_age = (age.as_secs() > 0).then_some(age);
+        self
+    }
+
+    /// Every request reaches the guard over TLS that this server ends: a
+    /// portless `Host` is on 443, an allowed `Origin` must be `https://`, and
+    /// the share cookies carry `Secure`.
+    pub(crate) fn with_tls(mut self) -> Self {
+        self.tls = true;
         self
     }
 
@@ -879,7 +892,8 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
         .or_else(|| req.uri().authority().map(|a| a.as_str()));
-    let authority = host.map(|h| normalize_authority(h, 80));
+    let default_port = if state.tls { 443 } else { 80 };
+    let authority = host.map(|h| normalize_authority(h, default_port));
     let public = authority
         .as_ref()
         .is_some_and(|h| state.public_hosts.contains(h));
@@ -905,7 +919,10 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     {
         let origin = origin.to_str().ok();
         let ok = origin.and_then(parse_origin).is_some_and(|(a, is_https)| {
-            state.host_allowed(&a) || (public && is_https && state.public_hosts.contains(&a))
+            // A page served over plain HTTP is another origin than this server's
+            // when it speaks TLS, and anyone on the network could have altered it.
+            ((is_https || !state.tls) && state.host_allowed(&a))
+                || (public && is_https && state.public_hosts.contains(&a))
         }) || (upgrade && origin.is_some_and(is_webview_origin));
         if !ok {
             state.deny(parts, DenialReason::ForeignOrigin);
@@ -958,7 +975,7 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
                 &cookie
             };
             let mut set_cookie = format!("{name}={tok}; HttpOnly; SameSite=Strict; Path=/");
-            if public {
+            if public || state.tls {
                 set_cookie.push_str("; Secure");
             }
             if let Some(age) = state.cookie_max_age.filter(|_| g != Grant::Admin) {

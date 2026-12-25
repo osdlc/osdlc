@@ -24,8 +24,10 @@ use axum::extract::connect_info::Connected;
 use axum::http::request::Parts;
 use axum::serve::{IncomingStream, Listener};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
+
+use crate::tls::{Tls, Transport};
 
 /// One accepted connection.
 pub(crate) struct Conn {
@@ -135,6 +137,8 @@ impl Connected<IncomingStream<'_, CutListener>> for Peer {
 /// A [`TcpListener`] that registers each connection it accepts.
 pub(crate) struct CutListener {
     pub(crate) inner: TcpListener,
+    /// Serve TLS with this certificate, else plain HTTP.
+    pub(crate) tls: Option<Tls>,
     pub(crate) conns: Arc<Connections>,
 }
 
@@ -146,7 +150,9 @@ impl Listener for CutListener {
         let (io, addr) = Listener::accept(&mut self.inner).await;
         let conn = self.conns.register();
         let stream = CutStream {
-            io,
+            // The handshake runs as the connection is read, not here, so a
+            // client that stalls in it does not hold up the next accept.
+            io: Transport::new(io, self.tls.as_ref()),
             read_cut: Box::pin(fired(conn.cut.subscribe())),
             write_cut: Box::pin(fired(conn.cut.subscribe())),
             conn,
@@ -172,7 +178,7 @@ async fn fired(mut cut: watch::Receiver<bool>) {
 /// Reads and writes poll separate signals, so each keeps its own waker. A
 /// connection split into a reader task and a writer task then wakes both.
 pub(crate) struct CutStream {
-    io: TcpStream,
+    io: Transport,
     read_cut: CutSignal,
     write_cut: CutSignal,
     conn: Arc<Conn>,
@@ -285,6 +291,8 @@ mod tests {
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+    use tokio::net::TcpStream;
+
     use super::*;
 
     async fn accept_one(l: &mut CutListener) -> (TcpStream, CutStream) {
@@ -296,6 +304,7 @@ mod tests {
     fn listener(l: TcpListener) -> CutListener {
         CutListener {
             inner: l,
+            tls: None,
             conns: Arc::default(),
         }
     }

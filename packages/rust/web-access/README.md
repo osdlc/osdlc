@@ -39,9 +39,9 @@ tool's browser view. The crate has no dependency on any desktop framework.
 
 ## When not to use it
 
-- **On an untrusted network.** The token travels over plain HTTP, so anyone who
-  can read the traffic can take it. Put the app behind TLS or a VPN, or do not
-  share it.
+- **On an untrusted network, without TLS.** By default the token travels over
+  plain HTTP, so anyone who can read the traffic can take it. See
+  [HTTPS](#https), or do not share the app there.
 - **Behind a reverse proxy on the same machine.** The access context comes from
   the peer address, so every proxied request looks local. A TLS proxy on
   another machine is supported: see [Behind a TLS proxy](#behind-a-tls-proxy).
@@ -73,6 +73,10 @@ cargo add web-access
 ```
 
 The guard and the server run on Tokio, through axum.
+
+One feature, off by default: `tls` lets `serve` speak HTTPS with your
+certificate (see [HTTPS](#https)). It brings in rustls with aws-lc-rs, which
+compiles C code.
 
 ## Quick start
 
@@ -217,6 +221,53 @@ There is nothing to turn on, and no setting for the numbers.
   `HostPolicy` with a route table and an `allows` function, and install
   `host_policy_layer` inside the guard.
 
+## HTTPS
+
+There are two ways to keep the token and the traffic from being read on the
+network.
+
+**A tunnel that ends TLS.** The app stays on loopback and needs no certificate.
+With [Tailscale Serve](https://tailscale.com/kb/1312/serve), a device on your
+tailnet opens the app at a name with a certificate browsers already trust:
+
+```sh
+tailscale serve --bg 20015   # https://<machine>.<tailnet>.ts.net -> 127.0.0.1:20015
+```
+
+Listen on `Listen::Loopback`, put `<machine>.<tailnet>.ts.net` in
+`public_hosts`, and hand out the link from
+`ServerHandle::public_share_urls_for`. The next section says what a public name
+changes. A request through the tunnel needs a token although it arrives from
+loopback.
+
+**A certificate of your own.** Turn on the `tls` feature and give `serve_opts`
+the certificate and key:
+
+```rust
+use web_access::ServeOptions;
+# #[cfg(feature = "tls")]
+use web_access::Tls;
+
+# #[cfg(feature = "tls")]
+fn https(cert_pem: &[u8], key_pem: &[u8]) -> Result<ServeOptions, web_access::TlsError> {
+    Ok(ServeOptions {
+        tls: Some(Tls::from_pem(cert_pem, key_pem)?),
+        ..ServeOptions::default()
+    })
+}
+```
+
+- Every listen address speaks HTTPS only. `share_urls` gives `https://` links,
+  the share cookies carry `Secure`, and an `Origin` must be `https://`.
+- The certificate must name each address in the links, as an IP address entry
+  in `subjectAltName`. A browser shows a warning for a self-signed one until
+  the device is told to trust it.
+- The crate does not create, store or renew the certificate.
+- A client has ten seconds to finish the TLS handshake.
+
+[`serve_tls`](examples/serve_tls.rs) is a runnable version:
+`cargo run -p web-access --features tls --example serve_tls -- cert.pem key.pem`.
+
 ## Behind a TLS proxy
 
 An app can run behind a reverse proxy that ends TLS on another machine, such as
@@ -247,7 +298,8 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
 
 ## Security notes
 
-- The token travels over plain HTTP. Use the crate on networks you trust.
+- Without [HTTPS](#https) the token travels in clear text. Use the crate that
+  way only on networks you trust.
 - Browsers do not keep cookies apart by port. The `web_access_<port>` cookie
   goes to every server on the same host name or address, so another server
   there can read the token. The port in the name only keeps two servers from
@@ -284,6 +336,9 @@ Every public item is stable within the 0.6 line, except these, which are
 experimental and may change in a patch release:
 
 - `Tokens::with_label`
+- `Tls`
+- `TlsError`
+- `ServeOptions::tls`
 
 ## Design decisions
 

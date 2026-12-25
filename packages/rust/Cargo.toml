@@ -79,6 +79,12 @@ hyper-util = { version = "0.1.10", default-features = false, features = ["tokio"
 indexmap = { version = "2.14", features = ["serde"] }
 # web-access lists the host's interfaces for its Host allowlist.
 if-addrs = "0.13"
+# web-access's `tls` feature: `serve` ends TLS itself. rustls's default provider, aws-lc-rs, since
+# rustls deprecates its `ring` one for having no post-quantum key exchange. rustls 0.23.20 is the
+# first whose floor on rustls-pki-types has the PEM reader. rcgen makes its tests' certificates.
+rustls = { version = "0.23.20", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-rustls = { version = "0.26.1", default-features = false, features = ["aws_lc_rs", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 # osdlc-agent-call reads rate-limit reset times named in an IANA zone ("resets 3pm
 # (America/Los_Angeles)"). 0.2.15 is the last jiff that takes serde 1.0.220, this workspace's
 # floor (jiff 1 needs 1.0.221), so the minimal-versions job resolves one serde.

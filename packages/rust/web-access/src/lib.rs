@@ -20,6 +20,7 @@ pub mod runtime;
 mod serve;
 #[cfg(test)]
 mod test_support;
+mod tls;
 pub mod token;
 
 pub use config::{Listen, WebAccessConfig};
@@ -33,6 +34,9 @@ pub use origin::{is_local_authority, is_local_origin};
 pub use permissions::{HostPolicy, RouteRule, host_policy_layer};
 pub use runtime::{ConfigStore, RuntimeError, ShareUrls, SharingRuntime, WebAccessStatus};
 pub use serve::{ServeError, ServeOptions, ServerHandle, serve, serve_opts, share_url};
+pub use tls::Tls;
+#[cfg(feature = "tls")]
+pub use tls::TlsError;
 pub use token::{Token, TokenError};
 
 // Runs the README's and the guide's code blocks as doc-tests, so they stay true.
