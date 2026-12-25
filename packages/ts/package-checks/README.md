@@ -198,7 +198,8 @@ it. It then adds every crate of the workspace that depends on a picked one.
 A change picks every crate when it is to a file of the Cargo workspace folder
 outside every crate, to the family registry, to a file a `rustShared` pattern
 matches, or to a `rustTooling` package or a workspace package it depends on
-at run time.
+at run time. A `rustReads` crate or a `rustTooling` package that does not
+exist is an error.
 
 ```json
 {

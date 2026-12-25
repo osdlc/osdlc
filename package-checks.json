@@ -35,6 +35,9 @@
     "conformance-suites"
   ],
   "rustReads": {
+    "packages/ts/code-host/package.json": [
+      "system-model"
+    ],
     "packages/ts/typed-gh/tests/gh-releases/": [
       "typed-gh"
     ],

@@ -139,6 +139,10 @@ test('rustShared and the tooling pick every crate', () => {
   // A run-time dependency of the tooling, but not a development one.
   assert.deepEqual(pr(['packages/ts/run/src/a.ts']), EVERY)
   assert.deepEqual(pr(['packages/ts/config/base.json']), NONE)
+  assert.throws(
+    () => pr([], { settings: { ...settings, rustTooling: ['nope'] } }),
+    /rustTooling names an unknown package nope/,
+  )
 })
 
 test('the lockfile picks every crate only when it changes the root or the tooling', () => {

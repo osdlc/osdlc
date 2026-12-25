@@ -169,7 +169,7 @@ function withRuntimeDependencies(dirs: string[], manifests: Manifests): string[]
  * `[workspace.dependencies]` keys a change to its Cargo.toml touches
  * (`changedWorkspaceDependencies`); without either, or with null, a change
  * to that file checks every crate. Throws when `rustReads` names a crate the
- * workspace does not have.
+ * workspace does not have, or `rustTooling` a package `manifests` does not.
  */
 export function pickCrates({
   event,
@@ -205,7 +205,11 @@ export function pickCrates({
   }))
   const shared = settings.rustShared.map((p) => new RegExp(p))
   const tooling = withRuntimeDependencies(
-    settings.rustTooling.map((name) => `${settings.tsDir}/${name}`),
+    settings.rustTooling.map((name) => {
+      const dir = `${settings.tsDir}/${name}`
+      if (!manifests.has(dir)) throw new Error(`rustTooling names an unknown package ${name}`)
+      return dir
+    }),
     manifests,
   )
   const ws = `${settings.rustWorkspace}/`
