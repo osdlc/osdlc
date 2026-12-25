@@ -212,11 +212,13 @@ const items = computed<Item[]>(() => {
 /**
  * A starting width per column from its content: the longest label or text
  * in the first 200 rows, at about 8 px a character, clamped. Checkbox
- * columns keep their type width. A first column with group summaries also has
- * to fit the group names, which have no other column to spread into.
+ * columns keep their type width. The summaries count as content, in the
+ * first 200 groups too, and so does a group's name where the next column has
+ * a summary and leaves it only the first.
  */
 const fitted = computed<Record<string, number>>(() => {
   const sample = props.rows.slice(0, 200)
+  const groupSample = items.value.filter((i) => i.kind === 'group').slice(0, 200)
   const out: Record<string, number> = {}
   for (const col of props.columns) {
     if (col.type === 'checkbox') continue
@@ -228,14 +230,16 @@ const fitted = computed<Record<string, number>>(() => {
         : dsGridText(v, col.type, true).length
       if (len > chars) chars = len
     }
-    if (col === props.columns[0]) {
-      for (const [key, { label, summaries }] of Object.entries(props.groups ?? {})) {
-        const summary = ownEntry(summaries, col.id)
-        if (!summary) continue
-        // Room for the count and the gaps too.
-        const len = (label || key).length + summaryTitle(summary, col).length + 6
-        if (len > chars) chars = len
-      }
+    const total = ownEntry(props.summaries, col.id)
+    if (total) chars = Math.max(chars, summaryTitle(total, col).length)
+    for (const { label, count, layout } of groupSample) {
+      if (!layout) continue
+      const cell = [layout.first, ...layout.rest].find((c) => c.col === col)
+      let len = cell?.summary ? summaryTitle(cell.summary, col).length : 0
+      // The name and the count, with a gap after each.
+      if (col === layout.first.col && layout.span === 1)
+        len += label.length + String(count).length + 3
+      if (len > chars) chars = len
     }
     out[col.id] = Math.min(
       DGRID_TYPE_WIDTH[col.type] * 1.6,
@@ -272,8 +276,10 @@ function alignOf(col: DsGridColumn): 'start' | 'end' | 'center' {
 function summaryText(summary: DsGridSummary, col: DsGridColumn): string {
   const { value } = summary
   if (dsGridIsEmpty(value)) return '—'
-  // By the value's own type: a text column can have a count.
-  return dsGridText(value, typeof value === 'number' ? 'number' : col.type, grouped.value[col.id])
+  // By the value's own type: a text column can have a count. A column that does not group its
+  // digits can still have a sum that needs it, so then the number decides.
+  const type = typeof value === 'number' ? 'number' : col.type
+  return dsGridText(value, type, grouped.value[col.id] || undefined)
 }
 function summaryTitle(summary: DsGridSummary, col: DsGridColumn): string {
   return `${summary.name} ${summaryText(summary, col)}`
@@ -292,8 +298,8 @@ function summaryCells(summaries: Record<string, DsGridSummary> | undefined): Sum
 }
 
 /**
- * A group's header row: its name spreads over the columns before the next one
- * with a summary, and shares the first column with that column's own.
+ * A group's header row: its name spreads over the columns before the first one
+ * with a summary. When that is the first column, the two share it.
  */
 interface GroupLayout {
   first: SummaryCell
@@ -306,8 +312,10 @@ interface GroupLayout {
 function groupLayout(summaries: Record<string, DsGridSummary> | undefined): GroupLayout | null {
   const cells = summaryCells(summaries)
   if (!cells) return null
-  const next = cells.findIndex((c, i) => i > 0 && c.summary)
-  const span = next < 0 ? cells.length : next
+  const span = Math.max(
+    1,
+    cells.findIndex((c) => c.summary),
+  )
   return { first: cells[0]!, span, rest: cells.slice(span) }
 }
 
@@ -1420,6 +1428,7 @@ defineExpose({
 }
 .dg__group--summaries .dg__group-cell--shared {
   justify-self: stretch;
+  padding-right: 11px;
 }
 .dg__group--summaries .dg__group-name {
   min-width: 0;
@@ -1429,6 +1438,7 @@ defineExpose({
 }
 .dg__group-cell--shared .dg__summary {
   flex: 0 1 auto;
+  justify-content: flex-end;
   margin-inline-start: auto;
 }
 .dg__totals {
@@ -1439,11 +1449,12 @@ defineExpose({
   background: var(--ds-bg-panel, var(--ds-bg-surface));
   border-top: 1px solid var(--ds-border);
 }
+/* The extra pixel on the right is a body cell's border. */
 .dg__summary-cell {
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 11px 0 10px;
 }
 /*
  * The name and the value share a line while both fit. Too narrow, they wrap,

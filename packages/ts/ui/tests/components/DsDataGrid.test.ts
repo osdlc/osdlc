@@ -1569,16 +1569,32 @@ describe('group headings and summaries', () => {
     expect(headers(g)[0]).toEqual(['g1 2', 'Checked 1', '', ''])
   })
 
-  test("the first column's summary shares the cell with the name, and widens it", () => {
-    const long = 'a group with quite a long name'
-    const rows = makeRows(2).map((r) => ({ ...r, group: 'g' }))
+  test("the first column's summary shares the cell with the name", () => {
     const summaries = { name: { name: 'Filled', value: 2 } }
-    const plain = mount({ rows, groups: { g: { label: long } } })
-    const before = parseInt($(plain, '.dg')!.style.getPropertyValue('--ds-grid-cols'))
-    plain.unmount()
-    const g = mount({ rows, groups: { g: { label: long, summaries } } })
-    expect(headers(g)).toEqual([[`${long} 2 Filled 2`]])
-    expect(parseInt($(g, '.dg')!.style.getPropertyValue('--ds-grid-cols'))).toBeGreaterThan(before)
+    const g = mount({ rows: grouped(2), groups: { g1: { summaries } } })
+    expect(headers(g)[0]).toEqual(['g1 1 Filled 2', '', '', '', ''])
+    expect($(g, '.dg__group-cell')!.style.gridColumn).toContain('span 1')
+  })
+
+  test('columns start wide enough for their summaries and the group name', () => {
+    const start = (extra: Record<string, unknown>) => {
+      const g = mount({ rows: grouped(), ...extra })
+      const widths = $(g, '.dg')!.style.getPropertyValue('--ds-grid-cols').split(' ')
+      g.unmount()
+      return widths.map((w) => parseInt(w))
+    }
+    const label = 'a long group name'
+    const average = { name: 'Average', value: 1.25 }
+    const plain = start({ groups: { g1: { label } } })
+    expect(plain).toEqual(start({}))
+    // `Average 1.25`: 12 characters at 8 px, and 24 px of padding.
+    expect(start({ summaries: { n: average } })[1]).toBe(120)
+    const [name, n] = start({ groups: { g1: { label, summaries: { n: average } } } })
+    // The name, a count of one digit and their two gaps: 21 characters.
+    expect([name, n]).toEqual([192, 120])
+    // With columns to spread over, the name widens none of them.
+    const far = { g1: { label, summaries: { tags: { name: 'Unique', value: 2 } } } }
+    expect(start({ groups: far })[0]).toBe(plain[0])
   })
 
   test('summaries follow their group and column through a sort and a column change', async () => {
@@ -1608,6 +1624,10 @@ describe('group headings and summaries', () => {
       summaries: { name: { name: 'Count', value: 1 }, n: sum(2_000), done: sum(null) },
     })
     expect(totals(g)).toEqual(['Count 1', 'Sum 2,000', 'Sum —'])
+    g.unmount()
+    // No cell reaches 10,000 but the sum does.
+    const small = mount({ summaries: { n: sum(12_000) } })
+    expect(totals(small)[1]).toBe('Sum 12,000')
   })
 
   test('the bottom row counts as a row and stays when there are no rows', () => {

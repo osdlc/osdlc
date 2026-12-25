@@ -50,7 +50,7 @@ export interface DsGridRow {
 export interface DsGridSummary {
   /** What the value is, shown in front of it: `Sum`, `Average`. */
   name: string
-  /** Formatted as a cell of its column is. An empty value shows as `—`. */
+  /** Formatted as a cell is, a number with its column's digit grouping. An empty value shows as `—`. */
   value: DsGridValue
 }
 
