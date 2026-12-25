@@ -12,6 +12,7 @@ import {
   type DsGridColumn,
   type DsGridRow,
   type DsGridSort,
+  type DsGridValue,
 } from '../../app/utils/dataGrid'
 import DsDataGrid, {
   type DsGridEdit,
@@ -891,6 +892,24 @@ describe('windowing', () => {
     expect(spacers(g)).toEqual([`${92 * 30}px`, `${172 * 30}px`])
   })
 
+  test('the pinned bottom row never covers the cell the keyboard moves to', async () => {
+    const summaries = { n: { name: 'Sum', value: 1 } }
+    const g = mount({ rows: makeRows(300), summaries })
+    const el = layout(g)
+    cell(g, 18, 0).focus()
+    keydown(cell(g, 18, 0), 'ArrowDown')
+    await nextTick()
+    // Row 19 ends at 30 (head) + 20 × 30 = 630; 600 less the bottom row's 30 is in view.
+    expect(el.scrollTop).toBe(60)
+    // A page is the 20 rows in view, less the head and the bottom row.
+    keydown(cell(g, 19, 0), 'PageDown')
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(cell(g, 37, 0))
+    await scrollTo(el, 6000)
+    expect($(g, '.dg__totals .dg__summary')!.title).toBe('Sum 1')
+  })
+
   test('virtualizeAt and rowHeight are props', () => {
     const g = mount({ rows: makeRows(20), virtualizeAt: 10, rowHeight: 60 })
     expect(mountedRange(g)).toEqual([0, 18])
@@ -1515,5 +1534,145 @@ describe('editing, continued', () => {
       const g = mount({ rowNumbers: true })
       expect($(g, '[role="grid"]')!.getAttribute('aria-colcount')).toBe(String(COLUMNS.length + 1))
     })
+  })
+})
+
+describe('group headings and summaries', () => {
+  const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim()
+  const grouped = (n = 4) => makeRows(n).map((r, i) => ({ ...r, group: i < n / 2 ? 'g1' : 'g2' }))
+  /** Each header row as its cells' text, empty cells included. */
+  const headers = (g: Grid) => $$(g, '.dg__group').map((row) => [...row.children].map(text))
+  const totals = (g: Grid) => [...$(g, '.dg__totals')!.children].map(text)
+  const sum = (value: DsGridValue) => ({ name: 'Sum', value })
+
+  test('a group shows its own summaries, each in its column, beside the name and count', () => {
+    const g = mount({
+      rows: grouped(),
+      groups: {
+        g1: { summaries: { n: sum(1), tags: { name: 'Unique', value: 2 } } },
+        g2: { summaries: { n: sum(5) } },
+      },
+    })
+    expect(headers(g)).toEqual([
+      ['g1 2', 'Sum 1', '', 'Unique 2', ''],
+      ['g2 2', 'Sum 5', '', '', ''],
+    ])
+    expect($(g, '.dg__summary')!.title).toBe('Sum 1')
+  })
+
+  test('the name covers the columns before the first summary, and the row number', () => {
+    const groups = { g1: { summaries: { done: { name: 'Checked', value: 1 } } } }
+    const g = mount({ rows: grouped(), groups, rowNumbers: true })
+    const name = $(g, '.dg__group--summaries .dg__group-cell')!
+    expect(name.style.gridColumn).toContain('span 3')
+    expect(name.getAttribute('aria-colspan')).toBe('3')
+    expect(headers(g)[0]).toEqual(['g1 2', 'Checked 1', '', ''])
+  })
+
+  test("the first column's summary shares the cell with the name, and widens it", () => {
+    const long = 'a group with quite a long name'
+    const rows = makeRows(2).map((r) => ({ ...r, group: 'g' }))
+    const summaries = { name: { name: 'Filled', value: 2 } }
+    const plain = mount({ rows, groups: { g: { label: long } } })
+    const before = parseInt($(plain, '.dg')!.style.getPropertyValue('--ds-grid-cols'))
+    plain.unmount()
+    const g = mount({ rows, groups: { g: { label: long, summaries } } })
+    expect(headers(g)).toEqual([[`${long} 2 Filled 2`]])
+    expect(parseInt($(g, '.dg')!.style.getPropertyValue('--ds-grid-cols'))).toBeGreaterThan(before)
+  })
+
+  test('summaries follow their group and column through a sort and a column change', async () => {
+    const g = mount({
+      rows: grouped(),
+      groups: { g1: { summaries: { n: sum(1) } }, g2: { summaries: { n: sum(5) } } },
+      sort: { column: 'n', dir: 'desc' },
+    })
+    expect(headers(g).map((h) => h.slice(0, 2))).toEqual([
+      ['g1 2', 'Sum 1'],
+      ['g2 2', 'Sum 5'],
+    ])
+    g.props.columns = [COLUMNS[0]!, COLUMNS[4]!, COLUMNS[1]!]
+    await nextTick()
+    expect(headers(g)).toEqual([
+      ['g1 2', 'Sum 1'],
+      ['g2 2', 'Sum 5'],
+    ])
+    expect($(g, '.dg__group-cell')!.style.gridColumn).toContain('span 2')
+  })
+
+  test('a value reads as a cell of its column does, and an empty one as —', () => {
+    const rows = [{ key: 'a', cells: { name: 'a', n: 12_345 } }]
+    const g = mount({
+      columns: COLUMNS.slice(0, 3),
+      rows,
+      summaries: { name: { name: 'Count', value: 1 }, n: sum(2_000), done: sum(null) },
+    })
+    expect(totals(g)).toEqual(['Count 1', 'Sum 2,000', 'Sum —'])
+  })
+
+  test('the bottom row counts as a row and stays when there are no rows', () => {
+    const g = mount({ summaries: { n: sum(3) }, rowNumbers: true })
+    expect(totals(g)).toEqual(['', '', 'Sum 3', '', '', ''])
+    expect($(g, '[role="grid"]')!.getAttribute('aria-rowcount')).toBe('5')
+    expect($(g, '.dg__totals')!.getAttribute('aria-rowindex')).toBe('5')
+    g.unmount()
+    expect(totals(mount({ rows: [], summaries: { n: sum(0) } }))[1]).toBe('Sum 0')
+  })
+
+  test('a summary of no column draws nothing; neither does an inherited name', () => {
+    const constructorColumn: DsGridColumn = { id: 'constructor', label: 'C', type: 'text' }
+    const g = mount({
+      columns: [...COLUMNS, constructorColumn],
+      rows: makeRows(2).map((r) => ({ ...r, group: 'constructor' })),
+      groups: { other: { summaries: { n: sum(1) } } },
+      summaries: { gone: sum(1) },
+    })
+    expect($(g, '.dg__totals')).toBeNull()
+    expect($(g, '.dg__group--summaries')).toBeNull()
+    expect(headers(g)).toEqual([['constructor 2']])
+    expect($(g, '[role="grid"]')!.getAttribute('aria-rowcount')).toBe('3')
+  })
+
+  test('groups that share a label stay apart', () => {
+    const g = mount({
+      rows: grouped(),
+      groups: {
+        g1: { label: 'Lamp', summaries: { n: sum(1) } },
+        g2: { label: 'Lamp', summaries: { n: sum(5) } },
+      },
+    })
+    expect(headers(g).map((h) => h.slice(0, 2))).toEqual([
+      ['Lamp 2', 'Sum 1'],
+      ['Lamp 2', 'Sum 5'],
+    ])
+  })
+
+  test('the group slot replaces the name and keeps the count; its link owns its keys', () => {
+    const seen: unknown[] = []
+    mounted = mountComponent(
+      DsDataGrid,
+      {
+        columns: COLUMNS,
+        rows: grouped(),
+        sort: null,
+        widths: {},
+        groups: { g1: { label: 'One' } },
+      },
+      {
+        group: ((p: { group: string; label: string; count: number }) => {
+          seen.push({ ...p })
+          return h('a', { href: `#${p.group}` }, `Go ${p.label}`)
+        }) as () => unknown,
+      },
+    )
+    expect(seen).toEqual([
+      { group: 'g1', label: 'One', count: 2 },
+      { group: 'g2', label: 'g2', count: 2 },
+    ])
+    const cells = [...mounted.host.querySelectorAll('.dg__group-cell')]
+    expect(cells.map(text)).toEqual(['Go One 2', 'Go g2 2'])
+    const link = mounted.host.querySelector('a')!
+    expect(link.tabIndex).toBe(0)
+    expect(keydown(link, 'Enter').defaultPrevented).toBe(false)
   })
 })
