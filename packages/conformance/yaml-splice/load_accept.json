@@ -1,7 +1,7 @@
 {
   "family": "yaml-splice",
   "reference": "rust",
-  "referenceVersion": "0.5.2",
+  "referenceVersion": "0.5.3",
   "sections": {
     "load_accept": {
       "description": "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error), or `duplicate_key`, `collection_key` or `key_collision` (departures the family's SPEC.md lists).",
