@@ -9,11 +9,11 @@ model=
 trap '[ -z "$model" ] || kill "$model" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM # dash skips the EXIT trap when a signal ends the script
 
-# Runs a command quietly, and shows its output when it fails.
+# Runs a command, keeps its output in $tmp/out, and shows everything it wrote when it fails.
 run() {
-  "$@" >"$tmp/log" 2>&1 || {
+  "$@" >"$tmp/out" 2>"$tmp/err" || {
     echo "failed: $*" >&2
-    cat "$tmp/log" >&2
+    cat "$tmp/out" "$tmp/err" >&2
     exit 1
   }
 }
@@ -42,7 +42,7 @@ TOML
 
 echo "## version"
 run "$codex" --version
-grep codex-cli "$tmp/log"
+cat "$tmp/out"
 run "$codex" plugin marketplace add "$here/market"
 for plugin in rootvar-native rootvar-standard; do
   run "$codex" plugin add "$plugin@rootvar-market"
@@ -50,11 +50,11 @@ done
 
 echo "## MCP args after loading"
 run "$codex" mcp list --json
-sed -n '/^\[/,$p' "$tmp/log" | node -e '
+node -e '
   const servers = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
   for (const { name, transport } of servers)
     console.log(name, JSON.stringify(transport.args).replaceAll(process.argv[1], "<tmp>"));
-' "$tmp"
+' "$tmp" <"$tmp/out"
 
 echo "## skill text in the model request"
 for plugin in rootvar-native rootvar-standard; do

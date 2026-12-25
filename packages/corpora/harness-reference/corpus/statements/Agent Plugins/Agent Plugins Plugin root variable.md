@@ -28,7 +28,7 @@ hasEvidenceLines:
       - "[2026-12-25 spec 1.0.0 no other expansion](../../study-results/Agent%20Plugins/2026-12-25%20spec%201.0.0%20no%20other%20expansion.md)"
     directionOfEvidenceProvided: supports
     strengthOfEvidenceProvided: moderate
-    description: source at 1.0.0. Read with the list of fields, it leaves no place for skill text, but it does not name it.
+    description: source at 1.0.0. The sentence after the list of fields. It does not name skill text, and may mean other variables.
   - hasEvidenceItems:
       - "[2026-12-25 spec 1.1.0 no other expansion](../../study-results/Agent%20Plugins/2026-12-25%20spec%201.1.0%20no%20other%20expansion.md)"
     directionOfEvidenceProvided: supports
