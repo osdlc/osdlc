@@ -8,7 +8,9 @@
     "^\\.github/workflows/packages-windows-tier2\\.yml$",
     "^scripts/bounded-run(\\.test)?\\.ts$",
     "^packages/ts/package-checks/",
-    "^packages/ts/command-seam/"
+    "^packages/ts/command-seam/",
+    "^mise\\.(toml|lock)$",
+    "^\\.github/actions/mise-tools/"
   ],
   "rustTwinNames": {
     "gfm-pipe-table": "gfm-table"
@@ -24,7 +26,8 @@
   ],
   "rustShared": [
     "^\\.github/workflows/(rust-ci|rust-ci-core|release-plz)\\.yml$",
-    "^\\.github/actions/rust-",
+    "^\\.github/actions/(rust-|mise-tools/)",
+    "^mise\\.(toml|lock)$",
     "^scripts/crates-io-",
     "^package-checks\\.json$",
     "^package\\.json$",

@@ -4,8 +4,10 @@
 # An exact version, not `stable`: clippy gains lints between releases and CI
 # runs it with `-D warnings`, so `stable` would turn a commit red on one
 # machine and green on another. Moving to a newer compiler is a commit here.
+# mise.toml repeats this version, and `node scripts/tool-versions-check.ts`
+# fails when they differ. llvm-tools-preview is for scripts/quality-report.sh.
 # The MSRV (`rust-version` in Cargo.toml) is checked separately in CI.
 [toolchain]
 channel = "1.98.0"
-components = ["rustfmt", "clippy"]
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
 profile = "minimal"
