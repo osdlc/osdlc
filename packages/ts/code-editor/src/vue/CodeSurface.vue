@@ -17,11 +17,10 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState, Prec, type Extension, type Text } from '@codemirror/state'
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
 import {
   EditorView,
   drawSelection,
-  type ViewUpdate,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -37,6 +36,7 @@ import {
   codeReadOnlyExtension,
   codeSaveKeymap,
 } from '../editing.ts'
+import { fileTextField, fileTextOf, openFileText } from '../fileText.ts'
 import { codeLanguageForPath, loadCodeLanguage, type CodeLanguageId } from '../languages.ts'
 import { codeSurfaceTheme } from '../theme.ts'
 import { codeVimExtension } from '../vim.ts'
@@ -58,14 +58,18 @@ const props = withDefaults(
     readOnly?: boolean
     /**
      * Your own CodeMirror extensions, ahead of the surface's. They win ties at the default
-     * precedence. Only the save key is `Prec.high`: to take `Mod-s`, wrap yours in `Prec.high` too.
-     * Pass a stable array: a new one replaces the old extensions and drops their state. Leave out
-     * `history()` and `EditorState.lineSeparator`: the surface handles undo and line breaks itself.
+     * precedence. The save key is `Prec.high`: to take `Mod-s`, wrap yours in `Prec.high` too.
+     * No keymap goes ahead of `vim`. Pass a stable array: a new one replaces the old extensions and
+     * drops their state. Leave out `history()` and `EditorState.lineSeparator`: the surface handles
+     * undo and line breaks itself.
      */
     extensions?: readonly Extension[] | undefined
     /** The line-number and fold gutters. Read once, at mount. */
     gutter?: boolean
-    /** Vim keys, through `@replit/codemirror-vim`. */
+    /**
+     * Vim keys, through `@replit/codemirror-vim`. `:w` emits `save`. Vim sees each key before any
+     * keymap, yours included.
+     */
     vim?: boolean
     /**
      * A CSS length. The surface grows to it, then scrolls inside itself. Unset, it has no limit
@@ -85,7 +89,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /** The save key (`Mod-s`) was pressed. Carries the current text. */
+  /** `Mod-s` was pressed, or vim's `:w` run. Carries the current text. */
   save: [value: string]
   /** The user edited the document. A new `content` from the host does not emit. */
   'update:content': [value: string]
@@ -129,71 +133,6 @@ function applyScrollerAttributes(): void {
 let token = 0
 
 /**
- * How `text` breaks its lines: its first break (`\n` when it has none),
- * whether it mixes kinds of break, and how many of its first `k` breaks are
- * CRLF (`crlf[k]`).
- */
-function breaksOf(text: string): { first: string; mixed: boolean; crlf: number[] } {
-  let first: string | undefined
-  let mixed = false
-  const crlf = [0]
-  let n = 0
-  for (const m of text.matchAll(/\r\n|\r|\n/g)) {
-    first ??= m[0]
-    if (m[0] !== first) mixed = true
-    if (m[0] === '\r\n') n++
-    crlf.push(n)
-  }
-  return { first: first ?? '\n', mixed, crlf }
-}
-
-/**
- * The file's text, as the surface hands it back. CodeMirror splits lines on
- * every kind of break and joins them with `\n`. A file with one kind of
- * break (all CRLF, all LF) is joined back with it, so a CRLF file stays
- * CRLF. A file that mixes them, such as a CRLF CSV whose quoted field holds
- * a bare LF, is kept as a string instead: each edit is applied to it by
- * offset, so every break the edit did not touch stays byte for byte. A
- * break that an edit inserts, an undo included, is the file's first kind.
- * One edit changes the others: an empty line left between a `\r` and a `\n`
- * cannot be written, since the two would read as one break. The whole file
- * then takes its first kind.
- */
-let source = ''
-let breaks = breaksOf(source)
-
-/** The document as the file writes it. */
-function textOf(v: EditorView): string {
-  return breaks.mixed ? source : v.state.doc.sliceString(0, v.state.doc.length, breaks.first)
-}
-
-/** The offset in `source` of position `pos` of `doc`: CodeMirror counts a CRLF as one character. */
-function sourceOffset(doc: Text, pos: number): number {
-  return pos + breaks.crlf[doc.lineAt(pos).number - 1]!
-}
-
-/** Apply a user edit to `source`, by offset, from the last change back. */
-function applyToSource(update: ViewUpdate): void {
-  const edits: { from: number; to: number; insert: string }[] = []
-  const before = update.startState.doc
-  update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    edits.push({
-      from: sourceOffset(before, fromA),
-      to: sourceOffset(before, toA),
-      insert: inserted.sliceString(0, inserted.length, breaks.first),
-    })
-  })
-  for (const e of edits.reverse()) source = source.slice(0, e.from) + e.insert + source.slice(e.to)
-  const { first } = breaks
-  breaks = breaksOf(source)
-  const after = update.state.doc
-  if (breaks.crlf.length === after.lines) return
-  // A `\r` and a `\n` met and became one break, so `source` is a line short.
-  source = after.sliceString(0, after.length, first)
-  breaks = breaksOf(source)
-}
-
-/**
  * Load the grammar for the current path, or the explicit language, and swap it
  * in. A grammar that fails to download leaves plain text and a console warning.
  */
@@ -212,19 +151,23 @@ async function applyLanguage(): Promise<void> {
 
 onMounted(() => {
   if (!host.value) return
-  source = props.content
-  breaks = breaksOf(source)
 
   view = new EditorView({
     parent: host.value,
     state: EditorState.create({
       doc: props.content,
       extensions: [
-        // First, so the host wins ties. Vim comes next, ahead of the default keymap.
+        // First, so the host wins ties. Vim is `Prec.high`: it sees each key before any keymap.
         hostSlot.of(props.extensions),
         vimSlot.of(codeVimExtension(props.vim)),
         // Prec.high lets this key beat the keymaps below it and an unwrapped host one.
-        Prec.high(codeSaveKeymap((value) => emit('save', value), textOf)),
+        Prec.high(
+          codeSaveKeymap(
+            (value) => emit('save', value),
+            (target) => fileTextOf(target.state),
+          ),
+        ),
+        fileTextField.init(() => openFileText(props.content)),
         languageSlot.of([]),
         readOnlySlot.of(codeReadOnlyExtension(props.readOnly)),
         labelSlot.of(codeLabelExtension(props.label)),
@@ -246,12 +189,8 @@ onMounted(() => {
         ]),
         codeSurfaceTheme,
         EditorView.updateListener.of((update) => {
-          // A content swap set `source` itself (see the watch below).
-          const swap = update.transactions.some((tr) => tr.annotation(codeContentSyncAnnotation))
-          // A one-kind file is read back from the document; only a mixed one tracks `source`.
-          if (update.docChanged && !swap && breaks.mixed) applyToSource(update)
           if (!update.transactions.some(codeEmitsContentChange)) return
-          emit('update:content', textOf(update.view))
+          emit('update:content', fileTextOf(update.view.state))
         }),
       ],
     }),
@@ -281,12 +220,12 @@ function resetHistory(): void {
 // itself would reset the selection on every keystroke.
 watch([() => props.content, () => props.path], ([next, path], [, lastPath]) => {
   if (!view) return
-  if (next !== textOf(view)) {
-    source = next
-    breaks = breaksOf(next)
+  if (next !== fileTextOf(view.state)) {
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: next },
-      annotations: codeContentSyncAnnotation.of(true),
+      annotations: codeContentSyncAnnotation.of(next),
+      // A host's transaction filter is for edits, and must not change the file it opens.
+      filter: false,
     })
   } else if (path === lastPath) return
   resetHistory()

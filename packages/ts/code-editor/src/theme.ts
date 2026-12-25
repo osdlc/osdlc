@@ -165,6 +165,21 @@ const chrome: Extension = Prec.low(
     '.cm-panels.cm-panels-bottom': {
       borderTop: '1px solid var(--ds-border, transparent)',
     },
+    // The search and go-to-line panels' fields and buttons. CodeMirror's own are light whatever the
+    // host's theme is, under the panel's ink.
+    '.cm-textfield': {
+      backgroundColor: 'transparent',
+      border: '1px solid var(--ds-border, currentColor)',
+    },
+    '.cm-button': {
+      backgroundImage: 'none',
+      backgroundColor: 'var(--ds-bg-chip, transparent)',
+      border: '1px solid var(--ds-border, currentColor)',
+      '&:active': {
+        backgroundImage: 'none',
+        backgroundColor: MATCH_WASH,
+      },
+    },
     '.cm-tooltip': {
       backgroundColor: 'var(--ds-bg-elevated, transparent)',
       border: '1px solid var(--ds-border, transparent)',

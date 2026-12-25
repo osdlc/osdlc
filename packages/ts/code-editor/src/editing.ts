@@ -3,7 +3,7 @@
  * `EditorState` or `Transaction`. An `EditorView` needs a DOM and an `EditorState` does not, so
  * these can be tested, and used, without one.
  */
-import { Annotation, EditorState, type Extension, type Transaction } from '@codemirror/state'
+import { Annotation, EditorState, Facet, type Extension, type Transaction } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 
 /**
@@ -41,8 +41,11 @@ export function codeLabelExtension(label: string): Extension {
   return EditorView.contentAttributes.of({ 'aria-label': label })
 }
 
+/** What saves the document of a view. The first one wins, as for a key. `:w` in vim runs it. */
+export const saveCommand = Facet.define<(view: EditorView) => void>()
+
 /**
- * `Mod-s`, bound to `onSave` with the document as it stands. `text` reads
+ * `Mod-s`, and `:w` with `codeVimExtension`, bound to `onSave` with the document as it stands. `text` reads
  * the document out; the default joins lines with `\n`, and `CodeSurface`
  * passes one that keeps the file's own line break.
  *
@@ -54,30 +57,29 @@ export function codeSaveKeymap(
   onSave: (value: string) => void,
   text: (view: EditorView) => string = (view) => view.state.doc.toString(),
 ): Extension {
-  return keymap.of([
-    {
-      key: 'Mod-s',
-      preventDefault: true,
-      run: (target) => {
-        onSave(text(target))
-        return true
+  const save = (view: EditorView): void => onSave(text(view))
+  return [
+    saveCommand.of(save),
+    keymap.of([
+      {
+        key: 'Mod-s',
+        preventDefault: true,
+        run: (view) => {
+          save(view)
+          return true
+        },
       },
-    },
-  ])
+    ]),
+  ]
 }
 
 /**
- * Tags the `content` prop-sync swap so `CodeSurface`'s update listener can
- * tell it apart from a user edit. The new text came from the host, so emitting
- * `update:content` for it would send the host its own write back.
+ * Marks the transaction that puts a new `content` prop in the document, and carries that text. The
+ * text came from the host, so emitting `update:content` for it would send the host its own write.
  */
-export const codeContentSyncAnnotation = Annotation.define<boolean>()
+export const codeContentSyncAnnotation = Annotation.define<string>()
 
-/**
- * Whether a transaction is a genuine edit `CodeSurface` should report through
- * `update:content`: the document changed, and it isn't the tagged prop-sync
- * swap.
- */
+/** Whether a transaction is an edit to report: the document changed, and not by a new `content`. */
 export function codeEmitsContentChange(tr: Transaction): boolean {
-  return tr.docChanged && !tr.annotation(codeContentSyncAnnotation)
+  return tr.docChanged && tr.annotation(codeContentSyncAnnotation) === undefined
 }

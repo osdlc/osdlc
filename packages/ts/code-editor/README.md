@@ -66,10 +66,10 @@ const save = (current: string) => fetch('/config/app.json', { method: 'PUT', bod
 | `readOnly` | `true` | Blocks every edit. The text can still be focused, scrolled, searched and copied. |
 | `maxHeight` | none | A CSS length. The surface grows to it, then scrolls inside itself. |
 | `gutter` | `true` | Line numbers and fold markers. Read once, when the component mounts. |
-| `vim` | `false` | Vim keys, through `@replit/codemirror-vim`, which is part of the download either way. |
+| `vim` | `false` | Vim keys, through `@replit/codemirror-vim`, which is part of the download either way. `:w` saves. |
 | `extensions` | `[]` | CodeMirror extensions of your own. |
 
-It emits `update:content` on each edit and `save` on ⌘S or Ctrl+S, both with the current text.
+It emits `update:content` on each edit and `save` on ⌘S, Ctrl+S or vim's `:w`, both with the current text.
 
 - **One surface can show one file after another.** Change `path` together with `content`: the surface
   then shows the new `content` and starts a new undo history, even when both files hold the same
@@ -79,8 +79,11 @@ It emits `update:content` on each edit and `save` on ⌘S or Ctrl+S, both with t
   kind. One edit changes the others too: when it leaves an empty line between a lone CR and an LF,
   which no file can hold, the whole file takes its first kind.
 - **Tab** indents in an editable surface. To leave it with the keyboard, press Escape and then Tab.
-- **`extensions`** come first, so your keys win over the built-in ones. Only the save key is
-  stronger: wrap yours in CodeMirror's `Prec.high` to replace it. Create the array once, not in the
+  In vim's insert mode, press Escape twice first, because vim takes the first one.
+- **`extensions`** come first, so your keys win over the built-in ones. The save key is stronger:
+  wrap yours in CodeMirror's `Prec.high` to replace it. Vim's `:w` still emits `save` then, unless
+  your replacement is this package's own `codeSaveKeymap`, which takes `:w` too. With `vim` on, vim
+  sees each key before any keymap, whatever its precedence. Create the array once, not in the
   template, because a new array drops the state of the old extensions. Leave out `history()` and
   `EditorState.lineSeparator`: the surface handles undo and line breaks itself.
 

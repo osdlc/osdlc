@@ -90,9 +90,18 @@ describe('codeEmitsContentChange', () => {
     const state = stateWith([])
     const tr = state.update({
       changes: { from: 0, to: state.doc.length, insert: 'third\n' },
-      annotations: codeContentSyncAnnotation.of(true),
+      annotations: codeContentSyncAnnotation.of('third\n'),
     })
     expect(tr.docChanged).toBe(true)
+    expect(codeEmitsContentChange(tr)).toBe(false)
+  })
+
+  test('a swap to an empty document reports false too', () => {
+    const state = stateWith([])
+    const tr = state.update({
+      changes: { from: 0, to: state.doc.length },
+      annotations: codeContentSyncAnnotation.of(''),
+    })
     expect(codeEmitsContentChange(tr)).toBe(false)
   })
 

@@ -2,8 +2,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { redo, undo } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { type Extension, Prec } from '@codemirror/state'
+import { EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
+import { getCM, Vim } from '@replit/codemirror-vim'
 import { mount, type VueWrapper } from '@vue/test-utils'
 
 import CodeSurface from '../src/vue/CodeSurface.vue'
@@ -152,6 +153,38 @@ describe('CodeSurface keeps the file line break', () => {
     // The offsets still line up for the next edit.
     view.dispatch({ changes: { from: 3, insert: 'x' } })
     expect(emitted[1]).toBe('a\r\rxc')
+  })
+
+  test('undoing a deleted break of the first kind gives back the mixed file', () => {
+    const file = 'a\nb\r\nc\r\n'
+    const { view, emitted } = writable(file)
+    view.dispatch({ changes: { from: 1, to: 2 }, userEvent: 'delete' })
+    undo(view)
+    expect(emitted).toEqual(['ab\r\nc\r\n', file])
+  })
+
+  test('a host listener that edits in answer to an edit does not garble a mixed file', async () => {
+    const { view, emitted } = writable('ab\r\ncd\nef')
+    const answer = EditorView.updateListener.of((update) => {
+      if (!update.transactions.some((tr) => tr.isUserEvent('input'))) return
+      update.view.dispatch({ changes: { from: update.state.doc.line(3).from, insert: '!' } })
+    })
+    await wrapper!.setProps({ extensions: [answer] })
+    view.dispatch({ changes: { from: 0, insert: 'XYZ' }, userEvent: 'input.type' })
+    expect(emitted.at(-1)).toBe('XYZab\r\ncd\n!ef')
+  })
+
+  test("a host's transaction filter does not change the file it opens", async () => {
+    const { view, emitted } = writable('a')
+    const shout = EditorState.transactionFilter.of((tr) =>
+      tr.docChanged ? [tr, { changes: { from: 0, insert: '!' }, sequential: true }] : tr,
+    )
+    await wrapper!.setProps({ extensions: [shout] })
+    await wrapper!.setProps({ content: 'b\r\nc\nd' })
+    expect(view.state.doc.toString()).toBe('b\nc\nd')
+    expect(emitted).toEqual([])
+    view.dispatch({ changes: { from: 1, insert: 'x' } })
+    expect(emitted).toEqual(['!bx\r\nc\nd'])
   })
 
   test('save hands back the mixed file as it is', () => {
@@ -383,6 +416,30 @@ describe('CodeSurface follows its props', () => {
     expect(on()).toBe(true)
     await root.setProps({ vim: false })
     expect(on()).toBe(false)
+  })
+
+  test('vim :w saves, with the breaks of the file', () => {
+    const { view, saved } = mounted({ content: 'a\r\nb', vim: true })
+    Vim.handleEx(getCM(view) as Parameters<typeof Vim.handleEx>[0], 'w')
+    expect(saved).toEqual(['a\r\nb'])
+  })
+
+  test('with vim on, a host keymap does not take keys from normal mode', () => {
+    const { view, saved } = mounted({
+      vim: true,
+      extensions: [keymap.of([{ key: 'Mod-k', run: () => true }])],
+    })
+    view.dispatch({ selection: { anchor: 2 } })
+    const press = (init: KeyboardEventInit) =>
+      view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      )
+    press({ key: 'Backspace', keyCode: 8 })
+    expect(view.state.doc.toString()).toBe('one')
+    expect(view.state.selection.main.head).toBe(1)
+    const mac = /Mac/.test(navigator.platform)
+    press({ key: 's', keyCode: 83, ctrlKey: !mac, metaKey: mac })
+    expect(saved).toEqual(['one'])
   })
 
   test('gutter: false draws no gutters', () => {

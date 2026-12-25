@@ -119,6 +119,34 @@ describe('codeDiffDocument', () => {
   })
 })
 
+describe('codeDiffDocument notes', () => {
+  test('two sides that end without a newline on different lines get a note each', () => {
+    const doc = codeDiffDocument(
+      [
+        {
+          oldStart: 1,
+          oldLines: 1,
+          newStart: 1,
+          newLines: 1,
+          header: '',
+          lines: [
+            { kind: 'del', oldNo: 1, newNo: null, text: 'x' },
+            { kind: 'add', oldNo: null, newNo: 1, text: 'y' },
+          ],
+        },
+      ],
+      { old: true, new: true },
+    )
+    expect(doc.rows.map((r) => r.kind)).toEqual(['hunk', 'del', 'note', 'add', 'note'])
+    expect(doc.text.split('\n').slice(1)).toEqual([
+      'x',
+      'No newline at end of file',
+      'y',
+      'No newline at end of file',
+    ])
+  })
+})
+
 describe('codeDiffDocument carriage returns', () => {
   test('a CRLF line and a lone CR stay one row each, so rows line up with the document', () => {
     const doc = codeDiffDocument([
@@ -174,6 +202,16 @@ describe('codeDiffDecorations', () => {
     const line4 = state.doc.line(4)
     const marked = classesIn(line4.from, line4.to)
     expect([...marked.keys()]).toEqual([4])
+  })
+
+  test('two ranges on one line decorate it once', () => {
+    const { from, to } = state.doc.line(4)
+    const ranges = [
+      { from, to: from + 1 },
+      { from: from + 2, to },
+    ]
+    // One line class and one screen-reader label.
+    expect(codeDiffDecorations(state.doc, doc.rows, ranges).size).toBe(2)
   })
 
   test('a 20,000-line document costs only its visible lines', () => {
@@ -250,6 +288,36 @@ describe('codeDiffLines tints under the active-line wash', () => {
       line.className = `cm-line ${cls} cm-activeLine`
       view.contentDOM.appendChild(line)
       expect(winningBackground(line)).toContain(token)
+    } finally {
+      view.destroy()
+      document.body.innerHTML = ''
+    }
+  })
+})
+
+describe('codeDiffLines gutter', () => {
+  test('each line has the marker of its own row', () => {
+    const doc = codeDiffDocument(HUNKS)
+    const view = new EditorView({
+      parent: document.body.appendChild(document.createElement('div')),
+      state: EditorState.create({ doc: doc.text, extensions: codeDiffLines(doc.rows, doc.digits) }),
+    })
+    try {
+      const markers = [...view.dom.querySelectorAll('.cm-diff-marker')].map((marker) =>
+        [...marker.children].map((cell) => cell.textContent).join('|'),
+      )
+      // The first is the spacer that holds the gutter's width.
+      expect(markers).toEqual([
+        '99|99|',
+        '||',
+        '1|1|',
+        '2||−',
+        '|2|+',
+        '3|3|',
+        '||',
+        '40|40|',
+        '|41|+',
+      ])
     } finally {
       view.destroy()
       document.body.innerHTML = ''

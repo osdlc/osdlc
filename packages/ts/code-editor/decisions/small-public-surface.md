@@ -3,7 +3,8 @@
 ## Decision
 
 The core exports what a host uses to build an editor or a diff of its own. These stay internal: the
-annotation and predicate that tell a new `content` from an edit, the functions that build the diff's
+annotation and predicate that tell a new `content` from an edit, the field that keeps a file's line
+breaks, the facet that `:w` saves through, the functions that build the diff's
 decorations and gutter text, and the "No newline at end of file" text. Every export is
 `@experimental`.
 

@@ -6,7 +6,12 @@ import { highlightSelectionMatches } from '@codemirror/search'
 import { EditorView, drawSelection } from '@codemirror/view'
 
 import { codeSurfaceTheme } from '../src/theme.ts'
-import { isTranslucentWash, parseRules, winningBackground } from './support/cascade.ts'
+import {
+  isTranslucentWash,
+  parseRules,
+  winningBackground,
+  winningValue,
+} from './support/cascade.ts'
 
 let view: EditorView | null = null
 
@@ -129,6 +134,20 @@ describe('codeSurfaceTheme against the library base themes, mounted after them',
   test('a fold placeholder is the chip token, not #eee', () => {
     expect(winningBackground(mark(mountLate(), 'cm-foldPlaceholder'))).toContain('var(--ds-bg-chip')
   })
+})
+
+describe('codeSurfaceTheme panels', () => {
+  test.each(['cm-textfield', 'cm-button'])(
+    'a .%s takes the panel ink on a ground from the tokens, not the light one',
+    (className) => {
+      const editor = mount()
+      const control = document.createElement('input')
+      control.className = className
+      editor.dom.appendChild(control)
+      expect(winningBackground(control)).toMatch(/^(transparent|var\(--ds-bg-chip, transparent\))$/)
+      expect(winningValue(control, ['background-image', 'background']) ?? 'none').toBe('none')
+    },
+  )
 })
 
 // The theme's promise to hosts: an `EditorView.theme` at default precedence

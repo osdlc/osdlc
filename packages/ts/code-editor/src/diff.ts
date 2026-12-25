@@ -176,14 +176,17 @@ export function codeDiffDecorations(
   ranges: readonly { from: number; to: number }[],
 ): DecorationSet {
   const out = []
+  // Two ranges can fall on one long line, which takes its decorations once.
+  let done = 0
   for (const { from, to } of ranges) {
     let line = doc.lineAt(from)
     for (;;) {
       const kind = rows[line.number - 1]?.kind ?? 'context'
-      if (kind !== 'context') {
+      if (kind !== 'context' && line.number > done) {
         out.push(LINE[kind].range(line.from))
         if (kind === 'add' || kind === 'del') out.push(LABEL[kind].range(line.from))
       }
+      done = Math.max(done, line.number)
       if (line.to >= to || line.number >= doc.lines) break
       line = doc.line(line.number + 1)
     }

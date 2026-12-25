@@ -88,10 +88,16 @@ function compare(x: [number, number, number], y: [number, number, number]): numb
  * the later one on a tie. `null` when no rule sets one.
  */
 export function winningBackground(el: Element): string | null {
+  return winningValue(el, ['background-color', 'background'])
+}
+
+/** The value the cascade gives `el` for the first of `properties` that a rule sets, as above. */
+export function winningValue(el: Element, properties: readonly string[]): string | null {
   const css = [...el.ownerDocument.querySelectorAll('style')].map((s) => s.textContent).join('\n')
   let best: { spec: [number, number, number]; value: string } | null = null
   for (const rule of parseRules(css)) {
-    const value = rule.declarations.get('background-color') ?? rule.declarations.get('background')
+    const property = properties.find((name) => rule.declarations.has(name))
+    const value = property && rule.declarations.get(property)
     if (value === undefined) continue
     for (const selector of rule.selectors) {
       if (selector.includes('::')) continue

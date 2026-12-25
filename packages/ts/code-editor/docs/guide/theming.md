@@ -16,8 +16,9 @@ element around it:
 }
 ```
 
-Every variable has a fallback made of the current text colour or `transparent`, so an app that sets
-none gets a readable editor in one colour.
+Every colour variable has a fallback made of the current text colour or `transparent`, so an app that
+sets none gets a readable editor in one colour. The font falls back to the system's monospace one,
+and the radii to a few pixels.
 
 ## Text and surfaces
 
@@ -29,10 +30,10 @@ none gets a readable editor in one colour.
 | `--ds-text-dim` | Comments and line numbers |
 | `--ds-bg-surface` | The frame's background |
 | `--ds-bg-elevated` | The search panel and tooltips |
-| `--ds-bg-chip` | The fold placeholder's background |
-| `--ds-border` | The frame, panels and tooltips |
+| `--ds-bg-chip` | The fold placeholder and the search panel's buttons |
+| `--ds-border` | The frame, panels, their fields and buttons, and tooltips |
 | `--ds-border-subtle` | The line beside the gutter |
-| `--ds-accent` | Links, and the wash on search and selection matches and matching brackets |
+| `--ds-accent` | Links, and the wash on search and selection matches, matching brackets and a pressed button |
 | `--ds-accent-wash` | The selection |
 | `--ds-focus-ring-color` | The focus ring |
 | `--ds-status-error`, `--ds-status-error-ink` | A bracket with no match, and invalid syntax |
