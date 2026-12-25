@@ -314,7 +314,9 @@ describe('flattened x-extends', () => {
     put('c/rules/Kept.md', '---\nstatement: s\nstatus: kept\n---\n')
     put('c/rules/Team.md', '---\nstatement: s\nteam: a\n---\n')
     // team is unevaluated in the parent, so the record fails there; the schema itself is not wrong.
-    assert.deepEqual(errors(), ['rules/Team.md: team: unknown field'])
+    assert.deepEqual(errors(), [
+      'rules/Team.md: team: not allowed: an unknown field, or one of a rule that did not pass',
+    ])
   })
 
   test('a local chain flattens the same way', () => {

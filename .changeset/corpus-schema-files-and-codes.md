@@ -16,4 +16,4 @@ Fixed:
 
 - `new`, `recordSkeleton` and `newRecord` find a type that `uses` gives before its folder exists. `new` and `newRecord` make the folder.
 - The warning for a file `--fix` leaves as it is has a field, `(data)`, like every other line.
-- A field that `unevaluatedProperties: false` refuses is named in its error line, and each one has its own line, as with `additionalProperties: false`.
+- A field that `unevaluatedProperties: false` refuses is named in its error line, which had `(data)` there, and each one has its own line. The message says that the field is unknown or belongs to a rule that did not pass, such as a `then`, because the keyword refuses both.

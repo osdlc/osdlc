@@ -122,6 +122,23 @@ describe('problems', () => {
     ])
   })
 
+  test('do not call a field unknown when the rule that describes it did not pass', () => {
+    root('c')
+    put(
+      'c/_schema/tasks/tasks.schema.yaml',
+      'type: object\nunevaluatedProperties: false\nproperties: { kind: {} }\nif: { properties: { kind: { const: a } }, required: [kind] }\nthen: { properties: { extra: { type: string } }, required: [other] }\n',
+    )
+    put('c/tasks/A.md', '---\nkind: a\nextra: x\n---\n')
+    const { errors } = report()
+    assert.ok(errors.includes('tasks/A.md: other: required'))
+    assert.ok(
+      errors.includes(
+        'tasks/A.md: extra: not allowed: an unknown field, or one of a rule that did not pass',
+      ),
+    )
+    assert.ok(!errors.some((e) => e.includes('unknown field') && !e.includes('did not pass')))
+  })
+
   test('have the code of a cycle, and of a link that leaves the corpus', () => {
     put('a/a.corpus-schema.yaml', 'corpus-schema: 0\nlevel: 2\nextends: { me: ./ }\n')
     assert.deepEqual(

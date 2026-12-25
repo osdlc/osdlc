@@ -450,8 +450,12 @@ function placed(e: ErrorObject): { field: string; path: Path; message: string } 
   const at = (names: Path, message: string) => ({ field: names.join('.'), path: names, message })
   if (e.keyword === 'additionalProperties')
     return at([...path, String(e.params.additionalProperty)], 'unknown field')
+  // It also refuses each field that only a failing rule, such as a `then`, describes.
   if (e.keyword === 'unevaluatedProperties')
-    return at([...path, String(e.params.unevaluatedProperty)], 'unknown field')
+    return at(
+      [...path, String(e.params.unevaluatedProperty)],
+      'not allowed: an unknown field, or one of a rule that did not pass',
+    )
   if (e.keyword === 'required') return at([...path, String(e.params.missingProperty)], 'required')
   if (e.schemaPath.endsWith('/false schema'))
     return at(path, 'not allowed here (see the if/then rule in the schema)')
