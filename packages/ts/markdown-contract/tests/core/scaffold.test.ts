@@ -3,6 +3,7 @@ import { z, type ZodType } from 'zod'
 
 import { contract, gap, optional, section, sections } from '../../src/core/grammar.js'
 import { list, table } from '../../src/core/leaves.js'
+import { loadContract } from '../../src/declarative/compile.js'
 
 // The conformance suite's `scaffold` section covers what YAML can say. These are the parts only
 // code can: Zod schemas outside the YAML subset, and custom rules.
@@ -55,6 +56,15 @@ describe('frontmatter values from Zod schemas', () => {
     const endless: ZodType = z.lazy(() => z.object({ next: endless }))
     expect(contract({ frontmatter: z.object({ k: endless }) }).scaffold()).toContain('next:')
   })
+})
+
+test('numbers that are not finite', () => {
+  // The Rust crate has the same test: its validation gives other findings for these.
+  const c = loadContract(
+    'mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d]\n' +
+      '  properties:\n    a: { const: .inf }\n    b: { const: -.inf }\n    c: { const: .nan }\n    d: { type: array, minItems: .nan, items: { type: string } }\n',
+  )
+  expect(c.scaffold()).toBe('---\na: .inf\nb: -.inf\nc: .nan\nd: []\n---\n')
 })
 
 describe('the body', () => {

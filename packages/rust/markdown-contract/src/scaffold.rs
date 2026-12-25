@@ -8,10 +8,11 @@
 
 use serde_json::{Value, json};
 
+use crate::camel::to_camel_key;
 use crate::contract::{Contract, EveryItem, LeafConfig, LeafSpec, SectionSeq, Spec};
 use crate::js;
 use crate::schema::{ConstValue, Schema, StringFormat};
-use crate::slots::{Slot, content_leaves, slots_of};
+use crate::slots::{Slot, content_leaves, select_key, slots_of};
 use crate::tree::BlockKind;
 
 /// The text written where the contract does not say what to write.
@@ -74,8 +75,23 @@ pub fn scaffold(contract: &Contract) -> String {
 
 /// How many of a thing to write for a declared minimum.
 fn repeat_count(min: Option<f64>) -> usize {
-    // `as` takes NaN and anything negative to 0.
-    min.unwrap_or(0.0).ceil().min(MAX_REPEAT) as usize
+    let n = min.unwrap_or(0.0).ceil();
+    if n > 0.0 {
+        n.min(MAX_REPEAT) as usize
+    } else {
+        0
+    }
+}
+
+/// `TODO`, or the first of `TODO 2`, `TODO 3` and so on that is not `taken`.
+fn placeholder(taken: impl Fn(&str) -> bool) -> String {
+    let mut text = TODO.to_string();
+    let mut n = 2;
+    while taken(&text) {
+        text = format!("{TODO} {n}");
+        n += 1;
+    }
+    text
 }
 
 // ── The body ──────────────────────────────────────────────────────────────────────────
@@ -86,20 +102,18 @@ fn write_level(seq: &SectionSeq, depth: usize, blocks: &mut Vec<String>) {
         return;
     }
     let heading = |name: &str| format!("{} {}", "#".repeat(depth), escape_inline(name));
-    // A gap's sections are undeclared, and no two at a level may share a name.
-    let declared = slots_of(&seq.specs);
-    let mut unknown = (1..)
-        .map(|n| match n {
-            1 => TODO.to_string(),
-            n => format!("{TODO} {n}"),
-        })
-        .filter(|name| !declared.iter().any(|slot| slot.admits(name)));
+    // A gap's sections are undeclared, and no two at a level may share a camelCase key.
+    let mut taken: Vec<String> = slots_of(&seq.specs)
+        .iter()
+        .flat_map(|slot| slot.names.iter().map(|name| to_camel_key(name)))
+        .collect();
     for spec in &seq.specs {
         if let Spec::Gap(gap) = spec {
-            let names = unknown
-                .by_ref()
-                .take(repeat_count(gap.min.map(|n| n as f64)));
-            blocks.extend(names.map(|name| heading(&name)));
+            for _ in 0..repeat_count(gap.min.map(|n| n as f64)) {
+                let name = placeholder(|text| taken.contains(&to_camel_key(text)));
+                taken.push(to_camel_key(&name));
+                blocks.push(heading(&name));
+            }
             continue;
         }
         for slot in slots_of(std::slice::from_ref(spec)) {
@@ -122,16 +136,26 @@ fn write_section(slot: &Slot<'_>, depth: usize, blocks: &mut Vec<String>) {
     if let Some(anchor) = &opts.anchor {
         blocks.push(format!("^{anchor}"));
     }
-    let leaves = opts
+    let mut leaves = opts
         .content
         .as_ref()
         .map(content_leaves)
         .unwrap_or_default();
+    leaves.sort_by_key(|(key, _)| key.map(js::key_order));
+    // A paragraph that reads as a leaf's label would be taken for it.
+    let labels: Vec<String> = leaves
+        .iter()
+        .filter_map(|(_, leaf)| leaf.label.as_deref().map(|l| select_key(l, ':')))
+        .collect();
+    let paragraph = placeholder(|text| labels.contains(&select_key(text, ':')));
     for (key, leaf) in &leaves {
         if leaf.label.is_some() {
             continue;
         }
-        blocks.push(leaf_block(leaf));
+        blocks.push(match leaf.kind {
+            BlockKind::Paragraph => paragraph.clone(),
+            _ => leaf_block(leaf),
+        });
         if let Some(key) = key {
             blocks.push(format!("^{key}"));
         }
@@ -151,7 +175,7 @@ fn write_section(slot: &Slot<'_>, depth: usize, blocks: &mut Vec<String>) {
     }
 }
 
-/// `label` as `slots::select_key` reads it, in its own case.
+/// `label` as `select_key` reads it, in its own case.
 fn strip_colon(label: &str) -> &str {
     let trimmed = js::trim(label);
     js::trim(trimmed.strip_suffix(':').unwrap_or(trimmed))
@@ -245,7 +269,7 @@ fn escape_inline(text: &str) -> String {
         }
     }
     let is_word = |c: Option<&char>| c.is_some_and(char::is_ascii_alphanumeric);
-    let is_gap = |c: Option<&char>| c.is_none_or(|c| *c == ' ');
+    let is_gap = |c: Option<&char>| c.is_none_or(|c| matches!(c, ' ' | '\t'));
     let mut out = String::with_capacity(text.len());
     for (i, &c) in chars.iter().enumerate() {
         let prev = i.checked_sub(1).and_then(|i| chars.get(i));
@@ -272,10 +296,10 @@ fn escape_line(text: &str) -> String {
     let mut rest = out[digits..].chars();
     let (first, second) = (rest.next(), rest.next());
     let starts_block = match first {
-        Some('.' | ')') if digits > 0 => matches!(second, None | Some(' ')),
+        Some('.' | ')') if digits > 0 => matches!(second, None | Some(' ' | '\t')),
         Some('>') => digits == 0,
         Some('-' | '+' | '=') if digits == 0 => {
-            matches!(second, None | Some(' ')) || second == first
+            matches!(second, None | Some(' ' | '\t')) || second == first
         }
         _ => false,
     };
@@ -289,8 +313,10 @@ fn escape_line(text: &str) -> String {
 
 /// A starter value, with an object's keys in the order they are written.
 enum Starter {
-    /// a string, number, boolean or null
+    /// a string, boolean, null or finite number
     Scalar(Value),
+    /// a constant, which may be infinite or NaN, as a JSON number may not
+    Number(f64),
     List(Vec<Starter>),
     Map(Vec<(String, Starter)>),
 }
@@ -341,12 +367,12 @@ fn starter_value(schema: &Schema) -> Starter {
         Schema::Enum(options) => {
             Starter::Scalar(json!(options.iter().min_by_key(|o| js::key_order(o))))
         }
-        Schema::Const(value) => Starter::Scalar(match value {
-            ConstValue::String(s) => json!(s),
-            ConstValue::Number(n) => json!(n),
-            ConstValue::Bool(b) => json!(b),
-            ConstValue::Null => Value::Null,
-        }),
+        Schema::Const(value) => match value {
+            ConstValue::String(s) => Starter::Scalar(json!(s)),
+            ConstValue::Number(n) => Starter::Number(*n),
+            ConstValue::Bool(b) => Starter::Scalar(json!(b)),
+            ConstValue::Null => Starter::Scalar(Value::Null),
+        },
         Schema::Nullable(_) => Starter::Scalar(Value::Null),
         Schema::Default(inner) | Schema::Optional(inner) | Schema::Described { inner, .. } => {
             starter_value(inner)
@@ -361,6 +387,7 @@ fn starter_text(schema: &Schema, preferred: &str) -> String {
         Starter::Scalar(Value::String(s)) => s,
         Starter::Scalar(Value::Bool(b)) => b.to_string(),
         Starter::Scalar(Value::Number(n)) => js::num(n.as_f64().unwrap_or(0.0)),
+        Starter::Number(n) => js::num(n),
         _ => String::new(),
     };
     [preferred.to_string(), text]
@@ -403,6 +430,11 @@ fn yaml_lines(value: &Starter) -> Vec<String> {
     match value {
         Starter::Scalar(Value::String(s)) => vec![yaml_string(s)],
         Starter::Scalar(Value::Number(n)) => vec![js::num(n.as_f64().unwrap_or(0.0))],
+        Starter::Number(n) if n.is_nan() => vec![".nan".into()],
+        Starter::Number(n) if n.is_infinite() => {
+            vec![if *n > 0.0 { ".inf" } else { "-.inf" }.into()]
+        }
+        Starter::Number(n) => vec![js::num(*n)],
         Starter::Scalar(other) => vec![other.to_string()],
         Starter::List(items) if items.is_empty() => vec!["[]".into()],
         Starter::List(items) => items
@@ -421,7 +453,7 @@ fn yaml_lines(value: &Starter) -> Vec<String> {
                 let key = yaml_string(key);
                 let lines = yaml_lines(item);
                 let nested = match item {
-                    Starter::Scalar(_) => false,
+                    Starter::Scalar(_) | Starter::Number(_) => false,
                     Starter::List(items) => !items.is_empty(),
                     Starter::Map(entries) => !entries.is_empty(),
                 };
@@ -457,10 +489,35 @@ fn yaml_string(text: &str) -> String {
         .to_string()
         .chars()
         .map(|c| match c {
-            '\u{7f}'..='\u{9f}' | '\u{2028}' | '\u{2029}' | '\u{feff}' => {
+            '\u{7f}'..='\u{9f}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{feff}'
+            | '\u{fffe}'
+            | '\u{ffff}' => {
                 format!("\\u{:04x}", c as u32)
             }
             c => c.into(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declarative::load_contract;
+
+    // Not in the suite: validation here reads these otherwise, so the findings
+    // differ from the TypeScript package's although the text is the same.
+    #[test]
+    fn numbers_that_are_not_finite() {
+        let contract = load_contract(
+            "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d]\n  properties:\n    a: { const: .inf }\n    b: { const: -.inf }\n    c: { const: .nan }\n    d: { type: array, minItems: .nan, items: { type: string } }\n",
+        )
+        .unwrap();
+        assert_eq!(
+            scaffold(&contract),
+            "---\na: .inf\nb: -.inf\nc: .nan\nd: []\n---\n"
+        );
+    }
 }

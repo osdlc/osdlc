@@ -7,7 +7,9 @@
  * candidates, each tried against its schema; when none passes, it is `TODO`, which validation
  * then reports. Rules are functions, so nothing here tries to satisfy them.
  */
-import { contentLeaves, type Slot, slotIndexFor, slotsOf } from './slots.js'
+import { toCamelKey } from './camel.js'
+import type { CodeConfig, ListConfig, TableConfig } from './content.js'
+import { contentLeaves, selectKey, type Slot, slotsOf } from './slots.js'
 import {
   acceptsNoFrontmatter,
   repeatCount,
@@ -32,21 +34,26 @@ export function scaffold(def: ContractDef): string {
   return blocks.length === 0 ? '' : `${blocks.join('\n\n')}\n`
 }
 
+/** `TODO`, or the first of `TODO 2`, `TODO 3` and so on that is not `taken`. */
+function placeholder(taken: (text: string) => boolean): string {
+  let text = TODO
+  for (let n = 2; taken(text); n++) text = `${TODO} ${n}`
+  return text
+}
+
 /** Writes one level's required sections, in declared order, with headings at `depth`. */
 function writeLevel(seq: SectionSeq, depth: number, blocks: string[]): void {
   if (depth > MAX_DEPTH) return
   const heading = (name: string): string => `${'#'.repeat(depth)} ${escapeInline(name)}`
-  // A gap's sections are undeclared, and no two at a level may share a name.
-  const declared = slotsOf(seq.specs)
-  let unknown = 0
-  const unknownName = (): string => {
-    unknown += 1
-    const name = unknown === 1 ? TODO : `${TODO} ${unknown}`
-    return slotIndexFor(declared, name) === null ? name : unknownName()
-  }
+  // A gap's sections are undeclared, and no two at a level may share a camelCase key.
+  const taken = new Set(slotsOf(seq.specs).flatMap((slot) => slot.names.map(toCamelKey)))
   for (const spec of seq.specs) {
     if (spec.kind === 'gap') {
-      for (let i = repeatCount(spec.min); i > 0; i--) blocks.push(heading(unknownName()))
+      for (let i = repeatCount(spec.min); i > 0; i--) {
+        const name = placeholder((text) => taken.has(toCamelKey(text)))
+        taken.add(toCamelKey(name))
+        blocks.push(heading(name))
+      }
       continue
     }
     for (const slot of slotsOf([spec])) {
@@ -69,9 +76,12 @@ function writeSection(slot: Slot, depth: number, blocks: string[]): void {
   if (!opts) return
   if (opts.anchor !== undefined) blocks.push(`^${opts.anchor}`)
   const leaves = opts.content === undefined ? [] : contentLeaves(opts.content)
+  // A paragraph that reads as a leaf's label would be taken for it.
+  const labels = new Set(leaves.map(([, leaf]) => leaf.label && selectKey(leaf.label, ':')))
+  const paragraph = placeholder((text) => labels.has(selectKey(text, ':')))
   for (const [key, leaf] of leaves) {
     if (leaf.label !== undefined) continue
-    blocks.push(leafBlock(leaf))
+    blocks.push(leaf.kind === 'paragraph' ? paragraph : leafBlock(leaf))
     if (key !== undefined) blocks.push(`^${key}`)
   }
   for (const [, leaf] of leaves) {
@@ -90,15 +100,7 @@ function stripColon(label: string): string {
 }
 
 /** The options a leaf's builder keeps on `LeafSpec.config`, for every kind of leaf. */
-interface LeafConfig {
-  columns?: string[]
-  minRows?: number
-  cells?: Record<string, unknown>
-  ordered?: boolean
-  everyItem?: unknown
-  minItems?: number
-  lang?: string
-}
+type LeafConfig = Partial<TableConfig & ListConfig & CodeConfig>
 
 /** The smallest block of the leaf's kind. */
 function leafBlock(leaf: LeafSpec): string {
@@ -152,7 +154,7 @@ function listBlock(cfg: LeafConfig): string {
 export function escapeInline(text: string): string {
   const chars = [...text.replace(/[\r\n]+/g, ' ')]
   const isWord = (c: string | undefined): boolean => c !== undefined && /^[A-Za-z0-9]$/.test(c)
-  const isGap = (c: string | undefined): boolean => c === undefined || c === ' '
+  const isGap = (c: string | undefined): boolean => c === undefined || c === ' ' || c === '\t'
   return chars
     .map((c, i) => {
       const prev = chars[i - 1]
@@ -170,6 +172,6 @@ export function escapeInline(text: string): string {
 /** {@link escapeInline} for text that starts a line, where `1.`, `-` or `>` would start a block. */
 export function escapeLine(text: string): string {
   return escapeInline(text)
-    .replace(/^(?=>|([-+=])(?:\1|[ ]|$))/, '\\')
-    .replace(/^([0-9]+)(?=[.)](?: |$))/, '$1\\')
+    .replace(/^(?=>|([-+=])(?:\1|[ \t]|$))/, '\\')
+    .replace(/^([0-9]+)(?=[.)](?:[ \t]|$))/, '$1\\')
 }

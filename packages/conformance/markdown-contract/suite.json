@@ -7094,6 +7094,56 @@
             "source": "---\na:\n  - \"\"\n  - \"\"\n---\n\n## Rows\n\n| A |\n| --- |\n|  |\n",
             "findings": []
           }
+        },
+        {
+          "name": "scaffold: named leaves whose keys are whole numbers come first",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: A\n      content:\n        b:\n          list: {}\n        '10':\n          table: { columns: [X] }\n        '2':\n          code:\n"
+          },
+          "expect": {
+            "source": "## A\n\n```\n```\n\n^2\n\n| X |\n| --- |\n\n^10\n\n- TODO\n\n^b\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a paragraph does not read as another leaf's label",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Notes\n      content:\n        summary:\n          maxWords: 50\n        todo:\n          list: { label: Todo, items: checkbox }\n"
+          },
+          "expect": {
+            "source": "## Notes\n\nTODO 2\n\n^summary\n\nTodo:\n\n- [ ] TODO\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a gap's heading does not share a key with a declared one",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Summary\n    - section: Todo\n      aliases: ['todo: 2']\n    - gap: { min: 2 }\n"
+          },
+          "expect": {
+            "source": "## Summary\n\n## Todo\n\n## TODO 3\n\n## TODO 4\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: minimums that are not a number",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: List\n      content:\n        list: { minItems: .nan }\n    - section: Table\n      content:\n        table: { columns: [A], minRows: .nan }\n"
+          },
+          "expect": {
+            "source": "## List\n\n- TODO\n\n## Table\n\n| A |\n| --- |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: characters YAML does not allow, and a tab before a #",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { const: \"\\uFFFE\\uFFFF\\u2028\" }\nbody:\n  sections:\n    - section: \"a\\t#\"\n    - section: B\n      content:\n        list: { items: { enum: [\"1.\\tx\"] } }\n"
+          },
+          "expect": {
+            "source": "---\na: \"\\ufffe\\uffff\\u2028\"\n---\n\n## a\t\\#\n\n## B\n\n- 1\\.\tx\n",
+            "findings": []
+          }
         }
       ]
     }

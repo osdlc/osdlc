@@ -11,7 +11,7 @@ const RESERVED = /^(?:true|false|null|yes|no|on|off|y|n)$/i
 
 /** Characters JSON leaves as they are and a YAML reader may refuse or fold. */
 // eslint-disable-next-line no-control-regex
-const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\ufeff]/g
+const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g
 
 /** `value` as YAML lines. An empty object or list is one line. */
 export function yamlLines(value: unknown): string[] {
