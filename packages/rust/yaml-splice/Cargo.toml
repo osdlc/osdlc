@@ -1,6 +1,6 @@
 [package]
 name = "yaml-splice"
-version = "0.5.2"
+version = "0.5.3"
 edition.workspace = true
 rust-version.workspace = true
 description = "Edit fields of a YAML mapping in place, at the top level or by path: set, remove and rename a key while every other byte, comments, key order and quoting included, stays as it was."

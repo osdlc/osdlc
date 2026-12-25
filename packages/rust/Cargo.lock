@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.6"
+version = "0.8.7"
 dependencies = [
  "etag-write",
  "serde",
@@ -1412,7 +1412,7 @@ dependencies = [
 
 [[package]]
 name = "frontmatter-lossless"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "serde_json",
 ]
@@ -2502,7 +2502,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.10.3"
+version = "0.10.4"
 dependencies = [
  "comrak",
  "globset",
@@ -2516,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -2530,7 +2530,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.12.2"
+version = "0.12.3"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -2556,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-tags"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "criterion",
  "markdown-link",
@@ -5778,7 +5778,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yaml-splice"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "saphyr-parser",
  "serde_json",

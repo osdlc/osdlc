@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.6](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.5...frontmatter-lossless/v1.1.6) - 2026-12-25
+
+### Fixed
+
+- give each Rust example its own name
+
+### Other
+
+- Merge remote-tracking branch 'origin/main' into claude/project-thread-38m3h5
+
 ## [1.1.5](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.4...frontmatter-lossless/v1.1.5) - 2026-12-25
 
 ### Other

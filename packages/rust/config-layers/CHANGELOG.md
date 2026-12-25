@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.7](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.6...config-layers/v0.8.7) - 2026-12-25
+
+### Other
+
+- updated the following local packages: yaml-splice
+
 ### Fixed
 
 - `MachineConfigFile::set` writes a string such as `1_000`, `0b11` or `tRue`
