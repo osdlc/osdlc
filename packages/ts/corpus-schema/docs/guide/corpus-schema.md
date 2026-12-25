@@ -726,6 +726,7 @@ The codes are the reference validator's. The spec does not fix them.
 | --- | --- |
 | `abstract_type_has_folder` | A type that says `x-abstract: true` has a folder of records. |
 | `copy_missing` | A file of a `_references/` copy, or the whole copy, is missing. |
+| `copy_more` | A copy has more files missing, stale or unexpected than the ten that are listed. |
 | `copy_stale` | A file of a copy differs from the installed corpus. |
 | `copy_unexpected` | `_references/` holds a file or folder that no reference gives. |
 | `corpus_id_invalid` | The root file's `id` is not a non-empty string. |

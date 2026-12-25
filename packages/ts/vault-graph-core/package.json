@@ -1,0 +1,58 @@
+{
+  "name": "@osdlc/vault-graph-core",
+  "version": "0.1.1",
+  "description": "Pure vault-graph builder: Obsidian-style link resolution and a nodes+edges model computed from a neutral note input, with no filesystem access and no rendering. Private: a temporary home until its parts move into other libraries.",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/vault-graph-core"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/vault-graph-core#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "smoke": "node tests/smoke.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@osdlc/markdown-corpus": "workspace:^",
+    "@osdlc/markdown-link": "workspace:^"
+  },
+  "devDependencies": {
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

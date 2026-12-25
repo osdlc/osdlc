@@ -71,6 +71,13 @@ const property = (schema: Data, name: string): unknown => {
 const requiredBy = (schema: Data): string[] =>
   Array.isArray(schema['required']) ? schema['required'].map(String) : []
 
+/** Whether `schema` describes the fields of an object. */
+const describesFields = (schema: Data): boolean => 'properties' in schema || 'required' in schema
+
+/** Whether the skeleton of a value with `schema` is an object. */
+const isObjectSchema = (schema: Data): boolean =>
+  schema['type'] === 'object' || describesFields(schema)
+
 /** The rules each type gives the value one step down, whose schemas `under` takes from a schema. */
 const step = (rules: Rules[], under: (schema: Data) => unknown): Rules[] =>
   rules.map(({ schemas, root }) => ({
@@ -139,15 +146,16 @@ function exact(node: unknown, root: Data, seen: Data[] = []): boolean {
 /**
  * Whether `value` fits `node`, its branches and the fields an object holds. `more` names fields an
  * object gets as well, their values not known. With `whole` it must have every required field, and
- * with `sure` no rule may hang on a value not known. `seen` holds the schemas on the way, so a
- * recursive one ends.
+ * with `sure` no rule may hang on a value not known. With `known` a field that a schema describes
+ * and `value` does not hold counts as not known too, where `sure` takes it as absent. `seen` holds
+ * the schemas on the way, so a recursive one ends.
  */
 function accepts(
   value: unknown,
   node: unknown,
   root: Data,
   more: string[] = [],
-  how: 'partly' | 'whole' | 'sure' = 'partly',
+  how: 'partly' | 'whole' | 'sure' | 'known' = 'partly',
   seen: Data[] = [],
 ): boolean {
   if (node === false) return false
@@ -167,10 +175,11 @@ function accepts(
     const field = (name: string): boolean => {
       const under = property(s, name)
       if (Object.hasOwn(value, name)) return accepts(value[name], under, root, [], how)
-      return under !== false && how !== 'sure'
+      return under !== false && how !== 'sure' && how !== 'known'
     }
     return (
       (how === 'partly' || requiredBy(s).every((name) => names.includes(name))) &&
+      (how !== 'known' || Object.keys(asMap(s['properties'])).every((n) => names.includes(n))) &&
       names.every((name) => (Object.hasOwn(asMap(s['properties']), name) ? field(name) : !closed))
     )
   })
@@ -233,8 +242,7 @@ function possible(node: unknown, root: Data, rules: Rules[], depth = 0): boolean
  * else the first. `done` holds the schemas read already, and gets those read here.
  */
 function choose(rules: Rules[], done: Set<Data>): void {
-  const describesObject = (): boolean =>
-    rules.some((r) => r.schemas.some((s) => 'properties' in s || 'required' in s))
+  const describesObject = (): boolean => rules.some((r) => r.schemas.some(describesFields))
   const stated = (): unknown[] => {
     const all = rules.flatMap((r) => r.schemas)
     return [
@@ -278,19 +286,21 @@ function choose(rules: Rules[], done: Set<Data>): void {
 /**
  * Add to each type's schemas the `then` or the `else` of every `if` in them that is settled by what
  * is known of the object: `values`, and the `const` and `default` of the fields it gets. An `if`
- * that hangs on a value not known, or holds a keyword `accepts` does not check, adds neither.
+ * that hangs on a value not known, or holds a keyword `accepts` does not check, adds neither. Nor
+ * does one on a value that may be no object: `values` is undefined and no rule describes one.
  * `done` holds the schemas whose `if` is settled. Returns whether it added any schema.
  */
-function route(rules: Rules[], values: Data, done: Set<Data>): boolean {
+function route(rules: Rules[], values: Data | undefined, done: Set<Data>): boolean {
+  if (values === undefined && !rules.some((r) => r.schemas.some(isObjectSchema))) return false
   let added = false
   for (const { schemas, root } of rules)
     // The list grows while it is read, as a branch can hold an `if`.
     for (const s of schemas) {
       if (!('if' in s) || done.has(s) || !exact(s['if'], root)) continue
-      const known = merge(held(rules), structuredClone(values))
+      const known = merge(held(rules), structuredClone(values ?? {}))
       const more = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
-      const passes = (how: 'partly' | 'sure'): boolean => accepts(known, s['if'], root, more, how)
-      const taken = passes('sure') ? 'then' : passes('partly') ? undefined : 'else'
+      const passes = (how: 'partly' | 'known'): boolean => accepts(known, s['if'], root, more, how)
+      const taken = passes('known') ? 'then' : passes('partly') ? undefined : 'else'
       if (taken === undefined) continue
       done.add(s)
       const branch = parts(s[taken], root)
@@ -303,9 +313,9 @@ function route(rules: Rules[], values: Data, done: Set<Data>): boolean {
 /**
  * An object with every required field, in schema order, the furthest type's first, then every other
  * key of a type's `default` object. Such a key is its type's `default` for that field. `values` are
- * the object's fields known beforehand.
+ * the object's fields known beforehand, if any are.
  */
-function object(rules: Rules[], depth: number, values: Data): Data {
+function object(rules: Rules[], depth: number, values: Data = {}): Data {
   const out: Data = {}
   const stated = defaults(rules).map(asMap)
   if (depth >= MAX_DEPTH)
@@ -319,7 +329,8 @@ function object(rules: Rules[], depth: number, values: Data): Data {
     const field = step(rules, (s) => property(s, name))
     for (const [i, own] of stated.entries())
       if (Object.hasOwn(own, name)) field[i]?.schemas.unshift({ default: own[name] })
-    set(out, name, build(field, depth + 1, Object.hasOwn(values, name) ? asMap(values[name]) : {}))
+    const known = Object.hasOwn(values, name) ? values[name] : undefined
+    set(out, name, build(field, depth + 1, plain(known) ? known : undefined))
   }
   return out
 }
@@ -331,10 +342,10 @@ function object(rules: Rules[], depth: number, values: Data): Data {
  * that every type allows, those the nearest one names first and `null` last, else of the one it
  * names. So a type that only requires, describes or narrows a field leaves its value to the types
  * it builds on. An object holds the required fields of every type and the keys of each `default`
- * object, each chosen the same way. `values`, the fields of an object known beforehand, only settle which
- * `if` branches apply.
+ * object, each chosen the same way. `values`, the fields of an object known beforehand, only settle
+ * which `if` branches apply. They are undefined when it is not known that the value is an object.
  */
-function build(rules: Rules[], depth: number, values: Data = {}): unknown {
+function build(rules: Rules[], depth: number, values?: Data): unknown {
   const chosen = new Set<Data>()
   const routed = new Set<Data>()
   // A branch of one kind can hold, or settle, one of the other.
@@ -364,8 +375,7 @@ function build(rules: Rules[], depth: number, values: Data = {}): unknown {
       everywhere.every((s) => allows(s, t)),
     )
     const type = named.length === 0 ? undefined : (allowed ?? named[0])
-    if (type === 'object' || schemas.some((p) => 'properties' in p || 'required' in p))
-      return object(rules, depth, values)
+    if (type === 'object' || schemas.some(describesFields)) return object(rules, depth, values)
     if (type === 'array') {
       const min = Math.max(0, ...everywhere.map((p) => Number(p['minItems'] ?? 0)))
       return min > 0 && depth < MAX_DEPTH
