@@ -54,6 +54,9 @@ export interface ViewScope {
 }
 
 /**
+ * What {@link useViewScope} resolves for. With none of them, it answers for the
+ * view the route is on.
+ *
  * @experimental
  */
 export interface UseViewScopeOptions {

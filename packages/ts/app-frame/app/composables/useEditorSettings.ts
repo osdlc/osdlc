@@ -9,12 +9,14 @@
 // `pages/settings.vue`), and its cross-window channel deliberately drops the
 // sending realm's own message (`useSettingsSection.ts`'s header). The
 // realm-local `settings:saved` hook is the other half of that split —
-// listening for it here, the same way `NotesFileTree.vue` does for its own
-// namespace, is what lets a toggle in that modal reach an already-mounted
-// surface without a page reload.
+// listening for it here is what lets a toggle in that modal reach an
+// already-mounted surface without a page reload.
 import { computed, getCurrentScope, onScopeDispose } from 'vue'
 
 /**
+ * The id of the frame's Editor settings section, and the settings namespace its
+ * values are saved in.
+ *
  * @experimental
  */
 export const EDITOR_SETTINGS_NAMESPACE = 'editor'
@@ -25,6 +27,13 @@ const EDITOR_SETTINGS_DEFAULTS = {
 } as const
 
 /**
+ * The saved editor preferences, for a component that mounts an editable
+ * `MdSurface`: `vimMode`, `showToolbar`, and `toolbar`, which is `showToolbar`
+ * as the surface's `toolbar` prop. They follow a save from this window or
+ * another one. Until the settings load, vim mode is off and the toolbar shows.
+ *
+ * Call it in a component's `setup`.
+ *
  * @experimental
  */
 export function useEditorSettings() {

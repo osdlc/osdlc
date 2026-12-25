@@ -63,7 +63,7 @@ on:
         description: >-
           On a pull request, fail a picked package on npm whose public API
           breaks without a breaking changeset (`package-checks ts-api`). With an
-          @osdlc/package-checks of 0.10.0 or before, which lacks it, the step
+          @osdlc/package-checks of 0.11.0 or before, which lacks it, the step
           only warns.
         type: boolean
         default: true

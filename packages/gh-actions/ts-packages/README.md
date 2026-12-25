@@ -99,7 +99,7 @@ bump and has a `**Breaking:**` line.
 | `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                          |
 | `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them. |
 | `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                          |
-| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks after 0.10.0).                          |
+| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks after 0.11.0).                          |
 
 Outputs, for jobs of the caller's own that run on the picked packages:
 `packages` (JSON array of folders), `filter` and `build` (pnpm `--filter`

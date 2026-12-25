@@ -40,6 +40,11 @@ export interface UseScopedReadOptions<T> {
 }
 
 /**
+ * Read `command` across every item in `scope`. It is `useScopedRead` of
+ * `@osdlc/node-tree-vue`, whose docs describe the result, with one difference:
+ * `transport` is optional and defaults to the host's, from `useTransport`,
+ * looked up again on every run.
+ *
  * @experimental
  */
 export function useScopedRead<Row, Item extends ScopeTarget = ScopeTarget, T = SettingsTransport>(

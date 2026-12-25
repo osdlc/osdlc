@@ -81,6 +81,8 @@ export interface StageSplitNode {
 }
 
 /**
+ * A layout, or any part of one: a single stage, or a split of two nodes.
+ *
  * @experimental
  */
 export type StageNode = StageLeaf | StageSplitNode
@@ -338,6 +340,9 @@ export interface DividerPlacement {
 }
 
 /**
+ * Where each stage and each divider goes, as {@link flattenLayout} works it out
+ * from the tree.
+ *
  * @experimental
  */
 export interface StageLayout {

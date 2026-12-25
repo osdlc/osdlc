@@ -3,7 +3,9 @@
 /**
  * The "Web access" settings section, driving a host-supplied
  * {@link WebAccessClient}: each change goes through client.set and the draft is
- * replaced by the returned status.
+ * replaced by the returned status. Another window may change the settings while
+ * this one is open, so the status is read again when the window gets focus and
+ * before each change. If it moved, only turning something off still goes through.
  *
  * The view-only link leads. The full-access link (shown only with
  * `manageSharing`) sits behind a button, since whoever holds it can edit. The
@@ -12,13 +14,14 @@
  * while it is on does the admin link appear, under a warning, behind its own
  * reveal button so a screen share or screenshot does not show it.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { useAccess } from '../composables/useAccess'
 import ShareLinkList from './ShareLinkList.vue'
 import type { Grant } from '../utils/access'
 import type {
   WebAccessClient,
+  WebAccessConfig,
   WebAccessInterface,
   WebAccessListen,
   WebAccessStatus,
@@ -51,9 +54,15 @@ const port = ref('')
 const copied = ref<string | null>(null)
 const qr = ref<Record<string, string>>({})
 let qrRun = 0
+// Counts the reads on focus and the statuses adopted, so a slow read does not replace a newer one.
+let adopted = 0
+// When a read on focus last changed the form.
+let changedAt = -Infinity
+const NOT_APPLIED =
+  'The settings were changed in another window, so your change here was not applied. Check them and try again.'
 
 const { can } = useAccess()
-const canManage = computed(() => can('manageSharing'))
+const canManage = computed(() => can('manageSharing') && !props.client.readOnly)
 const showFull = ref(false)
 const showAdmin = ref(false)
 // A link must be revealed again after it goes away and comes back.
@@ -76,11 +85,24 @@ const listen = computed<WebAccessListen>(() => {
 })
 const showWarning = computed(() => !!status.value?.enabled && status.value.listen !== 'loopback')
 const needsInterface = computed(() => mode.value === 'specific' && selected.value.length === 0)
+// A stored address may be gone from this computer. List it, so it can be unticked.
+const choices = computed(() => {
+  const gone = selected.value.filter((ip) => !interfaces.value.some((i) => i.ip === ip))
+  return [
+    ...interfaces.value,
+    ...gone.map((ip) => ({
+      name: ifaceError.value ? 'Not listed' : 'Not found',
+      ip,
+      isLoopback: false,
+    })),
+  ]
+})
 
 const statusLine = computed(() => {
   const s = status.value
   if (!s) return ''
-  if (s.error) return `Error: ${s.error}`
+  // The error can name files on the host, which a viewer has no use for.
+  if (s.error) return canManage.value ? `Error: ${s.error}` : 'Not running: it could not start'
   if (s.running) return `Running on port ${s.port}`
   return s.enabled ? 'Enabled, not running' : 'Off'
 })
@@ -91,6 +113,7 @@ function message(e: unknown): string {
 
 /** Replace the draft with the backend's truth. */
 function adopt(next: WebAccessStatus): void {
+  adopted++
   status.value = next
   enabled.value = next.enabled
   admin.value = next.admin
@@ -104,10 +127,40 @@ function adopt(next: WebAccessStatus): void {
   }
 }
 
+/** The settings the person changed here and that are not applied yet. */
+function changes(): Partial<WebAccessConfig> {
+  const s = status.value
+  if (!s) return {}
+  const out: Partial<WebAccessConfig> = {}
+  if (enabled.value !== s.enabled) out.enabled = enabled.value
+  if (admin.value !== s.admin) out.admin = admin.value
+  if (String(port.value) !== String(s.port)) out.port = Number(port.value)
+  if (!sameListen(listen.value, s.listen)) out.listen = listen.value
+  return out
+}
+
+function sameSettings(a: WebAccessStatus, b: WebAccessStatus): boolean {
+  return (
+    a.enabled === b.enabled &&
+    a.admin === b.admin &&
+    a.port === b.port &&
+    sameListen(a.listen, b.listen)
+  )
+}
+
+function sameListen(a: WebAccessListen, b: WebAccessListen): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b
+  return (
+    a.interfaces.length === b.interfaces.length &&
+    a.interfaces.every((ip) => b.interfaces.includes(ip))
+  )
+}
+
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   ifaceError.value = null
+  actionError.value = null
   try {
     const listed = props.client.interfaces().then(
       (list) => ({ list, error: null as unknown }),
@@ -118,51 +171,152 @@ async function load(): Promise<void> {
     interfaces.value = ifaces
     adopt(s)
   } catch (e) {
-    loadError.value = message(e)
+    loadError.value = `Could not load web access: ${message(e)}`
   } finally {
     loading.value = false
   }
 }
 
-async function run(action: () => Promise<WebAccessStatus>): Promise<void> {
+/**
+ * Show what another window changed. A draft that is not applied yet stays only while the settings
+ * are the ones it was made on: otherwise a switch could read off for something that is on.
+ */
+async function refresh(): Promise<void> {
+  if (!status.value || loading.value || busy.value) return
+  const seen = ++adopted
+  try {
+    const next = await props.client.status()
+    if (adopted !== seen || loading.value || busy.value) return
+    const drafted = Object.keys(changes()).length > 0
+    if (drafted && sameSettings(next, status.value)) {
+      status.value = next
+      return
+    }
+    if (!sameSettings(next, status.value)) changedAt = performance.now()
+    adopt(next)
+    if (drafted) {
+      actionError.value = NOT_APPLIED
+    }
+  } catch {
+    /* the next change reads it again */
+  }
+}
+
+/**
+ * The click that gives the window focus can land after `refresh()` changed the form. Meant to turn
+ * its switch off, or for another one, it would then turn something on. So for a moment nothing can
+ * be turned on, and the server cannot be set to listen on more than this device.
+ */
+function refused(on: boolean): boolean {
+  if (!on || performance.now() - changedAt > 1000) return false
+  actionError.value = NOT_APPLIED
+  return true
+}
+
+/**
+ * Run a change and show the status it returns. `action` calls `sending` right before it asks the
+ * backend for the change. Returns whether the change went through.
+ */
+async function run(action: (sending: () => void) => Promise<WebAccessStatus>): Promise<boolean> {
+  let sent = false
   busy.value = true
   actionError.value = null
   try {
-    adopt(await action())
+    adopt(await action(() => (sent = true)))
+    return true
   } catch (e) {
+    if (!sent) {
+      if (status.value) adopt(status.value)
+      actionError.value = `Nothing was changed, because the current settings could not be read. What is shown may be old: ${message(e)}`
+      return false
+    }
     actionError.value = message(e)
     // The draft may now disagree with the backend; show what it holds.
     try {
       adopt(await props.client.status())
     } catch {
-      /* keep the action error */
+      // Nothing says what holds now, so show no switch that could read off for something that is on.
+      loadError.value = `The change failed, but may have been applied: ${message(e)}`
+      actionError.value = null
     }
+    return false
   } finally {
     busy.value = false
   }
 }
 
+/** The part of `change` that turns sharing or admin access off. */
+function offOnly(change: Partial<WebAccessConfig>): Partial<WebAccessConfig> {
+  return {
+    ...(change.enabled === false && { enabled: false }),
+    ...(change.admin === false && { admin: false }),
+  }
+}
+
+/**
+ * Send `change` on top of what the backend holds now. When that is not what this window shows,
+ * another window changed it, and the person has not seen what the change would apply to: sharing
+ * could start on more interfaces, or admin access come back. Only the part that turns something
+ * off is sent then, and the new settings are shown.
+ *
+ * When the backend cannot say what it holds, turning something off turns both off: the settings
+ * this window shows may be old, and sending them could turn the other one back on. For the same
+ * reason the server is set to listen on this device only.
+ */
+async function send(change: Partial<WebAccessConfig>): Promise<boolean> {
+  const off = offOnly(change)
+  const turnsOff = Object.keys(off).length > 0
+  let moved = false
+  let unread = false
+  const done = await run(async (sending) => {
+    const shown = status.value
+    let now: WebAccessStatus
+    try {
+      now = await props.client.status()
+    } catch (e) {
+      if (!turnsOff || !shown) throw e
+      unread = true
+      sending()
+      return props.client.set({
+        enabled: false,
+        listen: 'loopback',
+        port: shown.port,
+        admin: false,
+      })
+    }
+    moved = shown !== null && !sameSettings(now, shown)
+    if (moved && !turnsOff) return now
+    sending()
+    const { enabled, listen, port, admin } = now
+    return props.client.set({ enabled, listen, port, admin, ...(moved ? off : change) })
+  })
+  if (!done) return false
+  if (unread) {
+    actionError.value =
+      'Sharing and admin access were both turned off, and listening was set to this device only, because the current settings could not be read.'
+  }
+  const partly = moved && Object.keys(change).length > Object.keys(off).length
+  if (partly) {
+    actionError.value = `${turnsOff ? 'Turned off. The other changes were' : 'The change was'} not applied: the settings were changed in another window. Check them and try again.`
+  }
+  return !unread && !partly
+}
+
 async function apply(): Promise<void> {
   const n = Number(port.value)
   const portValid = Number.isInteger(n) && n >= 1 && n <= 65535
-  const draftValid = portValid && !needsInterface.value
-  const s = status.value
+  const change = changes()
   // Turning sharing or admin access off needs no valid port or interface list,
-  // so an invalid draft must not block it: send it with the backend's own.
+  // so an invalid draft must not block it: send that alone.
   // The rest of the draft is dropped, so say so.
-  if (!draftValid && s && ((s.enabled && !enabled.value) || (s.admin && !admin.value))) {
+  if (
+    (!portValid || needsInterface.value) &&
+    (change.enabled === false || change.admin === false)
+  ) {
     const reason = portValid
       ? 'choose at least one interface.'
       : 'port must be a whole number from 1 to 65535.'
-    await run(() =>
-      props.client.set({
-        enabled: s.enabled && enabled.value,
-        listen: s.listen,
-        port: s.port,
-        admin: s.admin && admin.value,
-      }),
-    )
-    if (actionError.value === null) {
+    if (await send(offOnly(change))) {
       actionError.value = `Turned off. The other changes were not applied: ${reason}`
     }
     return
@@ -175,27 +329,29 @@ async function apply(): Promise<void> {
     // Nothing is sent, so the server keeps listening on the previous setting.
     return
   }
-  await run(() =>
-    props.client.set({ enabled: enabled.value, listen: listen.value, port: n, admin: admin.value }),
-  )
+  await send(change)
 }
 
 function setEnabled(value: boolean): void {
+  if (refused(value)) return
   enabled.value = value
   void apply()
 }
 
 function setAdmin(value: boolean): void {
+  if (refused(value)) return
   admin.value = value
   void apply()
 }
 
 function setMode(value: unknown): void {
+  if (refused(value !== 'loopback')) return
   mode.value = value as ListenMode
   void apply()
 }
 
 function toggleInterface(ip: string, on: boolean): void {
+  if (refused(on)) return
   selected.value = on ? [...selected.value, ip] : selected.value.filter((x) => x !== ip)
   void apply()
 }
@@ -213,7 +369,10 @@ async function copy(url: string): Promise<void> {
 }
 
 function rotate(grant: Grant): void {
-  void run(() => props.client.rotateToken(grant))
+  void run((sending) => {
+    sending()
+    return props.client.rotateToken(grant)
+  })
 }
 
 watch(
@@ -236,7 +395,11 @@ watch(
   { immediate: true },
 )
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  window.addEventListener('focus', refresh)
+})
+onBeforeUnmount(() => window.removeEventListener('focus', refresh))
 </script>
 
 <template>
@@ -247,13 +410,12 @@ onMounted(load)
     data-web-access-settings
   >
     <p v-if="loading" class="px-4 py-3 text-xs text-(--ds-text-secondary)">Loading web access…</p>
-    <p
-      v-else-if="loadError || (canManage && ifaceError)"
-      class="px-4 py-3 text-xs text-(--ds-status-error-ink)"
-      data-wa-load-error
-    >
-      Could not load web access: {{ loadError ?? ifaceError }}
-    </p>
+    <div v-else-if="loadError" class="px-4 py-3 text-xs">
+      <p class="text-(--ds-status-error-ink)" data-wa-load-error>
+        {{ loadError }}
+      </p>
+      <DsButton size="xs" class="mt-1" data-testid="wa-retry" @click="load">Try again</DsButton>
+    </div>
     <template v-else>
       <template v-if="canManage">
         <DsSettingRow
@@ -281,11 +443,14 @@ onMounted(load)
         </DsSettingRow>
 
         <div v-if="mode === 'specific'" class="px-4 py-3" data-testid="wa-interfaces">
-          <p v-if="interfaces.length === 0" class="text-xs text-(--ds-text-secondary)">
+          <p v-if="ifaceError" class="text-xs text-(--ds-status-error-ink)" data-wa-iface-error>
+            Could not list the network interfaces: {{ ifaceError }}
+          </p>
+          <p v-else-if="interfaces.length === 0" class="text-xs text-(--ds-text-secondary)">
             No network interfaces found.
           </p>
           <label
-            v-for="iface in interfaces"
+            v-for="iface in choices"
             :key="iface.ip"
             class="flex items-center gap-2 py-1 text-xs text-(--ds-text-primary)"
           >
@@ -325,7 +490,7 @@ onMounted(load)
 
         <DsSettingRow
           label="Admin access from other devices"
-          description="Let a link run commands on this Mac. Off unless you need it."
+          description="Let a link run commands on this computer. Off unless you need it."
         >
           <USwitch
             :model-value="admin"
@@ -413,8 +578,8 @@ onMounted(load)
           role="alert"
           data-testid="wa-admin-warning"
         >
-          Anyone with this link can run any command on this Mac as you. Web access is not encrypted,
-          so use it only on a network you trust.
+          Anyone with this link can run any command on this computer as you. Web access is not
+          encrypted, so use it only on a network you trust.
         </p>
         <div v-if="status.shareUrls.admin.length > 0" class="px-4 pb-3">
           <DsButton size="xs" data-testid="wa-show-admin" @click="showAdmin = !showAdmin">

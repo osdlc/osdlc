@@ -127,8 +127,11 @@ export function fillTemplate(
   return { path, trusted }
 }
 
+/** Where {@link resolveVars} resolves: the home, the OS, the environment and the kit its commands run on. */
 export interface VarsAt {
+  /** The home folder `~` and `${HOME}` stand for. */
   home: string
+  /** The OS whose sources apply. */
   os: Os
   /** The environment `env` sources and the `XDG_*` built-ins read. */
   env: Readonly<Record<string, string | undefined>>

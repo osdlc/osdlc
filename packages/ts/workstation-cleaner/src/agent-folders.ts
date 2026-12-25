@@ -18,6 +18,8 @@ export const AGENT_WORKTREE = 'agent-worktree'
  * Cursor's agent worktrees: `cursor-agent --help` says `--worktree` starts in
  * `~/.cursor/worktrees/<reponame>/<name>`, and Cursor's staff say the path is
  * fixed, with no setting (https://forum.cursor.com/t/configure-worktree-location/149222).
+ *
+ * @experimental
  */
 export const CURSOR_WORKTREES = '~/.cursor/worktrees'
 
@@ -35,6 +37,8 @@ export const DEFAULT_AGENT_FOLDERS: readonly string[] = [CURSOR_WORKTREES, '~/.c
 /**
  * The run's agent folders as absolute paths: the defaults, under `ctx.home`
  * (the process's home when unset), and `ctx.agentFolders`.
+ *
+ * @experimental
  */
 export function agentFoldersOf(ctx: Pick<RunCtx, 'home' | 'agentFolders' | 'cwd'>): string[] {
   const home = ctx.home ?? homedir()

@@ -20,6 +20,8 @@ import { computed, reactive, type ComputedRef, type Ref } from 'vue'
 export type ShellStatusLevel = 'ok' | 'busy' | 'warn' | 'error' | 'idle'
 
 /**
+ * What the health pill in the title bar says now.
+ *
  * @experimental
  */
 export interface ShellStatusItem {
@@ -40,6 +42,8 @@ export interface ShellStatusItem {
 type Live<T> = Ref<T> | ComputedRef<T>
 
 /**
+ * A source for the health pill. Register it with {@link registerStatusItem}.
+ *
  * @experimental
  */
 export interface StatusItemDecl {
@@ -51,6 +55,8 @@ export interface StatusItemDecl {
 }
 
 /**
+ * What the activity indicator in the title bar says now.
+ *
  * @experimental
  */
 export interface ShellActivityItem {
@@ -63,6 +69,9 @@ export interface ShellActivityItem {
 }
 
 /**
+ * A source for the activity indicator. Register it with
+ * {@link registerActivityItem}.
+ *
  * @experimental
  */
 export interface ActivityItemDecl {
@@ -91,6 +100,14 @@ function register<T extends { id: string }>(list: T[], decl: T, what: string): (
 }
 
 /**
+ * Add a source for the health pill. Register it before the layout mounts: the
+ * title bar picks its source then, and a later change does not reach it. Of
+ * several, the highest `priority` wins, and the first registered on a tie.
+ *
+ * The pill shows only where the shell profile's `status` region is on, as in the
+ * `single-experience` preset. Returns a function that removes the source. A
+ * second source with the same id is ignored, with a warning.
+ *
  * @experimental
  */
 export function registerStatusItem(decl: StatusItemDecl): () => void {
@@ -98,6 +115,14 @@ export function registerStatusItem(decl: StatusItemDecl): () => void {
 }
 
 /**
+ * Add a source for the activity indicator. Register it before the layout mounts:
+ * the title bar picks its source then, and a later change does not reach it. Of
+ * several, the first registered wins.
+ *
+ * The indicator shows only where the shell profile's `activity` region is on, as
+ * in the `single-experience` preset. Returns a function that removes the source.
+ * A second source with the same id is ignored, with a warning.
+ *
  * @experimental
  */
 export function registerActivityItem(decl: ActivityItemDecl): () => void {

@@ -1,31 +1,243 @@
 # @osdlc/workstation-cleaner
 
-Machine cleanup as plugins. A plugin proposes **candidates** (things that could
-be deleted) and **objects** to candidates. The core decides what runs, checks
-again, and has each owner delete its own candidates, with one flat plan and one
-receipt. The `git` plugin is [`@osdlc/repo-cleaner`](../repo-cleaner/README.md):
-its sweep supplies worktrees and branches, and its `removeCandidate` deletes them,
-under repo-cleaner's safety model.
+Get disk space back on a developer's machine, without losing work. Disks fill
+up with tool caches (`target/` and `node_modules` folders, package manager
+stores, Docker images, editor storage), git worktrees and branches whose work
+has landed, and local AI models nobody has used for weeks. workstation-cleaner
+finds them across the machine, says what deleting each one would cost, checks
+everything again just before it deletes, and deletes only what nothing objects
+to: a worktree an editor or an agent still has open stays, and so does a
+branch with commits no remote has, unless you allow it by name.
+
+It is for developers who keep many checkouts and worktrees, often made by
+coding agents, and want one command for the whole machine in place of one
+prune command per tool. It is also a library, for adding your own kinds of
+thing to clean, or your own reasons not to delete one.
+
+Do not use it:
+
+- for scheduled or unattended cleaning: it runs only when a person runs it,
+  and `clean` asks before it deletes;
+- to free space at once, by a set amount, whatever it takes: it skips what it
+  cannot check, and does not delete files in use;
+- for stores only root can clean, such as a system package cache;
+- on Windows, where it is untested ([Install](#install) says what to expect);
+- as the only copy of work you care about: it keeps unlanded work by default,
+  but a worktree's ignored files, such as a local `.env`, go with it.
+
+### How it works
+
+A plugin proposes **candidates** (things that could be deleted) and
+**objects** to candidates. The core decides what runs, checks again, and has
+each owner delete its own candidates, with one flat plan and one receipt. The
+`git` plugin is
+[`@osdlc/repo-cleaner`](https://github.com/osdlc/osdlc/blob/main/packages/ts/repo-cleaner/README.md):
+its sweep supplies worktrees and branches, and its `removeCandidate` deletes
+them, under repo-cleaner's safety model.
 
 This release is the library, the `git`, `cargo`, `node`, `vscode`, `cursor`, `orca`, `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins, and the `workstation-cleaner` command.
 It runs only when a person runs it: there is no scheduled or unattended run
-([B-0001](docs/planning/backlog/B-0001-unattended-cleaning.md)).
+([why](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/attended-only.md)).
 
-[docs/guide/how-it-works.md](docs/guide/how-it-works.md) says how the package is built.
-The design it is heading to, descriptors and loadable plugins included, is the
-[system description](../../../docs/architecture/host-cleaner-system.md).
+[How it works](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/how-it-works.md) says how the package is built.
+The [decision notes](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/) say why it has this shape: the
+[plugin model](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/plugin-model.md), [attended runs only](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/attended-only.md)
+and [the name](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/name.md).
 
 ## Install
 
+The command, installed once or run with `npx`:
+
 ```sh
-npx @osdlc/workstation-cleaner status
-# or
 npm install --global @osdlc/workstation-cleaner
-workstation-cleaner plan
+# or, without installing
+npx @osdlc/workstation-cleaner status
 ```
 
-Node 22.22.2 or later (or 24.15.0+, or 26+). `status` and `plan` delete
-nothing; `clean` asks first, and `serve` opens a local web view.
+The library, in a project of your own (ESM only):
+
+```sh
+npm install @osdlc/workstation-cleaner
+```
+
+Node 22.22.2 or later (or 24.15.0+, or 26+).
+
+Platforms: macOS and Linux; Windows untested. CI runs the tests on both
+macOS and Linux. On Windows it installs and runs, but expect it to propose
+little: it reads the process table with `ps` and `lsof`, which Windows lacks,
+so the plugins that check what is running refuse what they cannot check, and
+the shipped descriptors name folders for macOS and Linux only.
+
+## Quick start
+
+### Command line
+
+```sh
+workstation-cleaner status              # every candidate, what deleting it costs, what objects to it
+workstation-cleaner plan -o plan.json   # the same, saved
+workstation-cleaner clean --plan plan.json   # checks again, shows the steps, asks, then deletes
+```
+
+`status` and `plan` delete nothing; `clean` asks first, `clean --dry-run`
+shows what it would delete, and `serve` opens a local web view.
+[Command line](#command-line) has every command and flag.
+
+### Library
+
+A program runs the same phases itself. Here a plugin owns one candidate:
+`survey` runs scope, discover and object; `plan` decides what runs; and
+`clean` checks again, then deletes. [Phases](#phases) says what each phase
+does and how to write a plugin with `@osdlc/workstation-cleaner/plugin`.
+
+```ts
+import { join } from 'node:path'
+
+import { clean, plan, survey, type Plugin, type RunCtx } from '@osdlc/workstation-cleaner'
+
+// A plugin that owns one candidate: a cache directory idle for a week, inside the target.
+const dir = join(process.cwd(), 'build-cache')
+const cache: Plugin = {
+  name: 'cache',
+  detect: () => true,
+  discover: () => [
+    {
+      id: `artifact:${dir}`,
+      kind: 'artifact',
+      path: dir,
+      owner: 'cache',
+      why: 'idle for a week',
+      evidence: { bytes: 4096 },
+    },
+  ],
+  delete: (c) => `removed ${c.path}`,
+}
+
+const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], targetsGiven: true, allow: [] }
+const found = await survey([cache], ctx) // scope, discover, object
+const receipt = await clean(plan(found), [cache], ctx) // re-check, prepare, delete, deleted
+```
+
+## Compared with
+
+workstation-cleaner puts many tools' leftovers in one plan, with one check
+before the delete and objections across tools. When you need only one part
+of that, a tool made for it can be the better pick:
+
+- **[npkill](https://github.com/voidcosmos/npkill)**: pick it to browse
+  `node_modules` and other build folders (its profiles cover Python, Rust and
+  more) in a fast interactive list and delete them by hand. It does not look
+  at git, open editors or caches outside your projects.
+- **[kondo](https://github.com/tbillington/kondo)**: pick it to clean the
+  build output of 20+ project types, by age, from a CLI or a GUI, on Windows
+  too. It is "essentially `rm -rf` with a prompt", in its own words: it does not
+  check what is in use.
+- **[disk-space-saviour](https://github.com/link-foundation/disk-space-saviour)**:
+  the closest in purpose. Pick it for the widest set of caches, for Docker
+  data inside running containers, or for an emergency mode that frees a set
+  amount. It protects git work, but does not remove landed worktrees or
+  branches, and its README describes no plugins of your own.
+- **Single-tool prune commands** (`docker system prune`, `brew cleanup`,
+  `cargo sweep`, `pnpm store prune`, `uv cache prune`): pick one when a single
+  tool's cache is the problem. They know their own data best; several of
+  workstation-cleaner's plugins and descriptors run such a command
+  (`pnpm store prune`, `uv cache prune`, `bun pm cache prune`,
+  `docker builder prune`) after their own checks.
+- **[`@osdlc/repo-cleaner`](https://github.com/osdlc/osdlc/blob/main/packages/ts/repo-cleaner/README.md)
+  alone**: pick it when only git worktrees and branches matter, or to judge
+  remote branches and pull requests. It is workstation-cleaner's `git` plugin,
+  with the same safety rules, and has no caches or other plugins to wait for.
+
+## API reference
+
+Three entry points, and the descriptor schema:
+
+| Entry | For | Main items |
+| --- | --- | --- |
+| `@osdlc/workstation-cleaner` | Running a cleanup from code | `survey`, `plan`, `clean`, `inspect`, `recheck` and `decide`; `BUILT_IN_PLUGINS` and each built-in plugin (`gitPlugin`, `cargoPlugin`, `nodePlugin`, …); loading plugins and descriptors (`loadPlugins`, `readDescriptor`, `descriptorPlugin`); the errors (`StalePlan`, `HookTimeout`, `DescriptorError`); and all of `./plugin` |
+| `@osdlc/workstation-cleaner/plugin` | Writing a plugin | `definePlugin`, `PLUGIN_API`, `pluginKit`, the contract's types (`Plugin`, `Candidate`, `Objection`, `Ctx`, `RunCtx`), `FatalRun`, the explanation helpers (`fromLegend`, `legendEntry`, `ExplainedError`) and `z` |
+| `@osdlc/workstation-cleaner/testing` | Testing a plugin | `contractSuite`, `fakeContext`, `fakeRunner`, `fakeProcesses`, `tempHome`, `ageTree` |
+| `@osdlc/workstation-cleaner/schemas/descriptor-1.json` | Editors | The descriptor format as JSON Schema |
+
+Every export has TSDoc, and the declaration files the package ships are the
+full reference: an editor shows them on hover, and
+[unpkg](https://unpkg.com/@osdlc/workstation-cleaner/dist/) shows them online
+(`dist/index.d.ts`, `dist/plugin.d.ts`, `dist/testing.d.ts` and the files they
+re-export). The sections below explain each part.
+
+### Reference only
+
+The examples in
+[`examples/`](https://github.com/osdlc/osdlc/tree/main/packages/ts/workstation-cleaner/examples)
+run every TypeScript block in this README against the built package, and use
+most of the main entry. A test checks that each value it exports is used by
+an example or named here. These are reference only, to read or compare
+with, and no example runs them:
+
+- Objection codes: `OUTSIDE_ROOTS`, `DISCARD_USER_DATA`, `UNMEASURED`,
+  `AGENT_WORKTREE`, `FOLDER_UNREADABLE`, `DUPLICATE_ENTRY`, `IN_USE`,
+  `NO_PRUNE_TOOL`, `CLOSE_TERMINALS`, `VSCODE_IN_USE`,
+  `VSCODE_STATE_UNREADABLE`, `VSCODE_UNKNOWN_WORKSPACE`, `CURSOR_IN_USE`,
+  `CURSOR_STATE_UNREADABLE`, `CURSOR_UNKNOWN_WORKSPACE`, `OLLAMA_IN_USE`,
+  `OLLAMA_PS_FAILED`, `OLLAMA_UNREACHABLE` and `OLLAMA_USE_UNKNOWN`.
+- Candidate kinds: `DOCKER_VOLUME`, `DOCKER_IMAGE`, `DOCKER_BUILD_CACHE` and
+  `OLLAMA_MODEL`.
+- Limits and defaults: `DELETE_LIMIT_MS`, `MEASURE_BUDGET_MS`,
+  `RUN_LIMIT_MS`, `VAR_COMMAND_LIMIT_MS`, `VAR_FILE_LIMIT_BYTES`,
+  `DEFAULT_MAX_ENTRIES`, `DEFAULT_IDLE_HOURS`, `DEFAULT_SELECTION` and
+  `idleHoursSetting`.
+- Lists of values: `COST_DESCRIPTIONS`, `DELETE_OUTCOMES`, `DROP_REASONS`,
+  `HOOKS`, `LEVELS`, `OSES`, `RUN_OUTCOMES`, `CORE_LEGEND`, `BUILT_IN_VARS`,
+  `PERSONAL_FOLDERS` and `DEFAULT_AGENT_FOLDERS`.
+- Formats and versions: `VERSION`, `PLAN_VERSION`, `RECEIPT_VERSION`,
+  `DESCRIPTOR_VERSION`, `DESCRIPTOR_SCHEMA_URL`, `PlanSchema`,
+  `ReceiptSchema`, `DescriptorRecordSchema`, `DescriptorSchema`,
+  `DescriptorCandidateSchema`, `ProjectEntrySchema` and
+  `SHIPPED_DESCRIPTORS`.
+- Errors no example raises: `HookTimeout`, `SelectionError`, `PackageError`,
+  `PackageLoadError` and `DescriptorLoadError`.
+- The command line's and the built-in plugins' own helpers: `checkSelection`,
+  `runOutcome`, `outsideHomeNote`, `pathProblem`, `osOf`, `agentFoldersOf`,
+  `CURSOR_WORKTREES` and `ORCA_BUNDLE_CLI`.
+
+## Stability
+
+The package stays on 0.x for now. What each part promises:
+
+- **Stable:** `@osdlc/workstation-cleaner/plugin`, `@osdlc/workstation-cleaner/testing`
+  and the rest of the main entry. Tests pin what each entry exports. A change
+  that breaks one comes only in a minor release, and its changelog entry
+  starts with **Breaking:**. A patch release never breaks one.
+- **Experimental:** the items listed below, which carry `@experimental` in
+  their TSDoc. They are the command line's and the web view's own parts. Any
+  minor release may change them, or move them off the main entry.
+- **Values may be added:** `RunOutcome`, `DropReason`, `DeleteOutcome` and
+  `Level` may gain values in a minor release, so handle one you do not know.
+
+### Experimental items
+
+<!-- tests/api.test.ts checks this list against the @experimental tags. -->
+
+- Plan and receipt files: `PLAN_VERSION`, `RECEIPT_VERSION`, `PlanSchema`,
+  `ReceiptSchema`, `DescriptorRecordSchema`, `parsePlan`, `readPlan`,
+  `writePlan`, `writeReceipt` and `runOutcome`. The `Plan` and `Receipt`
+  types that `plan` and `clean` return are stable.
+- Results as the command line and the web view word them: `summarize`,
+  `summaryText`, `outcomeOf`, `SummaryOptions`, `ResultSummary`,
+  `ResultOutcome`, `ResultSection`, `ResultCard`, `ResultRow`, `Tally` and
+  `Tilde`.
+- The command line's selection checks: `decidePlan`, `checkSelection`,
+  `SelectionError` and `GrantedFor` (with `clean`'s `grantedFor` option).
+- Loading plugins the way the command line does (see
+  [Loading plugins from code](#loading-plugins-from-code)): `findPlugins`,
+  `loadPlugins`, `Loaded`, `Packages`, `PackageError`, `PackageLoadError`,
+  `loadPackages`, `packageEntries`, `packageRoots`, `LoadedPackage`,
+  `PackageEntry`, `PackageFailure`, `loadDescriptors`, `findDescriptors`,
+  `DescriptorLoadError`, `SHIPPED_DESCRIPTORS`, `DescriptorProblem`,
+  `DescriptorSource`, `DescriptorSources`, `FoundDescriptors` and
+  `LoadedDescriptor`. Reading and checking one descriptor (`readDescriptor`,
+  `parseDescriptor`, `descriptorPlugin`) is stable.
+- Helpers the built-in plugins share: `osOf`, `ORCA_BUNDLE_CLI`,
+  `CURSOR_WORKTREES` and `agentFoldersOf`.
 
 ## Phases
 
@@ -42,7 +254,7 @@ written the same way, from `@osdlc/workstation-cleaner/plugin`, which holds
 `definePlugin`, `PLUGIN_API`, the contract's types, the kit, `CommandFailed`
 and `z` (the zod the core validates settings with), and nothing of the run; the
 main entry exports all of it too. [Writing a
-plugin](./docs/guide/writing-a-plugin.md) is the guide: writing, testing and
+plugin](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/writing-a-plugin.md) is the guide: writing, testing and
 publishing one.
 
 ```ts
@@ -164,36 +376,8 @@ before the git worktree that holds it, and a `target/` that does not run
 (refused, spared, held, or carrying a protest not allowed) keeps the worktree
 too. The worktree is then `blocked`, and its reason names each candidate
 inside it that does not run and what would let it run. Its wording, and where
-it shows, are under [nesting](docs/guide/how-it-works.md#nesting) in
+it shows, are under [nesting](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/how-it-works.md#nesting) in
 how-it-works.
-
-```ts
-import { join } from 'node:path'
-
-import { clean, plan, survey, type Plugin, type RunCtx } from '@osdlc/workstation-cleaner'
-
-// A plugin that owns one candidate: a cache directory idle for a week, inside the target.
-const dir = join(process.cwd(), 'build-cache')
-const cache: Plugin = {
-  name: 'cache',
-  detect: () => true,
-  discover: () => [
-    {
-      id: `artifact:${dir}`,
-      kind: 'artifact',
-      path: dir,
-      owner: 'cache',
-      why: 'idle for a week',
-      evidence: { bytes: 4096 },
-    },
-  ],
-  delete: (c) => `removed ${c.path}`,
-}
-
-const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], targetsGiven: true, allow: [] }
-const found = await survey([cache], ctx) // scope, discover, object
-const receipt = await clean(plan(found), [cache], ctx) // re-check, prepare, delete, deleted
-```
 
 `inspect` asks the plugins where they stand without proposing anything: it
 calls `detect`, `scope` and `roots` as `survey` does, and nothing else, as
@@ -204,7 +388,8 @@ core refuses. When a detected plugin's `roots` threw, timed out or had every
 root refused, `rootsFailed` says so, since its candidates outside the targets
 are then refused. A failed `scope` or `roots` is a warning. A plugin its `skip`
 option picks is listed as `skipped` and none of its hooks run, as
-`workstation-cleaner plugins` lists a plugin the config disables.
+`workstation-cleaner plugins` lists a plugin the config disables. With the
+[library quick start](#library)'s `cache` and `ctx`:
 
 ```ts
 import { inspect } from '@osdlc/workstation-cleaner'
@@ -414,7 +599,7 @@ showed as `changed`; fewer are fine.
 says more:
 
 ```ts
-delete: (c, ctx) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
+delete: (c) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
 ```
 
 | Field | Meaning |
@@ -530,6 +715,7 @@ import { DescriptorError, readDescriptor } from '@osdlc/workstation-cleaner'
 
 try {
   const descriptor = readDescriptor('uv.yaml')
+  console.log(Object.keys(descriptor.paths)) // [ 'cache' ]
 } catch (err) {
   // One line per problem, such as `line 8: candidates.0.path: no folder named "models" in paths`.
   if (err instanceof DescriptorError) console.error(err.issues)
@@ -624,7 +810,8 @@ const plugin = descriptorPlugin('pip', d)
 ### Loading plugins from code
 
 The command line builds its plugin list from these exports, and a program that
-runs `survey` and `clean` itself can do the same:
+runs `survey` and `clean` itself can do the same. They are experimental (see
+[Stability](#stability)), except the ones that read one descriptor:
 
 | Export | What it does |
 | --- | --- |
@@ -1163,7 +1350,7 @@ before passing the page on. It makes the page about three times the size of
 the JSON.
 
 `serve` is a prototype web view on 127.0.0.1, signed in by a link that works
-once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
+once. It shows each plugin (`plugins` and `config`), runs the
 survey `status` and `plan` run on a button and shows it as `report` does, with
 filters by plugin, cost and default action, and lists the receipts and the run
 log in the state folder. While the survey runs, the page shows each plugin's
@@ -1727,14 +1914,6 @@ targets: /Users/me/dev
 
 0 done, declined or nothing to delete; 1 failed against the state found; 2
 cannot run as typed; 10 nothing to sweep; 11 `clean` stopped at a failed step.
-
-## Install
-
-```sh
-npm install @osdlc/workstation-cleaner
-```
-
-Node 22.22.2 or later, ESM only.
 
 ## Licence
 

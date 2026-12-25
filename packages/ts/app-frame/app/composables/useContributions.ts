@@ -398,6 +398,11 @@ export interface ShortcutDecl {
 }
 
 /**
+ * A deep link that a module declares in `contributes.deepLinks`. A `:name`
+ * segment of `pattern` captures that part of the link, and `:name` in the route
+ * `to` is replaced by it, URI-encoded:
+ * `{ pattern: 'notes/:id', to: '/apps/notes?id=:id' }`.
+ *
  * @experimental
  */
 export interface DeepLinkDecl {
@@ -1282,6 +1287,14 @@ function withModuleRequires<T extends { requires?: readonly Permission[] }>(
 }
 
 /**
+ * Everything the loaded modules and the frame registered, as one reactive
+ * store: `experiences` (the module manifests), `commands`, `extensions` and
+ * `panels`.
+ *
+ * It is not filtered by what the viewer may do or by window. To draw or run
+ * contributions, read the filtered lists instead, such as
+ * {@link useExtensionPoint}, {@link usePanels} and `useWindowCommands`.
+ *
  * @experimental
  */
 export function useContributions() {

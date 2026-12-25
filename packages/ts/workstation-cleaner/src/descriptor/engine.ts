@@ -6,8 +6,7 @@
  *
  * Roots are self roots because a candidate may be the whole folder: `~/.npm`'s
  * root is `~/.npm` itself, so `delete` checks the folder again. A folder the
- * checks refuse is still listed, unmeasured and refused `outside-roots`. The
- * prune protest is D12; pointing the command at the checked folder is D13.
+ * checks refuse is still listed, unmeasured and refused `outside-roots`.
  * The variables a folder or lock uses on this OS (tier 2, {@link resolveVars})
  * are resolved once per survey, in detect.
  *
@@ -84,7 +83,7 @@ import {
   type Vars,
 } from './vars.ts'
 
-/** The protest on a prune whose program is not on PATH, or does not report a version of at least its `minVersion`; `--allow no-prune-tool` removes the folder instead (D12). */
+/** The protest on a prune whose program is not on PATH, or does not report a version of at least its `minVersion`; `--allow no-prune-tool` removes the folder instead. */
 export const NO_PRUNE_TOOL = 'no-prune-tool'
 
 /** The first `x.y.z` in `text`, such as a program's `--version` output, as numbers; null when it has none. */
@@ -308,6 +307,7 @@ const tellOf = (
 /** Folders never walked into when looking for `project` build folders. */
 const NOT_WALKED = new Set(['.git', 'node_modules', 'target'])
 
+/** Options for {@link descriptorPlugin}. */
 export interface DescriptorOptions {
   /** The OS whose `paths` apply. Default: this one. */
   os?: Os | undefined
@@ -323,7 +323,11 @@ export interface DescriptorOptions {
   ownDirs?: readonly string[] | undefined
 }
 
-/** The descriptor `paths` OS for a `process.platform` value. */
+/**
+ * The descriptor `paths` OS for a `process.platform` value.
+ *
+ * @experimental
+ */
 export const osOf = (platform: string): Os =>
   platform === 'darwin' ? 'macos' : platform === 'win32' ? 'windows' : 'linux'
 
@@ -513,7 +517,7 @@ const varSetting = z
  * declares variables, `vars` with one optional folder for each. A tier 1
  * descriptor has no `vars`, so `settings.vars` is then always undefined.
  */
-type DescriptorSettings = z.ZodObject<{
+export type DescriptorSettings = z.ZodObject<{
   idleHours: typeof idleHoursSetting
   vars: z.ZodOptional<z.ZodObject<Record<string, z.ZodOptional<typeof varSetting>>>>
 }>

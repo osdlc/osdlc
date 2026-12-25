@@ -10,6 +10,6 @@ The API was shaped by one set of apps. Outside use will show which names, props 
 
 ## Consequences
 
-- A test fails when a public file or export lacks the tag, and when the README stops saying that everything is experimental.
+- A test fails when a public file or export lacks the tag, when an exported name in a `.ts` file has no description, and when the README stops saying that everything is experimental.
 - Promoting an export to stable needs a CHANGELOG entry.
 - Helpers that only the layer's own chrome uses are public too, because the layer is loaded by path. They are experimental, and a later release may hide them.

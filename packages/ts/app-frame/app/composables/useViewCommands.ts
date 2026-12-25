@@ -37,12 +37,14 @@ import { useShellWindow } from './useShellWindow'
  */
 
 /**
- * Context keys for `when` clauses.
+ * Context key: the panel the view commands act on can move to its own window.
  *
  * @experimental
  */
 export const VIEW_KEY_DETACHABLE = 'viewDetachable'
 /**
+ * Context key: this window is a detached view, so it can be docked back.
+ *
  * @experimental
  */
 export const VIEW_KEY_DETACHED = 'viewDetached'
@@ -76,6 +78,8 @@ const MOVE_COMMANDS: Record<PanelLocation, { id: string; title: string; label: s
 }
 
 /**
+ * The ids of the commands that {@link useViewCommands} registers.
+ *
  * @experimental
  */
 export const VIEW_COMMAND_IDS = [

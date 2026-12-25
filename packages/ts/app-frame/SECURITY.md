@@ -24,4 +24,20 @@ We will credit you in the release notes if you want that.
 
 ## Web access
 
-`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts` let a person share the app over the network. They issue share links and QR codes, and they can grant an `admin` role and a `terminal` permission. These parts are experimental and have had no security review. Report a problem in them as you would any other vulnerability. Do not enable web access on an untrusted network. The host's own checklist is in the [README Security section](./README.md#security).
+`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts` let a person share the app over the network. They show share links and QR codes, and can turn on admin access, whose link runs commands on the host. They are experimental. They were reviewed for security in December 2026, and what the review found is fixed. Report a problem in them as you would any other vulnerability. Do not enable web access on an untrusted network.
+
+The frame does these:
+
+- It shows the sharing form only to a viewer with `manageSharing`, and only when the client can change something. Without the permission it never shows a full or admin link, even when the host sends one.
+- It keeps full and admin links out of the page until the person reveals them. It writes no link to storage, the console or another window.
+- It reads the settings again before each change to them, and when its window gets focus. If another window changed them, it sends only a change that turns something off. If they cannot be read, turning one of sharing and admin access off turns both off and sets the server to listen on this device only. No other change is sent then. Two windows that change something at the same moment are for the host to put in order.
+- In a browser it denies every permission until the host's access answer arrives, and when that answer fails or has no permission list. A gated page can still load then, with only the controls that check `can()` off.
+- Its HTTP client drops share links from the status and refuses every change.
+
+It leaves these to the host:
+
+- Every check on a request. What the frame hides or disables is not access control.
+- Which permissions a link gets, the tokens and when they expire, and which windows may call the `web_access_*` commands.
+- Encryption. The links carry a token over plain HTTP unless the host adds TLS.
+
+The host's own checklist is in the [README Security section](./README.md#security).

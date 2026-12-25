@@ -58,6 +58,7 @@ import {
   type Plugin,
 } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const ORCA_PLUGIN = 'orca'
 
 /** The risk a person grants by name before the terminals in a worktree are closed. */
@@ -66,7 +67,11 @@ export const CLOSE_TERMINALS = 'close-terminals'
 /** A path holding this is under Orca's workspaces folder, so the worktree is taken to be Orca's. */
 export const ORCA_WORKSPACES = '/orca/workspaces/'
 
-/** Where the desktop app puts its CLI when it is not on `PATH`. */
+/**
+ * Where the desktop app puts its CLI when it is not on `PATH`.
+ *
+ * @experimental
+ */
 export const ORCA_BUNDLE_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
 /** Agent states that mean nothing is working. Any other state counts as busy. */
@@ -223,6 +228,7 @@ const tell = (
  */
 export const ORCA_STATUS_LIMIT_MS = 20_000
 
+/** Options for {@link orcaPlugin}. */
 export interface OrcaOptions {
   /** The runner for the `orca` CLI. When absent, the CLI is looked up and spawned. */
   orca?: CommandRunner | undefined
