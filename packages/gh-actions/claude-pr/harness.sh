@@ -29,6 +29,7 @@ harness_run() {
     ${MODEL:+--model "$MODEL"} \
     --output-format json \
     --max-turns "$MAX_TURNS" \
+    ${MAX_USD:+--max-budget-usd "$MAX_USD"} \
     --allowedTools "$allowed" \
     --disallowedTools "$denied" \
     < /dev/null > "$RESULT"
