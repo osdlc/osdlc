@@ -128,6 +128,27 @@ test('a function that needs more arguments or takes fewer is breaking', () => {
   ])
 })
 
+test('two names for one export are each compared', () => {
+  assert.deepEqual(
+    breaks(
+      'declare function f(a: string): void\nexport { f, f as g }\n',
+      'export declare function f(a: string): void\n' +
+        'export declare function g(a: string, b: string): void\n',
+    ),
+    ['@x/lib: g() needs 2 arguments, was 1'],
+  )
+})
+
+test('an optional method that needs more arguments is breaking', () => {
+  assert.deepEqual(
+    breaks(
+      'export interface A { m?(a: string): void }\n',
+      'export interface A { m?(a: string, b: string): void }\n',
+    ),
+    ['@x/lib: A.m() needs 2 arguments, was 1'],
+  )
+})
+
 test('a removed property or a property made required is breaking', () => {
   assert.deepEqual(
     breaks(

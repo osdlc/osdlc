@@ -166,8 +166,10 @@ compiler API:
 - a function, method or constructor that needs more arguments, or takes
   fewer;
 - a new required property on an interface or type alias that an exported
-  function, constructor or method takes as a parameter, or that such a type
-  holds. A type the library only returns may gain properties.
+  function, or an exported class's constructor or method, takes as a
+  parameter, or that such a type holds. A type the library only returns may
+  gain properties. A type that only an interface's method or a function type
+  takes is not followed.
 
 It does not compare the types themselves, so a narrowed parameter, return
 or union type, or a changed property type, passes. Reviewers still check

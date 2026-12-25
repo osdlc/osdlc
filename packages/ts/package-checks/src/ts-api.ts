@@ -228,7 +228,7 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
 /** Compares two loaded APIs and collects the breaking changes. */
 class Comparison {
   readonly problems: string[] = []
-  private readonly seen = new Set<ts.Symbol>()
+  private readonly seen = new Map<ts.Symbol, Set<ts.Symbol>>()
   private readonly inputs: Set<ts.Symbol>
   private entry = ''
 
@@ -265,8 +265,11 @@ class Comparison {
 
   private symbol(path: string, o: ts.Symbol, n: ts.Symbol): void {
     // An import one side cannot resolve has no declarations: nothing to compare.
-    if (!o.declarations?.length || !n.declarations?.length || this.seen.has(o)) return
-    this.seen.add(o)
+    if (!o.declarations?.length || !n.declarations?.length) return
+    // Compared once a pair: one old symbol exported under two names can now be two.
+    const against = this.seen.get(o) ?? new Set()
+    if (against.has(n)) return
+    this.seen.set(o, against.add(n))
     const F = ts.SymbolFlags
     if (o.flags & F.Value && !(n.flags & F.Value)) this.report(path, 'is no longer a value')
     if (o.flags & F.Type && !(n.flags & F.Type)) this.report(path, 'is no longer a type')
@@ -323,11 +326,7 @@ class Comparison {
         continue
       }
       if (isType && optional(p) && !optional(q)) this.report(at, 'is now required')
-      this.signatures(
-        at,
-        this.old.checker.getTypeOfSymbol(p).getCallSignatures(),
-        this.now.checker.getTypeOfSymbol(q).getCallSignatures(),
-      )
+      this.signatures(at, this.callable(this.old.checker, p), this.callable(this.now.checker, q))
     }
     if (!input) return
     for (const q of this.now.checker.getPropertiesOfType(nt)) {
@@ -335,6 +334,11 @@ class Comparison {
         continue
       this.report(`${path}.${q.name}`, 'is new and required')
     }
+  }
+
+  /** A member's call signatures; an optional method's type also holds `undefined`. */
+  private callable(checker: ts.TypeChecker, member: ts.Symbol): readonly ts.Signature[] {
+    return checker.getNonNullableType(checker.getTypeOfSymbol(member)).getCallSignatures()
   }
 
   /** Every way the old signatures could be called must still be accepted. */
