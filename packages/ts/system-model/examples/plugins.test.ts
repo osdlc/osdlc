@@ -13,10 +13,10 @@ import {
   createProject,
   DEFAULT_PROBE_TIMEOUT_MS,
   evidence,
+  type CargoWorkspaceDepFact,
   type EcosystemDef,
   type HookDef,
   type HookManagerRole,
-  type CargoWorkspaceDepFact,
   type LanguageRule,
   type ManifestDef,
   type Marker,
@@ -161,11 +161,14 @@ test('each plugin exports its tools and its ecosystem', () => {
 
 test('list the dependencies a change adds, from the two texts of a manifest', () => {
   const crates = (text: string) => {
-    const { deps = [], workspaceDeps = [] } = parseCargo(text, 'Cargo.toml')
-    return new Set([...deps, ...workspaceDeps].map((dep) => dep.name))
+    const { deps = [], workspaceDeps = [], error } = parseCargo(text, 'Cargo.toml')
+    if (error !== undefined) throw new Error(error)
+    // An inherited entry names no new crate: its workspace entry does.
+    const own = deps.filter((dep) => dep.specifierKind !== 'workspace')
+    return new Set([...own, ...workspaceDeps].map((dep) => dep.name))
   }
   const oldCargo = '[workspace.dependencies]\nserde = "1"\n'
-  const newCargo = `${oldCargo}rand8 = { package = "rand", version = "0.8" }\n`
+  const newCargo = `${oldCargo}rand8 = { package = "rand", version = "0.8" }\n[dependencies]\nrand8.workspace = true\n`
   const before = crates(oldCargo)
   expect([...crates(newCargo)].filter((name) => !before.has(name))).toEqual(['rand'])
 

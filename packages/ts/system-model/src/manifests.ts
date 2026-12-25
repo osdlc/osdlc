@@ -113,7 +113,11 @@ export interface CargoFact {
   workspacePrivate?: boolean | undefined
   /** `[[bin]]` sections present. */
   hasBin?: boolean | undefined
-  /** Every dependency: the top-level tables, then each `[target.…]` platform's. Omitted when none. */
+  /**
+   * Every dependency: the top-level tables, then each `[target.…]` platform's.
+   * Omitted when none. From `parseCargo`, an inherited one has its key as
+   * `name`; detection has already applied the workspace's rename.
+   */
   deps?: DepFact[] | undefined
   /** Set when the file could not be read or parsed. `workspace` is then `false`, or found by a regex. */
   error?: string | undefined

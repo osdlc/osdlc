@@ -213,18 +213,23 @@ crates a change adds to a cargo workspace:
 import { parseCargo } from '@osdlc/system-model/rust'
 
 const names = (text: string) => {
-  const { deps = [], workspaceDeps = [] } = parseCargo(text, 'Cargo.toml')
-  return new Set([...deps, ...workspaceDeps].map((dep) => dep.name))
+  const { deps = [], workspaceDeps = [], error } = parseCargo(text, 'Cargo.toml')
+  if (error !== undefined) throw new Error(error)
+  // An inherited entry names no new crate: its workspace entry does.
+  const own = deps.filter((dep) => dep.specifierKind !== 'workspace')
+  return new Set([...own, ...workspaceDeps].map((dep) => dep.name))
 }
 const before = names(oldText)
 const added = [...names(newText)].filter((name) => !before.has(name))
 ```
 
 `deps` holds the top-level dependency tables, then those of each
-`[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`. A
-crate that inherits a renamed dependency lists it in `deps` under its key,
-because the rename is in the workspace root's file. `project.detect` reads
-both files and gives the real name.
+`[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`.
+`parseCargo` does not resolve an inherited dependency (`x.workspace = true`),
+even when the same file holds `[workspace.dependencies]`: `deps` lists it under
+its key, which is not the crate's name when the workspace renames it. Look the
+key up in the root's `workspaceDeps`, or use `project.detect`, which gives the
+real name.
 
 For text that does not parse, `parseCargo` returns a fact with `error` set.
 `parsePackageJson` throws.

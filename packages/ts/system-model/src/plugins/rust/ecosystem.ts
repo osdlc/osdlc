@@ -40,8 +40,9 @@ const WORKSPACE_HEADER = /^[ \t]*\[[ \t]*workspace[ \t]*[.\]]/m
 
 /**
  * Parse the text of a `Cargo.toml`. `path` is only copied to `manifestPath`:
- * no file is read, so nothing is inherited from a workspace root in another
- * file. Invalid TOML still yields a fact, with `error` set and `workspace`
+ * no file is read. Nothing inherited from a workspace is resolved, even when
+ * this file is the workspace root: look an inherited dependency's key up in
+ * `workspaceDeps`. Invalid TOML still yields a fact, with `error` set and `workspace`
  * read from the table headers alone.
  *
  * @experimental
@@ -73,8 +74,8 @@ export function parseCargo(text: string, path: string): CargoFact {
     Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []
   const members = strings(workspace['members'])
   const exclude = strings(workspace['exclude'])
-  const renames = workspaceRenames(workspace['dependencies'])
   const workspaceDeps = cargoWorkspaceDeps(workspace['dependencies'])
+  const renamed = workspaceDeps.filter((dep) => dep.name !== dep.key)
   const inherited = isTable(workspace['package']) ? workspace['package'] : {}
   return {
     manifestPath: path,
@@ -89,7 +90,9 @@ export function parseCargo(text: string, path: string): CargoFact {
     ...(typeof pkg['description'] === 'string' ? { description: pkg['description'] } : {}),
     ...(members.length > 0 ? { workspaceMembers: members } : {}),
     ...(exclude.length > 0 ? { workspaceExclude: exclude } : {}),
-    ...(renames !== undefined ? { workspaceRenames: renames } : {}),
+    ...(renamed.length > 0
+      ? { workspaceRenames: Object.fromEntries(renamed.map((dep) => [dep.key, dep.name])) }
+      : {}),
     ...(workspaceDeps.length > 0 ? { workspaceDeps } : {}),
     ...(publishesNowhere(inherited['publish']) ? { workspacePrivate: true } : {}),
     ...(Array.isArray(doc['bin']) && doc['bin'].length > 0 ? { hasBin: true } : {}),
@@ -111,15 +114,6 @@ function cargoDeps(level: Record<string, unknown>): DepFact[] {
     for (const [key, spec] of sortedEntries(t)) deps.push(cargoDep(key, spec, kind))
   }
   return deps
-}
-
-/** The `package = "…"` renames in `[workspace.dependencies]`: key to real crate name. */
-function workspaceRenames(table: unknown): Record<string, string> | undefined {
-  if (!isTable(table)) return undefined
-  const renames = Object.entries(table).flatMap(([key, spec]) =>
-    isTable(spec) && typeof spec['package'] === 'string' ? [[key, spec['package']]] : [],
-  )
-  return renames.length > 0 ? (Object.fromEntries(renames) as Record<string, string>) : undefined
 }
 
 /** The entries of `[workspace.dependencies]`. */
