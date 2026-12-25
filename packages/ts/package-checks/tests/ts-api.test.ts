@@ -180,7 +180,10 @@ test('a type a method takes gains no required property, unless the caller implem
   // The same however H reaches the caller.
   for (const out of [
     'export interface S { conn: H }\nexport declare function open(): S',
+    'export interface B { conn: H }\nexport interface S extends B {}\nexport declare function open(): S',
     'export type R = H | null\nexport declare function open(): R',
+    'export declare function open(parent?: H): H',
+    'export declare function open(options?: { resume?: H }): H',
     'export declare class C { conn: H }',
     'export declare class C { get conn(): H }',
     'export declare const conn: H',
@@ -189,6 +192,16 @@ test('a type a method takes gains no required property, unless the caller implem
       `export interface H { write(o: O): void }\n${out}\nexport declare function close(h: H): void\n`,
     )
     assert.deepEqual(breaks(r0!, r1!), required, out)
+  }
+  // The order of the declarations does not matter.
+  const open = 'export declare function open(): S\n'
+  const pool = 'export declare function pool(): T\n'
+  for (const order of [open + pool, pool + open]) {
+    const [s0, s1] = input(
+      'export interface H { write(o: O): void }\nexport interface S { conn: H }\n' +
+        `export interface T { close(s: S): void }\n${order}export declare function end(h: H): void\n`,
+    )
+    assert.deepEqual(breaks(s0!, s1!), required, order)
   }
   // A method that takes its own type does not make the type the caller's.
   const [x0, x1] = input('export interface Tx { run(o: O): void; join(other: Tx): void }\n')

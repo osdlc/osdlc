@@ -212,21 +212,30 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   /** Calls `each` with every type `node` names, outside the callbacks in it. */
   const named = (node: ts.Node, each: (s: ts.Symbol) => void): void => {
     if (ts.isFunctionTypeNode(node) || ts.isMethodSignature(node)) return
-    if (ts.isTypeReferenceNode(node)) {
-      if (ts.isIdentifier(node.typeName) && LOOSENING.has(node.typeName.text)) return
-      const s = checker.getSymbolAtLocation(node.typeName)
+    // An `extends` clause names its type as an expression.
+    const name = ts.isTypeReferenceNode(node)
+      ? node.typeName
+      : ts.isExpressionWithTypeArguments(node)
+        ? node.expression
+        : undefined
+    if (name !== undefined) {
+      if (ts.isIdentifier(name) && LOOSENING.has(name.text)) return
+      const s = checker.getSymbolAtLocation(name)
       if (s !== undefined) each(resolve(checker, s))
     }
     ts.forEachChild(node, (child) => named(child, each))
   }
-  /** What a type holds: an alias's own type, or the types of an interface's properties. */
+  /** What a type holds: an alias's own type, or what an interface extends and the types of its properties. */
   const holds = (s: ts.Symbol): ts.TypeNode[] =>
     (s.declarations ?? []).flatMap((d) => {
       if (ts.isTypeAliasDeclaration(d)) return [d.type]
       if (!ts.isInterfaceDeclaration(d)) return []
-      return d.members.flatMap((m) =>
-        ts.isPropertySignature(m) && m.type !== undefined ? [m.type] : [],
-      )
+      return [
+        ...(d.heritageClauses ?? []).flatMap((clause) => [...clause.types]),
+        ...d.members.flatMap((m) =>
+          ts.isPropertySignature(m) && m.type !== undefined ? [m.type] : [],
+        ),
+      ]
     })
   /** Adds the types `node` names to `to`, and those their properties hold in turn. */
   const reach = (node: ts.Node, to: Set<ts.Symbol>): void =>
@@ -254,9 +263,12 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   const called = (decl: ts.SignatureDeclaration): void => {
     params(decl, inputs)
     if (decl.type === undefined) return
-    // What a function was given and returns, such as a config, is still the caller's.
+    // What a function must be given and returns, such as a config, is still the
+    // caller's. A type only an optional argument names can come from the library.
     const given = new Set<ts.Symbol>()
-    params(decl, given)
+    for (const p of decl.parameters)
+      if (p.type !== undefined && !p.questionToken && !p.dotDotDotToken)
+        named(p.type, (s) => given.add(s))
     named(decl.type, (s) => given.has(s) || handedOut.add(s))
   }
   const seen = new Set<ts.Symbol>()
@@ -302,10 +314,13 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   for (const s of types) if (!taken.has(s)) handedOut.add(s)
   // The caller calls the methods of these types. A Set visits what `called`
   // adds to it while it is iterated.
+  // What the exported functions take, before the methods below add to it, so
+  // that the order of the declarations does not matter.
+  const passed = new Set(inputs)
   for (const s of handedOut) {
     methods(s).forEach(called)
     // The caller fills in the properties of a type it also passes in.
-    if (!inputs.has(s)) for (const type of holds(s)) named(type, (t) => handedOut.add(t))
+    if (!passed.has(s)) for (const type of holds(s)) named(type, (t) => handedOut.add(t))
   }
   return inputs
 }
