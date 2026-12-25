@@ -597,6 +597,13 @@
           }
         },
         {
+          "name": "a corpus inside one it references in place keeps its own files, in a bare wikilink too",
+          "input": {
+            "corpus": "corpora/in-place/item"
+          },
+          "expect": {}
+        },
+        {
           "name": "a reference in place needs a path to another corpus, and a cycle needs every step in place",
           "input": {
             "corpus": "corpora/in-place-bad"

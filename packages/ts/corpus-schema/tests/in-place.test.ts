@@ -145,4 +145,30 @@ describe('references in place', () => {
     assert.equal(read('a/notes/A.md'), 'See [Only B](../../b/notes/deep/Only%20B.md).\n')
     assert.deepEqual([...errors('a'), ...warnings('a')], [])
   })
+
+  test('a corpus inside one it references in place keeps its own files', () => {
+    put('p/p.corpus-schema.yaml', 'corpus-schema: 0\nlevel: 2\n')
+    put(
+      'p/kid/kid.corpus-schema.yaml',
+      'corpus-schema: 0\nlevel: 2\nreferences:\n  up: { source: ../, in-place: true }\n',
+    )
+    put('p/kid/_schema/notes/notes.schema.yaml', 'type: object\n')
+    put('p/kid/notes/deep/Far.md', '')
+    put('p/kid/notes/K.md', 'See [[deep/Far]] and [[notes/deep/Far]].\n')
+    put('p/kid/notes/L.md', '[out and back](../../kid/notes/K.md)\n')
+    assert.deepEqual(errors('p/kid'), [])
+    const found = warnings('p/kid').filter((w) => w.includes('leaves'))
+    assert.equal(found.length, 1)
+    assert.match(found[0] ?? '', /^notes\/L\.md: body: .*leaves the corpus/)
+    validateCorpus(at('p/kid'), { fix: true })
+    assert.match(read('p/kid/notes/K.md'), /\[Far\]\(deep\/Far\.md\)\.\n$/)
+  })
+
+  test('two prefixes for one corpus do not make its notes ambiguous', () => {
+    item('b', [])
+    item('a', ['b'], '  again: { source: ../b, in-place: true }\n')
+    put('b/notes/Only B.md', '')
+    put('a/notes/A.md', 'See [[Only B]].\n')
+    assert.deepEqual(errors('a'), [])
+  })
 })

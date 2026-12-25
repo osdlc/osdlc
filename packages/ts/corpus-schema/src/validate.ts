@@ -697,12 +697,13 @@ export function load(
   readSources(c, top.file, top.data, 'references', loader)
   loader.stack.pop()
   if (c.inPlace.size === 0) checkVersions(c, top.file)
+  // Two prefixes can name one corpus in place, and then each of its files is listed twice.
   const refFiles = [...c.references].flatMap(([prefix, r]) =>
     [...r.files].map((f) =>
       c.inPlace.has(prefix) ? pathFrom(c, r, f) : `${REFERENCES}/${prefix}/${f}`,
     ),
   )
-  if (refFiles.length > 0) c.wikilinks = wikilinkIndex([...files, ...refFiles])
+  if (refFiles.length > 0) c.wikilinks = wikilinkIndex([...new Set([...files, ...refFiles])])
   const used = readUses(c, top.file, top.data)
   // Every root-file error stops sync, as does a named corpus that does not resolve or has errors.
   c.fatal.push(...c.errors.slice(walked).map(problemLine))
@@ -2179,7 +2180,7 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
 
 /**
  * Where `path`, from the root of `c` and with `/`, points in a corpus that `c` references in place,
- * or undefined when it points into none. `filesOnly` leaves out folders, which a wikilink cannot
+ * or undefined when it points into none, or into `c` itself. `filesOnly` leaves out folders, which a wikilink cannot
  * name.
  */
 function intoPlace(c: Corpus, path: string, dest: string, filesOnly = false): Resolution {
@@ -2193,6 +2194,9 @@ function intoPlace(c: Corpus, path: string, dest: string, filesOnly = false): Re
   // One can sit inside another, so the innermost holds the file.
   const at = holders.sort((a, b) => b.ref.real.length - a.ref.real.length)[0]
   if (at === undefined) return undefined
+  // `c` can sit inside a corpus it references in place, and then its own files are its own.
+  const own = abs === c.real || abs.startsWith(c.real + sep)
+  if (own && c.real.length > at.ref.real.length) return undefined
   const { prefix, ref } = at
   const inner = relative(ref.real, abs).split(sep).join('/')
   const key = inner.normalize('NFC')
