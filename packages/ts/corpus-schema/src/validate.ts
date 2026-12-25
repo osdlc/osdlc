@@ -4,7 +4,7 @@
  * comes from the spec, the root file or a type's schema.
  */
 import { type Dirent, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, posix, resolve as resolvePath } from 'node:path'
+import { basename, extname, join, posix, relative, resolve as resolvePath, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js'
 import addFormatsModule, { type FormatsPlugin } from 'ajv-formats'
@@ -31,6 +31,7 @@ import {
   oneLine,
   type PackageId,
   PREFIX,
+  readSource,
   resolveSource,
   rootName,
   ROOT_SUFFIXES,
@@ -240,6 +241,10 @@ export interface Corpus {
   /** The corpora that loaded, by prefix: `extends` gives types, `references` records too. */
   parents: Map<string, Corpus>
   references: Map<string, Corpus>
+  /** The prefixes in `references` whose corpus is linked to where it is, with no copy. */
+  inPlace: Set<string>
+  /** The root file, once it is read as one of this version. */
+  rootFile: string | undefined
   /** The files under `_references/`, relative to it. */
   referenceFiles: string[]
   /** The prefixes a checked file links into, through `_references/<prefix>/`. */
@@ -253,10 +258,28 @@ export interface Corpus {
   warnings: ValidationProblem[]
 }
 
-/** The corpora loaded while validating one corpus, by real path, and the chain being loaded. */
+/** A corpus whose sources are being loaded. */
+interface Frame {
+  corpus: Corpus
+  /** Whether the corpus below it on the stack names it in place. */
+  inPlace: boolean
+  /** The lowest place on the stack that this corpus reaches. */
+  low: number
+}
+
+/**
+ * The corpora loaded while validating one corpus. Corpora that name each other in place form a
+ * cycle, and none of them can be checked before all are loaded. So one that reaches a corpus still
+ * on the stack waits, and is finished with the lowest corpus of its cycle: Tarjan's algorithm for
+ * strongly connected components.
+ */
 export interface Loader {
+  /** The corpora loaded and checked, by real path. */
   done: Map<string, Corpus>
-  stack: Corpus[]
+  /** The chain being loaded. */
+  stack: Frame[]
+  /** The corpora loaded whose cycle is not, each with the lowest place on the stack it reaches. */
+  waiting: { corpus: Corpus; low: number }[]
 }
 
 /** What `validateCorpus` found in one corpus. */
@@ -615,9 +638,13 @@ export function chain(type: Type): Type[] {
 /**
  * Read the root file, the corpora it names, the types and their records, checking everything but
  * links. Each corpus named in `extends` or `references` is loaded and checked in full, once per
- * `loader`.
+ * `loader`. `inPlace` says that the corpus on top of the stack names this one in place.
  */
-export function load(root: string, loader: Loader = { done: new Map(), stack: [] }): Corpus {
+export function load(
+  root: string,
+  loader: Loader = { done: new Map(), stack: [], waiting: [] },
+  inPlace = false,
+): Corpus {
   const pkg = rootPackage(root)
   const { files, dirs, nested, nestedFiles, symlinks, problems } = walk(root)
   const c: Corpus = {
@@ -645,6 +672,8 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     declared: new Set(),
     parents: new Map(),
     references: new Map(),
+    inPlace: new Set(),
+    rootFile: undefined,
     referenceFiles: listFiles(join(root, REFERENCES)),
     linked: new Set(),
     fatal: [],
@@ -658,13 +687,19 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     return c
   }
   c.extensions = top.extensions
-  loader.stack.push(c)
+  c.rootFile = top.file
+  const place = loader.stack.length
+  const before = loader.waiting.length
+  const frame: Frame = { corpus: c, inPlace, low: place }
+  loader.stack.push(frame)
   readSources(c, top.file, top.data, 'extends', loader)
   readSources(c, top.file, top.data, 'references', loader)
   loader.stack.pop()
-  checkVersions(c, top.file)
+  if (c.inPlace.size === 0) checkVersions(c, top.file)
   const refFiles = [...c.references].flatMap(([prefix, r]) =>
-    [...r.files].map((f) => `${REFERENCES}/${prefix}/${f}`),
+    [...r.files].map((f) =>
+      c.inPlace.has(prefix) ? pathFrom(c, r, f) : `${REFERENCES}/${prefix}/${f}`,
+    ),
   )
   if (refFiles.length > 0) c.wikilinks = wikilinkIndex([...files, ...refFiles])
   const used = readUses(c, top.file, top.data)
@@ -676,8 +711,35 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     if ([...c.types.values()].some((t) => link.startsWith(`${t.dir}/`)))
       warn(c, 'symlink_not_followed', link, '(symlink)', 'not followed, so not checked')
   readRecords(c, files, dirs, top.extensions, schemaFiles)
+
+  const below = loader.stack.at(-1)
+  if (frame.low < place && below !== undefined) {
+    below.low = Math.min(below.low, frame.low)
+    loader.waiting.push({ corpus: c, low: frame.low })
+    return c
+  }
+  // Every corpus of the cycle is loaded. The caller checks `c` itself.
+  const others = loader.waiting.splice(before).map((w) => w.corpus)
+  for (const k of [...others, c]) finish(k)
+  for (const k of others) {
+    check(k)
+    loader.done.set(k.real, k)
+  }
   return c
 }
+
+/** What a corpus with in-place references leaves until those corpora are loaded too. */
+function finish(c: Corpus): void {
+  if (c.inPlace.size === 0 || c.rootFile === undefined) return
+  linkRefs(c)
+  const before = c.errors.length
+  checkVersions(c, c.rootFile)
+  c.fatal.push(...c.errors.slice(before).map(problemLine))
+}
+
+/** `file` of corpus `to` as a path from the root of `c`, with `/`. */
+const pathFrom = (c: Corpus, to: Corpus, file: string): string =>
+  relative(c.real, join(to.real, file)).split(sep).join('/')
 
 /** `file`'s text, and its data. Reports a file it cannot read or parse, and leaves that part out. */
 function readFile(c: Corpus, file: string): { text?: string; data?: Data } {
@@ -801,7 +863,7 @@ function readSources(
     return
   }
   const into = key === 'extends' ? c.parents : c.references
-  for (const [prefix, source] of Object.entries(map)) {
+  for (const [prefix, value] of Object.entries(map)) {
     const at = [key, prefix]
     if (!PREFIX.test(prefix)) {
       fail(c, 'prefix_invalid', rootFile, at, 'a prefix holds only lowercase letters, digits and -')
@@ -818,30 +880,50 @@ function readSources(
       continue
     }
     c.declared.add(prefix)
-    if (typeof source !== 'string') {
-      fail(c, 'source_invalid', rootFile, at, 'must be a package name or a ./ or ../ path')
+    const read = readSource(value, key)
+    if ('problem' in read) {
+      fail(c, 'source_invalid', rootFile, at, read.problem)
       continue
     }
+    const { source, inPlace } = read
     const r = resolveSource(c.root, source)
     if ('problem' in r) {
       fail(c, 'source_unresolved', rootFile, at, r.problem)
       continue
     }
-    const onStack = loader.stack.findIndex((s) => s.real === r.dir)
-    if (onStack >= 0) {
-      const names = [...loader.stack.slice(onStack).map((s) => s.name), loader.stack[onStack]?.name]
+    const cycle = (names: string[]): void =>
       fail(c, 'source_cycle', rootFile, at, `${source} closes a cycle: ${names.join(' → ')}`)
+    // A corpus on the stack, or one waiting for a corpus on it, reaches this one. The cycle is
+    // allowed only when every step of it is in place.
+    const frame = loader.stack.at(-1) as Frame
+    const onStack = loader.stack.findIndex((f) => f.corpus.real === r.dir)
+    const waiting = loader.waiting.find((w) => w.corpus.real === r.dir)
+    const low = onStack >= 0 ? onStack : waiting?.low
+    if (low !== undefined) {
+      const steps = loader.stack.slice(low)
+      const named = (waiting?.corpus ?? steps[0]?.corpus) as Corpus
+      if (!inPlace || named === c || steps.slice(1).some((f) => !f.inPlace)) {
+        const names = steps.map((f) => f.corpus.name)
+        cycle([...names, ...(waiting === undefined ? [] : [named.name]), names[0] as string])
+        continue
+      }
+      frame.low = Math.min(frame.low, low)
+      into.set(prefix, named)
+      c.inPlace.add(prefix)
       continue
     }
     let named = loader.done.get(r.dir)
     if (named === undefined) {
-      named = load(r.dir, loader)
-      check(named)
-      loader.done.set(r.dir, named)
+      const loaded = load(r.dir, loader, inPlace)
+      named = loaded
+      if (!loader.waiting.some((w) => w.corpus === loaded)) {
+        check(loaded)
+        loader.done.set(r.dir, loaded)
+      }
     }
-    into.set(prefix, named)
-    // `sync` does not copy a corpus with errors. In a cycle, each copy would hold the last one.
-    const first = named.errors[0]
+    // A corpus in place is a corpus of its own beside this one, checked by itself, and its errors
+    // may come from this one. It only has to be a corpus.
+    const first = inPlace && named.rootFile !== undefined ? undefined : named.errors[0]
     if (first !== undefined)
       fail(
         c,
@@ -850,6 +932,10 @@ function readSources(
         at,
         `${source} has ${named.errors.length} error(s); the first: ${problemLine(first)}`,
       )
+    // `sync` does not copy a corpus with errors. In a cycle, each copy would hold the last one.
+    if (inPlace && named.rootFile === undefined) continue
+    into.set(prefix, named)
+    if (inPlace) c.inPlace.add(prefix)
   }
 }
 
@@ -1386,15 +1472,9 @@ function warnLikeParentType(c: Corpus, dir: string): void {
 const refPlace = (ref: Ref): Path =>
   ref.path.flatMap((name, i) => ['properties', name, ...(ref.lists[i] ? ['items'] : [])])
 
-/** Resolve each type's `x-extends` and `x-ref` names, and break `x-extends` cycles. */
-function linkTypes(c: Corpus): void {
-  for (const type of c.types.values()) {
-    if (type.extendsName !== undefined) {
-      const base = lookupType(c, type.extendsName, true)
-      if (base !== undefined && 'problem' in base)
-        fail(c, 'type_unresolved', type.schemaFile, 'x-extends', base.problem)
-      else type.base = base
-    }
+/** Resolve each type's `x-ref` names. */
+function linkRefs(c: Corpus): void {
+  for (const type of c.types.values())
     for (const ref of type.refs) {
       const targets: Type[] = []
       for (const name of ref.types) {
@@ -1413,7 +1493,20 @@ function linkTypes(c: Corpus): void {
       // A name that names no type is an error above, so the field's values are not checked.
       if (targets.length === ref.types.length) ref.targets = targets
     }
+}
+
+/** Resolve each type's `x-extends` and `x-ref` names, and break `x-extends` cycles. */
+function linkTypes(c: Corpus): void {
+  for (const type of c.types.values()) {
+    if (type.extendsName !== undefined) {
+      const base = lookupType(c, type.extendsName, true)
+      if (base !== undefined && 'problem' in base)
+        fail(c, 'type_unresolved', type.schemaFile, 'x-extends', base.problem)
+      else type.base = base
+    }
   }
+  // A corpus in place may not have its types yet, so `finish` resolves these.
+  if (c.inPlace.size === 0) linkRefs(c)
   // Only local types can form a cycle: a parent never extends its child.
   const cyclic = [...c.types.values()].filter(
     (t) => t.base !== undefined && chain(t.base).includes(t),
@@ -1933,7 +2026,7 @@ type Resolution =
   | undefined
 
 const BETWEEN_CORPORA =
-  'leaves the corpus; to link to another corpus, name it in references and link into its copy'
+  'leaves the corpus; to link to another corpus, name it in references, and link into its copy or, with in-place, straight to its files'
 
 /** Where `link`, held by `from`, points in the corpus. */
 function resolve(c: Corpus, from: string, link: Link): Resolution {
@@ -1959,7 +2052,13 @@ function resolve(c: Corpus, from: string, link: Link): Resolution {
   const joined = posix.normalize(posix.join(posix.dirname(from), path)).replace(/\/$/, '')
   const outside = joined === '..' || joined.startsWith('../')
   if (outside || c.nested.some((n) => joined === n || joined.startsWith(`${n}/`)))
-    return { problem: `${dest}: ${BETWEEN_CORPORA}`, code: 'link_leaves_corpus', warn: true }
+    return (
+      intoPlace(c, joined, dest) ?? {
+        problem: `${dest}: ${BETWEEN_CORPORA}`,
+        code: 'link_leaves_corpus',
+        warn: true,
+      }
+    )
   if (joined === REFERENCES || joined.startsWith(`${REFERENCES}/`)) return intoCopy(c, joined, dest)
   const key = joined.normalize('NFC')
   const file = c.filesByNfc.get(key)
@@ -1983,9 +2082,18 @@ function wikiPath(c: Corpus, from: string, target: string, wiki: string): Resolu
   if (target.trim() === '') return undefined
   const joined = posix.normalize(posix.join(posix.dirname(from), target)).replace(/\/$/, '')
   const outside = joined === '..' || joined.startsWith('../')
-  if (outside || c.nested.some((n) => joined === n || joined.startsWith(`${n}/`)))
-    return { problem: `${wiki}: ${BETWEEN_CORPORA}`, code: 'link_leaves_corpus', warn: true }
   const tries = [joined, ...RECORD_EXTENSIONS.map((ext) => `${joined}${ext}`)]
+  if (outside || c.nested.some((n) => joined === n || joined.startsWith(`${n}/`))) {
+    const found = tries.map((t) => intoPlace(c, t, wiki, true))
+    return (
+      found.find((r) => r !== undefined && 'file' in r) ??
+      found[0] ?? {
+        problem: `${wiki}: ${BETWEEN_CORPORA}`,
+        code: 'link_leaves_corpus',
+        warn: true,
+      }
+    )
+  }
   if (joined === REFERENCES || joined.startsWith(`${REFERENCES}/`)) {
     const [, prefix, ...rest] = joined.split('/')
     const ref = prefix === undefined ? undefined : c.references.get(prefix)
@@ -2025,7 +2133,9 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
   const found = matchWikilink(target, c.wikilinks)
   const one = found[0]
   if (found.length === 1 && one !== undefined)
-    return one.startsWith(`${REFERENCES}/`) ? intoCopy(c, one, wiki) : { file: one }
+    return one.startsWith(`${REFERENCES}/`)
+      ? intoCopy(c, one, wiki)
+      : (intoPlace(c, one, wiki) ?? { file: one })
   if (found.length > 1)
     return { problem: `${wiki}: ambiguous, matches ${found.join(', ')}`, code: 'link_ambiguous' }
   if (matchWikilink(target, c.nestedWikilinks).length > 0)
@@ -2043,7 +2153,9 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
   if (record !== undefined)
     return record.via === undefined
       ? { file: record.file }
-      : intoCopy(c, `${REFERENCES}/${record.via}/${record.file}`, wiki)
+      : c.inPlace.has(record.via)
+        ? intoPlace(c, pathFrom(c, record.corpus, record.file), wiki)
+        : intoCopy(c, `${REFERENCES}/${record.via}/${record.file}`, wiki)
   const far = tooFar(c, undefined, name)
   return {
     problem: `${wiki}: ${far ?? 'no file matches'}`,
@@ -2051,10 +2163,46 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
   }
 }
 
+/**
+ * Where `path`, from the root of `c` and with `/`, points in a corpus that `c` references in place,
+ * or undefined when it points into none. `filesOnly` leaves out folders, which a wikilink cannot
+ * name.
+ */
+function intoPlace(c: Corpus, path: string, dest: string, filesOnly = false): Resolution {
+  if (c.inPlace.size === 0) return undefined
+  const abs = resolvePath(c.real, path)
+  const holders = [...c.inPlace].flatMap((prefix) => {
+    const ref = c.references.get(prefix)
+    const holds = ref !== undefined && (abs === ref.real || abs.startsWith(ref.real + sep))
+    return holds ? [{ prefix, ref }] : []
+  })
+  // One can sit inside another, so the innermost holds the file.
+  const at = holders.sort((a, b) => b.ref.real.length - a.ref.real.length)[0]
+  if (at === undefined) return undefined
+  const { prefix, ref } = at
+  const inner = relative(ref.real, abs).split(sep).join('/')
+  const key = inner.normalize('NFC')
+  const file = ref.filesByNfc.get(key)
+  if (file !== undefined) return { file: path, owner: ref, at: file }
+  if (!filesOnly && (inner === '' || ref.dirsByNfc.has(key)))
+    return { file: path, owner: ref, at: inner === '' ? '.' : inner }
+  const excluded =
+    inner.split('/').some(skipped) ||
+    [REFERENCES, ...ref.nested].some((n) => inner === n || inner.startsWith(`${n}/`))
+  return excluded
+    ? {
+        problem: `${dest}: leaves ${prefix}, the corpus it points into`,
+        code: 'link_leaves_corpus',
+        warn: true,
+      }
+    : { problem: `${dest}: no such file in ${prefix}`, code: 'link_broken' }
+}
+
 /** A link to `path`, under `_references/` in `c`: it needs the copy it points into. */
 function intoCopy(c: Corpus, path: string, dest: string): Resolution {
   const prefix = path.split('/')[1]
-  if (prefix !== undefined && c.references.has(prefix)) c.linked.add(prefix)
+  if (prefix !== undefined && c.references.has(prefix) && !c.inPlace.has(prefix))
+    c.linked.add(prefix)
   return intoReference(c, path, path, dest)
 }
 
@@ -2079,6 +2227,11 @@ function intoReference(c: Corpus, path: string, file: string, dest: string): Res
           code: 'link_reference_unknown',
         }
   }
+  if (c.inPlace.has(prefix))
+    return {
+      problem: `${dest}: ${prefix} is referenced in place, so it has no copy; link to its files in ${pathFrom(c, ref, '')}`,
+      code: 'link_not_in_place',
+    }
   const inner = rest.join('/')
   if (inner === REFERENCES || inner.startsWith(`${REFERENCES}/`)) {
     // The link must also be live in the corpus's own copy, which this corpus's copy repeats.
@@ -2252,7 +2405,7 @@ function checkLinks(c: Corpus): void {
         // An invalid record's references are still resolved, for loadCorpus, but not reported.
         if (!record.valid) continue
         if ('problem' in r && !r.reported) fail(c, r.code, file, refLabel(found), r.problem, at)
-        if ('to' in r && r.via !== undefined) c.linked.add(r.via)
+        if ('to' in r && r.via !== undefined && !c.inPlace.has(r.via)) c.linked.add(r.via)
       }
     }
   }
@@ -2435,6 +2588,11 @@ function checkCopy(c: Corpus): void {
         fail(c, 'copy_unexpected', here, '(copy)', `${prefix} is not in references; ${sync}`)
       continue
     }
+    if (c.inPlace.has(prefix)) {
+      const why = `${prefix} is referenced in place, so it has no copy`
+      fail(c, 'copy_unexpected', here, '(copy)', `${why}; ${sync}`)
+      continue
+    }
     const copy = new Set(present.get(prefix) ?? [])
     if (copy.size === 0) {
       fail(c, 'copy_missing', here, '(copy)', `missing, and a file links into it; ${sync}`)
@@ -2576,7 +2734,12 @@ function fixWikilinks(c: Corpus): Sink & { fixed: string[] } {
         const r = resolve(c, file, link)
         // A wikilink that holds a path conforms, so it stays.
         if (r === undefined || !('bare' in r)) continue
-        const path = posix.relative(posix.dirname(file), r.file)
+        const path =
+          r.owner !== undefined && r.at !== undefined && !r.file.startsWith(`${REFERENCES}/`)
+            ? relative(join(c.real, posix.dirname(file)), join(r.owner.real, r.at))
+                .split(sep)
+                .join('/')
+            : posix.relative(posix.dirname(file), r.file)
         const label = link.text === '' ? stem(r.file) : link.text
         const replacement = markdownLink(label, path, link.fragment, link.embed)
         const [start, end] = [offset + link.start, offset + link.end]

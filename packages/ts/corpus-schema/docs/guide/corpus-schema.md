@@ -695,7 +695,7 @@ corpus is still valid. The warnings in v0 are:
 | The root file has a key v0 does not know                                        | Later versions add keys.                                             |
 | Two corpora checked together share an `id`                                      | Each corpus is still valid on its own.                               |
 | A symbolic link inside a type folder                                            | It is not followed, so a record there is not checked.                |
-| A link, or a wikilink, that leaves the corpus                                   | v0 defines links to referenced corpora only, through `_references/`. |
+| A link, or a wikilink, that leaves the corpus                                   | v0 defines links to referenced corpora only. |
 | A folder with record files, named like a parent type, that `uses` does not name | It may be a typo or a missing `uses` entry.                          |
 | `x-identity` in a corpus that has no package URL                                | There is nothing to match it against.                                |
 | A wikilink that is a bare name and finds one file or record                     | It can be found, but it holds no path. `--fix` rewrites it.          |
@@ -758,6 +758,7 @@ The codes are the reference validator's. The spec does not fix them.
 | `link_encoding_invalid` | A link's percent-encoding does not decode. |
 | `link_into_parent` | A link into `_references/` names a corpus in `extends`. |
 | `link_leaves_corpus` | Warning. A link points outside the corpus. |
+| `link_not_in_place` | A link into `_references/` names a corpus referenced in place, which has no copy. |
 | `link_reference_unknown` | A link into `_references/` names no reference. |
 | `prefix_duplicate` | One prefix is in both `extends` and `references`. |
 | `prefix_invalid` | A prefix has a character it may not have. |
@@ -783,9 +784,9 @@ The codes are the reference validator's. The spec does not fix them.
 | `schema_mismatch` | A value fails its schema. `keyword` says which JSON Schema keyword it fails. |
 | `schema_misplaced` | A schema file sits outside `_schema/`. |
 | `schema_missing` | A folder in `_schema/` holds no schema file named after it. |
-| `source_cycle` | A corpus reaches itself through `extends` or `references`. |
+| `source_cycle` | A corpus reaches itself through `extends` or `references`, and not every step is in place. |
 | `source_has_errors` | A corpus that `extends` or `references` names has errors of its own. |
-| `source_invalid` | A source is not a string. |
+| `source_invalid` | An entry is not a source, or is `in-place` where it cannot be. |
 | `source_unresolved` | A source names no corpus that can be found. |
 | `sources_invalid` | `extends` or `references` is not a mapping. |
 | `spec_version_unsupported` | `corpus-schema` is not 0. |
@@ -999,7 +1000,8 @@ A level 0 folder has no root file, so it names no corpora, and no corpus can nam
 ### Sources
 
 - `extends` and `references` are each a mapping. Each key is a prefix: lowercase letters, digits
-  and `-`. Each value is a source, a string.
+  and `-`. Each value is a source, a string. In `references` it can also be a mapping,
+  `{ source: ../item-101, in-place: true }` (see [References in place](#references-in-place)).
 - A prefix cannot be in both keys. One corpus can sit under two prefixes, one in each key, to give
   both its types and its records. It is still one corpus.
 - A source that starts with `./` or `../` is a path from the corpus root. Any other source is a
@@ -1008,10 +1010,11 @@ A level 0 folder has no root file, so it names no corpora, and no corpus can nam
   folder, or the folder that a `"corpus"` field in its `package.json` names.
 - The source must resolve to a folder that holds a root file. Otherwise it is an error.
 - Named corpora load transitively. Each one's own `extends` and `references` resolve from its own
-  folder. A cycle, in any mix of the two keys, is an error. So two corpora cannot reference each
-  other.
+  folder. A cycle, in any mix of the two keys, is an error, unless every step of it is a reference
+  in place.
 - A folder reached twice, through two prefixes or two paths, is one corpus.
-- Each named corpus is checked by its own rules. Its errors are errors of the corpus that names it.
+- Each named corpus is checked by its own rules. Its errors are errors of the corpus that names it,
+  unless it is referenced in place.
 - `package.json` holds each package's range and the lockfile pins it. A private corpus with no
   registry can be a git dependency: `"acme-org-principles": "github:acme/org-principles#v3"`.
 - An update arrives only when the project changes its dependency and reinstalls.
@@ -1118,6 +1121,35 @@ gets no copy.
 - A copy is needed only by a link into it: a link or wikilink from a checked file, or a `wikilink`
   reference to the corpus's record. A corpus that references another and has no such link needs no
   copy.
+
+### References in place
+
+A copy fits a corpus that lives in a package or another repository. It does not fit many small
+corpora in one repository that cite each other, such as one per work item: every item would hold a
+copy of every item it cites, and two items could not cite each other. Those reference each other in
+place:
+
+```text
+journal/
+├── item-101/
+│   ├── item-101.corpus-schema.yaml     references: { item-102: { source: ../item-102, in-place: true } }
+│   └── results/R-1.md
+└── item-102/
+    ├── item-102.corpus-schema.yaml     references: { item-101: { source: ../item-101, in-place: true } }
+    └── findings/F-1.md                 links to ../../item-101/results/R-1.md
+```
+
+- A link goes straight to the other corpus's file. It is checked as a local link is: a file that is
+  not there is an error, and an `x-ref` link must point at a record of the right type. Its types are
+  named by prefix, such as `x-ref: item-101/results`, and references by id and wikilink reach it.
+- There is no copy. `sync` writes none, and `_references/item-101/` or a link into it is an error.
+- Corpora may name each other, two or more in a circle, when every reference in the circle is in
+  place. A circle with `extends` or a plain reference in it is an error.
+- The source is a `./` or `../` path. A package name is an error.
+- Each corpus is still validated by itself. An error inside `item-101` is reported when `item-101`
+  is validated, not again in every item that cites it. `validate journal/` checks them all.
+- A copy or a package holds only its own corpus, so links that go in place do not work from it. Use
+  plain references in a corpus that others copy or install.
 
 ### Identity
 
@@ -1469,10 +1501,9 @@ item.
 
 | Not in v0                                                             | Where it stands                                                                              |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Links between corpora, other than into a referenced corpus's copy     | Links into `_references/` work through `references:` and `sync`. Others are not in the plan. |
+| Links between corpora, other than into a referenced corpus's copy     | Links to a referenced corpus work, in its copy or in place. Others are not in the plan. |
 | Refining or waiving a referenced record                               | A task in the plan: `refines` and `waives`.                                                  |
 | Inclusion and transclusion of another corpus's content                | Out of scope. Not in the plan.                                                               |
-| Two corpora that reference each other                                 | A cycle is an error in v0. Not in the plan.                                                  |
 | A type that extends more than one type, and renaming a type or prefix | Deferred. Not in the plan.                                                                   |
 | Wikilinks into a copy's own `_references/`                            | Deferred. Not in the plan.                                                                   |
 | Dialects                                                              | Proposed: the baseline plus named dialects, `obsidian` first.                                |

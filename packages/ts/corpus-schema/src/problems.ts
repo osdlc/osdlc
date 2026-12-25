@@ -39,6 +39,7 @@ export const PROBLEM_CODES = [
   'link_encoding_invalid',
   'link_into_parent',
   'link_leaves_corpus',
+  'link_not_in_place',
   'link_reference_unknown',
   'prefix_duplicate',
   'prefix_invalid',

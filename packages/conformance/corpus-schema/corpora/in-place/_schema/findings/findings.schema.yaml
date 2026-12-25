@@ -1,0 +1,4 @@
+type: object
+properties:
+  rests_on: { type: string, x-ref: item/results }
+  also: { type: string, x-ref: item/results, x-ref-form: id }

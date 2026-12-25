@@ -64,6 +64,35 @@ export interface PackageId {
   version: string | undefined
 }
 
+/**
+ * An entry of `extends` or `references`: the source it names, and whether its corpus is linked to
+ * in place. It is a source, or in `references` a mapping of `source` and `in-place`.
+ */
+export function readSource(
+  value: unknown,
+  key: 'extends' | 'references',
+): { source: string; inPlace: boolean } | { problem: string } {
+  if (typeof value === 'string') return { source: value, inPlace: false }
+  if (
+    key === 'extends' ||
+    value === null ||
+    typeof value !== 'object' ||
+    !('source' in value) ||
+    typeof value.source !== 'string'
+  )
+    return {
+      problem: `must be a package name or a ./ or ../ path${key === 'extends' ? '' : ', or a mapping that holds one as source'}`,
+    }
+  const other = Object.keys(value).find((k) => k !== 'source' && k !== 'in-place')
+  if (other !== undefined)
+    return { problem: `holds only the keys source and in-place, not ${other}` }
+  const inPlace = 'in-place' in value ? value['in-place'] : false
+  if (typeof inPlace !== 'boolean') return { problem: 'in-place must be true or false' }
+  if (inPlace && !/^\.\.?\//.test(value.source))
+    return { problem: `in-place needs a ./ or ../ path, not the package ${value.source}` }
+  return { source: value.source, inPlace }
+}
+
 /** The folder a source names. */
 export interface Resolved {
   dir: string

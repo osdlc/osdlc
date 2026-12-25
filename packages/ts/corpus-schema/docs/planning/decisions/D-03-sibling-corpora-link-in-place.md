@@ -7,7 +7,9 @@ created: 2026-11-19
 
 # D-03: Sibling corpora that link to each other in place
 
-Pending the owner's sign-off. Settles osdlc/osdlc#839. No code changes with this record.
+Pending the owner's sign-off. Settles osdlc/osdlc#839. Built as chosen below, with the long form
+`{ source: ../item-101, in-place: true }` for the flag, so the owner can judge it working. The key
+name can still change until the owner accepts this record.
 
 ## Question
 
@@ -90,12 +92,18 @@ A, with these rules for the build:
 B lost: it adds a new root kind and a list that every new item must be added to. C lost: it is the
 problem. A reopens the question for B if collections need shared types or shared identity rules.
 
+## What the build settled
+
+- A wikilink reaches an in-place sibling by path or bare name, as it does any direct reference.
+- A sibling's own errors are not errors of the corpus that names it. In a cycle each corpus's
+  errors would otherwise count as the other's.
+- `src/validate.ts` finds the corpora of a cycle with Tarjan's algorithm, and checks their links
+  once all of them are loaded.
+
 ## Open points for the owner
 
 - The key name: `in-place: true` on a long-form `references` entry, or a new key such as
   `siblings`. The spec's `references` values are strings today, so a flag needs a longer form.
-- Whether a wikilink may reach an in-place sibling by bare name (today a wikilink reaches only
-  this corpus and its direct references).
 
 ## Reopen when
 
