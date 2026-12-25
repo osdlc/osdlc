@@ -199,7 +199,8 @@ The `closeOnExit` setting says what its pane does:
 A pane that closes goes the way Kill sends it: its neighbour takes the space, a tab with no pane left
 goes on the reopen stack, and the host forgets the session. A panel that draws `<TerminalView>` itself
 passes the view's `exit` event to `controller.sessionExited`, which applies the setting and resolves
-to whether the pane closed.
+to whether the pane closed. When it did not, that panel writes the line saying how the shell ended;
+`@osdlc/app-frame-terminal` does so.
 
 ## Detach and dock
 

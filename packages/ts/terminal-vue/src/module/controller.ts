@@ -184,7 +184,10 @@ export interface TerminalController {
   /** The panel attached a client to a session. Returns the unregister. */
   registerClient(sessionId: string, client: TerminalClient): () => void
   registerView(sessionId: string, view: TerminalViewHandle): () => void
-  /** Whether a view here has attached to this session before, so drawing it again is not opening it. */
+  /**
+   * Whether this session was drawn here before, or came back from another window,
+   * so drawing it is not opening it.
+   */
   wasAttached(sessionId: string): boolean
   /** The view of the focused terminal, for clear, select-all and find. */
   activeView(): TerminalViewHandle | undefined
@@ -231,7 +234,7 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
   const metas = new Map<string, SessionMeta>()
   const clients = new Map<string, TerminalClient>()
   const views = new Map<string, TerminalViewHandle>()
-  /** Sessions a client here has attached to, now or before; see `wasAttached`. */
+  /** Sessions a client here has attached to, or another window handed back; see `wasAttached`. */
   const attachedOnce = new Set<string>()
   const waiters = new Map<string, Array<() => void>>()
   const listeners = new Set<() => void>()
@@ -622,7 +625,11 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const incoming = layoutFromParams(params)
       if (options.detached) {
         setLayout(incoming)
-      } else if (instanceKey === PANEL_INSTANCE) {
+        return void learnSessions(sessionIds(incoming))
+      }
+      // One split off in the other window was never drawn here, but is not new.
+      for (const id of sessionIds(incoming)) attachedOnce.add(id)
+      if (instanceKey === PANEL_INSTANCE) {
         const opened = openedWhilePanelOut(incoming)
         setLayout(
           opened.tabs.length === 0

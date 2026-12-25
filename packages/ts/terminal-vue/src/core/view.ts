@@ -469,7 +469,7 @@ export async function createTerminalView(
   }
 
   acquireWebgl()
-  if (settling) settleFrame ||= requestAnimationFrame(settle)
+  if (settling) settleFrame = requestAnimationFrame(settle)
   else fit()
 
   return {

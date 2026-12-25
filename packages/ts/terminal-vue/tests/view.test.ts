@@ -591,6 +591,29 @@ describe('the first fit', () => {
     view.dispose()
   })
 
+  it('stays held while a snapshot is parsed, and runs once on release', async () => {
+    const view = await createTerminalView(el, { deps })
+    const seen: unknown[] = []
+    view.onResize((size) => seen.push(size))
+    ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 24 }
+    view.holdFit?.(true)
+    runFrames()
+    runFrames()
+    expect(fit()).toBe(0)
+    view.holdFit?.(false)
+    expect(fit()).toBe(1)
+    expect(seen).toHaveLength(1)
+    view.dispose()
+  })
+
+  it('does not run after dispose', async () => {
+    const view = await createTerminalView(el, { deps })
+    runFrames()
+    view.dispose()
+    runFrames()
+    expect(fit()).toBe(0)
+  })
+
   it('does not wait in a hidden page, which gets no frames', async () => {
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     const view = await createTerminalView(el, { deps })
@@ -611,6 +634,7 @@ describe('fit', () => {
   })
 
   it('does not fit an element with no size', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true) // no first-fit wait
     const empty = document.createElement('div')
     const view = await createTerminalView(empty, { deps })
     expect(fit()).toBe(0)

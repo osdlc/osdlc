@@ -45,7 +45,7 @@ export interface TerminalSettings extends KeyPolicyConfig {
    * (`module/detach.ts`, `framePolicy`).
    */
   detachedClose: DetachedClose
-  /** Whether a pane closes when its shell exits. One that stays says how the shell ended. */
+  /** Whether a pane closes when its shell exits. Drawing how the shell ended in one that stays is the panel's job. */
   closeOnExit: CloseOnExit
 }
 

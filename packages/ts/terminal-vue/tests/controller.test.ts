@@ -10,9 +10,10 @@ import {
   type ControllerOptions,
 } from '../src/module/controller.ts'
 import { PANEL_INSTANCE, tabInstanceKey } from '../src/module/detach.ts'
-import { createSettingsStore } from '../src/core/settings.ts'
+import { createSettingsStore, normalizeSettings } from '../src/core/settings.ts'
 import { activeLeaf, sessionIds } from '../src/core/layout.ts'
 import { TerminalHttpError } from '../src/core/ws-transport.ts'
+import type { TerminalClient } from '../src/core/client.ts'
 import type { Profile, SessionInfo, TerminalTransport } from '../src/core/transport.ts'
 
 const info = (id: string): SessionInfo => ({
@@ -320,6 +321,38 @@ describe('sessionExited', () => {
     await controller.open()
     expect(await controller.sessionExited('s1', clean)).toBe(false)
     expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+
+  test('a module disposed while the host is asked leaves the layout alone', async () => {
+    const asked = deferred<void>()
+    const { controller } = make(transportOf({ kill: vi.fn(() => asked.promise) }))
+    await controller.open()
+    const closing = controller.sessionExited('s1', clean)
+    controller.dispose()
+    asked.resolve()
+    expect(await closing).toBe(true)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+
+  test.each([undefined, 'sometimes', 1])('a stored closeOnExit of %s reads as the default', (v) => {
+    expect(normalizeSettings({ closeOnExit: v }).closeOnExit).toBe('onCleanExit')
+  })
+})
+
+describe('wasAttached', () => {
+  test('holds from the first client until the session leaves, or is asked for again', async () => {
+    const { controller } = make(transportOf({ list: async () => [info('s1')] }))
+    await controller.open()
+    expect(controller.wasAttached('s1')).toBe(false)
+    controller.registerClient('s1', {} as TerminalClient)()
+    expect(controller.wasAttached('s1')).toBe(true)
+    await controller.discard(PANEL_INSTANCE, controller.serializeInstance(PANEL_INSTANCE), 'redock')
+    expect(controller.wasAttached('s1')).toBe(true)
+    await controller.reattach('s1')
+    expect(controller.wasAttached('s1')).toBe(false)
+    controller.registerClient('s1', {} as TerminalClient)
+    await controller.kill('s1')
+    expect(controller.wasAttached('s1')).toBe(false)
   })
 })
 

@@ -55,8 +55,8 @@ import {
  * A `dock` or `closed` that arrives while the entry is still `opening` only drops
  * the entry: the panel never left, so nothing is restored or discarded.
  *
- * A detached window can also go without a word: its page crashed, or the browser
- * dropped the message it sent while closing. The main window watches the handle of
+ * A detached window can also go without a word: the browser dropped the message
+ * it sent while closing. The main window watches the handle of
  * each window it opened in a browser, and one that has closed in silence gives its
  * panel back with the state it left with ({@link LOST_WINDOW_POLL_MS}).
  *
@@ -178,7 +178,7 @@ export interface ViewHost {
    * Returns the unsubscribe.
    */
   onMovedBack(listener: (panelId: string) => void): () => void
-  /** Stop listening, cancel ack timers and close the bus. */
+  /** Stop listening, drop the listeners, cancel ack timers and lost-window checks, and close the bus. */
   dispose(): void
 }
 
@@ -235,7 +235,7 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
     forget(item)
     for (const listener of movedBack) listener(entry.contribution)
   }
-  /** Watch a detached window whose handle says it is open; `closed` is final. */
+  /** Watch a detached window whose handle says it is open: closed on two checks in a row gives the panel back. */
   const watchForLoss = (item: string) => {
     const windowId = entries[item]!.windowId
     if (windowClosed(windowId) !== false) return
@@ -363,9 +363,8 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
       const item = viewItem(panelId, instanceKey)
       const existing = entries[item]
       if (existing) {
-        // Its window has closed and `watchForLoss` is about to bring it back.
-        // Raising it now would open a blank window under its name, which then
-        // looks open to that check.
+        // Its window has closed. Raising it would open a blank window under its
+        // name, which then looks open to `watchForLoss`.
         if (existing.status === 'detached' && windowClosed(existing.windowId)) return 'unavailable'
         // Already out (or on its way): raise its window rather than open a second.
         // An empty url never navigates an existing named window.

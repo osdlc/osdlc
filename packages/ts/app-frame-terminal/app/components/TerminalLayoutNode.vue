@@ -50,6 +50,8 @@ async function onExit(info: ExitInfo) {
   if (props.node.kind !== 'leaf') return
   const v = view.value?.view
   if (await props.controller.sessionExited(props.node.sessionId, info)) return
+  // The pane was split, or left, while the host was asked: this view is gone.
+  if (view.value?.view !== v) return
   const how = info.signal ? `ended by ${info.signal}` : `exited with code ${info.code ?? 'unknown'}`
   v?.write(new TextEncoder().encode(`\r\n\x1b[2m[${how}]\x1b[0m\r\n`), () => {})
 }

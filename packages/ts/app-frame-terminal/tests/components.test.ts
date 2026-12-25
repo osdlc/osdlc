@@ -274,10 +274,63 @@ describe('TerminalPanel', () => {
     await until('A focused while shown', () => expect(vA.focusedShown).toContain(true))
   })
 
+  it('a session brought back from the background takes focus, from outside the panel too', async () => {
+    const { host, controller } = mountPanel()
+    await controller.open()
+    await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
+    const tab = controller.layout().tabs[0]!
+    const key = tabInstanceKey(tab.id)
+    await controller.discard(key, controller.serializeInstance(key), 'background')
+    await until('the tab gone', () => expect(controller.layout().tabs).toHaveLength(0))
+    const editor = document.createElement('input')
+    document.body.append(editor)
+    editor.focus()
+    const before = views.length
+    const attached = host.attachments.length
+    vi.spyOn(host.transport, 'list').mockResolvedValue([info('s1')])
+    await controller.reattach('s1')
+    await until('attached again', () => expect(host.attachments).toHaveLength(attached + 1))
+    await until('focused', () =>
+      expect(views.slice(before).flatMap((v) => v.focusedShown)).toContain(true),
+    )
+  })
+
+  it('a session split off in a detached window does not take focus when it moves back', async () => {
+    const { host, controller } = mountPanel()
+    await controller.open()
+    await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
+    vi.spyOn(host.transport, 'list').mockResolvedValue([info('s1'), info('s2')])
+    // What the detached window hands back: s1 and s2 side by side, s2 focused.
+    const other = createTerminalController({
+      transport: { ...host.transport, spawn: async () => info('s2') },
+      settings: createSettingsStore(),
+      windowKey: 'detached',
+      detached: true,
+      reveal() {},
+    })
+    other.adopt(controller.serializeInstance('main'), 'main')
+    await other.split('right')
+    const editor = document.createElement('input')
+    document.body.append(editor)
+    editor.focus()
+    const before = views.length
+    const attached = host.attachments.length
+    controller.adopt(other.serializeInstance('main'), 'main')
+    await until('both attached', () => expect(host.attachments).toHaveLength(attached + 2))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(views.slice(before).flatMap((v) => v.focusedShown)).toEqual([])
+    other.dispose()
+  })
+
   describe('a shell that exits', () => {
-    const exit = (host: ReturnType<typeof fakeHost>, sessionId: string, code: number) => {
+    const exit = (
+      host: ReturnType<typeof fakeHost>,
+      sessionId: string,
+      code: number | null,
+      signal: string | null = null,
+    ) => {
       const at = host.attachments.findLast((a) => a.sessionId === sessionId)!
-      at.handlers.onFrame({ seq: 0n, body: { type: 'Exit', code, signal: null } })
+      at.handlers.onFrame({ seq: 0n, body: { type: 'Exit', code, signal } })
     }
 
     it('cleanly leaves its split, and does not take focus from outside the panel', async () => {
@@ -304,36 +357,34 @@ describe('TerminalPanel', () => {
       )
     })
 
-    it('leaves a session brought back from the background to be typed in', async () => {
+    it.each([
+      [3, null, '[exited with code 3]'],
+      [null, 'Killed', '[ended by Killed]'],
+      [null, null, '[exited with code unknown]'],
+    ])('with code %s and signal %s stays and says %s', async (code, signal, line) => {
       const { host, controller } = mountPanel()
       await controller.open()
       await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
-      const tab = controller.layout().tabs[0]!
-      const key = tabInstanceKey(tab.id)
-      await controller.discard(key, controller.serializeInstance(key), 'background')
-      await until('the tab gone', () => expect(controller.layout().tabs).toHaveLength(0))
-      const editor = document.createElement('input')
-      document.body.append(editor)
-      editor.focus()
-      const before = views.length
-      const attached = host.attachments.length
-      vi.spyOn(host.transport, 'list').mockResolvedValue([info('s1')])
-      await controller.reattach('s1')
-      await until('attached again', () => expect(host.attachments).toHaveLength(attached + 1))
-      await until('focused', () =>
-        expect(views.slice(before).flatMap((v) => v.focusedShown)).toContain(true),
-      )
+      exit(host, 's1', code, signal)
+      await until('the notice', () => expect(views[0]!.written.join('')).toContain(line))
+      expect(controller.layout().tabs).toHaveLength(1)
     })
 
-    it('with an error stays and says so', async () => {
+    it('writes nothing to a view that went while the host was asked', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { host, controller } = mountPanel()
       await controller.open()
       await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
-      exit(host, 's1', 3)
-      await until('the notice', () =>
-        expect(views[0]!.written.join('')).toContain('[exited with code 3]'),
-      )
-      expect(controller.layout().tabs).toHaveLength(1)
+      let fail!: (e: Error) => void
+      const asked = new Promise<void>((_, reject) => (fail = reject))
+      vi.spyOn(host.transport, 'kill').mockReturnValue(asked)
+      const first = views[0]!
+      exit(host, 's1', 0)
+      await controller.split('right')
+      await until('redrawn', () => expect(host.attachments).toHaveLength(3))
+      fail(new Error('down'))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(first.written.join('')).not.toContain('exited')
     })
   })
 
