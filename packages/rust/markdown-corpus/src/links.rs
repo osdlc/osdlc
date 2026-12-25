@@ -680,30 +680,31 @@ impl LinkGraph {
     /// a folder that can no longer be listed is dropped, and the folder is
     /// reported by the next sweep.
     pub fn apply_changes(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
-        self.apply_changes_sharing(vfs, vault_dir, rels, &mut Listings::default());
+        self.apply_changes_sharing(vfs, vault_dir, rels);
     }
 
-    /// [`Self::apply_changes`], leaving the folder listings it read in
-    /// `listings`, which the caller passes empty.
+    /// [`Self::apply_changes`], returning the folder listings it read for
+    /// another cache to use.
     pub(crate) fn apply_changes_sharing(
         &self,
         vfs: &dyn Vfs,
         vault_dir: &Path,
         rels: &[String],
-        listings: &mut Listings,
-    ) {
+    ) -> Listings {
+        let mut listings = Listings::default();
         for attempt in 1..=MAX_TRIES {
-            if self.apply_paths(vfs, vault_dir, rels, listings, attempt == MAX_TRIES) {
+            if self.apply_paths(vfs, vault_dir, rels, &mut listings, attempt == MAX_TRIES) {
                 break;
             }
             // A sweep overtook the batch, so it reads everything again.
-            *listings = Listings::default();
+            listings = Listings::default();
         }
         if rels.iter().any(|rel| self.walk.reads_rules_from(rel))
             && self.state.lock().unwrap().for_vault.as_deref() == Some(vault_dir)
         {
             self.mark_stale();
         }
+        listings
     }
 
     /// [`Self::apply_changes`] path by path. `false`, with nothing done, when

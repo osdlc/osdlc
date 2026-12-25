@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use markdown_link::{BodyLink, RawLink, ResolveError};
-use markdown_vault_fs::walk::{Listings, WalkError, WalkOptions};
+use markdown_vault_fs::walk::{WalkError, WalkOptions};
 use vfs_seam::{Clock, FixedClock, Vfs, VfsError};
 
 use crate::frontmatter::{FrontmatterIndex, IndexedNote, RefreshStats};
@@ -224,9 +224,7 @@ impl Corpus {
         // The index's apply starts before the listings are read, so nothing
         // it takes from them can replace what a later apply or sweep read.
         let index_apply = self.frontmatter.start_apply();
-        let mut listings = Listings::default();
-        self.links
-            .apply_changes_sharing(vfs, &self.root, rels, &mut listings);
+        let listings = self.links.apply_changes_sharing(vfs, &self.root, rels);
         index_apply.run(vfs, &self.root, rels, listings);
     }
 
@@ -425,6 +423,15 @@ mod tests {
             v.frontmatter()
                 .refresh_now(d, &FixedClock::new(0), v.root());
         });
+        assert!(v.note("Notes/Alpha.md").is_some());
+    }
+
+    #[test]
+    fn a_graph_retry_lists_again_after_a_sweep_overtook_it() {
+        let v = apply_with_an_outdated_listing(|v, d| {
+            v.links().refresh_now(d, &FixedClock::new(0), v.root());
+        });
+        assert!(v.paths().contains(&"Notes/Alpha.md".to_string()));
         assert!(v.note("Notes/Alpha.md").is_some());
     }
 
