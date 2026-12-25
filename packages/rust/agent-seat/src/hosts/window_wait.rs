@@ -135,6 +135,7 @@ pub(crate) struct WaitDir(PathBuf);
 impl WaitDir {
     pub(crate) fn make() -> io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
+        #[cfg_attr(not(unix), expect(unused_mut, reason = "only Unix sets a mode"))]
         let mut builder = DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
