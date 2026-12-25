@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/mac-vm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Throwaway macOS VMs on Tart for tests that need a real login session, launchd and restarts: clone, run headless with shared folders, exec, copy files, reboot, delete. Only names with the macvm- prefix, and only the tart command.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

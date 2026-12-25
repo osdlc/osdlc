@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.19.1",
+  "referenceVersion": "0.19.2",
   "sections": {
     "strict_violations": {
       "description": "The notes strict mode refuses: approximated and dropped.",

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-25
+
+### Changed
+
+- f56ceb8: Fixed:
+
+  - `list`, `listGrants` and `untrustAll` find every grant `isTrusted` accepts. They left out a repository whose path holds a newline or ends in a carriage return.
+  - A marker is a grant only when it holds the root, and for a scope the scope, it is named after. `isTrusted` took any marker whose first line was not blank, so a damaged one was trusted but not listed. If a tool now asks about such a repository, run its `trust` again.
+  - A repository whose folder name is longer than 220 characters can be trusted. `trust` failed with `ENAMETOOLONG`, for one scope from 232 characters on. The marker's name now takes the first 220 characters of the folder's name, and the `.scopes` folder's name the first 231. Grants made before keep their place.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/typed-git@0.25.3
+
+### Security
+
+- fa0027e: a path no longer passes for another one through a link whose target holds a `..`, or through folders deeper than the operating system's path limit.
+
+  - `nodeGuard` and `nodeResolver` in `@osdlc/path-guard` read a `..` in a link's target as the OS does, on Linux and macOS. They folded it as text, so a file outside the root could count as inside. On macOS a real path now has the case each name has on disk.
+  - On Linux and macOS, a path that is, or whose links lead to one that is, too long for the operating system is `unresolvable`: `PathGuard.resolve` and `PathGuard.realPath` throw a `PathError` of that kind, `tryResolve` returns null and `contains` answers false. The part beyond the limit was read as missing. A `Resolver` of your own reports such a path with an error whose `code` is `ENAMETOOLONG`.
+  - `@osdlc/trust-repo` refuses a root that is or leads to such a path: every store method and the gate reject it with that `PathError`, and so does a policy with `paths` rules. A `paths` pattern like that matches nothing. In both cases above a folder could count as trusted because another one was. On macOS a grant made for a root typed in another case than the disk's no longer counts; run the tool's `trust` again.
+  - `@osdlc/agent-seat`, `@osdlc/markdown-vault-bases` and `@osdlc/rule-review` handle the new error: such a path is no other path's equal, lies outside the vault, and is not read.
+
 ## [0.6.3] - 2026-12-23
 
 ### Changed

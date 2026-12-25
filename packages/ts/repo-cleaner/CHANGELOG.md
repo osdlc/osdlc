@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-25
+
+### Changed
+
+- 1a1c9b6: `clean --archive` with `discard-archived` no longer deletes files, staged changes or submodule work that came into a worktree after it was archived.
+
+  - A file saved while the size of the worktree is measured, right before the remove, stops the remove. The size is measured first now, and every check comes after it.
+  - So does a change that was staged and then undone in the file, and a new file that the archive leaves out, such as `.env`.
+  - So does a file, a stash, or a commit on HEAD or a local branch in a submodule, unless its risk was allowed by name. The archive holds nothing of submodules.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/process-table@0.2.0
+  - @osdlc/typed-gh@0.22.2
+  - @osdlc/typed-git@0.25.3
+  - @osdlc/ux@0.2.0
+
+### Fixed
+
+- 9e6d414: a path, name or message that ends in an unfinished escape sequence no longer hides the rest of its line: the reason after a skipped row, the error after a failed step, the error for a clone that cannot be removed, the error or note on a repository, the rows and risks `clean -i` asks about, and the details of a repository, a duplicate checkout or a cached clone. A reason or error that itself quotes such a value can still end early, and so can a command in the preview.
+- 951aa16: `clean` could delete work that it had not been able to read. Such a worktree is `blocked` now.
+
+  - A folder in a worktree or its submodule that you may not read: `git status` leaves it out with only a warning, so the worktree was judged clean, and its remove deleted what it could. Tracked and untracked folders are tried at any depth, ignored ones at their top. The blocker is `worktree-unreadable`, or `submodule-unreadable` in a submodule.
+  - A worktree that is gone, whose git dir keeps a damaged submodule git dir: that was passed over, and the prune deleted it. A lost `HEAD`, a git dir that may not be read, and a lost branch or stash whose reflog is still there now give `submodule-unreadable`. A stash whose own reflog is lost counts as one stash. A HEAD that names no commit stands for the one it was last at.
+  - An untracked folder further down whose `.git` leads nowhere, and a repository in a folder whose name is not valid UTF-8: both give `nested-repository` now.
+- 91cb080: One worktree that cannot be read no longer stops the sweep of its whole repository. It is `blocked`, and the other worktrees and branches are judged as usual.
+
+  - A worktree with a broken submodule is `blocked` with `submodule-unreadable`. Before, the repository failed with "This is not a git repository", and when the submodule's `.git` was an empty directory, the sweep hung.
+  - One with a damaged index, or a `.git` file that names a git dir that is gone, is `blocked` with the new blocker `worktree-unreadable`. `evidence.readError` says why, and `evidence.dirtyFiles` and `evidence.unpushedCommits` are absent.
+  - So is one whose directory you may not enter. Before, it was taken for a worktree that is gone, and its record was offered for a prune.
+  - So is one inside the main checkout whose `.git` is no repository. git reads the main checkout there, so it was judged by that one's files.
+  - `workstation-cleaner` explains the new blocker.
+
+### Security
+
+- fd7f7a4: the installed command no longer hands off to the copy of this package in the `node_modules` of the repository you stand in, so a repository cannot choose which copy of the tool runs. To run the version a project pins, start the command there with `npx --no-install` or `pnpm exec`. `dev link` works as before.
+
 ## [0.32.1] - 2026-12-23
 
 ### Changed
