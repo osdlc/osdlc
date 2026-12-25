@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.4](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.3...command-seam/v0.16.4) - 2026-12-25
+
+### Other
+
+- a locked working directory, deleted current directory and PowerShell words read as the docs say
+
 ### Fixed
 
 - A working directory without search permission is `SpawnProblem::BadCwd` and

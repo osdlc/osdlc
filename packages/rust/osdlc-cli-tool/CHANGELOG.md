@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.1](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.27.0...osdlc-cli-tool/v0.27.1) - 2026-12-25
+
+### Other
+
+- clean clap's usage errors
+- *(osdlc-cli-tool)* take clap 4.5.0's capital in a usage message
+- publish schemas that accept the documents, and help that spells flags as clap takes them
+
 ### Fixed
 
 - `payload_schema` describes what serde writes, not what it reads. A payload

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.3](https://github.com/osdlc/osdlc/compare/glob-intersect/v0.3.2...glob-intersect/v0.3.3) - 2026-12-25
+
+### Fixed
+
+- *(glob-intersect)* find missed class overlaps, refuse an extglob that holds a slash, resolve cwd before the walk
+
 ## [0.3.2](https://github.com/osdlc/osdlc/compare/glob-intersect/v0.3.1...glob-intersect/v0.3.2) - 2026-12-13
 
 ### Other

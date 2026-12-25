@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/osdlc/osdlc/compare/slug-collate/v0.2.0...slug-collate/v0.2.1) - 2026-12-25
+
+### Other
+
+- spell Greek capitals right and keep invisible characters out of slugs
+
 ### Fixed
 
 - `slugify` and `slugify_with`:
