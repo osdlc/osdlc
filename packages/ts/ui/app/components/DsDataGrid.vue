@@ -1287,17 +1287,24 @@ defineExpose({
   outline: none;
 }
 /*
- * A cell, or a link in a heading, that takes focus scrolls clear of the sticky rows. Not
- * `scroll-padding` on the scroller: the head's own controls would then scroll the rows.
+ * A cell, or anything in a cell or a heading, that takes focus scrolls clear of the sticky rows.
+ * Not `scroll-padding` on the scroller: the head's own controls would then scroll the rows.
  */
 .dg__td,
-.dg__group-name :deep(*) {
+.dg__td :deep(*) {
   /* The head has a border under its row height. */
   scroll-margin-top: calc(var(--ds-grid-row-h) + 1px);
 }
 .dg--totals .dg__td,
-.dg--totals .dg__group-name :deep(*) {
+.dg--totals .dg__td :deep(*) {
   scroll-margin-bottom: var(--ds-grid-row-h);
+}
+/* 5px more: a link in a heading draws its focus ring outside its box. */
+.dg__group-name :deep(*) {
+  scroll-margin-top: calc(var(--ds-grid-row-h) + 6px);
+}
+.dg--totals .dg__group-name :deep(*) {
+  scroll-margin-bottom: calc(var(--ds-grid-row-h) + 5px);
 }
 .dg__row {
   display: grid;
