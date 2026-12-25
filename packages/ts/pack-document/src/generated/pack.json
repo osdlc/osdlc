@@ -1,6 +1,6 @@
 {
   "pack": "document",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The document base, OKF provenance records and the date and actor aliases.",
   "requires": {},
   "records": {

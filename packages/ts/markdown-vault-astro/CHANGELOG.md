@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/markdown-link@0.12.2
+
+### Security
+
+- fd7f7a4: the installed command no longer hands off to the copy of this package in the `node_modules` of the repository you stand in, so a repository cannot choose which copy of the tool runs. To run the version a project pins, start the command there with `npx --no-install` or `pnpm exec`. `dev link` works as before.
+
 ## [0.9.8] - 2026-12-23
 
 ### Changed

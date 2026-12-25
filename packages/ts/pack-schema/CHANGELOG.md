@@ -4,6 +4,23 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- 7c0e57a: `pack-schema diff <old pack.json> <new pack.json>` lists what changed between two versions of a pack and the smallest version bump the changes need. It exits 1 when the new version is too small, and 2 when it cannot compare the files.
+
+### Changed
+
+- 1e37de9: `emitTypes`, and so `pack-schema build`, tags every type it declares `@experimental` while the pack's version is 0.x. Build each 0.x pack again: `pack-schema check` reports its `types.ts` as out of date until then.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+
+### Fixed
+
+- 3c825a2: `compile` checks an inherited rule against the property that the inheriting record or kind has. A kind could give a default to a property that an inherited `forbiddenWhen`, `allowedWhen` or `matchesWhen` names. The pack compiled, and the validator then rejected valid values that left the property out. This is now the error it already was for a kind's own rule. So is an inherited `matchesWhen` or `contains` on a property declared anew with a shape the rule cannot read. A pack with such a property compiled before and now reports an error at the property, at `extends` when another base gives it, or at `document.type` when that does: remove the default, or declare the rule on the kinds it fits.
+- 7c0e57a: `pack-schema --version` prints the version of the package. It printed 0.1.2 in every later release.
+
 ## [0.2.0] - 2026-12-23
 
 ### Changed
