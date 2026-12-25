@@ -103,18 +103,23 @@ const mine = processes.filter((p) => p.env?.['TOOL_WORK_ID'] === 'item-42')
 ```
 
 They come from the read that gives `sessionId`, so asking for them reads nothing more. Only
-the variables you name are returned.
+the variables you name are returned, though on macOS a value can hold more than its own text.
 
 - A variable the process does not have is absent. One set to nothing is an empty string.
 - `env` is empty when the process's environment could not be read. It never falls back to
   your own environment or the parent's, which could hold another session's tags.
 - Everything started from a session inherits its variables. A harness that an agent starts
   has the same tags as the agent, so expect more than one process for a tag.
-- On macOS the variables are rebuilt from `ps` output, which joins them with spaces. Text
-  shaped like `NAME=` after a space inside a value is read as a variable of its own: the value
-  is cut there, and the text can be returned as a variable the process does not have, or in
-  place of the real one. So a tag is a hint there, not proof. Only names made of letters,
-  digits and `_` that do not start with a digit are found. On Linux names and values are exact.
+- On Linux names and values are exact. On macOS they are rebuilt from `ps` output, which joins
+  the variables with spaces, so a tag is a hint there, not proof:
+  - Text shaped like `NAME=` after a space inside a value is read as a variable of its own.
+    The value is cut there, and the text can be returned as a variable the process does not
+    have, or in place of the real one.
+  - Only names made of letters, digits and `_`, not starting with a digit, are found. A
+    variable with any other name, such as `npm_config_//registry.example/:_authToken`, is read
+    as part of the value before it. A returned value can then be longer than the real one and
+    hold another variable's value, a secret included. Do not log or pass on values as if they
+    held only what you set.
 
 ## The conversation id
 

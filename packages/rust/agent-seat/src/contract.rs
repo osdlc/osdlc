@@ -520,8 +520,10 @@ pub struct HarnessProcess {
     /// environment could not be read. `None` when `env_keys` was not given.
     ///
     /// On macOS, text shaped like `NAME=` after a space inside another value
-    /// is read as a variable of its own, and only names made of letters,
-    /// digits and `_` are found.
+    /// is read as a variable of its own. Only names made of letters, digits
+    /// and `_`, not starting with a digit, are found: a variable with any
+    /// other name is read as part of the value before it, so a value here can
+    /// hold another variable's, a secret included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
     /// The host whose pane the process runs in, when one of the hosts asked

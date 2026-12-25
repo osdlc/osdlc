@@ -4187,6 +4187,130 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "envKeys on macOS: a value is cut at text like NAME=, and takes in a variable whose name is not an identifier",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501     1 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys001  Sun Dec  6 12:30:00 2026     claude TOOL_WORK_ID=a B=c npm_config_x-y=z HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nfcwd\nn/work/app\n"
+              }
+            ],
+            "envKeys": [
+              "TOOL_WORK_ID",
+              "B",
+              "npm_config_x-y"
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 1,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys001",
+                  "conversationId": null,
+                  "sessionId": null,
+                  "env": {
+                    "TOOL_WORK_ID": "a",
+                    "B": "c npm_config_x-y=z"
+                  }
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

@@ -177,8 +177,10 @@ A variable the process does not have is absent from `env`, and `env` is empty
 when the environment could not be read. A harness started from inside another
 one inherits its variables, so two processes can carry the same values. On
 macOS, text shaped like `NAME=` after a space inside another value is read as
-a variable of its own, so a tag is a hint there, not proof; and only names
-made of letters, digits and `_` are found.
+a variable of its own, so a tag is a hint there, not proof. Only names made of
+letters, digits and `_`, not starting with a digit, are found: a variable with
+any other name is read as part of the value before it, so a returned value can
+hold another variable's, a secret included.
 
 The table and the details are two reads. A process that exits between them,
 or whose pid goes to another program, is still listed, with `tty` and
@@ -223,7 +225,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 919 cases. The TypeScript package writes the expected answers;
+sections, 920 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived
