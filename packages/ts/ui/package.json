@@ -59,6 +59,7 @@
   "dependencies": {
     "@iconify-json/lucide": "^1.2.0",
     "@osdlc/color": "workspace:^",
+    "@osdlc/command-palette": "workspace:^",
     "@osdlc/gfm-table": "workspace:^",
     "@tanstack/hotkeys": "^1.1.0"
   },

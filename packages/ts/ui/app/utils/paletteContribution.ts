@@ -9,23 +9,24 @@
  * palette per STRING KEY (`'dashboard'`, or a shell window id) and reads
  * {@link paletteContributionFor} for that key.
  *
- * Claims stack per key: each caller holds its own entry, the palette reads the
- * most recent one, and an entry is dropped when its caller's effect scope is
- * disposed. A module singleton rather than `useState`, so the core runs
- * without Nuxt.
+ * The claims and the source runner are those of `@osdlc/command-palette`; this
+ * module adds what a Ds palette's rows and contributions hold. Claims stack per
+ * key: each caller holds its own entry, the palette reads the most recent one,
+ * and an entry is dropped when its caller's effect scope is disposed. A module
+ * singleton rather than `useState`, so it runs without Nuxt.
  *
  * @experimental
  */
+import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
 import {
-  computed,
-  onScopeDispose,
-  shallowRef,
-  toValue,
-  watch,
-  type Component,
-  type ComputedRef,
-  type MaybeRefOrGetter,
-} from 'vue'
+  createSourceRunner,
+  sourceItemKey,
+  type PaletteItem as SourceRow,
+  type PaletteSource as RowSource,
+} from '@osdlc/command-palette'
+import { createPaletteContributions } from '@osdlc/command-palette/vue'
+
+export { sourceItemKey }
 
 /** A token in the palette's field. ⌫ in an empty field calls `remove`. */
 export interface PaletteToken {
@@ -73,8 +74,8 @@ export interface PaletteSearchContext {
  *
  * Newest request wins: when a new query starts, the previous request's signal
  * is aborted and its rows are never shown, whether or not `search` honours the
- * signal. A source that throws (other than an abort) marks the run as failed;
- * the other sources' rows still show.
+ * signal. A source that throws marks the run as failed; the other sources' rows
+ * still show.
  */
 export interface PaletteSource {
   /** Unique within the contribution. */
@@ -99,87 +100,36 @@ export interface CommandPaletteContribution {
   look?: string
 }
 
-interface Claim {
-  id: string
-  value: CommandPaletteContribution | null
-}
+const contributions = createPaletteContributions<CommandPaletteContribution>()
 
-// Replaced, never mutated in place: a contribution carries components, which
-// must not be wrapped in reactive proxies.
-const store = shallowRef<Record<string, readonly Claim[]>>({})
-
-let nextClaimId = 0
-
-function setClaim(key: string, id: string, value: CommandPaletteContribution | null | undefined) {
-  const list = store.value[key] ?? []
-  const next = { id, value: value ?? null }
-  const at = list.findIndex((c) => c.id === id)
-  store.value = {
-    ...store.value,
-    [key]: at === -1 ? [...list, next] : list.map((c, i) => (i === at ? next : c)),
-  }
-}
-
-function dropClaim(key: string, id: string) {
-  const list = store.value[key]
-  if (!list) return
-  store.value = { ...store.value, [key]: list.filter((c) => c.id !== id) }
-}
-
-/** The contribution one palette shows: its most recent non-empty claim. */
+/** The contribution one palette shows: its most recent non-empty claim. Reactive when read in an effect. */
 export function paletteContributionFor(key: string): CommandPaletteContribution | null {
-  const list = store.value[key] ?? []
-  for (let i = list.length - 1; i >= 0; i--) {
-    const value = list[i]!.value
-    if (value) return value
-  }
-  return null
+  return contributions.useContribution(key).value
 }
 
 /** Reactive {@link paletteContributionFor}, for a host palette. */
 export function usePaletteContributionFor(
   key: MaybeRefOrGetter<string>,
 ): ComputedRef<CommandPaletteContribution | null> {
-  return computed(() => paletteContributionFor(toValue(key)))
+  return contributions.useContribution(key)
 }
 
 /**
  * Hold a claim under `key` that follows `source` until the current effect
  * scope is disposed, or until the returned disposer runs. `source` is re-read
  * when it changes; pass a getter or computed that builds the object. `null`
- * contributes nothing.
+ * contributes nothing, and neither does any source while rendering on a server.
  */
 export function contributePaletteIn(
   key: string,
   source: MaybeRefOrGetter<CommandPaletteContribution | null | undefined>,
 ): () => void {
-  const id = `palette-claim-${++nextClaimId}`
-  let active = true
-  const stop = watch(
-    () => toValue(source),
-    (value) => {
-      if (active) setClaim(key, id, value)
-    },
-    { immediate: true },
-  )
-  const dispose = () => {
-    if (!active) return
-    active = false
-    stop()
-    dropClaim(key, id)
-  }
-  onScopeDispose(dispose)
-  return dispose
+  return contributions.contribute(key, source)
 }
 
 /** The key a contributed item carries in the palette: no clash with nav or command ids. */
 export function contributedItemKey(groupIndex: number, itemKey: string): string {
   return `contrib:${groupIndex}:${itemKey}`
-}
-
-/** The key of a row a source returned. */
-export function sourceItemKey(sourceId: string, itemKey: string): string {
-  return `source:${sourceId}:${itemKey}`
 }
 
 export interface ResolvedPaletteRow {
@@ -195,16 +145,20 @@ export interface ResolvedPalette {
   leads: Map<string, PaletteLead>
 }
 
+/** A row under its palette-wide key. */
+interface KeyedRow {
+  key: string
+  item: PaletteItem
+}
+
 function resolveRows(
-  groups: readonly PaletteGroup[],
-  keyOf: (groupIndex: number, itemKey: string) => string,
+  groups: readonly { label?: string; rows: readonly KeyedRow[] }[],
 ): ResolvedPalette {
   const runners = new Map<string, () => void | Promise<void>>()
   const leads = new Map<string, PaletteLead>()
-  const resolved = groups.map((group, gi) => ({
-    label: group.label,
-    items: group.items.map((item) => {
-      const key = keyOf(gi, item.key)
+  const resolved = groups.map(({ label, rows }) => ({
+    label,
+    items: rows.map(({ key, item }) => {
       runners.set(key, item.run)
       if (item.lead) leads.set(key, item.lead)
       return { key, label: item.label, trailingText: item.hint, disabled: item.disabled }
@@ -217,7 +171,12 @@ function resolveRows(
 export function resolvePaletteContribution(
   contribution: CommandPaletteContribution | null,
 ): ResolvedPalette {
-  return resolveRows(contribution?.groups ?? [], contributedItemKey)
+  return resolveRows(
+    (contribution?.groups ?? []).map(({ label, items }, gi) => ({
+      label,
+      rows: items.map((item) => ({ key: contributedItemKey(gi, item.key), item })),
+    })),
+  )
 }
 
 export interface PaletteSourceRun {
@@ -242,54 +201,39 @@ export interface PaletteSourceRunner {
   cancel: () => void
 }
 
-function isAbort(e: unknown): boolean {
-  return e instanceof Error && e.name === 'AbortError'
+/**
+ * The source as the package's runner takes it. The runner copies the rows it gets, so each one
+ * carries the source's own row, which may be a class instance.
+ */
+function toRowSource(source: PaletteSource): RowSource<SourceRow & KeyedRow> {
+  return {
+    id: source.id,
+    label: source.label,
+    minChars: source.minChars,
+    scopes: source.scopes,
+    search: async (query, context) =>
+      (await source.search(query, context)).map((item) => ({
+        key: item.key,
+        label: item.label,
+        item,
+      })),
+  }
 }
 
 export function createPaletteSourceRunner(): PaletteSourceRunner {
-  let current: AbortController | null = null
-
-  async function run(sources: readonly PaletteSource[], query: string, scope?: string) {
-    current?.abort()
-    const controller = new AbortController()
-    current = controller
-    const asked = sources.filter(
-      (s) =>
-        query.trim().length >= (s.minChars ?? 1) &&
-        (!scope || !s.scopes || s.scopes.includes(scope)),
-    )
-    let failed = false
-    const answers = await Promise.all(
-      asked.map(async (source) => {
-        try {
-          return await source.search(query, { scope, signal: controller.signal })
-        } catch (e) {
-          if (!isAbort(e)) failed = true
-          return []
-        }
-      }),
-    )
-    if (controller.signal.aborted) return null
-    const answered = asked
-      .map((source, i) => ({ source, items: answers[i]! }))
-      .filter(({ items }) => items.length > 0)
-    const rows = resolveRows(
-      answered.map(({ source, items }) => ({ label: source.label, items })),
-      (gi, itemKey) => sourceItemKey(answered[gi]!.source.id, itemKey),
-    )
-    return { rows, failed }
-  }
-
+  const runner = createSourceRunner()
   return {
-    run,
-    cancel() {
-      current?.abort()
-      current = null
+    async run(sources, query, scope) {
+      const found = await runner.run(sources.map(toRowSource), query, scope)
+      if (!found) return null
+      const rows = resolveRows(found.groups.map(({ label, items }) => ({ label, rows: items })))
+      return { rows, failed: found.failed }
     },
+    cancel: runner.cancel,
   }
 }
 
 /** Empty every key's claims. Test-only. */
 export function resetPaletteContributions(): void {
-  store.value = {}
+  contributions.clear()
 }
