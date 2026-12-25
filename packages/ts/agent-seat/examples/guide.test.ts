@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { asAsync, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -17,6 +17,7 @@ import {
   hostCanWait,
   hostRegistry,
   listHarnessProcesses,
+  listHarnessProcessesAsync,
   makeTmuxHost,
   requirePart,
   supportsPlatform,
@@ -265,6 +266,19 @@ describe('harness processes', () => {
       },
     ]
     expect(processes).toEqual(expected)
+  })
+
+  test('without blocking', async () => {
+    const stop = new AbortController()
+    const { ps, lsof, ...rest } = machine
+    const { processes, complete } = await listHarnessProcessesAsync({
+      ...rest,
+      ps: asAsync(ps!),
+      lsof: asAsync(lsof!),
+      signal: stop.signal,
+    })
+    expect(complete).toBe(true)
+    expect(processes).toEqual(listHarnessProcesses(machine).processes)
   })
 
   test('your own variables', () => {

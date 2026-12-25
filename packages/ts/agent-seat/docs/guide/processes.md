@@ -90,6 +90,28 @@ started there and that server's panes included. So the mark is followed up to th
 process that carries it, which is the pane's own, and a process is placed in the pane only
 when it is on that process's terminal or has no terminal.
 
+## Without blocking
+
+`listHarnessProcesses` blocks the event loop while it reads, on macOS for a few seconds at
+worst. A program that lists on a timer and must stay responsive, such as a supervisor with a
+terminal UI, uses `listHarnessProcessesAsync`. It takes the same options and resolves to the
+same listing:
+
+```ts
+import { listHarnessProcessesAsync } from '@osdlc/agent-seat'
+
+const stop = new AbortController()
+const { processes, complete } = await listHarnessProcessesAsync({ signal: stop.signal })
+```
+
+- `signal` stops the reads: a `ps` or `lsof` that is running is stopped. The call then
+  resolves to no processes with `complete: false`, whatever it had read by then. It never
+  rejects.
+- Asking the `hosts` still blocks, because a host's `list` is synchronous. They are asked
+  before the call returns its promise. To keep the loop free, list without `hosts`.
+- For a test, `ps` and `lsof` are async runners here. `asAsync` of `@osdlc/command-seam` makes
+  one from a sync fake.
+
 ## Your own variables
 
 A program that opens sessions can tag each one with variables of its own (`env` on the
@@ -206,7 +228,8 @@ program called `pi`.
   then null, its `env` is empty, and its `cwd` too when it has exited.
 - Reading takes a few tenths of a second on a machine with several hundred processes: one
   `ps`, then one `ps` and one `lsof` over the harness processes alone. Listing the hosts
-  takes longer than that.
+  takes longer than that. [Without blocking](#without-blocking) says how to keep the event
+  loop running meanwhile.
 
 ## In a test
 

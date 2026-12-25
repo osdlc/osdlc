@@ -49,6 +49,10 @@ created: 2026-12-06
   The same holds for `sessionId`. The guide says so.
   When a process's environment could not be read, `env` is empty and no other process's stands
   in for it.
+- `listHarnessProcessesAsync` gives the same listing over `readProcessTableAsync` (#1513). The
+  two share everything but the reads. An aborted read lists no process and is not `complete`: a
+  partial list would pass for "not running". A host's `list` stays synchronous, so asking the
+  hosts still blocks.
 - Everything new is experimental.
 
 ## Why

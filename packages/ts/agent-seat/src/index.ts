@@ -66,6 +66,8 @@ export {
 } from './contract.ts'
 export {
   listHarnessProcesses,
+  listHarnessProcessesAsync,
+  type AsyncListHarnessProcessesOptions,
   type HarnessProcessListing,
   type ListHarnessProcessesOptions,
 } from './processes.ts'

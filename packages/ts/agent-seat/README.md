@@ -182,6 +182,15 @@ const tagged = listHarnessProcesses({ envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE'] })
 for (const p of tagged.processes) console.log(p.pid, p.env?.['TOOL_WORK_ID'])
 ```
 
+`listHarnessProcesses` blocks the event loop while `ps` and `lsof` run.
+`listHarnessProcessesAsync` gives the same listing without that, and takes a
+`signal` that stops the reads. Asking the `hosts` still blocks:
+
+```ts
+const now = await listHarnessProcessesAsync({ signal: AbortSignal.timeout(5_000) })
+if (!now.complete) console.log('not known: the read failed or was stopped')
+```
+
 On macOS, text shaped like `NAME=` after a space inside another value is read as
 a variable of its own, so a tag is a hint there, not proof. Only names made of
 letters, digits and `_`, not starting with a digit, are found: a variable with
@@ -274,7 +283,7 @@ herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
 `title` Orca names the tab itself. The Orca host itself still refuses an empty `argv`, as
 every host does.
 
-`listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
+`listHarnessProcesses` and `listHarnessProcessesAsync` run `ps` and, on macOS, `lsof`, through
 [`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 
 ### Environment variables
@@ -336,8 +345,9 @@ says why.
   `tmuxIdSessionName`, `tmuxAttachArgv`, `tmuxSwitchClientArgv`, `insideTmux`.
 - `hostCanWait`, to become a declaration on the host.
 - The process listing, which has placed a process in a host's pane on macOS
-  only and reads a file Claude Code does not document: `listHarnessProcesses`, `HarnessProcess`,
-  `HarnessProcessListing`, `ListHarnessProcessesOptions`.
+  only and reads a file Claude Code does not document: `listHarnessProcesses`,
+  `listHarnessProcessesAsync`, `HarnessProcess`, `HarnessProcessListing`,
+  `ListHarnessProcessesOptions`, `AsyncListHarnessProcessesOptions`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
   `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
