@@ -43,7 +43,7 @@ export const isObject = (v: unknown): v is Record<string, unknown> =>
 export function generatorCommand(reference: string, name: string): string {
   return reference === 'ts'
     ? `pnpm --filter ${name} conformance:write`
-    : `cargo run -p ${name} --example conformance-write`
+    : `cargo run -p ${name} --example ${name}-conformance-write`
 }
 
 /** Problems with families.json itself, read as `raw`. */
