@@ -46,8 +46,9 @@ function declaredName(line: string): string | null {
 
 /**
  * Splits a file into the declarations that have docs or attributes before
- * them, and the ones that start in the first column. `docs` holds the comment
- * and attribute lines right above the declaration.
+ * them, and the ones that start in the first column. `docs` holds the doc
+ * comment (`///`) and attribute lines above the declaration. As in Rust, a
+ * blank line or an ordinary comment between them changes nothing.
  */
 function declarations(text: string): { line: string; docs: string; topLevel: boolean }[] {
   const found: { line: string; docs: string; topLevel: boolean }[] = []
@@ -61,11 +62,10 @@ function declarations(text: string): { line: string; docs: string; topLevel: boo
       const code = line.replace(/"(?:[^"\\]|\\.)*"/g, '')
       depth += (code.match(/\[/g) ?? []).length - (code.match(/\]/g) ?? []).length
     } else if (line.startsWith('//')) {
-      if (!line.startsWith('//!')) docs.push(line)
-    } else {
-      const topLevel = raw !== '' && raw === raw.trimStart()
-      if (line !== '' && (docs.length > 0 || topLevel))
-        found.push({ line, docs: docs.join('\n'), topLevel })
+      if (/^\/\/\/(?!\/)/.test(line)) docs.push(line)
+    } else if (line !== '') {
+      const topLevel = raw === raw.trimStart()
+      if (docs.length > 0 || topLevel) found.push({ line, docs: docs.join('\n'), topLevel })
       docs = []
     }
   }

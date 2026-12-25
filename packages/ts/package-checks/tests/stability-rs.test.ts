@@ -73,6 +73,12 @@ test('a marker in an attribute counts, and a file may end its lines in CRLF', ()
   assert.deepEqual(stabilityProblems(text, lib(src)), [])
 })
 
+test('a marker is read from docs, across a blank line, and not from an ordinary comment', () => {
+  const at = (src: string) => stabilityProblems(readme(EXPERIMENTAL), lib(src))
+  assert.match(at('/// **Experimental.**\n\npub fn a() {}\n').join(), /marks `a` experimental/)
+  assert.deepEqual(at('// Items marked **Experimental.** may change.\npub fn a() {}\n'), [])
+})
+
 test('a marker with no item after it is a problem', () => {
   const problems = stabilityProblems(readme(''), lib('/// **Experimental.**\n}\n'))
   assert.match(problems.join(), /no item name after a stability marker/)

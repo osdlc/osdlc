@@ -41,6 +41,8 @@ Some versions differ on purpose, and stay where they are used:
   `packages/gh-actions/agent-setup`, and the npm that
   `ts-packages-release.yml` publishes with (its `npm-version` input).
 
+release-plz has no build for Intel Macs, so mise leaves it out there.
+
 These come from the machine, with no version of ours: git, bash, curl, tar,
 Docker (the `story-harness` tests), and rustup itself, which mise installs when
 it is missing. In CI, `jq` and `gh` in a step that runs before a checkout, or in
