@@ -62,9 +62,10 @@ owner asks you to.
 
 ## Code reviews
 
-Every pull request is reviewed, and every finding answered, before it is
-marked ready for review. Keep it a draft until then. Skip this only when the
-owner says to, and say so in the pull request.
+Every pull request, however small, is reviewed, and every finding answered,
+before it is marked ready for review and before you tell the owner it is
+ready. Keep it a draft until then. Skip this only when the owner says to, and
+say so in the pull request.
 
 Run the review in the first of these places that works. The order keeps
 reviews off your machine, so its resources stay free:
@@ -72,13 +73,16 @@ reviews off your machine, so its resources stay free:
 1. **GitHub.** Ask for a review in a pull request comment, as "The GitHub
    review" below says. The `claude` workflow runs `/craft:code-review` and
    replies on the pull request.
-2. **A Claude Code cloud session.** When the workflow cannot run, start the
-   review in a cloud session: a one-off cloud scheduled task (`/schedule`) on
-   an environment that has this repository and the `craft` plugin. Brief it to
-   run `/craft:code-review <pull request URL>` on the chosen model and post
-   its findings as a pull request comment. The Agent tool's
-   `isolation: "remote"` can run on your machine without saying so; count it
-   only when its commands ran in the cloud.
+2. **A Claude Code cloud session.** When the workflow cannot run, run the
+   review in a cloud session that has this repository and the `craft` plugin.
+   If your own session already runs in the cloud, that one counts. Otherwise
+   start one: from a terminal, `claude --model <model> --cloud '<brief>'`;
+   without one, a one-off cloud scheduled task (`/schedule`). Brief it to run
+   `/craft:code-review <pull request URL>` and post its findings as a pull
+   request comment. Two things are not this step: the paid
+   `claude ultrareview`, and the Agent tool's `isolation: "remote"` unless its
+   commands ran in the cloud, because it can run on your machine without
+   saying so.
 3. **This machine.** When no cloud session can run, run
    `/craft:code-review <pull request URL>` in your own session, and post its
    findings as a pull request comment.
@@ -89,7 +93,7 @@ that are real.
 
 **Model.** Use `claude-fable-5-2` by default. For a change with no code in it
 (docs, planning files, comments, screenshot baselines) use
-`claude-sonnet-5-5`, and for a trivial one (a typo, a rename, a version bump)
+`claude-sonnet-5-6`, and for a trivial one (a typo, a rename, a version bump)
 `claude-haiku-5-5`. Say in the pull request which model reviewed it.
 
 ### The GitHub review
