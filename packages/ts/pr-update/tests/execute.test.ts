@@ -1294,6 +1294,108 @@ describe('the executor against real git', () => {
         expect(out.status, describeOutcome(out)).toBe('updated')
       })
 
+      test('a commit emptied by what a resolver rebuilt is not missed', async () => {
+        const oid = makePr(
+          'emptied',
+          [
+            ['one', { 'a.txt': 'branch a\n', 'gen.txt': 'old\n' }],
+            ['two', { 'gen.txt': 'generated\n' }],
+          ],
+          { 'a.txt': 'main a\n', 'gen.txt': 'main gen\n' },
+        )
+        const { out } = await handOverPr(
+          'emptied',
+          oid,
+          obedient(),
+          { resolvers: [{ paths: ['gen.txt'], run: 'gen' }] },
+          (_verb, cwd) => {
+            writeFileSync(join(cwd, 'gen.txt'), 'generated\n')
+            return ok
+          },
+        )
+        expect(out.status, describeOutcome(out)).toBe('updated')
+        expect(
+          fx.worker.git.logLines({ range: 'origin/main..origin/emptied', format: '%s' }),
+        ).toEqual(['one'])
+      })
+
+      test('many files a resolver writes, and one it deletes, are staged and not named', async () => {
+        fx.worker.commit('stale', { 'stale.txt': 'stale\n' })
+        fx.worker.git.push('origin', 'main')
+        const oid = makePr('many', [['one', { 'a.txt': 'branch a\n', 'b.txt': 'branch b\n' }]], {
+          'a.txt': 'main a\n',
+          'b.txt': 'main b\n',
+        })
+        const { out } = await handOverPr(
+          'many',
+          oid,
+          obedient(),
+          { resolvers: [{ paths: ['b.txt'], run: 'gen' }] },
+          (_verb, cwd) => {
+            writeFileSync(join(cwd, 'b.txt'), 'generated\n')
+            for (let i = 0; i < 120; i += 1) writeFileSync(join(cwd, `gen-${i}.txt`), `${i}\n`)
+            rmSync(join(cwd, 'stale.txt'))
+            return ok
+          },
+        )
+        expect(out, describeOutcome(out)).toMatchObject({
+          status: 'updated',
+          repaired: [{ note: 'done', mode: 'handoff', stops: 1 }],
+        })
+        const files = fx.worker.git.diffNameOnly({ rangeArgs: ['origin/main', 'origin/many'] })
+        expect(files.filter((f) => f.startsWith('gen-'))).toHaveLength(120)
+        expect(files).toContain('stale.txt')
+      })
+
+      // Only Linux file systems take such a name.
+      test.runIf(process.platform === 'linux')(
+        'a file that cannot be staged by its name fails that PR, not the run',
+        async () => {
+          const oid = makePr('name', [['one', { 'a.txt': 'branch a\n', 'b.txt': 'branch b\n' }]], {
+            'a.txt': 'main a\n',
+            'b.txt': 'main b\n',
+          })
+          const { out, calls } = await handOverPr(
+            'name',
+            oid,
+            obedient(),
+            { resolvers: [{ paths: ['b.txt'], run: 'gen' }] },
+            (_verb, cwd) => {
+              writeFileSync(join(cwd, 'b.txt'), 'generated\n')
+              writeFileSync(Buffer.concat([Buffer.from(`${cwd}/caf`), Buffer.from([0xe9])]), 'x\n')
+              return ok
+            },
+          )
+          expect(calls).toEqual([])
+          expect(out).toMatchObject({
+            status: 'failed',
+            reason: expect.stringContaining('staging what the resolvers wrote: '),
+          })
+        },
+      )
+
+      test.each([
+        ['renamed', { 'b.md': 'break  \nmain\nold  \n1\n2\n3\n4\n5\n6\n' }],
+        ['deleted', {}],
+      ])('whitespace of a file the base %s is not held against the session', async (how, moved) => {
+        const { git } = fx.worker
+        const rest = 'old  \n1\n2\n3\n4\n5\n6\n'
+        fx.worker.commit('doc', { 'a.md': `break  \ntop\n${rest}` })
+        git.push('origin', 'main')
+        git.checkout('main', { branch: how })
+        fx.worker.commit('one', { 'a.md': `break  \nbranch  \n${rest}` })
+        git.push('origin', how)
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        git.rawChecked(['rm', '-q', 'a.md'])
+        fx.worker.commit('main moves', moved)
+        git.push('origin', 'main')
+        git.fetch('origin')
+        const { out, calls } = await handOverPr(how, oid, obedient(`break  \nbranch  \n${rest}`))
+        expect(calls).toHaveLength(1)
+        expect(out.status, describeOutcome(out)).toBe('updated')
+      })
+
       test('a dropped commit may touch a file resolved earlier when the base had its change', async () => {
         const lines = (first: string, last: string) =>
           [first, ...Array.from({ length: 20 }, (_, i) => `line ${i}`), last, ''].join('\n')
@@ -1328,15 +1430,18 @@ describe('the executor against real git', () => {
         expect(git.resolveRef('mine')).toBe(git.resolveRef(`${oid}~1`))
       })
 
-      test('without a stop, a message keeps every byte', async () => {
-        const message = 'subject  \n\n\n\n# Why\nbecause  \n'
-        const oid = makePr('bytes', [[message, { 'x.txt': 'x\n' }]], { 'a.txt': 'main a\n' })
-        const { out, calls } = await handOverPr('bytes', oid, obedient())
-        expect(out.status, describeOutcome(out)).toBe('updated')
-        expect(calls).toEqual([])
-        const raw = fx.worker.git.rawChecked(['cat-file', 'commit', 'origin/bytes']).stdout
-        expect(raw.slice(raw.indexOf('\n\n') + 2)).toBe(message)
-      })
+      test.each(['handoff', 'repair'] as const)(
+        '%s: without a stop, a message keeps every byte',
+        async (onRebaseConflict) => {
+          const message = 'subject  \n\n\n\n# Why\nbecause  \n'
+          const oid = makePr('bytes', [[message, { 'x.txt': 'x\n' }]], { 'a.txt': 'main a\n' })
+          const { out, calls } = await handOverPr('bytes', oid, obedient(), { onRebaseConflict })
+          expect(out.status, describeOutcome(out)).toBe('updated')
+          expect(calls).toEqual([])
+          const raw = fx.worker.git.rawChecked(['cat-file', 'commit', 'origin/bytes']).stdout
+          expect(raw.slice(raw.indexOf('\n\n') + 2)).toBe(message)
+        },
+      )
 
       test('a commit git drops because the base has it is not missed', async () => {
         const oid = makePr(
@@ -1365,6 +1470,36 @@ describe('the executor against real git', () => {
           fx.worker.git.log({ rev: 'origin/hash', maxCount: 1, format: 'format:%B' }).trim(),
         ).toBe(message.trim())
       })
+
+      test.each(['git rebase --continue', 'git commit'])(
+        'a message that is not UTF-8 is replayed as git does it, with %s',
+        async (how) => {
+          const { git } = fx.worker
+          const oid = makePr('latin', [['one', { 'a.txt': 'branch a\n' }]], { 'a.txt': 'main a\n' })
+          // The same commit, with a message of Latin-1 bytes and no `encoding` header, which only
+          // `hash-object` writes: `git commit` would convert it, as the replay does.
+          const file = join(fx.worker.dir, '.git', 'latin-message')
+          const raw = git.rawChecked(['cat-file', 'commit', oid]).stdout
+          const head = raw.slice(0, raw.indexOf('\n\n') + 2)
+          writeFileSync(file, Buffer.from(`${head}caf\u00e9\n\n# why\n`, 'latin1'))
+          const latin = git.rawChecked(['hash-object', '-t', 'commit', '-w', file]).stdout.trim()
+          rmSync(file)
+          git.rawChecked(['push', '-q', '-f', 'origin', `${latin}:refs/heads/latin`])
+          git.fetch('origin')
+          const session: Session = (tree, req) => {
+            if (how !== 'git commit') return obedient()(tree, req)
+            writeFileSync(join(req.worktree, 'a.txt'), 'both\n')
+            tree.add(['a.txt'])
+            tree.rawChecked(['commit', '-q'], { env: req.handoff!.env })
+            tree.rebaseContinue({ env: req.handoff!.env })
+          }
+          const { out } = await handOverPr('latin', latin, session)
+          expect(out.status, describeOutcome(out)).toBe('updated')
+          expect(git.log({ rev: 'origin/latin', maxCount: 1, format: 'format:%B' }).trim()).toBe(
+            'caf\u00e9\n\n# why',
+          )
+        },
+      )
 
       test('scratch branches another run makes meanwhile are not the session’s', async () => {
         const { out } = await handoff(

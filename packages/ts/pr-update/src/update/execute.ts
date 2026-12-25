@@ -43,7 +43,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import {
@@ -748,7 +748,11 @@ async function rebaseThroughRungs(
           // here, or git would not continue. The conflicted files it gets stay unmerged.
           const stale = syncSubmodulesToIndex(git, worktree, settings)
           if (stale !== null) return failed(stale, true)
-          stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
+          try {
+            stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
+          } catch (e) {
+            return failed(`staging what the resolvers wrote: ${errorLine(e)}`)
+          }
           const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.handoff)
           if (!done.ok) {
             const left = stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
@@ -1533,6 +1537,22 @@ async function tryRepair(
 }
 
 /**
+ * Put the message of the commit a rebase stopped at back to the commit's own. git wrote it before
+ * the session's `commit.cleanup` applied, so its list of conflicts has no scissors line above it,
+ * and a recent git (2.56, not 2.43) would keep the list in the commit. Later stops are the
+ * session's. It goes in the file `rebase --continue` reads and in the one `git commit` does, and
+ * git writes both, so that a message that is not valid UTF-8 is not decoded on the way.
+ */
+function restoreMessage(git: Git, worktree: string): void {
+  const encoding = git.configGet('i18n.commitEncoding') ?? 'UTF-8'
+  for (const name of ['rebase-merge/message', 'MERGE_MSG']) {
+    const file = resolve(worktree, git.gitPath(name))
+    const how = ['--no-show-signature', `--encoding=${encoding}`, '--format=format:%B']
+    git.rawChecked(['log', '-1', ...how, `--output=${file}`, 'REBASE_HEAD'])
+  }
+}
+
+/**
  * Give the rebase stopped in `req.worktree` to one repair, which finishes it with git, and accept
  * the history it leaves only when `checkHandoff` does. `env` is its git environment
  * (`integrationEnv` with {@link HANDOFF_SESSION}): hooks off, and rerere as for any other stop.
@@ -1544,17 +1564,15 @@ async function handOver(
   maxStops: number,
   env: Record<string, string>,
 ): Promise<{ ok: true; note: string; stops: number } | { ok: false; reason: string }> {
-  const plan = planHandoff(git, req.worktree, scratchBranch(req.worktree))
+  let plan: ReturnType<typeof planHandoff>
+  try {
+    plan = planHandoff(git, req.worktree, scratchBranch(req.worktree))
+    if (!('problem' in plan)) restoreMessage(git, req.worktree)
+  } catch (e) {
+    return { ok: false, reason: `the rebase cannot be handed over: ${errorLine(e)}` }
+  }
   if ('problem' in plan) {
     return { ok: false, reason: `the rebase cannot be handed over: ${plan.problem}` }
-  }
-  // git wrote this stop's message before the session's `commit.cleanup` applied, so its list of
-  // conflicts has no scissors line above it, and a recent git (2.56, not 2.43) would keep the list
-  // in the commit. The message is put back to the commit's own, in the file `rebase --continue`
-  // reads and the one `git commit` does. Later stops are the session's.
-  const message = git.log({ rev: 'REBASE_HEAD', maxCount: 1, format: 'format:%B' })
-  for (const file of ['rebase-merge/message', 'MERGE_MSG']) {
-    writeFileSync(resolve(req.worktree, git.gitPath(file)), message)
   }
   let res: RepairResult
   try {

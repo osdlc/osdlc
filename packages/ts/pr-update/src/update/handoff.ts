@@ -32,6 +32,8 @@ export interface HandoffPlan {
    * in it, and is not the session's work. A file still in conflict is not.
    */
   staged: ReadonlyMap<string, string>
+  /** The files staged as deleted at the stop, by git or by a resolver. */
+  removed: ReadonlySet<string>
 }
 
 /** What a commit keeps through a rebase, and its parents. */
@@ -58,6 +60,16 @@ function cleaned(message: string): string {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+/**
+ * Whether git replayed the text `was`, of a message or an author, as `now`. Bytes that are not
+ * valid UTF-8 are read here as U+FFFD, and git takes them for Latin-1 when it commits them again.
+ */
+function sameText(was: string, now: string | undefined): boolean {
+  if (now === undefined || was === now || !was.includes('\ufffd')) return was === now
+  const parts = was.split(/\ufffd+/).map((part) => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))
+  return new RegExp(`^${parts.join('[\\u0080-\\u00ff\\ufffd]+')}$`).test(now)
 }
 
 function factsOf(git: Git, which: { range: string } | { rev: string }): CommitFacts[] {
@@ -104,20 +116,51 @@ const stagedFiles = (git: Git): Map<string, string> =>
       .map((m) => [m[2]!, m[1]!]),
   )
 
+/** One error of `git diff --check`: the file, and what is wrong with the line's own text. */
+interface WhitespaceError {
+  path: string
+  what: string
+}
+
 /**
- * What `git diff --check` reports for `paths` between two commits or trees, one entry an error,
- * without the line number: a line that moved is the same error.
+ * What `git diff --check` reports for `paths` between two commits or trees, without the line
+ * numbers: a line that moved is the same error. The paths go in batches, since Windows limits the
+ * length of a command line.
+ *
+ * @throws when git cannot tell, so that this is never taken for no errors.
  */
-function whitespaceErrors(git: Git, from: string, to: string, paths: string[]): string[] {
-  if (paths.length === 0) return []
-  const out = git.raw(['--literal-pathspecs', 'diff', '--check', from, to, '--', ...paths]).stdout
-  const errors: string[] = []
-  for (const line of out.split('\n')) {
-    // `<path>:<line>: <what>`, then the added line itself, but for a blank line at the end.
-    if (line.startsWith('+')) errors.push(`${errors.pop() ?? ''}: ${line.slice(1)}`)
-    else if (line !== '') errors.push(line.replace(/:\d+: /, ': '))
+function whitespaceErrors(git: Git, from: string, to: string, paths: string[]): WhitespaceError[] {
+  const errors: WhitespaceError[] = []
+  for (let i = 0; i < paths.length; i += 100) {
+    const batch = paths.slice(i, i + 100)
+    const res = git.raw(['--literal-pathspecs', 'diff', '--check', from, to, '--', ...batch])
+    // 2 when it found some.
+    if (res.exitCode !== 0 && res.exitCode !== 2) {
+      throw new Error(`git diff --check: ${res.stderr.trim() || `exit code ${res.exitCode}`}`)
+    }
+    for (const line of res.stdout.split('\n')) {
+      // `<path>:<line>: <what>`, then the added line itself, but for a blank line at the end.
+      const last = errors.at(-1)
+      const found = /^(.*?):\d+: (.*)$/.exec(line)
+      if (line.startsWith('+') && last !== undefined) last.what += `: ${line.slice(1)}`
+      else if (found !== null) errors.push({ path: found[1]!, what: found[2]! })
+    }
   }
   return errors
+}
+
+/**
+ * The errors of `found` in lines that `commit` does not have in any file it touched. By the line
+ * and not the file: the base may have renamed the file, or deleted it and with it lines the commit
+ * only kept.
+ */
+function notFrom(git: Git, commit: CommitFacts, found: WhitespaceError[]): WhitespaceError[] {
+  if (found.length === 0) return []
+  const nothing = git.rawChecked(['hash-object', '-t', 'tree', '--stdin'], { input: '' })
+  const touched = filesBetween(git, commit.parents[0]!, commit.sha)
+  const its = whitespaceErrors(git, nothing.stdout.trim(), commit.sha, touched)
+  const known = new Set(its.map((e) => e.what))
+  return found.filter((e) => !known.has(e.what))
 }
 
 /**
@@ -172,14 +215,32 @@ export function planHandoff(
     const line = (e as Error).message.split('\n')[0]
     return { problem: `git cannot replay a commit to check the result (needs 2.41): ${line}` }
   }
-  return { branch, replayedTo, commits, refs: refsOf(git), staged: stagedFiles(git) }
+  const removed = git
+    .rawChecked([
+      'diff',
+      '--cached',
+      '--name-only',
+      '--no-renames',
+      '--diff-filter=D',
+      '-z',
+      'HEAD',
+    ])
+    .stdout.split('\0')
+  return {
+    branch,
+    replayedTo,
+    commits,
+    refs: refsOf(git),
+    staged: stagedFiles(git),
+    removed: new Set(removed.filter((p) => p !== '')),
+  }
 }
 
 /**
  * Whether the session finished the rebase as {@link HandoffPlan} asks, and at how many commits it
  * met a conflict, or the first thing wrong. `beside` names the files it changed in those commits
- * outside the conflicted ones. What the commit itself or a resolver wrote is not held against it. `leftMarkers` says which of a commit's `paths` hold conflict
- * markers.
+ * outside the conflicted ones. What the commit itself or a resolver wrote is not held against it.
+ * `leftMarkers` says which of a commit's `paths` hold conflict markers.
  */
 export function checkHandoff(
   git: Git,
@@ -216,7 +277,7 @@ export function checkHandoff(
   let stops = 0
   let next = 0
   const beside = new Set<string>()
-  /** Every file the session could choose content for so far. */
+  /** Every file the session chose content for so far. */
   const written = new Set<string>()
   let parent = plan.replayedTo
   for (const sha of plan.commits) {
@@ -233,7 +294,7 @@ export function checkHandoff(
       const files = filesBetween(git, was.parents[0]!, sha)
       if (files.length > 0) {
         if (!files.some((p) => written.has(p)) || heldBy(git, plan.replayedTo, was)) continue
-        if (now?.message !== was.message) {
+        if (!sameText(was.message, now?.message)) {
           return bad(`has no commit for ${name}, whose change is in a file it resolved earlier`)
         }
       }
@@ -243,8 +304,8 @@ export function checkHandoff(
     if (now.parents.length !== 1 || now.parents[0] !== parent) {
       return bad('left a history that is not one line of commits')
     }
-    if (now.message !== was.message) return bad(`reworded, reordered or replaced ${name}`)
-    if (now.author !== was.author) return bad(`changed the author of ${name}`)
+    if (!sameText(was.message, now.message)) return bad(`reworded, reordered or replaced ${name}`)
+    if (!sameText(was.author, now.author)) return bad(`changed the author of ${name}`)
     if (expected.status === 'clean') {
       if (treeOf(git, now.sha) !== expected.tree) {
         return bad(`changed ${name}, which had no conflict`)
@@ -257,13 +318,15 @@ export function checkHandoff(
       const differs = filesBetween(git, expected.tree, now.sha)
       const own =
         sha === plan.commits[0]
-          ? (p: string): boolean =>
-              !plan.staged.has(p) || plan.staged.get(p) !== git.resolveRef(`${now.sha}:${p}`)
+          ? (p: string): boolean => {
+              const object = git.resolveRef(`${now.sha}:${p}`)
+              return object === null ? !plan.removed.has(p) : plan.staged.get(p) !== object
+            }
           : (): boolean => true
       const conflicted = expected.conflicts.filter(own)
       const others = differs.filter((p) => !expected.conflicts.includes(p)).filter(own)
       for (const p of others) beside.add(p)
-      for (const p of [...expected.conflicts, ...differs]) written.add(p)
+      for (const p of [...conflicted, ...others]) written.add(p)
       const marked = [
         ...leftMarkers(now.sha, conflicted),
         ...leftMarkers(now.sha, others).filter((p) => !leftMarkers(expected.tree, [p]).includes(p)),
@@ -271,13 +334,14 @@ export function checkHandoff(
       if (marked.length > 0) {
         return bad(`left conflict markers in ${marked.join(', ')} at ${name}`)
       }
-      const before = whitespaceErrors(git, was.parents[0]!, sha, conflicted)
       const errors = [
-        ...whitespaceErrors(git, parent, now.sha, conflicted).filter((e) => !before.includes(e)),
+        ...notFrom(git, was, whitespaceErrors(git, parent, now.sha, conflicted)),
         ...whitespaceErrors(git, expected.tree, now.sha, others),
       ]
       if (errors.length > 0) {
-        return bad(`left \`git diff --check\` errors at ${name}: ${errors[0]}`)
+        return bad(
+          `left \`git diff --check\` errors at ${name}: ${errors[0]!.path}: ${errors[0]!.what}`,
+        )
       }
     }
     parent = now.sha

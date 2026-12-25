@@ -788,7 +788,8 @@ is recorded as `new`.
 **`handoff`.** At the first stop the resolvers cannot clear, one session resolves the files, runs
 `git add` and `git rebase --continue`, and goes on until the rebase is over.
 `repair.timeout_seconds` bounds the whole session. At that first stop the resolvers still
-rebuild the files they claim; at the later ones they do not run. `update` then checks the result, and pushes nothing unless all of this holds:
+rebuild the files they claim; at the later ones they do not run. `update` then checks the result,
+and pushes nothing unless all of this holds:
 
 - the rebase is finished, on the branch it started on, and no other ref was created, moved or
   deleted, by the session or by a fetch meanwhile (another run's scratch branches aside);
@@ -798,8 +799,12 @@ rebuild the files they claim; at the later ones they do not run. `update` then c
   resolution, counts as dropped;
 - a commit that replays without a conflict has exactly the content git gives it;
 - at most `repair.max_rebase_stops` commits met a conflict, and those hold no conflict
-  markers and no `git diff --check` errors that the commit or a resolver did not bring. A file changed in one of them outside its conflicts is
-  allowed, and named in the `repaired` entry's `note`.
+  markers and no `git diff --check` errors that the commit or a resolver did not bring. A file
+  changed in one of them outside its conflicts is allowed, and named in the `repaired` entry's
+  `note`.
+
+In the messages of the commits replayed from the first stop on, git tidies blank lines and trailing
+spaces, and it cuts a stopped commit's message at a scissors line (`# --- >8 ---`) of its own.
 
 Otherwise the branch is put back and the PR is reported as a conflict. `verify` and the push
 follow as usual. It needs git 2.41, and a rebase of plain picks. It works with `repair.agent:
