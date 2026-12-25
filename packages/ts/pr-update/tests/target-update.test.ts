@@ -53,6 +53,17 @@ import {
   worktreePaths,
 } from './support.ts'
 
+/** The path whose owner the runs of a test cannot read, as on Windows with an access list. */
+const unreadable = vi.hoisted(() => ({ path: null as string | null }))
+vi.mock('../src/folders.ts', async (original) => {
+  const folders = await original<typeof import('../src/folders.ts')>()
+  const ownedByMe: typeof folders.ownedByMe = (st, path) => {
+    if (path === unreadable.path) throw new Error('the access list cannot be read\nat line 2')
+    return folders.ownedByMe(st, path)
+  }
+  return { ...folders, ownedByMe }
+})
+
 const ARGS: UpdateArgs = {
   repo: ['acme/api'],
   noFetch: true,
@@ -760,6 +771,25 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
     expect(host.asked).toEqual([clone])
     expect(out.discarded).toEqual([kept])
     expect(existsSync(kept)).toBe(false)
+  })
+
+  test('a kept tree whose owner cannot be read stays, with the reason, and the run goes on', async () => {
+    const kept = keptIn(realClone())
+    const why = 'the access list cannot be read'
+    const asked: string[] = []
+    unreadable.path = kept
+    try {
+      const moved = await update({ clones: hostClones(asked) })
+      expect(moved.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+
+      const out = await update({ args: { discardKept: true }, clones: hostClones(asked) })
+      expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+      expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+    } finally {
+      unreadable.path = null
+    }
+    expect(asked).toEqual([])
+    expect(existsSync(kept)).toBe(true)
   })
 
   test('a clone, with no clone directory to check it against, is refused and its PR skipped', async () => {
