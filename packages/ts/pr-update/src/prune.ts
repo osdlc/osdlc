@@ -1063,18 +1063,16 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         continue
       }
       if (runTree) {
-        // The walk above removed it, or its folder was gone already. One that is still there
-        // stays, but for a dry run, where the walk removed nothing.
         const tree = measure(w.path)
         const check = checkRunWorktree(tree)
         const gone = lstatOrNull(w.path) === null
         const busyOwner =
           check.left === null && check.lock !== null && dryRun && cloneLockHeld(check.lock)
         const refused = dryRun ? lockedProblem(git, w) : null
-        // A locked one that is still there is under `failed` already, unless the walk could not tell
-        // that this clone lists it (no `.git` in its folder, say) and reported it as removed.
-        const failedInWalk = refused !== null && !reported.has(realOr(w.path))
-        if (check.left !== null || busyOwner || (!gone && (!dryRun || failedInWalk))) {
+        // A tree still there after the walk stays. In a dry run, which removed nothing, that is one
+        // the walk did not report as removed.
+        const left = !gone && (!dryRun || !reported.has(realOr(w.path)))
+        if (check.left !== null || busyOwner || left) {
           stays.push(w.path)
         } else dead.push({ ...tree, branch: w.branch, refused })
       } else inUse.push(w.path)

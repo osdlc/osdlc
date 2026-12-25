@@ -2299,6 +2299,24 @@ describe('every removal passes one check, the same in a dry run', () => {
       }
     })
 
+    test('a tree another checkout holds locked, at a path the clone lists too, stays in a dry run too', () => {
+      const clone = makeClone('acme/api', 400)
+      const dead = runWorktree(clone, 'acme/api')
+      rmSync(dead, { recursive: true, force: true })
+      const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'api') })
+      checkout.commit('init', { 'a.txt': 'a' })
+      git(checkout.dir, 'worktree', 'add', '-q', '--detach', dead)
+      git(checkout.dir, 'worktree', 'lock', '--reason', 'mine', dead)
+
+      for (const dryRun of [true, false]) {
+        const r = prune({ allClones: true, dryRun })
+        expect(r.removed).toEqual([])
+        expect(r.failed.map((e) => [e.kind, e.path])).toEqual([['worktree', dead]])
+        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
+      }
+      expect(existsSync(dead)).toBe(true)
+    })
+
     /** The `locked` file git keeps for the worktree at `tree` of `clone`. */
     const lockFile = (clone: string, tree: string): string =>
       join(clone, 'worktrees', basename(tree), 'locked')
