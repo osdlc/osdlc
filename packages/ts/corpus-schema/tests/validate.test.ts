@@ -957,7 +957,7 @@ describe('validate --fix', () => {
     const before = read('notes/more/Note B.md')
     const report = validateCorpus(dir, { fix: true })
     assert.deepEqual(report.fixed, [])
-    assert.ok(has(report.warnings, 'notes/more/Note B.md: wikilinks not rewritten'))
+    assert.ok(has(report.warnings, 'notes/more/Note B.md: (data): wikilinks not rewritten'))
     assert.equal(read('notes/more/Note B.md'), before)
   })
 })

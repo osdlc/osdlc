@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'vitest'
+
+import { loadCorpus } from '../src/index.ts'
+import { PROBLEM_CODES, problemLine } from '../src/problems.ts'
+import { validateCorpus } from '../src/validate.ts'
+import { FAMILY_DIR, readSuite } from './conformance.ts'
+import { scratch } from './corpora.ts'
+
+const { put, root, org, report, at } = scratch('problems')
+
+const SCHEMA = `type: object
+required: [title]
+additionalProperties: false
+properties:
+  title: { type: string }
+  steps:
+    type: array
+    items:
+      type: object
+      required: [rank]
+      properties:
+        rank: { type: integer }
+        after: { type: string, x-ref: tasks, x-ref-form: id }
+  see: { type: array, items: { type: string, x-ref: tasks } }
+`
+
+describe('problems', () => {
+  test('are the lines of errors and warnings, as data, in every corpus of the suite', () => {
+    const seen = new Set<string>()
+    for (const { cases } of Object.values(readSuite().sections))
+      for (const { name, input } of cases) {
+        const { errors, warnings, problems } = validateCorpus(join(FAMILY_DIR, input.corpus))
+        const lines = (severity: string): string[] =>
+          problems.filter((p) => p.severity === severity).map(problemLine)
+        assert.deepEqual(lines('error'), errors, name)
+        assert.deepEqual(lines('warning'), warnings, name)
+        assert.deepEqual(loadCorpus(join(FAMILY_DIR, input.corpus)).problems, problems, name)
+        for (const p of problems) seen.add(p.code)
+      }
+    assert.ok(seen.size > 40, `${seen.size} codes seen`)
+  })
+
+  test('the guide lists each code once, and no other', () => {
+    const guide = readFileSync(join(import.meta.dirname, '../docs/guide/corpus-schema.md'), 'utf8')
+    const section = guide.split('### Problem codes')[1]?.split('\n### ')[0] ?? ''
+    const listed = [...section.matchAll(/^\| `([a-z0-9_]+)`/gm)].map((m) => m[1])
+    assert.deepEqual(listed, [...PROBLEM_CODES])
+    assert.deepEqual([...PROBLEM_CODES], [...PROBLEM_CODES].sort())
+  })
+
+  test('hold the place of a field, and the keyword a value fails', () => {
+    root('c')
+    put('c/_schema/tasks/tasks.schema.yaml', SCHEMA)
+    put('c/tasks/A.md', '---\ntitle: A\nsteps: [{ rank: 1 }, { rank: high }, {}]\nmore: 1\n---\n')
+    put(
+      'c/tasks/B.md',
+      '---\ntitle: B\nsteps: [{ rank: 1, after: Z }]\nsee: ["[A](A.md)", "[C](C.md)"]\n---\n[x](x.md)\n',
+    )
+    const found = report().problems.map(({ code, field, path, keyword }) => [
+      code,
+      field,
+      path,
+      keyword,
+    ])
+    assert.deepEqual(
+      found.sort((a, b) => (String(a) < String(b) ? -1 : 1)),
+      [
+        ['link_broken', 'body', [], undefined],
+        ['link_broken', 'see', ['see', 1], undefined],
+        ['ref_unresolved', 'steps.0.after', ['steps', 0, 'after'], undefined],
+        ['schema_mismatch', 'more', ['more'], 'additionalProperties'],
+        ['schema_mismatch', 'steps.1.rank', ['steps', 1, 'rank'], 'type'],
+        ['schema_mismatch', 'steps.2.rank', ['steps', 2, 'rank'], 'required'],
+      ],
+    )
+  })
+
+  test('name the place in a schema or a root file', () => {
+    org()
+    root('c', { extends: { org: '../org' }, references: { gone: '../gone' } })
+    put(
+      'c/_schema/tasks/tasks.schema.yaml',
+      'type: object\nproperties:\n  a: { type: array, items: { type: string, x-ref: none } }\n  b: { x-files: {} }\n',
+    )
+    const found = report().problems.map(({ code, file, path }) => [code, file, path])
+    const schema = '_schema/tasks/tasks.schema.yaml'
+    assert.deepEqual(found, [
+      ['source_unresolved', 'c.corpus-schema.yaml', ['references', 'gone']],
+      ['keyword_misplaced', schema, ['properties', 'b']],
+      ['type_unresolved', schema, ['properties', 'a', 'items']],
+    ])
+  })
+
+  test('of a fix are in it too', () => {
+    root('c')
+    put('c/_schema/tasks/tasks.schema.yaml', 'type: object\n')
+    put('c/tasks/A.md', '---\n---\n')
+    put('c/tasks/B.md', '---\nsee: [[A]]\n---\n[[A]]\n')
+    const { problems, warnings } = validateCorpus(at('c'), { fix: true })
+    assert.deepEqual(
+      problems.map((p) => p.severity === 'warning'),
+      warnings.map(() => true),
+    )
+  })
+})
