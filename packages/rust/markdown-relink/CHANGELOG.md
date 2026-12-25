@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.6](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.5...markdown-relink/v0.6.6) - 2026-12-25
+
+### Other
+
+- updated the following local packages: yaml-splice, markdown-link, markdown-corpus
+
 ### Fixed
 
 - A bundle rename no longer deletes a peer file. Renaming `r/r.md` to `c/c.md`
