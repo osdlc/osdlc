@@ -12,7 +12,13 @@ import {
   type KeybindingRuntime,
 } from './keybinding'
 import { chordIdentity, pickBinding } from './keybindingPick'
-import { commandChords, entriesByPress, keybindingEntries, pickSpelled } from './keybindingRegistry'
+import {
+  commandChords,
+  entriesByPress,
+  keybindingEntries,
+  namesShift,
+  pickSpelled,
+} from './keybindingRegistry'
 import { parseWhen, type ContextValue, type WhenExpression } from './when'
 
 /**
@@ -245,7 +251,7 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
 
   for (const [chord, candidates] of byChord) {
     const taker = takenBy.get(chord)
-    const shiftHeld = candidates.some((entry) => parseChord(entry.keybinding).shift)
+    const shiftHeld = candidates.some(namesShift)
     const winner = taker === undefined ? pickSpelled(candidates, shiftHeld, press) : undefined
     for (const entry of candidates) {
       const { command } = entry

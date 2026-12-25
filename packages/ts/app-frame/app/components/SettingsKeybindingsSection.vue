@@ -71,9 +71,10 @@ function record({ id }: ShortcutRow, mode: 'replace' | 'add') {
       // Read now, not at the click: an earlier save may have changed the chords since.
       const chords = rows.value.find((row) => row.id === id)?.chords ?? []
       const identity = chordIdentity(chord, os.value)
-      const kept =
-        mode === 'add' ? chords.filter((c) => chordIdentity(c, os.value) !== identity) : []
-      return set(id, [...kept, chord])
+      const twin = chords.findIndex((c) => chordIdentity(c, os.value) === identity)
+      if (mode === 'replace') return set(id, [chord])
+      // A press the command already has keeps its place, so the primary chord does not change.
+      return set(id, twin === -1 ? [...chords, chord] : chords.with(twin, chord))
     })
   })
   // Set after `start`, which ends a session on another row.
@@ -113,7 +114,9 @@ const conflictText = (row: ShortcutRow) =>
     />
 
     <p v-if="error" class="keybindings__error" role="alert">
-      Your shortcuts could not be loaded or saved. Nothing was changed.
+      Your shortcuts could not be loaded or saved. Nothing was changed. ({{
+        error instanceof Error ? error.message : error
+      }})
     </p>
 
     <ul ref="list" class="keybindings__rows">

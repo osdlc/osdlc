@@ -424,6 +424,10 @@ describe('chordFromEvent', () => {
     // A layout of another script, and one that is only another Latin arrangement.
     ['linux', { key: 'ы', code: 'KeyS', ctrlKey: true }, 'mod+s'],
     ['linux', { key: 'a', code: 'KeyQ', ctrlKey: true }, 'mod+a'],
+    ['linux', { key: 'ю', code: 'Period', ctrlKey: true }, 'mod+.'],
+    ['mac', { key: 'ת', code: 'Comma', metaKey: true }, 'mod+,'],
+    ['linux', { key: 'ü', code: 'BracketLeft', ctrlKey: true }, 'mod+ü'],
+    ['linux', { key: 'Unidentified', code: 'Backquote', ctrlKey: true }, 'mod+`'],
     ['windows', { key: 'ContextMenu', code: 'ContextMenu' }, 'contextmenu'],
   ] as const)('%s: %j spells %s, and the chord matches the press again', (os, init, chord) => {
     const event = keydown(init)
@@ -440,4 +444,10 @@ describe('chordFromEvent', () => {
       chordFromEvent(keydown({ key: 'k', code: 'KeyK', metaKey: true }), 'windows'),
     ).toBeUndefined()
   })
+})
+
+test('a key named like an Object.prototype member is a plain, invalid key', () => {
+  expect(parseChord('mod+constructor').key).toBe('constructor')
+  expect(isValidChord('mod+constructor')).toBe(false)
+  expect(isValidChord('mod+__proto__')).toBe(false)
 })

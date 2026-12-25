@@ -83,7 +83,7 @@ function chordTokens(chord: string): Omit<ParsedChord, 'key'> & { keys: string[]
 export function parseChord(chord: string): ParsedChord {
   const { keys, ...modifiers } = chordTokens(chord)
   const key = keys.at(-1) ?? ''
-  return { ...modifiers, key: KEY_ALIASES[key] ?? key }
+  return { ...modifiers, key: Object.hasOwn(KEY_ALIASES, key) ? KEY_ALIASES[key]! : key }
 }
 
 /** The named keys whose spelling is not their uppercase form: TanStack's key names are case-sensitive. */
@@ -200,13 +200,28 @@ export function isValidChord(chord: string): boolean {
   )
 }
 
+/** What the punctuation keys type on a US keyboard, by `KeyboardEvent.code`. */
+const US_PUNCTUATION: Record<string, string> = {
+  Backquote: '`',
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+}
+
 /**
  * The chord a key press spells, for recording a shortcut: `mod` for ⌘ on mac and
- * Ctrl elsewhere, and the character the press typed. The letter or digit of the
- * key's position on a US keyboard stands in where that character would not do:
- * with Option on mac, and on a layout of another script, whose chord would stop
- * working on a Latin one. Undefined when no chord would match the press again: a
- * modifier alone, a dead key with no letter or digit, or the Windows key.
+ * Ctrl elsewhere, and the character the press typed. What the key types on a US
+ * keyboard stands in where that character would not do: with Option on mac, and
+ * for a character that is neither ASCII nor a Latin letter, whose chord would stop
+ * working on another layout. Undefined when no chord would match the press again:
+ * a modifier alone, most dead keys, or the Windows key.
  */
 export function chordFromEvent(e: KeyboardEvent, os: DsOs): string | undefined {
   const mac = os === 'mac'
@@ -219,9 +234,10 @@ export function chordFromEvent(e: KeyboardEvent, os: DsOs): string | undefined {
   ]
   const typed = e.key === ' ' || e.code === 'Space' ? 'space' : e.key.toLowerCase()
   const printed = /^(?:Key([A-Z])|Digit(\d))$/.exec(e.code)
-  const position = (printed?.[1] ?? printed?.[2])?.toLowerCase()
+  const position = (printed?.[1] ?? printed?.[2])?.toLowerCase() ?? US_PUNCTUATION[e.code]
   // Option types another character on mac (⌥S is `ß`), so the key's own letter reads better.
-  const otherScript = e.code.startsWith('Key') && !/^[ -~]+$/.test(e.key)
+  const otherScript =
+    !/^[ -~]+$/.test(e.key) && (e.code.startsWith('Key') || !/\p{Script=Latin}/u.test(e.key))
   const keys = (mac && e.altKey) || otherScript ? [position, typed] : [typed, position]
   return keys
     .filter((key) => key !== undefined)

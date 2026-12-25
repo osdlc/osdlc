@@ -169,18 +169,27 @@ describe('Settings ▸ Keyboard shortcuts', () => {
     await vi.waitFor(() => expect(chordsOf('notes.new')).toEqual(['⌘U', '⌘I', '⌘J', '⌘B']))
   })
 
-  test('adding a press the command already has, spelled another way, replaces it', async () => {
+  test('adding a press the command already has, spelled another way, keeps its place', async () => {
+    const { overrides, set } = useKeybindingOverrides()
+    await set('notes.sync', ['mod+shift+]', 'mod+j'])
     await mount()
-    await click('notes.sync', 'change')
-    await press({ key: 'j', code: 'KeyJ', metaKey: true, shiftKey: true })
-    await vi.waitFor(() => expect(chordsOf('notes.sync')).toHaveLength(1))
-    await useKeybindingOverrides().set('notes.sync', ['mod+shift+]'])
-    await nextTick()
     await click('notes.sync', 'add')
     await press({ key: '}', code: 'BracketRight', metaKey: true, shiftKey: true })
-    await vi.waitFor(() =>
-      expect(useKeybindingOverrides().overrides.value['notes.sync']).toEqual(['mod+shift+}']),
-    )
+    await vi.waitFor(() => expect(overrides.value['notes.sync']).toEqual(['mod+shift+}', 'mod+j']))
+  })
+
+  test('a save that fails says why', async () => {
+    await mount()
+    await useKeybindingOverrides().set('notes.sync', ['mod+printscreen'])
+    await nextTick()
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('"mod+printscreen"')
+  })
+
+  test('opening the section reads the saved shortcuts again', async () => {
+    await useKeybindingOverrides().set('notes.sync', ['mod+j'])
+    resetKeybindingOverrides()
+    await mount()
+    await vi.waitFor(() => expect(chordsOf('notes.sync')).toEqual(['⌘J']))
   })
 
   test('Escape cancels, and a new conflict shows at once', async () => {

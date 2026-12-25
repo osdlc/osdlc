@@ -81,7 +81,12 @@ export function keybindingEntries(commands: readonly WindowCommand[]): Keybindin
   )
 }
 
-const namesShift = (entry: { keybinding: string }) => parseChord(entry.keybinding).shift
+/**
+ * Does the entry's chord spell out Shift?
+ *
+ * @experimental
+ */
+export const namesShift = (entry: { keybinding: string }) => parseChord(entry.keybinding).shift
 
 /**
  * The one of these entries, which all answer one press, that runs. A chord that
@@ -239,7 +244,8 @@ export function findChordConflicts(
           namesShift(first) === namesShift(second) ? undefined : namesShift(first) ? first : second
         if ((first.when === undefined) !== (second.when === undefined)) {
           const gated = first.when === undefined ? second : first
-          // An ungated chord that names Shift always runs first, so the gated one never does.
+          // An ungated chord that names Shift runs first, which hides the gated one (outside a
+          // text field, where only a chord with `mod` can run ungated).
           const unreachable = spelled !== undefined && spelled !== gated
           found.push(
             unreachable

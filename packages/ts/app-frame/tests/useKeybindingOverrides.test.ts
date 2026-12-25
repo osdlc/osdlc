@@ -113,13 +113,16 @@ describe('useKeybindingOverrides', () => {
     })
   })
 
-  test('a change does not overwrite a store it cannot read', async () => {
-    saved[KEYBINDINGS_NAMESPACE] = '{'
-    const { set, error } = useKeybindingOverrides()
-    expect(await set('a', ['mod+u'])).toBe(false)
-    expect(error.value).toBeInstanceOf(Error)
-    expect(saved[KEYBINDINGS_NAMESPACE]).toBe('{')
-  })
+  test.each(['{', '[1]', '"text"', '{"overrides":[1]}'])(
+    '%s is not written over',
+    async (stored) => {
+      saved[KEYBINDINGS_NAMESPACE] = stored
+      const { set, error } = useKeybindingOverrides()
+      expect(await set('a', ['mod+u'])).toBe(false)
+      expect(error.value).toBeInstanceOf(Error)
+      expect(saved[KEYBINDINGS_NAMESPACE]).toBe(stored)
+    },
+  )
 
   test('an unreadable store is reported, and does not lose what this window has', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -136,7 +139,15 @@ describe('useKeybindingOverrides', () => {
 test('parseKeybindingOverrides keeps only chords it can match', () => {
   expect(
     parseKeybindingOverrides({
-      overrides: { a: ['mod+u'], b: 'mod+u', c: ['mod+'], d: [1], e: [], f: ['mod+', 'mod+f'] },
+      overrides: {
+        a: ['mod+u'],
+        b: 'mod+u',
+        c: ['mod+'],
+        d: [1],
+        g: ['mod+constructor'],
+        e: [],
+        f: ['mod+', 'mod+f'],
+      },
     }),
   ).toEqual({ a: ['mod+u'], e: [], f: ['mod+f'] })
   for (const value of [undefined, null, {}, { overrides: [] }, { overrides: 'x' }]) {

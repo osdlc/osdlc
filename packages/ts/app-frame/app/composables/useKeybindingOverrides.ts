@@ -52,9 +52,7 @@ export function parseKeybindingOverrides(values: unknown): KeybindingOverrides {
 /** The `overrides` object as stored, unreadable entries included. */
 function storedOverrides(values: unknown): Record<string, unknown> {
   const stored = (values as { overrides?: unknown } | null | undefined)?.overrides
-  return typeof stored === 'object' && stored !== null && !Array.isArray(stored)
-    ? (stored as Record<string, unknown>)
-    : {}
+  return isObject(stored) ? stored : {}
 }
 
 // One per window (SPA only), as the other registries.
@@ -63,12 +61,17 @@ const error = ref<unknown>(null)
 /** Reads and writes run one after another, so a slow one cannot undo a later one. */
 let queue: Promise<unknown> = Promise.resolve()
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Throws for a stored value of another shape, so that no change writes over it. */
 async function read(): Promise<Record<string, unknown>> {
   const { values_json } = await useTransport().settingGetNamespace(KEYBINDINGS_NAMESPACE)
   const values: unknown = values_json ? JSON.parse(values_json) : {}
-  return typeof values === 'object' && values !== null && !Array.isArray(values)
-    ? (values as Record<string, unknown>)
-    : {}
+  if (!isObject(values) || !isObject(values.overrides ?? {})) {
+    throw new Error('the saved shortcuts are not in a form this version can read')
+  }
+  return values
 }
 
 function enqueue(task: () => Promise<void>): Promise<boolean> {
@@ -111,11 +114,13 @@ function update(
   return enqueue(async () => {
     const values = await read()
     const next = { ...values, overrides: change(storedOverrides(values)) }
+    // Before the write, so nothing can fail between the save and telling the other windows.
+    const applied = parseKeybindingOverrides(next)
     await useTransport().settingSetNamespace({
       namespace: KEYBINDINGS_NAMESPACE,
       values_json: JSON.stringify(next),
     })
-    overrides.value = parseKeybindingOverrides(next)
+    overrides.value = applied
     publishShell(SETTINGS_SAVED_TOPIC, KEYBINDINGS_NAMESPACE)
   })
 }

@@ -207,6 +207,21 @@ describe('findChordConflicts', () => {
     }
   })
 
+  test('a clause that does not hold leaves the press to the ungated spelling', () => {
+    const entries = entriesOf({
+      slash: { keybinding: 'mod+shift+/', when: 'a' },
+      question: { keybinding: 'mod+?' },
+    })
+    const event = new KeyboardEvent('keydown', {
+      key: '?',
+      code: 'Slash',
+      metaKey: true,
+      shiftKey: true,
+    })
+    const context = { editable: false, handled: false, lookup: () => false }
+    expect(pickPress(entries, event, 'mac', context)?.command.id).toBe('question')
+  })
+
   test('a command that spells one press twice counts once', () => {
     const entries = entriesOf({ x: { keybinding: ['mod+?', 'mod+shift+/'] } })
     expect(findChordConflicts(entries, 'mac')).toEqual([])
