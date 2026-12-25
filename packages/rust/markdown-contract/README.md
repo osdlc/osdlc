@@ -41,6 +41,8 @@ returns findings, each with a finding id, a level and a line number.
   paragraph such as `None.` in place of the block. The builder panics on an
   empty list of words or a word that is empty once trimmed and its `.`
   removed, as the TypeScript builders throw `contract/leaf-or-none`.
+- `scaffold` writes a document to start from: the frontmatter keys, sections
+  and blocks a contract asks for.
 - `load_config` and `run_corpus` route the files of a folder to contracts by
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).
@@ -134,6 +136,69 @@ let contract = Contract::new().body(strict_body(vec![section("Goal"), optional_s
 let findings = validate("## Goal\n\n## Extra\n", &contract, "task.md");
 assert_eq!(findings[0].id, "structure/section-unknown");
 ```
+
+## Starting a document from a contract
+
+`scaffold` writes a document to start from: the frontmatter keys the schema
+requires, the required sections in declared order, and a block for each
+content leaf. Where it knows no value that passes, such as for a `pattern`,
+the text is `TODO`, and `validate` reports it:
+
+```rust
+use markdown_contract::{load_contract, scaffold, validate};
+
+let contract = load_contract("\
+mcVersion: 2
+kind: contract
+frontmatter:
+  type: object
+  required: [id, status]
+  properties:
+    id: { type: string, pattern: '^D-[0-9]{4}$' }
+    status: { enum: [open, accepted] }
+    owner: { type: string }
+body:
+  sections:
+    - section: Context
+    - section: Options
+      content:
+        table: { columns: [Option, Cost] }
+")?;
+
+let document = scaffold(&contract);
+assert_eq!(document, "\
+---
+id: TODO
+status: open
+---
+
+## Context
+
+## Options
+
+| Option | Cost |
+| --- | --- |
+");
+
+let left = validate(&document, &contract, "decisions/new.md");
+assert_eq!(left.len(), 1);
+assert_eq!(left[0].pos.map(|p| p.line), Some(2));
+# Ok::<(), markdown_contract::DeclarativeError>(())
+```
+
+- Optional keys and sections, and keys with a default, are left out. A
+  `one_of` gives its first name, and a `gap` gives sections only for its
+  minimum.
+- A value is the plainest the schema accepts: an empty string, `0` or the
+  nearest bound, `false`, `null` for a nullable value, an enum's first option (a
+  whole number before any other, as in JavaScript objects), or a fixed sample
+  of a `format`, such as `1970-01-01` for a date.
+- Custom rules, `requires` and `forbids` are not looked at. An empty string, a
+  sample date or a `TODO` that the contract accepts gives no finding.
+- No more than 1000 of anything is written for one minimum. A section nested
+  below a sixth-level heading cannot be written.
+
+The text may change in a minor release.
 
 ## Findings
 
@@ -295,6 +360,9 @@ suite are not checked. Fixtures that need custom `rule` or `docRule`
 functions cannot be written in YAML, so they stay in the TypeScript package's
 tests and the crate has no case for them.
 
+Its `scaffold` section gives a YAML contract, and the crate must write the
+same document, with the same findings.
+
 The other sections check the read helpers, the finding views and `select`
 the same way: each gives a document, a finding or a note body, and the crate
 must give the same sections, blocks, lines, cells, text and ranges. The
@@ -370,6 +438,8 @@ there is a host, but not whether the host and port are valid.
   `section_by_heading_path`, `section_by_selector` and
   `block_range_by_id`. The TypeScript tree has no ranges, and there a
   caller passes `tree.body` to the `select*` functions.
+- `scaffold` is a function here and a method of the contract there. The
+  TypeScript one also reads Zod schemas that YAML cannot express.
 - Some shared helpers take another shape. The read helpers are methods on
   `SectionNode`, `DocTree` and `BlockNode`, where the TypeScript package has
   functions. `blocks_of_kind` returns `&BlockNode`, where the TypeScript

@@ -13,7 +13,8 @@
 //! A `validate` case compiles its `contract` text, validates its `source` with
 //! the path `fixture.md`, and compares every finding's `id`, `level`, `line`,
 //! `section` and `hint`, in order. Message text, columns and `fix` edits are not
-//! compared. The other sections check the read helpers over the parse tree, the
+//! compared. A `scaffold` case compares the document its contract gives, and that document's
+//! findings. The other sections check the read helpers over the parse tree, the
 //! views over findings and [`markdown_contract::select`]; each section's
 //! `description` in the suite says what its input and `expect` hold. A `range`
 //! is in UTF-8 bytes, as this crate reports it.
@@ -23,9 +24,9 @@
 use std::collections::BTreeMap;
 
 use markdown_contract::{
-    BlockNode, ContractError, DocTree, FindSectionOpts, Finding, FindingFilter, FindingLevel,
-    FindingStyle, LocationOpts, SectionNode, SourcePos, TablePad, count_by_level, filter_findings,
-    has_errors, load_contract, parse_document, select, validate,
+    BlockNode, Contract, ContractError, DocTree, FindSectionOpts, Finding, FindingFilter,
+    FindingLevel, FindingStyle, LocationOpts, SectionNode, SourcePos, TablePad, count_by_level,
+    filter_findings, has_errors, load_contract, parse_document, scaffold, select, validate,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -71,7 +72,7 @@ struct Case {
 const HOST: &str = if cfg!(windows) { "windows" } else { "unix" };
 
 /// Every section this test runs.
-const SECTIONS: [&str; 16] = [
+const SECTIONS: [&str; 17] = [
     "atx_heading",
     "block_by_id",
     "blocks_of_kind",
@@ -81,6 +82,7 @@ const SECTIONS: [&str; 16] = [
     "find_section",
     "format_finding",
     "raw_table_rows",
+    "scaffold",
     "section_for_line",
     "section_spans",
     "sections_at",
@@ -109,6 +111,12 @@ impl Case {
 struct ValidateInput {
     contract: String,
     source: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScaffoldInput {
+    contract: String,
 }
 
 #[derive(Deserialize)]
@@ -330,6 +338,7 @@ fn input<T: DeserializeOwned>(case: &Case) -> T {
 fn check_input(section: &str, case: &Case) {
     match section {
         "validate" => drop(input::<ValidateInput>(case)),
+        "scaffold" => drop(input::<ScaffoldInput>(case)),
         "find_section" => drop(input::<FindSectionInput>(case)),
         "sections_at" => drop(input::<SectionsAtInput>(case)),
         "section_for_line" => drop(input::<SectionForLineInput>(case)),
@@ -348,19 +357,30 @@ fn check_input(section: &str, case: &Case) {
     }
 }
 
+/// A case's compiled contract.
+fn contract(case: &Case, yaml: &str) -> Contract {
+    load_contract(yaml)
+        .unwrap_or_else(|err| panic!("{}: the contract does not compile: {err}", case.name))
+}
+
+/// The findings of `source` against `contract`, as the suite spells them.
+fn spell_findings(source: &str, contract: &Contract) -> Vec<Value> {
+    validate(source, contract, PATH).iter().map(spell).collect()
+}
+
 /// The `expect` a case's input gives here.
 fn run(section: &str, case: &Case) -> Value {
     match section {
         "validate" => {
             let i: ValidateInput = input(case);
-            let contract = load_contract(&i.contract).unwrap_or_else(|err| {
-                panic!("{}: the contract does not compile: {err}", case.name)
-            });
-            let findings: Vec<Value> = validate(&i.source, &contract, PATH)
-                .iter()
-                .map(spell)
-                .collect();
-            json!({ "findings": findings })
+            let contract = contract(case, &i.contract);
+            json!({ "findings": spell_findings(&i.source, &contract) })
+        }
+        "scaffold" => {
+            let i: ScaffoldInput = input(case);
+            let contract = contract(case, &i.contract);
+            let source = scaffold(&contract);
+            json!({ "findings": spell_findings(&source, &contract), "source": source })
         }
         "find_section" => {
             let i: FindSectionInput = input(case);

@@ -545,6 +545,19 @@ export interface Contract<F = unknown, B = unknown> {
    * @throws {SyntaxError} When a text check's `regex` is not a valid regular expression.
    */
   read(source: string, ctx: ValidateCtx): Doc<F, B>
+  /**
+   * Writes a document to start from: the frontmatter keys the schema requires, the required
+   * sections in declared order, and a block for each content leaf (a table's header, a list, a
+   * code fence, a paragraph). Optional keys and sections are left out. The text is the same on
+   * every call.
+   *
+   * A value that cannot be worked out, such as one for a `pattern`, is `TODO`. Custom rules,
+   * `requires` and `forbids` are not looked at. Validate the text to list what is left to fill
+   * in.
+   *
+   * @experimental The text it writes may change in a minor release.
+   */
+  scaffold(): string
 }
 
 /** What `validate()` returns. */

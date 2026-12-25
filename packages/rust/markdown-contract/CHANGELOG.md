@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   findings, the crate's form of the TypeScript `ContractError`.
 - The presets `LENIENT`, `STRICT`, `lenient_body`, `strict_body`,
   `optional_section` and `optional_section_with`.
+- `scaffold` writes a document to start from: the frontmatter keys, required
+  sections and content blocks a contract asks for, with `TODO` where it knows
+  no value that passes. The conformance suite holds it to the text the
+  TypeScript package's `Contract.scaffold` writes.
 - The conformance suite checks the read helpers, the finding views and
   `select` against the TypeScript package, which gains `select` as `selectFragment`,
   `selectHeading`, `selectHeadingPath`, `selectBlock` and `atxHeading`.

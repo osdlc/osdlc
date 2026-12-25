@@ -8,7 +8,8 @@
  * suite's `validate` section for the documents and expected findings of the
  * fixtures it shares.
  *
- * `validate` checks findings. The other sections check the read helpers over
+ * `validate` checks findings, and `scaffold` the document a contract gives and
+ * its findings. The other sections check the read helpers over
  * the parse tree, the views over findings and the link-fragment selection.
  * A `range` in the `select_*` sections is a pair of UTF-8 byte offsets into
  * the body, as the Rust crate reports them; this package reports UTF-16
@@ -93,6 +94,7 @@ type InputSpec = Record<string, { type: InputType; optional?: true }>
 /** Every section this implementation runs, with the keys its `input` may hold. */
 export const INPUTS: Record<string, InputSpec> = {
   validate: { contract: { type: 'string' }, source: { type: 'string' } },
+  scaffold: { contract: { type: 'string' } },
   find_section: {
     source: { type: 'string' },
     names: { type: 'strings' },
@@ -224,6 +226,12 @@ const RUNNERS: Record<string, (input: Record<string, any>) => Record<string, unk
   validate: (i) => {
     const { findings } = loadContract(i['contract']).validate(i['source'], { path: PATH })
     return { findings: findings.map(spellFinding) }
+  },
+  scaffold: (i) => {
+    const contract = loadContract(i['contract'])
+    const source = contract.scaffold()
+    const { findings } = contract.validate(source, { path: PATH })
+    return { source, findings: findings.map(spellFinding) }
   },
   find_section: (i) => ({
     section: spellSection(

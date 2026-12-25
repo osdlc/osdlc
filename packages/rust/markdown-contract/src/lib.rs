@@ -25,6 +25,8 @@
 //! # Ok::<(), markdown_contract::DeclarativeError>(())
 //! ```
 //!
+//! [`scaffold`] goes the other way: from a contract to a document to start from.
+//!
 //! The core takes strings and does no I/O, so it builds for `wasm32-unknown-unknown`.
 //! Reading files lives behind the `native` feature (on by default; build with
 //! `default-features = false` for wasm32).
@@ -66,6 +68,7 @@ mod parse;
 mod presets;
 mod registry;
 mod runner;
+mod scaffold;
 mod schema;
 pub mod select;
 mod slots;
@@ -105,6 +108,7 @@ pub use runner::{
 };
 #[cfg(feature = "native")]
 pub use runner::{NativeRunError, run_corpus_dir, walk_dir};
+pub use scaffold::scaffold;
 pub use schema::{ConstValue, Schema, StringFormat};
 pub use table_source::{RawTableRows, TablePad};
 pub use text_constraints::{TextRuleSpec, forbids, requires, text_rule};
