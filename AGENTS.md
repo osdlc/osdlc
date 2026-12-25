@@ -53,12 +53,12 @@ people and agents work here at once, so claim an issue before you start on it:
    that names the same branch. If the claim that holds is not yours, comment
    `Released: <branch>`, leave the label on, and pick another issue.
 
-Put `Closes #<issue>` in the pull request. When it merges, the session tending
-the pull request removes the label, or the owner does: closing the issue does
-not. If the pull request is closed without merging, release the claim. If you
-stop without finishing, comment `Released: <branch>`, and remove the label
-unless another claim is still open. Do not remove another claim unless the
-owner asks you to.
+Put `Closes #<issue>` in the pull request. Release the claim when that pull
+request merges or is closed without merging, or when you stop without
+finishing: comment `Released: <branch>`, and remove the label unless another
+claim is still open. Closing the issue does neither. After a merge, the
+session tending the pull request does it, or the owner does. Do not remove
+another claim unless the owner asks you to.
 
 ## Code reviews
 
@@ -86,14 +86,19 @@ reviews off your machine, so its resources stay free:
 3. **This machine.** When no cloud session can run, run the same command in
    your own session, and post its findings as a pull request comment.
 
+Where a session has no `craft` plugin, follow the skill's own text:
+`.claude-plugin/packs/craft/skills/code-review/SKILL.md` in
+`osdlc/marketplace`.
+
 When you move past a step, say in the pull request why it did not work.
 Whichever step ran, answer each finding on the pull request and fix the ones
 that are real.
 
 **Model.** Use `claude-fable-5-2` by default. For a change with no code in it
 (docs, planning files, comments, screenshot baselines) use
-`claude-sonnet-5-6`, and for a trivial one (a typo, a rename, a version bump)
-`claude-haiku-5-5`. Say in the pull request which model reviewed it.
+`claude-sonnet-5-6`. For a trivial one, in code or not (a typo, a version
+bump, a file rename with no change in logic), use `claude-haiku-5-5`. Say in
+the pull request which model reviewed it.
 
 ### The GitHub review
 
