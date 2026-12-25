@@ -4,6 +4,15 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Changed
+
+- 1e37de9: each generated type carries its own `@experimental` tag, so an editor shows it. The types are the same.
+- Updated dependencies:
+  - @osdlc/pack-schema@0.3.0
+  - @osdlc/pack-document@0.1.1
+
 ## [0.1.0] - 2026-12-23
 
 Initial release.

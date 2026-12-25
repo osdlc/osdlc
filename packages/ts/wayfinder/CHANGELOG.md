@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+## [0.13.16] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/config-layers@0.13.3
+  - @osdlc/detect-harness@0.9.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/trust-repo@0.6.4
+  - @osdlc/system-model@0.12.2
+  - @osdlc/typed-git@0.25.3
+  - @osdlc/ux@0.2.0
+
+### Fixed
+
+- d9d72ac: four answers of the shared `trust` and `config` commands, which `way` uses too.
+
+  - `trust` names the scope of a one-tool grant in its text, `trusted /repo (moon)`, for a grant and `--show`, and in the messages of `--untrust`. A grant used to print the line of a whole-repository grant. `--untrust --scope` in a repository trusted as a whole says that the whole repository is trusted; it used to say that there was no marker. The JSON is unchanged.
+  - `trust --show` names the policy rule that matched: `trusted /work/app (by path '/work/**')`.
+  - `config explain` of an object, such as a key above settings, gives the merged value that `config get` gives. Each layer it was merged from has `won: true` and is in `source`, as `default,user`. It used to give the highest layer's part alone.
+  - `way config unset` removes an unknown key that the file has, so a typo or a setting from an older version no longer needs an edit by hand. An unknown key that is not in the file is still a usage error.
+- 142a9c5: Ctrl-C during `way list` or `way query` no longer saves the partial listing it leaves. `--cached` then served that listing as the last one. An earlier listing stays.
+
+### Security
+
+- 93e45e9: an installed `way` no longer runs the copy of `@osdlc/wayfinder` in the `node_modules` of the repository you stand in. It did since 0.12.1, before it checked trust and with `--no-exec` too, so a repository could choose the code that ran. To run the version a project pins, use `npx --no-install way` or `pnpm exec way` in it.
+
 ## [0.13.15] - 2026-12-23
 
 ### Changed

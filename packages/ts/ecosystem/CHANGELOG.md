@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/config-layers@0.13.3
+  - @osdlc/typed-git@0.25.3
+
+### Fixed
+
+- 1eaee35: `CheckoutLocator` finds a bare store's worktree that was renamed inside the store's own folder without `git worktree move`, such as `proj/main` renamed to `proj/trunk`, when git lists no other on disk. The repository was left out, since the walk stops at `proj`. Version 0.2.1 only found one moved out of that folder; when a store has both, the row is the one the scan reaches first, which can now be the renamed one.
+
 ## [0.2.1] - 2026-12-23
 
 ### Changed

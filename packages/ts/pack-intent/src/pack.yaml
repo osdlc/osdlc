@@ -1,7 +1,7 @@
 # The intent pack: why a project builds what it builds, and the rules it holds itself to.
 # Its kinds extend the document pack's Document.
 pack: intent
-version: 0.1.0
+version: 0.1.1
 description: Principles, standards, decisions, drivers, products, capabilities, terms and references.
 requires: { document: ^0.1.0 }
 
