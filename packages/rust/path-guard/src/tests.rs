@@ -964,6 +964,10 @@ fn contains_spends_few_resolver_calls_on_each_dotdot_behind_a_missing_name() {
     assert!(fs.0.get() < 3 * 40, "{} resolver calls", fs.0.get());
 }
 
+/// How many `zz/..` pairs the links below hold. Their targets stay under `PATH_MAX` joined to a
+/// temporary folder on macOS too, where it is 1024 bytes and a longer path is refused.
+const PAIRS: usize = 120;
+
 /// A link target of `zz/..` pairs is walked again on every hop, so a loop of
 /// such links must be refused before the hops multiply the pairs.
 #[test]
@@ -971,7 +975,7 @@ fn a_link_loop_through_dotdot_pairs_is_refused_within_a_fixed_number_of_calls() 
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("root");
     std::fs::create_dir(&root).unwrap();
-    let pairs = "zz/../".repeat(160);
+    let pairs = "zz/../".repeat(PAIRS);
     symlink(format!("{pairs}l"), root.join("l"));
     symlink(format!("{pairs}b"), root.join("a"));
     symlink(format!("{pairs}a"), root.join("b"));
@@ -993,12 +997,12 @@ fn a_dangling_link_through_dotdot_pairs_costs_calls_in_proportion_to_its_target(
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("root");
     std::fs::create_dir(&root).unwrap();
-    let pairs = "zz/../".repeat(160);
+    let pairs = "zz/../".repeat(PAIRS);
     symlink(format!("{pairs}new.md"), root.join("d"));
     let fs = Counting::new();
     let got = Guard::new(&fs).resolve(&root, "d");
     assert!(got.is_ok(), "{got:?}");
-    assert!(fs.0.get() < 2 * 160 + 64, "{} resolver calls", fs.0.get());
+    assert!(fs.0.get() < 2 * PAIRS + 64, "{} resolver calls", fs.0.get());
 }
 
 /// The root of the current directory: `/` on Unix, the drive root, such as

@@ -557,36 +557,56 @@ describe('a resolver answer with a `.` or `..` segment', () => {
 // One test each, so a failure over the fake filesystem does not hide the real disk's.
 describe('a path of many segments takes linear time', () => {
   const names = `${'a/'.repeat(120_000)}b`
+  // macOS answers `ENAMETOOLONG` for the whole path before it looks for the first
+  // name, so the real disk refuses it there. Linux and Windows find that name missing.
   const cases = [
-    { on: 'a fake filesystem', guard: new PathGuard(table({ '/v': '/v' })), root: () => at('/v') },
-    { on: 'the real disk', guard: nodeGuard, root: () => realpathSync.native(tmp) },
+    {
+      on: 'a fake filesystem',
+      guard: new PathGuard(table({ '/v': '/v' })),
+      root: () => at('/v'),
+      refuses: false,
+    },
+    {
+      on: 'the real disk',
+      guard: nodeGuard,
+      root: () => realpathSync.native(tmp),
+      refuses: process.platform === 'darwin',
+    },
   ]
-
-  test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+  /** What `check` returns, or the kind of the {@link PathError} it throws, in linear time. */
+  const linear = (check: () => string): string => {
     let got = ''
-    expect(elapsed(() => (got = guard.resolve(root(), names)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+    const run = () => {
+      try {
+        got = check()
+      } catch (error) {
+        if (!(error instanceof PathError)) throw error
+        got = error.kind
+      }
+    }
+    expect(elapsed(run)).toBeLessThan(LINEAR_MS)
+    return got
+  }
+
+  test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root, refuses }) => {
+    const got = linear(() => guard.resolve(root(), names))
+    expect(got === (refuses ? 'unresolvable' : join(root(), names))).toBe(true)
   })
 
   test('realPath, behind a dangling link', { timeout: 120_000 }, () => {
     const guard = new PathGuard(table({ '/v': '/v' }, { '/v/l': 'm' }))
-    let got = ''
-    expect(elapsed(() => (got = guard.realPath(at(`/v/l/${names}`))))).toBeLessThan(LINEAR_MS)
+    const got = linear(() => guard.realPath(at(`/v/l/${names}`)))
     expect(got === join(at('/v/m'), names)).toBe(true)
   })
 
-  test.each(cases)('contains, on $on', { timeout: 120_000 }, ({ guard, root }) => {
-    let got = false
+  test.each(cases)('contains, on $on', { timeout: 120_000 }, ({ guard, root, refuses }) => {
     const inner = `${root()}/${names}`
-    expect(elapsed(() => (got = guard.contains(root(), inner)))).toBeLessThan(LINEAR_MS)
-    expect(got).toBe(true)
+    expect(linear(() => String(guard.contains(root(), inner)))).toBe(String(!refuses))
   })
 
-  test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
-    let got = ''
-    const path = `${root()}/${names}`
-    expect(elapsed(() => (got = guard.realPath(path)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+  test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root, refuses }) => {
+    const got = linear(() => guard.realPath(`${root()}/${names}`))
+    expect(got === (refuses ? 'unresolvable' : join(root(), names))).toBe(true)
   })
 })
 
