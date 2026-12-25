@@ -21,10 +21,12 @@
  * A breaking change here is one of: an entry point or an export removed, an
  * export that is no longer a value or no longer a type, a property, method or
  * enum member removed, an optional property made required, a function or
- * method that needs more arguments or takes fewer, and a new required
- * property on an interface or type alias that a function, constructor or
- * method takes as a parameter. It does not compare the types themselves, so
- * a narrowed parameter, return or union type passes. Reviewers still check.
+ * method that needs more arguments or takes fewer, a public member made
+ * private or protected, and a new required property on an interface or type
+ * alias that a function, constructor or method takes as a parameter. It does
+ * not compare the types themselves, so a narrowed parameter, return or union
+ * type passes, and it does not see an entry point that only a `*` pattern of
+ * `exports` covers. Reviewers still check.
  *
  * Prints a table of every package (also to GITHUB_STEP_SUMMARY when set).
  */
@@ -56,9 +58,10 @@ const DECLARATION_PATH = /\.d\.[mc]?ts\b/
 /**
  * The declaration file each entry point of the package in `dir` resolves to,
  * keyed by its specifier (`@acme/lib`, `@acme/lib/plugin`). An entry point
- * without types, such as a stylesheet, is left out.
+ * without types, such as a stylesheet, is left out, and so is one that only a
+ * `*` pattern of `exports` covers, unless `also` names its specifier.
  */
-export function typeEntries(dir: string): Map<string, string> {
+export function typeEntries(dir: string, also: Iterable<string> = []): Map<string, string> {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as ProbedPackage & {
     types?: string
     typings?: string
@@ -73,7 +76,7 @@ export function typeEntries(dir: string): Map<string, string> {
   // A file inside the package resolves the package's own name through its
   // `exports`, with the conditions an ESM consumer uses.
   const from = join(dir, '__entry__.mts')
-  for (const spec of entryPoints(pkg)) {
+  for (const spec of new Set([...entryPoints(pkg), ...also])) {
     const file = ts.resolveModuleName(spec, from, OPTIONS, ts.sys).resolvedModule?.resolvedFileName
     if (file !== undefined && DECLARATION.test(file)) entries.set(spec, file)
   }
@@ -90,9 +93,10 @@ interface Api {
  * Loads the package in `dir`. With `depsFrom`, an import its declarations
  * cannot resolve from `dir` resolves from `depsFrom` instead, so a baseline
  * unpacked in a temporary folder finds its dependencies in the workspace.
+ * `also` is more entry points to load, for those a `*` pattern covers.
  */
-function loadApi(dir: string, depsFrom?: string): Api {
-  const files = typeEntries(dir)
+function loadApi(dir: string, depsFrom?: string, also: Iterable<string> = []): Api {
+  const files = typeEntries(dir, also)
   const host = ts.createCompilerHost(OPTIONS, true)
   if (depsFrom !== undefined) {
     const fallback = join(depsFrom, '__entry__.mts')
@@ -134,8 +138,13 @@ function loadApi(dir: string, depsFrom?: string): Api {
 const resolve = (checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol =>
   s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s
 
-const isPrivate = (d: ts.Declaration): boolean =>
-  (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Private) !== 0
+const has = (d: ts.Declaration, flags: ts.ModifierFlags): boolean =>
+  (ts.getCombinedModifierFlags(d) & flags) !== 0
+
+const isPrivate = (d: ts.Declaration): boolean => has(d, ts.ModifierFlags.Private)
+
+const isPublic = (s: ts.Symbol): boolean =>
+  !(s.declarations ?? []).some((d) => has(d, ts.ModifierFlags.NonPublicAccessibilityModifier))
 
 /** A member a consumer cannot reach: private, `#private`, or keyed by a symbol. */
 function hidden(s: ts.Symbol): boolean {
@@ -164,11 +173,21 @@ function arity(checker: ts.TypeChecker, sig: ts.Signature): Arity {
 
 const args = (n: number): string => (n === 1 ? '1 argument' : `${n} arguments`)
 
+/** Built-in types whose argument may gain a required property without breaking a caller. */
+const LOOSENING = new Set(['Partial', 'Omit', 'Pick'])
+
+/** The value a CommonJS module assigns to `export =`, or undefined. */
+const exportEquals = (module: ts.Symbol): ts.Symbol | undefined =>
+  module.exports?.get(ts.InternalSymbolName.ExportEquals)
+
 /**
  * The types an exported function, constructor or method takes as a
  * parameter, and the types of their properties in turn. A caller builds
  * these, so a new required property breaks it. A callback's parameters are
- * the library's output, so they are not followed.
+ * the library's output, so they are not followed, and neither are the
+ * methods of an interface that is itself such a type: the caller implements
+ * those. `Partial`, `Omit` and `Pick` are not followed either, since the
+ * property that is new may be one they leave out.
  */
 function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<ts.Symbol> {
   const inputs = new Set<ts.Symbol>()
@@ -176,6 +195,7 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionTypeNode(node) || ts.isMethodSignature(node)) return
     if (ts.isTypeReferenceNode(node)) {
+      if (ts.isIdentifier(node.typeName) && LOOSENING.has(node.typeName.text)) return
       const s = checker.getSymbolAtLocation(node.typeName)
       if (s !== undefined) {
         const target = resolve(checker, s)
@@ -190,44 +210,70 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   const params = (decl: ts.SignatureDeclaration): void => {
     for (const p of decl.parameters) if (p.type !== undefined) visit(p.type)
   }
+  /** The parameters of the methods and function properties an object type has. */
+  const memberParams = (members: ts.NodeArray<ts.TypeElement>): void => {
+    for (const m of members) {
+      if (ts.isMethodSignature(m) || ts.isCallSignatureDeclaration(m)) params(m)
+      else if (ts.isPropertySignature(m) && m.type !== undefined && ts.isFunctionTypeNode(m.type))
+        params(m.type)
+    }
+  }
   const seen = new Set<ts.Symbol>()
+  /** Exported interfaces and type aliases, looked at once the inputs are known. */
+  const types: ts.Symbol[] = []
   const walk = (module: ts.Symbol): void => {
     if (seen.has(module)) return
     seen.add(module)
-    for (const e of checker.getExportsOfModule(module)) {
+    const assigned = exportEquals(module)
+    for (const e of [...checker.getExportsOfModule(module), ...(assigned ? [assigned] : [])]) {
       const s = resolve(checker, e)
       if (s.flags & ts.SymbolFlags.Module) walk(s)
+      if (s.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) types.push(s)
       for (const d of s.declarations ?? []) {
         if (ts.isFunctionDeclaration(d)) params(d)
         else if (ts.isClassDeclaration(d)) {
           for (const m of d.members)
             if ((ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) && !isPrivate(m))
               params(m)
-        } else if (
-          ts.isVariableDeclaration(d) &&
-          d.type !== undefined &&
-          ts.isFunctionTypeNode(d.type)
-        )
-          params(d.type)
+        } else if (ts.isVariableDeclaration(d) && d.type !== undefined) {
+          if (ts.isFunctionTypeNode(d.type)) params(d.type)
+          else if (ts.isTypeLiteralNode(d.type)) memberParams(d.type.members)
+        }
+      }
+    }
+  }
+  const follow = (): void => {
+    for (let s = queue.pop(); s !== undefined; s = queue.pop()) {
+      for (const d of s.declarations ?? []) {
+        if (ts.isTypeAliasDeclaration(d)) visit(d.type)
+        else if (ts.isInterfaceDeclaration(d)) {
+          for (const m of d.members)
+            if (ts.isPropertySignature(m) && m.type !== undefined) visit(m.type)
+        }
       }
     }
   }
   for (const m of modules) walk(m)
-  for (let s = queue.pop(); s !== undefined; s = queue.pop()) {
+  follow()
+  // What is left is provided by the library, so its methods are called.
+  const provided = types.filter((s) => !inputs.has(s))
+  for (const s of provided) {
     for (const d of s.declarations ?? []) {
-      if (ts.isTypeAliasDeclaration(d)) visit(d.type)
-      else if (ts.isInterfaceDeclaration(d)) {
-        for (const m of d.members)
-          if (ts.isPropertySignature(m) && m.type !== undefined) visit(m.type)
+      if (ts.isInterfaceDeclaration(d)) memberParams(d.members)
+      else if (ts.isTypeAliasDeclaration(d)) {
+        if (ts.isFunctionTypeNode(d.type)) params(d.type)
+        else if (ts.isTypeLiteralNode(d.type)) memberParams(d.type.members)
       }
     }
   }
+  follow()
   return inputs
 }
 
 /** Compares two loaded APIs and collects the breaking changes. */
 class Comparison {
-  readonly problems: string[] = []
+  /** A set, since a member of a merged function and namespace is reached twice. */
+  private readonly problems = new Set<string>()
   private readonly seen = new Map<ts.Symbol, Set<ts.Symbol>>()
   private readonly inputs: Set<ts.Symbol>
   private entry = ''
@@ -243,17 +289,22 @@ class Comparison {
     for (const [spec, o] of this.old.entries) {
       const n = this.now.entries.get(spec)
       this.entry = spec
-      if (n === undefined) this.problems.push(`${spec}: the entry point is removed`)
+      if (n === undefined) this.problems.add(`${spec}: the entry point is removed`)
       else this.module('', o, n)
     }
-    return this.problems
+    return [...this.problems]
   }
 
   private report(path: string, what: string): void {
-    this.problems.push(`${this.entry}: ${path} ${what}`)
+    this.problems.add(`${this.entry}: ${path} ${what}`)
   }
 
   private module(where: string, o: ts.Symbol, n: ts.Symbol): void {
+    const was = exportEquals(o)
+    const is = exportEquals(n)
+    if (was !== undefined && is === undefined) this.report('export =', 'is removed')
+    else if (was !== undefined && is !== undefined)
+      this.symbol('export =', resolve(this.old.checker, was), resolve(this.now.checker, is))
     const now = new Map(this.now.checker.getExportsOfModule(n).map((s) => [s.name, s]))
     for (const e of this.old.checker.getExportsOfModule(o)) {
       const path = where === '' ? e.name : `${where}.${e.name}`
@@ -302,12 +353,14 @@ class Comparison {
     this.members(path, ot, nt, false)
   }
 
-  /** An interface, class instance or type alias of an object type. */
+  /** An interface, class instance or type alias of an object type, or of a union of them. */
   private type(path: string, o: ts.Symbol, n: ts.Symbol): void {
     const ot = this.old.checker.getDeclaredTypeOfSymbol(o)
     const nt = this.now.checker.getDeclaredTypeOfSymbol(n)
-    const objectish = (t: ts.Type) =>
-      (t.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) !== 0
+    const objectish = (t: ts.Type): boolean =>
+      t.isUnion()
+        ? t.types.every(objectish)
+        : (t.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) !== 0
     if (!objectish(ot) || !objectish(nt)) return
     this.signatures(path, ot.getCallSignatures(), nt.getCallSignatures())
     const input =
@@ -322,7 +375,14 @@ class Comparison {
       const at = `${path}.${p.name}`
       const q = this.now.checker.getPropertyOfType(nt, p.name)
       if (q === undefined) {
-        this.report(at, 'is removed')
+        // A union has only the properties all its members have, and a caller
+        // may still pass the member that has this one.
+        if (!input || !nt.isUnion() || !nt.types.some((t) => t.getProperty(p.name)))
+          this.report(at, 'is removed')
+        continue
+      }
+      if (hidden(q) || (isPublic(p) && !isPublic(q))) {
+        this.report(at, `is now ${hidden(q) ? 'private' : 'protected'}`)
         continue
       }
       if (isType && optional(p) && !optional(q)) this.report(at, 'is now required')
@@ -373,7 +433,8 @@ class Comparison {
  * resolve resolve from `newDir`, which is where its dependencies are installed.
  */
 export function apiBreaks(oldDir: string, newDir: string): string[] {
-  return new Comparison(loadApi(oldDir, newDir), loadApi(newDir)).run()
+  const old = loadApi(oldDir, newDir)
+  return new Comparison(old, loadApi(newDir, undefined, old.entries.keys())).run()
 }
 
 /** A changeset bump. */
@@ -411,8 +472,9 @@ export function readChangesets(root: string): Changeset[] {
     .filter((c): c is Changeset => c !== null)
 }
 
-/** A summary line that starts with `**Breaking:**`, as a paragraph or a list item. */
-const BREAKING = /^\s*(?:[-*]\s+)?\*\*Breaking:\*\*/m
+/** A summary line that starts with `**Breaking:**`, before or after its group, as a paragraph or a list item. */
+const BREAKING =
+  /^\s*(?:[-*]\s+)?(?:(?:Added|Changed|Deprecated|Removed|Fixed|Security):\s+)?\*\*Breaking:\*\*/m
 
 /** The bump a breaking change to a package at `baseline` needs: major from 1.0, minor before. */
 export const breakingBump = (baseline: string): 'major' | 'minor' =>
@@ -483,7 +545,8 @@ export function npmRegistry(cwd: string): Registry {
       )
       const tarball = readdirSync(dest).find((f) => f.endsWith('.tgz'))
       if (tarball === undefined) throw new Error(`npm pack ${name}@${version} wrote no tarball`)
-      capture('tar', ['-xzf', join(dest, tarball), '-C', dest], dest)
+      // Only a relative name: GNU tar reads `C:\\…` as a remote host.
+      capture('tar', ['-xzf', tarball], dest)
       return join(dest, 'package')
     },
   }
@@ -502,6 +565,12 @@ export interface TsApiReport {
   rows: TsApiRow[]
   problems: string[]
 }
+
+/** `exports` without its `*` patterns, which name no entry point to compare. */
+const explicit = (exports: unknown): unknown =>
+  typeof exports === 'object' && exports !== null
+    ? Object.fromEntries(Object.entries(exports).filter(([key]) => !key.includes('*')))
+    : exports
 
 /**
  * Checks the packages in `dirs` (every package in `tsDir` when empty) under
@@ -545,7 +614,7 @@ export function tsApiCheck(
     }
     if (typeEntries(dir).size === 0) {
       // A package that names declaration files but has none is not built.
-      if (DECLARATION_PATH.test(JSON.stringify([pkg.exports, pkg.types]))) {
+      if (DECLARATION_PATH.test(JSON.stringify([explicit(pkg.exports), pkg.types]))) {
         row(baseline, 'error: not built')
         problems.push(`${pkg.name} has no built type declarations; run its build first.`)
       } else row(baseline, 'skipped: no type declarations')

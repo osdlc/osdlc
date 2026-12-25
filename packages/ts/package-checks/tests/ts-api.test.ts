@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 
 import { afterEach, beforeEach, test, vi } from 'vitest'
 
@@ -9,6 +10,7 @@ import {
   apiBreaks,
   declaresBreak,
   latestRelease,
+  npmRegistry,
   parseChangeset,
   printTsApiReport,
   tsApiCheck,
@@ -149,6 +151,88 @@ test('an optional method that needs more arguments is breaking', () => {
   )
 })
 
+test('a type a method takes gains no required property, unless the caller implements the method', () => {
+  const input = (rest: string) => [
+    `export interface O { a: string }\n${rest}`,
+    `export interface O { a: string; b: string }\n${rest}`,
+  ]
+  const required = ['@x/lib: O.b is new and required']
+  const [c0, c1] = input('export interface C { send(o: O): void }\n')
+  assert.deepEqual(breaks(c0!, c1!), required)
+  const [v0, v1] = input('export declare const api: { run(o: O): void }\n')
+  assert.deepEqual(breaks(v0!, v1!), required)
+  // The caller passes the listener, so the library builds the O it gets.
+  const [l0, l1] = input(
+    'export interface L { on(o: O): void }\nexport declare function f(l: L): void\n',
+  )
+  assert.deepEqual(breaks(l0!, l1!), [])
+  // A caller's object still fits when the property is left out or optional.
+  const [p0, p1] = input(
+    "export declare function f(o: Partial<O>): void\nexport declare function g(o: Omit<O, 'b'>): void\n",
+  )
+  assert.deepEqual(breaks(p0!, p1!), [])
+})
+
+test('a public member made private or protected is breaking', () => {
+  assert.deepEqual(
+    breaks(
+      'export declare class A { x: number; m(): void; protected p: number }\n',
+      'export declare class A { private x; protected m(): void; protected p: number }\n',
+    ),
+    ['@x/lib: A.x is now private', '@x/lib: A.m is now protected'],
+  )
+})
+
+test('the value of `export =` is compared', () => {
+  const f = 'declare function f(a: string): void\nexport = f\n'
+  assert.deepEqual(breaks(f, f), [])
+  assert.deepEqual(breaks(f, 'declare function f(a: string, b: string): void\nexport = f\n'), [
+    '@x/lib: export =() needs 2 arguments, was 1',
+  ])
+  assert.deepEqual(breaks(f, 'export {}\n'), ['@x/lib: export = is removed'])
+})
+
+test('a property no member of a union has any more is removed', () => {
+  assert.deepEqual(
+    breaks(
+      "export type R = { k: 'a'; x: 1 } | { k: 'b'; x: 2 }\n",
+      "export type R = { k: 'a' } | { k: 'b' }\n",
+    ),
+    ['@x/lib: R.x is removed'],
+  )
+  // A caller may still pass the member it passed before.
+  const f = 'export declare function f(o: O): void\n'
+  assert.deepEqual(
+    breaks(
+      `export type O = { path: string }\n${f}`,
+      `export type O = { path: string } | { url: string }\n${f}`,
+    ),
+    [],
+  )
+})
+
+test('a member of a function and namespace is reported once', () => {
+  assert.deepEqual(
+    breaks(
+      'export declare function f(): void\nexport declare namespace f { const a: 1; const b: 1 }\n',
+      'export declare function f(): void\nexport declare namespace f { const b: 1 }\n',
+    ),
+    ['@x/lib: f.a is removed'],
+  )
+})
+
+test('an entry point a pattern now covers is not removed', () => {
+  const files = { 'dist/plugin.d.ts': 'export declare const p: 1\n' }
+  const old = write(join(root, 'old'), files, {
+    exports: { './plugin': { types: './dist/plugin.d.ts' } },
+  })
+  const exports = { './*': { types: './dist/*.d.ts' } }
+  assert.deepEqual(apiBreaks(old, write(join(root, 'new'), files, { exports })), [])
+  assert.deepEqual(apiBreaks(old, write(join(root, 'gone'), {}, { exports })), [
+    '@x/lib/plugin: the entry point is removed',
+  ])
+})
+
 test('a removed property or a property made required is breaking', () => {
   assert.deepEqual(
     breaks(
@@ -279,6 +363,55 @@ test('the baseline is the highest release, not a pre-release', () => {
   assert.equal(latestRelease(['0.0.0-stage', '0.0.1-stage']), null)
 })
 
+test('the Breaking marker may follow the group', () => {
+  const at = (summary: string) =>
+    declaresBreak('@x/lib', '0.2.0', '0.2.0', [
+      { file: 'a.md', releases: { '@x/lib': 'minor' }, summary },
+    ])
+  assert.equal(at('Removed: **Breaking:** `x`.'), 'changeset')
+  assert.equal(at('**Breaking:** Removed: `x`.'), 'changeset')
+  assert.equal(at('Not **Breaking:** at all.'), null)
+})
+
+// The stand-in for npm is a shell script.
+test.skipIf(process.platform === 'win32')(
+  'npmRegistry reads versions and unpacks a release',
+  () => {
+    const lib = write(join(root, 'package'), { 'dist/index.d.ts': 'export {}\n' })
+    execFileSync('tar', ['-czf', 'lib.tgz', 'package'], { cwd: root })
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(
+      join(bin, 'npm'),
+      `#!/bin/sh
+case "$1 $2" in
+  'view @x/one') echo '"0.1.0"' ;;
+  'view @x/two') echo '["0.1.0","0.2.0"]' ;;
+  'view @x/none') echo 'npm error code E404' >&2; exit 1 ;;
+  'view @x/down') echo 'npm error code ECONNREFUSED' >&2; exit 1 ;;
+  'pack @x/lib@0.2.0') cp '${root}/lib.tgz' "$6" ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH']}`)
+    try {
+      const npm = npmRegistry(root)
+      assert.deepEqual(npm.versions('@x/one'), ['0.1.0'])
+      assert.deepEqual(npm.versions('@x/two'), ['0.1.0', '0.2.0'])
+      assert.equal(npm.versions('@x/none'), null)
+      assert.throws(() => npm.versions('@x/down'), /ECONNREFUSED/)
+      const dest = join(root, 'dest')
+      mkdirSync(dest)
+      const unpacked = npm.unpack('@x/lib', '0.2.0', dest)
+      assert.equal(unpacked, join(dest, 'package'))
+      assert.deepEqual(apiBreaks(unpacked, lib), [])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  },
+)
+
 test('the check skips, passes and fails each package, and prints the report', () => {
   const ts = join(root, 'packages', 'ts')
   const lib = (name: string, dts: string, manifest: Record<string, unknown> = {}) =>
@@ -292,6 +425,7 @@ test('the check skips, passes and fails each package, and prints the report', ()
   lib('unbuilt', '')
   rmSync(join(ts, 'unbuilt', 'dist'), { recursive: true })
   lib('config', '', { exports: { './base': './base.json' } })
+  lib('pattern', '', { exports: { './*': { types: './dist/*.d.ts' } } })
   write(join(root, '.changeset'), {
     'declared.md': '---\n"@x/declared": minor\n---\n\n**Breaking:** a is gone.\n',
   })
@@ -321,6 +455,7 @@ test('the check skips, passes and fails each package, and prints the report', ()
       '@x/broken 0.2.0 fail: breaking, needs a minor changeset',
       '@x/config 0.2.0 skipped: no type declarations',
       '@x/declared 0.2.0 pass: the changeset is already breaking',
+      '@x/pattern 0.2.0 skipped: no type declarations',
       '@x/private - skipped: private',
       '@x/same 0.2.0 pass: no breaking change found',
       '@x/stage-only - skipped: not on npm',
