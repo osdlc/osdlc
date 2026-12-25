@@ -19,6 +19,9 @@ import type { ContextValue } from '../utils/when'
 const keys = shallowReactive(new Map<string, ContextValue>())
 
 /**
+ * The store of context keys, the values that `when` clauses read.
+ * {@link useContextKeys} returns it.
+ *
  * @experimental
  */
 export interface ContextKeys {
@@ -39,6 +42,14 @@ const store: ContextKeys = {
 }
 
 /**
+ * This window's context keys, one store that every caller shares. The `when`
+ * clauses of commands, tab sources and shortcut rows read it, so a key set here
+ * can turn any of them on or off.
+ *
+ * A module sets its keys through `ctx.registerContextKey` instead, so that each
+ * key is withdrawn with the module. The frame's own keys include
+ * `activeModule`, `inputFocus`, `isDesktop` and `panelFocus.<id>`.
+ *
  * @experimental
  */
 export function useContextKeys(): ContextKeys {

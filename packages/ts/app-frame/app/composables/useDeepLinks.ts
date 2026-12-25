@@ -62,6 +62,11 @@ async function resolve(url: string): Promise<void> {
 }
 
 /**
+ * The deep-link registry. `registerDeepLink` adds a pattern, and `resolve(url)`
+ * follows a link: the first registered pattern that matches opens its route or
+ * runs its handler. A link that matches no pattern is logged at debug level and
+ * goes nowhere.
+ *
  * @experimental
  */
 export function useDeepLinks() {

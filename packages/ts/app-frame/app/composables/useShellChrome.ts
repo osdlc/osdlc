@@ -83,22 +83,37 @@ export type ShellStatusbarChrome = 'full' | 'quiet' | 'off'
 export type ShellStageChrome = 'flat' | 'inset'
 
 /**
+ * The values `appConfig.shell.chrome.titlebar` takes. Any other value counts as
+ * not set.
+ *
  * @experimental
  */
 export const SHELL_TITLEBAR_CHROME: readonly ShellTitlebarChrome[] = ['stacked', 'merged']
 /**
+ * The values `appConfig.shell.chrome.sidebar` takes. Any other value counts as
+ * not set.
+ *
  * @experimental
  */
 export const SHELL_SIDEBAR_CHROME: readonly ShellSidebarChrome[] = ['rail', 'source-list']
 /**
+ * The values `appConfig.shell.chrome.aux` takes. Any other value counts as not
+ * set.
+ *
  * @experimental
  */
 export const SHELL_AUX_CHROME: readonly ShellAuxChrome[] = ['dock', 'inspector']
 /**
+ * The values `appConfig.shell.chrome.statusbar` takes. Any other value counts
+ * as not set.
+ *
  * @experimental
  */
 export const SHELL_STATUSBAR_CHROME: readonly ShellStatusbarChrome[] = ['full', 'quiet', 'off']
 /**
+ * The values `appConfig.shell.chrome.stage` takes. Any other value counts as
+ * not set.
+ *
  * @experimental
  */
 export const SHELL_STAGE_CHROME: readonly ShellStageChrome[] = ['flat', 'inset']
@@ -163,6 +178,9 @@ export const SHELL_CHROME_DEFAULTS: Required<ShellChromeConfig> = {
 type ShellPreset = NonNullable<ShellProfile['preset']>
 
 /**
+ * The values `appConfig.shell.chrome.profile.preset` takes. Any other value
+ * falls back to `workbench`.
+ *
  * @experimental
  */
 export const SHELL_PROFILE_PRESETS: readonly ShellPreset[] = ['workbench', 'single-experience']

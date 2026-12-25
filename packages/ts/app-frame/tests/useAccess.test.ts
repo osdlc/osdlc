@@ -105,6 +105,20 @@ describe('useAccess', () => {
     expect(access.can('write')).toBe(false)
     warn.mockRestore()
   })
+
+  test.each([{ error: 'unauthorized' }, { permissions: 'terminal' }, null])(
+    'an answer with no permission list, such as %j, leaves everything denied',
+    async (body) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      provideAccess({ load: async () => body as unknown as AccessState })
+      const access = useAccess()
+      expect(access.can('terminal')).toBe(false)
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+      for (const p of ALL_PERMISSIONS) expect(access.can(p), p).toBe(false)
+      expect(access.ready.value).toBe(false)
+      warn.mockRestore()
+    },
+  )
 })
 
 describe('useGate', () => {

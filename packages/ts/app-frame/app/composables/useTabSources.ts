@@ -230,6 +230,8 @@ export function useActiveTabSource(): ComputedRef<TabSource | undefined> {
 }
 
 /**
+ * What {@link runTabVerb} can do to the tab strip that the tab commands act on.
+ *
  * @experimental
  */
 export type TabVerb = 'next' | 'previous' | 'close' | 'reopen' | 'moveLeft' | 'moveRight'

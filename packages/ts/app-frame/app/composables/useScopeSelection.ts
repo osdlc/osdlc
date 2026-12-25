@@ -72,6 +72,9 @@ export function nextScope(
 }
 
 /**
+ * Options of {@link useScopeSelection}: the state it starts from, the roster,
+ * and whether the scope may become empty.
+ *
  * @experimental
  */
 export interface ScopeSelectionOptions {
@@ -83,6 +86,9 @@ export interface ScopeSelectionOptions {
 }
 
 /**
+ * What {@link useScopeSelection} returns: the scope, the focused item, and the
+ * calls that change them.
+ *
  * @experimental
  */
 export interface ScopeSelection {
@@ -99,6 +105,13 @@ export interface ScopeSelection {
 }
 
 /**
+ * Create a scope selection: a set of selected items and, apart from it, at most
+ * one focused item. Each call makes its own state, which is not saved.
+ *
+ * Run reads against `effectiveScope`. It is the focused item, else the scope,
+ * without the items that the `items` roster marks unavailable or does not list.
+ * With no roster, or an empty one, nothing is left out.
+ *
  * @experimental
  */
 export function useScopeSelection(options: ScopeSelectionOptions = {}): ScopeSelection {

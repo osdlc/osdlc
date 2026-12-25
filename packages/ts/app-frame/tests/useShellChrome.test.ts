@@ -75,7 +75,7 @@ describe('a declaration merges field by field', () => {
     expect(resolved.titlebar).toBe('stacked')
   })
 
-  test('the fitness shape keeps the three deferred gates at today', () => {
+  test('three declared gates leave the other three at their defaults', () => {
     const declared: ShellChromeConfig = {
       titlebar: 'merged',
       sidebar: 'source-list',

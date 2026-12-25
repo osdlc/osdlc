@@ -180,6 +180,8 @@ export function resetSurfaces(): void {
 export type SurfacePresentation = 'page' | 'window' | 'overlay' | 'standalone'
 
 /**
+ * What {@link resolveSurfacePresentation} decides from.
+ *
  * @experimental
  */
 export interface SurfacePresentationInput {

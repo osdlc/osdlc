@@ -24,6 +24,9 @@
 import type { CSSProperties } from 'vue'
 
 /**
+ * The tint a page or window puts on the shell chrome: which hue, and how far it
+ * reaches. Set it through {@link useChromeTint}; `null` there is no tint.
+ *
  * @experimental
  */
 export interface ChromeTint {

@@ -27,6 +27,8 @@
 import { isDesktopRuntime } from '../utils/runtime'
 
 /**
+ * How {@link pickDirectory} opens its dialog.
+ *
  * @experimental
  */
 export interface PickDirectoryOptions {
@@ -37,6 +39,9 @@ export interface PickDirectoryOptions {
 }
 
 /**
+ * What {@link pickDirectoryWithDeps} needs from its host: which runtime it is
+ * in, and the dialog, which answers `null` when the user cancels.
+ *
  * @experimental
  */
 export interface PickerDeps {
@@ -55,6 +60,8 @@ export interface PickFileFilter {
 }
 
 /**
+ * How {@link pickFile} opens its dialog.
+ *
  * @experimental
  */
 export interface PickFileOptions extends PickDirectoryOptions {
@@ -63,6 +70,9 @@ export interface PickFileOptions extends PickDirectoryOptions {
 }
 
 /**
+ * What {@link pickFileWithDeps} needs from its host: which runtime it is in,
+ * and the dialog, which answers `null` when the user cancels.
+ *
  * @experimental
  */
 export interface FilePickerDeps {

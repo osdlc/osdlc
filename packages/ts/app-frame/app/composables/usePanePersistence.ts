@@ -203,6 +203,9 @@ function applySnapshot(
 }
 
 /**
+ * Options of {@link usePanePersistence}: how long it waits before it saves, and
+ * which panes it leaves alone.
+ *
  * @experimental
  */
 export interface UsePanePersistenceOptions {
@@ -218,6 +221,9 @@ export interface UsePanePersistenceOptions {
 }
 
 /**
+ * What {@link usePanePersistence} returns. Saving and switching happen by
+ * themselves, so all that is left to the caller is to seed the panes.
+ *
  * @experimental
  */
 export interface PanePersistence {

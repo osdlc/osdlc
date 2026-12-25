@@ -432,9 +432,9 @@ export function useCapabilityContext(): ComputedRef<CapabilityContext> {
  * The context a stage hands the LENS it mounts: the same live context, with
  * the selection pinned to the document being drawn.
  *
- * A lens is mounted for one document and reads the selection to find out which
- * (`ApNoteLens.vue`). The window's own selection is not that document once the
- * stage splits: each stage holds its own, and only one of them is what the
+ * A lens is mounted for one document and reads the selection to find out which.
+ * The window's own selection is not that document once the stage splits: each
+ * stage holds its own, and only one of them is what the
  * window is pointing at, so a lens reading {@link useCapabilityContext}
  * directly would describe a neighbour's document the moment another stage took
  * focus. Every stage that mounts a lens therefore passes the document it is

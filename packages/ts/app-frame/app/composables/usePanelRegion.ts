@@ -62,12 +62,14 @@ import {
  */
 
 /**
- * The ids of the two panes of the bottom region's column group.
+ * The id of the pane above the bottom region, which holds the main content.
  *
  * @experimental
  */
 export const PANEL_MAIN = 'content'
 /**
+ * The id of the bottom region's own pane, which holds the panel tabs.
+ *
  * @experimental
  */
 export const PANEL_PANE = 'panel'
@@ -159,16 +161,20 @@ interface RegionGeometry {
 }
 
 /**
- * The context keys the frame sets for the bottom region, for `when` clauses.
+ * Context key: the bottom region holds a panel and no page has hidden it.
  *
  * @experimental
  */
 export const PANEL_KEY_AVAILABLE = 'panelsAvailable'
 /**
+ * Context key: the bottom region is available and not collapsed.
+ *
  * @experimental
  */
 export const PANEL_KEY_VISIBLE = 'panelsVisible'
 /**
+ * Context key: the bottom region is maximized over the main content.
+ *
  * @experimental
  */
 export const PANEL_KEY_MAXIMIZED = 'panelsMaximized'
@@ -231,6 +237,9 @@ export function panelRegionGeometry(location: PanelLocation): Readonly<RegionGeo
 }
 
 /**
+ * Options of {@link usePanelRegion}: which region it is, what may hide it, and
+ * where its size is saved.
+ *
  * @experimental
  */
 export interface PanelRegionOptions {
@@ -249,6 +258,9 @@ export interface PanelRegionOptions {
 }
 
 /**
+ * One panel region: its tabs, which of them shows, and the calls that show,
+ * collapse and maximize it.
+ *
  * @experimental
  */
 export interface PanelRegion {
@@ -324,6 +336,14 @@ export function selectPanelAt(location: PanelLocation, panelId: string): void {
 }
 
 /**
+ * Run one panel region of the layout. `controller` is the controller of the
+ * `<PaneGroup>` that holds the region's pane, or null until the group mounts.
+ * The region hides itself while it has no panel, sets its context keys, saves
+ * its size and collapse, and registers its tabs as a tab source.
+ *
+ * The layout calls it once for each location, in its setup. Anywhere else,
+ * reach the mounted region with {@link useActivePanelRegion}.
+ *
  * @experimental
  */
 export function usePanelRegion(
