@@ -22,6 +22,7 @@ import {
   type GhVerb,
   checkTarget,
   hostOf,
+  readGraphqlErrors,
   repoOf,
 } from './verbs.ts'
 
@@ -171,11 +172,7 @@ function graphqlArgv(document: string, variables: Variables): string[] {
 function dataOf(r: CommandResult): Record<string, unknown> | null {
   const response = jsonOf(r)
   if (response === null) return null
-  const errors = response['errors']
-  // As gh counts them: anything but a missing, null or empty list is an error.
-  if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
-    return null
-  }
+  if (readGraphqlErrors(response['errors']).length > 0) return null
   const data = response['data']
   return data !== null && typeof data === 'object' && !Array.isArray(data)
     ? (data as Record<string, unknown>)

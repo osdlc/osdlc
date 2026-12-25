@@ -743,7 +743,7 @@ function readGraphqlError(entry: unknown): GraphqlError {
  * A page's `errors`. None when the field is missing or `null`. gh counts a
  * string as an error, as an array of entries is, so both are read here.
  */
-function readGraphqlErrors(errors: unknown): GraphqlError[] {
+export function readGraphqlErrors(errors: unknown): GraphqlError[] {
   if (errors === undefined || errors === null) return []
   return Array.isArray(errors) ? errors.map(readGraphqlError) : [readGraphqlError(errors)]
 }

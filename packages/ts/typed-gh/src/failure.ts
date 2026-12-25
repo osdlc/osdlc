@@ -4,10 +4,11 @@
  * it was read from.
  *
  * The kinds beyond command-seam's come from `gh`'s stderr, matched in English,
- * and from exit code 4. Stdout is not read: it can hold what people wrote. A message that matches none stays the subprocess layer's `exit`
- * with `gh`'s first stderr line, never a wrong kind. One `exit` has its own
- * message and hint: gh refusing a flag, command or field it does not have,
- * which usually means it is too old for the call.
+ * and from exit code 4. Stdout is not read: it can hold what people wrote. A
+ * message that matches none stays the subprocess layer's `exit` with `gh`'s
+ * first stderr line, never a wrong kind. One `exit` has its own message and
+ * hint: gh refusing a flag, command or field it does not have, which usually
+ * means it is too old for the call.
  */
 
 import { classifyFailed, type CommandFailed, type CommandFailureKind } from '@osdlc/command-seam'

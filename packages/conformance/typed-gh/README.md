@@ -4,10 +4,10 @@ Typed calls over the GitHub CLI, `gh`. The family builds each call's command
 line and the variables it sets, reads what gh prints (paged output included),
 classifies a failed run, and reads GitHub's pull request into one model.
 
-| Implementation                | Language   | Directory                |
-| ----------------------------- | ---------- | ------------------------ |
-| `@osdlc/typed-gh` (reference) | TypeScript | `packages/ts/typed-gh`   |
-| `typed-gh`                    | Rust       | `packages/rust/typed-gh` |
+| Implementation | Language | Directory |
+|---|---|---|
+| `@osdlc/typed-gh` (reference) | TypeScript | `packages/ts/typed-gh` |
+| `typed-gh` | Rust | `packages/rust/typed-gh` |
 
 The Rust crate covers part of the TypeScript package. The suite holds what
 both do. The rest is listed below, so that no part of it passes for shared.
@@ -24,24 +24,24 @@ process: a fake runner answers each call from the case's input.
 
 ## What the suite holds
 
-| Section            | TypeScript                             | Rust                                               |
-| ------------------ | -------------------------------------- | -------------------------------------------------- |
-| `parse_json_pages` | `parseJsonPages`                       | `parse_json_pages`                                 |
-| `classify_failure` | `classifyGhFailure`                    | `GhError::kind`, `GhError::is_too_old`             |
-| `api_command`      | `api`, with and without `paginate`     | `verbs::api`, `verbs::api_paginate`                |
-| `graphql_command`  | `graphql`, with and without `paginate` | `verbs::graphql`, `verbs::graphql_paginate`        |
-| `api_answer`       | what `api` reads from gh's stdout      | what `Gh::api` and `Gh::api_paginate` read         |
-| `graphql_answer`   | what `graphql` reads                   | what `Gh::graphql` and `Gh::graphql_paginate` read |
-| `pull_request`     | `prView` with `fields`                 | `pr_view_with` with `PrField`s                     |
-| `branch_name`      | the branch rule of `parsePrRef`        | the branch rule of `open_prs_for_branch`           |
+| Section | TypeScript | Rust |
+|---|---|---|
+| `parse_json_pages` | `parseJsonPages` | `parse_json_pages` |
+| `classify_failure` | `classifyGhFailure` | `GhError::kind`, `GhError::is_too_old` |
+| `api_command` | `api`, with and without `paginate` | `verbs::api`, `verbs::api_paginate` |
+| `graphql_command` | `graphql`, with and without `paginate` | `verbs::graphql`, `verbs::graphql_paginate` |
+| `api_answer` | what `api` reads from gh's stdout | what `Gh::api` and `Gh::api_paginate` read |
+| `graphql_answer` | what `graphql` reads | what `Gh::graphql` and `Gh::graphql_paginate` read |
+| `pull_request` | `prView` with `fields` | `pr_view_with` with `PrField`s |
+| `branch_name` | the branch rule of `parsePrRef` | the branch rule of `open_prs_for_branch` |
 
 An `error` is `{ "kind": ... }`. The messages differ by design, so a case never
 sets `error.message`. The kinds:
 
-| Kind         | TypeScript                                                                     | Rust                                                             |
-| ------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `refused`    | `RangeError` when the call is built                                            | `GhFailureKind::Refused`; a repository `RepoSlug::parse` refuses |
-| `unreadable` | a `FailureError` of kind `unreadable`, or a read that is `null` or `malformed` | `GhFailureKind::Unreadable`                                      |
+| Kind | TypeScript | Rust |
+|---|---|---|
+| `refused` | `RangeError` when the call is built | `GhFailureKind::Refused`; a repository `RepoSlug::parse` refuses |
+| `unreadable` | a `FailureError` of kind `unreadable`, or a read that is `null` or `malformed` | `GhFailureKind::Unreadable` |
 
 `classify_failure` gives the failure kind as both spell it (`not-authenticated`,
 `rate-limited`, …), and `tooOld`: the crate's `is_too_old`, and the package's
