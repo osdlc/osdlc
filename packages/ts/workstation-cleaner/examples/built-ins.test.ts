@@ -117,28 +117,34 @@ test('the node plugin keeps the contract on an idle linked worktree', async () =
   expect(found.candidates.map((c) => c.path)).toEqual([join(wt, 'node_modules')])
 })
 
-test("the README's cursor example finds the storage of a folder that is gone", async () => {
-  // A home of its own, so this machine's Cursor is not read.
-  const made = tempHome()
-  vi.stubEnv('HOME', made.home)
-  vi.stubEnv('XDG_CONFIG_HOME', undefined)
-  try {
-    const storage = join(cursorUserDir(process.env, process.platform)!, 'workspaceStorage')
-    const gone = join(storage, 'gone')
-    mkdirSync(gone, { recursive: true })
-    const folder = pathToFileURL(join(made.home, 'deleted-project')).href
-    writeFileSync(join(gone, 'workspace.json'), JSON.stringify({ folder }))
-    ageTree(gone, 72)
+// The plugin knows Cursor's folder on macOS and Linux only.
+const known = process.platform === 'darwin' || process.platform === 'linux'
+test.skipIf(!known)(
+  "the README's cursor example finds the storage of a folder that is gone",
+  async () => {
+    // A home of its own, so this machine's Cursor is not read.
+    const made = tempHome()
+    vi.stubEnv('HOME', made.home)
+    vi.stubEnv('XDG_CONFIG_HOME', undefined)
+    vi.stubEnv('VSCODE_APPDATA', undefined)
+    try {
+      const storage = join(cursorUserDir(process.env, process.platform)!, 'workspaceStorage')
+      const gone = join(storage, 'gone')
+      mkdirSync(gone, { recursive: true })
+      const folder = pathToFileURL(join(made.home, 'deleted-project')).href
+      writeFileSync(join(gone, 'workspace.json'), JSON.stringify({ folder }))
+      ageTree(gone, 72)
 
-    // Cursor's `User` folder here: undefined on a platform the plugin does not know.
-    const userDir = cursorUserDir(process.env, process.platform)
-    // prettier-ignore
-    const s = await survey([cursorPlugin({ userDir })], { cwd: process.cwd(), targets: [], allow: [] })
-    const ofCursor = s.candidates.filter((c) => c.owner === CURSOR_PLUGIN)
+      // Cursor's `User` folder here: undefined on a platform the plugin does not know.
+      const userDir = cursorUserDir(process.env, process.platform)
+      // prettier-ignore
+      const s = await survey([cursorPlugin({ userDir })], { cwd: process.cwd(), targets: [], allow: [] })
+      const ofCursor = s.candidates.filter((c) => c.owner === CURSOR_PLUGIN)
 
-    expect(ofCursor.map((c) => c.path)).toEqual([gone])
-  } finally {
-    vi.unstubAllEnvs()
-    made.cleanup()
-  }
-})
+      expect(ofCursor.map((c) => c.path)).toEqual([gone])
+    } finally {
+      vi.unstubAllEnvs()
+      made.cleanup()
+    }
+  },
+)
