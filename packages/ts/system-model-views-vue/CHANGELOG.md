@@ -4,6 +4,12 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-25
+
+### Fixed
+
+- 464e42d: `ModuleTreemap` and `treemapSvg` hatch a nested package or repo in the treemap's own colour when a page holds several treemaps. Every SVG defined its hatch pattern under one id, so a dark treemap after a light one got the light hatch. The SVG now draws the hatch lines and has no element ids.
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed

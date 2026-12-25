@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-25
+
+### Changed
+
+- e0ce2bb: An async run whose `signal` is already aborted reports `reason: 'abort'` when the spawn is refused too, such as for a missing working directory, a binary that `absolutePathOnly` does not find or, on Windows, one that does not exist. It reported `reason: 'spawn'`.
+- 00f1a7b: `which` no longer finds two files that a spawn would not run:
+
+  - A name that ends in a separator, such as `bin/tool/` or `bin/tool/.`, names a folder. `which` dropped that end and returned the file `bin/tool`.
+  - With `platform: 'win32'` and `absolutePathOnly` on a POSIX host, a `PATH` entry with a drive found a file in the current folder whose name is the whole Windows path, `C:\bin\git.EXE`. It now finds nothing there.
+
 ## [0.16.2] - 2026-12-23
 
 ### Changed

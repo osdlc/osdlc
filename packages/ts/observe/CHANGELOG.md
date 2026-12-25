@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+
+### Fixed
+
+- 6ead187: three faults in the machine id.
+
+  - An id derived from the hostname, because the platform's own id could not be read, is no longer cached. One `ioreg` or `reg` that failed or timed out used to change the machine's id for good, and reconcile then took its earlier sessions for another machine's. Now a failed probe changes the id for that process and its children only; a session they record is still taken for another machine's. A hostname id cached before this release stays until the hostname changes or `~/.cache/sdlc/machine-id` is deleted. A machine whose platform id can never be read keeps its id and probes in each process that is not given one.
+  - `uninitialized` in `/etc/machine-id`, which systemd writes before a machine's first boot, no longer counts as an id. Every such machine got the same one. That id is no longer read from the cache either. A process that is given it in `OBSERVE_MACHINE_ID`, by a launcher started before the upgrade, keeps it.
+  - `machineId()` no longer throws on macOS when the working directory has been removed.
+
+### Security
+
+- d01cf33: the redactor let some secrets through, and now replaces them:
+
+  - a path-like value under a key that only ends in `PWD` (`DB_PWD=/...`, `db.pwd=/...`, `?user=u&pwd=/...`, `Uid=sa;Pwd=/...`). Unquoted paths under `PWD` and `OLDPWD` stay;
+  - in `redactJson`, a number under a key that holds `min`, `count` or another count word inside a longer word (`adminPassword`, `accountToken`), and a value under `tokenString`, `tokenSource` and other keys where an `s` follows `token` without making a plural;
+  - the rest of a cookie or digest header after a quoted value (`theme="dark"; sid=...`), or past 2000 or 400 characters;
+  - a quoted value longer than 2000 characters, or one of 6 characters or more cut off before its closing quote, unless it starts with a space or with punctuation that follows a string (`log("token:", token)`);
+  - keys and values in JSON inside a string (`\"password\":\"...\"`);
+  - in `redactJson`, a `BigInt` under a secret key, a boxed string (`new String(...)`) under `session`, and the items of an array, `Set` or `Map` whose own `toJSON` hides them.
+
+  In `redactJson`, a number under a key such as `passwordmaxlength`, `tokensperminute` or `token_expiry_minutes` is now replaced too: a count word must stand as a word of its own (`password_max_length`, `tokenLimit`).
+
+  The comma in `{"stdout":"Password:","exit":1}` is no longer taken for a value.
+
+  A bare value that reads as code or as a token count is now recognised in JSON inside a string too, where the backslash after it used to get it redacted.
+
 ## [0.6.2] - 2026-12-23
 
 ### Changed

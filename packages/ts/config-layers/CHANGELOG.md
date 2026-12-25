@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/gfm-table@0.5.3
+  - @osdlc/yaml-splice@0.5.2
+
+### Fixed
+
+- 45d97c2: the unmet-need message says "a new app.yaml at the project root (none above …)". It said "an" before any file name, such as "an mytool.yaml".
+
 ## [0.13.2] - 2026-12-23
 
 ### Changed
