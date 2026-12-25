@@ -444,6 +444,29 @@
           }
         },
         {
+          "name": "numbers whose last digit needs rounding or a second look",
+          "input": {
+            "ts": "t",
+            "kind": "k",
+            "writer": "w",
+            "source": "op",
+            "correlation": {},
+            "fields": {
+              "a": 2.9802322387695312e-8,
+              "b": 562949953421312.2,
+              "c": 2251799813685247.2,
+              "d": 5.684341886080802e-14,
+              "e": 5.960464477539063e-8,
+              "f": 6.189700196426902e+26,
+              "g": 7.120236347223045e-307,
+              "h": -5.316911983139664e+36
+            }
+          },
+          "expect": {
+            "json": "{\"v\":1,\"ts\":\"t\",\"kind\":\"k\",\"writer\":\"w\",\"source\":\"op\",\"a\":2.9802322387695312e-8,\"b\":562949953421312.2,\"c\":2251799813685247.2,\"d\":5.684341886080802e-14,\"e\":5.960464477539063e-8,\"f\":6.189700196426902e+26,\"g\":7.120236347223045e-307,\"h\":-5.316911983139664e+36}"
+          }
+        },
+        {
           "name": "unicode and escapes",
           "input": {
             "ts": "t",
@@ -1514,6 +1537,36 @@
           "expect": {
             "id": "m-15113301ca323622"
           }
+        },
+        {
+          "name": "linux uninitialized machine-id falls back to the dbus id",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n",
+              "/var/lib/dbus/machine-id": "dbus"
+            },
+            "commands": {},
+            "hostname": "box"
+          },
+          "expect": {
+            "id": "m-dbd2bc90f4a672e6"
+          }
+        },
+        {
+          "name": "linux uninitialized ids use the hostname",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n",
+              "/var/lib/dbus/machine-id": "uninitialized"
+            },
+            "commands": {},
+            "hostname": "host-a"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b"
+          }
         }
       ]
     },
@@ -1622,7 +1675,7 @@
       ]
     },
     "machine_id_resolve": {
-      "description": "The machine id with its cache file: the cached id when the file holds one written on this host, else the derived id, written as \"<id> <host key>\\n\". cacheBefore is the file before (null: absent); cacheAfter the file after.",
+      "description": "The machine id with its cache file: the cached id when the file holds one written on this host that is not the id of `uninitialized`, else the derived id, written as \"<id> <host key>\\n\" unless it came from the hostname. cacheBefore is the file before (null: absent); cacheAfter the file after.",
       "cases": [
         {
           "name": "no cache path",
@@ -1775,6 +1828,102 @@
           "expect": {
             "id": "m-00000000000000aa",
             "cacheAfter": "  m-00000000000000aa  \t 9e0db847cbaadd4f  \n\n"
+          }
+        },
+        {
+          "name": "an id from the hostname is not cached",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": null
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": null
+          }
+        },
+        {
+          "name": "an uninitialized machine-id is not cached",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized\n"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": null
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": null
+          }
+        },
+        {
+          "name": "an id from the hostname leaves another cache as it is",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-00000000000000aa 0000000000000000\n"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": "m-00000000000000aa 0000000000000000\n"
+          }
+        },
+        {
+          "name": "a cached id is read when the platform probe fails",
+          "input": {
+            "platform": "darwin",
+            "files": {},
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-00000000000000aa 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-00000000000000aa",
+            "cacheAfter": "m-00000000000000aa 9e0db847cbaadd4f\n"
+          }
+        },
+        {
+          "name": "a cached id of an uninitialized machine-id is rewritten",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "abc"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-b3b4948e255fdfde",
+            "cacheAfter": "m-b3b4948e255fdfde 9e0db847cbaadd4f\n"
+          }
+        },
+        {
+          "name": "a cached id of an uninitialized machine-id is not read while there is no other",
+          "input": {
+            "platform": "linux",
+            "files": {
+              "/etc/machine-id": "uninitialized"
+            },
+            "commands": {},
+            "hostname": "host-a",
+            "cache": true,
+            "cacheBefore": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
+          },
+          "expect": {
+            "id": "m-43f54c352f5a173b",
+            "cacheAfter": "m-07c54cba8a379988 9e0db847cbaadd4f\n"
           }
         }
       ]
@@ -8508,6 +8657,314 @@
             },
             "ended": []
           }
+        },
+        {
+          "name": "evidence before any date is unknown, and the next record is still ended",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000,
+              "b": 1791540000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": [
+              {
+                "id": "b",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence after any date is unknown",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": 9000000000000000000,
+              "b": 1791540000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": [
+              {
+                "id": "b",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence before any date ends the record at its start",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "2026-10-09T10:00:00.000Z",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "lost",
+                  "reason": "no process, no host to ask",
+                  "action": "ended",
+                  "backfill": "no adapter"
+                }
+              ],
+              "lost": 1,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 0
+            },
+            "ended": [
+              {
+                "id": "a",
+                "ts": "2026-10-09T10:00:00.000Z",
+                "cause": "reconcile: no process, no host to ask"
+              }
+            ]
+          }
+        },
+        {
+          "name": "evidence that is no date does not hide a live process or an open pane",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": false,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [
+              "a"
+            ],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              },
+              {
+                "id": "b",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              }
+            ],
+            "hostOpen": {
+              "b": true
+            },
+            "lastEvidence": {
+              "a": -9000000000000000000,
+              "b": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "live",
+                  "reason": "a process carries the session id",
+                  "action": "none"
+                },
+                {
+                  "id": "b",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "live",
+                  "reason": "the host has a pane open",
+                  "action": "none"
+                }
+              ],
+              "lost": 0,
+              "live": 2,
+              "quiet": 0,
+              "unknown": 0
+            },
+            "ended": []
+          }
+        },
+        {
+          "name": "evidence that is no date, on a dry run",
+          "input": {
+            "nowMs": 1791626400000,
+            "graceMs": 900000,
+            "dryRun": true,
+            "machine": "m-1",
+            "backfill": false,
+            "live": [],
+            "records": [
+              {
+                "id": "a",
+                "harness": "alpha",
+                "host": "tmux",
+                "state": "running",
+                "outcome": null,
+                "startedAt": "yesterday",
+                "machine": "m-1"
+              }
+            ],
+            "lastEvidence": {
+              "a": -9000000000000000000
+            }
+          },
+          "expect": {
+            "report": {
+              "rows": [
+                {
+                  "id": "a",
+                  "harness": "alpha",
+                  "host": "tmux",
+                  "state": "running",
+                  "verdict": "unknown",
+                  "reason": "how long it has been quiet could not be told",
+                  "action": "none"
+                }
+              ],
+              "lost": 0,
+              "live": 0,
+              "quiet": 0,
+              "unknown": 1
+            },
+            "ended": []
+          }
         }
       ]
     },
@@ -10751,6 +11208,42 @@
           }
         },
         {
+          "name": "a key after tokenizer",
+          "input": {
+            "text": "tokenizer: token=abcdefgh1"
+          },
+          "expect": {
+            "text": "tokenizer: token=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a key after bypass",
+          "input": {
+            "text": "bypass: pass: a made up phrase"
+          },
+          "expect": {
+            "text": "bypass: pass: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a key after one with no value and a tokenizer",
+          "input": {
+            "text": "token:\"\ntokenizer:abcdefgh secret=abcdefgh1"
+          },
+          "expect": {
+            "text": "token:\"\ntokenizer:abcdefgh secret=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
           "name": "bypass is not pass",
           "input": {
             "text": "bypass=enabled-yes"
@@ -11193,6 +11686,797 @@
             "redactions": {
               "connection-password": 1
             }
+          }
+        },
+        {
+          "name": "a path under a key that ends in PWD",
+          "input": {
+            "text": "DB_PWD=/abc123fake",
+            "lint": null
+          },
+          "expect": {
+            "text": "DB_PWD=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a path under the shell's own directories",
+          "input": {
+            "text": "PWD=/home/ada/app OLDPWD=~/src --pwd=/srv/app",
+            "lint": null
+          },
+          "expect": {
+            "text": "PWD=/home/ada/app OLDPWD=~/src --pwd=/srv/app",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a path under a key that ends in pwd, to the end of the line",
+          "input": {
+            "text": "db_pwd: /abc 123 fake",
+            "lint": null
+          },
+          "expect": {
+            "text": "db_pwd: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie after a quoted value",
+          "input": {
+            "text": "cookie: theme=\"dark\"; sid=fakefakefake",
+            "lint": null
+          },
+          "expect": {
+            "text": "cookie: [REDACTED:cookie]",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie after a single-quoted value",
+          "input": {
+            "text": "Cookie: theme='dark'; sid=fakefakefake",
+            "lint": null
+          },
+          "expect": {
+            "text": "Cookie: [REDACTED:cookie]",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie that ends in a quoted value",
+          "input": {
+            "text": "Cookie: sid=fakefakefake; theme=\"dark\"\nnext",
+            "lint": null
+          },
+          "expect": {
+            "text": "Cookie: [REDACTED:cookie]\nnext",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie past 2000 characters",
+          "input": {
+            "text": "Cookie: sid=made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-; theme=dark",
+            "lint": null
+          },
+          "expect": {
+            "text": "Cookie: [REDACTED:cookie]",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie in a quoted argument",
+          "input": {
+            "text": "curl -H \"Cookie: sid=fakefake=\" -H \"Accept: x\" https://h",
+            "lint": null
+          },
+          "expect": {
+            "text": "curl -H \"Cookie: [REDACTED:cookie]\" -H \"Accept: x\" https://h",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie in a quoted argument, with a quoted value",
+          "input": {
+            "text": "curl -H 'Cookie: sid=1; theme=\"dark\"' https://h",
+            "lint": null
+          },
+          "expect": {
+            "text": "curl -H 'Cookie: [REDACTED:cookie]' https://h",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie under a JSON key",
+          "input": {
+            "text": "{\"cookie\":\"theme=\\\"dark\\\"; sid=fake=\",\"user\":\"bob\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\"cookie\":\"[REDACTED:cookie]\",\"user\":\"bob\"}",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie in an escaped JSON string",
+          "input": {
+            "text": "{\"m\":\"{\\\"cookie\\\":\\\"sid=fakefake\\\",\\\"user\\\":\\\"bob\\\"}\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\"m\":\"{\\\"cookie\\\":\\\"[REDACTED:cookie]\\\",\\\"user\\\":\\\"bob\\\"}\"}",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie printed with its quotes not escaped",
+          "input": {
+            "text": "\"cookie\": \"theme=\"dark\"; sid=fakefakefake\"",
+            "lint": null
+          },
+          "expect": {
+            "text": "\"cookie\": \"[REDACTED:cookie]\"",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a short cookie",
+          "input": {
+            "text": "Cookie: a=bcd",
+            "lint": null
+          },
+          "expect": {
+            "text": "Cookie: [REDACTED:cookie]",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a digest past 400 characters",
+          "input": {
+            "text": "Authorization: Digest username=\"u\", nonce=\"012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789\", response=\"fakefakefake\", qop=auth",
+            "lint": null
+          },
+          "expect": {
+            "text": "Authorization: Digest [REDACTED:auth-digest]",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "a digest under a JSON key",
+          "input": {
+            "text": "{\"authorization\":\"Digest username=\\\"u\\\", response=\\\"fake\\\"\",\"user\":\"bob\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\"authorization\":\"Digest [REDACTED:auth-digest]\",\"user\":\"bob\"}",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "basic auth in an escaped JSON string",
+          "input": {
+            "text": "{\\\"authorization\\\":\\\"Basic abcdefgh==\\\",\\\"user\\\":\\\"bob\\\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\\\"authorization\\\":\\\"Basic [REDACTED:auth-scheme]\\\",\\\"user\\\":\\\"bob\\\"}",
+            "redactions": {
+              "auth-scheme": 1
+            }
+          }
+        },
+        {
+          "name": "escaped JSON",
+          "input": {
+            "text": "{\\\"password\\\":\\\"hunter22fake\\\",\\\"user\\\":\\\"bob\\\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\\\"password\\\":\\\"[REDACTED:assigned-secret]\\\",\\\"user\\\":\\\"bob\\\"}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "twice-escaped JSON",
+          "input": {
+            "text": "{\\\\\\\"password\\\\\\\":\\\\\\\"hunter22fake\\\\\\\",\\\\\\\"user\\\\\\\":\\\\\\\"bob\\\\\\\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\\\\\\\"password\\\\\\\":\\\\\\\"[REDACTED:assigned-secret]\\\\\\\",\\\\\\\"user\\\\\\\":\\\\\\\"bob\\\\\\\"}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "escaped JSON with a quote in the value",
+          "input": {
+            "text": "{\\\"password\\\":\\\"hunter\\\\\\\"22fake\\\",\\\"user\\\":\\\"bob\\\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\\\"password\\\":\\\"[REDACTED:assigned-secret]\\\",\\\"user\\\":\\\"bob\\\"}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a number in escaped JSON",
+          "input": {
+            "text": "{\\\"input_tokens\\\":120480,\\\"password\\\":12345678,\\\"token\\\":null}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\\\"input_tokens\\\":120480,\\\"password\\\":[REDACTED:assigned-secret],\\\"token\\\":null}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "escaped JSON cut off, in a closed string",
+          "input": {
+            "text": "{\"m\":\"{\\\"password\\\":\\\"hunter22fa\",\"user\":\"bob\"}",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\"m\":\"{\\\"password\\\":\\\"[REDACTED:assigned-secret]\",\"user\":\"bob\"}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a quoted value past 2000 characters",
+          "input": {
+            "text": "password=\"made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-made-up-\" next",
+            "lint": null
+          },
+          "expect": {
+            "text": "password=\"[REDACTED:assigned-secret]\" next",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a quoted value with no closing quote",
+          "input": {
+            "text": "{\"password\":\"hunter22fa",
+            "lint": null
+          },
+          "expect": {
+            "text": "{\"password\":\"[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a short rest of a line after a quote is kept",
+          "input": {
+            "text": "log(\"password: \" + x)",
+            "lint": null
+          },
+          "expect": {
+            "text": "log(\"password: \" + x)",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "characters outside the BMP count twice",
+          "input": {
+            "text": "token=ab😀😀 password: p😀😀x",
+            "lint": null
+          },
+          "expect": {
+            "text": "token=[REDACTED:assigned-secret] password: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 2
+            }
+          }
+        },
+        {
+          "name": "a bearer value outside the BMP",
+          "input": {
+            "text": "authorization: bearer ab😀😀",
+            "lint": null
+          },
+          "expect": {
+            "text": "authorization: bearer [REDACTED:auth-scheme]",
+            "redactions": {
+              "auth-scheme": 1
+            }
+          }
+        },
+        {
+          "name": "a value too short outside the BMP",
+          "input": {
+            "text": "token=ab😀 x",
+            "lint": null
+          },
+          "expect": {
+            "text": "token=ab😀 x",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a key inside a value that ends in a backslash",
+          "input": {
+            "text": "{\"line\":\"db_password=\\\"C:\\\\keys\\\\\\\" api_key='made \\\"up\\\" madeupkey123'\"}"
+          },
+          "expect": {
+            "text": "{\"line\":\"db_password=\\\"[REDACTED:assigned-secret]'\"}",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a digest whose quotes are not escaped and stand after spaces",
+          "input": {
+            "text": "\"authorization\": \"Digest username = \"bob\", response = \"madeupresp0123456789\"\""
+          },
+          "expect": {
+            "text": "\"authorization\": \"Digest [REDACTED:auth-digest]",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "a digest with a quoted word",
+          "input": {
+            "text": "\"authorization\": \"Digest a \"b\" response=madeupsecretvalue1\""
+          },
+          "expect": {
+            "text": "\"authorization\": \"Digest [REDACTED:auth-digest]",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "a digest in JSON ends at its quote",
+          "input": {
+            "text": "{\"authorization\":\"Digest username=\\\"u\\\", response=\\\"madeup1\\\"\",\"status\":401}"
+          },
+          "expect": {
+            "text": "{\"authorization\":\"Digest [REDACTED:auth-digest]\",\"status\":401}",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "a header quote behind too many backslashes",
+          "input": {
+            "text": "cookie: sid=madeup1; a=\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"b; c=d"
+          },
+          "expect": {
+            "text": "cookie: [REDACTED:cookie]\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"b; c=d",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "a string that ends in a key",
+          "input": {
+            "text": "level=error msg=\"invalid token:\" request_id=abc123 path=/login status=401"
+          },
+          "expect": {
+            "text": "level=error msg=\"invalid token:\" request_id=abc123 path=/login status=401",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a clipped quoted value",
+          "input": {
+            "text": "password=\"madeup"
+          },
+          "expect": {
+            "text": "password=\"[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a clipped quoted value under 6 characters",
+          "input": {
+            "text": "password=\"abc"
+          },
+          "expect": {
+            "text": "password=\"abc",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "pwd in a query string",
+          "input": {
+            "text": "https://db.example/x?user=u&pwd=/abc123fake"
+          },
+          "expect": {
+            "text": "https://db.example/x?user=u&pwd=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "pwd after a dot",
+          "input": {
+            "text": "db.pwd=/abc123fake"
+          },
+          "expect": {
+            "text": "db.pwd=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a line feed escape is not part of a token",
+          "input": {
+            "text": "\"bad key\\nRequestId-7f3a9c2e11b4d8e7a6c5 retry\""
+          },
+          "expect": {
+            "text": "\"bad key\\nRequestId-7f3a9c2e11b4d8e7a6c5 retry\"",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a Windows path with a key-like folder",
+          "input": {
+            "text": "C:\\Users\\me\\token\\ZXhhbXBsZS1maWxlLW5hbWUtMjAyNA==.txt"
+          },
+          "expect": {
+            "text": "C:\\Users\\me\\token\\ZXhhbXBsZS1maWxlLW5hbWUtMjAyNA==.txt",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "an escaped quote before a high-entropy token",
+          "input": {
+            "text": "{\\\"key\\\": [\\\"aB3dE5gH7jK9mN1pQ3sT5vW7\\\"]}"
+          },
+          "expect": {
+            "text": "{\\\"key\\\": [\\\"[REDACTED:high-entropy]\\\"]}",
+            "redactions": {
+              "high-entropy": 1
+            }
+          }
+        },
+        {
+          "name": "a line limit counted in UTF-16 units",
+          "input": {
+            "text": "password: 🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑 tail"
+          },
+          "expect": {
+            "text": "password: [REDACTED:assigned-secret] tail",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a line limit inside a surrogate pair",
+          "input": {
+            "text": "password: x🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑🔑 tail"
+          },
+          "expect": {
+            "text": "password: [REDACTED:assigned-secret] tail",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a digest limit inside a surrogate pair",
+          "input": {
+            "text": "Authorization: Digest x \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🔑tail"
+          },
+          "expect": {
+            "text": "Authorization: Digest [REDACTED:auth-digest]tail",
+            "redactions": {
+              "auth-digest": 1
+            }
+          }
+        },
+        {
+          "name": "a string that ends in a key, in code",
+          "input": {
+            "text": "console.log(\"token:\", token); await next(); // refresh the page"
+          },
+          "expect": {
+            "text": "console.log(\"token:\", token); await next(); // refresh the page",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, joined",
+          "input": {
+            "text": "print('secret:' + value)  # shows the value"
+          },
+          "expect": {
+            "text": "print('secret:' + value)  # shows the value",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "pwd in a connection string",
+          "input": {
+            "text": "Server=db;Uid=sa;Pwd=/S3cr3tPw!x;"
+          },
+          "expect": {
+            "text": "Server=db;Uid=sa;Pwd=[REDACTED:assigned-secret];",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a tilde that starts no path",
+          "input": {
+            "text": "pwd=~S3cr3tPw!x PWD=~/work"
+          },
+          "expect": {
+            "text": "pwd=[REDACTED:assigned-secret] PWD=~/work",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a quoted path under PWD",
+          "input": {
+            "text": "declare -x PWD=\"/home/bob/project\""
+          },
+          "expect": {
+            "text": "declare -x PWD=\"[REDACTED:assigned-secret]\"",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a cookie behind an even number of backslashes",
+          "input": {
+            "text": "cookie=\\\\\",=\"cookie=\\\\\",=\"sid=madeup1"
+          },
+          "expect": {
+            "text": "cookie=\\\\\"[REDACTED:cookie]\"sid=madeup1",
+            "redactions": {
+              "cookie": 1
+            }
+          }
+        },
+        {
+          "name": "paths under PWD in JSON",
+          "input": {
+            "text": "{\"stdout\":\"HOME=/home/bob\\nPWD=/home/bob/project\\r\\nOLDPWD=/home/bob/src\\nSHELL=/bin/bash\\n\"}"
+          },
+          "expect": {
+            "text": "{\"stdout\":\"HOME=/home/bob\\nPWD=/home/bob/project\\r\\nOLDPWD=/home/bob/src\\nSHELL=/bin/bash\\n\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, in code in JSON",
+          "input": {
+            "text": "{\"line\":\"log(\\\"token:\\\", token)\"}"
+          },
+          "expect": {
+            "text": "{\"line\":\"log(\\\"token:\\\", token)\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, in a log line in JSON",
+          "input": {
+            "text": "{\"line\":\"level=error msg=\\\"invalid token:\\\" request_id=abc123 status=401\"}"
+          },
+          "expect": {
+            "text": "{\"line\":\"level=error msg=\\\"invalid token:\\\" request_id=abc123 status=401\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a prompt in JSON in JSON",
+          "input": {
+            "text": "{\"msg\":\"{\\\"stdout\\\":\\\"Password:\\\",\\\"exit\\\":1}\"}"
+          },
+          "expect": {
+            "text": "{\"msg\":\"{\\\"stdout\\\":\\\"Password:\\\",\\\"exit\\\":1}\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a prompt in JSON",
+          "input": {
+            "text": "{\"stdout\":\"Password:\",\"exit\":1}"
+          },
+          "expect": {
+            "text": "{\"stdout\":\"Password:\",\"exit\":1}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a prompt at the end of JSON in JSON",
+          "input": {
+            "text": "{\"msg\":\"{\\\"stdout\\\":\\\"Password: \\\"}\"}"
+          },
+          "expect": {
+            "text": "{\"msg\":\"{\\\"stdout\\\":\\\"Password: \\\"}\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a value that starts like code after a string",
+          "input": {
+            "text": "password=\", madeup1\""
+          },
+          "expect": {
+            "text": "password=\"[REDACTED:assigned-secret]\"",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a string that ends in a key, before +",
+          "input": {
+            "text": "echo \"token=\"+madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\"+madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before ;",
+          "input": {
+            "text": "echo \"token=\";madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\";madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before )",
+          "input": {
+            "text": "echo \"token=\")madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\")madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before ]",
+          "input": {
+            "text": "echo \"token=\"]madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\"]madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before }",
+          "input": {
+            "text": "echo \"token=\"}madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\"}madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before .",
+          "input": {
+            "text": "echo \"token=\".madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\".madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before >",
+          "input": {
+            "text": "echo \"token=\">madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\">madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a string that ends in a key, before :",
+          "input": {
+            "text": "echo \"token=\":madeup1 madeup2"
+          },
+          "expect": {
+            "text": "echo \"token=\":madeup1 madeup2",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "paths under PWD in JSON, after a tab and a carriage return",
+          "input": {
+            "text": "{\"stdout\":\"a\\tPWD=/home/bob/project b\\rOLDPWD=/home/bob/src\"}"
+          },
+          "expect": {
+            "text": "{\"stdout\":\"a\\tPWD=/home/bob/project b\\rOLDPWD=/home/bob/src\"}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a key that ends in NPWD",
+          "input": {
+            "text": "X\\NPWD=/srv/madeup1"
+          },
+          "expect": {
+            "text": "X\\NPWD=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "a prompt in JSON, with a space after the comma",
+          "input": {
+            "text": "{\"stdout\":\"Password:\", \"exit\":1}"
+          },
+          "expect": {
+            "text": "{\"stdout\":\"Password:\", \"exit\":1}",
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a prompt in JSON, with a space before the comma",
+          "input": {
+            "text": "{\"stdout\":\"Password:\" ,\"exit\":1}"
+          },
+          "expect": {
+            "text": "{\"stdout\":\"Password:\" ,\"exit\":1}",
+            "redactions": {}
           }
         }
       ]
@@ -12004,6 +13288,108 @@
               "n": 1e+21,
               "m": 0.1,
               "o": 0
+            },
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a number under a key with a count word inside another word",
+          "input": {
+            "value": {
+              "adminPassword": 12345678,
+              "accountToken": 12345678,
+              "discountSecret": 1
+            }
+          },
+          "expect": {
+            "value": {
+              "adminPassword": "[REDACTED:assigned-secret]",
+              "accountToken": "[REDACTED:assigned-secret]",
+              "discountSecret": "[REDACTED:assigned-secret]"
+            },
+            "redactions": {
+              "assigned-secret": 3
+            }
+          }
+        },
+        {
+          "name": "a number under a key with a count word",
+          "input": {
+            "value": {
+              "token_count": 5,
+              "maxTokens": 3,
+              "MAX_PASSWORD_LENGTH": 12,
+              "passwordMinLength": 8,
+              "maxtokens": 3,
+              "tokencount": 4,
+              "tokenLimit": 9
+            }
+          },
+          "expect": {
+            "value": {
+              "token_count": 5,
+              "maxTokens": 3,
+              "MAX_PASSWORD_LENGTH": 12,
+              "passwordMinLength": 8,
+              "maxtokens": 3,
+              "tokencount": 4,
+              "tokenLimit": 9
+            },
+            "redactions": {}
+          }
+        },
+        {
+          "name": "a key where an s after token is no plural",
+          "input": {
+            "value": {
+              "tokenString": "fake",
+              "tokenSource": "fake",
+              "tokenstore": "fake",
+              "TOKENSECRET": "fake",
+              "accessTokenSuffix": 1
+            }
+          },
+          "expect": {
+            "value": {
+              "tokenString": "[REDACTED:assigned-secret]",
+              "tokenSource": "[REDACTED:assigned-secret]",
+              "tokenstore": "[REDACTED:assigned-secret]",
+              "TOKENSECRET": "[REDACTED:assigned-secret]",
+              "accessTokenSuffix": "[REDACTED:assigned-secret]"
+            },
+            "redactions": {
+              "assigned-secret": 5
+            }
+          }
+        },
+        {
+          "name": "a token plural",
+          "input": {
+            "value": {
+              "tokens": "a",
+              "TOKENS": "b",
+              "tokensUsed": 1,
+              "INPUT_TOKENS": 2,
+              "completion_tokens_details": {
+                "n": 1
+              },
+              "Tokens": [
+                "c"
+              ]
+            }
+          },
+          "expect": {
+            "value": {
+              "tokens": "a",
+              "TOKENS": "b",
+              "tokensUsed": 1,
+              "INPUT_TOKENS": 2,
+              "completion_tokens_details": {
+                "n": 1
+              },
+              "Tokens": [
+                "c"
+              ]
             },
             "redactions": {}
           }

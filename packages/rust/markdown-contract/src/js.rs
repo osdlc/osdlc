@@ -55,9 +55,22 @@ pub(crate) fn num(n: f64) -> String {
     if n == 0.0 {
         return "0".into();
     }
-    // `{:e}` gives the shortest round-trip digits, as JS does: `d[.ddd]e<exp>`.
-    let sci = format!("{:e}", n.abs());
-    let (mantissa, exp) = sci.split_once('e').expect("{:e} has an exponent");
+    // `{:e}` gives the shortest round-trip digits, as JS does: `d[.ddd]e<exp>`. Where two
+    // are as short, JS writes the one closest to `n`, and the even one of two as close, which
+    // `{:.*e}` gives, unless that reads back as another number.
+    let shortest = format!("{:e}", n.abs());
+    let split = |s: &str| {
+        let (mantissa, exp) = s.split_once('e').expect("{:e} has an exponent");
+        (mantissa.to_string(), exp.to_string())
+    };
+    let decimals = split(&shortest).0.len().saturating_sub(2); // after the first digit and `.`
+    let closest = format!("{:.*e}", decimals, n.abs());
+    let sci = if closest.parse() == Ok(n.abs()) {
+        closest
+    } else {
+        shortest
+    };
+    let (mantissa, exp) = split(&sci);
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     let exp: i32 = exp.parse().expect("{:e} exponent is an integer");
     let k = digits.len() as i32;
@@ -104,6 +117,10 @@ mod tests {
             (123456789012345680000.0, "123456789012345680000"),
             (-12.25, "-12.25"),
             (1.25e-9, "1.25e-9"),
+            (2f64.powi(-24), "5.960464477539063e-8"),
+            (2f64.powi(-25), "2.9802322387695312e-8"),
+            (2f64.powi(49) + 0.25, "562949953421312.2"),
+            (5e-324, "5e-324"),
         ];
         for (n, js) in cases {
             assert_eq!(num(n), js, "String({n})");

@@ -16,9 +16,10 @@ use crate::envelope::{
 };
 use crate::machine::{MACHINE_ENV_VAR, machine_id};
 
-/// Whether `id` has the shape `crypto.randomUUID()` produces, the only shape
-/// a session id has (letters in either case). Check an id with it before
-/// using it as a directory name.
+/// Whether `id` has the shape `crypto.randomUUID()` produces, letters in
+/// either case. A launcher mints session ids in this shape; the session model
+/// itself accepts any string. Check an id with it before using it as a
+/// directory name.
 pub fn is_session_id(id: &str) -> bool {
     let groups: Vec<&str> = id.split('-').collect();
     groups.len() == 5

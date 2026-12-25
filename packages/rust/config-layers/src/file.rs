@@ -35,8 +35,9 @@ pub enum FileProblem {
     /// not deserialize as the caller's type.
     ///
     /// The `Display` text names the file only. The cause, with its line and
-    /// column, is the [`source`](std::error::Error::source). No file contents
-    /// are quoted, since a machine file can hold secrets.
+    /// column, is the [`source`](std::error::Error::source). It quotes no
+    /// line of the file, since a machine file can hold secrets. It can name a
+    /// key, or the text that a serde enum of the caller's does not know.
     #[error("{} is not a valid config file", path.display())]
     Malformed {
         /// The path that was read.
@@ -48,7 +49,8 @@ pub enum FileProblem {
         /// with a field that has no default. For
         /// `MachineConfigFile::set` and `MachineConfigFile::remove` it is
         /// also the `yaml_splice::EditError` for a file the edit refuses, or
-        /// a plain message for a key that is empty or has an empty segment.
+        /// a plain message for a key that is empty or has an empty segment,
+        /// and for an edit that would not read back.
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
@@ -136,8 +138,10 @@ pub(crate) fn yaml_options() -> serde_saphyr::Options {
 ///
 /// Only `true` and `false` are booleans. Keys are strings: a scalar key such
 /// as `1` reads as `"1"`, and a list, a mapping or a null key (`~: x`) is an
-/// error. Integers beyond `u64` read as lossy floats, with no error. YAML
-/// tags are not kept.
+/// error. Integers beyond `u64` read as lossy floats, with no error. A core
+/// tag such as `!!str` is applied (`!!str 5` reads as `"5"`), and so is
+/// `!!binary`, whose text must decode to UTF-8. A tag of an application's own,
+/// such as `!custom`, is dropped and its value kept.
 ///
 /// # Errors
 ///
@@ -179,19 +183,28 @@ fn kind_of(value: &Value) -> &'static str {
 /// looking for an entry named `file_name`. Returns the first match, or `None`
 /// if the search reaches the filesystem root without finding one.
 ///
-/// Any entry counts, not only a file. A directory of that name stops the
-/// walk, so the caller reports it as an unreadable config instead of walking
-/// past it.
+/// A relative `cwd` starts in the working directory, and the walk goes on
+/// above it. A match under a relative `cwd` is a relative path, and one above
+/// the working directory is absolute. The walk goes by the path's text, so
+/// resolve a `cwd` with `..` in it first.
+///
+/// Any entry counts, not only a file. A directory of that name, or a link to
+/// a missing file, stops the walk, so the caller reports it as an unreadable
+/// config instead of walking past it.
 ///
 /// **Stability:** stable in 0.x.
 pub fn find_up(cwd: &Path, file_name: &str) -> Option<PathBuf> {
-    let mut dir = Some(cwd);
-    while let Some(d) = dir {
-        let candidate = d.join(file_name);
-        if candidate.exists() {
-            return Some(candidate);
-        }
-        dir = d.parent();
+    let find = |dir: &Path| {
+        let candidate = dir.join(file_name);
+        candidate.symlink_metadata().is_ok().then_some(candidate)
+    };
+    if let Some(found) = cwd.ancestors().find_map(find) {
+        return Some(found);
+    }
+    // The last parent of a relative path is the empty one, the working directory.
+    if cwd.ancestors().any(|dir| dir.as_os_str().is_empty()) {
+        let here = std::env::current_dir().ok()?;
+        return here.ancestors().skip(1).find_map(find);
     }
     None
 }
@@ -444,6 +457,41 @@ mod tests {
             let nested = dir.path().join("a").join("b");
             fs::create_dir_all(&nested).unwrap();
             assert_eq!(find_up(&nested, "marker.yaml"), Some(shadow));
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn a_link_to_a_missing_file_stops_the_walk() {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("marker.yaml"), "x: 1\n").unwrap();
+            let nested = dir.path().join("a");
+            fs::create_dir_all(&nested).unwrap();
+            let link = nested.join("marker.yaml");
+            std::os::unix::fs::symlink(dir.path().join("nowhere"), &link).unwrap();
+            assert_eq!(find_up(&nested, "marker.yaml"), Some(link.clone()));
+            assert!(matches!(
+                read_mapping(&link),
+                Err(FileProblem::Unreadable { .. })
+            ));
+        }
+
+        #[test]
+        fn a_relative_start_goes_on_above_the_working_directory() {
+            // Tests run in the crate's folder. The name of that folder is an
+            // entry of the folder above it and not of the crate.
+            let here = std::env::current_dir().unwrap();
+            let name = here.file_name().unwrap().to_str().unwrap();
+            for start in ["src", "src/", ".", ""] {
+                assert_eq!(find_up(Path::new(start), name), Some(here.clone()));
+            }
+            assert_eq!(
+                find_up(Path::new("src"), "lib.rs"),
+                Some(Path::new("src").join("lib.rs"))
+            );
+            assert_eq!(
+                find_up(Path::new("src"), "Cargo.toml"),
+                Some(PathBuf::from("Cargo.toml"))
+            );
         }
     }
 

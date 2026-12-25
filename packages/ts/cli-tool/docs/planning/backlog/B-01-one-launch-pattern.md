@@ -74,7 +74,7 @@ apps (`mail-sync`, `todo-sync`, `vault-digest`, `vault-engine`, `vault-graph`, `
 |---|---|---|
 | `<TOOL>_HOME` | the `env` layer | all |
 | `<TOOL>_QUIET=1` | silences the `running …` line | all |
-| `<TOOL>_PROJECT=0` | turns off the `project` layer | tools whose spec sets `packageName` (not sdlc) |
+| `<TOOL>_PROJECT=0` | turns off the `project` layer | tools whose spec sets `packageName` (not sdlc); from cli-tool 0.27, only those that also set `projectLayer: true`, which none does |
 | `SDLC_CWD_DEV=0` | turns off the `cwd` layer | sdlc |
 | `<TOOL>_LAUNCH_LAYER` | internal: the layer a hand-off came from; the hook reads and deletes it | all |
 | `SDLC_LAUNCHER=1` | internal: set by `cli/sdlc`, so the layers apply only to a run through it | sdlc |

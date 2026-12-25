@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A deep tree no longer overflows the stack. It aborted the process at about
+  2,000 nested folders in a debug build, and between 4,000 and 8,000 in a
+  release build, on a 2 MiB stack.
+- `walk_subtree` drops `.` segments in `sub`, as it does empty ones. `./a`
+  named entries `./a/x`, so they did not match those of a walk of `a` or of the
+  whole tree.
+- `stat::ms_since_epoch`, and with it `mtime_ms` and `created_ms`, gives Node's
+  float to the last bit for times before 1970 too.
+- The docs say what the code does: the folder a walk starts in is entered even
+  when it is a symlink, a file that cannot be statted is listed with size 0,
+  `walk` drops the errors `Errors::Report` records, and `created_ms` falls back
+  to the modification time and not to `ctimeMs`.
+
 ## [0.3.1](https://github.com/osdlc/osdlc/compare/vfs-walk/v0.3.0...vfs-walk/v0.3.1) - 2026-12-13
 
 ### Other

@@ -150,7 +150,8 @@ fn absolute(p: &Path) -> PathBuf {
 }
 
 /// The real path of `p`: symlinks in the part that exists resolved, the rest
-/// re-attached.
+/// re-attached. `p` made absolute and otherwise as given when it is or leads
+/// to a path too long for the operating system.
 pub(crate) fn real_resolve(p: &str) -> String {
     let abs = absolute(Path::new(p));
     Guard::std()

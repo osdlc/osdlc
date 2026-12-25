@@ -1,7 +1,7 @@
 //! L2 — filesystem (the `fs` feature).
 //!
-//! The only layer that reads disk and the only one carrying a dependency (a
-//! directory walker). It enumerates real files, then filters via the pure path
+//! The only layer that reads disk, and the only one that needs a directory
+//! walker (`walkdir`). It enumerates real files, then filters via the pure path
 //! API — it does not re-implement matching. This is where "which files exist and
 //! fall in this scope" lives; L0/L1 stay pure questions about patterns.
 //!
@@ -25,8 +25,8 @@
 //! path named exactly `node_modules` (write `node_modules/**`), a pattern with a
 //! leading `./` or `/` matches no file, and `!` is not negation.
 //!
-//! The walk always sees dotfiles, so they reach the post-filter; whether `*`/`**`
-//! actually match a dot segment is then [`Options::dot`]'s call, keeping the
+//! The walk always sees dotfiles, so they reach the post-filter; whether a
+//! wildcard matches a leading `.` is then [`Options::dot`]'s call, keeping the
 //! decision in one place (L1). Results are sorted by code point. Relative results
 //! always use `/`, even on Windows; absolute ones use the platform separator.
 
@@ -42,18 +42,20 @@ use crate::{Error, Matcher, Options};
 pub struct FsOptions {
     /// Matching semantics, handed straight to the path API.
     pub options: Options,
-    /// Directory the patterns resolve against. Default: the process cwd. A
-    /// directory that is missing, is not a directory, or cannot be read is an
-    /// [`Error::Io`].
+    /// Directory the patterns resolve against. Default: the process cwd, which
+    /// an empty path means too. A relative one is resolved against the process
+    /// cwd once, before the walk. `..` is resolved in the text of the path, as
+    /// the peer's `path.resolve` does, so `link/..` is the directory that holds
+    /// `link`. A directory that is missing, is not a directory, or cannot be
+    /// read is an [`Error::Io`].
     pub cwd: Option<PathBuf>,
     /// Patterns to exclude from results, with the same rules as the patterns.
     pub ignore: Vec<String>,
     /// Return files only (skip directories). Default `true`.
     pub only_files: bool,
-    /// Return absolute paths — the `cwd` resolved against the process cwd when
-    /// it is relative, then joined with each path. These use the platform
-    /// separator, as the peer's `path.resolve` does; relative results always
-    /// use `/`. Default `false`.
+    /// Return absolute paths — the resolved [`FsOptions::cwd`] joined with each
+    /// path. These use the platform separator, as the peer's `path.resolve`
+    /// does; relative results always use `/`. Default `false`.
     pub absolute: bool,
 }
 
@@ -70,26 +72,27 @@ impl Default for FsOptions {
 }
 
 impl FsOptions {
-    /// The directory to resolve against, falling back to the process cwd.
+    /// The absolute directory to resolve against, falling back to the process
+    /// cwd.
     fn root(&self) -> Result<PathBuf, Error> {
-        match &self.cwd {
-            Some(cwd) => Ok(cwd.clone()),
-            None => Ok(std::env::current_dir()?),
-        }
+        let cwd = match &self.cwd {
+            Some(cwd) if !cwd.as_os_str().is_empty() => std::path::absolute(cwd)?,
+            _ => std::env::current_dir()?,
+        };
+        Ok(resolve(&cwd, ""))
     }
 }
 
-/// Lexically resolve `rel` against `base`: `.` is dropped and `..` pops a
-/// component, as the peer's `path.resolve` does. No filesystem access.
+/// Lexically resolve `rel` against the absolute `base`: `.` is dropped and `..`
+/// pops a component, or nothing at the root, as the peer's `path.resolve` does.
+/// No filesystem access.
 fn resolve(base: &Path, rel: &str) -> PathBuf {
     let mut out = PathBuf::new();
     for component in base.components().chain(Path::new(rel).components()) {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
-                }
+                out.pop();
             }
             other => out.push(other.as_os_str()),
         }
@@ -115,8 +118,8 @@ fn relative(root: &Path, entry: &Path) -> Option<String> {
 }
 
 /// Enumerate every entry under `cwd`, then keep those the path API says fall in
-/// `patterns` (and in `also`, when given) and not in `ignore`. Returns
-/// cwd-relative paths, sorted by code point.
+/// `include` (and in `also`, when given) and not in `ignore`. Returns the paths
+/// sorted by code point, cwd-relative unless `opts.absolute` is set.
 fn files_matching(
     include: &Matcher,
     also: Option<&Matcher>,
@@ -161,19 +164,13 @@ fn files_matching(
     }
     // `String` orders by UTF-8 bytes, which is code point order.
     survivors.sort();
-    Ok(survivors)
-}
-
-/// Absolutize cwd-relative paths when `opts.absolute` is set; otherwise pass
-/// them through.
-fn absolutize(rel: Vec<String>, opts: &FsOptions) -> Result<Vec<String>, Error> {
     if !opts.absolute {
-        return Ok(rel);
+        return Ok(survivors);
     }
-    let root = std::path::absolute(opts.root()?)?;
-    Ok(rel
+    // The root that was walked, so each path names the file the walk found.
+    Ok(survivors
         .into_iter()
-        .map(|r| resolve(&root, &r).to_string_lossy().into_owned())
+        .map(|rel| resolve(&root, &rel).to_string_lossy().into_owned())
         .collect())
 }
 
@@ -193,8 +190,7 @@ pub fn files_in_scope<P: AsRef<str>>(
 ) -> Result<Vec<String>, Error> {
     // Compile first: a bad pattern must fail before the walk starts.
     let include = Matcher::new(patterns, opts.options)?;
-    let rel = files_matching(&include, None, opts)?;
-    absolutize(rel, opts)
+    files_matching(&include, None, opts)
 }
 
 /// The concrete on-disk files that fall in BOTH `a` and `b`.
@@ -207,21 +203,19 @@ pub fn resolve_intersection<A: AsRef<str>, B: AsRef<str>>(
     b: &[B],
     opts: &FsOptions,
 ) -> Result<Vec<String>, Error> {
-    // Resolve in relative space (regardless of `opts.absolute`) so the relative
-    // patterns match, then absolutize once at the boundary.
     let also = Matcher::new(b, opts.options)?;
     let include = Matcher::new(a, opts.options)?;
-    let rel = files_matching(&include, Some(&also), opts)?;
-    absolutize(rel, opts)
+    files_matching(&include, Some(&also), opts)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The conformance suite's `fs_*` sections cover the default shape. These pin the
-    /// resolution controls it does not reach — `absolute`, `only_files`, and a
-    /// dotfile's trip through the walk to the L1 `dot` decision.
+    // The conformance suite's `fs_*` sections cover the shared behaviour. These
+    // tests call the crate's own types, and state absolute paths whole, which a
+    // case can give only relative to its temp directory.
+
     fn tree(files: &[&str]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("temp dir");
         for rel in files {
@@ -258,6 +252,44 @@ mod tests {
         // Absolute paths use the platform separator, as the peer's `path.resolve` does.
         let want = dir.path().join("src").join("api").join("user.ts");
         assert_eq!(abs, [want.to_string_lossy()]);
+    }
+
+    #[test]
+    fn a_cwd_is_resolved_in_its_text_before_the_walk() {
+        let dir = tree(&["src/a.ts"]);
+        let root = dir.path();
+        let absolute = |cwd: PathBuf| {
+            files_in_scope(
+                &["src/**"],
+                &FsOptions {
+                    cwd: Some(cwd),
+                    absolute: true,
+                    ..FsOptions::default()
+                },
+            )
+            .expect("walk")
+        };
+        let want = [root.join("src").join("a.ts").to_string_lossy().into_owned()];
+        assert_eq!(absolute(root.join("missing").join("..")), want);
+        // A `..` above the root stays at the root.
+        #[cfg(unix)]
+        assert_eq!(
+            absolute(Path::new("/..").join(root.strip_prefix("/").expect("absolute"))),
+            want
+        );
+    }
+
+    #[test]
+    fn an_empty_cwd_is_the_process_cwd() {
+        // The tests run in the crate's own directory.
+        let found = files_in_scope(
+            &["Cargo.toml"],
+            &FsOptions {
+                cwd: Some(PathBuf::new()),
+                ..FsOptions::default()
+            },
+        );
+        assert_eq!(found.expect("walk"), ["Cargo.toml"]);
     }
 
     #[test]

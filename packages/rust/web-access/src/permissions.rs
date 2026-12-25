@@ -16,13 +16,14 @@ use serde::Serialize;
 use crate::context::{AccessContext, Grant};
 use crate::response::{json_response, refuse};
 
-/// A route and what it needs. `path` is exact, or a prefix when it ends in
-/// `/*` (`/api/files/*` matches below `/api/files` only, never `/api/files`
-/// itself). Write it normalised (no `//`, no trailing `/`, no escapes). A
-/// [`HostPolicy`] matches it against the [`normalize_path`]d request path; a
-/// read-safe rule ([`crate::GuardState::with_read_safe`]) matches it against
-/// the raw path, the one the router routes. A `GET` rule also matches `HEAD`,
-/// which axum serves from the `GET` handler.
+/// A route and what it needs. `path` is exact, or a prefix when it ends in `/*`
+/// (`/api/files/*` matches below `/api/files` only, never `/api/files` itself,
+/// however many `/` end it). `/*` matches every path. Write it normalised (no
+/// `//`, no trailing `/`, no escapes). A [`HostPolicy`] matches it against the
+/// [`normalize_path`]d request path; a read-safe rule
+/// ([`crate::GuardState::with_read_safe`]) matches it against the raw path, the
+/// one the router routes. A `GET` rule also matches `HEAD`, which axum serves
+/// from the `GET` handler.
 #[derive(Debug, Clone)]
 pub struct RouteRule<P> {
     /// `None` matches every method.
@@ -54,15 +55,18 @@ impl<P> RouteRule<P> {
             return false;
         }
         match self.path.strip_suffix("/*") {
+            Some("") => path.starts_with('/'),
+            // Something must follow the slash. A read-safe rule sees the raw
+            // path, where `/api/files/` can be a route of its own.
             Some(prefix) => path
                 .strip_prefix(prefix)
-                .is_some_and(|rest| rest.starts_with('/')),
+                .is_some_and(|rest| rest.starts_with('/') && rest.bytes().any(|b| b != b'/')),
             None => self.path == path,
         }
     }
 }
 
-/// The request path as handlers and fallbacks see it: percent-decoded per
+/// The request path as [`HostPolicy`] rules see it: percent-decoded per
 /// segment, empty segments (`//`) dropped, no trailing `/`. `None` for a path
 /// that cannot be normalised safely: a `.` or `..` segment, a `\` (literal or
 /// escaped), an escaped `/` or NUL, a malformed or truncated escape (`%zz`,
@@ -115,8 +119,9 @@ pub struct HostPolicy<P> {
 }
 
 /// Middleware: refuse with 403 `forbidden_in_context` at the first matching
-/// rule whose permission is denied; otherwise pass. Install it inside
-/// [`guard`](crate::guard::guard) with `from_fn_with_state(Arc<HostPolicy<P>>, ..)`.
+/// rule whose permission is denied, and with 400 a path [`normalize_path`]
+/// refuses; otherwise pass. Install it inside [`guard`](crate::guard::guard)
+/// with `from_fn_with_state(Arc<HostPolicy<P>>, ..)`.
 pub async fn host_policy_layer<P>(
     State(policy): State<Arc<HostPolicy<P>>>,
     req: Request<Body>,
@@ -176,6 +181,11 @@ mod tests {
         assert!(!prefix.matches(&Method::GET, "/api/files/a"));
         assert!(!prefix.matches(&Method::POST, "/api/files"));
         assert!(!prefix.matches(&Method::POST, "/api/filesx/a"));
+        assert!(!prefix.matches(&Method::POST, "/api/files/"));
+        assert!(!prefix.matches(&Method::POST, "/api/files//"));
+        assert!(prefix.matches(&Method::POST, "/api/files//a"));
+        let all = rule(None, "/*");
+        assert!(all.matches(&Method::GET, "/") && all.matches(&Method::GET, "/a"));
     }
 
     #[test]

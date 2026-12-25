@@ -8,6 +8,8 @@
 // leaf can name: a leaf skips them, text checks read quotes (and footnotes, document-wide
 // only), and they carry no anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`, v52–v52a leaves selected by `label`.
 // v53 pins frontmatter keys that are not strings, and v54 a `^id` in code in a table's last row.
+// v55 pins the lines of `forbids` hits, v56 a `^id` in code or a link, and v57–v59 frontmatter with
+// no keys, frontmatter lines, and string lengths and formats.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -51,6 +53,11 @@ import v52 from './52-labelled-lists.js'
 import v52a from './52a-labelled-table-and-code.js'
 import v53 from './53-frontmatter-keys-and-sizes.js'
 import v54 from './54-table-last-row-code.js'
+import v55 from './55-text-forbids-real-line.js'
+import v56 from './56-anchor-in-code.js'
+import v57 from './57-frontmatter-no-keys.js'
+import v58 from './58-frontmatter-nested-lines.js'
+import v59 from './59-frontmatter-string-checks.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -95,4 +102,9 @@ export const validationFixtures: ValidationFixture[] = [
   v52a,
   v53,
   v54,
+  v55,
+  v56,
+  v57,
+  v58,
+  v59,
 ]

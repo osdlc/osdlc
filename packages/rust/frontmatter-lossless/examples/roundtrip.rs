@@ -3,7 +3,7 @@
 //!
 //! Run with `cargo run --example roundtrip`.
 
-use frontmatter_lossless::{NewShapeOptions, OpenEol, compose, new_shape, split};
+use frontmatter_lossless::{NewShapeOptions, compose, new_shape, split};
 
 fn main() {
     // A note with CRLF fences and a title to change.
@@ -33,10 +33,7 @@ fn main() {
     let fresh = compose(
         Some(yaml.trim_end_matches('\n')),
         "# Fresh\n",
-        new_shape(NewShapeOptions {
-            eol: OpenEol::Lf,
-            bom: false,
-        }),
+        new_shape(NewShapeOptions::default()),
     );
     println!("fresh: {fresh:?}");
     assert_eq!(fresh, "---\ntitle: Fresh\ntags: [a, b]\n---\n# Fresh\n");

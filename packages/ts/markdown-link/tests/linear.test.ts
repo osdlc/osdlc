@@ -70,6 +70,8 @@ test('container blocks and table rows are linear', () => {
       // List items nested on one line that is not a thematic break.
       `${'- '.repeat(n)}x`,
       `${'* '.repeat(n)}x`,
+      // The same, then lines that go on with the paragraph.
+      `${'- '.repeat(n)}x\n${'y\n'.repeat(n)}`,
       // Bare block quote lines, each inside every item of a deep list.
       `> ${'- '.repeat(n)}x\n${'>\n'.repeat(n)}`,
       // A table row of many cells, each holding an unclosed run.

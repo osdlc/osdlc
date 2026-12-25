@@ -179,10 +179,12 @@ impl SeqNfa {
 /// `witness` (return it). BFS finds the fewest-segments common path.
 ///
 /// With `spellable`, a path of more than one segment whose last segment is empty
-/// does not count: no path string spells it. The search goes on past such a
-/// path, so the result is the fewest-segments path that CAN be spelled. The
-/// product state then carries a flag for "the last segment was empty", because
-/// the same pair of NFA states is accepting or not depending on it.
+/// does not count, since joining it with `/` gives a string that `parse` reads
+/// back as a shorter path (`["a", ""]` joins to `a/`, which is `["a"]`). The
+/// search goes on past such a path, so the result is the fewest-segments path
+/// that reads back as itself. The product state then carries a flag for "the
+/// last segment was empty", because the same pair of NFA states is accepting or
+/// not depending on it.
 ///
 /// # Errors
 ///

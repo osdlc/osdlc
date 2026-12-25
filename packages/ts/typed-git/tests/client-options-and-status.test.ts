@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { FailureError } from '@osdlc/result'
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -47,9 +48,9 @@ function recorder() {
   return { calls, opts, sync, async }
 }
 
-const cleanups: (() => void)[] = []
-afterEach(() => {
-  while (cleanups.length > 0) cleanups.pop()!()
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()!()
 })
 
 function fixture(): GitFixture {
@@ -178,9 +179,10 @@ describe('timeouts and process groups', () => {
     // Windows has no process group to kill, so the hook's `sh` and `sleep`
     // outlive git and hold the folder until the sleep ends: removing it
     // retries on EPERM and EBUSY a while (6.6s, rising by 0.1s a try) rather
-    // than failing at once. A folder that stays held still throws.
+    // than failing at once. A folder that stays held still throws. Not
+    // `rmSync`: on Node 22 it gives up at once when the folder itself is busy.
     cleanups.push(() =>
-      rmSync(fx.dir, { recursive: true, force: true, maxRetries: 11, retryDelay: 100 }),
+      rm(fx.dir, { recursive: true, force: true, maxRetries: 11, retryDelay: 100 }),
     )
     fx.commit('one', { 'a.md': 'a\n' })
     const hook = join(fx.dir, '.git', 'hooks', 'pre-commit')

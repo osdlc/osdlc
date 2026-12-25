@@ -7,13 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `SignedClient` sent another request than the one asked for when the path held a part that `Url`
+  drops: `/orders?note=a#1` went out as `/orders?note=a`, and a tab was left out. It now refuses a
+  `#`, a tab, a line break, and a space or control character at the end, with `ClientError::Sign`
+  and without sending anything. Percent-encode them.
+- `Verifier::verify` could accept a replay when another call dropped the nonce between its reading
+  of the clock and its use of the replay cache. This took a request in the last second of its
+  window and a full cache or key quota. It now reads the clock again while the cache is locked, and
+  checks the window with that reading too.
+
+### Documentation
+
+- The audience and the key id take printable ASCII characters without spaces; the docs and the
+  error texts did not say that a space is refused.
+- The README says that the `reqwest` feature turns on no TLS backend, and which captured requests a
+  restarted verifier accepts again.
+- `SignedClient::new` says how a path is rewritten before it is signed and sent.
+- A redirect that reqwest follows hands over all five signing headers, and the signature can still
+  be good for one request to the real server. The docs said that only the key id and epoch leak.
+- A protected router that is `nest`ed accepts a request signed for the target without the prefix.
+  The docs said that it refuses every request.
+- The README says that an outsider can tell a known key id from an unknown one, and `Clock` that a
+  verifier reads it while its replay cache is locked.
+- Corrections to what `ReplayCache` is for, what `SystemClock` does before 1970, how much memory the
+  replay cache takes, and what the signature covers.
+
 ## [0.1.2](https://github.com/osdlc/osdlc/compare/signed-request/v0.1.1...signed-request/v0.1.2) - 2026-12-13
 
 ### Other
 
 - update Cargo.toml dependencies
 
-## [0.1.1] - Unreleased
+## [0.1.1] - 2026-12-05
 
 First public release. HMAC-SHA256 signing and verification of requests between two services that
 share a per-peer key, with a clock-skew window, a bounded replay cache and optional axum and

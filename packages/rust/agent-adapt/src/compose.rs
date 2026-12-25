@@ -16,8 +16,11 @@
 //! files to an [`crate::ExportedTree`]. A bundle carries no MCP servers;
 //! a caller renders those separately and extends the tree.
 
+use std::path::Path;
+
 use crate::mcp::McpCapability;
-use crate::render::{render_plugin_manifest, render_role_md, role_path};
+use crate::paths::join_within;
+use crate::render::{render_plugin_manifest, render_role_md};
 use crate::{
     AgentCapability, ExportedFile, ExportedFileType, ExportedTree, HookCapability, PluginBundle,
     Result, ScriptCapability, SkillCapability,
@@ -28,15 +31,21 @@ use crate::{
 /// No capability trait and no runtime call: a role is authoring content no
 /// runtime has a native container for, and writing it in this crate's own
 /// shape is what keeps a bundle's roles from vanishing out of every export.
-fn push_roles(tree: &mut ExportedTree, bundle: &PluginBundle) {
+///
+/// # Errors
+///
+/// [`crate::Error::UnsafePath`] if a role's slug is not a safe relative path:
+/// like an agent's, it becomes a filename without being slugified.
+fn push_roles(tree: &mut ExportedTree, bundle: &PluginBundle) -> Result<()> {
     for role in &bundle.roles {
         tree.push(ExportedFile {
-            path: role_path(role),
+            path: join_within(Path::new("roles"), format!("{}.md", role.slug))?,
             content: render_role_md(role).into_bytes(),
             kind: ExportedFileType::Role,
             executable: false,
         });
     }
+    Ok(())
 }
 
 /// Render an entire [`PluginBundle`] into an [`ExportedTree`] for a
@@ -58,7 +67,7 @@ where
     for skill in &bundle.skills {
         tree.extend(runtime.render_skill(skill)?);
     }
-    push_roles(&mut tree, bundle);
+    push_roles(&mut tree, bundle)?;
     for agent in &bundle.agents {
         tree.extend(runtime.render_agent(agent)?);
     }
@@ -98,7 +107,7 @@ where
     for skill in &bundle.skills {
         tree.extend(runtime.render_skill(skill)?);
     }
-    push_roles(&mut tree, bundle);
+    push_roles(&mut tree, bundle)?;
     for agent in &bundle.agents {
         tree.extend(runtime.render_agent(agent)?);
     }
@@ -197,7 +206,7 @@ mod tests {
         ] {
             let role = tree
                 .iter()
-                .find(|f| f.path.to_string_lossy() == "roles/expert-reviewer.md")
+                .find(|f| f.path == Path::new("roles/expert-reviewer.md"))
                 .expect("the role travels");
             assert_eq!(role.kind, ExportedFileType::Role);
             assert!(role.text().unwrap().contains("You are an expert reviewer."));
@@ -206,6 +215,21 @@ mod tests {
                 .find(|f| f.path.to_string_lossy() == "MANIFEST.md")
                 .expect("the manifest");
             assert!(manifest.text().unwrap().contains("`expert-reviewer`"));
+        }
+    }
+
+    #[test]
+    fn a_role_slug_that_walks_out_is_refused() {
+        let mut bundle = sample_bundle();
+        for slug in ["../../evil", "/tmp/evil"] {
+            bundle.roles[0].slug = slug.into();
+            for result in [
+                render_plugin(&ClaudeCode, &bundle),
+                render_plugin_no_mcp_no_hooks(&NpmPackage, &bundle),
+            ] {
+                let err = result.unwrap_err();
+                assert!(matches!(err, crate::Error::UnsafePath { .. }), "{err:?}");
+            }
         }
     }
 

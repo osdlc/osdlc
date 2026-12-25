@@ -1,7 +1,7 @@
 ---
 id: T-04
 type: task
-state: open
+state: done
 created: 2026-10-20
 ---
 
@@ -14,7 +14,10 @@ The Rust crate `path-guard` ships the 0.3.0 shape that
 `lexical` module, a `Guard` bound to one `Resolver`, absolute input, and the
 split error kinds. The 0.2 root functions are removed.
 
-## Today
+## Before
+
+Done in [#390](https://github.com/osdlc/osdlc/pull/390). This section says how
+the crate was before it.
 
 `packages/rust/path-guard/src/lib.rs` holds every item at the crate root.
 `resolve`, `contains` and `canonical_existing_prefix` use the real disk.
@@ -75,5 +78,5 @@ budget, an empty root and a `to_relative` miss. The crate has no `is_under`.
 - [x] `cargo semver-checks` expects the 0.3.0 bump.
 - [x] The README and CHANGELOG describe the new shape, each moved item and
       its replacement, and name the TS twin version.
-- [ ] The PR links the TS PR ([T-05](T-05-ts-0-3-0-api.md)), as the
+- [x] The TS change ([T-05](T-05-ts-0-3-0-api.md)) is in the same PR, as the
       [twin rule](../../../../../README.md#library-families) asks.

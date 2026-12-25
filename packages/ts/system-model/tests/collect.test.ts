@@ -661,6 +661,73 @@ describe('a probe past its timeout', () => {
   )
 })
 
+describe('a parse runner that asks its tool', () => {
+  // It asks without a look at `ctx.allowExec`: the runner it is given must refuse.
+  const asking = toolOf('asking', {
+    kind: 'parse',
+    collect: async (ctx: RunnerContext) => {
+      const res = await ctx.runner('asking').run(['list'], { cwd: ctx.root })
+      return {
+        status: 'ok',
+        tasks: [],
+        diagnostics: [{ severity: 'info', message: res.error ?? res.stdout }],
+      }
+    },
+  })
+
+  test.each([
+    ['allowExec false', { allowExec: false }],
+    ['allowExec unset', {}],
+  ])('starts nothing with %s, live or stored', async (_name, exec) => {
+    const dir = await root({ 'asking.txt': '' })
+    const cacheDir = await root({})
+    const fake = fakeRunners([{ binary: 'asking', argv: ['list'], stdout: 'ran' }])
+    const options = { discovery: 'walk' as const, makeRunner: fake.make, ...exec }
+    const project = createProject({ tools: [asking] })
+    const profile = await project.detect(dir, options)
+    const live = await project.runners.collect(profile, options)
+    const stored = await project.runners.collectAndCache(profile, cacheDir, options)
+    expect(fake.calls).toEqual([])
+    for (const catalog of [live, stored]) {
+      expect(catalog.reports[0]!.diagnostics[0]!.message).toContain('execution is not allowed')
+    }
+  })
+
+  test("a hook manager's hooks reader is refused too", async () => {
+    const dir = await root({ 'hm.txt': '' })
+    const fake = fakeRunners([])
+    const errors: Array<string | undefined> = []
+    const hm: ToolDef = {
+      id: 'hm',
+      roles: {
+        hookManager: {
+          configs: ['hm.txt'],
+          arm: () => ['hm', 'install'],
+          hooks: async (ctx) => {
+            errors.push((await ctx.runner('hm').run(['list'], { cwd: ctx.root })).error)
+            return []
+          },
+        },
+      },
+    }
+    await collect(dir, { ...walkOpts({ tools: [hm] }), makeRunner: fake.make })
+    expect(fake.calls).toEqual([])
+    expect(errors).toEqual(['hm was not run: execution is not allowed for this repository'])
+  })
+
+  test('runs it with allowExec, under the probe timeout and signal', async () => {
+    const dir = await root({ 'asking.txt': '' })
+    const fake = fakeRunners([{ binary: 'asking', argv: ['list'], stdout: 'ran' }])
+    const catalog = await collect(dir, {
+      ...walkOpts({ tools: [asking], allowExec: true, probeTimeoutMs: 4_000 }),
+      makeRunner: fake.make,
+    })
+    expect(catalog.reports[0]!.diagnostics[0]!.message).toBe('ran')
+    expect(fake.calls.map((c) => c.opts.timeoutMs)).toEqual([4_000])
+    expect(fake.calls[0]!.opts.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
 describe('probe timeout values', () => {
   const slow = (ms: number) =>
     toolOf('slow', {

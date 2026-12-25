@@ -8,8 +8,12 @@
 //! ├── agents/<slug>.md
 //! ├── scripts/<slug>.{sh,py,js}
 //! ├── hooks.json
-//! └── settings.json             (MCP config, Claude-Code-compatible shape)
+//! └── settings.json             (MCP config, in Claude Code's shape)
 //! ```
+//!
+//! Of these, Amp reads the skills. It takes MCP servers from the
+//! `amp.mcpServers` key of its own `.amp/settings.json`, and agents and hooks
+//! from plugin code (see this crate's `docs/harness-survey.md`).
 //!
 //! Amp uses the shared `.agents/` directory convention for skills (like
 //! Codex CLI) and keeps its own tool-name vocabulary where most names
@@ -143,17 +147,28 @@ impl DeclaresCapabilities for Amp {
     }
 }
 
-/// The derived asset claims plus the caveat the derivation cannot know: this
-/// crate renders a hooks file Amp does not read.
+/// The derived asset claims plus the caveats the derivation cannot know: this
+/// crate renders agents, a hooks file and an MCP config Amp does not read.
 fn assets() -> BTreeMap<AssetKind, Claim> {
     let mut assets = capabilities::derived_assets(RuntimeId::Amp);
-    let hook = assets
-        .get_mut(&AssetKind::Hook)
-        .expect("derived_assets answers every asset kind");
-    hook.note = Some(
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::Hook,
         "this crate writes `.agents/hooks.json`; Amp takes hooks as `.ts`/`.js` plugin modules and documents no such file",
+        PLUGINS,
     );
-    hook.evidence = Some(PLUGINS);
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::Agent,
+        "this crate writes `.agents/agents/<slug>.md`; Amp's subagents are defined by plugins, not by a file",
+        capabilities::HARNESS_SURVEY,
+    );
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::McpServer,
+        "this crate writes `mcpServers` in `.agents/settings.json`; Amp reads the `amp.mcpServers` key of `.amp/settings.json`",
+        capabilities::HARNESS_SURVEY,
+    );
     assets
 }
 

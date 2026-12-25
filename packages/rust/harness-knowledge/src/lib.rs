@@ -1,11 +1,11 @@
 //! Compiled facts about coding-agent harnesses, with a lookup.
 //!
 //! The Rust twin of [`@osdlc/harness-knowledge`](https://www.npmjs.com/package/@osdlc/harness-knowledge).
-//! The crate ships the same compiled JSON file: the binary a harness runs as,
-//! the flags for its permission modes, the environment variables that mark a
-//! process as inside it, where its config and skills live, which instruction
-//! files it reads. Every value carries a `basis`, a permalink to the statement
-//! that sets it.
+//! The crate ships the same compiled values as a JSON file: the binary a
+//! harness runs as, the flags for its permission modes, the environment
+//! variables that mark a process as inside it, where its config and skills
+//! live, which instruction files it reads. Every value carries a `basis`, a
+//! permalink to the statement that sets it.
 //!
 //! ```
 //! use harness_knowledge::{LookupQuery, Strength, fact, load_knowledge, lookup};

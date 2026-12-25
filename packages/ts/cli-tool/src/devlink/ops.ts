@@ -570,9 +570,10 @@ export interface StatusResult {
     legacy: string | null
   }
   /**
-   * `install` is the nearest project copy of the package above the cwd;
+   * `install` is the nearest project copy of the package above the cwd, `null`
+   * when there is none or the spec leaves the project layer off;
    * `suppressed` is true when the project layer is off: the spec has no
-   * `packageName` or sets `projectLayer: false`, a suppressor is set, or
+   * `packageName` or no `projectLayer: true`, a suppressor is set, or
    * `<NAME>_PROJECT=0`.
    */
   project: { var: string; install: string | null; suppressed: boolean }
@@ -642,7 +643,7 @@ export function status(spec: ToolSpec, opts: OpOptions = {}): StatusResult {
     },
     project: {
       var: projectVar(spec),
-      install: projectInstall(spec, cwd),
+      install: spec.projectLayer === true ? projectInstall(spec, cwd) : null,
       suppressed: !projectLayerActive(spec, env, isSuppressed),
     },
     self: opts.self ?? null,

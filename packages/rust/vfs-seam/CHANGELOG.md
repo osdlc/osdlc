@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `MemVfs` and `PreviewVfs` give the error kinds `std::fs` does for a directory
+  read or written as a file (`IsADirectory`, was `AlreadyExists` or `NotFound`)
+  and for a file listed as a directory (`NotADirectory`, was `NotFound`).
+- `NativeVfs`, `MemVfs` and `PreviewVfs` refuse to move or remove the root, `.`
+  and `..` with `InvalidInput`. `NativeVfs` emptied the current directory for
+  `remove(".")` before it failed.
+
+### Fixed
+
+- `PreviewVfs` answers as the real run does in more cases:
+  - A rename of a directory with a symlink to a directory, a dangling symlink
+    or an unreadable file in it is no longer refused. It no longer reads the
+    files it moves.
+  - What a rename moved keeps its modification time, and a symlink is still a
+    symlink at its new path (`is_symlink`, `metadata`, `read_link`).
+  - `read_link` no longer gives the text of a link the run removed or wrote
+    over.
+  - A dangling symlink can be renamed and removed, and is in the way of a
+    rename and of `create_dir_all`.
+  - `create_dir_all` leaves the directories that are already there as they
+    are. A symlinked one was listed as a directory, so a walk went into it.
+  - A write to a symlink that points to a directory replaces the link.
+  - A directory that cannot be listed is a directory, not a file.
+  - A bare file name (`a.md`) and `.` work over `NativeVfs`.
+  - Reading, or a `write_if` on, a directory the preview created is an error,
+    where `write_if` with `Expect::Etag` gave a conflict.
+- `normalize` keeps a `..` that has nothing in front of it to take: `../a` is
+  `../a`, where it was `a`. So `MemVfs`, `PreviewVfs` and the default
+  `canonicalize` no longer answer for a file in the wrong directory.
+- `MemVfs` takes a bare file name, and the root and `.` always exist. `insert`
+  of one failed with `NotFound`.
+- `MemVfs`: a write moves the modification time also when `set_modified_ns` had
+  set it to the time that write would have had.
+- `NativeVfs::read_dir` returns the error when a listing breaks off, not the
+  entries it had read so far.
+- `NativeVfs::rename` names the destination in the error when the destination's
+  parent directory is missing. It named the source.
+
 ## [0.3.1](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.3.0...vfs-seam/v0.3.1) - 2026-12-13
 
 ### Other

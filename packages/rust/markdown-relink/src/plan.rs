@@ -1,11 +1,10 @@
 //! The planner: what a rename would do, computed without touching anything.
 //!
-//! The stages, in order, are the pipeline's: validate,
-//! detect collisions, build the path map, resolve, re-express — collapsed to
-//! the single-entry case:
+//! The stages, in order, for one note ([`crate::bundle`] runs the same ones
+//! over a folder):
 //!
 //! 1. **Guard** both paths (lexical, then symlink-resolved containment), and
-//!    refuse the classes a v1 rename must not perform.
+//!    refuse the classes a rename must not perform.
 //! 2. **Detect the collision** — including the one a case-insensitive
 //!    filesystem hides.
 //! 3. **Build the path map** and, from it, the *hypothetical* corpus: the
@@ -43,10 +42,10 @@ use crate::{ByteEdit, Diagnostic, DiagnosticCode, FileEdits, FileEtag, RenamePla
 
 /// Where each moved item lands: source vault-relative path → destination.
 ///
-/// One entry in v1. It is a map rather than a pair because it is the thing
-/// every rewrite decision is looked up in, and the moment a folder move or a
-/// bulk restructure arrives the only change is how many
-/// entries go in — not how anything reads it.
+/// One entry for a single note, one per file for a bundle. It is a map rather
+/// than a pair because it is the thing every rewrite decision is looked up in,
+/// so the two differ only in how many entries go in — not in how anything
+/// reads it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PathMap {
     entries: BTreeMap<String, String>,
@@ -98,9 +97,10 @@ pub(crate) enum Resolution {
     /// Exactly one file does.
     Unique(String),
     /// Several do. The payload is the one
-    /// [`markdown_link::LinkIndex`] would pick — shallowest
-    /// path, then collation order — because a link that is ambiguous still
-    /// *goes* somewhere and a preview has to say where.
+    /// [`markdown_link::LinkIndex`] would pick — one in the linking note's
+    /// folder, else the path with the fewest characters, then collation order —
+    /// because a link that is ambiguous still *goes* somewhere and a preview
+    /// has to say where.
     Ambiguous(String),
 }
 
@@ -144,7 +144,7 @@ pub(crate) struct Corpus {
     by_key: HashMap<String, Vec<String>>,
 }
 
-/// Whether a vault-relative path is a note, by `LinkIndex::build`'s own rule.
+/// Whether a vault-relative path is a note: it ends in `.md`, in any case.
 ///
 /// The char-boundary guard is [`markdown_link::strip_md_ext`]'s, for its reason: the
 /// vault has Cyrillic and CJK note names, and `&path[path.len() - 3..]` panics
@@ -157,11 +157,15 @@ pub(crate) fn is_note(path: &str) -> bool {
         && path[path.len() - 3..].eq_ignore_ascii_case(".md")
 }
 
-/// The string suffixes are taken of: a note without its extension, anything
-/// else whole (an attachment is addressed with its extension).
+/// The path a wikilink spells: a note without its extension, anything else
+/// whole (an attachment is addressed with its extension).
+///
+/// A note keeps its extension where the name without it would be read as
+/// another one: `x.md.md` is `[[x.md.md]]`, since `[[x.md]]` means `x.md`.
 pub(crate) fn key_path(path: &str) -> String {
-    if is_note(path) {
-        markdown_link::strip_md_ext(path)
+    let stem = markdown_link::strip_md_ext(path);
+    if markdown_link::normalize_target(&stem) == markdown_link::normalize_target(path) {
+        stem
     } else {
         path.to_string()
     }
@@ -186,7 +190,9 @@ impl Corpus {
 
         let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
         for path in sorted {
-            for suffix in markdown_link::suffixes(&key_path(path)) {
+            // The path as written, extension included: `normalize_target`
+            // drops one `.md`, and a second strip here would take another.
+            for suffix in markdown_link::suffixes(path) {
                 let slot = by_key
                     .entry(markdown_link::normalize_target(&suffix))
                     .or_default();
@@ -234,23 +240,27 @@ impl Corpus {
         }
     }
 
+    /// The file a `./` or `../` target names from the folder of `from`:
+    /// `LinkIndex::resolve_from`'s first step. `None` for any other target and
+    /// for one that names no file.
+    pub fn resolve_relative(&self, target: &str, from: &str) -> Option<&str> {
+        let joined = markdown_link::join_relative(target, from)?;
+        let key = markdown_link::normalize_target(&joined);
+        self.by_key
+            .get(&key)?
+            .iter()
+            .find(|p| markdown_link::normalize_target(p) == key)
+            .map(String::as_str)
+    }
+
     /// `LinkIndex::resolve_from`'s relative `./` / `../` step, then
     /// [`Self::resolve_strict`], then `LinkIndex::resolve`'s pathed-miss
     /// basename fallback — what the app considers this link to point at right
     /// now, which is what "does this link point at the rename subject" has to
     /// mean.
     pub fn resolve_lenient(&self, target: &str, from: &str) -> Option<String> {
-        // A `./` / `../` target names one path from `from`'s folder — the
-        // same step `LinkIndex::resolve_from` takes first.
-        if let Some(joined) = markdown_link::join_relative(target, from) {
-            let key = markdown_link::normalize_target(&joined);
-            if let Some(hit) = self
-                .by_key
-                .get(&key)
-                .and_then(|c| c.iter().find(|p| markdown_link::normalize_target(p) == key))
-            {
-                return Some(hit.clone());
-            }
+        if let Some(hit) = self.resolve_relative(target, from) {
+            return Some(hit.to_string());
         }
         let key = markdown_link::normalize_target(target);
         if let Some(hit) = self.resolve_key(&key, from).target() {
@@ -270,13 +280,13 @@ impl Corpus {
     ///
     /// Returns the path's own segment count when **no** suffix isolates it —
     /// two files whose paths differ only by case are one key and two
-    /// candidates, and there is no longer form to reach for. The caller cannot
-    /// tell that case from a genuine answer by the number alone, which is why
+    /// candidates, `a/b.md` is also the tail of `x/a/b.md`, and there is no
+    /// longer form to reach for. The caller cannot tell that case from a
+    /// genuine answer by the number alone, which is why
     /// [`Self::qualified_form`] re-asks the corpus rather than trusting it.
     pub fn minimum_unambiguous_depth(&self, path: &str) -> usize {
-        let kp = key_path(path);
-        let total = kp.split('/').count();
-        for (i, suffix) in markdown_link::suffixes(&kp).into_iter().enumerate() {
+        let total = path.split('/').count();
+        for (i, suffix) in markdown_link::suffixes(path).into_iter().enumerate() {
             let key = markdown_link::normalize_target(&suffix);
             if self
                 .by_key
@@ -296,20 +306,24 @@ impl Corpus {
     }
 
     /// The form to write for `path`, never less qualified than the author's own
-    /// spelling was. Also reports whether ambiguity — rather than the author's
-    /// taste — is what forced the qualification, which is the difference
-    /// between a silent rewrite and an `ambiguous_link` diagnostic.
+    /// spelling was, and encoded for a wikilink. Also reports whether ambiguity
+    /// — rather than the author's taste — is what forced the qualification,
+    /// which is the difference between a silent rewrite and an `ambiguous_link`
+    /// diagnostic.
     pub fn qualified_form(&self, path: &str, author_depth: usize) -> (String, bool) {
         let minimum = self.minimum_unambiguous_depth(path);
-        let text = suffix_at_depth(&key_path(path), minimum.max(author_depth.max(1)));
+        let text = rewrite::encode_wikilink(&suffix_at_depth(
+            &key_path(path),
+            minimum.max(author_depth.max(1)),
+        ));
         // Two different reasons to say `ambiguous_link`, and the second is the
         // one a depth alone cannot express. `minimum > 1` is the ordinary case:
         // the bare name would collide, so the form is qualified. The other is
         // that the form written is ambiguous *anyway* — when no suffix isolates
         // the file, `minimum_unambiguous_depth` has nothing to return but the
-        // total, and qualifying further is not available. The link still goes
-        // somewhere and is still worth writing; writing it silently is the only
-        // thing worse.
+        // total. `rewrite::plan_link` then writes a path from the linking note
+        // where this form would open another file. Either way the link is worth
+        // writing; writing it silently is the only thing worse.
         let settled = matches!(self.resolve_strict(&text), Resolution::Unique(hit) if hit == path);
         (text, minimum > 1 || !settled)
     }
@@ -332,7 +346,8 @@ pub(crate) fn suffix_at_depth(path_no_ext: &str, depth: usize) -> String {
 /// # Errors
 ///
 /// Returns [`TransformError::Path`] when `from`, `to` or `vault_dir` fails the
-/// path guard. A refused plan is not an error: it comes back as `Ok` with
+/// path guard, and [`TransformError::Io`] when the note at `from` cannot be
+/// read. A refused plan is not an error: it comes back as `Ok` with
 /// [`RenamePlan::conflict`] set.
 pub fn plan(
     vfs: &dyn Vfs,
@@ -404,12 +419,12 @@ pub fn plan(
     // is reported and left alone.
     //
     // In practice this is nearly always the shadowed-name case — two
-    // `Alpha.md`, one shallower, and a bare `[[Alpha]]` that means the other
+    // `Alpha.md`, one at a shorter path, and a bare `[[Alpha]]` that means the other
     // one — rather than a link resolving to nothing, because the basename
     // fallback means a name the subject answers to usually resolves *somewhere*.
     // Both are the same finding from the user's side ("this looked like a link
     // to the note and it is not"), so they share a code and differ in detail.
-    let subject_stem = markdown_link::normalize_target(&key_path(&from));
+    let subject_stem = markdown_link::normalize_target(&from);
     let subject_base = subject_stem
         .rsplit('/')
         .next()
@@ -443,22 +458,9 @@ pub fn plan(
         }
     }
 
-    // Frontmatter, from the snapshot's already-parsed values. See the module
-    // docs on why these are diagnosed rather than rewritten.
-    for (path, refs) in facts.frontmatter.iter() {
-        for reference in refs.iter() {
-            if pre.resolve_lenient(&reference.target, path).as_deref() == Some(from.as_str()) {
-                diagnostics.push(Diagnostic {
-                    code: DiagnosticCode::FrontmatterLinkUntouched,
-                    note_path: path.clone(),
-                    detail: format!(
-                        "frontmatter `{}` names this note; frontmatter is not rewritten",
-                        reference.field.as_deref().unwrap_or("(value)")
-                    ),
-                });
-            }
-        }
-    }
+    report_frontmatter(facts, &pre, &mut diagnostics, |hit| {
+        (hit == from).then(|| "this note".to_string())
+    });
 
     let (files, mut expect) = inbound_rewrites(
         vfs,
@@ -470,7 +472,7 @@ pub fn plan(
         &post,
         facts.split,
         &mut diagnostics,
-    )?;
+    );
 
     // The subject is always in the CAS set, edits or none: "the note I am about
     // to move is the one you previewed" is a claim worth checking even when the
@@ -482,12 +484,7 @@ pub fn plan(
         });
     }
     expect.sort_by(|a, b| a.path.cmp(&b.path));
-    diagnostics.sort_by(|a, b| {
-        a.note_path
-            .cmp(&b.note_path)
-            .then_with(|| a.code.as_str().cmp(b.code.as_str()))
-            .then_with(|| a.detail.cmp(&b.detail))
-    });
+    sort_diagnostics(&mut diagnostics);
 
     Ok(RenamePlan {
         from,
@@ -553,6 +550,10 @@ pub fn plan_redirect(
     let post = Corpus::build(&remaining);
 
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let subject = noun(&from);
+    report_frontmatter(facts, &pre, &mut diagnostics, |hit| {
+        (hit == from).then(|| format!("this {subject}"))
+    });
     let candidates = linking_notes(facts, &pre, &from);
     let (files, mut expect) = inbound_rewrites(
         vfs,
@@ -564,8 +565,9 @@ pub fn plan_redirect(
         &post,
         facts.split,
         &mut diagnostics,
-    )?;
+    );
     expect.sort_by(|a, b| a.path.cmp(&b.path));
+    sort_diagnostics(&mut diagnostics);
 
     Ok(RenamePlan {
         from,
@@ -594,6 +596,55 @@ fn linking_notes<'a>(facts: &'a VaultFacts, pre: &Corpus, from: &str) -> Vec<&'a
         .collect()
 }
 
+/// Reports every frontmatter value whose file `names` describes: the values
+/// are the snapshot's already-parsed ones. See the module docs on why they are
+/// diagnosed rather than rewritten.
+pub(crate) fn report_frontmatter(
+    facts: &VaultFacts,
+    pre: &Corpus,
+    diagnostics: &mut Vec<Diagnostic>,
+    names: impl Fn(&str) -> Option<String>,
+) {
+    for (path, refs) in facts.frontmatter.iter() {
+        for reference in refs.iter() {
+            let Some(what) = pre
+                .resolve_lenient(&reference.target, path)
+                .and_then(|hit| names(&hit))
+            else {
+                continue;
+            };
+            diagnostics.push(Diagnostic {
+                code: DiagnosticCode::FrontmatterLinkUntouched,
+                note_path: path.clone(),
+                detail: format!(
+                    "frontmatter `{}` names {what}; frontmatter is not rewritten",
+                    reference.field.as_deref().unwrap_or("(value)")
+                ),
+            });
+        }
+    }
+}
+
+/// By note, then code, then detail, so a preview reads the same every time.
+pub(crate) fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
+    diagnostics.sort_by(|a, b| {
+        a.note_path
+            .cmp(&b.note_path)
+            .then_with(|| a.code.as_str().cmp(b.code.as_str()))
+            .then_with(|| a.detail.cmp(&b.detail))
+    });
+}
+
+/// A linking note's bytes, or `None` when it cannot be read or its path leads
+/// out of the vault, such as through a symlink. One such note must not fail a
+/// plan over all the others.
+pub(crate) fn read_note(vfs: &dyn Vfs, vault_dir: &Path, rel: &str) -> Option<Vec<u8>> {
+    let abs = markdown_vault_fs::path::guard(vfs)
+        .resolve(vault_dir, rel)
+        .ok()?;
+    vfs.read_file(&abs).ok()
+}
+
 /// The byte edits that repoint every link in `candidates` resolving to
 /// `from` (against `pre`) at `to` (as `post` resolves it), and the etags they
 /// were computed against. Shared by [`plan`] and [`plan_redirect`].
@@ -610,15 +661,16 @@ fn inbound_rewrites(
     post: &Corpus,
     split: SplitMode,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Result<(Vec<FileEdits>, Vec<FileEtag>), TransformError> {
+) -> (Vec<FileEdits>, Vec<FileEtag>) {
     let mut files: Vec<FileEdits> = Vec::new();
     let mut expect: Vec<FileEtag> = Vec::new();
 
     for note_path in candidates {
         let note_path = (*note_path).clone();
-        let abs = markdown_vault_fs::path::guard(vfs).resolve(vault_dir, &note_path)?;
-        let Ok(bytes) = vfs.read_file(&abs) else {
-            // Unreadable now, cached a moment ago. Not an error — a plan over
+        // Only the subject itself moves with a single-note plan.
+        let note_after = if note_path == from { to } else { &note_path };
+        let Some(bytes) = read_note(vfs, vault_dir, &note_path) else {
+            // Unreadable now, listed a moment ago. Not an error — a plan over
             // thousands of notes must not die on one, and the file is simply
             // absent from the rewrite set (and so from `expect`, which is what
             // makes `execute` skip rather than guess) — but not silence either.
@@ -640,9 +692,8 @@ fn inbound_rewrites(
         // undecodable byte widens into a three-byte U+FFFD — so every edit after
         // the first bad byte would splice three bytes further along than it
         // meant to, in a file the user cannot then repair. Skipped, and said out
-        // loud. (Every producer of `facts.links` reads notes as UTF-8, so this
-        // is the file having changed since the snapshot — the same staleness
-        // window the read above stands in.)
+        // loud. (The snapshot does decode lossily, so a note that never was
+        // UTF-8 has links there and gets here.)
         let Ok(content) = std::str::from_utf8(&bytes) else {
             diagnostics.push(Diagnostic {
                 code: DiagnosticCode::InvalidUtf8Candidate,
@@ -676,17 +727,18 @@ fn inbound_rewrites(
                 continue;
             };
             let current = &body[span.clone()];
-            match rewrite::plan_link(post, to, &link, current) {
+            match rewrite::plan_link(post, (from, to), note_after, &link, current) {
                 LinkOutcome::Unchanged => {}
-                LinkOutcome::Rewrite { text, qualified } => {
-                    if qualified {
+                LinkOutcome::Rewrite { text, note } => {
+                    if let Some(detail) = rewrite::detail(note, current, &text) {
                         diagnostics.push(Diagnostic {
                             code: DiagnosticCode::AmbiguousLink,
                             note_path: note_path.clone(),
-                            detail: format!(
-                                "`{current}` would be ambiguous after the move; qualified to `{text}`"
-                            ),
+                            detail,
                         });
+                    }
+                    if text == current {
+                        continue;
                     }
                     let offset = body_start + span.start;
                     edits.push(ByteEdit {
@@ -711,10 +763,10 @@ fn inbound_rewrites(
             edits,
         });
     }
-    Ok((files, expect))
+    (files, expect)
 }
 
-/// The classes of rename v1 refuses outright, each for a stated reason.
+/// The classes of rename this crate refuses outright, each for a stated reason.
 ///
 /// `pub(crate)` for [`crate::bundle`]: a bundle rename's entry note is refused
 /// on exactly the same grounds a single file's `from`/`to` are — same path,
@@ -770,7 +822,7 @@ fn noun(path: &str) -> &'static str {
 /// Whether the destination's basename exists in its directory **exactly** as
 /// spelled.
 ///
-/// `Path::exists` cannot answer this on a case-insensitive filesystem, where it
+/// [`Vfs::exists`] cannot answer this on a case-insensitive filesystem, where it
 /// says yes for `ALPHA.md` because `Alpha.md` is there. Listing the directory
 /// and comparing byte for byte is the portable way to ask "is there a second,
 /// distinct file", which is the only thing a case-only rename has to refuse.

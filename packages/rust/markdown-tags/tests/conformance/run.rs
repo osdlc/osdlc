@@ -1,7 +1,7 @@
 //! What this crate gives for one case of the markdown-tags conformance suite,
 //! `packages/conformance/markdown-tags/suite.json`.
 //!
-//! Shared by the generator (`write.rs`, which writes every `expect` from it)
+//! Shared by the generator (`write.rs`, which writes every `expect` it can from it)
 //! and the runner (`tests/conformance.rs`, which checks every `expect` against
 //! it). Both include it with `#[path]`, so it is not a test of its own.
 

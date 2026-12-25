@@ -141,8 +141,8 @@ queue empties, it returns `null`.
 The empty string is the one exception to "shortest wins". Two matchers that can match nothing
 (`*` and `*`, which every `**` step compiles to) both accept `""`. But a path segment is normally
 not empty, and an empty last segment in a witness is dropped by `parse`. So `""` is kept back and
-returned only when the two share nothing else. A segment that can only be empty still needs it:
-the middle segment of `a//b`, or an empty brace branch such as `{,x}`.
+returned only when the two share nothing else, such as `*` and the middle segment of `a//b`, or
+`{,x}` and `{,y}`.
 
 To take a pair of character edges together, the search needs one character both predicates
 accept. `commonChar(p1, p2, ci, disallowDot)` finds one by testing candidates against both
@@ -150,8 +150,9 @@ predicates with `testChar`. It tries every literal and class-range endpoint eith
 then a fixed `FALLBACK` alphabet (ASCII letters, digits, and `._-`). If none passes, it tries the
 characters just below and above each class range (`boundaryChars`). A set of ranges that shares a
 point shares one at such a boundary or at an endpoint, so this also finds a common character for
-two negated classes that between them exclude the whole fallback alphabet. `caseInsensitive` is
-applied here, per character, through `charEq` and `inRange` (ASCII case swap).
+two negated classes that between them exclude the whole fallback alphabet. Under `caseInsensitive`
+a range that covers `A`-`Z` covers `a`-`z` too, so `{`, the character after `z`, is tried as well.
+`caseInsensitive` is applied here, per character, through `charEq` and `inRange` (ASCII case swap).
 
 Because a `lit` edge fixes its exact character, the rebuilt common string is exact. That is what
 makes the witness a real path that matches both sides.

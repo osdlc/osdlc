@@ -225,7 +225,7 @@ Developed here, in this repository:
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
 - `packages/rust/schedule-spec` (`schedule-spec` on crates.io: cron and
   interval schedule math, and a plan for missed occurrences)
-- `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
+- `packages/rust/signed-request` (`signed-request` on crates.io:
   HMAC-SHA256 request signing and verification between two services, with a
   clock-skew window, a bounded replay cache and key rotation; optional axum
   middleware and reqwest client)
