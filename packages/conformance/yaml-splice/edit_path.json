@@ -1,7 +1,7 @@
 {
   "family": "yaml-splice",
   "reference": "rust",
-  "referenceVersion": "0.5.2",
+  "referenceVersion": "0.5.3",
   "sections": {
     "edit_path": {
       "description": "Edits by path: as `edit`, with `SetPath {path, value}`, `RemovePath {path}` and `RenamePath {path, to}`, where `path` is a list of mapping keys (strings) and sequence positions (non-negative integers). The top-level edits may appear in the same batch. The cases go through block mappings, block sequences and flow collections.",

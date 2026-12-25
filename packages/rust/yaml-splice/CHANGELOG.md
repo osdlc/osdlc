@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.3](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.2...yaml-splice/v0.5.3) - 2026-12-25
+
+### Fixed
+
+- give each Rust example its own name
+
 ### Fixed
 
 - A document nested more than 255 levels deep is refused as malformed YAML.

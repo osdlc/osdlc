@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.6](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.5...markdown-tags/v0.4.6) - 2026-12-25
+
+### Fixed
+
+- give each Rust example its own name
+
 ### Fixed
 
 - The `Obsidian` dialect loses no tag around a backslash that ends a paragraph: `[a](#x\`, a blank line, then `#y)` gives `x` and `y`.
