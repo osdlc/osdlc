@@ -74,10 +74,10 @@ reviews off your machine, so its resources stay free:
    review" below says. The `claude` workflow runs `/craft:code-review` and
    replies on the pull request.
 2. **A Claude Code cloud session.** When the workflow cannot run, run the
-   review in a cloud session that has this repository and the `craft` plugin.
-   If your own session already runs in the cloud, that one counts. Otherwise
-   start one: from a terminal, `claude --model <model> --cloud '<brief>'`;
-   without one, a one-off cloud scheduled task (`/schedule`). Brief it to run
+   review in a cloud session that has this repository. If your own session
+   already runs in the cloud, that one counts. Otherwise start one: from a
+   terminal, `claude --model <model> --cloud '<brief>'`; without one, a
+   one-off cloud scheduled task (`/schedule`). Brief it to run
    `/craft:code-review origin/<base> --head <branch>`, with the pull request's
    two branches, and to post the findings as a pull request comment. Two
    things are not this step: the paid `claude ultrareview`, and the Agent
