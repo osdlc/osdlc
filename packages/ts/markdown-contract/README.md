@@ -437,8 +437,11 @@ body as lines, not through the tree. Every ATX heading counts, an H1
 included; a section runs to the next heading of the same or a shallower
 level; a heading inside fenced code is not a heading; and a path needs its
 leading segments to be the nearest headings above the last one. A selector is
-tried as one heading's whole text before it is split on `#`. Each `select*`
-function returns the selection trimmed, or `undefined`:
+tried as one heading's whole text before it is split on `#`. A `^id` marker
+counts only outside fenced code, fences in list items and block quotes
+included; one under fenced code selects the whole fence, and one on a heading
+line, or alone right under a heading, selects just that heading. Each
+`select*` function returns the selection trimmed, or `undefined`:
 
 - `selectFragment(body, fragment?)`: no fragment the whole body, `^id` a
   block, anything else a heading selector;

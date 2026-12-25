@@ -21,10 +21,14 @@
  * - **A selector** is first tried as one heading's whole text, since a heading may contain `#`.
  *   Only when no heading has that text is it split on `#` into a path.
  * - **A block** `^id` is labelled by a marker at the end of a line (after whitespace) or alone
- *   on a line. Alone on its line, it labels the paragraph or list above it, blank lines skipped.
- *   At the end of a list item it labels that one item. At the end of any other line it labels
- *   the paragraph the line ends, walked back to a blank line or a heading. The marker is never
- *   part of the selection.
+ *   on a line, outside fenced code. Here fences follow CommonMark, inside list items and block
+ *   quotes too, as `@osdlc/markdown-link` reads them under `'commonmark'`. Alone on its line, a
+ *   marker labels the paragraph, list or fenced code above it, blank lines skipped. At the end of
+ *   a list item it labels that one item. At the end of any other line it labels the paragraph
+ *   the line ends. A paragraph, list or fenced code is walked back to a blank line or a heading,
+ *   and neither ends the walk inside fenced code. A marker on a heading line, or alone on the
+ *   line right under a heading, selects just that heading. The marker is never part of the
+ *   selection.
  *
  * Every selection is trimmed of surrounding whitespace. The `*Range` functions give the
  * selection as UTF-16 offsets into the body, which index a JavaScript string (the Rust crate
@@ -32,6 +36,11 @@
  * read as `\n`. Whitespace here is Unicode's `White_Space`, as Rust's `char::is_whitespace`
  * reads it: unlike JavaScript's `\s`, U+0085 counts and U+FEFF does not.
  */
+
+import type { Nodes, Root } from 'mdast'
+import type { Extension } from 'micromark-util-types'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 
 /** A selection's UTF-16 offsets into the body: `body.slice(start, end)` is its source. */
 export interface BodyRange {
@@ -251,13 +260,101 @@ export function selectHeading(body: string, selector: string): string | undefine
   return range && textOf(body, range)
 }
 
+/**
+ * CommonMark with raw HTML blocks turned off: the fences of the Rust crate's `markdown_link`
+ * `Fences` scan under `CodeRules::CommonMark`, which knows list items and block quotes but no
+ * HTML blocks, so a fence inside `<div>` is still a fence.
+ */
+const NO_HTML_BLOCKS: Extension = { disable: { null: ['htmlFlow'] } }
+const FENCE_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(function noHtmlBlocks() {
+    const data = this.data()
+    data.micromarkExtensions = [...(data.micromarkExtensions ?? []), NO_HTML_BLOCKS]
+  })
+
+/** `^ {0,3}(`{3,}|~{3,})` at a code node's start: a fence, not indented code. */
+const FENCE_START = /^ {0,3}(`{3,}|~{3,})/
+
+/** Whether `line`, indent aside, is a fence run that closes a fence opened by `run`. */
+function closesFence(line: string, run: string): boolean {
+  const close = /^[ \t]*(`+|~+)[ \t]*$/.exec(line)?.[1]
+  return close !== undefined && close[0] === run[0] && close.length >= run.length
+}
+
+/**
+ * Whether each line is part of fenced code, its marker lines included. The fences are the `code`
+ * nodes of a CommonMark parse that start with a fence run, so a fence in a list item or a block
+ * quote counts and ends where its container does. The crate's line scan reads a few lines
+ * differently, a tab-indented fence line in a list item among them, since the parser follows
+ * CommonMark's tab stops.
+ */
+function fenced(body: string, lines: Line[]): boolean[] {
+  const mask = lines.map(() => false)
+  if (!body.includes('```') && !body.includes('~~~')) return mask
+  // These lines read a byte order mark as text, which starts no fence, and read a lone `\r` as
+  // part of its line. The parser would skip the mark and break the line, so a letter and a
+  // space stand in for them, keeping the offsets and the lines.
+  const source = body.replace(/^\uFEFF/, 'x').replace(/\r(?!\n)/g, ' ')
+  const lineAt = (offset: number): number => {
+    let low = 0
+    let high = lines.length - 1
+    while (low < high) {
+      const mid = (low + high + 1) >> 1
+      if (lines[mid]!.start <= offset) low = mid
+      else high = mid - 1
+    }
+    return low
+  }
+  const walk = (node: Nodes, inQuote: boolean): void => {
+    if (node.type === 'code') {
+      const from = node.position?.start.offset
+      const to = node.position?.end.offset
+      if (from === undefined || to === undefined) return
+      const run = FENCE_START.exec(source.slice(from))?.[1]
+      if (run === undefined) return
+      const first = lineAt(from)
+      // The end is exclusive, and may be the start of the line after the code.
+      let last = lineAt(Math.max(from, to - 1))
+      // A blank line continues a list item, so it is inside a fence the item leaves open, as it
+      // is inside one left open at the top level. A blank line ends a block quote.
+      if (!inQuote && !(last > first && closesFence(lines[last]!.text, run))) {
+        while (last + 1 < lines.length && trim(lines[last + 1]!.text) === '') last++
+      }
+      for (let i = first; i <= last; i++) mask[i] = true
+      return
+    }
+    if ('children' in node) {
+      for (const child of node.children) walk(child, inQuote || node.type === 'blockquote')
+    }
+  }
+  walk(FENCE_PROCESSOR.parse(source) as Root, false)
+  return mask
+}
+
 /** The block `^id` labels, as a range of `body`. The module doc gives the three shapes. */
 export function selectBlockRange(body: string, id: string): BodyRange | undefined {
   const lines = linesOf(body)
-  const startsParagraph = (i: number): boolean =>
-    i === 0 || trim(lines[i - 1]!.text) === '' || atxHeading(lines[i - 1]!.text) !== undefined
+  const inFence = fenced(body, lines)
+  const isHeading = (i: number): boolean => !inFence[i] && atxHeading(lines[i]!.text) !== undefined
+  // The first line of the block that ends on line `end`: up to a blank line or a heading, or
+  // `end` itself when it is a heading. A blank line in fenced code is part of the block, unless
+  // the code ends there because the list item or quote around it does.
+  const blockStart = (end: number): number => {
+    let start = end
+    while (
+      start > 0 &&
+      !isHeading(start) &&
+      !isHeading(start - 1) &&
+      ((inFence[start - 1]! && inFence[start]!) || trim(lines[start - 1]!.text) !== '')
+    ) {
+      start--
+    }
+    return start
+  }
 
   for (let index = 0; index < lines.length; index++) {
+    if (inFence[index]) continue
     const line = lines[index]!
     const caretAt = blockMarkerPosition(line.text, id)
     if (caretAt === undefined) continue
@@ -267,16 +364,12 @@ export function selectBlockRange(body: string, id: string): BodyRange | undefine
       while (end >= 0 && trim(lines[end]!.text) === '') end--
       // A marker with nothing above it labels nothing.
       if (end < 0) break
-      let start = end
-      while (!startsParagraph(start)) start--
-      return span(body, lines, start, end)
+      return span(body, lines, blockStart(end), end)
     }
 
     const cleanedEnd = line.start + trimEndLength(line.text.slice(0, caretAt))
     if (isListItem(line.text)) return trimmed(body, line.start, cleanedEnd)
-    let start = index
-    while (!startsParagraph(start)) start--
-    return trimmed(body, lines[start]!.start, cleanedEnd)
+    return trimmed(body, lines[blockStart(index)]!.start, cleanedEnd)
   }
   return undefined
 }

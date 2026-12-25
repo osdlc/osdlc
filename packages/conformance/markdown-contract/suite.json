@@ -6162,6 +6162,238 @@
               22
             ]
           }
+        },
+        {
+          "name": "select_fragment: a marker under fenced code selects the whole fence",
+          "input": {
+            "body": "Install:\n\n```sh\n# deps\n\nnpm i\n```\n\n^code\n",
+            "fragment": "^code"
+          },
+          "expect": {
+            "text": "```sh\n# deps\n\nnpm i\n```",
+            "range": [
+              10,
+              33
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker inside a fence is not a marker",
+          "input": {
+            "body": "```\na ^x\n^x\n```\n\nreal ^x\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              17,
+              21
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker only inside a fence is none",
+          "input": {
+            "body": "```\na ^x\n```\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a marker in a fence inside a list item is not a marker",
+          "input": {
+            "body": "1. step\n\n    ```sh\n    run ^id\n    ```\n\nreal ^id\n",
+            "fragment": "^id"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              40,
+              44
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker in a fence inside a block quote is not a marker",
+          "input": {
+            "body": "> ```\n> a ^q\n> ```\n\nreal ^q\n",
+            "fragment": "^q"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              20,
+              24
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker after a fence a block quote ended",
+          "input": {
+            "body": "> ```\n> a\n\nafter ^q\n",
+            "fragment": "^q"
+          },
+          "expect": {
+            "text": "after",
+            "range": [
+              11,
+              16
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker after an unclosed fence is none",
+          "input": {
+            "body": "```\ncode\n\nmore ^u\n",
+            "fragment": "^u"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a marker after a tilde fence",
+          "input": {
+            "body": "~~~\n```\n^t\n~~~\n\nreal ^t\n",
+            "fragment": "^t"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              16,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker under a tilde fence with a blank line",
+          "input": {
+            "body": "~~~\na\n\nb\n~~~\n^t\n",
+            "fragment": "^t"
+          },
+          "expect": {
+            "text": "~~~\na\n\nb\n~~~",
+            "range": [
+              0,
+              12
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence indented four spaces does not hide a marker",
+          "input": {
+            "body": "para\n\n    ```\n    code ^i\n",
+            "fragment": "^i"
+          },
+          "expect": {
+            "text": "```\n    code",
+            "range": [
+              10,
+              22
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker on a heading selects the heading",
+          "input": {
+            "body": "para\n## H ^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "## H",
+            "range": [
+              5,
+              9
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker under a heading selects the heading",
+          "input": {
+            "body": "para\n## H\n^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "## H",
+            "range": [
+              5,
+              9
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading inside a fence does not stop the walk",
+          "input": {
+            "body": "```\n# not a heading\nx\n```\n^f\n",
+            "fragment": "^f"
+          },
+          "expect": {
+            "text": "```\n# not a heading\nx\n```",
+            "range": [
+              0,
+              25
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a blank line in a fence a list item leaves open",
+          "input": {
+            "body": "- ```\n  a\n\n```\nb\n```\n^x\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": "- ```\n  a\n\n```\nb\n```",
+            "range": [
+              0,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence inside an HTML block is still a fence",
+          "input": {
+            "body": "<div>\n```\na ^h\n```\n</div>\n\nreal ^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              27,
+              31
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence run after a byte order mark opens no fence",
+          "input": {
+            "body": "﻿```\na ^b\n```\n\nreal ^b\n",
+            "fragment": "^b"
+          },
+          "expect": {
+            "text": "﻿```\na",
+            "range": [
+              0,
+              8
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a lone carriage return does not break a line",
+          "input": {
+            "body": "a\r```\nb ^c\n",
+            "fragment": "^c"
+          },
+          "expect": {
+            "text": "a\r```\nb",
+            "range": [
+              0,
+              7
+            ]
+          }
         }
       ]
     },
