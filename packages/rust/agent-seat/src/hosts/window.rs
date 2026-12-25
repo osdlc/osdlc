@@ -136,7 +136,7 @@ pub fn make_window_host(opts: WindowOptions) -> WindowHost {
         clock: WaitClock {
             sleep: opts.sleep,
             now: opts.now,
-            table: None,
+            ..Default::default()
         },
     }
 }

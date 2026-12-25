@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 
@@ -176,6 +176,15 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
       wait,
     })
 
+  /** Whether no process has such a command line any more: a kill takes a moment to show. */
+  const gone = async (matches: (line: string) => boolean): Promise<boolean> => {
+    for (const until = Date.now() + 5_000; ; await sleep(50)) {
+      const ps = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
+      if (ps.exitCode === 0 && !ps.stdout.split('\n').some(matches)) return true
+      if (Date.now() > until) return false
+    }
+  }
+
   test("returns the command's own exit code, after it has ended", () => {
     const file = join(root, 'ran.txt')
     const script = `sleep 0.7; printf %s "$AGENT_SEAT_SESSION_ID" > '${file}'; exit 7`
@@ -198,7 +207,7 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
     expect(waitDirs()).toEqual([])
   })
 
-  test('at the deadline the command and its children are stopped, also one that ignores a hangup', () => {
+  test('at the deadline the command and its children are stopped, also one that ignores a hangup', async () => {
     const file = join(root, 'late.txt')
     let deadlines = 0
     const script = `trap '' HUP; (sleep 60; echo late > '${file}') & sleep 60; echo late > '${file}'`
@@ -207,8 +216,7 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
     expect(launch(script, wait)).toBe(WAIT_TIMEOUT_EXIT)
     expect(Date.now() - from).toBeLessThan(15_000)
     expect(deadlines).toBe(1)
-    const left = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
-    expect(left.stdout).not.toContain(file)
+    expect(await gone((line) => line.includes(file))).toBe(true)
     expect(waitDirs()).toEqual([])
   }, 20_000)
 
@@ -245,7 +253,36 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
     expect(waitDirs()).toEqual([])
   }, 20_000)
 
-  test('a process table that can be read again in time is no error', () => {
+  test('a command that may not be killed is an error that names it', () => {
+    const kill = process.kill.bind(process)
+    const refused: number[] = []
+    const spy = vi.spyOn(process, 'kill').mockImplementation((pid, name) => {
+      if (name !== 'SIGKILL') return kill(pid, name)
+      const { stdout } = spawnRunner('ps').run(['-o', 'args=', '-p', String(pid)], {
+        cwd: root,
+        timeoutMs: 10_000,
+      })
+      if (!stdout.startsWith('sleep 45.3')) return kill(pid, name)
+      refused.push(pid)
+      throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
+    })
+    let deadlines = 0
+    const wait = { timeoutMs: 500, onDeadline: () => void deadlines++ }
+    try {
+      expect(() => launch("trap '' HUP; sleep 45.3; :", wait)).toThrow(
+        /this user may not stop .*\(pid \d+\)$/,
+      )
+    } finally {
+      spy.mockRestore()
+    }
+    expect(deadlines).toBe(0)
+    expect(refused).toHaveLength(1)
+    expect(pidAlive(refused[0]!)).toBe(true)
+    process.kill(refused[0]!, 'SIGKILL')
+    expect(waitDirs()).toEqual([])
+  }, 20_000)
+
+  test('a process table that can be read again in time is no error', async () => {
     const path = process.env['PATH']
     let failing = 0
     const pause = (ms: number): void => {
@@ -261,8 +298,7 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
       process.env['PATH'] = path
     }
     expect(failing).toBeGreaterThanOrEqual(3)
-    const left = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
-    expect(left.stdout.split('\n')).not.toContain('sleep 44.7')
+    expect(await gone((line) => line === 'sleep 44.7')).toBe(true)
   }, 20_000)
 
   test('a command is stopped after something has cleared its folder', async () => {

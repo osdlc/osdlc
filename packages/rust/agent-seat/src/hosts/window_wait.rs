@@ -47,12 +47,16 @@ pub fn window_wait_command(shell_command: &str, dir: &Path) -> String {
 /// Every process with its parent, or `None` when they cannot be read.
 type ReadTable = Arc<dyn Fn() -> Option<Vec<(i32, i32)>> + Send + Sync>;
 
-/// The pause, the clock and the process table of a wait; tests replace them.
+/// Sends a signal, and says whether that was refused, as [`signal`] does.
+type SendSignal = Arc<dyn Fn(i32, Stop) -> bool + Send + Sync>;
+
+/// What a wait asks of the system; tests replace it.
 #[derive(Default)]
 pub(crate) struct WaitClock {
     pub(crate) sleep: Option<Sleep>,
     pub(crate) now: Option<Clock>,
     pub(crate) table: Option<ReadTable>,
+    pub(crate) signal: Option<SendSignal>,
 }
 
 impl WaitClock {
@@ -65,6 +69,15 @@ impl WaitClock {
 
     fn now(&self) -> i64 {
         self.now.as_ref().map_or_else(now_ms, |f| f())
+    }
+
+    /// Signals each process, and returns those this user may not signal.
+    fn signal(&self, pids: impl IntoIterator<Item = i32>, stop: Stop) -> Vec<i32> {
+        let send = |pid: &i32| match &self.signal {
+            Some(f) => f(*pid, stop),
+            None => signal(*pid, stop),
+        };
+        pids.into_iter().filter(send).collect()
     }
 
     /// The processes under `root`, without it; `None` when the table cannot be
@@ -204,14 +217,14 @@ fn read_table() -> Option<Vec<(i32, i32)>> {
 }
 
 #[derive(Clone, Copy)]
-enum Stop {
+pub(crate) enum Stop {
     Hangup,
     Kill,
 }
 
-/// Signals each process, and returns those this user may not signal. One that
+/// Signals a process, and says whether this user may not signal it. One that
 /// has ended is passed over.
-fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) -> Vec<i32> {
+fn signal(pid: i32, stop: Stop) -> bool {
     #[cfg(unix)]
     {
         use rustix::process::{Pid, Signal, kill_process};
@@ -219,19 +232,16 @@ fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) -> Vec<i32> {
             Stop::Hangup => Signal::HUP,
             Stop::Kill => Signal::KILL,
         };
-        let refused = |pid: &i32| {
-            // Zero and a negative number would name a group of processes.
-            Some(*pid)
-                .filter(|p| *p > 0)
-                .and_then(Pid::from_raw)
-                .is_some_and(|p| kill_process(p, name) == Err(rustix::io::Errno::PERM))
-        };
-        pids.into_iter().filter(refused).collect()
+        // Zero and a negative number would name a group of processes.
+        Some(pid)
+            .filter(|p| *p > 0)
+            .and_then(Pid::from_raw)
+            .is_some_and(|p| kill_process(p, name) == Err(rustix::io::Errno::PERM))
     }
     #[cfg(not(unix))]
     {
-        let _ = (pids.into_iter().count(), stop);
-        Vec::new()
+        let _ = (pid, stop);
+        false
     }
 }
 
@@ -250,7 +260,7 @@ fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<
         return Ok(());
     };
     let running = clock.find_command(shell)?;
-    signal(running.iter().copied(), Stop::Hangup);
+    clock.signal(running.iter().copied(), Stop::Hangup);
     let until = clock.now().saturating_add(HANGUP_GRACE_MS);
     // The subshell has ended once it has reported; until then it may be about
     // to start the command.
@@ -262,13 +272,10 @@ fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<
     if open() {
         let found = clock.find_command(shell)?;
         // The subshell first, so that it starts nothing more.
-        refused.extend(signal([shell], Stop::Kill));
-        refused.extend(signal(found, Stop::Kill));
+        refused.extend(clock.signal([shell], Stop::Kill));
+        refused.extend(clock.signal(found, Stop::Kill));
     }
-    refused.extend(signal(
-        running.into_iter().filter(|p| alive(*p)),
-        Stop::Kill,
-    ));
+    refused.extend(clock.signal(running.into_iter().filter(|p| alive(*p)), Stop::Kill));
     if !refused.is_empty() {
         let pids: Vec<String> = refused.iter().map(i32::to_string).collect();
         return Err(HostError::launch(format!(
@@ -437,6 +444,15 @@ mod tests {
         }
     }
 
+    /// Whether `pid` ends: a kill takes a moment to show.
+    fn ends(pid: i32) -> bool {
+        let from = Instant::now();
+        while alive(pid) && from.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        !alive(pid)
+    }
+
     #[test]
     fn a_command_that_cannot_be_found_at_the_deadline_is_an_error() {
         let dir = WaitDir::make().expect("a folder");
@@ -450,7 +466,7 @@ mod tests {
         assert!(err.to_string().contains(&format!("(pid {shell})")), "{err}");
         assert!(alive(shell), "the shell still leads to the command");
         assert!(stop_command(&dir, Some(shell), &WaitClock::default()).is_ok());
-        assert!(!alive(shell));
+        assert!(ends(shell));
     }
 
     #[test]
@@ -501,7 +517,7 @@ mod tests {
         assert!(wait_for_window(&dir, &within(300), &clock).is_err());
         assert!(alive(shell));
         assert!(stop_command(&dir, Some(shell), &WaitClock::default()).is_ok());
-        assert!(!alive(shell));
+        assert!(ends(shell));
     }
 
     #[test]
@@ -519,7 +535,7 @@ mod tests {
         };
         let code = wait_for_window(&dir, &within(700), &clock);
         assert_eq!(code.ok(), Some(WAIT_TIMEOUT_EXIT));
-        assert!(!alive(shell));
+        assert!(ends(shell));
     }
 
     #[test]
@@ -535,12 +551,48 @@ mod tests {
 
     #[test]
     fn a_process_of_another_user_is_not_taken_for_ended() {
-        // Root may signal every process, so there is nothing to refuse then.
-        if rustix::process::geteuid().is_root() {
-            return;
+        use rustix::process::{Pid, test_kill_process};
+        assert!(!signal(i32::MAX, Stop::Hangup), "it does not exist");
+        // As root, or where process 1 is this user's own, there is none to try.
+        if test_kill_process(Pid::INIT) == Err(rustix::io::Errno::PERM) {
+            assert!(signal(1, Stop::Hangup));
         }
-        assert_eq!(signal([1], Stop::Hangup), [1]);
-        assert_eq!(signal([i32::MAX], Stop::Hangup), [0; 0]);
+    }
+
+    #[test]
+    fn a_command_that_may_not_be_killed_is_an_error_that_names_it() {
+        let dir = WaitDir::make().expect("a folder");
+        started(&dir, "sh -c \"trap '' HUP; sleep 9; :\"");
+        let shell = dir.number("pid").expect("the shell");
+        let clock = WaitClock {
+            signal: Some(Arc::new(move |pid, stop| {
+                let refuse = matches!(stop, Stop::Kill) && pid != shell;
+                refuse || signal(pid, stop)
+            })),
+            ..Default::default()
+        };
+        let calls = Arc::new(AtomicU32::new(0));
+        let seen = calls.clone();
+        let wait = WaitRequest {
+            on_deadline: Some(Arc::new(move || {
+                seen.fetch_add(1, Ordering::Relaxed);
+            })),
+            ..within(300)
+        };
+        let err = wait_for_window(&dir, &wait, &clock).expect_err("not stopped");
+        let text = err.to_string();
+        let (_, pids) = text.split_once("may not stop").expect("the reason");
+        let pids: Vec<i32> = pids
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|p| p.parse().ok())
+            .collect();
+        assert_eq!(pids.len(), 2, "the command and its child: {text}");
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert!(ends(shell), "what may be killed is");
+        for pid in pids {
+            assert!(alive(pid));
+            assert!(!signal(pid, Stop::Kill));
+        }
     }
 
     #[test]
