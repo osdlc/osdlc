@@ -31,6 +31,10 @@ test('unknown keys and wrong types are refused, each named', () => {
     },
   )
   assert.throws(() => readConfig({ shared: ['('] }), /shared has the wrong type/)
+  assert.throws(() => readConfig({ rustShared: ['('] }), /rustShared has the wrong type/)
+  assert.throws(() => readConfig({ rustTooling: 'checks' }), /rustTooling has the wrong type/)
+  assert.throws(() => readConfig({ rustReads: { 'a/': 'crate' } }), /rustReads has the wrong type/)
+  assert.deepEqual(readConfig({ rustReads: { 'a/': ['crate'] } }).rustReads, { 'a/': ['crate'] })
   assert.throws(() => readConfig({ scope: 'osdlc' }), /scope has the wrong type/)
   assert.throws(() => readConfig([]), /is not an object/)
 })
