@@ -35,9 +35,9 @@ request when the comment starts with `@cursor review`. It works like
   The sandbox is not enabled, and `GH_TOKEN` is kept out of the agent's environment.
   The pull request text and diff are written to files, since `gh` is denied.
 - **Review skill:** Cursor has no plugin install, so the text of the craft
-  `code-review` skill is copied from this repository's
-  `.cursor-plugin/packs/craft/skills` (same ref as the action) onto the end of
-  the review prompt, with the folder it can read the rubric and `code-stats.mjs` from.
+  `code-review` skill is copied from `.cursor-plugin/packs/craft/skills` in
+  [osdlc/marketplace](https://github.com/osdlc/marketplace) (its `main`, cloned before
+  the agent runs) onto the end of the review prompt, with the folder it can read the rubric and `code-stats.mjs` from.
 - **`--trust`:** headless `agent` refuses an untrusted workspace, so the action
   passes `--trust`. Cursor's help says it needs an Enterprise plan with a
   service-account key; on other plans the run may fail with Cursor's own message.
@@ -70,7 +70,7 @@ leave the license headers alone
   output, the diffstat and commit sha, or why nothing was pushed. If the agent
   changed nothing, the agent job posts its output and says so. On a failed agent
   run the agent job posts the failure.
-- **Invocation.** Cursor has no plugin install, so the skill's `SKILL.md` is found on disk and inlined: `./.cursor/skills`, `~/.cursor/skills`, then this repository's `.cursor-plugin/packs/<plugin>/skills` (every pack for a bare `/skill`). The prompt is the "How you were called" block, then the skill text, then "Run the ... skill ... with the arguments: ...". If the skill is not found the comment lists every path tried and the agent is not run.
+- **Invocation.** Cursor has no plugin install, so the skill's `SKILL.md` is found on disk and inlined: `./.cursor/skills`, `~/.cursor/skills`, then osdlc/marketplace's `.cursor-plugin/packs/<plugin>/skills` (every pack for a bare `/skill`). The prompt is the "How you were called" block, then the skill text, then "Run the ... skill ... with the arguments: ...". If the skill is not found the comment lists every path tried and the agent is not run.
 - **How you were called.** One block, the same words for every harness: the
   harness, repo, PR number and title, base and head sha, headless (no human to
   ask), the exact skill and args, the rest of the comment as fenced data, read-only or

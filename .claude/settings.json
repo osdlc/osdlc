@@ -10,8 +10,8 @@
   "extraKnownMarketplaces": {
     "osdlc": {
       "source": {
-        "source": "directory",
-        "path": "./"
+        "source": "github",
+        "repo": "osdlc/marketplace"
       }
     }
   }

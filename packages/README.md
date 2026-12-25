@@ -45,8 +45,8 @@ of them.
   too ([`packages/gh-actions/ts-packages`](gh-actions/ts-packages/)). Only a
   new library's placeholder version is published by hand (see below).
 - Each published npm version gets a git tag and a GitHub release named
-  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The sdlc
-  CLI's own tags are plain `vX.Y.Z`.
+  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The plain
+  `vX.Y.Z` tags are earlier releases of the sdlc CLI.
 - Rust crates are published to crates.io from CI with
   [release-plz](https://release-plz.dev), through
   `.github/workflows/release-plz.yml`. Each release is tagged

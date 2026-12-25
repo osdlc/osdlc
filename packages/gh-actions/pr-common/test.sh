@@ -157,6 +157,15 @@ export RUNNER_TEMP="$T/runner"
 export GITHUB_ACTION_PATH="$gha/cursor-pr"
 mkdir -p "$RUNNER_TEMP"
 
+# A stand-in for osdlc/marketplace, which cursor-pr clones for its skills.
+export CURSOR_MARKETPLACE="$T/marketplace"
+(
+  mkdir -p "$CURSOR_MARKETPLACE/.cursor-plugin/packs/craft/skills/code-review" && cd "$CURSOR_MARKETPLACE" || exit 1
+  echo '# code-review — the review itself' > .cursor-plugin/packs/craft/skills/code-review/SKILL.md
+  git init -q -b main . && git add -A
+  git -c user.email=t@example.com -c user.name=t commit -qm one
+)
+
 # run <agent> <mode> <keys> [request]: runs ask.sh then post.sh; sets $status.
 run() {
   local agent="$1" mode="$2" keys="$3" keyvar
