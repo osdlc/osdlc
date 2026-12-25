@@ -164,9 +164,8 @@ impl WaitDir {
     fn close(&self) -> Option<i32> {
         let mut moved = self.0.clone().into_os_string();
         moved.push("-ended");
-        let moved = Self(moved.into());
-        std::fs::rename(&self.0, &moved.0).ok()?;
-        moved.number("pid")
+        std::fs::rename(&self.0, &moved).ok()?;
+        Self(moved.into()).number("pid")
     }
 
     fn remove(&self) {
@@ -210,22 +209,30 @@ enum Stop {
     Kill,
 }
 
-/// Signals each process; one that has ended is passed over.
-fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) {
+/// Signals each process, and returns those this user may not signal. One that
+/// has ended is passed over.
+fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) -> Vec<i32> {
     #[cfg(unix)]
-    for pid in pids {
+    {
         use rustix::process::{Pid, Signal, kill_process};
         let name = match stop {
             Stop::Hangup => Signal::HUP,
             Stop::Kill => Signal::KILL,
         };
-        // Zero and a negative number would name a group of processes.
-        if let Some(pid) = Some(pid).filter(|p| *p > 0).and_then(Pid::from_raw) {
-            let _ = kill_process(pid, name);
-        }
+        let refused = |pid: &i32| {
+            // Zero and a negative number would name a group of processes.
+            Some(*pid)
+                .filter(|p| *p > 0)
+                .and_then(Pid::from_raw)
+                .is_some_and(|p| kill_process(p, name) == Err(rustix::io::Errno::PERM))
+        };
+        pids.into_iter().filter(refused).collect()
     }
     #[cfg(not(unix))]
-    let _ = (pids.into_iter().count(), stop);
+    {
+        let _ = (pids.into_iter().count(), stop);
+        Vec::new()
+    }
 }
 
 /// Ends the command of the window reporting to `dir`: a hangup, as closing the
@@ -236,7 +243,8 @@ fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) {
 /// # Errors
 ///
 /// When the command cannot be found ([`WaitClock::find_command`]). Its shell is
-/// left alone then: without it nothing would lead to the command.
+/// left alone then: without it nothing would lead to the command. Also when a
+/// process of it is another user's, as under `sudo`, and could not be killed.
 fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<(), HostError> {
     let Some(shell) = known.or_else(|| dir.close()) else {
         return Ok(());
@@ -250,13 +258,24 @@ fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<
     while (open() || running.iter().any(|p| alive(*p))) && clock.now() < until {
         clock.sleep(GRACE_POLL_MS);
     }
+    let mut refused = BTreeSet::new();
     if open() {
         let found = clock.find_command(shell)?;
         // The subshell first, so that it starts nothing more.
-        signal([shell], Stop::Kill);
-        signal(found, Stop::Kill);
+        refused.extend(signal([shell], Stop::Kill));
+        refused.extend(signal(found, Stop::Kill));
     }
-    signal(running.into_iter().filter(|p| alive(*p)), Stop::Kill);
+    refused.extend(signal(
+        running.into_iter().filter(|p| alive(*p)),
+        Stop::Kill,
+    ));
+    if !refused.is_empty() {
+        let pids: Vec<String> = refused.iter().map(i32::to_string).collect();
+        return Err(HostError::launch(format!(
+            "the wait reached its deadline, but this user may not stop what the window's command started (pid {})",
+            pids.join(", ")
+        )));
+    }
     Ok(())
 }
 
@@ -512,6 +531,16 @@ mod tests {
         fs::write(dir.path().join("pid"), "12\n").expect("write");
         assert_eq!(dir.close(), Some(12));
         assert_eq!(dir.close(), None);
+    }
+
+    #[test]
+    fn a_process_of_another_user_is_not_taken_for_ended() {
+        // Root may signal every process, so there is nothing to refuse then.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        assert_eq!(signal([1], Stop::Hangup), [1]);
+        assert_eq!(signal([i32::MAX], Stop::Hangup), [0; 0]);
     }
 
     #[test]

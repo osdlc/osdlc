@@ -25,7 +25,7 @@ use crate::hosts::{
     FocusReader, HostRead, Probe, Runner, delivery, focus_move, opts, quiet_run, resolve_runner,
     run, strs,
 };
-use crate::util::{non_empty, on_path, parse_json, real_resolve, session_id_slug};
+use crate::util::{js_num_str, non_empty, on_path, parse_json, real_resolve, session_id_slug};
 
 const MARKER_PREFIX: &str = "agent-seat:";
 
@@ -121,8 +121,7 @@ pub fn cmux_close_argv(handle: &str) -> Vec<String> {
 /// sidebar. `fraction` is held to 0-1 and written with at most four decimals.
 pub fn cmux_set_progress_argv(handle: &str, fraction: f64, label: Option<&str>) -> Vec<String> {
     let held = (fraction.clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
-    // `abs`: a negative zero would be written `-0`.
-    let mut argv = vec!["set-progress".to_string(), held.abs().to_string()];
+    let mut argv = vec!["set-progress".to_string(), js_num_str(held)];
     if let Some(label) = label.filter(|l| !l.is_empty()) {
         argv.extend(["--label".to_string(), label.to_string()]);
     }
@@ -613,5 +612,47 @@ impl ProgressPart for CmuxHost {
                 |_| true,
                 |w| cmux_set_progress_argv(w, progress.fraction, progress.label.as_deref()),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use command_seam::{CommandResult, CommandRunner, RunOptions, StopReason};
+
+    use super::*;
+
+    struct Counting(AtomicU32);
+
+    impl CommandRunner for Counting {
+        fn run(&self, _: &[OsString], _: &RunOptions) -> CommandResult {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            CommandResult::stopped(StopReason::Timeout)
+        }
+    }
+
+    // The shared cases are JSON, which holds neither number.
+    #[test]
+    fn a_fraction_that_is_no_number_asks_cmux_nothing() {
+        let runner = Arc::new(Counting(AtomicU32::new(0)));
+        let host = make_cmux_host(CmuxOptions {
+            runner: Some(runner.clone()),
+            ..Default::default()
+        });
+        let progress = SessionProgress {
+            fraction: f64::NAN,
+            ..Default::default()
+        };
+        assert!(!host.progress(&FindQuery::at("/w"), &progress));
+        assert_eq!(runner.0.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_negative_zero_is_written_as_zero() {
+        assert_eq!(cmux_set_progress_argv("W1/S1", -0.0, None)[1], "0");
+        assert_eq!(cmux_set_progress_argv("W1/S1", -0.00001, None)[1], "0");
     }
 }

@@ -4,7 +4,7 @@
   "referenceVersion": "0.16.3",
   "sections": {
     "host_tmux": {
-      "description": "The tmux host over a scripted `tmux`: launching (with and without a held wait, its polls, deadline and failed polls), a session through its terminal, sending by load-buffer, paste and Enter, finding a session (with its pane's process, terminal and window name) by cwd, by session id or by a run-named session, listing, capture, focus (only inside tmux), close and interrupt (by id, never falling back to the cwd). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
+      "description": "The tmux host over a scripted `tmux`: launching (with and without a held wait, its polls, deadline and failed polls), a session through its terminal, sending by load-buffer, paste and Enter, finding a session (with its pane's process, terminal and window name) by cwd, by session id or by a run-named session, listing, capture, focus (only inside tmux), close, interrupt and retitle (by id, never falling back to the cwd); a caller's name for the session, and an id that is already open. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal creates a detached session",
@@ -1676,7 +1676,7 @@
             "steps": [
               {
                 "value": {
-                  "accepted": false,
+                  "accepted": true,
                   "ack": false
                 }
               }
@@ -1706,12 +1706,39 @@
               {
                 "bin": "tmux",
                 "argv": [
-                  "has-session",
+                  "load-buffer",
+                  "-b",
+                  "sd-run-1-pr_7-4e959588-buf",
+                  "-"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "paste-buffer",
+                  "-p",
+                  "-d",
+                  "-b",
+                  "sd-run-1-pr_7-4e959588-buf",
                   "-t",
-                  "=sd-70467eff2e0a"
+                  "=sd-run-1-pr_7-4e959588:"
                 ],
                 "cwd": "/work/app",
-                "timeoutMs": 10000
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "send-keys",
+                  "-t",
+                  "=sd-run-1-pr_7-4e959588:",
+                  "Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
               }
             ],
             "files": {}
@@ -5096,6 +5123,38 @@
                 "timeoutMs": 10000
               }
             ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an empty argv is refused before tmux is asked for the id",
+          "input": {
+            "script": [],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [],
+                  "title": "t",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "empty_argv",
+                  "message": "empty argv"
+                }
+              }
+            ],
+            "calls": [],
             "files": {}
           },
           "platforms": [

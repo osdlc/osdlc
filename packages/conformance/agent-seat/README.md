@@ -26,11 +26,11 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-968 cases.
+969 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
-| `argv` | 111 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
+| `argv` | 112 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
 | `parse` | 111 | every host's parsers of its app's output, and the send receipts built from a command result |
 | `names` | 19 | tmux session names, the otty tag, the cmux marker, the Herdr app space id, `hostRegistryDir` |
 | `harness` | 76 | `harnessArgv`, `harnessOrNull`, `validateHarness`, `withEnv`, `envPrefixLine`, `commandArgv`, `commandLine`, `sessionIdSlug` |
@@ -45,12 +45,12 @@ case they skip without a `platforms` or `skip` reason.
 | `resolve_orca_handle` | 8 | `resolveOrcaHandle` over a scripted `orca terminal list` |
 | `open_workspace` | 5 | `ensureWorkspace`, over the JetBrains host |
 | `host_terminal` | 9 | the terminal host over a scripted stream runner |
-| `host_tmux` | 64 | the tmux host, including a held wait with its polls and deadline |
+| `host_tmux` | 71 | the tmux host, including a caller's name, `retitle` and a held wait with its polls and deadline |
 | `host_wezterm` | 39 | the WezTerm host and its spawn records |
-| `host_cmux` | 43 | the cmux host |
+| `host_cmux` | 43 | the cmux host, including `progress` |
 | `host_herdr` | 33 | the herdr host |
 | `host_herdr_app` | 43 | the Herdr app host over `hc` and `herdr-app` |
-| `host_orca` | 48 | the Orca host |
+| `host_orca` | 48 | the Orca host, including `retitle` |
 | `host_otty` | 25 | the otty host |
 | `host_vscode` | 30 | the VS Code host over a scripted window transport |
 | `host_jetbrains` | 45 | the JetBrains host over its registry files and a scripted `curl` |
@@ -68,7 +68,8 @@ whether the answer shows the files afterwards. Its `expect` is the value, or
 
 A host case (the `host_*` sections) is `{options, script, steps, files?,
 dirModes?, now?}`: the host's options, the scripted answers, and the parts to
-call in order (`{part, args}`). Its `expect` is `{steps, calls, files,
+call in order (`{part, args}`). The args of `retitle` are its query with a
+`title`, those of `progress` its query with a `fraction` and a `label`. Its `expect` is `{steps, calls, files,
 sleeps?, notices?, deadlines?}`: each step's `{value}` or `{error}`, every
 command the host ran, the files under the runtime folder afterwards, and
 the sleeps, notices and deadlines it took. Besides the parts, a step may be

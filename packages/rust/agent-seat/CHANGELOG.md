@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`cmux_set_progress_argv`).
 - The `window` host honours `wait`: the launch holds until the command in the
   window ends and returns its exit code, or stops it at `timeout_ms`
-  (an error when it cannot find what to stop).
+  (an error when it cannot find or stop it).
   `host_can_wait(HostName::Window)` is now true. Before this the host ignored
   `wait` and returned at once. **Breaking** for a caller that
   passed `wait` to it and relied on that. `WindowOptions` has `sleep` and

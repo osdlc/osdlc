@@ -540,10 +540,11 @@ export function makeTmuxHost(opts: {
   const rowsOf = (rows: { name: string; id: string }[], sessionId: string): string[] => {
     if (sessionId === '') return []
     const stored = encodeSessionId(sessionId)
-    const suffix = `-${tmuxIdSessionName(sessionId).slice('sd-'.length)}`
+    const derived = tmuxIdSessionName(sessionId)
+    const suffix = `-${derived.slice('sd-'.length)}`
     const found = rows.filter((r) => r.id === stored)
     const old = (r: { name: string; id: string }): boolean =>
-      r.id === '' && r.name.startsWith('sd-') && r.name.endsWith(suffix)
+      r.id === '' && r.name !== derived && r.name.startsWith('sd-') && r.name.endsWith(suffix)
     return (found.length > 0 ? found : rows.filter(old)).map((r) => r.name)
   }
 
@@ -675,8 +676,9 @@ export function makeTmuxHost(opts: {
     const oneOfId = named || req.wait?.runId === undefined
     for (let n = 1; ; n++) {
       const name = n === 1 ? wanted : `${wanted}-${n}`
+      const argv = createArgv(req, name)
       if (oneOfId && req.sessionId !== undefined) refuseOpen(req.sessionId, name, req.cwd)
-      const res = runner().run(createArgv(req, name), { cwd: req.cwd, timeoutMs: 60_000 })
+      const res = runner().run(argv, { cwd: req.cwd, timeoutMs: 60_000 })
       if (ran(res)) return name
       if (!named || n >= MAX_NAME_TRIES || !/duplicate session: /.test(res.stderr)) {
         throw new Error(`tmux new-session failed: ${failureText(res)}`)

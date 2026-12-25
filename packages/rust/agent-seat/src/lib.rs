@@ -5,8 +5,8 @@
 //! A [`Host`] is one place a session can open: a terminal tab, a tmux
 //! session, a WezTerm pane, a VS Code terminal. A host fulfils the contract
 //! in parts (open a session, run a command, send text, find, list, focus,
-//! capture, close, interrupt, open a workspace); a caller asks for the part
-//! it needs with [`require_part`] and gets a [`HostPartMissing`] when the
+//! capture, close, interrupt, change the title, show progress, open a
+//! workspace); a caller asks for the part it needs with [`require_part`] and gets a [`HostPartMissing`] when the
 //! host lacks it, never a silent fallback to another host.
 //!
 //! A [`Harness`] is the agent CLI the session runs (claude, codex, ...).

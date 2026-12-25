@@ -94,14 +94,17 @@ function descendants(root: number): number[] | null {
   return [...found]
 }
 
-function signal(pids: Iterable<number>, name: 'SIGHUP' | 'SIGKILL'): void {
+/** Signals each process, and returns those this user may not signal. One that has ended is passed over. */
+function signal(pids: Iterable<number>, name: 'SIGHUP' | 'SIGKILL'): number[] {
+  const refused: number[] = []
   for (const pid of pids) {
     try {
       process.kill(pid, name)
-    } catch {
-      // It has ended.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EPERM') refused.push(pid)
     }
   }
+  return refused
 }
 
 /** The pause and the clock (epoch ms) of a wait; tests replace them. */
@@ -137,7 +140,8 @@ function findCommand(shell: number, clock: WaitClock): number[] {
  * shell that runs the command, or null when it has not reported.
  *
  * @throws when the command cannot be found ({@link findCommand}). Its shell is left alone then:
- * without it nothing would lead to the command.
+ * without it nothing would lead to the command. Also when a process of it is another user's, as
+ * under `sudo`, and could not be killed.
  */
 function stopCommand(dir: string, known: number | null, clock: WaitClock): void {
   const shell = known ?? closeWaitDir(dir)
@@ -150,7 +154,12 @@ function stopCommand(dir: string, known: number | null, clock: WaitClock): void 
   while ((open() || running.some(pidAlive)) && clock.now() < until) clock.sleep(GRACE_POLL_MS)
   // The subshell first, so that it starts nothing more.
   const left = open() ? [shell, ...findCommand(shell, clock)] : []
-  signal([...left, ...running.filter(pidAlive)], 'SIGKILL')
+  const refused = signal(new Set([...left, ...running.filter(pidAlive)]), 'SIGKILL')
+  if (refused.length > 0) {
+    throw new Error(
+      `the wait reached its deadline, but this user may not stop what the window's command started (pid ${refused.join(', ')})`,
+    )
+  }
 }
 
 /**

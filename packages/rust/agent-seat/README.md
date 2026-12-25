@@ -227,7 +227,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 920 cases. The TypeScript package writes the expected answers;
+sections, 969 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived

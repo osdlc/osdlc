@@ -28,6 +28,8 @@ pub mod vscode;
 pub mod vscode_client;
 pub mod wezterm;
 pub mod window;
+// Public for the shared conformance suite only.
+#[doc(hidden)]
 pub mod window_wait;
 
 /// A command runner shared by a host and its caller.

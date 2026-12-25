@@ -25,6 +25,7 @@ import {
   cmuxReadScreenArgv,
   cmuxSendArgv,
   cmuxSendEnterArgv,
+  cmuxSetProgressArgv,
   makeCmuxHost,
   parseCmuxSessions,
   parseCmuxWorkspaces,
@@ -448,5 +449,14 @@ describe('cmux binary and session id', () => {
     expect(
       makeCmuxHost({ runner }).find!({ cwd: '/w', sessionId: 's-one' }).map((f) => f.handle),
     ).toEqual(['W1/S1'])
+  })
+
+  // The shared cases are JSON, which holds neither number.
+  test('progress refuses NaN without asking cmux, and writes a negative zero as 0', () => {
+    const { runner, calls } = scripted(() => ok())
+    expect(makeCmuxHost({ runner }).progress!({ cwd: '/w' }, { fraction: Number.NaN })).toBe(false)
+    expect(calls).toEqual([])
+    expect(cmuxSetProgressArgv('W1/S1', -0)[1]).toBe('0')
+    expect(cmuxSetProgressArgv('W1/S1', -0.00001)[1]).toBe('0')
   })
 })

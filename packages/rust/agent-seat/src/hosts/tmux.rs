@@ -491,6 +491,7 @@ fn rows_of<'a>(rows: &[(&'a str, &'a str)], session_id: &str) -> Vec<&'a str> {
     }
     let stored = encode_session_id(session_id);
     let suffix = format!("-{}", session_id_slug(session_id, 8));
+    let derived = tmux_id_session_name(session_id);
     let names = |keep: &dyn Fn(&str, &str) -> bool| -> Vec<&'a str> {
         rows.iter()
             .filter(|(n, id)| keep(n, id))
@@ -501,7 +502,7 @@ fn rows_of<'a>(rows: &[(&'a str, &'a str)], session_id: &str) -> Vec<&'a str> {
     if !found.is_empty() {
         return found;
     }
-    names(&|n, id| id.is_empty() && n.starts_with("sd-") && n.ends_with(&suffix))
+    names(&|n, id| id.is_empty() && n != derived && n.starts_with("sd-") && n.ends_with(&suffix))
 }
 
 const POLL_MS: u64 = 500;

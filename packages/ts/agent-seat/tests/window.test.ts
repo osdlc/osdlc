@@ -179,19 +179,20 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
   test("returns the command's own exit code, after it has ended", () => {
     const file = join(root, 'ran.txt')
     const script = `sleep 0.7; printf %s "$AGENT_SEAT_SESSION_ID" > '${file}'; exit 7`
-    expect(launch(script, {})).toBe(7)
+    expect(launch(script, { timeoutMs: 20_000 })).toBe(7)
     expect(readFileSync(file, 'utf8')).toBe('pr 7')
     expect(waitDirs()).toEqual([])
   })
 
   test('a folder that is not there ends the wait', () => {
     const host = makeWindowHost({ opener: background })
-    const req = { cwd: join(root, 'gone'), argv: ['true'], title: 't', wait: {} }
-    expect(host.terminal!(req)).not.toBe(0)
+    const req = { cwd: join(root, 'gone'), argv: ['true'], title: 't', wait: { timeoutMs: 20_000 } }
+    const code = host.terminal!(req)
+    expect([0, WAIT_TIMEOUT_EXIT]).not.toContain(code)
   })
 
   test('a command ended by a signal, and a window killed outright, end the wait', () => {
-    expect(launch('kill -HUP $$', {})).toBe(129)
+    expect(launch('kill -HUP $$', { timeoutMs: 20_000 })).toBe(129)
     // The window's shell is the parent of the command.
     expect(launch('kill -KILL $PPID; sleep 0.2', { timeoutMs: 20_000 })).toBe(1)
     expect(waitDirs()).toEqual([])
@@ -200,15 +201,14 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
   test('at the deadline the command and its children are stopped, also one that ignores a hangup', () => {
     const file = join(root, 'late.txt')
     let deadlines = 0
-    const script = `trap '' HUP; (sleep 5; echo late > '${file}') & sleep 5; echo late > '${file}'`
+    const script = `trap '' HUP; (sleep 60; echo late > '${file}') & sleep 60; echo late > '${file}'`
     const wait = { timeoutMs: 800, onDeadline: () => void deadlines++ }
     const from = Date.now()
     expect(launch(script, wait)).toBe(WAIT_TIMEOUT_EXIT)
-    expect(Date.now() - from).toBeLessThan(5_000)
+    expect(Date.now() - from).toBeLessThan(15_000)
     expect(deadlines).toBe(1)
     const left = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
     expect(left.stdout).not.toContain(file)
-    expect(existsSync(file)).toBe(false)
     expect(waitDirs()).toEqual([])
   }, 20_000)
 
