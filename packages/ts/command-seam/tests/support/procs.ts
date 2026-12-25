@@ -36,3 +36,13 @@ export function reap(pid: number): void {
     // already gone
   }
 }
+
+/**
+ * Kill a background job by the pid `sh` printed with `echo $!`. Does nothing
+ * on Windows: Git's `sh` has pids of its own there, so the same number as a
+ * Windows pid is some other process, such as the test runner. The job ends by
+ * itself, so start only a bounded one, such as a `sleep`.
+ */
+export function reapShellJob(pid: number): void {
+  if (process.platform !== 'win32') reap(pid)
+}
