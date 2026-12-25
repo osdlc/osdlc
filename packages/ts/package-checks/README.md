@@ -7,7 +7,8 @@ osdlc/osdlc keeps them:
   checks the tarball: the package shape, publint, Are The Types Wrong, and a
   clean consumer that installs the tarball, loads every entry point and runs
   the package's smoke check.
-- **`rust`** checks the shape of every crate in the Cargo workspace.
+- **`rust`** checks the shape of every crate in the Cargo workspace, and that a
+  crate's stability markers and its README agree.
 - **`semver`** checks that a breaking change to a crate on crates.io also sets
   its new version.
 - **`affected`** picks the packages a pull request changed, plus the ones that
@@ -178,6 +179,39 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `rustReads`      | `{}`                                 | A path prefix to the crates whose tests read files under it           |
 | `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
 | `scope`          | `@osdlc`                             | The npm scope `stage` accepts and `unpublished` lists; `null` for any |
+
+## Stability markers
+
+`rust` compares the stability markers in a published crate's `src/` with the
+`## Stability` section of its README. A crate without markers is not checked.
+
+```rust
+/// **Experimental.** The label is not read yet.
+pub fn with_label() {}
+
+/// **Stability:** stable in 0.x.
+pub struct Tokens;
+```
+
+```md
+## Stability
+
+These items are experimental and may change in a patch release:
+
+- `Tokens::with_label`
+```
+
+- `**Experimental.**` and `**Stability:** unstable` mean the same. As
+  `//! **Stability:** unstable` it covers a module, listed by its file name.
+- The experimental items are the names that open the bullets of a list whose
+  introduction says "experimental" or "unstable" and ends with a colon. They
+  and the marked items must be the same.
+- Once one item is marked `**Stability:** stable in 0.x`, every public item
+  needs a marker, and the section names each stable one. A paragraph that
+  starts `Stable in 0.x:` must name exactly those.
+- Items match by their last path segment, and a macro is written `name!`.
+
+From code it is `stabilityRs.stabilityProblems(readme, sources)`.
 
 ## What a change picks
 

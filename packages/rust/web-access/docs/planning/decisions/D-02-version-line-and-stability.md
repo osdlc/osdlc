@@ -15,8 +15,8 @@ created: 2026-11-07
 - Every public item is stable within the 0.6 line except the ones the README
   lists as experimental, which may change in a patch release. Today that is
   `Tokens::with_label`. An experimental item says `**Experimental.**` in its
-  docs, and `tests/stability.rs` checks that the README list and those markers
-  name the same items.
+  docs, and `pnpm run check:crates` checks that the README list and those
+  markers name the same items.
 - The enums and the output structs that may grow (`Listen`, `AccessContext`,
   `Grant`, `DenialReason`, `ServeError`, `RuntimeError`, `TokenError`,
   `TokensError`, `Denial`, `InterfaceAddr`, `ShareUrls`, `WebAccessStatus`)
