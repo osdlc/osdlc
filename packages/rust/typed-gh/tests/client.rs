@@ -551,6 +551,7 @@ fn the_merge_state_is_read_only_when_asked_for() {
     node["mergeStateStatus"] = json!("DIRTY");
     node["reviewDecision"] = json!("CHANGES_REQUESTED");
     node["mergedAt"] = json!("2024-01-17T10:00:00Z");
+    node["closedAt"] = json!("2024-01-17T10:00:01Z");
     let runner = every_call(ok(pr_data(node.clone()).to_string()));
     let gh = Gh::new(&runner).with_repo(repo());
     let pr = gh.pr_view_with(7, PrField::ALL).unwrap();
@@ -558,6 +559,7 @@ fn the_merge_state_is_read_only_when_asked_for() {
     assert_eq!(pr.merge_state_status.as_deref(), Some("DIRTY"));
     assert_eq!(pr.review_decision.as_deref(), Some("CHANGES_REQUESTED"));
     assert_eq!(pr.merged_at.as_deref(), Some("2024-01-17T10:00:00Z"));
+    assert_eq!(pr.closed_at.as_deref(), Some("2024-01-17T10:00:01Z"));
     let query = |verb: Verb<typed_gh::PullRequest>| verb.args().unwrap().last().unwrap().clone();
     let all = query(verbs::pr_view_with(&Target::repo(repo()), 7, PrField::ALL));
     for &field in PrField::ALL {
@@ -586,16 +588,19 @@ fn the_merge_state_is_read_only_when_asked_for() {
     let pr = read_pr(pr_node(Value::Null, false)).unwrap();
     assert_eq!((pr.mergeable, pr.merge_state_status), (None, None));
     assert_eq!((pr.review_decision, pr.merged_at), (None, None));
+    assert_eq!(pr.closed_at, None);
 
     // GitHub's null, for no decision and not merged, is `None` too.
     node["reviewDecision"] = Value::Null;
     node["mergedAt"] = Value::Null;
+    node["closedAt"] = Value::Null;
     let runner = every_call(ok(pr_data(node).to_string()));
     let pr = Gh::new(&runner)
         .with_repo(repo())
         .pr_view_with(7, PrField::ALL)
         .unwrap();
     assert_eq!((pr.review_decision, pr.merged_at), (None, None));
+    assert_eq!(pr.closed_at, None);
 }
 
 #[test]

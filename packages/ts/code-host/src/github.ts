@@ -96,7 +96,8 @@ interface RawAnnotation {
  * Read from each check run's annotations
  * (`repos/{owner}/{repo}/check-runs/{id}/annotations`), only for failing
  * checks. A PR with no failing checks costs no extra call. A failing PR costs
- * one call per failing Actions check. A check with no Actions job id is
+ * one call per failing Actions check, and one more gh run for each when `gh`
+ * names no repository and has to look the clone up. A check with no Actions job id is
  * skipped. When the fetch or parse fails for a check, that check is left out
  * of the result and stays counted as failing, so a failed fetch never hides
  * a real failure.

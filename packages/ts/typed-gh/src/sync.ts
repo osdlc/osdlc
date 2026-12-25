@@ -122,9 +122,9 @@ export class Gh {
     if (typeof cwdOrOptions !== 'string') v.requireRepo('Gh', opts)
     v.checkTarget(opts)
     this.boundCwd = typeof cwdOrOptions === 'string' ? cwdOrOptions : undefined
-    this.repo = opts.repo
+    this.repo = v.repoOf(opts)
     this.hostname = opts.hostname
-    this.target = { repo: opts.repo, hostname: opts.hostname }
+    this.target = { repo: this.repo, hostname: opts.hostname }
     this.runner = opts.runner ?? defaultRunnerFactory('gh')
   }
 
@@ -336,7 +336,7 @@ export class Gh {
    * gh runs.
    */
   api(endpoint: string, opts: ApiOptions & { timeoutMs?: number | undefined } = {}): ApiResponse {
-    return this.exec(v.api(endpoint, opts, this.target), opts.timeoutMs)
+    return this.exec(v.apiCall(endpoint, opts, this.target), opts.timeoutMs)
   }
 
   /**
@@ -362,7 +362,7 @@ export class Gh {
     variables: Record<string, v.GraphqlVariable> = {},
     opts: (v.GraphqlOptions | v.GraphqlPartialOptions) & { timeoutMs?: number | undefined } = {},
   ): unknown[] | v.GraphqlPage[] {
-    return this.read(v.graphql(query, variables, opts, this.target), opts.timeoutMs)
+    return this.read(v.graphqlCall(query, variables, opts, this.target), opts.timeoutMs)
   }
 
   /** Every label on the repository (up to `opts.limit`, default 1000). Throws when gh fails. */
@@ -483,7 +483,7 @@ export class Gh {
    * @experimental
    */
   createReview(number: number, opts: v.CreateReviewOptions): string {
-    return this.exec(v.createReview(number, opts, this.target))
+    return this.exec(v.onClone(this.target, (at) => v.createReview(number, opts, at)))
   }
 
   /** Rewrite just a PR's body. */
@@ -507,7 +507,7 @@ export class Gh {
    * @experimental
    */
   issueCommentEdit(commentId: string, body: string): void {
-    this.exec(v.issueCommentEdit(commentId, body, this.target))
+    this.exec(v.onClone(this.target, (at) => v.issueCommentEdit(commentId, body, at)))
   }
 
   /** Merge a PR. GitHub refuses when its head is no longer `opts.headSha`. */
@@ -517,7 +517,7 @@ export class Gh {
 
   /** A PR's review threads. Throws when they could not be read completely. */
   prReviewThreads(number: number): v.ReviewThread[] {
-    return this.read(v.prReviewThreads(number, this.target))
+    return this.read(v.onClone(this.target, (at) => v.prReviewThreads(number, at)))
   }
 
   /**
@@ -532,7 +532,10 @@ export class Gh {
     number: number,
     opts: v.PrActivityOptions & { timeoutMs?: number | undefined } = {},
   ): ListResult<PrActivityItem> | null {
-    return this.exec(v.prActivity(number, opts, this.target), opts.timeoutMs)
+    return this.exec(
+      v.onClone(this.target, (at) => v.prActivity(number, opts, at)),
+      opts.timeoutMs,
+    )
   }
 
   /** Create a label (or force it to `opts`'s color/description if it already exists). */

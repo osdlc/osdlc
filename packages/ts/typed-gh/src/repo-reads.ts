@@ -27,6 +27,7 @@ import type { Label, PrSearchHit, Repository } from './types.ts'
 import {
   checkLimit,
   checkTarget,
+  repoOf,
   hostOf,
   limited,
   notAFlag,
@@ -347,11 +348,11 @@ export function searchPrs(
     }
   }
   if (opts.owner !== undefined) notAFlag('searchPrs owner', opts.owner)
-  if (opts.repo !== undefined) checkTarget({ repo: opts.repo })
+  const repo = repoOf({ repo: opts.repo })
   // gh's qualifiers for these options, by name.
   const q: string[] = []
   if (opts.state === 'merged') q.push('is:merged')
-  if (opts.repo !== undefined) q.push(`repo:${opts.repo}`)
+  if (repo !== undefined) q.push(`repo:${repo}`)
   if (opts.state === 'open' || opts.state === 'closed') q.push(`state:${opts.state}`)
   q.push('type:pr')
   if (opts.owner !== undefined) q.push(`user:${searchValue(opts.owner)}`)

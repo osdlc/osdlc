@@ -101,7 +101,11 @@ export async function runVerbAsync<T>(
   while (step.done !== true) {
     // Otherwise only a runner that honours the signal stops the step, which
     // may be a write: the one after a read the abort landed behind.
-    if (opts.signal?.aborted === true) throw abortedBefore(step.value, runner)
+    if (opts.signal?.aborted === true) {
+      if (step.value.probe !== true) throw abortedBefore(step.value, runner)
+      step = steps.next(step.value.parse(abortedResult()))
+      continue
+    }
     step = steps.next(await runOneAsync(step.value, runner, opts))
   }
   return step.value

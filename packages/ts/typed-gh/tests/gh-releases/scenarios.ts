@@ -111,11 +111,25 @@ export const READS: readonly Scenario[] = [
   {
     name: 'prView merge state',
     run: async (gh) => {
-      const fields = ['number', 'mergeable', 'mergeStateStatus', 'reviewDecision', 'mergedAt']
+      const fields = [
+        'number',
+        'mergeable',
+        'mergeStateStatus',
+        'reviewDecision',
+        'mergedAt',
+        'closedAt',
+      ]
       const out: unknown[] = []
       for (const n of [7, 9, 10, 12, 13, 18]) {
         const pr = (await gh.prView(n, { fields }))!
-        out.push([pr.number, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.mergedAt])
+        out.push([
+          pr.number,
+          pr.mergeable,
+          pr.mergeStateStatus,
+          pr.reviewDecision,
+          pr.mergedAt,
+          pr.closedAt,
+        ])
       }
       return out
     },
@@ -124,7 +138,7 @@ export const READS: readonly Scenario[] = [
     name: 'prView merge state not asked for',
     run: async (gh) => {
       const pr = (await gh.prView(13, { fields: ['number', 'headRefName'] }))!
-      return [pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.mergedAt]
+      return [pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.mergedAt, pr.closedAt]
     },
   },
   { name: 'prFind number', run: async (gh) => (await gh.prFind('7'))?.number },

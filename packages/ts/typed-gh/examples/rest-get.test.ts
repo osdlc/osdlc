@@ -19,12 +19,13 @@ function answering(stdout: string, exitCode = 0) {
   return { runner, calls }
 }
 
-test('read an endpoint; {owner} and {repo} are filled in by gh', () => {
+test("read an endpoint; {owner} and {repo} are the client's repository", () => {
   const { runner, calls } = answering('[{"id":1}]')
+  const gh = new Gh({ runner, repo: 'acme/widgets' })
 
-  const res: ApiResponse = new Gh('/repo', { runner }).api('repos/{owner}/{repo}/issues/7/comments')
+  const res: ApiResponse = gh.api('repos/{owner}/{repo}/issues/7/comments')
 
-  expect(calls[0]).toEqual(['api', 'repos/{owner}/{repo}/issues/7/comments'])
+  expect(calls).toEqual([['api', 'repos/acme/widgets/issues/7/comments']])
   expect(res).toMatchObject({ ok: true, status: 200, body: [{ id: 1 }] })
 })
 
@@ -40,7 +41,7 @@ test('a conditional request sends If-None-Match, and a 304 has no body', () => {
   const { runner, calls } = answering('HTTP/2.0 304 Not Modified\nEtag: W/"abc"\n\n')
   const options: ApiOptions = { etag: 'W/"abc"' }
 
-  const res = new Gh('/repo', { runner }).api('repos/{owner}/{repo}/pulls', options)
+  const res = new Gh({ runner, repo: 'acme/widgets' }).api('repos/{owner}/{repo}/pulls', options)
 
   expect(calls[0]).toContain('If-None-Match: W/"abc"')
   expect(res).toMatchObject({ ok: true, status: 304, etag: 'W/"abc"', body: null })

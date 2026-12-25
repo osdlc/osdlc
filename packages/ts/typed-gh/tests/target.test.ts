@@ -4,7 +4,8 @@
  * and `issue` verbs, `--hostname` on `auth status`, and filled
  * `{owner}/{repo}` on `api` verbs. A call through the API, `api` verbs
  * included, sends the host as `GH_HOST`, and the owner and name in its
- * request. With no target, gh uses the clone.
+ * request. With no target, gh uses the clone (`on-clone.test.ts` has the
+ * clients' calls that look it up first).
  */
 
 import { describe, expect, test } from 'vitest'
@@ -282,6 +283,10 @@ describe('an invalid target', () => {
     { repo: 'widgets' },
     { repo: 'acme/widgets/extra' },
     { repo: '--evil/x' },
+    { repo: 'acme/.' },
+    { repo: 'acme/..' },
+    { repo: 'acme/...git' },
+    { repo: 'acme /widgets' },
     { hostname: 'https://ghe.acme.com' },
     { hostname: 'ghe.acme.com/path' },
     { hostname: '-x' },
@@ -293,6 +298,18 @@ describe('an invalid target', () => {
       expect(() => new AsyncGh('/repo', bad)).toThrow(RangeError)
     })
   }
+
+  test('a repo loses surrounding space and one trailing .git, wherever it is given', () => {
+    const loose = { repo: ' acme/widgets.git\n' }
+    expect(prBody(7, loose).argv).toContain('acme/widgets')
+    expect(api('repos/{owner}/{repo}', {}, loose).argv).toEqual(['api', 'repos/acme/widgets'])
+    expect(prReviewThreads(7, loose).argv).toContain('name=widgets')
+    expect(new Gh(loose).repo).toBe('acme/widgets')
+    expect(new AsyncGh('/repo', loose).repo).toBe('acme/widgets')
+    const { github } = widgets()
+    runVerb(prList(loose), github.runner, { cwd: '/repo' })
+    expect(github.calls[0]?.variables).toMatchObject({ owner: 'acme', name: 'widgets' })
+  })
 
   test('prList checks its own repo option too', () => {
     expect(() => prList({ repo: 'not a slug' })).toThrow(RangeError)

@@ -88,6 +88,7 @@ const SELECTIONS: Readonly<Record<string, string>> = {
   reviews: `reviews(first:100){nodes{${REVIEW}} ${PAGE_INFO}}`,
   statusCheckRollup: checksOf(false),
   mergedAt: 'mergedAt',
+  closedAt: 'closedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
 }

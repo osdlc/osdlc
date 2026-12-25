@@ -3,8 +3,8 @@
  * return it as the error of a `Result`. Its `cause` is the `CommandFailed`
  * it was read from.
  *
- * The kinds beyond command-seam's come from `gh`'s stderr and stdout, matched
- * in English. A message that matches none stays the subprocess layer's `exit`
+ * The kinds beyond command-seam's come from `gh`'s stderr, matched in English,
+ * and from exit code 4. Stdout is not read: it can hold what people wrote. A message that matches none stays the subprocess layer's `exit`
  * with `gh`'s first stderr line, never a wrong kind. One `exit` has its own
  * message and hint: gh refusing a flag, command or field it does not have,
  * which usually means it is too old for the call.
@@ -19,7 +19,7 @@ import { type Failure } from '@osdlc/result'
  * - everything `@osdlc/command-seam` reports (`not-installed`, `not-executable`,
  *   `bad-cwd`, `timeout`, `output-cap`, `signal`, `aborted`, `spawn`, `exit`);
  * - `not-authenticated`: `gh` has no usable credentials, or GitHub refused
- *   them ("gh auth login", "HTTP 401", "HTTP 403", "Bad credentials"). A 403 that
+ *   them (exit code 4, "gh auth login", "HTTP 401", "HTTP 403", "Bad credentials"). A 403 that
  *   is a rate limit stays `rate-limited`;
  * - `network`: GitHub could not be reached ("error connecting to
  *   api.github.com", "Could not resolve host", "dial tcp", "i/o timeout");
@@ -54,6 +54,8 @@ const TOO_OLD = /^(?:unknown (?:flag|shorthand flag|command)\b|Unknown JSON fiel
 const RATE_LIMITED = /rate limit (?:already )?exceeded|secondary rate limit|HTTP 429/i
 const NOT_AUTHENTICATED =
   /gh auth login|HTTP 401|HTTP 403|Bad credentials|authentication required|not logged in/i
+/** The exit code gh documents for a command that needs a sign-in (`gh help exit-codes`). */
+const NEEDS_AUTH = 4
 const NETWORK =
   /error connecting to|Could not resolve host|no such host|dial tcp|i\/o timeout|network is unreachable|connection refused/i
 const NOT_FOUND =
@@ -70,7 +72,7 @@ const ABSENT: Record<Thing, RegExp> = {
 }
 
 /**
- * Whether the text of a failed `gh` run (stderr then stdout, as
+ * Whether the text of a failed `gh` run (its stderr, as
  * {@link classifyGhFailure} reads it) means "there is no such `thing`", for a
  * verb that reads one thing. That is an answer, not a failure.
  *
@@ -91,8 +93,10 @@ export function classifyGhFailure(failed: CommandFailed): GhFailure {
   const base = classifyFailed(failed, { binary: 'gh', installHint: INSTALL_HINT })
   if (base.kind !== 'exit') return base
 
-  // Only stderr: stdout can hold GitHub's text. The kind stays `exit`.
-  if (TOO_OLD.test(failed.result.stderr)) {
+  // Only stderr: stdout can hold what people wrote, such as earlier pages.
+  const text = failed.result.stderr
+  // The kind stays `exit`.
+  if (TOO_OLD.test(text)) {
     return {
       ...base,
       message: 'gh does not have a flag, command or field this call needs: it may be too old.',
@@ -100,7 +104,6 @@ export function classifyGhFailure(failed: CommandFailed): GhFailure {
     }
   }
 
-  const text = `${failed.result.stderr}\n${failed.result.stdout}`
   if (RATE_LIMITED.test(text)) {
     return {
       ...base,
@@ -109,7 +112,7 @@ export function classifyGhFailure(failed: CommandFailed): GhFailure {
       hint: 'Wait a few minutes and try again.',
     }
   }
-  if (NOT_AUTHENTICATED.test(text)) {
+  if (failed.result.exitCode === NEEDS_AUTH || NOT_AUTHENTICATED.test(text)) {
     return {
       ...base,
       kind: 'not-authenticated',

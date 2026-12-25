@@ -186,7 +186,8 @@ describe('api with paginate', () => {
 })
 
 describe('graphql', () => {
-  const Q = 'query($endCursor: String) { viewer { login } }'
+  const Q =
+    'query($endCursor: String) { viewer { repositories(first: 9, after: $endCursor) { pageInfo { hasNextPage endCursor } } } }'
 
   test('sends the query last, strings with -f and the rest with -F', () => {
     expect(graphql('query { a }', { s: 'x', n: 3, b: true, z: null }).argv).toEqual([
@@ -251,7 +252,31 @@ describe('graphql', () => {
   test('paginate asks for every page, without --slurp, and needs $endCursor', () => {
     expect(graphql(Q, {}, { paginate: true }).argv).toContain('--paginate')
     expect(graphql(Q, {}, { paginate: true }).argv).not.toContain('--slurp')
-    expect(() => graphql('query { a }', {}, { paginate: true })).toThrow(RangeError)
+    expect(() => graphql('query { a }', {}, { paginate: true })).toThrow('$endCursor')
+  })
+
+  test.each(['pageInfo', 'hasNextPage', 'endCursor'])('paginate needs %s in the query', (word) => {
+    const without = Q.replaceAll(word, 'x')
+    for (const opts of [{ paginate: true }, { paginate: true, partial: true }] as const) {
+      expect(() => graphql(without, {}, opts as { paginate: true })).toThrow(RangeError)
+    }
+    expect(() => graphql(without)).not.toThrow()
+  })
+
+  test('a last page with more to read is null, unless partial', () => {
+    const connection = (hasNextPage: boolean, nodes: unknown[] = []) => ({
+      pageInfo: { hasNextPage },
+      nodes,
+    })
+    const page = (more: boolean, nested: boolean) => ({
+      data: { a: connection(more, [{ comments: connection(nested) }]) },
+    })
+    const whole = graphql(Q, {}, { paginate: true })
+    expect(whole.parse(paged(page(true, false), page(false, false)))).toHaveLength(2)
+    expect(whole.parse(paged(page(true, false), page(true, false)))).toBeNull()
+    expect(whole.parse(paged(page(false, true)))).toBeNull()
+    const partial = graphql(Q, {}, { paginate: true, partial: true })
+    expect(partial.parse(paged(page(false, true)))).toHaveLength(1)
   })
 
   test('refuses a mutation or a subscription', () => {
@@ -339,7 +364,8 @@ const BATCH = {
 }
 
 describe('graphql with partial', () => {
-  const Q = 'query($endCursor: String) { viewer { login } }'
+  const Q =
+    'query($endCursor: String) { viewer { repositories(first: 9, after: $endCursor) { pageInfo { hasNextPage endCursor } } } }'
   const partial = { partial: true } as const
 
   test('sends the same argv as the whole form', () => {
@@ -628,7 +654,11 @@ describe('nodesAt with partial', () => {
   })
 
   test('reads the pages of a partial graphql call', () => {
-    const verb = graphql('query($endCursor: String) { a }', {}, { paginate: true, partial: true })
+    const verb = graphql(
+      'query($endCursor: String) { a(after: $endCursor) { pageInfo { hasNextPage endCursor } } }',
+      {},
+      { paginate: true, partial: true },
+    )
     const pages = verb.parse(
       ghErroredAt(
         { data: { repo: { prs: { pageInfo: { hasNextPage: true }, nodes: [1] } } } },

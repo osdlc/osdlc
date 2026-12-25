@@ -201,8 +201,10 @@ describe('new verbs — argv', () => {
 
   test('api without headers is a plain GET with parsed JSON', async () => {
     const { runner, calls } = recorder([ok('[{"id":1}]')])
-    const r = await new AsyncGh('/repo', { runner }).api('repos/{owner}/{repo}/issues/1/comments')
-    expect(calls[0]).toEqual(['api', 'repos/{owner}/{repo}/issues/1/comments'])
+    const r = await new AsyncGh({ runner, repo: 'acme/widgets' }).api(
+      'repos/{owner}/{repo}/issues/1/comments',
+    )
+    expect(calls[0]).toEqual(['api', 'repos/acme/widgets/issues/1/comments'])
     expect(r).toMatchObject({ ok: true, status: 200, etag: null, body: [{ id: 1 }] })
   })
 
@@ -255,7 +257,7 @@ describe('AsyncGh — stdin', () => {
         return ok(JSON.stringify({ html_url: 'https://x/r/1' }))
       },
     }
-    const url = await new AsyncGh('/repo', { runner }).createReview(7, {
+    const url = await new AsyncGh({ runner, repo: 'acme/widgets' }).createReview(7, {
       commitId: 'abc',
       body: 'b',
       comments: [{ path: 'a.ts', line: 3, body: 'c' }],

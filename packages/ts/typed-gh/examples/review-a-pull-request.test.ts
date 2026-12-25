@@ -27,7 +27,7 @@ test('read the diff and post a review', () => {
       return { exitCode: 0, stdout, stderr: '' }
     },
   }
-  const gh = new Gh('/repo', { runner })
+  const gh = new Gh({ runner, repo: 'acme/widgets' })
 
   const diff = gh.prDiff(9)
   const comment: ReviewComment = { path: 'src/fetch.ts', line: 12, body: 'Retry here too?' }
@@ -40,12 +40,12 @@ test('read the diff and post a review', () => {
 
   expect(diff).toContain('src/fetch.ts')
   expect(url).toBe('https://github.com/acme/widgets/pull/9#pullrequestreview-1')
-  expect(calls[0]!.argv).toEqual(['pr', 'diff', '9'])
+  expect(calls[0]!.argv).toEqual(['pr', 'diff', '9', '--repo', 'acme/widgets'])
   expect(calls[1]!.argv).toEqual([
     'api',
     '--method',
     'POST',
-    'repos/{owner}/{repo}/pulls/9/reviews',
+    'repos/acme/widgets/pulls/9/reviews',
     '--input',
     '-',
   ])

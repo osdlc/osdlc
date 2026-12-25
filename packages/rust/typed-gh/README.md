@@ -71,8 +71,8 @@ command line and the reading of its output.
 
 ## Merge state
 
-`pr_view` leaves `mergeable`, `merge_state_status`, `review_decision` and
-`merged_at` at `None`. Name the ones you want in `pr_view_with`, and they come
+`pr_view` leaves `mergeable`, `merge_state_status`, `review_decision`,
+`merged_at` and `closed_at` at `None`. Name the ones you want in `pr_view_with`, and they come
 in the same one GraphQL query, as GitHub's own words:
 
 ```rust
@@ -88,7 +88,7 @@ let runner = FakeRunner::from_fn(|_, _| {
             "headRepository":null,"headRepositoryOwner":null,
             "baseRefName":"main","baseRefOid":"b","headRefName":"x","headRefOid":"h",
             "mergeable":"CONFLICTING","mergeStateStatus":"DIRTY",
-            "reviewDecision":"APPROVED","mergedAt":null}}}}"#,
+            "reviewDecision":"APPROVED","mergedAt":null,"closedAt":null}}}}"#,
     ))
 });
 let gh = Gh::new(&runner).with_repo(RepoSlug::parse("o/r").unwrap());
@@ -100,7 +100,8 @@ assert_eq!(pr.merged_at, None);
 
 GitHub works out `mergeable` and `mergeStateStatus` when they are asked for,
 and answers `UNKNOWN` until it has: read again a few seconds later. A
-`review_decision` or `merged_at` that GitHub sends as null is `None` too.
+`review_decision`, `merged_at` or `closed_at` that GitHub sends as null is `None`
+too. A `closed_at` with no `merged_at` is a pull request closed without merging.
 
 ## Pages, and older gh
 

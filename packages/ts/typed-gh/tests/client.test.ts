@@ -74,7 +74,7 @@ describe('Gh — reviews', () => {
         return { exitCode: 0, stdout: JSON.stringify({ html_url: 'https://x/r/1' }), stderr: '' }
       },
     }
-    const url = new Gh('/repo', { runner }).createReview(7, {
+    const url = new Gh({ runner, repo: 'acme/widgets' }).createReview(7, {
       commitId: 'abc',
       body: 'b',
       comments: [{ path: 'a.ts', line: 3, body: 'c' }],
@@ -84,7 +84,7 @@ describe('Gh — reviews', () => {
       'api',
       '--method',
       'POST',
-      'repos/{owner}/{repo}/pulls/7/reviews',
+      'repos/acme/widgets/pulls/7/reviews',
       '--input',
       '-',
     ])
@@ -117,7 +117,7 @@ describe('Gh — review replies', () => {
       { exitCode: 0, stdout: 'not json', stderr: '' },
       json({ html_url: 7 }),
     ])
-    const gh = new Gh('/repo', { runner })
+    const gh = new Gh({ runner, repo: 'acme/widgets' })
     expect(gh.createReview(7, opts)).toBe('')
     expect(gh.createReview(7, opts)).toBe('')
     expect(gh.createReview(7, opts)).toBe('')
@@ -631,7 +631,7 @@ describe('prMerge and prReviewThreads', () => {
         stderr: '',
       },
     ])
-    const threads = new Gh('/repo', { runner }).prReviewThreads(5)
+    const threads = new Gh({ runner, repo: 'acme/widgets' }).prReviewThreads(5)
     expect(threads).toEqual([
       { isResolved: true, isOutdated: false, lastCommentAuthor: 'a' },
       { isResolved: false, isOutdated: true, lastCommentAuthor: null },
@@ -647,7 +647,7 @@ describe('prMerge and prReviewThreads', () => {
   ])('prReviewThreads is unreadable, not a TypeError, when %s', (_name, reviewThreads) => {
     const stdout = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } })
     const runner: CommandRunner = { run: () => ({ exitCode: 0, stdout, stderr: '' }) }
-    const gh = new Gh('/repo', { runner })
+    const gh = new Gh({ runner, repo: 'acme/widgets' })
     const tried = gh.try.prReviewThreads(5)
     expect(tried.ok === false && tried.error.kind).toBe('unreadable')
     expect(gh.soft.prReviewThreads(5)).toBeNull()

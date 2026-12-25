@@ -34,7 +34,7 @@ interface Call {
 }
 
 /** A `Gh` and an `AsyncGh` on fake runners that replay `results` (the last one repeats). */
-function clients(results: CommandResult[]) {
+function clients(results: CommandResult[], repo?: string) {
   const ghCalls: Call[] = []
   const aghCalls: Call[] = []
   let ghNext = 0
@@ -53,8 +53,8 @@ function clients(results: CommandResult[]) {
     },
   }
   return {
-    gh: new Gh('/repo', { runner: syncRunner }),
-    agh: new AsyncGh('/repo', { runner: asyncRunner }),
+    gh: new Gh('/repo', { runner: syncRunner, repo }),
+    agh: new AsyncGh('/repo', { runner: asyncRunner, repo }),
     ghCalls,
     aghCalls,
   }
@@ -62,6 +62,9 @@ function clients(results: CommandResult[]) {
 
 const ok = (stdout = ''): CommandResult => ({ exitCode: 0, stdout, stderr: '' })
 const json = (body: unknown): CommandResult => ok(JSON.stringify(body))
+/** What a client in a clone runs first to learn its repository, and gh's answer. */
+const LOOKUP = ['repo', 'view', '--json', 'nameWithOwner,url']
+const CLONE = json({ nameWithOwner: 'acme/widgets', url: 'https://github.com/acme/widgets' })
 const FAIL: CommandResult = { exitCode: 1, stdout: '', stderr: 'boom' }
 
 describe('at', () => {
@@ -251,8 +254,8 @@ describe('AsyncGh forms agree with Gh', () => {
     [
       'prReviewThreads',
       (c) => c.prReviewThreads(5),
-      [json(threads)],
-      [prReviewThreads(5).argv],
+      [CLONE, json(threads)],
+      [LOOKUP, prReviewThreads(5, { repo: 'acme/widgets' }).argv],
       [{ isResolved: false, isOutdated: false, lastCommentAuthor: null }],
     ],
     [
@@ -283,13 +286,14 @@ describe('AsyncGh forms agree with Gh', () => {
     [
       'issueCommentEdit',
       (c) => c.issueCommentEdit('4204154439', 'new text'),
-      [ok()],
+      [CLONE, ok()],
       [
+        LOOKUP,
         [
           'api',
           '-X',
           'PATCH',
-          'repos/{owner}/{repo}/issues/comments/4204154439',
+          'repos/acme/widgets/issues/comments/4204154439',
           '-f',
           'body=new text',
         ],
@@ -438,10 +442,10 @@ describe('issueCommentEdit takes only a numeric REST id', () => {
   })
 
   test('a numeric id still builds the REST path, on both clients', async () => {
-    const f = clients([ok()])
+    const f = clients([ok()], 'acme/widgets')
     f.gh.issueCommentEdit('0042', 'b')
     await f.agh.issueCommentEdit('0042', 'b')
-    const path = 'repos/{owner}/{repo}/issues/comments/0042'
+    const path = 'repos/acme/widgets/issues/comments/0042'
     expect(f.ghCalls[0]!.argv).toContain(path)
     expect(f.aghCalls[0]!.argv).toContain(path)
   })

@@ -368,7 +368,7 @@ describe('GithubCodeHost.getPr', () => {
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
     expect(pr.checks.blocked).toEqual(['ci'])
     const annotationsCall = calls.find(
-      (c) => c[1] === 'repos/{owner}/{repo}/check-runs/12345/annotations',
+      (c) => c[1] === 'repos/octo-org/hello-world/check-runs/12345/annotations',
     )
     expect(annotationsCall).toBeDefined()
   })
@@ -460,12 +460,12 @@ describe('detectBlockedChecks', () => {
         return { exitCode: 0, stdout: '[]', stderr: '' }
       },
     }
-    const gh = new Gh('/repo', { runner })
+    const gh = new Gh({ repo: 'o/r', runner })
     detectBlockedChecks(gh, [
       { name: 'no-url-shape', url: 'https://third-party.example/build/1' },
       { name: 'actions', url: 'https://github.com/o/r/actions/runs/1/job/9' },
     ])
-    expect(calls).toEqual([['api', 'repos/{owner}/{repo}/check-runs/9/annotations']])
+    expect(calls).toEqual([['api', 'repos/o/r/check-runs/9/annotations']])
   })
 })
 
@@ -641,6 +641,7 @@ const PARSED_PR: PullRequest = {
   comments: [],
   reviews: [],
   mergedAt: null,
+  closedAt: null,
   createdAt: null,
   updatedAt: null,
 }

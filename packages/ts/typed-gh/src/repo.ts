@@ -102,11 +102,13 @@ export function parsePrRef(input: string): PrRef | null {
   if (qualified !== null) {
     const number = Number(qualified[3])
     if (!Number.isSafeInteger(number) || number <= 0) return null
-    if (!isRepoSlug(`${qualified[1]}/${qualified[2]}`)) return null
+    const slug = readRepoSlug(`${qualified[1]}/${qualified[2]}`)
+    if (slug === null) return null
+    const [owner, repo] = slug.split('/') as [string, string]
     return {
       kind: 'number',
       number,
-      repo: { owner: qualified[1]!, repo: qualified[2]! },
+      repo: { owner, repo },
       orBranch: null,
     }
   }
@@ -115,9 +117,17 @@ export function parsePrRef(input: string): PrRef | null {
   return isBranchName(text) ? { kind: 'branch', name: text } : null
 }
 
-/** True for `owner/name` as GitHub spells it. */
-export function isRepoSlug(text: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(text)
+/**
+ * `owner/name` as GitHub spells it, once surrounding space and one trailing
+ * `.git` are dropped, or null for anything else. GitHub allows no repository
+ * name that ends in `.git`, or that is `.` or `..`, which would change the
+ * path a REST call reaches. The Rust twin's `RepoSlug::parse` has the same rule.
+ */
+export function readRepoSlug(text: string): string | null {
+  const slug = text.trim().replace(/\.git$/, '')
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/(?!\.{1,2}$)[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(slug)
+    ? slug
+    : null
 }
 
 /**
