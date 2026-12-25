@@ -259,6 +259,8 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
     )
 
   const inputs = new Set<ts.Symbol>()
+  /** The types the caller may implement, since something takes them. */
+  const taken = new Set<ts.Symbol>()
   const seen = new Set<ts.Symbol>()
   /** The types a consumer can hold: the exported ones, and what the exports return or are. */
   const types = new Set<ts.Symbol>()
@@ -280,7 +282,16 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
         } else if (ts.isClassDeclaration(d)) {
           for (const m of d.members) {
             if (isPrivate(m)) continue
-            if (ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) params(m, inputs)
+            if (
+              ts.isConstructorDeclaration(m) ||
+              ts.isMethodDeclaration(m) ||
+              ts.isSetAccessorDeclaration(m)
+            )
+              params(m, inputs)
+            // A function field may be one the caller calls or a callback it
+            // assigns, so its parameters are not inputs, but they are taken.
+            if (ts.isPropertyDeclaration(m) && m.type !== undefined)
+              for (const sig of typeSignatures(m.type)) params(sig, taken)
             if (
               ts.isMethodDeclaration(m) ||
               ts.isPropertyDeclaration(m) ||
@@ -304,7 +315,7 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
   // Another type's methods count as taking it, so a listener that only one of
   // those takes is the caller's. A type's own do not: `equals(other: T)` says
   // nothing about T.
-  const taken = new Set(inputs)
+  for (const s of inputs) taken.add(s)
   for (const s of types) {
     const own = new Set<ts.Symbol>()
     for (const m of methods(s)) params(m, own)

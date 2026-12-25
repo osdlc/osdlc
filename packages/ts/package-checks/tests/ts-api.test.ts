@@ -189,6 +189,19 @@ test('a type a method takes gains no required property, unless the caller implem
     const [r0, r1] = input(`interface H { write(o: O): void }\n${out}\nexport {}\n`)
     assert.deepEqual(breaks(r0!, r1!), required, out)
   }
+  // A setter or a function field takes a type too, so its methods are the caller's.
+  for (const members of ['get h(): H; set h(h: H)', 'on: (h: H) => void; current(): H']) {
+    const [s0, s1] = input(
+      `interface H { write(o: O): void }\nexport declare class C { ${members} }\nexport {}\n`,
+    )
+    assert.deepEqual(breaks(s0!, s1!), [], members)
+  }
+  // A function field may be a callback the caller assigns, which the library calls.
+  const [k0, k1] = input('export declare class C { onO: (o: O) => void }\n')
+  assert.deepEqual(breaks(k0!, k1!), [])
+  // What a setter takes is an input.
+  const [p0, p1] = input('export declare class C { set o(o: O) }\n')
+  assert.deepEqual(breaks(p0!, p1!), required)
   // A method that takes its own type does not make the type the caller's.
   const [x0, x1] = input('export interface Tx { run(o: O): void; join(other: Tx): void }\n')
   assert.deepEqual(breaks(x0!, x1!), required)
@@ -206,10 +219,10 @@ test('a type a method takes gains no required property, unless the caller implem
   const [t0, t1] = input('export type T = { run: (o: O) => void }\n')
   assert.deepEqual(breaks(t0!, t1!), required)
   // A caller's object still fits when the property is left out or optional.
-  const [p0, p1] = input(
+  const [w0, w1] = input(
     "export declare function f(o: Partial<O>): void\nexport declare function g(o: Omit<O, 'b'>): void\n",
   )
-  assert.deepEqual(breaks(p0!, p1!), [])
+  assert.deepEqual(breaks(w0!, w1!), [])
 })
 
 test('a public member made private or protected is breaking', () => {
