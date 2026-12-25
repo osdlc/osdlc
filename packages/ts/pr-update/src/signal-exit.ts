@@ -9,7 +9,11 @@ export const SIGNAL_CAP_MS = 5000
 export const DRAIN_MS = 500
 
 export interface SignalExit {
-  /** The `exit` for `installGroupSignalForwarding`. A second call does not wait for the run. */
+  /**
+   * The `exit` for `installGroupSignalForwarding`. A second call does not wait for the run. A
+   * second signal while the agent is still being killed is not one: command-seam then calls
+   * this once, so the run still gets its time.
+   */
   exit: (code: number) => void
   /** Tell it that the run is over. */
   settled: () => void
@@ -19,8 +23,9 @@ export interface SignalExit {
  * An exit that waits for the run. command-seam's default forces the exit 500 ms after the
  * repair agent is gone, and a run's cleanup is awaited, so that could end the process with a
  * rebase open, a run worktree left and a lease held. Another repository's verify can take
- * minutes, though, so the wait has a cap. What a run cut off there leaves behind, the next run
- * clears.
+ * minutes, though, so the wait has a cap. The next run clears a worktree a run cut
+ * off there left. A verify or a push still running is not stopped, unless the signal reached it
+ * too, as Ctrl-C in a terminal does.
  */
 export function signalExit(end: (code: number) => void = (code) => process.exit(code)): SignalExit {
   let over = false

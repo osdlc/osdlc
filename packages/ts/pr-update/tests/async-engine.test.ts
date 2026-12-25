@@ -410,6 +410,13 @@ describe('jobs', () => {
     secondPr('acme/api')
     secondPr('acme/web')
     const { seen, runVerb } = meeting(2)
+    let adds = 0
+    const counting: AsyncCommandRunner = {
+      run: (argv, opts) => {
+        if (argv.includes('worktree') && argv.includes('add')) adds += 1
+        return gitAsync.run(argv, opts)
+      },
+    }
     const out = await update(
       { repo: [...both.repo, 'acme/ops'], jobs: 2 },
       {
@@ -421,7 +428,10 @@ describe('jobs', () => {
           return res
         },
       },
+      { gitAsync: counting },
     )
+    // None for acme/ops, whose turn had not come.
+    expect(adds).toBe(2)
     expect([...seen.order].sort()).toEqual(both.repo)
     expect(out.results.map((r) => [r.repo, r.number, r.status])).toEqual([
       ['acme/api', 1, 'updated'],
@@ -465,6 +475,24 @@ describe('jobs', () => {
       ['me/api', 2, 'updated'],
       ['acme/web', 1, 'updated'],
     ])
+  })
+
+  test('an error elsewhere keeps the next repository of the same checkout from starting', async () => {
+    repos['me/api'] = repos['acme/api']!
+    const { seen, runVerb } = meeting(2)
+    const run = update(
+      { repo: ['acme/api', 'me/api', 'acme/web'], jobs: 2, apply: false },
+      {
+        runVerb: async (verb) => {
+          await runVerb(verb)
+          if (verb === 'acme/web') throw new Error('host broke')
+          await sleep(300)
+          return OK
+        },
+      },
+    )
+    await expect(run).rejects.toThrow('host broke')
+    expect([...seen.order].sort()).toEqual(['acme/api', 'acme/web'])
   })
 
   test('a config built without the schema, so without jobs, updates one at a time', async () => {

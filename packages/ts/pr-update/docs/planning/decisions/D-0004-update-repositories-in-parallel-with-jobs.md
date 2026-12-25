@@ -127,10 +127,12 @@ Option B, then a loop over the repositories with a limit of `jobs`.
   remove their worktrees first.
 - A forwarded signal starts no further PR in any repository, as before. The PRs
   under way get up to 5 seconds to finish and clean up, then the process exits.
-  A run cut off there can leave a run worktree, which the next run clears, and a
-  lease, which expires.
+  A run cut off there can leave a run worktree, which the next run clears, a
+  lease, which expires, and a verify or push still running, unless the signal
+  reached it too, as Ctrl-C in a terminal does.
 - Repositories served from one git directory are updated one after another, since
-  they share its refs and the run's scratch branch.
+  they share its refs and the run's scratch branch. With any `jobs`, they take
+  their turn together, at the place of the first. The report keeps `--repo` order.
 
 ## Consequences
 

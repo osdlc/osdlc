@@ -1573,6 +1573,9 @@ function nextRunRoot(root: string): string {
   return join(dir, `${process.pid}.${at}`)
 }
 
+/** Why a PR was not tried once the host was signalled. */
+const stoppedBy = (signal: NodeJS.Signals): string => `the run was stopped by ${signal}`
+
 /**
  * Update a list of PRs in one temporary worktree.
  *
@@ -1648,6 +1651,15 @@ export async function updateAll(
     opts.lock?.added()
     return results
   }
+  // The host was signalled before this repository's turn: no worktree either, since adding one
+  // would use up the little time the runs under way have to clean up.
+  const signalled = forwardedSignal()
+  if (signalled !== undefined) {
+    opts.lock?.added()
+    const reason = `not updated: ${stoppedBy(signalled)}`
+    for (const { repo, number, head } of targets) opts.onSkip?.({ repo, number, head, reason })
+    return results
+  }
 
   const records = opts.records ?? PRUNE_ALL
   const start = trackingRef(settings.remote, targets[0]!.base)
@@ -1702,7 +1714,7 @@ export async function updateAll(
       for (const planned of targets) {
         // The host was signalled and is stopping: update no further PR.
         const signal = forwardedSignal()
-        if (signal !== undefined) stopped ??= `the run was stopped by ${signal}`
+        if (signal !== undefined) stopped ??= stoppedBy(signal)
         if (stopped !== undefined) {
           opts.onSkip?.({
             repo: planned.repo,

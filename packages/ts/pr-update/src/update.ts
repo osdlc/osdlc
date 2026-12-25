@@ -983,8 +983,9 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
 }
 
 /**
- * `run` over `items`, at most `limit` at once, started in order. When one throws, no other starts, and `ending` tells those under way. Once they have
- * settled, so each has cleaned up after itself, the first error is thrown.
+ * `run` over `items`, at most `limit` at once, started in order. When one throws, no other
+ * starts, and `ending` tells those under way. Once they have settled, so each has cleaned up
+ * after itself, the first error is thrown.
  */
 async function upTo<T>(
   limit: number,

@@ -16,8 +16,8 @@ import { VERSION } from './version.generated.ts'
 // Ctrl-C does not reach. While one is live, SIGINT, SIGTERM or SIGHUP kills it, and the
 // command stops with no further PR and exits 128 + the signal (130 for SIGINT, 143 for
 // SIGTERM), after what is under way has cleaned up or a few seconds (`signalExit`). A second
-// signal during the kill is SIGKILL. With no agent running, a signal ends pr-update as
-// before; `survey` runs none.
+// signal during the kill is SIGKILL to the agent; the run still gets those seconds. With no
+// agent running, a signal ends pr-update as before; `survey` runs none.
 const stopping = signalExit()
 if (commandWord(process.argv.slice(2)) === 'update') {
   installGroupSignalForwarding({ exit: stopping.exit })
