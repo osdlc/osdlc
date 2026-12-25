@@ -9,9 +9,7 @@
  */
 
 import {
-  shellRunner,
   shellRunnerAsync,
-  spawnRunner,
   spawnRunnerAsync,
   stderrOrError,
   type CommandRunner,
@@ -40,10 +38,9 @@ import { targetGitOptions, UNSET_REPOSITORY_VARS } from './update/execute.ts'
 import { defaultLeaseTtlSeconds, refBranchLease } from './update/lease.ts'
 import { DEFAULT_REF_PREFIX, attemptsPrefix, refAttemptStore } from './update/ref-attempts.ts'
 
-// Both run in a PR worktree, so `sh` comes only from an absolute PATH entry:
+// It runs in a PR worktree, so `sh` comes only from an absolute PATH entry:
 // a relative entry would resolve inside the PR's own files. Every call passes
 // `UNSET_REPOSITORY_VARS`, so a git the command runs works in that worktree.
-const sh = shellRunner(spawnRunner('sh', { absolutePathOnly: true }))
 const shAsync = shellRunnerAsync(spawnRunnerAsync('sh', { absolutePathOnly: true }))
 
 /**
@@ -155,7 +152,7 @@ export function standalonePorts(
       locator: opts.locator,
       clones: opts.clones,
     }),
-    runVerb: (verb, cwd) => sh.run(verb, { cwd, env: UNSET_REPOSITORY_VARS }),
+    runVerb: (verb, cwd) => shAsync.run(verb, { cwd, env: UNSET_REPOSITORY_VARS }),
     // A standalone run has no host registry to look up `check` in, and `test` runs only
     // `test_command`. Failing is better than running no verbs and reporting a push as
     // verified when nothing was checked.

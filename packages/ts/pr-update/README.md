@@ -188,6 +188,26 @@ through GitHub over `gh`, with `GH_HOST` set to that host (github.com
 included, so a `GH_HOST` in your environment does not move it). A Forgejo
 repository on a host other than the project root's is not supported.
 
+### Several repositories at once: `--jobs`
+
+`--jobs <n>` updates up to `n` repositories of the run at once, and `pr_update.jobs` sets the
+default, which is `1`:
+
+```sh
+pr-update update --repo acme/api --repo acme/web --repo acme/ops --jobs 3 --apply
+```
+
+Repositories share nothing, so a slow verify in one does not hold up the next. One repository's
+PRs still go one after another, parent first, in one worktree. The report lists the repositories
+in the same order whatever finishes first.
+
+- `--confirm-push` and an interactive repair (`repair.mode: interactive`) need the terminal, so a
+  run with either updates one repository at a time, and a note says so.
+- A repair in `terminal` mode pauses the other repositories until its session ends.
+- The survey before the updates, its fetches included, still reads one repository at a time.
+- An error that ends the run starts no further PR; the repositories under way finish the PR they
+  are on and clean up first.
+
 ### Where a target is served from
 
 Drift is measured, and an update made, in a git repository on this machine.
@@ -1312,9 +1332,9 @@ optional push confirmation:
 |---|---|
 | `locate(repo, target?)` | Where `owner/name` (lower-cased; `target` adds the host) is checked out on this machine: a path, read through the run's `--remote`, or `{ path, source, remote, others? }`, read through `remote`; `null` for none. `source` is `located` for a checkout of the person's, fetched without pruning and trusted by its path, or `clone` for a clone the host keeps for the run, fetched with `--prune` and trusted by `host/owner/name`. A bare path counts as `located`. `others` lists the repository's other checkouts, which the `unpushed_local` guard also reads. Asked once per target per run |
 | `targetHome(target)` | Where each repository the run updates, the project root (`source: 'root'`) included, keeps what the run makes for it, outside its checkout: `worktrees`, its run worktrees (a failed PR's kept tree stays among them); `kept`, the records of its kept trees, `<number>.json` each; optionally `worktreesRoot`, the folder of the host's own that holds `worktrees` (a kept tree is removed only when the folders from there down pass the folder rule); and its failed-update record and lease. For the project root, `Ports.attempts` and `Ports.lease` win where set |
-| `runVerb(verb, cwd)` | Run one shell verb, for resolvers and verify |
+| `runVerb(verb, cwd)` | Run one shell verb, for resolvers and verify. A result, or a promise of one (see [Keeping the event loop free](#keeping-the-event-loop-free)) |
 | `resolveVerifyVerbs({ which, trust, repo, checkout })` | The trust-gated verb list `verify: check` or `verify: test` runs before a push, asked once per repository |
-| `generators` (optional) | In-process rebuild steps, each with `claims(path)` and `run(worktree)` |
+| `generators` (optional) | In-process rebuild steps, each with `claims(path)` and `run(worktree)`, which may return a promise |
 | `repair(req)` (optional) | The last step, async: edit the worktree to fix a `conflict` or `verify-failed` |
 | `attempts` (optional) | The project root's failed-update record: `get(key)`, `recordFailure(key, reason)`, `clear(repo, head, base)`, and optionally `prune()`. An error from it ends the run |
 | `lease` (optional) | The project root's lock: `acquire({ head, pr })` returns `{ ok: true, release }` or `{ ok: false, holder }`; taken around each PR's update in an `--apply` run. An error from it ends the run |
@@ -1356,6 +1376,36 @@ and the host's own trust rules apply only through `Ports.resolveVerifyVerbs`.
 `commandRepair(command, timeoutSeconds)` and `agentRepair(agent, options)` are the command and
 agent repairs, for a host that does its own trust check. `planRepair` shows the call a preset would
 make without running it.
+
+### Keeping the event loop free
+
+A host with work of its own on the event loop, such as a timer that renews a lock or a second
+`runUpdate`, can keep it running while PRs are updated:
+
+```ts
+import { shellRunnerAsync, spawnRunnerAsync } from "@osdlc/command-seam";
+
+const sh = shellRunnerAsync(spawnRunnerAsync("sh", { absolutePathOnly: true }));
+
+await runUpdate(args, {
+  ...env,
+  gitAsync: spawnRunnerAsync("git", { absolutePathOnly: true }),
+  ports: { ...ports, runVerb: (verb, cwd) => sh.run(verb, { cwd }) },
+});
+```
+
+- `UpdateEnv.gitAsync` runs the git steps of each PR: the run worktree, checkout, rebase or
+  merge, commit and push. Without it they run through `git` and block, so a host's own `git`
+  runner is never bypassed.
+- `runVerb` and a generator's `run` may return a promise. `standalonePorts`' `runVerb` does.
+- `locate` may return one too, for `runUpdate` only (`UpdatePorts`): `runSurvey` returns its
+  report, not a promise.
+
+Then `runUpdate` calls on different repositories overlap under `Promise.all`, and `jobs` in one
+call does the same. Two calls on one repository at once are not supported this way: the second can
+wait, blocking, for a clone lock the first holds. What still blocks: the survey, its fetches and
+the making of clones included; the attempt record and the lease; and keeping or removing a
+worktree. A host whose lock must outlast a long survey should allow for that.
 
 ## Code hosts
 

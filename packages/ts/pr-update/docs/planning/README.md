@@ -26,7 +26,7 @@ They are never reused.
 - [D-0003](decisions/D-0003-survey-and-update-on-the-command-model.md): survey
   and update run on cli-tool's command model
 - [D-0004](decisions/D-0004-update-repositories-in-parallel-with-jobs.md): update
-  repositories in parallel with `--jobs`, one child process per repository
+  repositories in parallel with `--jobs`, in one process
 - [D-0005](decisions/D-0005-managed-bare-mirror-checkout.md): update every
   `--repo` target in a managed bare clone
 

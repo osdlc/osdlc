@@ -273,6 +273,12 @@ helpers.
 | Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,280, 309, 45 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
 | Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,190, 226, 210, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |
 
+`updateRun` runs `updateAll` for up to `jobs` repositories at once, in one process. The steps on a
+PR are awaited: git through `UpdateEnv.gitAsync` (`targetAsyncGit`), verbs through a `runVerb`
+that may return a promise. The survey, `settleKept`, the attempt store, the lease and everything
+done under a clone's lock through a callback (`CloneLock`) are synchronous, so none of them is
+interleaved with another repository's.
+
 The largest functions are `pruneMirror` (473 lines), `managedClones` (423),
 `updateRun` (297), `updateCommand` (253) and `surveyWithTargets` (214). There
 are no import cycles.
