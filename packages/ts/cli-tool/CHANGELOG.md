@@ -2,6 +2,53 @@
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-25
+
+### Added
+
+- 9e6d414: `stripEach`, experimental, from the root entry, re-exported from `@osdlc/ux`: a template tag that removes terminal controls from each value on its own.
+
+  Fixed: `config list`, `set`, `unset`, `path` and `explain` print the whole line, and `unset` its whole error, when a file, key or note ends in an unfinished escape sequence. Such a value used to hide the text after it.
+
+  Fixed: `config` prints a value's DEL, C1 and bidirectional controls as `\uXXXX`, so `config get` still prints JSON that parses to the value. They used to be removed, and one in a list could hide the items after it.
+- b00c58d: `ConfigStore.unset` may answer with `key`, the key it removed as the store names it, for a store that adds a section to a key that `resolveKey` does not know. `config unset` prints it.
+
+### Changed
+
+- 22d672e: `reveal` and `revealLine`, experimental, from the root entry, re-exported from `@osdlc/ux`: untrusted text with each hidden character shown as `\u{XXXX}` (uppercase hex, at least four digits) instead of removed, so `ESC [31m` shows as `\u{001B}[31m`. They cover the C0, DEL and C1 controls, the bidirectional controls, the zero-width characters, the invisible format and filler characters, the line and paragraph separators and the tag characters. `reveal` keeps line feeds and tabs. `revealLine` shows them, and carriage returns, as `\n`, `\t` and `\r`, so the text stays on one line. The Rust twin has `reveal` and `reveal_line`, and both run the same conformance cases.
+- 70189a0: `safeLine` removes terminal controls before it shows line feeds and tabs as `\n` and `\t`. Before, an unfinished CSI such as `ESC [31` ended on the `\` of an escaped line feed, and the line break vanished from the output.
+
+  `renderError` and `renderFailure` each make their own parts safe by themselves, then join them: the name and the message for `renderError`, and the hint too for `renderFailure`. Before, an escape sequence left unfinished in one part could take the next part, as an unfinished title in the message took the hint.
+
+  `renderError` and `renderFailure` leave out the `<name>: ` prefix when the name is empty once made safe. Before, a name of controls alone, such as `ESC [31m`, left the line starting with `: `. `renderFailure` likewise leaves out a hint that is empty once made safe, where it used to leave a trailing space.
+
+  The first two follow the Rust twin, `osdlc-cli-tool`, which has the name fix too. Both now run the shared `cli-tool` conformance suite.
+- ff10ebb: `serveHttp` answers 400 to a request target that is not a valid URL, such as `GET http://[bad`, and 405 with an `Allow` header to a `TRACE` request. Before, both answered 500, as if the handler had failed. The handler does not run for either.
+- d9d72ac: `ConfigStore.unset` also receives a key that the store's `resolveKey` does not know. Remove it when the file has it, answer `removed: false` when it does not, or throw `ConfigUsageError` for one the store cannot remove. For a store with `resolveKey`, the MCP and HTTP adapters refuse an `unset` of such a key.
+- c255fbc: `wrapText` closes a fenced block only with a fence of the same character, at least as long and with nothing after it. Before, a line such as ` ```js ` inside a block, or a shorter fence inside a longer one, ended the block, and the lines after it were joined and filled as prose. Backticks with another backtick later on the line, such as ` ```a``` `, are inline code, as in CommonMark, and no longer open a block. Help text and epilogues that `defineCli` and the command model wrap get the same fix.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/config-layers@0.13.3
+  - @osdlc/ux@0.2.0
+
+### Fixed
+
+- d9d72ac: `config get` of a key more than one level above the listed settings nests them, `{"b":{"c":1}}`. It used to give `{"b.c":1}`.
+- d9d72ac: four answers of the shared `trust` and `config` commands, which `way` uses too.
+
+  - `trust` names the scope of a one-tool grant in its text, `trusted /repo (moon)`, for a grant and `--show`, and in the messages of `--untrust`. A grant used to print the line of a whole-repository grant. `--untrust --scope` in a repository trusted as a whole says that the whole repository is trusted; it used to say that there was no marker. The JSON is unchanged.
+  - `trust --show` names the policy rule that matched: `trusted /work/app (by path '/work/**')`.
+  - `config explain` of an object, such as a key above settings, gives the merged value that `config get` gives. Each layer it was merged from has `won: true` and is in `source`, as `default,user`. It used to give the highest layer's part alone.
+  - `way config unset` removes an unknown key that the file has, so a typo or a setting from an older version no longer needs an edit by hand. An unknown key that is not in the file is still a usage error.
+
+### Security
+
+- fd7f7a4: **Breaking:** `./devlink` runs the installed copy by default. The project layer, which hands an installed command off to the copy in the `node_modules` of the project you stand in, is on only when the spec sets `projectLayer: true`. It used to be on for every spec with a `packageName`, so a cloned repository could choose the code that ran.
+
+  - To keep the old behaviour, set `projectLayer: true` in the spec. Do that only for a tool that people run in projects they trust. `<NAME>_PROJECT=0` still turns the layer off for a shell.
+  - With the layer off, `dev status` leaves out its `project:` line and gives `project.install` as `null` in `--json`, `dev --help` does not list the layer, and a project that lists the package without installing it gets no hint.
+  - `dev link`, `<NAME>_HOME`, `npx`, `pnpm exec` and package scripts work as before.
+
 ## [0.26.1] - 2026-12-23
 
 ### Changed

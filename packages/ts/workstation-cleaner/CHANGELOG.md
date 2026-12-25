@@ -6,6 +6,29 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.10.10] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/config-layers@0.13.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/repo-cleaner@0.32.2
+  - @osdlc/typed-git@0.25.3
+  - @osdlc/ux@0.2.0
+
+### Fixed
+
+- 91cb080: One worktree that cannot be read no longer stops the sweep of its whole repository. It is `blocked`, and the other worktrees and branches are judged as usual.
+
+  - A worktree with a broken submodule is `blocked` with `submodule-unreadable`. Before, the repository failed with "This is not a git repository", and when the submodule's `.git` was an empty directory, the sweep hung.
+  - One with a damaged index, or a `.git` file that names a git dir that is gone, is `blocked` with the new blocker `worktree-unreadable`. `evidence.readError` says why, and `evidence.dirtyFiles` and `evidence.unpushedCommits` are absent.
+  - So is one whose directory you may not enter. Before, it was taken for a worktree that is gone, and its record was offered for a prune.
+  - So is one inside the main checkout whose `.git` is no repository. git reads the main checkout there, so it was judged by that one's files.
+  - `workstation-cleaner` explains the new blocker.
+
 ## [0.10.9] - 2026-12-23
 
 ### Changed

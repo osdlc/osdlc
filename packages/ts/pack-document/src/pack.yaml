@@ -2,7 +2,7 @@
 # The base is OKF v0.2 concept-document frontmatter plus identity and lifecycle; the records are
 # OKF's provenance. No wikilinks here: how a document writes a link is its kind's binding.
 pack: document
-version: 0.1.0
+version: 0.1.1
 description: The document base, OKF provenance records and the date and actor aliases.
 
 aliases:
