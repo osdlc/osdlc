@@ -29,7 +29,7 @@ import { getIn } from '@osdlc/config-layers'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
 
-import { runFailure } from '../helpers.ts'
+import { errorText, runFailure } from '../helpers.ts'
 import { expandHome } from '../ignore.ts'
 import type { Kit } from '../kit.ts'
 import { within } from '../roots.ts'
@@ -127,8 +127,11 @@ export function fillTemplate(
   return { path, trusted }
 }
 
+/** Where {@link resolveVars} resolves: the home, the OS, the environment and the kit its commands run on. */
 export interface VarsAt {
+  /** The home folder `~` and `${HOME}` stand for. */
   home: string
+  /** The OS whose sources apply. */
   os: Os
   /** The environment `env` sources and the `XDG_*` built-ins read. */
   env: Readonly<Record<string, string | undefined>>
@@ -442,6 +445,30 @@ async function keyIn(
     : { failed: `${key} in ${file} is not a string` }
 }
 
+/**
+ * What `argv` prints when it runs from `at.home` within `limit` and exits 0,
+ * or why it did not: it did not run, timed out or failed.
+ */
+export async function commandOutput(
+  argv: readonly string[],
+  at: Pick<VarsAt, 'home' | 'kit' | 'signal'>,
+  limit: number,
+  env?: Readonly<Record<string, string>> | undefined,
+): Promise<{ stdout: string } | { failed: string }> {
+  let r
+  try {
+    r = await at.kit.run(argv, { signal: at.signal, cwd: at.home, env, timeoutMs: limit })
+  } catch (err) {
+    return { failed: `did not run: ${errorText(err)}` }
+  }
+  if (r.reason === 'timeout') return { failed: `timed out after ${limit / 1000} s` }
+  if (!r.ok) {
+    const { how, said } = runFailure(r)
+    return { failed: said === '' ? how : `${how}: ${said}` }
+  }
+  return { stdout: r.stdout }
+}
+
 /** The one line `source.command` prints, run from home within `limit`, or why there is none. */
 async function commandValue(
   source: { command: readonly string[]; env?: Readonly<Record<string, string>> | undefined },
@@ -451,22 +478,8 @@ async function commandValue(
   const argv = source.command
   const program = argv[0]!
   if (!at.kit.onPath(program)) return { failed: `${program} is not on PATH` }
-  let r
-  try {
-    r = await at.kit.run(argv, {
-      signal: at.signal,
-      cwd: at.home,
-      env: source.env,
-      timeoutMs: limit,
-    })
-  } catch (err) {
-    return { failed: `did not run: ${(err as Error).message}` }
-  }
-  if (r.reason === 'timeout') return { failed: `timed out after ${limit / 1000} s` }
-  if (!r.ok) {
-    const { how, said } = runFailure(r)
-    return { failed: said === '' ? how : `${how}: ${said}` }
-  }
+  const r = await commandOutput(argv, at, limit, source.env)
+  if ('failed' in r) return r
   const out = r.stdout.trim()
   if (out === '') return { failed: 'printed nothing' }
   if (out.includes('\n')) return { failed: 'printed more than one line' }

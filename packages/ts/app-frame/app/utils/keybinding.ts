@@ -9,10 +9,15 @@
 import { isDesktopRuntime } from './runtime'
 
 /**
+ * Where the app runs, as far as chords care: in the desktop shell or in a
+ * browser tab.
+ *
  * @experimental
  */
 export type KeybindingRuntime = 'desktop' | 'web'
 /**
+ * The operating system a chord is meant for.
+ *
  * @experimental
  */
 export type KeybindingOs = 'mac' | 'windows' | 'linux'
@@ -47,6 +52,9 @@ export interface KeybindingMap extends OsKeybindings {
 export type KeybindingSpec = string | KeybindingMap
 
 /**
+ * The runtime and OS that {@link resolveKeybinding} picks a chord for.
+ * {@link keybindingEnv} makes the one of this window.
+ *
  * @experimental
  */
 export interface KeybindingEnv {
@@ -80,6 +88,8 @@ export function resolveKeybinding(
 }
 
 /**
+ * The other runtime: `web` for `desktop`, and `desktop` for `web`.
+ *
  * @experimental
  */
 export const otherRuntime = (runtime: KeybindingRuntime): KeybindingRuntime =>

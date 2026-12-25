@@ -4,7 +4,7 @@
  * The info button: opens the manual, optionally at a named page.
  *
  * What a feature's author writes beside the feature —
- * `<ShellHelpButton doc="agent-pants/vault-layout" />` — so that "what is this
+ * `<ShellHelpButton doc="notes/getting-started" />` — so that "what is this
  * screen for" is answered from the screen rather than from a menu the reader
  * has to think to look in.
  *

@@ -642,7 +642,7 @@ function draftDescriptor(store: CorpusStore): Draft {
     header.push(
       '',
       ' Clean commands in the corpus. A command must name the folder with a',
-      ' {path} argument or an env entry, and set removes (unused or all):',
+      ' {path} argument or an env entry, and set removes (unused, old or all):',
     )
     if (commands.length === 0) header.push(...bullet('none'))
     else for (const c of commands) header.push(...bullet(`${c.command}: ${c.removes}`))

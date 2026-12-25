@@ -11,7 +11,16 @@
 
 import { type Ref, ref, watch } from 'vue'
 
-/** @experimental */
+/**
+ * Keep an editor's text in step with a host's `model` without reporting the
+ * host's own writes as edits. Pass the returned `text` to `useMarkdownEditor`
+ * as `doc`. A user edit is written to `model`. A write to `model`, such as a
+ * reload from disk, goes to the editor and is not echoed back. Use it when you
+ * mount the editor yourself; `MdSurface` already does this for its `v-model`.
+ * Call it in `setup`.
+ *
+ * @experimental
+ */
 export function useMarkdownEditorSync(model: Ref<string>): { text: Ref<string> } {
   const text = ref(model.value)
 

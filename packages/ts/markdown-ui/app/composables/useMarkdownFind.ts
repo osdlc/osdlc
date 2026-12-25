@@ -107,7 +107,13 @@ export const MD_FIND_DEBOUNCE_MS = 120
  * @experimental
  */
 export const MD_FIND_MATCH_HIGHLIGHT = 'md-find-match'
-/** @experimental */
+/**
+ * The highlight name of the active match in reading mode, painted over its
+ * {@link MD_FIND_MATCH_HIGHLIGHT} colour. Style it with
+ * `::highlight(md-find-active)`; `markdown-ui.css` has a default rule.
+ *
+ * @experimental
+ */
 export const MD_FIND_ACTIVE_HIGHLIGHT = 'md-find-active'
 
 /** Keep the active match at least this far from the scroller's edges. */
@@ -129,7 +135,13 @@ export interface EditorFindAdapter {
   clear(view: EditorView): void
 }
 
-/** @experimental */
+/**
+ * What {@link useMarkdownFind} needs from its host: the current mode, the
+ * elements to search and scroll, and the mounted editor. Pass each as a ref or
+ * as a getter over reactive state, because find watches some of them.
+ *
+ * @experimental
+ */
 export interface MarkdownFindOptions {
   mode: MaybeRefOrGetter<MdMode>
   /**
@@ -162,7 +174,19 @@ export interface MarkdownFindOptions {
   suppressForeignScroll?: () => void
 }
 
-/** @experimental */
+/**
+ * The state and actions of one find bar, returned by {@link useMarkdownFind}.
+ * Bind the refs to the bar. Find does not watch the document, so the host has
+ * two calls to make:
+ *
+ * - `invalidate` each time a new reading view is in the DOM (the renderer's
+ *   `rendered`, or a fold) and after each edit in the editor. With a query
+ *   applied, a switch to read mode stays `pending` until this call or the next
+ *   search.
+ * - `resetForDocument` when another note is shown.
+ *
+ * @experimental
+ */
 export interface MarkdownFind {
   open: Ref<boolean>
   query: Ref<string>
@@ -212,7 +236,17 @@ function highlightsSupported(): boolean {
   )
 }
 
-/** @experimental */
+/**
+ * Find in the open note, in reading and edit modes, with one query and one set
+ * of counts. `MdSurface` uses it for its find bar, and its `find` and
+ * `findOpen` props are the usual way in. Call it yourself only to put find
+ * over your own viewer or editor, with `MdFindBar` or a bar of your own. Call
+ * it in `setup`: its reading-mode highlights and its Escape listener go with
+ * the component. An editor that outlives the component keeps its painted
+ * matches, so clear them with the adapter's `clear` before the unmount.
+ *
+ * @experimental
+ */
 export function useMarkdownFind(options: MarkdownFindOptions): MarkdownFind {
   const suppressForeignScroll = options.suppressForeignScroll ?? (() => {})
   /** The mounted editor and its search functions, or null while either is missing. */

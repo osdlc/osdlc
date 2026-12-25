@@ -13,4 +13,4 @@ The API was shaped by one set of apps. Outside use will show which names, props 
 - A test fails when a public file lacks the tag, and when the README stops saying that everything is experimental.
 - Promoting an export to stable needs a CHANGELOG entry.
 - A change to a name or a prop is still listed in the CHANGELOG under "Breaking".
-- The product-specific components that sat beside these in the old home, such as a capture bar and a notes disclosure, were not moved. See the CHANGELOG.
+- The first release, 0.11.3, left out the product-specific components that sat beside these in the old home. Later releases added them, and they are experimental like the rest: `DsCaptureBar` in 0.12.0, and `DsPathChange`, `DsPathChangeTree`, `DsAttachmentView`, `DsFileSaveBanners` and `DsDisclosure` in 0.13.0. `DsDisclosure` takes the place of the old notes disclosure and holds any content. See the CHANGELOG.

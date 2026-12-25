@@ -41,6 +41,7 @@ describe('createWebAccessClient over HTTP', () => {
         return { ok: true, status: 200, json: async () => ({ port: 20026 }) }
       },
     })
+    expect(client.readOnly).toBe(true)
     expect(await client.status()).toMatchObject({ port: 20026 })
     await client.interfaces()
     expect(paths).toEqual(['/api/web-access/status', '/api/web-access/interfaces'])

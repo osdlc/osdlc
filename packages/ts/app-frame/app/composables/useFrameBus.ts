@@ -44,6 +44,11 @@ export const FRAME_BUS_EVENT = 'frame-bus'
 export const FRAME_BUS_CHANNEL = 'osdlc.frame-bus'
 
 /**
+ * The message channel between the main window and its detached views. On the
+ * desktop `send` reaches the main window only; in a browser it reaches every
+ * other window of the same origin that has a bus. {@link createFrameBus} opens
+ * one.
+ *
  * @experimental
  */
 export interface FrameBus {
@@ -66,6 +71,9 @@ export interface TauriEventApi {
 }
 
 /**
+ * Replacements for what {@link createFrameBus} reads from the runtime. An app
+ * passes none; a test uses them to choose a transport.
+ *
  * @experimental
  */
 export interface FrameBusOptions {
@@ -92,6 +100,11 @@ async function importTauri(): Promise<TauriEventApi> {
 }
 
 /**
+ * Open this window's {@link FrameBus}: Tauri events on the desktop,
+ * `BroadcastChannel` in a browser, and with neither a bus that delivers
+ * nothing. A payload that is not a {@link FrameMessage} is dropped. Call
+ * `close` when the window is done with it.
+ *
  * @experimental
  */
 export function createFrameBus(options: FrameBusOptions = {}): FrameBus {

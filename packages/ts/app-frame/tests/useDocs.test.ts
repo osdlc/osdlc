@@ -28,25 +28,25 @@ afterEach(() => {
 
 describe('the registry', () => {
   test('a page is stamped with the module that contributed it', () => {
-    registerDoc('agent-pants', 'Agent Pants', {
+    registerDoc('notes', 'Notes', {
       id: 'getting-started',
       title: 'Getting started',
       source: () => '# hi',
     })
     const [doc] = useDocs().value
-    expect(doc?.from).toBe('agent-pants')
-    expect(doc?.fromTitle).toBe('Agent Pants')
-    expect(docAddress(doc!)).toBe('agent-pants/getting-started')
+    expect(doc?.from).toBe('notes')
+    expect(doc?.fromTitle).toBe('Notes')
+    expect(docAddress(doc!)).toBe('notes/getting-started')
   })
 
   test('two modules may ship the same page id', () => {
     const page = { id: 'getting-started', title: 'Getting started', source: () => '' }
     registerDoc('notes', 'Notes', page)
-    registerDoc('agent-pants', 'Agent Pants', page)
+    registerDoc('tasks', 'Tasks', page)
 
     expect(useDocs().value).toHaveLength(2)
     expect(findDoc('notes/getting-started')?.fromTitle).toBe('Notes')
-    expect(findDoc('agent-pants/getting-started')?.fromTitle).toBe('Agent Pants')
+    expect(findDoc('tasks/getting-started')?.fromTitle).toBe('Tasks')
   })
 
   test('a duplicate within one module is ignored, not stacked', () => {
@@ -105,15 +105,15 @@ describe('ordering', () => {
 describe('registered through a module manifest', () => {
   test("contributed docs land in the registry under the module's own title", () => {
     registerModule({
-      id: 'agent-pants',
-      title: 'Agent Pants',
+      id: 'notes',
+      title: 'Notes',
       contributes: {
         docs: [{ id: 'publishing', title: 'Publishing', source: () => '# Publishing' }],
       },
     })
 
-    const doc = findDoc('agent-pants/publishing')
-    expect(doc?.fromTitle).toBe('Agent Pants')
+    const doc = findDoc('notes/publishing')
+    expect(doc?.fromTitle).toBe('Notes')
     expect(doc?.title).toBe('Publishing')
   })
 

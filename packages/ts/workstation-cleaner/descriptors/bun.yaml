@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://unpkg.com/@osdlc/workstation-cleaner@1/schemas/descriptor-1.json
+# bun's package cache, found as bun finds it: BUN_INSTALL_CACHE_DIR, else
+# install.cache.dir in the global bunfig, else install/cache under BUN_INSTALL,
+# else .bun/install/cache under XDG_CACHE_HOME when that is set, else
+# ~/.bun/install/cache. It is pruned by age: `bun pm cache prune` removes the
+# package versions bun downloaded more than 30 days ago, and leaves the global
+# store (links/), git clones and manifests. bun never marks an entry when an
+# install reuses it, so a version still in use can go too; the next install
+# downloads it again (`re-download`). The prune came in bun 1.4.4. An older bun
+# reads `bun pm cache prune` as `bun pm cache`, prints the folder and removes
+# nothing, so it counts as missing: like no bun on PATH, the cache is listed
+# with a no-prune-tool protest and left alone. Any bun or bunx process
+# refuses it in-use: bun takes no lock while an install reads the cache.
+descriptor: 1
+store: bun
+detect:
+  any: [{ onPath: bun }, { exists: cache }]
+vars:
+  BUN_INSTALL_CACHE_DIR:
+    - env: BUN_INSTALL_CACHE_DIR
+    - file: '${XDG_CONFIG_HOME_SET}/.bunfig.toml'
+      key: install.cache.dir
+    - file: ~/.bunfig.toml
+      key: install.cache.dir
+    - value: '${BUN_INSTALL}/install/cache'
+    - value: '${XDG_CACHE_HOME_SET}/.bun/install/cache'
+    - value: ~/.bun/install/cache
+  BUN_INSTALL:
+    - env: BUN_INSTALL
+  # The XDG folders only when the environment sets them: bun does not use
+  # their defaults.
+  XDG_CONFIG_HOME_SET:
+    - env: XDG_CONFIG_HOME
+  XDG_CACHE_HOME_SET:
+    - env: XDG_CACHE_HOME
+paths:
+  cache: { macos: '${BUN_INSTALL_CACHE_DIR}', linux: '${BUN_INSTALL_CACHE_DIR}' }
+candidates:
+  - path: cache
+    costDescription: re-download
+    command: [bun, pm, cache, prune, --cache-dir, '{path}', --max-age, '30']
+    removes: old
+    minVersion: 1.4.4
+inUse:
+  processes: [bun, bunx]

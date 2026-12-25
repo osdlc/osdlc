@@ -17,6 +17,9 @@ import { isDesktopRuntime } from '../utils/runtime'
 const SAFE = /^https?:\/\//i
 
 /**
+ * What {@link openExternalWithDeps} needs from its host: which runtime it is
+ * in, and how each runtime opens a link.
+ *
  * @experimental
  */
 export interface ExternalLinkDeps {

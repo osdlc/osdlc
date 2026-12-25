@@ -35,6 +35,8 @@ export type Permission =
   | 'terminal'
 
 /**
+ * Every {@link Permission}. The desktop app grants its viewer all of them.
+ *
  * @experimental
  */
 export const ALL_PERMISSIONS: readonly Permission[] = [
@@ -48,6 +50,9 @@ export const ALL_PERMISSIONS: readonly Permission[] = [
 ]
 
 /**
+ * What one viewer may do: where they are, what they were granted, and the
+ * permissions that follow. An {@link AccessProvider} loads it.
+ *
  * @experimental
  */
 export interface AccessState {

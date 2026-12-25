@@ -66,8 +66,7 @@ the sub-view itself.
   state, and the panel returns to the region rendered fresh (`restore` is not called).
 - **Closing the main window.** Detached windows stay open; nothing docks or closes them.
 
-The protocol is in
-`app/composables/useDetachedViews.ts`; `stories/DetachedView.stories.ts` runs both windows.
+The protocol is in `app/composables/useDetachedViews.ts`.
 
 ## Keyboard shortcuts
 
@@ -115,8 +114,8 @@ after a close, and the bounded reopen stack.
 
 - The palette contribution registry (`useCommandPaletteContribution.ts`) is a window adapter over
   `@osdlc/ui`'s `utils/paletteContribution`: the core is keyed by a string, the frame keys it
-  by shell window id. The core, `PaletteSource` and the design are in
-  [`@osdlc/ui` design-system.md](../ui/docs/design-system.md) section 17.
-- [`shell:capture`](./docs/guide/shell-capture.md) — the extension point a module
+  by shell window id. The core, its types and its rules are in
+  [`paletteContribution.ts`](https://github.com/osdlc/osdlc/blob/main/packages/ts/ui/app/utils/paletteContribution.ts) of `@osdlc/ui`.
+- [`shell:capture`](./shell-capture.md) — the extension point a module
   contributes its ⌘K capture surface into, and the contract the frame calls it
   through.

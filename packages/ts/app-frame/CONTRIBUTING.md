@@ -35,6 +35,6 @@ pnpm test
 - Add a test for each behaviour change or bug fix.
 - A new call to Tauri's window, webview or event API needs its permission in `capabilities/shell-windows.json`. `tests/windowPermissions.test.ts` fails until the capability grants the call and the test lists it.
 - A component reads `--ds-*` tokens and never a raw colour.
-- Every public file carries `@experimental`, and every exported name in a `.ts` file carries it in its doc comment. A test checks this.
+- Every public file carries `@experimental`, and every exported name carries it in its doc comment, after a description of what the export is for. A test fails when the tag or the description is missing.
 - The package ships source, so `files` in `package.json` lists each folder that ships. Do not add tests or examples to it.
 - For a change that users can see, add a changeset: run `pnpm changeset` at the repository root. Start the summary of a breaking change with `**Breaking:**`. Do not edit `CHANGELOG.md` or `version` by hand after the first release. The release writes them. See [packages/README.md](https://github.com/osdlc/osdlc/blob/main/packages/README.md).

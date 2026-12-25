@@ -772,7 +772,7 @@ describe('a small corpus', () => {
 # removes where the tool has one that can be pointed at the folder.
 
 # Clean commands in the corpus. A command must name the folder with a
-# {path} argument or an env entry, and set removes (unused or all):
+# {path} argument or an env entry, and set removes (unused, old or all):
 # - big prune: what nothing uses
 
 # Open in the corpus:

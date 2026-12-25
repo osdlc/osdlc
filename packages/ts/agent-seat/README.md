@@ -174,6 +174,20 @@ session has the `processes` in its pane. A process with no `host` is one no
 host shows. It only reads: nothing here sends to or closes a process. macOS and
 Linux; experimental. See [Harness processes](./docs/guide/processes.md).
 
+To find your own sessions again after a restart, set variables of your own in
+`SessionRequest.env` and ask for them back with `envKeys`:
+
+```ts
+const tagged = listHarnessProcesses({ envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE'] })
+for (const p of tagged.processes) console.log(p.pid, p.env?.['TOOL_WORK_ID'])
+```
+
+On macOS, text shaped like `NAME=` after a space inside another value is read as
+a variable of its own, so a tag is a hint there, not proof. Only names made of
+letters, digits and `_`, not starting with a digit, are found: a variable with
+any other name is read as part of the value before it, so a returned value can
+hold another variable's, a secret included.
+
 ### Why focus did nothing
 
 `focus` returns a boolean. `tryFocus` brings the session forward and says why
