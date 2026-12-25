@@ -54,7 +54,7 @@ const port = ref('')
 const copied = ref<string | null>(null)
 const qr = ref<Record<string, string>>({})
 let qrRun = 0
-// Counts the statuses adopted, so a slow refresh does not replace a newer one.
+// Counts the reads on focus and the statuses adopted, so a slow read does not replace a newer one.
 let adopted = 0
 // When a read on focus last changed the form.
 let changedAt = -Infinity
@@ -183,7 +183,7 @@ async function load(): Promise<void> {
  */
 async function refresh(): Promise<void> {
   if (!status.value || loading.value || busy.value) return
-  const seen = adopted
+  const seen = ++adopted
   try {
     const next = await props.client.status()
     if (adopted !== seen || loading.value || busy.value) return

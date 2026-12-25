@@ -857,6 +857,41 @@ describe('settings changed in another window', () => {
     expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
   })
 
+  test.each<[string, Partial<WebAccessConfig>]>([
+    ['wa-toggle', { enabled: false }],
+    ['wa-admin-toggle', { admin: false }],
+    ['wa-iface-192.168.1.5', { listen: { interfaces: ['127.0.0.1'] } }],
+  ])('%s can be turned off right after focus', async (id, off) => {
+    const listen = { interfaces: ['127.0.0.1', '192.168.1.5'] }
+    const { el, calls } = await stale(status(), { ...ON, listen })
+    await focus()
+    set(el, id, false)
+    await settle()
+    expect(calls).toEqual([{ enabled: true, listen, port: 7421, admin: true, ...off }])
+  })
+
+  test('focus on settings that did not change does not hold a switch back', async () => {
+    const { el, calls } = await stale(status(), status())
+    await focus()
+    set(el, 'wa-toggle', true)
+    await settle()
+    expect(calls).toHaveLength(1)
+  })
+
+  test('of two reads on focus, the later one counts', async () => {
+    const { client } = fakeClient(status())
+    const el = await mount(client)
+    const answers: ((value: WebAccessStatus) => void)[] = []
+    client.status = () => new Promise((resolve) => answers.push(resolve))
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('focus'))
+    answers[0]?.(status())
+    await settle()
+    answers[1]?.(ON)
+    await settle()
+    expect(checked(el, 'wa-toggle')).toBe(true)
+  })
+
   test('listening can be set to this device only right after focus', async () => {
     const { el, calls } = await stale(status(), { ...ON, listen: 'allInterfaces' })
     await focus()
