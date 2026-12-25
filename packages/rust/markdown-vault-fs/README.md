@@ -18,7 +18,9 @@ directly. None of the modules parses YAML or Markdown:
   such as `node_modules`. Entries come back in name order (`String` byte
   order), depth first. `WalkOptions::admission` says whether a walk would list a
   given path, would not list it now, or never lists it, for a cache told
-  that one path changed.
+  that one path changed. `WalkOptions::admissions` answers for a batch, and
+  `WalkOptions::admissions_sharing` lets two walks answer for the same batch
+  from one listing of each folder.
 - `hide` — excluded files in Obsidian's `userIgnoreFilters` syntax: a
   case-insensitive path prefix, or a case-insensitive regex written `/.../`.
   `hide::load` reads the list from `.obsidian/app.json`.

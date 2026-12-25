@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `Corpus::apply_changes` lists each folder on the changed paths once for both
+  caches, not once for each.
+
 ### Fixed
 
 - `LinkGraph` and `FrontmatterIndex` no longer show older content after calls
