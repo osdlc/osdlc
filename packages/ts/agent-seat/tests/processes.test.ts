@@ -827,19 +827,17 @@ describe('a name that harnesses share, with allowExec', () => {
     }
     return { opts: { ...opts, program }, ran, calls: opts.calls }
   }
-  /** `opts` for the async call, and what both calls list. */
+  /** `opts` for the async call. */
+  function inAsync({ ps, lsof, program, ...rest }: ReturnType<typeof machine>['opts']) {
+    return { ...rest, ps: asAsync(ps!), lsof: asAsync(lsof!), program: asAsync(program) }
+  }
+  /** What both calls list. */
   async function both(opts: ReturnType<typeof machine>['opts']) {
     const all = { ...opts, allowExec: true }
-    const listed = listHarnessProcesses(all).processes
-    const { ps, lsof, program, ...rest } = all
-    const later = await listHarnessProcessesAsync({
-      ...rest,
-      ps: asAsync(ps!),
-      lsof: asAsync(lsof!),
-      program: asAsync(program),
-    })
-    expect(later.processes).toEqual(listed)
-    return listed.map((p) => [p.pid, p.harness, p.cwd])
+    // The async call first: the second one finds the program's answer kept.
+    const listed = await listHarnessProcessesAsync(inAsync(all))
+    expect(listHarnessProcesses(all)).toEqual(listed)
+    return listed.processes.map((p) => [p.pid, p.harness, p.cwd])
   }
 
   test('the program is asked what it is, by its path or found on the process’s own PATH', async () => {
@@ -882,6 +880,52 @@ describe('a name that harnesses share, with allowExec', () => {
     const allowed = machine(procs)
     expect(listHarnessProcesses({ ...allowed.opts, allowExec: true }).processes).toHaveLength(1)
     expect(allowed.ran).toHaveLength(1)
+  })
+
+  test('a program that fails is run once, however many processes it has', () => {
+    const procs = [501, 502, 503].map((pid) => ({
+      pid,
+      ppid: 1,
+      command: `${root}/agent`,
+      env: HOME,
+    }))
+    const { opts } = machine(procs)
+    let ran = 0
+    const program: CommandRunner = {
+      run: () => (ran++, { ...ok(''), exitCode: 1, neverExited: true, reason: 'timeout' }),
+    }
+    const all = { ...opts, program, allowExec: true }
+    expect(listHarnessProcesses(all)).toMatchObject({ processes: [], complete: true })
+    listHarnessProcesses(all)
+    expect(ran).toBe(1)
+  })
+
+  test('a listing aborted while the program runs is not complete, and runs no other', async () => {
+    const second = join(root, 'b')
+    mkdirSync(second)
+    writeFileSync(join(second, 'agent'), '', { mode: 0o755 })
+    const { opts } = machine([
+      { pid: 500, ppid: 1, command: 'claude', env: HOME },
+      { pid: 501, ppid: 1, command: `${root}/agent`, env: HOME },
+      { pid: 502, ppid: 1, command: `${second}/agent`, env: HOME },
+    ])
+    const stop = new AbortController()
+    let ran = 0
+    const program = {
+      run: async () => {
+        ran++
+        stop.abort()
+        return ok('Grok Build TUI')
+      },
+    }
+    const listed = await listHarnessProcessesAsync({
+      ...inAsync(opts),
+      program,
+      allowExec: true,
+      signal: stop.signal,
+    })
+    expect(listed).toMatchObject({ processes: [], complete: false })
+    expect(ran).toBe(1)
   })
 
   test('a program that is no harness is left out', async () => {

@@ -77,7 +77,7 @@ function sessionTarget(name: string): string {
   return `=${name}`
 }
 
-/** A `-t` target for the active pane of the session named exactly `name` (see {@link sessionTarget}). */
+/** A `-t` target for the active pane of the session named exactly `name` (see `sessionTarget`). */
 function paneTarget(name: string): string {
   return `=${name}:`
 }
@@ -290,7 +290,7 @@ function paneFields(
 }
 
 /**
- * {@link paneFields} of {@link withPaneDead}'s output, all null for none, and whether the pane is
+ * `paneFields` of `withPaneDead`'s output, all null for none, and whether the pane is
  * alive: a dead one is kept on the screen by `remain-on-exit`.
  */
 export function paneOfOutput(

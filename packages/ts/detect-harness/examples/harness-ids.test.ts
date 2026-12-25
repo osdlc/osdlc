@@ -1,6 +1,10 @@
 /** Examples: the harness ids, their aliases, and which harness this process runs in. */
 
-import { describe, expect, test } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { describe, expect, onTestFinished, test } from 'vitest'
 
 import {
   BUILTIN_HARNESSES,
@@ -62,11 +66,18 @@ describe('harnessOfCommand', () => {
 
   test('a name that Cursor and Grok Build share', () => {
     const argv: [string, ...string[]] = ['agent', '--resume']
-    if (isSharedCommand(argv[0])) harnessOfProgram('/home/me/.local/bin/agent') // 'grok'
+    const folder = mkdtempSync(join(tmpdir(), 'harness-ids-'))
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }))
+    const path = join(folder, 'agent')
+    writeFileSync(path, '')
+    // The file is not executable, so nothing runs here.
+    if (isSharedCommand(argv[0])) harnessOfProgram(path) // 'grok'
 
-    expect(isSharedCommand('agent')).toBe(true)
-    // Nothing is at that path here, so nothing is run and nothing is known.
-    expect(harnessOfProgram('/home/me/.local/bin/agent')).toBeNull()
+    // What Grok Build prints.
+    const runner = { run: () => ({ exitCode: 0, stdout: 'Grok Build TUI\n', stderr: '' }) }
+
+    expect(isSharedCommand(argv[0])).toBe(true)
+    expect(harnessOfProgram(path, { runner })).toBe('grok')
   })
 
   test('the file Claude Code keeps for a running process', () => {

@@ -309,21 +309,25 @@ names its keys. This package does not read the file:
 processRecordPath('claude', 501, { home: '/home/me', env: {} }) // '/home/me/.claude/sessions/501.json'
 ```
 
+Pass the process's own home and environment where you know them: the folder
+follows `CLAUDE_CONFIG_DIR`.
+
 Cursor's CLI and Grok Build can both be installed as `agent`. `isSharedCommand`
 says that a name is shared like that, and `harnessOfProgram` says which harness
 the program at a path is, or `null`. **It runs the program**, as
 `<path> --help`, unless the path leads into Cursor's install folder. So call it
-only on a program you would run. The answer is kept until the file changes, and
-`harnessOfProgramAsync` does the same without blocking the event loop:
+only on a program you would run. The answer is kept until the file changes, also
+when the program failed or took longer than `timeoutMs` (3 seconds).
+`harnessOfProgramAsync` does the same without blocking the event loop, and stops
+a slow program with everything it started; the sync call stops only the program:
 
 ```ts
-if (isSharedCommand(argv[0])) harnessOfProgram('/home/me/.local/bin/agent') // 'grok'
+if (isSharedCommand(argv[0])) harnessOfProgram(path) // 'grok'
 ```
 
-Pass the process's own home and environment where you know them: the folder
-follows `CLAUDE_CONFIG_DIR`. `harnessOfCommand`, `processRecordPath`,
-`isSharedCommand`, `harnessOfProgram`, `ProcessSigns` and `ProcessRecord` are
-experimental: the signs were seen on macOS only, Grok Build's on Linux only.
+`harnessOfCommand`, `processRecordPath`, `isSharedCommand`, `harnessOfProgram`,
+`ProcessSigns` and `ProcessRecord` are experimental: the signs were seen on
+macOS only, Grok Build's on Linux only.
 
 ## Ids
 

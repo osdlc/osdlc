@@ -16387,6 +16387,207 @@
           }
         },
         {
+          "name": "grok: installed, no auth file",
+          "input": {
+            "executables": [
+              "bin/grok"
+            ],
+            "dirs": [
+              "home/.grok"
+            ],
+            "options": {
+              "only": [
+                "grok"
+              ]
+            }
+          },
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "ok",
+                  "install": {
+                    "binary": "grok",
+                    "probed": true,
+                    "found": true,
+                    "path": "<root>/bin/grok",
+                    "how": "PATH",
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.grok",
+                      "envVar": null,
+                      "exists": true
+                    }
+                  ],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "grok: the auth file in the default folder",
+          "input": {
+            "files": {
+              "home/.grok/auth.json": "{}"
+            },
+            "options": {
+              "only": [
+                "grok"
+              ]
+            }
+          },
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "ok",
+                  "install": {
+                    "binary": "grok",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.grok",
+                      "envVar": null,
+                      "exists": true
+                    }
+                  ],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": true,
+                    "evidence": "<root>/home/.grok/auth.json",
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "grok: GROK_HOME moves the folder",
+          "input": {
+            "files": {
+              "alt/auth.json": "{}"
+            },
+            "options": {
+              "only": [
+                "grok"
+              ],
+              "env": {
+                "GROK_HOME": "<root>/alt"
+              }
+            }
+          },
+          "expect": {
+            "catalog": {
+              "projectRoot": "<root>/project",
+              "home": "<root>/home",
+              "mode": "full",
+              "allowExec": false,
+              "reports": [
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "ok",
+                  "install": {
+                    "binary": "grok",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/alt",
+                      "envVar": "GROK_HOME",
+                      "exists": true
+                    }
+                  ],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": true,
+                    "evidence": "<root>/alt/auth.json",
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "claude: accented and mixed-case names in every listed folder",
           "input": {
             "files": {
@@ -19551,6 +19752,162 @@
               }
             ]
           }
+        },
+        {
+          "name": "grok",
+          "input": {
+            "harness": "grok"
+          },
+          "expect": {
+            "label": "Grok Build",
+            "binary": "grok",
+            "process": {
+              "names": [
+                "grok"
+              ],
+              "helperArgs": [
+                "agent",
+                "clone",
+                "completions",
+                "doctor",
+                "du",
+                "disk-usage",
+                "export",
+                "help",
+                "inspect",
+                "leader",
+                "login",
+                "logout",
+                "mcp",
+                "memory",
+                "models",
+                "plugin",
+                "sessions",
+                "setup",
+                "trace",
+                "update",
+                "usage",
+                "version",
+                "v",
+                "worker",
+                "worktree",
+                "wrap"
+              ]
+            },
+            "appBundles": [],
+            "currentEnv": [
+              "GROK_SESSION_ID"
+            ],
+            "weakEnv": [],
+            "bases": {
+              "config": {
+                "env": [
+                  {
+                    "name": "GROK_HOME"
+                  }
+                ],
+                "default": "~/.grok"
+              }
+            },
+            "paths": [
+              {
+                "role": "config",
+                "scope": "user",
+                "kind": "file",
+                "path": "{config}/config.toml"
+              },
+              {
+                "role": "config",
+                "scope": "project",
+                "kind": "file",
+                "path": "{project}/.grok/config.toml"
+              },
+              {
+                "role": "mcp",
+                "scope": "user",
+                "kind": "file",
+                "path": "{config}/config.toml"
+              },
+              {
+                "role": "mcp",
+                "scope": "project",
+                "kind": "file",
+                "path": "{project}/.grok/config.toml"
+              },
+              {
+                "role": "hooks",
+                "scope": "project",
+                "kind": "dir",
+                "path": "{project}/.grok/hooks"
+              },
+              {
+                "role": "skills",
+                "scope": "user",
+                "kind": "dir",
+                "path": "{config}/skills"
+              },
+              {
+                "role": "skills",
+                "scope": "user",
+                "kind": "dir",
+                "path": "~/.claude/skills"
+              },
+              {
+                "role": "skills",
+                "scope": "project",
+                "kind": "dir",
+                "path": "{project}/.grok/skills"
+              },
+              {
+                "role": "skills",
+                "scope": "project",
+                "kind": "dir",
+                "path": "{project}/.agents/skills"
+              },
+              {
+                "role": "skills",
+                "scope": "project",
+                "kind": "dir",
+                "path": "{project}/.claude/skills"
+              },
+              {
+                "role": "instructions",
+                "scope": "user",
+                "kind": "dir",
+                "path": "{config}/rules"
+              },
+              {
+                "role": "instructions",
+                "scope": "project",
+                "kind": "file",
+                "path": "{project}/AGENTS.md"
+              },
+              {
+                "role": "instructions",
+                "scope": "project",
+                "kind": "file",
+                "path": "{project}/CLAUDE.md"
+              },
+              {
+                "role": "instructions",
+                "scope": "project",
+                "kind": "dir",
+                "path": "{project}/.grok/rules"
+              },
+              {
+                "role": "credentials",
+                "scope": "user",
+                "kind": "file",
+                "path": "{config}/auth.json"
+              },
+              {
+                "role": "sessions",
+                "scope": "user",
+                "kind": "dir",
+                "path": "{config}/sessions"
+              }
+            ]
+          }
         }
       ]
     },
@@ -21451,6 +21808,300 @@
               "name": "config",
               "path": "/h/.gemini/antigravity-cli",
               "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: defaults",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: no home",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": null,
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "expect": [
+            {
+              "name": "config",
+              "path": null,
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: no project",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": null
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: darwin",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "darwin",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: win32",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "win32",
+              "systemRoot": "C:\\",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: freebsd",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "freebsd",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: overrides",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cc",
+                "CODEX_HOME": "/ch",
+                "XDG_DATA_HOME": "/xd",
+                "XDG_CONFIG_HOME": "/xc",
+                "PI_CODING_AGENT_DIR": "/pi",
+                "OPENCODE_CONFIG_DIR": "/oc",
+                "OPENCODE_CONFIG": "/oc.json",
+                "GROK_HOME": "/gh"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/gh",
+              "envVar": "GROK_HOME"
+            }
+          ]
+        },
+        {
+          "name": "grok: relative overrides count as unset",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "rel",
+                "CODEX_HOME": "",
+                "XDG_DATA_HOME": "./x",
+                "GROK_HOME": "rel"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: win32 absolute override",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "C:\\cc",
+                "CODEX_HOME": "/unix",
+                "GROK_HOME": "C:\\gh"
+              },
+              "platform": "win32",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "C:\\gh",
+              "envVar": "GROK_HOME"
+            }
+          ]
+        },
+        {
+          "name": "grok: no system root given",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: no system root given on win32",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "SystemDrive": "E:"
+              },
+              "platform": "win32",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/h/.grok",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: trailing separators",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h/",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cc/",
+                "GROK_HOME": "/gh/"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p/"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "name": "config",
+              "path": "/gh/",
+              "envVar": "GROK_HOME"
             }
           ]
         }
@@ -24302,6 +24953,599 @@
               "envVar": null
             }
           ]
+        },
+        {
+          "name": "grok: defaults",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "role": "config",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/h/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "config",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/h/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "hooks",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/hooks",
+              "resolved": "/p/.grok/hooks",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/skills",
+              "resolved": "/h/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "~/.claude/skills",
+              "resolved": "/h/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/skills",
+              "resolved": "/p/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.agents/skills",
+              "resolved": "/p/.agents/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.claude/skills",
+              "resolved": "/p/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/rules",
+              "resolved": "/h/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/AGENTS.md",
+              "resolved": "/p/AGENTS.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/CLAUDE.md",
+              "resolved": "/p/CLAUDE.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/rules",
+              "resolved": "/p/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "credentials",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/auth.json",
+              "resolved": "/h/.grok/auth.json",
+              "envVar": null
+            },
+            {
+              "role": "sessions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/sessions",
+              "resolved": "/h/.grok/sessions",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: no home",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": null,
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "role": "config",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "config",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "hooks",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/hooks",
+              "resolved": "/p/.grok/hooks",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/skills",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "~/.claude/skills",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/skills",
+              "resolved": "/p/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.agents/skills",
+              "resolved": "/p/.agents/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.claude/skills",
+              "resolved": "/p/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/rules",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/AGENTS.md",
+              "resolved": "/p/AGENTS.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/CLAUDE.md",
+              "resolved": "/p/CLAUDE.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/rules",
+              "resolved": "/p/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "credentials",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/auth.json",
+              "resolved": null,
+              "envVar": null
+            },
+            {
+              "role": "sessions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/sessions",
+              "resolved": null,
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: win32",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "win32",
+              "systemRoot": "C:\\",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "role": "config",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/h/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "config",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/h/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "hooks",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/hooks",
+              "resolved": "/p/.grok/hooks",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/skills",
+              "resolved": "/h/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "~/.claude/skills",
+              "resolved": "/h/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/skills",
+              "resolved": "/p/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.agents/skills",
+              "resolved": "/p/.agents/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.claude/skills",
+              "resolved": "/p/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/rules",
+              "resolved": "/h/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/AGENTS.md",
+              "resolved": "/p/AGENTS.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/CLAUDE.md",
+              "resolved": "/p/CLAUDE.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/rules",
+              "resolved": "/p/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "credentials",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/auth.json",
+              "resolved": "/h/.grok/auth.json",
+              "envVar": null
+            },
+            {
+              "role": "sessions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/sessions",
+              "resolved": "/h/.grok/sessions",
+              "envVar": null
+            }
+          ]
+        },
+        {
+          "name": "grok: overrides",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cc",
+                "CODEX_HOME": "/ch",
+                "XDG_DATA_HOME": "/xd",
+                "XDG_CONFIG_HOME": "/xc",
+                "PI_CODING_AGENT_DIR": "/pi",
+                "OPENCODE_CONFIG_DIR": "/oc",
+                "OPENCODE_CONFIG": "/oc.json",
+                "GROK_HOME": "/gh"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": [
+            {
+              "role": "config",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/gh/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "config",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/config.toml",
+              "resolved": "/gh/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "mcp",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/.grok/config.toml",
+              "resolved": "/p/.grok/config.toml",
+              "envVar": null
+            },
+            {
+              "role": "hooks",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/hooks",
+              "resolved": "/p/.grok/hooks",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/skills",
+              "resolved": "/gh/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "user",
+              "kind": "dir",
+              "path": "~/.claude/skills",
+              "resolved": "/h/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/skills",
+              "resolved": "/p/.grok/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.agents/skills",
+              "resolved": "/p/.agents/skills",
+              "envVar": null
+            },
+            {
+              "role": "skills",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.claude/skills",
+              "resolved": "/p/.claude/skills",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/rules",
+              "resolved": "/gh/rules",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/AGENTS.md",
+              "resolved": "/p/AGENTS.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "file",
+              "path": "{project}/CLAUDE.md",
+              "resolved": "/p/CLAUDE.md",
+              "envVar": null
+            },
+            {
+              "role": "instructions",
+              "scope": "project",
+              "kind": "dir",
+              "path": "{project}/.grok/rules",
+              "resolved": "/p/.grok/rules",
+              "envVar": null
+            },
+            {
+              "role": "credentials",
+              "scope": "user",
+              "kind": "file",
+              "path": "{config}/auth.json",
+              "resolved": "/gh/auth.json",
+              "envVar": null
+            },
+            {
+              "role": "sessions",
+              "scope": "user",
+              "kind": "dir",
+              "path": "{config}/sessions",
+              "resolved": "/gh/sessions",
+              "envVar": null
+            }
+          ]
         }
       ]
     },
@@ -26161,6 +27405,228 @@
             "unix"
           ],
           "expect": "/h/.gemini/antigravity-cli"
+        },
+        {
+          "name": "grok: defaults",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: no home",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": null,
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "grok: no project",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": null
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: darwin",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "darwin",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: win32",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "win32",
+              "systemRoot": "C:\\",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: freebsd",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "freebsd",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: overrides",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cc",
+                "CODEX_HOME": "/ch",
+                "XDG_DATA_HOME": "/xd",
+                "XDG_CONFIG_HOME": "/xc",
+                "PI_CODING_AGENT_DIR": "/pi",
+                "OPENCODE_CONFIG_DIR": "/oc",
+                "OPENCODE_CONFIG": "/oc.json",
+                "GROK_HOME": "/gh"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/gh"
+        },
+        {
+          "name": "grok: relative overrides count as unset",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "rel",
+                "CODEX_HOME": "",
+                "XDG_DATA_HOME": "./x",
+                "GROK_HOME": "rel"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: win32 absolute override",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "C:\\cc",
+                "CODEX_HOME": "/unix",
+                "GROK_HOME": "C:\\gh"
+              },
+              "platform": "win32",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "C:\\gh"
+        },
+        {
+          "name": "grok: no system root given",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: no system root given on win32",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h",
+              "env": {
+                "SystemDrive": "E:"
+              },
+              "platform": "win32",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/h/.grok"
+        },
+        {
+          "name": "grok: trailing separators",
+          "input": {
+            "harness": "grok",
+            "ctx": {
+              "home": "/h/",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cc/",
+                "GROK_HOME": "/gh/"
+              },
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p/"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": "/gh/"
         }
       ]
     },
@@ -26472,6 +27938,50 @@
           "expect": {
             "name": "config",
             "path": "/h/.gemini/antigravity-cli",
+            "envVar": null
+          }
+        },
+        {
+          "name": "grok.config",
+          "input": {
+            "harness": "grok",
+            "name": "config",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "linux",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "name": "config",
+            "path": "/h/.grok",
+            "envVar": null
+          }
+        },
+        {
+          "name": "grok.config on darwin",
+          "input": {
+            "harness": "grok",
+            "name": "config",
+            "ctx": {
+              "home": "/h",
+              "env": {},
+              "platform": "darwin",
+              "systemRoot": "/sys",
+              "projectRoot": "/p"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "name": "config",
+            "path": "/h/.grok",
             "envVar": null
           }
         },

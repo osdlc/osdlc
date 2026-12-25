@@ -1,10 +1,23 @@
 /** `harnessOfProgram`: a program's install folder, else its own help, to the harness it is. */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { asAsync, type CommandRunner } from '@osdlc/command-seam'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import {
+  asAsync,
+  spawnRunner,
+  type CommandRunner,
+  type NeverExitedReason,
+} from '@osdlc/command-seam'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { harnessOfProgram, harnessOfProgramAsync } from '../src/index.ts'
 
@@ -30,6 +43,18 @@ function prints(stdout: string, exitCode = 0) {
     run(argv) {
       calls.push(argv)
       return { exitCode, stdout, stderr: '' }
+    },
+  }
+  return { runner, calls }
+}
+
+/** A runner whose program never exited by itself. */
+function never(reason: NeverExitedReason) {
+  const calls: string[][] = []
+  const runner: CommandRunner = {
+    run(argv) {
+      calls.push(argv)
+      return { exitCode: 1, stdout: GROK_HELP, stderr: '', neverExited: true, reason }
     },
   }
   return { runner, calls }
@@ -69,16 +94,35 @@ describe('harnessOfProgram', () => {
     expect(harnessOfProgram(file('c/agent'), prints('grok 1.0.116 (d45bc0d81417)'))).toBeNull()
   })
 
-  test('a program that failed is null, and is asked again', () => {
+  test('a program that failed is null, and is not run again', () => {
     const agent = file('bin/agent')
-    expect(harnessOfProgram(agent, prints(GROK_HELP, 1))).toBeNull()
+    const failing = prints(GROK_HELP, 1)
+    expect(harnessOfProgram(agent, failing)).toBeNull()
+    expect(harnessOfProgram(agent, failing)).toBeNull()
+    expect(failing.calls).toHaveLength(1)
+  })
+
+  test('one that did not start, or was stopped from outside, is asked again', () => {
+    const agent = file('bin/agent')
     const throwing: CommandRunner = {
       run: () => {
         throw new Error('spawn EACCES')
       },
     }
     expect(harnessOfProgram(agent, { runner: throwing })).toBeNull()
+    for (const reason of ['spawn', 'signal'] as const) {
+      expect(harnessOfProgram(agent, never(reason))).toBeNull()
+    }
     expect(harnessOfProgram(agent, prints(GROK_HELP))).toBe('grok')
+  })
+
+  test('one that took too long is asked again only when it is given longer', () => {
+    const agent = file('bin/agent')
+    const slow = never('timeout')
+    expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
+    expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
+    expect(slow.calls).toHaveLength(1)
+    expect(harnessOfProgram(agent, { ...prints(GROK_HELP), timeoutMs: 200 })).toBe('grok')
   })
 
   test('a name or a path that is not there is null, and nothing is run', () => {
@@ -86,15 +130,6 @@ describe('harnessOfProgram', () => {
     expect(harnessOfProgram('agent', { runner })).toBeNull()
     expect(harnessOfProgram(join(root, 'none'), { runner })).toBeNull()
     expect(calls).toEqual([])
-  })
-
-  test.skipIf(process.platform === 'win32')('runs a real program, within its time', () => {
-    const agent = file('bin/agent', '#!/bin/sh\n[ "$1" = --help ] && echo "Grok Build TUI"\n')
-    expect(harnessOfProgram(agent)).toBe('grok')
-    const slow = file('slow/agent', '#!/bin/sh\nexec sleep 20\n')
-    const began = performance.now()
-    expect(harnessOfProgram(slow, { timeoutMs: 100 })).toBeNull()
-    expect(performance.now() - began).toBeLessThan(10_000)
   })
 })
 
@@ -120,4 +155,59 @@ describe('harnessOfProgramAsync', () => {
     expect(await asked).toBeNull()
     expect(await harnessOfProgramAsync(agent, opts)).toBe('grok')
   })
+
+  test('a runner that rejects is null', async () => {
+    const runner = { run: () => Promise.reject(new Error('refused')) }
+    expect(await harnessOfProgramAsync(file('bin/agent'), { runner })).toBeNull()
+  })
 })
+
+describe.skipIf(process.platform === 'win32')('a real program', () => {
+  const ask = {
+    harnessOfProgram: async (path: string, timeoutMs?: number) =>
+      harnessOfProgram(path, { timeoutMs }),
+    harnessOfProgramAsync: (path: string, timeoutMs?: number) =>
+      harnessOfProgramAsync(path, { timeoutMs }),
+  }
+
+  test.each(Object.entries(ask))('%s: its help, within its time', async (_, of) => {
+    const agent = file('bin/agent', '#!/bin/sh\n[ "$1" = --help ] && echo "Grok Build TUI"\n')
+    expect(await of(agent)).toBe('grok')
+    const slow = file('slow/agent', '#!/bin/sh\nexec sleep 20\n')
+    const began = performance.now()
+    expect(await of(slow, 100)).toBeNull()
+    expect(performance.now() - began).toBeLessThan(10_000)
+  })
+
+  test.each(Object.entries(ask))('%s: one that writes without end is stopped', async (_, of) => {
+    const agent = file('bin/agent', '#!/bin/sh\nexec yes "Grok Build"\n')
+    const began = performance.now()
+    expect(await of(agent, 60_000)).toBeNull()
+    expect(performance.now() - began).toBeLessThan(10_000)
+  })
+
+  test('harnessOfProgramAsync stops what the program started too', async () => {
+    const pidFile = join(root, 'pid')
+    const agent = file('bin/agent', `#!/bin/sh\nsleep 60 &\necho $! > '${pidFile}'\nwait\n`)
+    expect(await harnessOfProgramAsync(agent, { timeoutMs: 1_000 })).toBeNull()
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    expect(pid).toBeGreaterThan(1)
+    await vi.waitFor(() => expect(running(pid)).toBe(false), 5_000)
+  })
+
+  test('harnessOfProgramAsync: an abort stops it', async () => {
+    const agent = file('bin/agent', '#!/bin/sh\nexec sleep 60\n')
+    const began = performance.now()
+    const signal = AbortSignal.timeout(100)
+    expect(await harnessOfProgramAsync(agent, { timeoutMs: 60_000, signal })).toBeNull()
+    expect(performance.now() - began).toBeLessThan(10_000)
+  })
+})
+
+/** Whether a process runs. One that ended and was not collected yet does not. */
+function running(pid: number): boolean {
+  const { exitCode, stdout } = spawnRunner('ps').run(['-o', 'stat=', '-p', String(pid)], {
+    cwd: root,
+  })
+  return exitCode === 0 && !stdout.trim().startsWith('Z')
+}

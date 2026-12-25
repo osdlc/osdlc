@@ -191,9 +191,12 @@ const { processes } = listHarnessProcesses({ allowExec: true })
 - **It runs the program the process was started from**, as `<program> --help`, for at most 3
   seconds: the path on the command line, or the name looked up on the process's own `PATH`.
   That is any running program called `agent`, so turn it on only where that is acceptable.
-- It runs it once, and again only when its file changes.
+- It runs it once, however many processes were started from it, and again only when its file
+  changes. A program that failed or took too long is not run again either.
 - A program whose process hides its environment from you, as another user's does, is not run.
   Root sees every process's, so as root this can run any user's program.
+- The async call stops a slow program with everything it started; the sync call stops only the
+  program itself.
 - A program that names neither harness, fails, or takes too long is left out.
 
 The process table, and each process's terminal, environment and folder, are read by

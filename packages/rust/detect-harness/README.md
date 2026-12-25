@@ -211,6 +211,9 @@ and plugin sources alone.
 Every export of `@osdlc/detect-harness`, `./locations` and `./model` has a
 counterpart. The differences:
 
+- `harnessOfProgram`, `harnessOfProgramAsync` and `isSharedCommand`, which
+  tell Cursor's CLI from Grok Build when both are installed as `agent`, are
+  not here yet.
 - `detect` is synchronous: providers run one after the other, and the
   `--version` probe blocks for at most 3 seconds per harness. The
   TypeScript `AbortSignal` is `command_seam::ProcessGroups` here.

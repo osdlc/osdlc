@@ -33,6 +33,8 @@ const HELP_SAYS: Partial<Record<BuiltinHarnessId, string>> = {
 }
 
 const DEFAULT_TIMEOUT_MS = 3_000
+/** Help is far shorter. A program that writes without end is stopped here. */
+const MAX_HELP_BYTES = 1 << 20
 
 /**
  * Options for {@link harnessOfProgram}.
@@ -60,11 +62,17 @@ export interface AsyncHarnessOfProgramOptions {
   signal?: AbortSignal | undefined
 }
 
-/** The answers so far, by file, size and time of change, so an updated program is asked again. */
-const answers = new Map<string, BuiltinHarnessId | null>()
+/**
+ * The answers so far, by file, size and time of change, so an updated program is asked again.
+ * `within` is the time a program that ran out of it had: only a longer one asks again.
+ */
+const answers = new Map<string, { harness: BuiltinHarnessId | null; within?: number }>()
 
 /** The answer known without running the program, or the key to keep one under. */
-function known(path: string): { answer: BuiltinHarnessId | null } | { key: string } {
+function known(
+  path: string,
+  timeoutMs: number,
+): { answer: BuiltinHarnessId | null } | { key: string } {
   if (!isAbsolute(path)) return { answer: null }
   let key: string
   try {
@@ -80,30 +88,43 @@ function known(path: string): { answer: BuiltinHarnessId | null } | { key: strin
     return { answer: null }
   }
   const kept = answers.get(key)
-  return kept === undefined ? { key } : { answer: kept }
+  return kept === undefined || (kept.within !== undefined && kept.within < timeoutMs)
+    ? { key }
+    : { answer: kept.harness }
 }
 
-/** Reads the help, and keeps the answer. A program that failed or was stopped gave none. */
-function read(key: string, res: CommandResult): BuiltinHarnessId | null {
-  if (!ran(res)) return null
+/**
+ * Reads the help, and keeps the answer. A program that failed, wrote without end or took too long
+ * gave none, and that is kept too: else every call would run it again, and wait for it. One that
+ * did not start, or was stopped from outside, did not have its say, so nothing is kept.
+ */
+function read(key: string, res: CommandResult, timeoutMs: number): BuiltinHarnessId | null {
+  if (res.neverExited === true && res.reason !== 'timeout' && res.reason !== 'output') return null
   const says = BUILTIN_HARNESSES.filter((harness) => {
     const words = HELP_SAYS[harness]
     return words !== undefined && res.stdout.includes(words)
   })
-  const answer = says.length === 1 ? says[0]! : null
-  answers.set(key, answer)
-  return answer
+  const harness = ran(res) && says.length === 1 ? says[0]! : null
+  answers.set(key, res.reason === 'timeout' ? { harness, within: timeoutMs } : { harness })
+  return harness
 }
 
-const runOptions = (timeoutMs = DEFAULT_TIMEOUT_MS) => ({ cwd: tmpdir(), timeoutMs })
+const runOptions = (timeoutMs: number) => ({
+  cwd: tmpdir(),
+  timeoutMs,
+  maxOutputBytes: MAX_HELP_BYTES,
+})
 
 /**
  * The harness the program at `path` is, or `null` when neither its install folder nor its help
  * says. `path` is absolute; any other is `null`. Tells Cursor's CLI from Grok Build.
  *
  * **It runs the program**, as `<path> --help`, unless the folder already answers. Do not call it
- * on a program you would not run. The answer is kept for this process until the file changes.
- * Never throws.
+ * on a program you would not run. The answer is kept for this process until the file changes, a
+ * `null` from a program that failed or took too long included. Never throws.
+ *
+ * A program that takes too long is stopped, but not what it started itself:
+ * {@link harnessOfProgramAsync} stops that too.
  *
  * @experimental Cursor's help text is the one the harness reference corpus records; its CLI was
  * not run here.
@@ -112,12 +133,14 @@ export function harnessOfProgram(
   path: string,
   opts: HarnessOfProgramOptions = {},
 ): BuiltinHarnessId | null {
-  const at = known(path)
+  const { timeoutMs = DEFAULT_TIMEOUT_MS } = opts
+  const at = known(path, timeoutMs)
   if ('answer' in at) return at.answer
   try {
     return read(
       at.key,
-      resolveRunner(path, opts.runner).run(['--help'], runOptions(opts.timeoutMs)),
+      resolveRunner(path, opts.runner).run(['--help'], runOptions(timeoutMs)),
+      timeoutMs,
     )
   } catch {
     return null
@@ -126,6 +149,7 @@ export function harnessOfProgram(
 
 /**
  * {@link harnessOfProgram} without blocking the event loop while the program runs. Never rejects.
+ * A program that is stopped is stopped with everything it started.
  *
  * @experimental Cursor's help text is the one the harness reference corpus records; its CLI was
  * not run here.
@@ -134,14 +158,18 @@ export async function harnessOfProgramAsync(
   path: string,
   opts: AsyncHarnessOfProgramOptions = {},
 ): Promise<BuiltinHarnessId | null> {
-  const at = known(path)
+  const { signal, timeoutMs = DEFAULT_TIMEOUT_MS } = opts
+  const at = known(path, timeoutMs)
   if ('answer' in at) return at.answer
-  const { signal } = opts
   if (signal?.aborted === true) return null
   try {
     const runner = resolveRunnerAsync(path, opts.runner)
-    const res = await runner.run(['--help'], { ...runOptions(opts.timeoutMs), signal })
-    return signal?.aborted ? null : read(at.key, res)
+    const res = await runner.run(['--help'], {
+      ...runOptions(timeoutMs),
+      signal,
+      killTree: true,
+    })
+    return signal?.aborted ? null : read(at.key, res, timeoutMs)
   } catch {
     return null
   }

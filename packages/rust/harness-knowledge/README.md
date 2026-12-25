@@ -128,7 +128,7 @@ differences:
   TypeScript `fact` ignores an `accept` smuggled in.
 - The `versions` module is public here; the TypeScript package keeps its
   `versions.ts` internal.
-- `HarnessSlug`, the type of the ten slugs, has none: `slug_for` and
+- `HarnessSlug`, the type of the eleven slugs, has none: `slug_for` and
   `HarnessId::slug` return `&'static str`.
 - The maps of harnesses and subjects are `BTreeMap`s, so they are written in
   key order rather than the file's. So are the objects inside a value, unless

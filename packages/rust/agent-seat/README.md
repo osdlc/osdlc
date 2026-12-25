@@ -225,7 +225,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 920 cases. The TypeScript package writes the expected answers;
+sections, 921 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived
@@ -243,6 +243,10 @@ The suite's README lists what it leaves out.
   needs it; Rust can, so `socket_transport` writes the request line to the
   window's socket (a named pipe on Windows) and reads the reply itself. The
   request and reply are the same.
+- `listHarnessProcessesAsync`: call `list_harness_processes` on a thread.
+- The listing's `allowExec`, which runs a program called `agent` to tell
+  Cursor's CLI from Grok Build. Here such a process is listed only when its
+  command line names Cursor's install folder.
 
 ### What only this crate has
 
