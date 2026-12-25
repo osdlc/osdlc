@@ -1,7 +1,8 @@
 /**
  * The public surface: every export of each entry point says what it is in
  * TSDoc, which the shipped `.d.ts` files carry to an editor, and the main
- * entry exports exactly these names, as tests/outside.test.ts pins `./plugin`.
+ * entry and `./testing` export exactly these names, as tests/outside.test.ts
+ * pins `./plugin`.
  * A name added here is a minor release; one removed is a breaking one.
  */
 import { readFileSync } from 'node:fs'
@@ -262,6 +263,23 @@ test('the main entry exports these types', () => {
     'Vars',
     'VarsAt',
     'VscodeOptions',
+  ])
+})
+
+test('./testing exports these values and types', () => {
+  expect(apiOf('testing').map((item) => item.name)).toEqual([
+    'FakeAnswers',
+    'FakeKitCall',
+    'FakeKitRunner',
+    'FakeProcesses',
+    'SUITE_DELETE_LIMIT_MS',
+    'TempHome',
+    'ageTree',
+    'contractSuite',
+    'fakeContext',
+    'fakeProcesses',
+    'fakeRunner',
+    'tempHome',
   ])
 })
 

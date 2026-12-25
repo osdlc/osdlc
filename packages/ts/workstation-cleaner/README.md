@@ -40,8 +40,6 @@ It runs only when a person runs it: there is no scheduled or unattended run
 ([why](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/attended-only.md)).
 
 [How it works](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/guide/how-it-works.md) says how the package is built.
-The design it is heading to, descriptors and loadable plugins included, is the
-[system description](https://github.com/osdlc/osdlc/blob/main/docs/architecture/host-cleaner-system.md).
 The [decision notes](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/) say why it has this shape: the
 [plugin model](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/plugin-model.md), [attended runs only](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/attended-only.md)
 and [the name](https://github.com/osdlc/osdlc/blob/main/packages/ts/workstation-cleaner/docs/planning/decisions/name.md).

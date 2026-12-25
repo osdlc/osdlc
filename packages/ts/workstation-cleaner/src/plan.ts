@@ -163,7 +163,10 @@ export const StepSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
-/** One step of a receipt: a candidate the run tried to delete, and what came of it. */
+/**
+ * One step of a receipt: a candidate the run was to delete, and what came of
+ * it, which may be that it was not tried (`skipped`, or `would-run` in a dry run).
+ */
 export type Step = z.infer<typeof StepSchema>
 
 /**

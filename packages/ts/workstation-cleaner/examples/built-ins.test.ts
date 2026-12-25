@@ -7,8 +7,9 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { afterAll, expect, test } from 'vitest'
+import { afterAll, expect, test, vi } from 'vitest'
 
 import {
   AGENT_HISTORY_PLUGIN,
@@ -116,12 +117,28 @@ test('the node plugin keeps the contract on an idle linked worktree', async () =
   expect(found.candidates.map((c) => c.path)).toEqual([join(wt, 'node_modules')])
 })
 
-test("the README's cursor example finds Cursor's folder, or nothing", async () => {
-  // Cursor's `User` folder here: undefined on a platform the plugin does not know.
-  const userDir = cursorUserDir(process.env, process.platform)
-  // prettier-ignore
-  const s = await survey([cursorPlugin({ userDir })], { cwd: process.cwd(), targets: [], allow: [] })
-  const ofCursor = s.candidates.filter((c) => c.owner === CURSOR_PLUGIN)
+test("the README's cursor example finds the storage of a folder that is gone", async () => {
+  // A home of its own, so this machine's Cursor is not read.
+  const made = tempHome()
+  vi.stubEnv('HOME', made.home)
+  vi.stubEnv('XDG_CONFIG_HOME', undefined)
+  try {
+    const storage = join(cursorUserDir(process.env, process.platform)!, 'workspaceStorage')
+    const gone = join(storage, 'gone')
+    mkdirSync(gone, { recursive: true })
+    const folder = pathToFileURL(join(made.home, 'deleted-project')).href
+    writeFileSync(join(gone, 'workspace.json'), JSON.stringify({ folder }))
+    ageTree(gone, 72)
 
-  expect(Array.isArray(ofCursor)).toBe(true)
+    // Cursor's `User` folder here: undefined on a platform the plugin does not know.
+    const userDir = cursorUserDir(process.env, process.platform)
+    // prettier-ignore
+    const s = await survey([cursorPlugin({ userDir })], { cwd: process.cwd(), targets: [], allow: [] })
+    const ofCursor = s.candidates.filter((c) => c.owner === CURSOR_PLUGIN)
+
+    expect(ofCursor.map((c) => c.path)).toEqual([gone])
+  } finally {
+    vi.unstubAllEnvs()
+    made.cleanup()
+  }
 })

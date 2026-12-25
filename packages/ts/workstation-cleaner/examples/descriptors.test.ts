@@ -84,17 +84,25 @@ test("a descriptor's variables resolve to its folders", async () => {
 })
 
 test('the plugin list is built as the command line builds it', async () => {
-  const config = { plugins: {} }
+  // The list reads the user's own descriptors: an empty home, so this machine's do not count.
+  const made = tempHome()
+  vi.stubEnv('HOME', made.home)
+  try {
+    const config = { plugins: {} }
 
-  const entries = packageEntries(config.plugins)
-  const { loaded, failed } = await loadPackages(entries, packageRoots(process.env))
-  const user = join(homedir(), '.config', 'workstation-cleaner', 'descriptors')
-  const { definitions } = loadPlugins({ user }, {}, { loaded, entries })
+    const entries = packageEntries(config.plugins)
+    const { loaded, failed } = await loadPackages(entries, packageRoots(process.env))
+    const user = join(homedir(), '.config', 'workstation-cleaner', 'descriptors')
+    const { definitions } = loadPlugins({ user }, {}, { loaded, entries })
 
-  expect(failed).toEqual([])
-  const names = definitions.map((d) => d.name)
-  expect(names.slice(0, BUILT_IN_PLUGINS.length)).toEqual(BUILT_IN_PLUGINS.map((d) => d.name))
-  // Then the shipped descriptors.
-  expect(names).toContain('uv')
-  expect(findPlugins({ user }).problems).toEqual([])
+    expect(failed).toEqual([])
+    const names = definitions.map((d) => d.name)
+    expect(names.slice(0, BUILT_IN_PLUGINS.length)).toEqual(BUILT_IN_PLUGINS.map((d) => d.name))
+    // Then the shipped descriptors.
+    expect(names).toContain('uv')
+    expect(findPlugins({ user }).problems).toEqual([])
+  } finally {
+    vi.unstubAllEnvs()
+    made.cleanup()
+  }
 })
