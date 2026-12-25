@@ -180,10 +180,17 @@ export function listHarnessProcesses(
   const table = readProcessTable(opts)
   if (table === null) return unread(asked)
   const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
-  const { found, shared } = withSettled(table.rows, sure, unsure, table.argv(pidsOf(unsure)))
+  const { found, shared } = withSettled(
+    table.rows,
+    sure,
+    unsure,
+    table.argv(pidsOf(unsure)),
+    opts.allowExec === true,
+  )
   const pids = pidsToRead(asked, [...found, ...shared], table.rows)
   const details = table.details(pids.details)
   const cwds = table.cwds(pids.cwds)
+  // Empty without `allowExec`: only these are ever run.
   for (const one of shared) {
     const path = programPath(one, details)
     const harness = path === null ? null : harnessOfProgram(path, { runner: opts.program })
@@ -213,7 +220,13 @@ export async function listHarnessProcessesAsync(
   const table = await readProcessTableAsync(opts)
   if (table === null) return unread(asked)
   const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
-  const { found, shared } = withSettled(table.rows, sure, unsure, await table.argv(pidsOf(unsure)))
+  const { found, shared } = withSettled(
+    table.rows,
+    sure,
+    unsure,
+    await table.argv(pidsOf(unsure)),
+    opts.allowExec === true,
+  )
   const pids = pidsToRead(asked, [...found, ...shared], table.rows)
   const [details, cwds] = await Promise.all([table.details(pids.details), table.cwds(pids.cwds)])
   for (const one of shared) {
@@ -393,13 +406,14 @@ function harnessRows(
 
 /**
  * The rows of `sure` and those of `unsure` that `exact` settles as a harness, and those it leaves
- * with a name that harnesses share. In table order.
+ * with a name that harnesses share (none without `allowExec`). In table order.
  */
 function withSettled(
   rows: ReadonlyMap<number, ProcessRow>,
   sure: readonly Found[],
   unsure: readonly ProcessRow[],
   exact: ReadonlyMap<number, ProcessArgv>,
+  allowExec: boolean,
 ): { found: Found[]; shared: Shared[] } {
   const found = [...sure]
   const shared: Shared[] = []
@@ -408,7 +422,7 @@ function withSettled(
     if (known === undefined) continue
     const hit = settled(row, known)
     if (hit !== null) found.push(hit)
-    else if (isSharedCommand(known.first)) shared.push({ row, known })
+    else if (allowExec && isSharedCommand(known.first)) shared.push({ row, known })
   }
   return { found: inTableOrder(rows, found), shared }
 }

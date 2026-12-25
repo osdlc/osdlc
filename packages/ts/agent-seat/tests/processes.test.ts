@@ -2,7 +2,7 @@
  * `listHarnessProcesses` over a fake process table: which lines are harness sessions, what is
  * read about each, and which pane of which host each one runs in.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -867,6 +867,21 @@ describe('a name that harnesses share, with allowExec', () => {
     expect(listHarnessProcesses(opts).processes).toEqual([])
     expect(ran).toEqual([])
     expect(calls).toHaveLength(1)
+  })
+
+  test('without it nothing is run either for a path read exactly for another reason', () => {
+    // `…/pi` starts the path, so the exact first argument is read, and that is an `agent`.
+    const folder = join(root, 'pi stuff')
+    mkdirSync(folder)
+    const path = join(folder, 'agent')
+    writeFileSync(path, '', { mode: 0o755 })
+    const procs = [{ pid: 501, ppid: 1, command: `${path} --x`, first: path, env: HOME }]
+    const without = machine(procs)
+    expect(listHarnessProcesses(without.opts).processes).toEqual([])
+    expect(without.ran).toEqual([])
+    const allowed = machine(procs)
+    expect(listHarnessProcesses({ ...allowed.opts, allowExec: true }).processes).toHaveLength(1)
+    expect(allowed.ran).toHaveLength(1)
   })
 
   test('a program that is no harness is left out', async () => {
