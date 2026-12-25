@@ -1331,7 +1331,8 @@ A candidate deletes its folder, or with `command` runs the tool's own command
 (naming the folder as `{path}`), with `removes: unused` for a prune,
 `removes: old` for a prune by age or `removes: all` for a wipe. `minVersion`
 names the first version of the program with that command: an older one, by its
-`--version`, counts as not on PATH. `inUse` lists `processes` and `locks` that make every
+`--version`, or one whose `--version` fails or prints no version, counts as not
+on PATH. `inUse` lists `processes` and `locks` that make every
 candidate wait, `project` adds folders inside each checkout of the targets, and
 `detect` (`all` or `any` of `onPath` and `exists`) decides when it runs. A
 descriptor with `system: true` never runs, nor one whose `supersededBy` names a
