@@ -304,11 +304,11 @@ Releasing:
   `acme-tool-1.0.0.tgz`.
 - `checkInstall(options)`: installs packed tarballs in a temporary project and
   throws unless `npx <binary> --version` prints `<binary> <version>`, or
-  `expected`. Takes `CheckInstallOptions`.
+  `expected`. Needs the registry. Takes `CheckInstallOptions`.
 - `renderFormula(options)`: a Homebrew formula that installs the release's
   binaries. `FormulaOptions` has the names, the `urlBase` and one
-  `FormulaAsset` per platform. It refuses what `brew audit` would in `name`,
-  `desc` and `license`.
+  `FormulaAsset` per platform. It refuses the common `brew audit` failures in
+  `name`, `desc` and `license`.
 - `writeFormula(path, version, formula)`: writes it into a tap, unless the
   version is a pre-release or older than the one there. Returns a
   `WriteFormulaResult`: whether it was `written`, and the `reason`.

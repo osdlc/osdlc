@@ -33,7 +33,7 @@ interface AboutCrate {
  * it and its text, from [cargo-about](https://github.com/EmbarkStudios/cargo-about),
  * which must be installed. Crates of the workspace itself are left out: they
  * ship under the binary's own licence. Throws when `cargo about` fails, as it
- * does for a licence that `about.toml` does not accept.
+ * does for a crate with no licence it can find, or one that `about.toml` does not accept.
  */
 export function thirdPartyNotices({
   product,
@@ -44,7 +44,7 @@ export function thirdPartyNotices({
 }: ThirdPartyNoticesOptions): string {
   const { stdout } = runChecked(
     runner,
-    ['about', 'generate', '--format', 'json', '-c', configPath, '-m', manifestPath],
+    ['about', 'generate', '--fail', '--format', 'json', '-c', configPath, '-m', manifestPath],
     { cwd },
   )
   const sections = (JSON.parse(stdout) as AboutJson).licenses.flatMap((license) => {

@@ -67,6 +67,11 @@ describe('releaseVersion', () => {
     expect(at(`${crate}rust-version = "1.80"\n[dependencies]\nversion = "3"\n`)).toBe('1.2.0')
   })
 
+  test('is not misled by a multi-line string', () => {
+    const text = `[package]\ndescription = """\nversion = "0.0.1"\n"""\nversion = "1.2.0"\n`
+    expect(at(text)).toBe('1.2.0')
+  })
+
   test('refuses a manifest with no version of its own', () => {
     expect(() => at('[package]\nversion.workspace = true\n')).toThrow(/literal string/)
     expect(() => at('[workspace.package]\nversion = "1.0.0"\n')).toThrow(/literal string/)
@@ -209,7 +214,7 @@ test('the notices list each licence with its crates and text', () => {
     runner,
   })
   expect(calls.map((call) => call.argv)).toEqual([
-    ['about', 'generate', '--format', 'json', '-c', 'about.toml', '-m', 'Cargo.toml'],
+    ['about', 'generate', '--fail', '--format', 'json', '-c', 'about.toml', '-m', 'Cargo.toml'],
   ])
   expect(text).toBe(`# Third-party notices
 
@@ -300,12 +305,33 @@ end
     expect(renderFormula({ ...options, urlBase, assets })).toMatch(versionLine)
   })
 
+  test('has a version line when Homebrew would misread the file name', () => {
+    const has = (file: string, version = '1.2.0') => {
+      const assets = [{ ...options.assets[0]!, file }]
+      return renderFormula({ ...options, version, assets }).includes(`  version "${version}"\n`)
+    }
+    expect(has('tool-1.2.0-aarch64-apple-darwin')).toBe(false)
+    expect(has('tool-1.2.0.tar.gz')).toBe(false)
+    // The version is in urlBase for all of these.
+    expect(has('tool-x86_64-apple-darwin')).toBe(true)
+    expect(has('tool-linux-x64')).toBe(true)
+    expect(has('tool-2-1.2.0-aarch64-apple-darwin')).toBe(true)
+    expect(has('tool-1.2.0-rc.1-linux', '1.2.0-rc.1')).toBe(true)
+  })
+
   test('licences', () => {
     const line = (license: string) =>
       /^ {2}license .*$/m.exec(renderFormula({ ...options, license }))?.[0].trim()
     expect(line('MIT')).toBe('license "MIT"')
     expect(line('MIT AND Zlib AND ISC')).toBe('license all_of: ["MIT", "Zlib", "ISC"]')
-    for (const bad of ['', 'MIT OR', 'MIT OR A AND B', 'MIT OR (A OR B)', 'GPL WITH x']) {
+    for (const bad of [
+      '',
+      'MIT OR',
+      'MIT OR A AND B',
+      'MIT OR (A OR B)',
+      'GPL WITH x',
+      'MIT constructor Zlib',
+    ]) {
       expect(() => line(bad), bad).toThrow(/license/)
     }
   })
@@ -316,7 +342,13 @@ end
       { desc: 'The tool' },
       { desc: 'Tool.' },
       { desc: 'x'.repeat(81) },
+      { desc: 'tool for x' },
+      { desc: ' Tool' },
+      { desc: 'My-tool does x' },
       { name: 'Bad_Name' },
+      { name: '7tool' },
+      { name: 'tool-' },
+      { name: 'my--tool' },
       { assets: [] },
       { assets: [asset!, asset!] },
       { assets: [{ ...asset!, sha256: 'x' }] },
@@ -324,6 +356,12 @@ end
     ]
     for (const change of bad) {
       expect(() => renderFormula({ ...options, ...change }), JSON.stringify(change)).toThrow()
+    }
+  })
+
+  test('accepts what brew audit does', () => {
+    for (const desc of ['Convert png, jpg, etc.', 'macOS tool', 'Another tool']) {
+      expect(renderFormula({ ...options, desc })).toContain(`desc "${desc}"`)
     }
   })
 
@@ -356,6 +394,26 @@ end
       written: true,
       reason: 'replaces 1.2.0',
     })
+  })
+
+  test('reads the version of a formula written by hand', () => {
+    const over = (line: string) =>
+      writeFormula(file('hand.rb', `class Tool < Formula\n  ${line}\nend\n`), '3.0.0', '')
+    const gh = 'https://github.com/acme/py3.12-tool'
+    expect(over(`url "${gh}/releases/download/py3.12/v2.0.0/tool"`).reason).toBe('replaces 2.0.0')
+    expect(over(`url "${gh}/archive/refs/tags/v2.1.0.tar.gz"`).reason).toBe('replaces 2.1.0')
+    expect(over(`url 'https://10.0.0.5/tool-1.0.0'`).reason).toBe('replaces 1.0.0')
+    expect(over(`version '9.0.0'`).written).toBe(false)
+    expect(over(`url "https://10.0.0.5/tool"`)).toEqual({
+      written: true,
+      reason: 'replaces a formula whose version could not be read',
+    })
+  })
+
+  test('makes the folder of a new tap', () => {
+    const path = join(dir, 'tap/Formula/tool.rb')
+    expect(writeFormula(path, '1.0.0+build-5', 'x').written).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('x')
   })
 
   test('a leading v or build metadata does not get past the version check', () => {
@@ -403,5 +461,16 @@ describe('packing', () => {
     checkInstall({ ...options, expected: 'tool version 1.0.0' })
     const project = npm.calls[0]!.opts!.cwd!
     expect(existsSync(project)).toBe(false)
+    expect(npm.calls[0]!.opts!.timeoutMs).toBe(120_000)
+  })
+
+  test('a failing command throws, and checkInstall still cleans up', () => {
+    const { runner, calls } = fakeRunner(() => ({ exitCode: 1, stderr: 'it broke' }))
+    const options = { product, version: '1.0.0', tarballs: ['a.tgz'], npmRunner: runner }
+    expect(() => checkInstall(options)).toThrow(/it broke/)
+    expect(existsSync(calls[0]!.opts!.cwd!)).toBe(false)
+    expect(() => packPackages({ dirs: ['a'], outDir: dir, runner })).toThrow(/it broke/)
+    const paths = { manifestPath: 'Cargo.toml', configPath: 'about.toml', cwd: dir }
+    expect(() => thirdPartyNotices({ product, ...paths, runner })).toThrow(/it broke/)
   })
 })

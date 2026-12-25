@@ -114,7 +114,9 @@ export function releaseVersion({
 /** The `version` string in the `[package]` table of a Cargo.toml. */
 function manifestVersion(toml: string): string | undefined {
   let inPackage = false
-  for (const line of toml.split('\n')) {
+  // A line of a multi-line string can look like a key.
+  const keys = toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""')
+  for (const line of keys.split('\n')) {
     const table = /^\s*\[([^\]]+)\]\s*(#.*)?$/.exec(line)
     if (table) {
       inPackage = table[1]!.trim() === 'package'

@@ -50,6 +50,8 @@ export interface CheckInstallOptions {
   /** What `<binary> --version` must print. Defaults to `<binary> <version>`. */
   expected?: string
   version: string
+  /** How long `npm install`, and then the binary, may take. Defaults to two minutes. */
+  timeoutMs?: number
   /** Runs `npm`. Defaults to the `npm` on `PATH`; a test passes a fake. */
   npmRunner?: CommandRunner
   /** Runs `npx`. Defaults to the `npx` on `PATH`; a test passes a fake. */
@@ -62,12 +64,14 @@ export interface CheckInstallOptions {
  * before publishing: it finds a launcher that cannot find its binary, a binary
  * with no executable bit, and one built at another version. The other
  * platforms' packages, which may not be published yet, are not installed.
+ * npm still looks them up, so this needs the registry.
  */
 export function checkInstall({
   product,
   tarballs,
   version,
   expected = `${product.binary} ${version}`,
+  timeoutMs = 120_000,
   npmRunner = spawnRunner('npm'),
   npxRunner = spawnRunner('npx'),
 }: CheckInstallOptions): void {
@@ -83,10 +87,11 @@ export function checkInstall({
         '--no-fund',
         ...tarballs.map((path) => resolve(path)),
       ],
-      { cwd: project },
+      { cwd: project, timeoutMs },
     )
     const { stdout } = runChecked(npxRunner, ['--no-install', product.binary, '--version'], {
       cwd: project,
+      timeoutMs,
     })
     if (stdout.trim() !== expected) {
       throw new Error(
