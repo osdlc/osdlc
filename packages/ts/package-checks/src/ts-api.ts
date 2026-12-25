@@ -206,8 +206,11 @@ const typeSignatures = (type: ts.TypeNode): ts.SignatureDeclaration[] =>
  * the library's output, so they are not followed. Neither are the methods of
  * a type that is itself taken, since the caller may implement those; the
  * declarations do not say whether the library hands such a type out too, so
- * that break is missed. `Partial`, `Omit` and `Pick` are not followed, since
- * the property that is new may be one they leave out.
+ * that break is missed. A class's function field counts as taking its
+ * parameters' types, since the caller may either call it or assign it, so a
+ * break in the methods of what an assigned callback receives is missed too.
+ * `Partial`, `Omit` and `Pick` are not followed, since the property that is
+ * new may be one they leave out.
  */
 function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<ts.Symbol> {
   /** Calls `each` with every type `node` names, outside the callbacks in it. */

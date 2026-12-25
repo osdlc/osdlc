@@ -190,9 +190,14 @@ test('a type a method takes gains no required property, unless the caller implem
     assert.deepEqual(breaks(r0!, r1!), required, out)
   }
   // A setter or a function field takes a type too, so its methods are the caller's.
-  for (const members of ['get h(): H; set h(h: H)', 'on: (h: H) => void; current(): H']) {
+  // The last is a miss: `on` may be a callback the caller assigns, which calls `h.write`.
+  for (const members of [
+    'get h(): H; set h(h: H)',
+    'on: (h: H) => void; current(): H',
+    'on: (h: H) => void',
+  ]) {
     const [s0, s1] = input(
-      `interface H { write(o: O): void }\nexport declare class C { ${members} }\nexport {}\n`,
+      `interface H { write(o: O): void }\nexport declare class C { ${members} }\nexport { H }\n`,
     )
     assert.deepEqual(breaks(s0!, s1!), [], members)
   }

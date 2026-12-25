@@ -182,8 +182,9 @@ or union type, or a changed property type, passes. A new required property
 behind `Partial`, `Omit` or `Pick` passes too, and so does the removal of a
 module that only a `*` pattern of `exports` exposed. When the library takes
 an interface as a parameter, a caller may implement it, so what its methods
-take is not checked, even if the library also returns it. A package whose
-`exports` has only patterns is skipped. Reviewers still check those.
+take is not checked, even if the library also returns it. A function field
+of a class counts as taking its parameters. A package whose `exports` has
+only patterns is skipped. Reviewers still check those.
 
 ```
 @osdlc/lib (packages/ts/lib) has breaking changes against 0.4.2 on npm:
