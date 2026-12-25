@@ -149,7 +149,9 @@ Every request, whatever its method, passes these checks in order:
    does not replace it.
 6. Otherwise the `web_access_<port>` cookie, the `web_access_admin_<port>`
    cookie or the `x-web-access-token` header must hold one of the tokens, else
-   401. If they hold different tokens, the highest grant wins.
+   401. If they hold different tokens, the highest grant wins. An address that
+   keeps presenting wrong tokens gets 429 instead (see
+   [Wrong tokens](#wrong-tokens)).
 7. A `read` grant may not use a method other than `GET`, `HEAD` or `OPTIONS`,
    or open a WebSocket, else 403 `{"error":"read_only"}`, unless a read-safe
    rule names the route.
@@ -182,6 +184,24 @@ Every response carries `Referrer-Policy: no-referrer` and
 `X-Content-Type-Options: nosniff`. Wrong tokens, bad `Host` headers and foreign
 origins, and an admin link refused off a public name, can be reported to a
 callback (`GuardState::with_on_denied`), at most 30 a minute.
+
+## Wrong tokens
+
+An address may present ten wrong tokens in a minute. After that, a wrong token
+from it is answered with `429 too many wrong tokens` and a `Retry-After` header.
+The first wait is 30 seconds. Each later one is twice as long, up to 15
+minutes, and an hour without a wrong token clears the count.
+
+- Loopback is counted like any other address. IPv6 addresses are counted per
+  /64.
+- A valid token always passes, from a limited address too. Devices can share an
+  address, for example behind a proxy, so one device's failures must not lock
+  out another. This is safe because a token is too long to guess.
+- A request with no token is a plain 401 and is not counted.
+- Wrong tokens refused with 429 are not reported to `on_denied`, so one address
+  cannot use up the 30 reports a minute.
+
+There is nothing to turn on, and no setting for the numbers.
 
 ## Grants and contexts
 

@@ -45,10 +45,10 @@ Each entry has a `state`. A decision is `proposed`, `accepted` or
   and the sharing runtime
 - [T-06](tasks/T-06-guard-edge-cases.md): Edge cases in the guard
 - [T-07](tasks/T-07-token-file-hardening.md): Harden the token files
-- [T-08](tasks/T-08-limit-failed-token-attempts.md): Limit failed token
-  attempts
 
 ## Done tasks
 
 - [T-03](tasks/T-03-end-connections-when-a-grant-is-withdrawn.md): End open
   connections when a grant is withdrawn
+- [T-08](tasks/T-08-limit-failed-token-attempts.md): Limit failed token
+  attempts

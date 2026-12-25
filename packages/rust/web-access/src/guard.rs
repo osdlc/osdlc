@@ -45,6 +45,13 @@
 //!    is 403 `read_only` unless a [`GuardState::with_read_safe`] rule names the
 //!    route.
 //!
+//! Wrong tokens are counted per peer address. After ten within a minute, the
+//! address gets 429 with `Retry-After` in place of the 401 of step 6 for 30
+//! seconds, then for twice as long each time, up to 15 minutes. Loopback is
+//! counted too. The limit applies to wrong tokens only: a valid one passes from
+//! a limited address, because devices can share an address. A request with no
+//! token is not counted.
+//!
 //! Every token is a [`Token`]. Its characters (`A-Z a-z 0-9 - _`) need no
 //! escaping, so a token is compared, put in a link and set in a cookie exactly
 //! as written.
@@ -74,6 +81,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use subtle::ConstantTimeEq;
 
+use crate::attempts::FailedAttempts;
 pub use crate::conn::ConnectionCut;
 use crate::conn::{Conn, Connections};
 use crate::context::{AccessContext, Grant};
@@ -397,6 +405,7 @@ pub struct GuardState {
     policy: GuardPolicy,
     on_denied: Option<Arc<OnDenied>>,
     denials: DenialBudget,
+    attempts: FailedAttempts,
 }
 
 impl GuardState {
@@ -428,6 +437,7 @@ impl GuardState {
             policy,
             on_denied: None,
             denials: DenialBudget::new(Instant::now()),
+            attempts: FailedAttempts::default(),
         }
     }
 
@@ -540,7 +550,8 @@ impl GuardState {
 
     /// Call `f` for each budgeted denial (see [`DenialReason`]), e.g. to write
     /// an audit record. Other refusals, such as `read_only` and a bad path, are
-    /// not reported. It runs inline in the request path, so keep it cheap.
+    /// not reported, and neither is a wrong token from an address that is
+    /// already limited. It runs inline in the request path, so keep it cheap.
     pub fn with_on_denied(mut self, f: impl Fn(&Denial) + Send + Sync + 'static) -> Self {
         self.on_denied = Some(Arc::new(f));
         self
@@ -802,6 +813,16 @@ fn html_attr_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// The 429 for a wrong token from an address that is limited for `left` more.
+fn too_many_attempts(left: Duration) -> Response {
+    let mut res = refuse(StatusCode::TOO_MANY_REQUESTS, "too many wrong tokens");
+    // Rounded up, so a client that waits this long is past the limit.
+    let secs = left.as_millis().div_ceil(1000) as u64;
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+    res
+}
+
 fn is_mutating(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
@@ -979,8 +1000,13 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     }
     presented_wrong |= header_tok.is_some();
 
-    // A request that presented nothing is the idle case and is not reported.
+    // A request that presented nothing is the idle case: not counted and not
+    // reported.
     if presented_wrong {
+        let peer_ip = peer.map(|p| p.ip());
+        if let Err(left) = state.attempts.record(peer_ip, Instant::now()) {
+            return too_many_attempts(left);
+        }
         state.deny(parts, DenialReason::WrongToken);
     }
     refuse(StatusCode::UNAUTHORIZED, "missing or wrong token")
@@ -1692,6 +1718,79 @@ mod tests {
             .insert("host", HeaderValue::from_static("evil.example"));
         status(a(), r).await;
         assert_eq!(n.load(Ordering::SeqCst), 2);
+    }
+
+    /// One wrong token from `peer`; returns the response.
+    async fn wrong_from(app: &Router, peer: &str) -> Response {
+        let h = [(TOKEN_HEADER, "wrong")];
+        status(app.clone(), req("GET", "/", peer, &h)).await
+    }
+
+    #[tokio::test]
+    async fn repeated_wrong_tokens_get_429_and_a_valid_token_still_passes() {
+        // Loopback is not exempt.
+        for noisy in [LAN, "127.0.0.1:50000"] {
+            let reported = Arc::new(AtomicUsize::new(0));
+            let app = app(GuardPolicy::default(), Some(reported.clone()));
+            for _ in 0..crate::attempts::ALLOWED {
+                let res = wrong_from(&app, noisy).await;
+                assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+            }
+            for _ in 0..50 {
+                let res = wrong_from(&app, noisy).await;
+                assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+                assert_eq!(res.headers()[header::REFERRER_POLICY], "no-referrer");
+                let wait: u64 = res.headers()[header::RETRY_AFTER]
+                    .to_str()
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert!((1..=30).contains(&wait), "{wait}");
+            }
+            // The limited attempts did not use up the denial log, so another
+            // address's failure is still reported.
+            let allowed = crate::attempts::ALLOWED as usize;
+            assert_eq!(reported.load(Ordering::SeqCst), allowed);
+            let other = "192.168.1.77:50000";
+            let res = wrong_from(&app, other).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(reported.load(Ordering::SeqCst), allowed + 1);
+
+            // A valid token passes from another address and from the limited
+            // one, in the header and as a share link.
+            let valid = [(TOKEN_HEADER, TOKEN)];
+            for peer in [other, noisy] {
+                let res = status(app.clone(), req("GET", "/", peer, &valid)).await;
+                assert_eq!(res.status(), StatusCode::OK, "{peer}");
+                let link = format!("/?token={TOKEN}");
+                let res = status(app.clone(), req("GET", &link, peer, &[])).await;
+                assert_eq!(bounce_target(&res), "/", "{peer}");
+            }
+            // A request with no token is still a plain 401.
+            let res = status(app.clone(), req("GET", "/", noisy, &[])).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_links_and_stale_cookies_count_and_requests_without_a_token_do_not() {
+        let app = app(GuardPolicy::default(), None);
+        for _ in 0..50 {
+            let res = status(app.clone(), req("GET", "/", LAN, &[])).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        let stale = [("cookie", "web_access_3000=stale")];
+        for i in 0..crate::attempts::ALLOWED {
+            let r = if i % 2 == 0 {
+                req("GET", "/?token=wrong", LAN, &[])
+            } else {
+                req("GET", "/", LAN, &stale)
+            };
+            let res = status(app.clone(), r).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        let res = status(app, req("GET", "/", LAN, &stale)).await;
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[test]

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The guard limits wrong tokens per peer address. After ten in a minute it
+  answers a wrong token from that address with 429 and `Retry-After` for 30
+  seconds, then for twice as long each time, up to 15 minutes. A valid token
+  always passes. Attempts refused with 429 are not reported to `on_denied`.
+
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 
 ### Other

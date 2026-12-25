@@ -7,6 +7,7 @@
 //! of checks is in [`guard`]. The README has the full picture.
 #![forbid(unsafe_code)]
 
+mod attempts;
 mod config;
 mod conn;
 pub mod context;

@@ -119,7 +119,7 @@ one that fails answers the request.
 | 3 | The path normalises | 400 `bad path` | Stops `/a/../admin` and `/a%2Fb` tricks from slipping past route rules. |
 | 4 | A loopback peer under `loopback_open`, on a `Host` that is not a public name | passes with `full` | Lets the app's own window work with no token, when you allow it. A proxy on the same machine is loopback too, so a public name always needs a token. |
 | 5 | `GET` with a valid `?token=` | 200 landing page | The share link (above). |
-| 6 | A valid token in the `web_access_<port>` or `web_access_admin_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token` | The token check itself. |
+| 6 | A valid token in the `web_access_<port>` or `web_access_admin_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token`, or 429 `too many wrong tokens` after ten wrong ones in a minute from one address | The token check itself. |
 | 7 | A `read` grant uses only `GET`, `HEAD`, `OPTIONS` (and no WebSocket), or a read-safe route | 403 `{"error":"read_only"}` | View-only links stay view-only. A WebSocket can carry writes. |
 
 Every response also carries `Referrer-Policy: no-referrer` and
@@ -541,6 +541,7 @@ What the settings page shows comes from `WebAccessStatus`:
 |---|---|---|---|
 | 400 | `bad path` | The path has `.` or `..`, a `\`, an encoded `/` or NUL, or a broken escape. | A crafted URL. |
 | 401 | `missing or wrong token` | No valid token in the cookie or the header. | A link from before a rotation, a browser that never opened the link, or an admin link opened off a public name under `admin_public_only`. |
+| 429 | `too many wrong tokens` | This address presented ten wrong tokens within a minute. `Retry-After` says how long wrong tokens are refused this way. A valid token still passes. | An open tab that polls with a cookie from before a rotation, or a script with an old token. Open the current link. |
 | 403 | `origin not allowed` | A change or WebSocket from another site. | A page on another origin, or a dev server on another port. |
 | 403 | `{"error":"read_only"}` | A view-only token tried to change something. | A read link used for an edit. |
 | 403 | `{"error":"forbidden_in_context",...}` | Your `HostPolicy` refused it. | For example, a remote `full` grant reaching a terminal route. |
