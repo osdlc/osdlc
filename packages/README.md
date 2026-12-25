@@ -383,7 +383,7 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
-- `packages/ts/command-palette` (`@osdlc/command-palette`, not on npm yet: the
+- `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
   recents; a core with no framework and a headless Vue 3 layer at `./vue`)
