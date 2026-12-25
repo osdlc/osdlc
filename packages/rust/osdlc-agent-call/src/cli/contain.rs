@@ -52,11 +52,10 @@ pub fn contained_path(root: &Path, path: &str) -> Result<PathBuf, UsageError> {
     Ok(absolute)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn a_link_that_cannot_be_resolved_is_refused() {
         let dir = tempfile::tempdir().unwrap();
