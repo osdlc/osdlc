@@ -112,12 +112,13 @@ describe('problems', () => {
       'c/_schema/tasks/tasks.schema.yaml',
       'type: object\nunevaluatedProperties: false\ndependentRequired: { card: [address] }\nproperties: { card: {} }\n',
     )
-    put('c/tasks/A.md', '---\ncard: x\nextra: 2\n---\n')
+    put('c/tasks/A.md', '---\ncard: x\nextra: 2\nmore: 3\n---\n')
     const found = report().problems.map(({ field, path }) => [field, path])
     assert.deepEqual(found.sort(), [
       ['(data)', ['address']],
-      ['(data)', ['extra']],
       ['(draft)', ['(draft)']],
+      ['extra', ['extra']],
+      ['more', ['more']],
     ])
   })
 
