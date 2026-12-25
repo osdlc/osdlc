@@ -260,7 +260,11 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
 
   const inputs = new Set<ts.Symbol>()
   const seen = new Set<ts.Symbol>()
-  const types: ts.Symbol[] = []
+  /** The types a consumer can hold: the exported ones, and what the exports return or are. */
+  const types = new Set<ts.Symbol>()
+  const gives = (type: ts.TypeNode | undefined): void => {
+    if (type !== undefined) reach(type, types)
+  }
   const walk = (module: ts.Symbol): void => {
     if (seen.has(module)) return
     seen.add(module)
@@ -268,21 +272,35 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
     for (const e of [...checker.getExportsOfModule(module), ...(assigned ? [assigned] : [])]) {
       const s = resolve(checker, e)
       if (s.flags & ts.SymbolFlags.Module) walk(s)
-      if (s.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) types.push(s)
+      if (s.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) types.add(s)
       for (const d of s.declarations ?? []) {
-        if (ts.isFunctionDeclaration(d)) params(d, inputs)
-        else if (ts.isClassDeclaration(d)) {
-          for (const m of d.members)
-            if ((ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) && !isPrivate(m))
-              params(m, inputs)
-        } else if (ts.isVariableDeclaration(d) && d.type !== undefined)
-          for (const sig of typeSignatures(d.type)) params(sig, inputs)
+        if (ts.isFunctionDeclaration(d)) {
+          params(d, inputs)
+          gives(d.type)
+        } else if (ts.isClassDeclaration(d)) {
+          for (const m of d.members) {
+            if (isPrivate(m)) continue
+            if (ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) params(m, inputs)
+            if (
+              ts.isMethodDeclaration(m) ||
+              ts.isPropertyDeclaration(m) ||
+              ts.isGetAccessorDeclaration(m)
+            )
+              gives(m.type)
+          }
+        } else if (ts.isVariableDeclaration(d) && d.type !== undefined) {
+          gives(d.type)
+          for (const sig of typeSignatures(d.type)) {
+            params(sig, inputs)
+            gives(sig.type)
+          }
+        }
       }
     }
   }
   for (const m of modules) walk(m)
 
-  // A method of an exported type that nothing takes is one the caller calls.
+  // A method of a type that nothing takes is one the caller calls.
   // Another type's methods count as taking it, so a listener that only one of
   // those takes is the caller's. A type's own do not: `equals(other: T)` says
   // nothing about T.

@@ -177,6 +177,18 @@ test('a type a method takes gains no required property, unless the caller implem
       'export declare function open(): H\nexport declare function close(h: H): void\n',
   )
   assert.deepEqual(breaks(h0!, h1!), [])
+  // A type no entry point exports counts, however the caller gets it.
+  for (const out of [
+    'export declare function open(): Promise<H>',
+    'export declare const open: () => H',
+    'export declare const conn: H',
+    'export declare class C { open(): H }',
+    'export declare class C { get conn(): H }',
+    'export declare class C { conn: H }',
+  ]) {
+    const [r0, r1] = input(`interface H { write(o: O): void }\n${out}\nexport {}\n`)
+    assert.deepEqual(breaks(r0!, r1!), required, out)
+  }
   // A method that takes its own type does not make the type the caller's.
   const [x0, x1] = input('export interface Tx { run(o: O): void; join(other: Tx): void }\n')
   assert.deepEqual(breaks(x0!, x1!), required)
