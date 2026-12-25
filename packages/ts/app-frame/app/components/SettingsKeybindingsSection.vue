@@ -56,14 +56,22 @@ const recorder = useChordRecorder(os)
 const recordingId = ref<string>()
 const isRecording = (row: ShortcutRow) => recorder.recording.value && recordingId.value === row.id
 
+/** The save of the last recorded chord, which an added one has to follow. */
+let saving: Promise<unknown> = Promise.resolve()
 /** Take the next key press as `row`'s only chord, or as one more. */
-function record(row: ShortcutRow, mode: 'replace' | 'add') {
+function record({ id }: ShortcutRow, mode: 'replace' | 'add') {
   recorder.start((chord) => {
-    const kept = mode === 'add' ? row.chords.filter((other) => other !== chord) : []
-    void set(row.id, [...kept, chord])
+    const save = () => {
+      // Read now, not at the click: an earlier save may have changed the chords since.
+      const chords = rows.value.find((row) => row.id === id)?.chords ?? []
+      const kept = mode === 'add' ? chords.filter((other) => other !== chord) : []
+      return set(id, [...kept, chord])
+    }
+    // A save that threw must not hold up the next one.
+    saving = saving.then(save, save)
   })
   // Set after `start`, which ends a session on another row.
-  recordingId.value = row.id
+  recordingId.value = id
 }
 
 const list = ref<HTMLElement | null>(null)

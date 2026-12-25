@@ -155,6 +155,20 @@ describe('Settings ▸ Keyboard shortcuts', () => {
     await vi.waitFor(() => expect(chordsOf('notes.new')).toEqual([]))
   })
 
+  test('two chords added before the first is saved are both kept', async () => {
+    await mount()
+    for (const [key, code] of [
+      ['j', 'KeyJ'],
+      ['b', 'KeyB'],
+    ]) {
+      row('notes.new').querySelector<HTMLElement>('[data-shortcut-add]')!.click()
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, code, metaKey: true }),
+      )
+    }
+    await vi.waitFor(() => expect(chordsOf('notes.new')).toEqual(['⌘U', '⌘I', '⌘J', '⌘B']))
+  })
+
   test('Escape cancels, and a new conflict shows at once', async () => {
     await mount()
     await click('notes.sync', 'change')

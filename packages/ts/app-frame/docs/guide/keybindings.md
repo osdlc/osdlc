@@ -59,6 +59,9 @@ It tries every value of the context keys the two clauses name. It does not know 
 each other, such as `panelFocus.a` and `panelFocus.b`, so say so in a clause: `a && !b`. A pair with
 too many keys to try is listed as a conflict with `undecided: true`.
 
+Chords are compared as a US keyboard types them, so `mod+?` and `mod+shift+/` are one chord. On
+another layout such a pair can be two different presses.
+
 In development the frame logs a warning for each conflict in the window. To fail a test instead,
 check the commands your app registers:
 
