@@ -117,12 +117,19 @@ export function parsePrRef(input: string): PrRef | null {
   return isBranchName(text) ? { kind: 'branch', name: text } : null
 }
 
+const ASCII_SPACE = ' \t\n\f\r'
+
 /**
  * `text` without the ASCII white space around it, as Rust's `trim_ascii`
  * drops it. `trim` and Rust's `str::trim` differ on other characters.
  */
 export function trimAscii(text: string): string {
-  return text.replace(/^[ \t\n\f\r]+/, '').replace(/[ \t\n\f\r]+$/, '')
+  // Not a regex: `[ ]+$` takes quadratic time on a long run of spaces inside the text.
+  let start = 0
+  let end = text.length
+  while (start < end && ASCII_SPACE.includes(text[start]!)) start += 1
+  while (end > start && ASCII_SPACE.includes(text[end - 1]!)) end -= 1
+  return text.slice(start, end)
 }
 
 /**

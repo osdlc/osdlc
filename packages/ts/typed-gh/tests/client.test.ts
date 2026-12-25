@@ -697,6 +697,15 @@ describe('api with headers reads the last header block', () => {
   })
 })
 
+test('api reads a body holding a long run of spaces in linear time', () => {
+  const body = [{ body: `a${' '.repeat(1_000_000)}b` }]
+  const started = performance.now()
+  const r = api('repos/o/r').parse({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' })
+  expect(r.body).toEqual(body)
+  // Quadratic trimming takes minutes here.
+  expect(performance.now() - started).toBeLessThan(2000)
+})
+
 describe('api keeps the error body when the request fails', () => {
   const errBody = '{"message":"Not Found","documentation_url":"https://docs.github.com"}'
 
