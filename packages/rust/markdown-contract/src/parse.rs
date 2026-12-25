@@ -178,8 +178,8 @@ fn with_body<T>(
 ///
 /// The lines are the ones mdast gives the TypeScript package's code nodes, which comrak's
 /// sourcepos does not always give. Indented code ends at its last line that is not blank,
-/// or at a blank line after it that is still indented as code, unless the code starts
-/// right under a block quote. A fence that is never
+/// or at a blank line after it that is still indented as code, unless the code is
+/// one line right under a block quote. A fence that is never
 /// closed runs to the last line that stays in its containers, blank lines and the empty
 /// one after a final line break included, and one line more when the next line starts a
 /// list item, a block quote or a footnote definition.
@@ -209,16 +209,21 @@ pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> 
                 after_containers(line, &containers).map(|(indent, text)| (number, indent, text))
             });
         let end = if !cb.fenced {
-            // mdast leaves out the blank lines after code that follows a block quote's
-            // last line.
+            // Right under a block quote, mdast leaves out the blank lines after code of one
+            // line.
             let after_quote = start > 1
                 && after_containers(lines[start - 2], &containers)
                     .is_some_and(|(indent, text)| indent <= 3 && text.starts_with('>'));
-            inside
-                .take_while(|&(_, indent, text)| text.is_empty() || indent >= 4)
-                .filter(|&(_, indent, text)| indent >= 4 && !(after_quote && text.is_empty()))
-                .last()
-                .map_or(start, |(number, ..)| number)
+            let mut end = start;
+            for (number, indent, text) in
+                inside.take_while(|&(_, indent, text)| text.is_empty() || indent >= 4)
+            {
+                let left_out = after_quote && text.is_empty() && end == start;
+                if indent >= 4 && !left_out {
+                    end = number;
+                }
+            }
+            end
         } else if cb.closed {
             sp.end.line
         } else {

@@ -4535,6 +4535,19 @@
               4
             ]
           }
+        },
+        {
+          "name": "code_block_lines: two lines of indented code right under a block quote with an indented blank line after them",
+          "input": {
+            "source": "> # h\n    a\n    b\n    "
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
         }
       ]
     },
