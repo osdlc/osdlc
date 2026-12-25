@@ -33,6 +33,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./cmux": {
+      "types": "./dist/entries/cmux.d.ts",
+      "default": "./dist/entries/cmux.js"
+    },
+    "./herdr": {
+      "types": "./dist/entries/herdr.d.ts",
+      "default": "./dist/entries/herdr.js"
+    },
     "./herdr-app": {
       "types": "./dist/hosts/herdr-app-argv.d.ts",
       "default": "./dist/hosts/herdr-app-argv.js"
@@ -40,6 +48,22 @@
     "./orca": {
       "types": "./dist/hosts/orca-argv.d.ts",
       "default": "./dist/hosts/orca-argv.js"
+    },
+    "./otty": {
+      "types": "./dist/entries/otty.d.ts",
+      "default": "./dist/entries/otty.js"
+    },
+    "./tmux": {
+      "types": "./dist/entries/tmux.d.ts",
+      "default": "./dist/entries/tmux.js"
+    },
+    "./wezterm": {
+      "types": "./dist/entries/wezterm.d.ts",
+      "default": "./dist/entries/wezterm.js"
+    },
+    "./window": {
+      "types": "./dist/entries/window.d.ts",
+      "default": "./dist/entries/window.js"
     }
   },
   "files": [

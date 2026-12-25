@@ -264,19 +264,22 @@ send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state, except
 that `hcRunArgv` without a `space`, like `hcSpaceId`, resolves the folder on disk.
 
-Orca's and the Herdr app's builders and reply parsers also load on their own, from
-`@osdlc/agent-seat/orca` and `@osdlc/agent-seat/herdr-app`. Those paths import
-neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
+Each host's builders and reply parsers also load on their own, from a sub-path named
+after the host: `@osdlc/agent-seat/orca`, and `/cmux`, `/herdr`, `/herdr-app`, `/otty`,
+`/tmux`, `/wezterm` and `/window`. The other hosts have none: `terminal` runs the command as
+it is, and `vscode` and `jetbrains` talk to a companion. Those paths import neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
 only borrows them does not pay for importing the rest of the package:
 
 ```ts
 import { orcaCloseArgv, orcaSendArgv, parseOrcaTerminalList } from '@osdlc/agent-seat/orca'
 import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
+import { parseTmuxSessions, tmuxListAllArgv } from '@osdlc/agent-seat/tmux'
 
 orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10; 2.5 or -1 throws a RangeError
 orcaCloseArgv(handle, { tab: true }) // closes the tab as well as the terminal
 parseOrcaTerminalList(stdout) // every entry of `orca terminal list --json`, tabId and preview included
 herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
+tmuxListAllArgv() // run `tmux` with it, then parseTmuxSessions(stdout) reads the sessions
 ```
 
 `orcaCreateArgv` with an empty `argv` opens a plain shell (no `--command`), and without a
