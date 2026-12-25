@@ -128,7 +128,8 @@ pub fn slugify_skill_name(name: &str) -> Result<String> {
 /// suffixes to duplicates.
 ///
 /// The first occurrence is left untouched; subsequent occurrences gain a
-/// `-1`, `-2`, ... suffix.
+/// `-1`, `-2`, ... suffix, passing over a suffixed name the list already
+/// holds.
 ///
 /// # Examples
 ///
@@ -139,13 +140,20 @@ pub fn slugify_skill_name(name: &str) -> Result<String> {
 /// assert_eq!(names, vec!["read", "read-1", "write"]);
 /// ```
 pub fn deduplicate_tool_names(names: &mut [String]) {
+    // A name further down keeps its spelling, so no suffix may take it.
+    let originals: HashSet<String> = names.iter().cloned().collect();
     let mut seen: HashSet<String> = HashSet::new();
     for name in names.iter_mut() {
-        let original = name.clone();
-        let mut suffix = 1;
-        while seen.contains(name) {
-            *name = format!("{}-{}", original, suffix);
-            suffix += 1;
+        if seen.contains(name) {
+            let mut suffix = 1;
+            let renamed = loop {
+                let candidate = format!("{name}-{suffix}");
+                if !seen.contains(&candidate) && !originals.contains(&candidate) {
+                    break candidate;
+                }
+                suffix += 1;
+            };
+            *name = renamed;
         }
         seen.insert(name.clone());
     }
@@ -270,5 +278,16 @@ mod tests {
         let mut names = vec!["a".into(), "b".into(), "c".into()];
         deduplicate_tool_names(&mut names);
         assert_eq!(names, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn deduplicate_leaves_a_name_that_looks_like_a_suffix() {
+        let mut names = vec!["read".into(), "read".into(), "read-1".into()];
+        deduplicate_tool_names(&mut names);
+        assert_eq!(names, vec!["read", "read-2", "read-1"]);
+
+        let mut names = vec!["x-1".into(), "x-1".into(), "x".into(), "x".into()];
+        deduplicate_tool_names(&mut names);
+        assert_eq!(names, vec!["x-1", "x-1-1", "x", "x-2"]);
     }
 }

@@ -168,8 +168,15 @@ Differences:
   else `UTC`.
 - **Custom patterns** use the `regex` crate's syntax, which has no lookaround
   and reads `\s`, `\d` and `\w` as Unicode classes.
-- **JSON.** An integer above 2^53 is kept exact where JavaScript rounds it,
-  and a lone surrogate escape (`"\ud800"`) does not parse.
+- **JSON.** An integer above 2^53 is kept exact where JavaScript rounds it.
+  A lone surrogate escape (`"\ud800"`), a number too large for a double
+  (`1e999`) and nesting deeper than 127 levels do not parse: a log line that
+  holds one is skipped, and a hook payload that holds one gives an envelope
+  with every field missing. Keys that are whole numbers stay where they were
+  written, where JavaScript moves them to the front.
+- **Dates.** Record dates end on 30 December 9999, where a JavaScript date goes
+  on to 275760. Reconcile reports a record whose last evidence is later than
+  that as unknown, unless its process or its host shows that it is live.
 - **`scan_tagged_processes`** reads a `ps -p` that never exited as "could not
   tell". `@osdlc/observe` 0.5.1 reads it so too.
 
@@ -185,8 +192,9 @@ the lifecycle functions and types, and the whole `hook` module.
 Linux, macOS and Windows. The process scan reads `/proc` on Linux and
 `ps -E` on macOS; elsewhere it reports that it cannot tell (`None`), so
 reconcile ends nothing there. The machine id reads `/etc/machine-id` on Linux,
-`ioreg` on macOS and the registry's `MachineGuid` on Windows. Files are
-created with mode 0600 on Unix.
+`ioreg` on macOS and the registry's `MachineGuid` on Windows. When that fails
+it is a hash of the hostname, which is not cached, so a later process reads
+the platform again. Files are created with mode 0600 on Unix.
 
 ## License
 

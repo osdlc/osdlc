@@ -7,8 +7,8 @@
 //!
 //! [`read_note_with`] picks how the block is found ([`SplitMode`]): the strict
 //! split `frontmatter-lossless` writes back byte for byte, or its lenient
-//! split, which also takes a block with spaces around a fence or blank lines
-//! before it.
+//! split, which also takes a block with spaces after a fence, or with blank
+//! lines or indentation before the opening one.
 
 use frontmatter_lossless::{NewShapeOptions, NoteShape, new_shape, split, split_lenient};
 use yaml_splice::Mapping;
@@ -55,10 +55,10 @@ pub enum SplitMode {
     /// writes the note back wants.
     #[default]
     Strict,
-    /// `frontmatter_lossless::split_lenient`: blank lines may come before the
-    /// opening fence and spaces after either fence. What a tool that only
-    /// reads notes, such as a site or skill build, may want. A note with no
-    /// block by this rule is read strictly.
+    /// `frontmatter_lossless::split_lenient`: blank lines and indentation may
+    /// come before the opening fence and spaces after either fence. What a
+    /// tool that only reads notes, such as a site or skill build, may want. A
+    /// note with no block by this rule is read strictly.
     Lenient,
 }
 
@@ -130,13 +130,10 @@ pub(crate) fn parse_frontmatter(yaml: &str) -> (Mapping, Option<String>) {
     }
 }
 
-/// A note's title as the vault shows it: the file name without `.md`.
+/// A note's title as the vault shows it: the file name without its `.md`, in
+/// any case.
 pub fn note_title(path: &str) -> String {
-    path.rsplit('/')
-        .next()
-        .unwrap_or(path)
-        .trim_end_matches(".md")
-        .to_string()
+    markdown_link::strip_md_ext(path.rsplit('/').next().unwrap_or(path))
 }
 
 #[cfg(test)]
@@ -215,5 +212,7 @@ mod tests {
     fn the_title_is_the_file_name() {
         assert_eq!(note_title("Projects/Alpha.md"), "Alpha");
         assert_eq!(note_title("a.md"), "a");
+        assert_eq!(note_title("README.MD"), "README");
+        assert_eq!(note_title("Notes/a.md.md"), "a.md", "one extension only");
     }
 }

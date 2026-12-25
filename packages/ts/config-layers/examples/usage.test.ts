@@ -1227,7 +1227,7 @@ test('tell the user which setting a command needs and where to set it', () => {
     '`tooly upload run` needs `authority`, and it is not set (or pass --authority).',
   )
   expect(text).toContain('The remote server the tool talks to.')
-  expect(text).toContain(`an ${PROJECT_FILE} at the project root (none above ${dir})`)
+  expect(text).toContain(`a new ${PROJECT_FILE} at the project root (none above ${dir})`)
   expect(text.endsWith('; `tooly config scaffold` shows the full shape.')).toBe(true)
 
   write(dir, PROJECT_FILE, 'authority: ""\n')

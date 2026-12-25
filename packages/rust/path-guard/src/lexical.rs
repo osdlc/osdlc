@@ -22,8 +22,8 @@ use crate::{PathError, PathWarning, PathWarningKind};
 /// every element of a large request.
 ///
 /// It accepts names that are devices or streams on Windows, such as `NUL` or
-/// `ab:c`. [`windows_names`] lists them, and a [`Guard`](crate::Guard) refuses
-/// them on Windows.
+/// `ab:c`. [`windows_names`] lists them, and
+/// [`Guard::resolve`](crate::Guard::resolve) refuses them on Windows.
 ///
 /// # Errors
 ///

@@ -1186,15 +1186,18 @@ behave as in every tool built on it, `--json` included. `--local` writes the
 overlay; the default is `pr-update.yaml` (`--project`). A value is read as
 JSON, else as the bare string (`config set strategy merge`,
 `config set max_failed_attempts 3`). `set` validates the merged result before
-it writes, and keeps comments and layout. A change that would leave the config
-invalid is a usage error (exit `2`) and writes nothing. Only the result is
-checked, so `set` or `unset` can repair a file that is invalid now. The write
+it writes, and keeps comments and layout. Only the result is checked, so `set`
+or `unset` can repair a file that is invalid now. A change that would leave the
+config invalid is a usage error (exit `2`) and writes nothing. The exception is
+`unset` when the config is invalid already: it writes the file and warns about
+what is still wrong, so a file with two unknown keys is repaired one key at a time. The write
 is a compare-and-swap: when the file changed between the read and the write
 (an editor saved it), it is left as it is and the command exits `1` with code
 `config-conflict`; run it again. A file
 that is not YAML at all, or a `PR_UPDATE_CONFIG` naming a missing file, exits
 `14`; `config path` still lists the files. `set` and `unset` take `--dry-run`.
-An unknown key exits `2`. `get` of a key with no value, and `unset` of a key
+An unknown key exits `2`, except that `unset` removes one that the layer's file
+has under `pr_update` or `code_host`. `get` of a key with no value, and `unset` of a key
 the file does not set, exit `1`. `config` alone lists. `explain` shows each layer
 (default, project, local), the value it sets and which won. A key without a
 section prefix means `pr_update.<key>`: `pr-update config set strategy merge`

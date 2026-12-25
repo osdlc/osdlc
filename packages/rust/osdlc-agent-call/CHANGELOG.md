@@ -49,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- cursor drops an allow entry that names a bare command with no trailing `*`,
+  such as `Bash(git)`, with a note. It used to become `Shell(git)`, which
+  allows every git command.
+- A spec path that is a link which cannot be resolved, such as one to
+  `/proc/self/fd/0` when stdin is a pipe, is refused. So is a path whose real
+  path is too long to name, or names nothing though the system opens the file.
 - codex: an MCP server whose name has anything but ASCII letters, digits, `-`
   and `_` is skipped and named in the `mcp.servers` note, since codex cannot
   take it, and a key of a table in a server's entry that is not a bare TOML

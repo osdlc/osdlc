@@ -455,15 +455,18 @@ fn is_graphql_name(name: &str) -> bool {
 }
 
 /// Whether any operation in a GraphQL document is a `mutation` or a
-/// `subscription`: such a word outside every string, comment, `{…}` and `(…)`.
+/// `subscription`: such a word outside every string, comment, `{…}` and `(…)`,
+/// so also an operation, fragment or directive of that name. In a document
+/// with a string left open, which GitHub refuses, either word anywhere counts.
 fn writes_or_streams(document: &str) -> bool {
+    let line_end = |c: char| matches!(c, '\n' | '\r');
     let mut chars = document.chars().peekable();
     let mut depth = 0_u32;
     let mut word = String::new();
     loop {
         let next = chars.next();
         if let Some(c) = next
-            && (c.is_ascii_alphanumeric() || c == '_')
+            && (c.is_ascii_alphabetic() || c == '_' || (c.is_ascii_digit() && !word.is_empty()))
         {
             word.push(c);
             continue;
@@ -472,36 +475,60 @@ fn writes_or_streams(document: &str) -> bool {
             return true;
         }
         word.clear();
-        match next {
+        let closed = match next {
             None => return false,
-            Some('{' | '(') => depth += 1,
-            Some('}' | ')') => depth = depth.saturating_sub(1),
-            Some('#') => while chars.next_if(|c| *c != '\n').is_some() {},
-            Some('"') => {
-                // A block string `"""…"""`, else a string to the next quote.
-                if chars.next_if_eq(&'"').is_some() {
-                    if chars.next_if_eq(&'"').is_some() {
-                        let mut quotes = 0;
-                        for c in chars.by_ref() {
-                            quotes = if c == '"' { quotes + 1 } else { 0 };
-                            if quotes == 3 {
-                                break;
-                            }
-                        }
-                    }
-                } else {
-                    while let Some(c) = chars.next() {
-                        match c {
-                            '\\' => _ = chars.next(),
-                            '"' | '\n' => break,
-                            _ => {}
-                        }
-                    }
-                }
+            Some('{' | '(') => {
+                depth += 1;
+                true
             }
-            Some(_) => {}
+            Some('}' | ')') => {
+                depth = depth.saturating_sub(1);
+                true
+            }
+            Some('#') => {
+                while chars.next_if(|c| !line_end(*c)).is_some() {}
+                true
+            }
+            // A block string `"""…"""`, else a string on one line.
+            Some('"') if chars.next_if_eq(&'"').is_some() => {
+                chars.next_if_eq(&'"').is_none() || skip_block_string(&mut chars)
+            }
+            Some('"') => loop {
+                match chars.next() {
+                    Some('"') => break true,
+                    Some('\\') if chars.next_if(|c| !line_end(*c)).is_some() => {}
+                    Some(c) if c != '\\' && !line_end(c) => {}
+                    _ => break false,
+                }
+            },
+            Some(_) => true,
+        };
+        if !closed {
+            return ["mutation", "subscription"]
+                .iter()
+                .any(|word| document.contains(word));
         }
     }
+}
+
+/// Reads past the `"""` that ends a block string, or to the end of the
+/// document: `false`. `\"""` is three quotes in the text, not the end.
+fn skip_block_string(chars: &mut impl Iterator<Item = char>) -> bool {
+    let (mut quotes, mut escaped) = (0, false);
+    for c in chars {
+        if c != '"' {
+            (quotes, escaped) = (0, c == '\\');
+            continue;
+        }
+        quotes += 1;
+        if quotes == 3 {
+            if !escaped {
+                return true;
+            }
+            (quotes, escaped) = (0, false);
+        }
+    }
+    false
 }
 
 // ── repositories and accounts ───────────────────────────────────────────────

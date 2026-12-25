@@ -625,8 +625,8 @@ fn the_compiled_matcher_agrees_with_the_free_functions() {
 
 /// Overlap is symmetric, and a witness is a real path both sides match — the
 /// two properties a scheduler leans on when it reports "task A conflicts with
-/// task B at X". Checked across every pure pattern pair the suite mentions,
-/// not just the pairs it happens to assert.
+/// task B at X". Checked across every pair of the patterns listed here, not
+/// just the pairs the suite asserts.
 #[test]
 fn overlap_is_symmetric_and_every_witness_matches_both_sides() {
     let opts = Options::default();

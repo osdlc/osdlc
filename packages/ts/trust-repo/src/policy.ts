@@ -43,6 +43,8 @@
  * lookup, so it reads no marker and runs no `ownerOf`.
  */
 
+import { PathError } from '@osdlc/path-guard'
+
 import { resolveExecGate, type ExecGate, type ResolveExecGateArgs } from './gate.ts'
 import { normalizeTrustPath, resolveTrustRoot } from './paths.ts'
 import {
@@ -238,10 +240,8 @@ export async function policyDecision(
         ? await opts.store.resolveRoot(root)
         : await resolveTrustRoot(root)
       for (const pattern of rules.paths) {
-        const expanded = normalizeTrustPath(
-          opts.expandPath ? await opts.expandPath(pattern) : pattern,
-        )
-        if (pathGlobToRegExp(expanded).test(resolvedRoot)) {
+        const expanded = await expandPattern(pattern, opts.expandPath)
+        if (expanded !== null && pathGlobToRegExp(expanded).test(resolvedRoot)) {
           return { trusted: true, by: 'path', rule: pattern, scope: from }
         }
       }
@@ -260,6 +260,23 @@ export async function policyDecision(
     }
   }
   return { trusted: false, by: null }
+}
+
+/**
+ * `pattern` in the form it is matched in. Null, which matches no root, when it is or leads to a
+ * path too long for the operating system: no root resolves there, and one bad entry must not stop
+ * the others from being read.
+ */
+async function expandPattern(
+  pattern: string,
+  expandPath: PolicyDecisionOptions['expandPath'],
+): Promise<string | null> {
+  try {
+    return normalizeTrustPath(expandPath ? await expandPath(pattern) : pattern)
+  } catch (error) {
+    if (error instanceof PathError && error.kind === 'unresolvable') return null
+    throw error
+  }
 }
 
 /**

@@ -1,7 +1,7 @@
 ---
 id: T-01
 type: task
-state: open
+state: done
 created: 2026-11-28
 ---
 
@@ -25,4 +25,10 @@ with a non-UTF-8 name and finds it in `list()`. Skip the test on a file system t
 
 ## Acceptance criteria
 
-- [ ] The test passes on Linux; the signature of `list` is unchanged.
+- [x] The test passes on Linux; the signature of `list` is unchanged.
+
+## Done
+
+- `list` compares the bytes a marker holds with its name (`granted_root` in `src/lib.rs`), so it
+  also returns a root that holds a line break or ends in whitespace.
+- `a_root_that_is_not_utf_8_is_listed` in `src/tests.rs` runs on Linux only.

@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -66,6 +68,10 @@ function kindOf(run: () => unknown): string | null {
   if (e === null) return null
   if (e instanceof PathError) return e.kind
   throw e
+}
+
+function codeOf(run: () => unknown): unknown {
+  return (thrown(run) as { code?: unknown } | null)?.code
 }
 
 // `tmpdir()` on macOS is under `/var`, a symlink to `/private/var`, so the raw
@@ -273,6 +279,21 @@ describe('guard.contains', () => {
     // folds the `..` textually.
     mkdirSync(inner, { recursive: true })
     expect(existsSync(join(vault, 'y'))).toBe(inside)
+  })
+
+  test.skipIf(WINDOWS)('reads a `..` in the target of a link as the kernel does', () => {
+    const vault = join(tmp, 'vault')
+    mkdirSync(join(vault, 'x'), { recursive: true })
+    mkdirSync(join(tmp, 'outside/deep'), { recursive: true })
+    mkdirSync(join(tmp, 'outside/x'))
+    symlinkSync(join(tmp, 'outside/deep'), join(vault, 'k'))
+    symlinkSync('k/../x', join(vault, 'link'))
+    expect(statSync(join(vault, 'link')).ino).toBe(statSync(join(tmp, 'outside/x')).ino)
+    expect(nodeGuard.contains(vault, join(vault, 'link'))).toBe(false)
+    expect(kindOf(() => nodeGuard.resolve(vault, 'link/a.md'))).toBe('escapes')
+    expect(nodeGuard.realPath(join(vault, 'link'))).toBe(
+      realpathSync.native(join(tmp, 'outside/x')),
+    )
   })
 
   test('follows a dangling symlink to where its target would land', () => {
@@ -544,11 +565,19 @@ describe('a path of many segments takes linear time', () => {
     { on: 'a fake filesystem', guard: new PathGuard(table({ '/v': '/v' })), root: () => at('/v') },
     { on: 'the real disk', guard: nodeGuard, root: () => realpathSync.native(tmp) },
   ]
+  /** macOS measures the whole path first, so there it is too long to resolve. glibc stops at the first missing name. */
+  const tooLong = (guard: PathGuard, root: string) =>
+    guard === nodeGuard &&
+    !WINDOWS &&
+    codeOf(() => realpathSync.native(`${root}/${names}`)) === 'ENAMETOOLONG'
 
   test.each(cases)('resolve, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let kind: string | null = null
     let got = ''
-    expect(elapsed(() => (got = guard.resolve(root(), names)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+    const run = () => (kind = kindOf(() => (got = guard.resolve(root(), names))))
+    expect(elapsed(run)).toBeLessThan(LINEAR_MS)
+    if (tooLong(guard, root())) expect(kind).toBe('unresolvable')
+    else expect(got === join(root(), names)).toBe(true)
   })
 
   test('realPath, behind a dangling link', { timeout: 120_000 }, () => {
@@ -562,14 +591,17 @@ describe('a path of many segments takes linear time', () => {
     let got = false
     const inner = `${root()}/${names}`
     expect(elapsed(() => (got = guard.contains(root(), inner)))).toBeLessThan(LINEAR_MS)
-    expect(got).toBe(true)
+    expect(got).toBe(!tooLong(guard, root()))
   })
 
   test.each(cases)('realPath, on $on', { timeout: 120_000 }, ({ guard, root }) => {
+    let kind: string | null = null
     let got = ''
     const path = `${root()}/${names}`
-    expect(elapsed(() => (got = guard.realPath(path)))).toBeLessThan(LINEAR_MS)
-    expect(got === join(root(), names)).toBe(true)
+    const run = () => (kind = kindOf(() => (got = guard.realPath(path))))
+    expect(elapsed(run)).toBeLessThan(LINEAR_MS)
+    if (tooLong(guard, root())) expect(kind).toBe('unresolvable')
+    else expect(got === join(root(), names)).toBe(true)
   })
 })
 
@@ -719,5 +751,74 @@ describe.skipIf(WINDOWS)('Windows names, on other platforms', () => {
     expect(guard.contains('/v', '/v/NUL')).toBe(true)
     expect(guard.realPath('/v/a:b')).toBe('/v/a:b')
     expect(warnings).toEqual([])
+  })
+})
+
+/**
+ * Makes `good`, and an untrusted `bad` whose folders go deeper than `PATH_MAX`. The kernel opens
+ * `bad/evil` as a folder inside `bad`, though its links read as text name `good`, and
+ * `bad/s/s/s/out` as `good`.
+ */
+function foldersDeeperThanPathMax(base: string): void {
+  mkdirSync(join(base, 'good'))
+  mkdirSync(join(base, 'bad'))
+  const script = String.raw`set -e; top=$PWD; d=$(printf 'd%.0s' $(seq 200)); up=$(printf '../%.0s' $(seq 26))
+for i in 1 2 3; do mkdir -p $d/$d/$d/$d/$d/$d/$d/$d; ln -s $d/$d/$d/$d/$d/$d/$d/$d s; cd -P s; done
+ln -s "$top/../good" out; mkdir -p in/x/y; ln -s in/x/y hop
+cd "$top"; mkdir $d/good; ln -s s/s/s/hop/"$up"good evil`
+  execFileSync('bash', ['-c', script], { cwd: join(base, 'bad') })
+  const id = (path: string) => statSync(join(base, path)).ino
+  expect(id('bad/evil')).toBe(id(`bad/${'d'.repeat(200)}/good`))
+  expect(id('bad/s/s/s/out')).toBe(id('good'))
+}
+
+describe.skipIf(WINDOWS)('a resolver that says a path is too long', () => {
+  // `/` and `/v` exist; every other path fails with the two codes.
+  const fails = (realpath: string, readlink: string) => {
+    const fail = (code: string): never => {
+      throw Object.assign(new Error(code), { code })
+    }
+    return new PathGuard({
+      realpath: (path) => (path === '/' || path === '/v' ? path : fail(realpath)),
+      readlink: () => fail(readlink),
+    })
+  }
+
+  test('ends the check', () => {
+    const missing = fails('ENOENT', 'EINVAL')
+    expect(missing.resolve('/v', 'x')).toBe('/v/x')
+    expect(missing.contains('/v', '/v/x')).toBe(true)
+    for (const guard of [fails('ENAMETOOLONG', 'EINVAL'), fails('ENOENT', 'ENAMETOOLONG')]) {
+      expect(kindOf(() => guard.resolve('/v', 'x'))).toBe('unresolvable')
+      expect(guard.contains('/v', '/v/x')).toBe(false)
+      expect(kindOf(() => guard.realPath('/v/x'))).toBe('unresolvable')
+    }
+  })
+})
+
+describe.runIf(process.platform === 'linux')('folders deeper than PATH_MAX', () => {
+  test('a path through them proves nothing', () => {
+    const base = realpathSync.native(tmp)
+    try {
+      foldersDeeperThanPathMax(base)
+      const [good, bad] = [join(base, 'good'), join(base, 'bad')]
+      for (const path of ['evil', 's/s/s/out', 's/s/s/out/new.txt', 's/s/s/hop']) {
+        const full = `${bad}/${path}`
+        expect(nodeGuard.contains(good, full), path).toBe(false)
+        expect(nodeGuard.contains(bad, full), path).toBe(false)
+        expect(
+          kindOf(() => nodeGuard.resolve(bad, path)),
+          path,
+        ).toBe('unresolvable')
+        expect(
+          kindOf(() => nodeGuard.realPath(full)),
+          path,
+        ).toBe('unresolvable')
+      }
+      expect(nodeGuard.contains(bad, `${bad}/s/s`)).toBe(true)
+    } finally {
+      // `rmSync` cannot remove folders this deep.
+      execFileSync('rm', ['-rf', join(base, 'bad')])
+    }
   })
 })

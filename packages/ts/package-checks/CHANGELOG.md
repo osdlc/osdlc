@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+### Changed
+
+- ca3a531: Add `package-checks publish`, which finds every npm package and crate that needs a first release, shows the plan, checks the logins, asks, and publishes them. Add `package-checks logins`, which checks the npm, crates.io and GitHub logins and says how to fix a missing one.
+
+  `first-release` waits when crates.io takes no more new crates and then goes on, and checks before it publishes that crates.io accepts the token and that `gh` is an admin of the repository. It makes the release tag only once the trusted publisher is added. `unpublished` lists crates that only need their release hold removed apart from those that need a first release.
+- 37a53ad: A `## ` line inside a fenced code block no longer cuts the release notes `first-release` takes from the CHANGELOG, or stands in for the notes of another version.
+
+  `unpublished` and `publish` leave out a crate whose `publish` list names only other registries, and `first-release` refuses it before it publishes. Before, `first-release` could send such a crate to the other registry.
+
+  `first-release` always publishes to crates.io. It no longer follows a default registry set in cargo's configuration, and it takes a crate whose `publish` list has `crates-io` and another registry.
+- 3e48f86: `package-checks ts` skips a private package. It is never published, so the published shape does not apply to it.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/typed-git@0.25.3
+
 ## [0.9.0] - 2026-12-23
 
 ### Changed

@@ -9,6 +9,15 @@ The versions before 0.6.0 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Changed
+
+- 2601877: Match and label keyboard shortcuts with [TanStack Hotkeys](https://tanstack.com/hotkeys), behind the same `matchChord` and `chordHint`. Shortcuts now also work on layouts without Latin letters (Ctrl+K on a Russian keyboard), on layouts that need Shift to type a symbol (`/` on a German one, and digits on a French one, with or without Shift). `mod++` now also matches where typing `+` needs Shift. In `@osdlc/app-frame` keybindings, when one press matches the chords of two commands, the one that names Shift exactly as held is preferred. No shortcut matches while an input method is composing. macOS labels list the modifiers in Apple's order: `⇧⌘P`, not `⌘⇧P`. Windows and Linux labels put Alt before Shift: `Ctrl+Alt+Shift+K`. The markdown toolbar's key chips follow: `mdChordKeys` now takes the OS. `@tanstack/hotkeys` is a new dependency of `@osdlc/ui`.
+- 9700093: The board's shortcuts and the find bar's `mod+f` are matched by [TanStack Hotkeys](https://tanstack.com/hotkeys), so they also work on layouts without Latin letters, such as Ctrl+Z on a Russian keyboard. The board no longer takes a chord with an extra Shift or Alt, such as Ctrl+Shift+A, or with Ctrl and Cmd together. `@tanstack/hotkeys` is a new dependency of `@osdlc/json-canvas-vue`.
+- Updated dependencies:
+  - @osdlc/ui@0.15.0
+
 ## [0.6.2] - 2026-12-23
 
 ### Changed

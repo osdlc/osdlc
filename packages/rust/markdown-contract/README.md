@@ -192,7 +192,7 @@ finding the crate must give the same:
 
 - the number of findings;
 - each finding id, in order;
-- the level, the line and the hint.
+- the level, the line, the section and the hint.
 
 That is the whole claim. Message text, columns, `fix` edits and findings on
 documents outside the suite are not checked. Fixtures that need custom `rule`
@@ -222,12 +222,12 @@ the [`regex`](https://docs.rs/regex) crate, not as JavaScript regexes:
   sign (U+212A). JavaScript without the `u` flag does not.
 
 `load_contract` rejects a source the crate cannot compile and names its key.
-For a text rule's `regex`, the TypeScript package instead accepts the
-contract and throws when it validates.
 
 A text rule's `pattern` is a phrase, not a regex, so it does not depend on
 this dialect. Nor do the string `format`s or the whitespace rules (`\s` and
-trimming), which follow JavaScript.
+trimming), which follow JavaScript, except that `format: url` is an
+approximation of what JavaScript's `URL` accepts: it checks the scheme and that
+there is a host, but not whether the host and port are valid.
 
 ### What the crate does not share with the TypeScript package
 
@@ -239,7 +239,10 @@ trimming), which follow JavaScript.
 - Frontmatter YAML is parsed with `serde_yaml`, not the `yaml` package. A
   document whose frontmatter does not parse gets one `frontmatter/yaml`
   finding, where the TypeScript package can report several. Its message text
-  differs, and its line can differ in cases the suite does not cover.
+  differs, and its line can differ in cases the suite does not cover. A few
+  values are read differently: `007` is a string here and the number 7 there,
+  `0b1` is a number here and a string there, and an integer over 64 bits or a
+  tab after a list's `-` is an error here.
 - A frontmatter finding on a value inside a flow collection (`{a: 1}`,
   `[1, 2]`) has no line, and unknown keys in a flow mapping are reported in
   sorted order rather than document order.
@@ -248,7 +251,18 @@ trimming), which follow JavaScript.
 - Contract load errors carry the same paths but not always the same text.
   An unknown key gets no "did you mean" suggestion.
 - Globs in a config cover the common subset of picomatch (`*`, `**`, `?`,
-  `[...]`, `{a,b}`), through `globset`.
+  `[...]`, `{a,b}` with an empty choice too), through `globset`. A `./` in front
+  is dropped. There is no `!glob`, extglob such as `@(a|b)`, or range such as
+  `{1..3}`: put a glob to leave out in `exclude`.
+- The flattened text has `\n` for each line break outside inline HTML, also in a
+  CRLF document, and a line break in inline code without the indentation of the
+  next line. One case is not covered: a paragraph with two or more links, images
+  or autolinks, one of them broken over lines inside its parentheses. After that
+  link, the line of a `forbids` hit in the paragraph is that many too low a
+  number, and a line break in inline code can be a space.
+- A table row has as many cells as the table has columns: comrak fills a short
+  row with empty cells and drops extra ones, where the TypeScript package
+  gives the cells the row has.
 - No block for a link reference definition (`[x]: https://example.com`).
   comrak resolves the definition while it parses and keeps no node for it,
   so the TypeScript package's `definition` block has no counterpart. Nothing

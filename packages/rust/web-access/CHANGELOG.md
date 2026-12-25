@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
+
+### Other
+
+- match a read-safe prefix as documented, and prefer a read token in a share link
+- keep a visitor signed in beside other apps' cookies, and finish a settings change that closes its own page
+
+### Fixed
+
+- A read-safe rule ending in `/*` no longer matches its own prefix with a
+  trailing slash: `POST /notes/*` does not cover `POST /notes/`.
+- `Tokens::share_token` prefers a read token to an admin one when there is no
+  full token. The admin token is shared only when the set holds no other.
+
 ## [0.6.2](https://github.com/osdlc/osdlc/compare/web-access/v0.6.1...web-access/v0.6.2) - 2026-12-13
 
 ### Other

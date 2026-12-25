@@ -359,7 +359,7 @@ agent-call run spec.yml [--agent <id>] [--root <dir>] \
 ```
 
 - `file:` paths, in prompt and context, resolve against `--root` (default: the
-  current directory). Absolute paths and `..` escapes are refused, so a CI job
+  current directory). Absolute paths, `..` escapes, and links that lead outside or cannot be resolved are refused, so a CI job
   can read the spec and prompts from a trusted checkout while the agent runs
   in another one. The agent's working directory is the current directory.
 - `{{name}}` in a `text:` part is replaced by the input's value. An unknown
@@ -661,8 +661,8 @@ format (a JSON envelope or an event stream), so metadata is captured.
   and cursor-form rules such as `Shell(rm)` pass as `native`; `Grep`, `Glob`,
   `LS` -> `Read(**)`; `Edit`, `MultiEdit`, `NotebookEdit` -> `Write(**)` (or
   `Write(p)`); `Bash` -> `Shell(*)`; `Bash(git push:*)` -> `Shell(git)` (cursor
-  matches command names; an allow entry with arguments is dropped because it
-  would widen the grant); `mcp__server__tool` -> `Mcp(server:tool)`;
+  matches command names; an allow entry with arguments, or without the
+  trailing `*`, is dropped because it would widen the grant); `mcp__server__tool` -> `Mcp(server:tool)`;
   `WebFetch(domain:x)` -> `WebFetch(x)`; these are `approximated`. Any other
   name is `dropped` with a note. Denies held under `--force` on agent
   2026.10.19. A second cursor call with tool rules in the same directory is refused

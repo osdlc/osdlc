@@ -6,6 +6,7 @@
 
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
+import { forwardedSignal } from '@osdlc/command-seam'
 import { commandString } from '@osdlc/command-seam/quote'
 import { closestMatches } from '@osdlc/config-layers/did-you-mean'
 import type {
@@ -251,7 +252,7 @@ export interface Session {
    * answer without being told. `cached` answers with {@link savedCatalog}
    * when there is one, which checks nothing; else it reads the store, which
    * checks each runner's files, and probes only the runners missing from it.
-   * A probe always writes the store. `signal`
+   * A probe writes the store, except for a runner that was cut short. `signal`
    * stops this call's probes as well as the session's own signal, and the
    * call then rejects with the signal's reason. `progress` hears about each
    * runner as it answers, when the call probes them all; an answer from the
@@ -655,10 +656,11 @@ export async function createSession(opts: SessionOptions): Promise<Session> {
    * Save `snapshot` as the view a first paint draws, without waiting, and
    * return it. `key` is the view key when the read began. A grant or a saved
    * setting since then makes these rows the answer to neither key, so they
-   * are not saved.
+   * are not saved. Nor are rows read while Ctrl-C was stopping this process:
+   * it killed the tools, so a runner can have answered with less.
    */
   const saved = (snapshot: CatalogSnapshot, key: string): CatalogSnapshot => {
-    if (currentViewKey() !== key) return snapshot
+    if (currentViewKey() !== key || forwardedSignal() !== undefined) return snapshot
     void writeView(store, {
       key,
       savedAt: Date.now(),

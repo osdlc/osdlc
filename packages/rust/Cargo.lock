@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agent-adapt"
-version = "0.19.6"
+version = "0.19.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -685,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "command-seam"
-version = "0.16.3"
+version = "0.16.4"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.5"
+version = "0.8.6"
 dependencies = [
  "etag-write",
  "serde",
@@ -1073,15 +1073,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dirs"
-version = "7.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
-dependencies = [
- "dirs-sys",
-]
-
-[[package]]
 name = "dirs-sys"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1279,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "etag-write"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1342,7 +1333,7 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
 name = "finding-formats"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "quick-xml 0.41.0",
  "regex",
@@ -1421,7 +1412,7 @@ dependencies = [
 
 [[package]]
 name = "frontmatter-lossless"
-version = "1.1.4"
+version = "1.1.5"
 dependencies = [
  "serde_json",
 ]
@@ -1702,7 +1693,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "glob-intersect"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2115,7 +2106,7 @@ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
 name = "idle-guard"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "http",
@@ -2511,7 +2502,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.10.2"
+version = "0.10.3"
 dependencies = [
  "comrak",
  "globset",
@@ -2525,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.4"
+version = "0.7.5"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -2539,7 +2530,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.12.1"
+version = "0.12.2"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -2550,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -2565,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-tags"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "criterion",
  "markdown-link",
@@ -2574,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-vault-fs"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "path-guard",
  "regex",
@@ -2907,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-cli-tool"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "clap",
  "jsonschema",
@@ -2920,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-file-lock"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -3003,7 +2994,7 @@ dependencies = [
 
 [[package]]
 name = "path-guard"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -3583,7 +3574,7 @@ dependencies = [
 
 [[package]]
 name = "schedule-spec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -3992,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "signed-request"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "async-trait",
  "axum",
@@ -4034,7 +4025,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slug-collate"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "unicode-normalization",
 ]
@@ -4222,7 +4213,7 @@ dependencies = [
 
 [[package]]
 name = "system-model"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4244,7 +4235,7 @@ dependencies = [
  "anyhow",
  "bytes",
  "cookie",
- "dirs 6.0.0",
+ "dirs",
  "dunce",
  "embed_plist",
  "getrandom 0.3.4",
@@ -4290,7 +4281,7 @@ checksum = "bc9ce40b16101cb6ea63d3e221567affd1c3a9205f95d7bc574941a10636b632"
 dependencies = [
  "anyhow",
  "cargo_toml",
- "dirs 6.0.0",
+ "dirs",
  "glob",
  "heck 0.5.0",
  "json-patch",
@@ -4456,7 +4447,7 @@ dependencies = [
 
 [[package]]
 name = "terminal-host"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -4521,9 +4512,9 @@ dependencies = [
 
 [[package]]
 name = "tiered-dirs"
-version = "0.3.10"
+version = "0.3.11"
 dependencies = [
- "dirs 7.0.0",
+ "dirs",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4842,11 +4833,11 @@ dependencies = [
 
 [[package]]
 name = "tradecraft"
-version = "0.4.1"
+version = "0.4.2"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "etag-write",
  "path-guard",
@@ -4895,7 +4886,7 @@ dependencies = [
 
 [[package]]
 name = "typed-git"
-version = "0.25.3"
+version = "0.25.4"
 dependencies = [
  "command-seam",
  "regex",
@@ -5075,7 +5066,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vfs-seam"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "sha2",
  "tempfile",
@@ -5084,7 +5075,7 @@ dependencies = [
 
 [[package]]
 name = "vfs-walk"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -5235,7 +5226,7 @@ dependencies = [
 
 [[package]]
 name = "web-access"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5787,7 +5778,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yaml-splice"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "saphyr-parser",
  "serde_json",

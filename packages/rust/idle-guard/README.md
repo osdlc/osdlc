@@ -104,8 +104,11 @@ async fn main() {
 | `Policy` | `idle_after` (default 10 minutes), `stream_cap` (30 minutes) and `drain_cap` (20 seconds). |
 | `Status` | A snapshot of what the guard holds. |
 | `Clock`, `SystemClock`, `FakeClock` | The clock the timer reads. `FakeClock::advance` moves it in tests. |
-| `IdleLayer`, `IdleService`, `IdleBody` | A tower layer. It touches the guard on every request and holds a token while the response body lives. It ends an event stream older than `stream_cap`. It answers 503 once shutdown has begun. |
-| `run_until_idle` | Waits for idle, refuses new work, drains within `drain_cap`, runs `flush` and returns a `ShutdownReport`. If work appears during the drain, it calls the shutdown off and starts over. |
+| `IdleLayer`, `IdleService`, `IdleBody` | A tower layer. It touches the guard on every request it lets in and holds a token until the response body ends or is dropped. It ends an event stream older than `stream_cap`. It answers 503 once shutdown has begun. |
+| `run_until_idle` | Waits for idle, refuses new work, drains within `drain_cap`, runs `flush` and returns a `ShutdownReport`. If work is going on when the drain ends, it calls the shutdown off and starts over. |
+
+An upgraded connection, such as a WebSocket, counts for `IdleLayer` only until its `101` response is
+sent. Hold a token from `busy` for as long as the connection is open.
 
 `IdleLayer`'s event-stream cap and `run_until_idle` need a Tokio runtime with time enabled.
 

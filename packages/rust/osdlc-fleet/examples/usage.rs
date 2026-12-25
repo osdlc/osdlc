@@ -10,7 +10,7 @@ fn main() -> Result<(), fleet::FleetError> {
         .suite("acme")?
         .cache()
         .scoped("vaults", "v7")?
-        .app("search")?;
+        .app("vault-search")?;
     println!("{}", cache.path().display());
 
     // The same, read from the environment: `Fleet::new("com.example")` for a GUI

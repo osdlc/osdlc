@@ -18,7 +18,7 @@ use crate::group::ProcessGroups;
 use crate::observe::{OutputStream, RunObserver};
 use crate::runner::{
     DEFAULT_OUTPUT_CAP, Drained, Killed, MAX_POLL, MIN_POLL, PIPE_GRACE, READ_CHUNK, RunOptions,
-    stop,
+    stop, unread_input,
 };
 
 /// Runs the child to its end on reader threads and returns what it wrote.
@@ -34,24 +34,31 @@ pub(crate) fn drain(
     let (done_tx, done_rx) = mpsc::channel();
     let out = capture(child.stdout.take(), cap, &exceeded, done_tx.clone());
     let err = capture(child.stderr.take(), cap, &exceeded, done_tx);
-    let (written_tx, written_rx) = mpsc::channel();
-    if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
+    let written = child.stdin.take().zip(input).map(|(mut stdin, input)| {
+        let (tx, written) = mpsc::channel();
         // A child that exits without reading its stdin closes the pipe; that
         // is a result, not an error, so the write error goes to the observer.
         thread::spawn(move || {
-            let _ = written_tx.send(stdin.write_all(&input));
+            let _ = tx.send(stdin.write_all(&input));
         });
-    }
+        written
+    });
 
     let (status, killed) = wait_for_exit(child, opts, deadline, &exceeded, &done_rx, observer);
     let reaped_at = Instant::now();
-    if let Ok(Err(e)) = written_rx.try_recv() {
-        observer.input_failed(&e);
-    }
 
-    // One deadline for both pipes, so a grandchild holding both costs the
+    // One deadline for every pipe, so a grandchild holding them all costs the
     // grace once; the timeout limits only the child.
     let drain_until = reaped_at + PIPE_GRACE;
+    if let Some(written) = written {
+        // The write ends moments after the child does, once the child's end of
+        // the pipe closes, unless something else holds that end.
+        match written.recv_timeout(drain_until.saturating_duration_since(Instant::now())) {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => observer.input_failed(&e),
+            Err(_) => observer.input_failed(&unread_input()),
+        }
+    }
     let (stdout, out_ok) = collect(&out, drain_until);
     let (stderr, err_ok) = collect(&err, drain_until);
     // This form hands each stream over once, at the end.

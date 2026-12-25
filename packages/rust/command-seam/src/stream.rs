@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::result::{CommandResult, Outcome, SpawnProblem, Stop, StopReason};
-use crate::runner::{RunOptions, apply_env, exit_signal, spawn_failure, spawn_problem};
+use crate::runner::{RunOptions, apply_env, cwd_error, exit_signal, spawn_failure, spawn_problem};
 
 /// The longest pause between checks that a child with a timeout has exited.
 const POLL: Duration = Duration::from_millis(20);
@@ -58,10 +58,7 @@ impl StreamRunner for SpawnStreamRunner {
     fn run(&self, args: &[OsString], opts: &RunOptions) -> CommandResult {
         let start = Instant::now();
         let name = self.binary.to_string_lossy();
-        if let Some(cwd) = &opts.cwd
-            && !cwd.is_dir()
-        {
-            let error = format!("spawn {name}: cwd {cwd:?} is missing or is not a directory");
+        if let Some(error) = opts.cwd.as_deref().and_then(|cwd| cwd_error(&name, cwd)) {
             return spawn_failure(SpawnProblem::BadCwd, error, start);
         }
         let mut cmd = Command::new(&self.binary);
@@ -129,7 +126,8 @@ impl StreamRunner for SpawnStreamRunner {
 }
 
 fn finished(outcome: Outcome, start: Instant) -> CommandResult {
-    let stopped = matches!(outcome, Outcome::Stopped(_));
+    // As for a captured run: the runner stopped it, not a signal from elsewhere.
+    let stopped = matches!(&outcome, Outcome::Stopped(s) if s.reason != StopReason::Signal);
     CommandResult {
         outcome,
         stdout: Vec::new(),
@@ -167,6 +165,17 @@ mod tests {
         let r = SpawnStreamRunner::new("sleep").run(&args(["5"]), &opts);
         assert!(r.timed_out());
         assert!(r.duration < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn output_is_incomplete_only_when_the_runner_stopped_the_child() {
+        let r =
+            SpawnStreamRunner::new("sh").run(&args(["-c", "kill -9 $$"]), &RunOptions::default());
+        assert_eq!(r.stop().map(|s| s.reason), Some(StopReason::Signal));
+        assert!(!r.output_incomplete);
+        let opts = RunOptions::default().timeout(Duration::from_millis(50));
+        let r = SpawnStreamRunner::new("sleep").run(&args(["5"]), &opts);
+        assert!(r.output_incomplete);
     }
 
     #[test]

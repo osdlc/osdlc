@@ -12,7 +12,10 @@ use crate::{Agent, FrontmatterDialect, RuntimeId, ToolRegistry};
 ///
 /// Each entry in [`Agent::tools`] is passed through
 /// `registry.translate_tool_name(_, runtime)` so authors write canonical
-/// names once. The [`Agent::system_prompt`] is written verbatim after the
+/// names once. The list goes under `tools` for Claude Code, whose subagents
+/// have no `allowed-tools` key and get every tool without a `tools` one
+/// (<https://code.claude.com/docs/en/sub-agents>, read 2026-12-24), and under
+/// `allowed-tools` elsewhere. The [`Agent::system_prompt`] is written verbatim after the
 /// closing `---` delimiter; if `None` or empty, only the frontmatter is
 /// emitted.
 pub fn render_agent_md(
@@ -28,17 +31,21 @@ pub fn render_agent_md(
         .collect();
 
     let mut b = FrontmatterBuilder::new(dialect);
-    b.scalar("name", &agent.slug);
+    b.text("name", &agent.slug);
     if let Some(desc) = agent.description.as_deref() {
-        b.scalar("description", desc);
+        b.text("description", desc);
     }
     if let Some(model) = agent.model.as_deref() {
-        b.scalar("model", model);
+        b.text("model", model);
     }
     if let Some(temp) = agent.temperature {
         b.scalar("temperature", &temp.to_string());
     }
-    b.list("allowed_tools", &translated_tools);
+    let tools_key = match runtime {
+        RuntimeId::ClaudeCode => "tools",
+        _ => "allowed_tools",
+    };
+    b.list(tools_key, &translated_tools);
     if agent.is_template {
         b.boolean("is_template", true);
     }
@@ -108,6 +115,31 @@ mod tests {
         assert!(out.contains("- grep"));
     }
 
+    /// Claude Code ignores `allowed-tools` on a subagent and gives it every
+    /// tool, so the list has to be under `tools`.
+    #[test]
+    fn claude_code_reads_the_tool_list_under_tools() {
+        let out = |runtime| {
+            render_agent_md(
+                &sample_agent(),
+                runtime,
+                &dialect(),
+                &ToolRegistry::default(),
+            )
+        };
+        let claude = out(RuntimeId::ClaudeCode);
+        assert!(
+            claude.contains("\ntools:\n  - Read\n  - Grep\n"),
+            "{claude}"
+        );
+        assert!(!claude.contains("allowed-tools"), "{claude}");
+        let codex = out(RuntimeId::CodexCli);
+        assert!(
+            codex.contains("\nallowed-tools:\n  - read_file\n"),
+            "{codex}"
+        );
+    }
+
     #[test]
     fn is_template_emitted_when_true() {
         let mut a = sample_agent();
@@ -143,5 +175,19 @@ mod tests {
             &ToolRegistry::default(),
         );
         assert!(out.ends_with("---\n"));
+    }
+
+    #[test]
+    fn a_name_that_looks_typed_is_quoted_and_the_temperature_is_not() {
+        let mut a = sample_agent();
+        a.slug = "007".into();
+        let out = render_agent_md(
+            &a,
+            RuntimeId::ClaudeCode,
+            &dialect(),
+            &ToolRegistry::default(),
+        );
+        assert!(out.contains("\nname: \"007\"\n"), "{out}");
+        assert!(out.contains("\ntemperature: 0.3\n"), "{out}");
     }
 }
