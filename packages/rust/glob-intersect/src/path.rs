@@ -421,8 +421,8 @@ pub fn witness<A: AsRef<str>, B: AsRef<str>>(
 /// is the same path as `src`.
 ///
 /// `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
-/// witness is `src//`. A witness has an empty segment only when nothing else
-/// tells the two sets apart.
+/// witness is `src//`. A segment of a witness is empty only when no other
+/// segment does the same there.
 ///
 /// # Errors
 ///

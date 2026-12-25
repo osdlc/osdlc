@@ -34,7 +34,7 @@ fewest segments. Both searches, over segments and over characters, are
 breadth-first, and try the character from the most readable group first. A
 segment is empty only when no other segment does the same. The work limit
 behind `pattern_too_complex` is part of the behaviour too: an implementation
-counts the same steps.
+counts the same steps, and two cases sit just under and just over the limit.
 
 Write a new case's `input` by hand, then run
 

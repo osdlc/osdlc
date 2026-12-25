@@ -101,6 +101,12 @@ describe('contains', () => {
     // Half of a surrogate pair is found when a pattern names it.
     expect(contains('[!\ud800]', '?')).toEqual({ holds: false, witness: '\ud800' })
     expect(matches('\ud800', '?')).toBe(true)
+    const inRange = contains('[\ud800]', '[\ud800-\ud801]')
+    expect(inRange).toEqual({ holds: false, witness: '\ud801' })
+    expect(contains('[\ud800-\udbff]', '[\ud900-\udfff]')).toEqual({
+      holds: false,
+      witness: '\udc00',
+    })
   })
 
   test('a pattern with an exponential answer is refused, not run without end', () => {

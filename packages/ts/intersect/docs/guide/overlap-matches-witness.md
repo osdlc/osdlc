@@ -122,7 +122,8 @@ contains("**", ".env");
 | `**` | `.env` | `.env` | wildcards do not match a leading dot by default |
 
 The answer is exact: it holds when no path makes `matches(path, inner)` true and
-`matches(path, outer)` false. The witness comes from the first inner pattern that is not held.
+`matches(path, outer)` false. One kind of string is left out: half of a surrogate pair counts only
+when a pattern names it, alone or at an end of a range. The witness comes from the first inner pattern that is not held.
 
 **Files and folders.** Nothing here reads the disk, so a path is not known to be a file or a
 folder. A witness can be the path of a folder, like `src` above. To ask only about what is under a
@@ -130,8 +131,8 @@ folder, write the inner pattern as `src/**/*`, or set `globstarMatchesZero: fals
 trailing `/` does not make another path: `src/` is `src`.
 
 **Empty segments.** `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
-witness is `src//`, the path with an empty last segment. A witness has an empty segment only when
-nothing else tells the two sets apart.
+witness is `src//`, the path with an empty last segment. A segment of a witness is empty only when
+no other segment does the same there.
 
 **Cost.** Some patterns, such as `*a` followed by many `?`, take exponential time to compare this
 way. `contains` counts its work and throws `PATTERN_TOO_COMPLEX` instead of running on.

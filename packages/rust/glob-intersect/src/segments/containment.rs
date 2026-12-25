@@ -29,7 +29,7 @@ use super::product::SeqNfa;
 use crate::{Error, Options};
 
 /// The most work one inner pattern may take, in edges tested plus NFA states
-/// stored.
+/// reached.
 const MAX_WORK: usize = 5_000_000;
 
 /// Counts the work of one [`missed_path`] call.
@@ -252,15 +252,15 @@ impl Profiler {
                     continue;
                 }
                 self.budget.spend(out.len())?;
-                let next = sorted(
-                    out.iter()
-                        .filter(|(_, e)| takes(e, ch))
-                        .flat_map(|(g, e)| closure(*g, e.to).map(number)),
-                );
+                let mut next = Vec::new();
+                for (g, e) in out.iter().filter(|(_, e)| takes(e, ch)) {
+                    self.budget.spend(globs[*g].closures[e.to].len())?;
+                    next.extend(closure(*g, e.to).map(number));
+                }
+                let next = sorted(next);
                 if visited.contains(&next) {
                     continue;
                 }
-                self.budget.spend(next.len())?;
                 visited.insert(next.clone());
                 queue.push_back((next, format!("{text}{ch}")));
             }
@@ -362,16 +362,22 @@ pub(crate) fn missed_path(
                 .collect()
         };
         let kinds = profiler.profiles(&of(true), &of(false))?;
+        // Where each glob leads, so a kind of segment visits only the globs that
+        // accept it.
+        let mut targets: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+        for (n, matcher, to) in &edges {
+            targets.entry(&matcher.glob).or_default().push((*n, *to));
+        }
+        profiler.budget.spend(edges.len())?;
         let mut found = Vec::new();
         for kind in kinds.iter() {
-            let live = sorted(
-                edges
-                    .iter()
-                    .filter(|(_, m, _)| kind.accepted.contains(&m.glob))
-                    .flat_map(|(n, _, to)| closure(*n, *to)),
-            );
+            let mut live = Vec::new();
+            for &(n, to) in kind.accepted.iter().flat_map(|g| &targets[g.as_str()]) {
+                profiler.budget.spend(nfas[n].closures[to].len())?;
+                live.extend(closure(n, to));
+            }
+            let live = sorted(live);
             if visited.insert(live.clone()) {
-                profiler.budget.spend(live.len())?;
                 found.push(Node {
                     live,
                     from: Some((head, kind.segment.clone())),

@@ -32,7 +32,7 @@ import {
 } from './automaton.ts'
 import { seqClosure, type SeqNFA } from './product.ts'
 
-/** The most work one inner pattern may take, in edges tested plus NFA states stored. */
+/** The most work one inner pattern may take, in edges tested plus NFA states reached. */
 const MAX_WORK = 5_000_000
 
 /** Counts the work of one {@link missedPath} call. */
@@ -107,13 +107,17 @@ function representatives(preds: readonly CharPred[], ci: boolean): string[] {
   starts.forEach((lo, i) => {
     if (lo === SLASH) return
     const hi = (starts[i + 1] ?? MAX_CODE_POINT + 1) - 1
-    // Half of a surrogate pair is a character only where a pattern names it.
+    // Half of a surrogate pair is a character only where a pattern names it: as a
+    // literal, or in a range that starts or ends with one.
     if (isSurrogate(lo)) {
-      const named = preds.some((p) =>
-        p.kind === 'class'
-          ? p.ranges.some((r) => r.lo.codePointAt(0) === lo)
-          : p.kind === 'lit' && p.ch.codePointAt(0) === lo,
-      )
+      const names = (from: number, to: number): boolean =>
+        from <= lo && lo <= to && (isSurrogate(from) || isSurrogate(to))
+      const named = preds.some((p) => {
+        if (p.kind === 'class') {
+          return p.ranges.some((r) => names(r.lo.codePointAt(0)!, r.hi.codePointAt(0)!))
+        }
+        return p.kind === 'lit' && p.ch.codePointAt(0) === lo
+      })
       if (named) picks.push({ rank: 0x200000 + lo, cp: lo })
       return
     }
@@ -227,7 +231,6 @@ class Profiler {
       const takes = (e: CharEdge, ch: string): boolean =>
         !(atStart && ch === '.' && !e.dotAtStart) && testChar(e.pred, ch, this.#ci)
       const out = live.flatMap((s) => edges[s]!)
-      // `live` is sorted, so the inner globs' edges come first.
       const innerOut = live.filter((s) => s < innerStates).flatMap((s) => edges[s]!)
       const preds = out.map((e) => e.pred)
       for (const ch of representatives(preds, this.#ci)) {
@@ -237,13 +240,14 @@ class Profiler {
         this.#budget.spend(out.length)
         const next = new Set<number>()
         for (const e of out) {
-          if (takes(e, ch)) for (const t of closures[e.to]!) next.add(t)
+          if (!takes(e, ch)) continue
+          this.#budget.spend(closures[e.to]!.length)
+          for (const t of closures[e.to]!) next.add(t)
         }
         const states = sorted(next)
         const key = states.join()
         if (visited.has(key)) continue
         visited.add(key)
-        this.#budget.spend(states.length)
         queue.push({ live: states, text: text + ch })
       }
     }
@@ -311,16 +315,26 @@ export function missedPath(
       innerEdges.map((e) => e.matcher),
       outerEdges.map((e) => e.matcher),
     )
+    // Where each glob leads, so a kind of segment visits only the globs that accept it.
+    const targets = new Map<string, number[]>()
+    for (const e of [...innerEdges, ...outerEdges]) {
+      const to = targets.get(e.matcher.glob)
+      if (to === undefined) targets.set(e.matcher.glob, [e.to])
+      else to.push(e.to)
+    }
+    budget.spend(innerEdges.length + outerEdges.length)
     for (const { accepted, segment } of kinds) {
       const next = new Set<number>()
-      for (const e of [...innerEdges, ...outerEdges]) {
-        if (accepted.has(e.matcher.glob)) for (const t of closures[e.to]!) next.add(t)
+      for (const glob of accepted) {
+        for (const to of targets.get(glob)!) {
+          budget.spend(closures[to]!.length)
+          for (const t of closures[to]!) next.add(t)
+        }
       }
       const live = sorted(next)
       const key = live.join()
       if (visited.has(key)) continue
       visited.add(key)
-      budget.spend(live.length)
       queue.push({ live, prev: node, segment })
     }
   }

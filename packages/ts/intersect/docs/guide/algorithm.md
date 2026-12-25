@@ -172,7 +172,7 @@ and takes one character from each piece. Every character of a piece behaves the 
 exact.
 
 A set of `n` states has up to `2^n` subsets, so some patterns take exponential time. The search counts
-the edges it tests and the states it stores, and throws `PATTERN_TOO_COMPLEX` past a fixed limit.
+the edges it tests and the states it reaches, and throws `PATTERN_TOO_COMPLEX` past a fixed limit.
 
 ## Dotfiles: the leading-dot rule
 

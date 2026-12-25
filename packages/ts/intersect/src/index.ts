@@ -340,7 +340,9 @@ export function witness(a: Patterns, b: Patterns, opts?: Options): string | null
  * @throws {@link IntersectError} for unsupported syntax or a bad argument, and with
  * code `PATTERN_TOO_COMPLEX` when the answer would take too much work.
  * @remarks The answer is exact: it holds when no path matches `inner` and not
- * `outer`, as {@link matches} reads both. The witness comes from the first
+ * `outer`, as {@link matches} reads both. One kind of string is left out: half
+ * of a surrogate pair counts only when a pattern names it, alone or at an end of
+ * a range. The witness comes from the first
  * pattern of `inner` that is not held, and has the fewest segments it can.
  *
  * Nothing here looks at the disk, so a path is not known to be a file or a
@@ -350,8 +352,8 @@ export function witness(a: Patterns, b: Patterns, opts?: Options): string | null
  * is the same path as `src`.
  *
  * `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
- * witness is `src//`. A witness has an empty segment only when nothing else
- * tells the two sets apart.
+ * witness is `src//`. A segment of a witness is empty only when no other
+ * segment does the same there.
  * @example
  * ```ts
  * contains("src/**", "src/api/*.ts");              // { holds: true }
