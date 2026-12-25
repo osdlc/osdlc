@@ -1,7 +1,7 @@
 ---
 title: How the launcher works
 sidebar:
-  order: 2
+  order: 3
 description: What the generated launcher does on a user's machine, step by step, and why.
 ---
 

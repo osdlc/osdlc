@@ -1,7 +1,7 @@
 {
   "name": "@osdlc/npm-binary",
   "version": "0.1.4",
-  "description": "Ship a compiled binary through npm: one launcher package plus one os/cpu-gated package per platform, selected through optionalDependencies. Platform names, the two package.json shapes, a dependency-free Node launcher shim, platform-first publishing and the cargo target-dir lookup.",
+  "description": "Ship a compiled binary through npm: one launcher package plus one os/cpu-gated package per platform, selected through optionalDependencies. Platform names, the two package.json shapes, a dependency-free Node launcher shim, platform-first publishing, and the release steps around them: version check, build matrix, checksums, licence notices and Homebrew formula.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
   "repository": {

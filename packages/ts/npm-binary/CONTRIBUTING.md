@@ -35,6 +35,8 @@ pnpm test
 under Node. It is not published. `examples/readme.test.ts` installs the
 README's packages in a temporary `node_modules` and runs the launcher with
 Node, so a launcher change is tested end to end on Linux and macOS.
+`examples/release.test.ts` does the same for the release steps, with the real
+`npm pack` and `npm install`.
 `pnpm run coverage` reports test coverage.
 
 Other checks:
