@@ -31,7 +31,7 @@ named `agent-call`.
 cargo add osdlc-agent-call
 ```
 
-The crate is not on crates.io yet; until it is, depend on it by path or git.
+Until its first release on crates.io, depend on it by path or git.
 
 ### Cargo features
 
