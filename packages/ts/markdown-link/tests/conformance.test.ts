@@ -3,8 +3,8 @@
  * `packages/conformance/markdown-link/suite.json`, against this package.
  *
  * The suite holds the cases this package and the Rust `markdown-link` crate
- * must agree on: what counts as code, the link parsers, the body scanner,
- * `displayText` and `parseTypedRef`. The crate is the family's reference: its
+ * must agree on: what counts as code, which lines are fenced code, the link
+ * parsers, the body scanner, `displayText` and `parseTypedRef`. The crate is the family's reference: its
  * generator writes every `expect`. Offsets in the suite count code points, so
  * this package's UTF-16 indices are converted before they are compared.
  *
@@ -21,6 +21,7 @@ import {
   bodyLinksSpannedWith,
   codeRanges,
   displayText,
+  Fences,
   isVaultLinkUrl,
   mdLinkTarget,
   parseInner,
@@ -48,7 +49,7 @@ const suite = JSON.parse(
 ) as Suite
 
 /** The sections this package runs. A missing or extra one fails the suite. */
-const SECTIONS = ['code', 'inner', 'url', 'body', 'display', 'typed_ref']
+const SECTIONS = ['code', 'fences', 'inner', 'url', 'body', 'display', 'typed_ref']
 
 /** The keys a case may have. */
 const CASE_KEYS = ['name', 'input', 'expect']
@@ -163,6 +164,19 @@ function run(section: string, input: unknown): unknown {
         pointsBefore(source, range.end),
       ])
       return { commonmark, skill_export: skillExport, ranges }
+    }
+    case 'fences': {
+      const source = text(fields(input, ['source']), 'source')
+      const commonmark = new Fences('commonmark')
+      const skillExport = new Fences('skill-export')
+      const lines: unknown[] = []
+      const flat: unknown[] = []
+      for (const line of source.split('\n')) {
+        lines.push([commonmark.line(line), pointsBefore(line, commonmark.contentStart())])
+        flat.push(skillExport.line(line))
+        expect(skillExport.contentStart()).toBe(0)
+      }
+      return { commonmark: lines, skill_export: flat }
     }
     case 'inner': {
       const i = fields(input, ['inner'], ['embed'])

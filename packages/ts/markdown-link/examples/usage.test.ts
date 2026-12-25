@@ -12,6 +12,7 @@ import {
   bodyLinksSpannedWith,
   codeRanges,
   displayText,
+  Fences,
   isSizeSpec,
   isVaultLinkUrl,
   mdLinkTarget,
@@ -31,6 +32,7 @@ import {
   type BodyLinkKind,
   type BodyScan,
   type CodeRules,
+  type FenceLine,
   type LinkKind,
   type RawLink,
   type ScanOptions,
@@ -70,6 +72,15 @@ describe('code', () => {
   test('stripCodeWith takes the rules by name', () => {
     const rules: CodeRules = 'skill-export'
     expect(stripCodeWith('a `x` b', rules)).toBe('a     b')
+  })
+
+  test('Fences says which lines are fenced code, one line at a time', () => {
+    const fences = new Fences('commonmark')
+    const lines: FenceLine[] = ['text', '- ```', '  code', '  ```', 'text'].map((line) =>
+      fences.line(line),
+    )
+    expect(lines).toEqual(['outside', 'marker', 'inside', 'marker', 'outside'])
+    expect(fences.contentStart()).toBe(0)
   })
 
   test('codeRanges says where the code is', () => {
