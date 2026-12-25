@@ -7138,10 +7138,10 @@
         {
           "name": "scaffold: characters YAML does not allow, and a tab before a #",
           "input": {
-            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { const: \"\\uFFFE\\uFFFF\\u2028\" }\nbody:\n  sections:\n    - section: \"a\\t#\"\n    - section: B\n      content:\n        list: { items: { enum: [\"1.\\tx\"] } }\n"
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { const: \"\\uFFFE\\uFFFF\\u2028\" }\nbody:\n  sections:\n    - section: \"a\\t#\"\n    - section: B\n      content:\n        a:\n          list: { items: { enum: [\"1.\\tx\"] } }\n        b:\n          list: { items: { enum: [\"-\\tx\"] } }\n        c:\n          list: { items: { enum: [\"+\\tx\"] }, label: \"=\\ty\" }\n"
           },
           "expect": {
-            "source": "---\na: \"\\ufffe\\uffff\\u2028\"\n---\n\n## a\t\\#\n\n## B\n\n- 1\\.\tx\n",
+            "source": "---\na: \"\\ufffe\\uffff\\u2028\"\n---\n\n## a\t\\#\n\n## B\n\n- 1\\.\tx\n\n^a\n\n- \\-\tx\n\n^b\n\n\\=\ty:\n\n- \\+\tx\n",
             "findings": []
           }
         }

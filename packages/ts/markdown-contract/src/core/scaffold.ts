@@ -34,11 +34,17 @@ export function scaffold(def: ContractDef): string {
   return blocks.length === 0 ? '' : `${blocks.join('\n\n')}\n`
 }
 
-/** `TODO`, or the first of `TODO 2`, `TODO 3` and so on that is not `taken`. */
-function placeholder(taken: (text: string) => boolean): string {
-  let text = TODO
-  for (let n = 2; taken(text); n++) text = `${TODO} ${n}`
-  return text
+/** Gives `TODO`, `TODO 2`, `TODO 3` and so on, one per call, without those that are `taken`. */
+function placeholders(taken: (text: string) => boolean): () => string {
+  let n = 0
+  return () => {
+    let text: string
+    do {
+      n += 1
+      text = n === 1 ? TODO : `${TODO} ${n}`
+    } while (taken(text))
+    return text
+  }
 }
 
 /** Writes one level's required sections, in declared order, with headings at `depth`. */
@@ -46,14 +52,11 @@ function writeLevel(seq: SectionSeq, depth: number, blocks: string[]): void {
   if (depth > MAX_DEPTH) return
   const heading = (name: string): string => `${'#'.repeat(depth)} ${escapeInline(name)}`
   // A gap's sections are undeclared, and no two at a level may share a camelCase key.
-  const taken = new Set(slotsOf(seq.specs).flatMap((slot) => slot.names.map(toCamelKey)))
+  const declared = new Set(slotsOf(seq.specs).flatMap((slot) => slot.names.map(toCamelKey)))
+  const nextUnknown = placeholders((text) => declared.has(toCamelKey(text)))
   for (const spec of seq.specs) {
     if (spec.kind === 'gap') {
-      for (let i = repeatCount(spec.min); i > 0; i--) {
-        const name = placeholder((text) => taken.has(toCamelKey(text)))
-        taken.add(toCamelKey(name))
-        blocks.push(heading(name))
-      }
+      for (let i = repeatCount(spec.min); i > 0; i--) blocks.push(heading(nextUnknown()))
       continue
     }
     for (const slot of slotsOf([spec])) {
@@ -78,7 +81,7 @@ function writeSection(slot: Slot, depth: number, blocks: string[]): void {
   const leaves = opts.content === undefined ? [] : contentLeaves(opts.content)
   // A paragraph that reads as a leaf's label would be taken for it.
   const labels = new Set(leaves.map(([, leaf]) => leaf.label && selectKey(leaf.label, ':')))
-  const paragraph = placeholder((text) => labels.has(selectKey(text, ':')))
+  const paragraph = placeholders((text) => labels.has(selectKey(text, ':')))()
   for (const [key, leaf] of leaves) {
     if (leaf.label !== undefined) continue
     blocks.push(leaf.kind === 'paragraph' ? paragraph : leafBlock(leaf))

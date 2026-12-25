@@ -6,6 +6,8 @@
 //! candidates, each tried against its schema; when none passes, it is `TODO`, which
 //! validation then reports. Rules are functions, so nothing here tries to satisfy them.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use crate::camel::to_camel_key;
@@ -83,15 +85,14 @@ fn repeat_count(min: Option<f64>) -> usize {
     }
 }
 
-/// `TODO`, or the first of `TODO 2`, `TODO 3` and so on that is not `taken`.
-fn placeholder(taken: impl Fn(&str) -> bool) -> String {
-    let mut text = TODO.to_string();
-    let mut n = 2;
-    while taken(&text) {
-        text = format!("{TODO} {n}");
-        n += 1;
-    }
-    text
+/// `TODO`, `TODO 2`, `TODO 3` and so on, without those that are `taken`.
+fn placeholders(taken: impl Fn(&str) -> bool) -> impl Iterator<Item = String> {
+    (1..)
+        .map(|n| match n {
+            1 => TODO.to_string(),
+            n => format!("{TODO} {n}"),
+        })
+        .filter(move |text| !taken(text))
 }
 
 // ── The body ──────────────────────────────────────────────────────────────────────────
@@ -103,17 +104,15 @@ fn write_level(seq: &SectionSeq, depth: usize, blocks: &mut Vec<String>) {
     }
     let heading = |name: &str| format!("{} {}", "#".repeat(depth), escape_inline(name));
     // A gap's sections are undeclared, and no two at a level may share a camelCase key.
-    let mut taken: Vec<String> = slots_of(&seq.specs)
+    let declared: HashSet<String> = slots_of(&seq.specs)
         .iter()
         .flat_map(|slot| slot.names.iter().map(|name| to_camel_key(name)))
         .collect();
+    let mut unknown = placeholders(|text| declared.contains(&to_camel_key(text)));
     for spec in &seq.specs {
         if let Spec::Gap(gap) = spec {
-            for _ in 0..repeat_count(gap.min.map(|n| n as f64)) {
-                let name = placeholder(|text| taken.contains(&to_camel_key(text)));
-                taken.push(to_camel_key(&name));
-                blocks.push(heading(&name));
-            }
+            let count = repeat_count(gap.min.map(|n| n as f64));
+            blocks.extend(unknown.by_ref().take(count).map(|name| heading(&name)));
             continue;
         }
         for slot in slots_of(std::slice::from_ref(spec)) {
@@ -147,7 +146,9 @@ fn write_section(slot: &Slot<'_>, depth: usize, blocks: &mut Vec<String>) {
         .iter()
         .filter_map(|(_, leaf)| leaf.label.as_deref().map(|l| select_key(l, ':')))
         .collect();
-    let paragraph = placeholder(|text| labels.contains(&select_key(text, ':')));
+    let paragraph = placeholders(|text| labels.contains(&select_key(text, ':')))
+        .next()
+        .expect("there is always a next number");
     for (key, leaf) in &leaves {
         if leaf.label.is_some() {
             continue;
