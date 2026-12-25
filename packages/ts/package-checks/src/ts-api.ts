@@ -152,6 +152,8 @@ function hidden(s: ts.Symbol): boolean {
   return (s.declarations ?? []).some(isPrivate)
 }
 
+const optional = (s: ts.Symbol): boolean => (s.flags & ts.SymbolFlags.Optional) !== 0
+
 /** How many arguments a signature takes: at least `min`, at most `max`. */
 interface Arity {
   min: number
@@ -180,46 +182,77 @@ const LOOSENING = new Set(['Partial', 'Omit', 'Pick'])
 const exportEquals = (module: ts.Symbol): ts.Symbol | undefined =>
   module.exports?.get(ts.InternalSymbolName.ExportEquals)
 
+/** The signatures in an object type: its methods, its function properties and its own. */
+const memberSignatures = (members: ts.NodeArray<ts.TypeElement>): ts.SignatureDeclaration[] =>
+  members.flatMap((m): ts.SignatureDeclaration[] => {
+    if (ts.isMethodSignature(m) || ts.isCallSignatureDeclaration(m)) return [m]
+    return ts.isPropertySignature(m) && m.type !== undefined && ts.isFunctionTypeNode(m.type)
+      ? [m.type]
+      : []
+  })
+
+/** The signatures a function type or an object type literal holds. */
+const typeSignatures = (type: ts.TypeNode): ts.SignatureDeclaration[] =>
+  ts.isFunctionTypeNode(type)
+    ? [type]
+    : ts.isTypeLiteralNode(type)
+      ? memberSignatures(type.members)
+      : []
+
 /**
  * The types an exported function, constructor or method takes as a
  * parameter, and the types of their properties in turn. A caller builds
  * these, so a new required property breaks it. A callback's parameters are
  * the library's output, so they are not followed, and neither are the
- * methods of an interface that is itself such a type: the caller implements
- * those. `Partial`, `Omit` and `Pick` are not followed either, since the
+ * methods of an interface that is itself such a type, unless the library also
+ * hands it out: the caller implements those. `Partial`, `Omit` and `Pick` are not followed either, since the
  * property that is new may be one they leave out.
  */
 function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<ts.Symbol> {
-  const inputs = new Set<ts.Symbol>()
-  const queue: ts.Symbol[] = []
-  const visit = (node: ts.Node): void => {
+  /** Calls `each` with every type `node` names, outside the callbacks in it. */
+  const named = (node: ts.Node, each: (s: ts.Symbol) => void): void => {
     if (ts.isFunctionTypeNode(node) || ts.isMethodSignature(node)) return
     if (ts.isTypeReferenceNode(node)) {
       if (ts.isIdentifier(node.typeName) && LOOSENING.has(node.typeName.text)) return
       const s = checker.getSymbolAtLocation(node.typeName)
-      if (s !== undefined) {
-        const target = resolve(checker, s)
-        if (!inputs.has(target)) {
-          inputs.add(target)
-          queue.push(target)
+      if (s !== undefined) each(resolve(checker, s))
+    }
+    ts.forEachChild(node, (child) => named(child, each))
+  }
+  /** Adds the types `node` names to `to`, and those their properties hold in turn. */
+  const reach = (node: ts.Node, to: Set<ts.Symbol>): void =>
+    named(node, (s) => {
+      if (to.has(s)) return
+      to.add(s)
+      for (const d of s.declarations ?? []) {
+        if (ts.isTypeAliasDeclaration(d)) reach(d.type, to)
+        else if (ts.isInterfaceDeclaration(d)) {
+          for (const m of d.members)
+            if (ts.isPropertySignature(m) && m.type !== undefined) reach(m.type, to)
         }
       }
-    }
-    ts.forEachChild(node, visit)
+    })
+  const params = (decl: ts.SignatureDeclaration, to: Set<ts.Symbol>): void => {
+    for (const p of decl.parameters) if (p.type !== undefined) reach(p.type, to)
   }
-  const params = (decl: ts.SignatureDeclaration): void => {
-    for (const p of decl.parameters) if (p.type !== undefined) visit(p.type)
-  }
-  /** The parameters of the methods and function properties an object type has. */
-  const memberParams = (members: ts.NodeArray<ts.TypeElement>): void => {
-    for (const m of members) {
-      if (ts.isMethodSignature(m) || ts.isCallSignatureDeclaration(m)) params(m)
-      else if (ts.isPropertySignature(m) && m.type !== undefined && ts.isFunctionTypeNode(m.type))
-        params(m.type)
-    }
+  /** The signatures an interface or type alias gives its methods, function properties and itself. */
+  const methods = (s: ts.Symbol): ts.SignatureDeclaration[] =>
+    (s.declarations ?? []).flatMap((d) =>
+      ts.isInterfaceDeclaration(d)
+        ? memberSignatures(d.members)
+        : ts.isTypeAliasDeclaration(d)
+          ? typeSignatures(d.type)
+          : [],
+    )
+
+  const inputs = new Set<ts.Symbol>()
+  /** Types the library hands out: what an exported function, method or variable gives. */
+  const handedOut = new Set<ts.Symbol>()
+  const called = (decl: ts.SignatureDeclaration): void => {
+    params(decl, inputs)
+    if (decl.type !== undefined) named(decl.type, (s) => handedOut.add(s))
   }
   const seen = new Set<ts.Symbol>()
-  /** Exported interfaces and type aliases, looked at once the inputs are known. */
   const types: ts.Symbol[] = []
   const walk = (module: ts.Symbol): void => {
     if (seen.has(module)) return
@@ -230,43 +263,31 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
       if (s.flags & ts.SymbolFlags.Module) walk(s)
       if (s.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) types.push(s)
       for (const d of s.declarations ?? []) {
-        if (ts.isFunctionDeclaration(d)) params(d)
+        if (ts.isFunctionDeclaration(d)) called(d)
         else if (ts.isClassDeclaration(d)) {
           for (const m of d.members)
             if ((ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) && !isPrivate(m))
-              params(m)
+              called(m)
+            else if (ts.isPropertyDeclaration(m) && m.type !== undefined && !isPrivate(m))
+              named(m.type, (t) => handedOut.add(t))
         } else if (ts.isVariableDeclaration(d) && d.type !== undefined) {
-          if (ts.isFunctionTypeNode(d.type)) params(d.type)
-          else if (ts.isTypeLiteralNode(d.type)) memberParams(d.type.members)
-        }
-      }
-    }
-  }
-  const follow = (): void => {
-    for (let s = queue.pop(); s !== undefined; s = queue.pop()) {
-      for (const d of s.declarations ?? []) {
-        if (ts.isTypeAliasDeclaration(d)) visit(d.type)
-        else if (ts.isInterfaceDeclaration(d)) {
-          for (const m of d.members)
-            if (ts.isPropertySignature(m) && m.type !== undefined) visit(m.type)
+          typeSignatures(d.type).forEach(called)
+          named(d.type, (t) => handedOut.add(t))
         }
       }
     }
   }
   for (const m of modules) walk(m)
-  follow()
-  // What is left is provided by the library, so its methods are called.
-  const provided = types.filter((s) => !inputs.has(s))
-  for (const s of provided) {
-    for (const d of s.declarations ?? []) {
-      if (ts.isInterfaceDeclaration(d)) memberParams(d.members)
-      else if (ts.isTypeAliasDeclaration(d)) {
-        if (ts.isFunctionTypeNode(d.type)) params(d.type)
-        else if (ts.isTypeLiteralNode(d.type)) memberParams(d.type.members)
-      }
-    }
-  }
-  follow()
+
+  // An exported type no signature takes is the library's too. Every method
+  // counts here, so a listener that only another type's method takes is the
+  // caller's.
+  const taken = new Set(inputs)
+  for (const s of types) for (const m of methods(s)) params(m, taken)
+  for (const s of types) if (!taken.has(s)) handedOut.add(s)
+  // The caller calls the methods of these types. A Set visits what `called`
+  // adds to it while it is iterated.
+  for (const s of handedOut) methods(s).forEach(called)
   return inputs
 }
 
@@ -369,7 +390,6 @@ class Comparison {
   }
 
   private members(path: string, ot: ts.Type, nt: ts.Type, isType: boolean, input = false): void {
-    const optional = (s: ts.Symbol) => (s.flags & ts.SymbolFlags.Optional) !== 0
     for (const p of this.old.checker.getPropertiesOfType(ot)) {
       if (hidden(p) || p.name === 'prototype') continue
       const at = `${path}.${p.name}`
@@ -394,6 +414,24 @@ class Comparison {
         continue
       this.report(`${path}.${q.name}`, 'is new and required')
     }
+    if (nt.isUnion() && !ot.isUnion()) this.fitsOne(path, ot, nt.types)
+  }
+
+  /**
+   * An input that became a union: what a caller passed before must fit one of
+   * its members. When it fits none, reports what the closest one needs.
+   */
+  private fitsOne(path: string, ot: ts.Type, members: ts.Type[]): void {
+    const needs = members.map((t) =>
+      this.now.checker.getPropertiesOfType(t).flatMap((q) => {
+        if (hidden(q) || optional(q)) return []
+        const p = this.old.checker.getPropertyOfType(ot, q.name)
+        if (p !== undefined && !optional(p)) return []
+        return [{ name: q.name, what: p === undefined ? 'is new and required' : 'is now required' }]
+      }),
+    )
+    const closest = needs.reduce((a, b) => (b.length < a.length ? b : a))
+    for (const { name, what } of closest) this.report(`${path}.${name}`, what)
   }
 
   /** A member's call signatures; an optional method's type also holds `undefined`. */

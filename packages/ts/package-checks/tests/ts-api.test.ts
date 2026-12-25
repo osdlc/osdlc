@@ -166,6 +166,22 @@ test('a type a method takes gains no required property, unless the caller implem
     'export interface L { on(o: O): void }\nexport declare function f(l: L): void\n',
   )
   assert.deepEqual(breaks(l0!, l1!), [])
+  // The same for a listener that only another type's method takes.
+  const [m0, m1] = input(
+    'export interface C { sub(l: L): void }\nexport interface L { on(o: O): void }\n',
+  )
+  assert.deepEqual(breaks(m0!, m1!), [])
+  // The library hands out H, so its methods are called, though a function takes it back.
+  const [h0, h1] = input(
+    'export interface H { write(o: O): void }\n' +
+      'export declare function open(): Promise<H>\nexport declare function close(h: H): void\n',
+  )
+  assert.deepEqual(breaks(h0!, h1!), required)
+  // Type aliases, of a function and of an object type.
+  const [a0, a1] = input('export type F = (o: O) => void\n')
+  assert.deepEqual(breaks(a0!, a1!), required)
+  const [t0, t1] = input('export type T = { run: (o: O) => void }\n')
+  assert.deepEqual(breaks(t0!, t1!), required)
   // A caller's object still fits when the property is left out or optional.
   const [p0, p1] = input(
     "export declare function f(o: Partial<O>): void\nexport declare function g(o: Omit<O, 'b'>): void\n",
@@ -208,6 +224,14 @@ test('a property no member of a union has any more is removed', () => {
       `export type O = { path: string } | { url: string }\n${f}`,
     ),
     [],
+  )
+  // It fits none of these.
+  assert.deepEqual(
+    breaks(
+      `export type O = { path: string }\n${f}`,
+      `export type O = { path: string; force: boolean } | { url: string; a: 1; b: 1 }\n${f}`,
+    ),
+    ['@x/lib: O.force is new and required'],
   )
 })
 

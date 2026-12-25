@@ -276,7 +276,9 @@ jobs:
         run: |
           # The caller's lockfile picks the version of package-checks.
           usage="$(pnpm exec package-checks 2>&1 || true)"
-          if [[ "$usage" != *'package-checks ts-api'* ]]; then
+          # Only a usage text without the command says it is missing; anything
+          # else, such as a package-checks that cannot start, fails below.
+          if [[ "$usage" == *'usage: package-checks'* && "$usage" != *'package-checks ts-api'* ]]; then
             echo "::warning::This @osdlc/package-checks has no ts-api command, so breaking API changes were not checked. Update it, or set ts-api: false."
             exit 0
           fi
