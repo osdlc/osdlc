@@ -98,15 +98,14 @@ describe('contains', () => {
   test('a witness reads back as a path, whatever its characters', () => {
     const got = contains('[!^]', '?')
     expect(got).toEqual({ holds: false, witness: '^' })
-    // Half of a surrogate pair is found when a pattern names it.
-    expect(contains('[!\ud800]', '?')).toEqual({ holds: false, witness: '\ud800' })
+  })
+
+  test('half of a surrogate pair is not a character, so no witness has one', () => {
     expect(matches('\ud800', '?')).toBe(true)
-    const inRange = contains('[\ud800]', '[\ud800-\ud801]')
-    expect(inRange).toEqual({ holds: false, witness: '\ud801' })
-    expect(contains('[\ud800-\udbff]', '[\ud900-\udfff]')).toEqual({
-      holds: false,
-      witness: '\udc00',
-    })
+    expect(contains('[!\ud800]', '?')).toEqual({ holds: true })
+    expect(contains('a', '[\ud83d][\ude00]')).toEqual({ holds: true })
+    expect(contains('?', '[\ud800-\udbff][\udc00-\udfff]')).toEqual({ holds: true })
+    expect(contains('[\ud800-\uffff]', '?')).toEqual({ holds: false, witness: 'a' })
   })
 
   test('a pattern with an exponential answer is refused, not run without end', () => {

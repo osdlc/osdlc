@@ -340,9 +340,8 @@ export function witness(a: Patterns, b: Patterns, opts?: Options): string | null
  * @throws {@link IntersectError} for unsupported syntax or a bad argument, and with
  * code `PATTERN_TOO_COMPLEX` when the answer would take too much work.
  * @remarks The answer is exact: it holds when no path matches `inner` and not
- * `outer`, as {@link matches} reads both. One kind of string is left out: half
- * of a surrogate pair counts only when a pattern names it, alone or at an end of
- * a range. The witness comes from the first
+ * `outer`, as {@link matches} reads both. A string with half of a surrogate
+ * pair in it is not counted as a path. The witness comes from the first
  * pattern of `inner` that is not held, and has the fewest segments it can.
  *
  * Nothing here looks at the disk, so a path is not known to be a file or a

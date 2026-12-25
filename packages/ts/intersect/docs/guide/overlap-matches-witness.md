@@ -122,8 +122,8 @@ contains("**", ".env");
 | `**` | `.env` | `.env` | wildcards do not match a leading dot by default |
 
 The answer is exact: it holds when no path makes `matches(path, inner)` true and
-`matches(path, outer)` false. One kind of string is left out: half of a surrogate pair counts only
-when a pattern names it, alone or at an end of a range. The witness comes from the first inner pattern that is not held.
+`matches(path, outer)` false. A string with half of a surrogate pair in it is not counted as a
+path. The witness comes from the first inner pattern that is not held.
 
 **Files and folders.** Nothing here reads the disk, so a path is not known to be a file or a
 folder. A witness can be the path of a folder, like `src` above. To ask only about what is under a

@@ -21,7 +21,7 @@
 //! depends only on the order of [`representatives`] and on the two breadth-first
 //! searches, since a state is a sorted set.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use super::automaton::{CharEdge, CharPred, FALLBACK, GLOB_SPECIAL, SegmentMatcher, test_char};
@@ -157,6 +157,10 @@ fn distinct<'a>(matchers: &[&'a SegmentMatcher]) -> Vec<&'a SegmentMatcher> {
 /// The inner and the outer globs of one question to the [`Profiler`].
 type Asked = (Vec<String>, Vec<String>);
 
+/// The state before one in the search's queue, by its place there, and the
+/// character between them. The first state has none.
+type Reached = Option<(usize, char)>;
+
 /// Finds the kinds of segment that a set of segment globs tells apart.
 struct Profiler {
     ci: bool,
@@ -211,25 +215,34 @@ impl Profiler {
 
         let start = sorted((0..globs.len()).flat_map(|g| closure(g, globs[g].start).map(number)));
         let mut visited: HashSet<Vec<usize>> = HashSet::from([start.clone()]);
-        let mut queue: VecDeque<(Vec<usize>, String)> =
-            VecDeque::from([(start.clone(), String::new())]);
+        let mut queue: Vec<(Vec<usize>, Reached)> = vec![(start.clone(), None)];
         let mut seen: HashSet<Vec<usize>> = HashSet::new();
         let mut found: Vec<Profile> = Vec::new();
-        let mut record = |live: &[usize], segment: String| {
+        let mut record = |live: &[usize], segment: &dyn Fn() -> String| {
             let accepted: Vec<usize> = live.iter().filter_map(|&s| accepting(s)).collect();
             if accepted.first().is_some_and(|&g| g < inner_count) && seen.insert(accepted.clone()) {
                 found.push(Profile {
                     accepted: accepted.iter().map(|&g| globs[g].glob.clone()).collect(),
-                    segment,
+                    segment: segment(),
                 });
             }
         };
 
-        let mut at_start = true;
-        while let Some((live, text)) = queue.pop_front() {
+        let mut head = 0;
+        while let Some((live, from)) = queue.get(head) {
+            let at_start = from.is_none();
             if !at_start {
-                record(&live, text.clone());
+                record(live, &|| {
+                    let mut text = Vec::new();
+                    let mut at = *from;
+                    while let Some((prev, ch)) = at {
+                        text.push(ch);
+                        at = queue[prev].1;
+                    }
+                    text.iter().rev().collect()
+                });
             }
+            let mut reached = Vec::new();
             let out: Vec<(usize, &CharEdge)> = live
                 .iter()
                 .flat_map(|&s| {
@@ -262,12 +275,13 @@ impl Profiler {
                     continue;
                 }
                 visited.insert(next.clone());
-                queue.push_back((next, format!("{text}{ch}")));
+                reached.push((next, Some((head, ch))));
             }
-            at_start = false;
+            queue.extend(reached);
+            head += 1;
         }
         // Last, so another segment of the same kind is preferred.
-        record(&start, String::new());
+        record(&start, &String::new);
         Ok(found)
     }
 }

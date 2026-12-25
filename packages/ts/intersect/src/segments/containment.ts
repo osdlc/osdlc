@@ -96,8 +96,9 @@ function pick(lo: number, hi: number): { rank: number; cp: number } {
 
 /**
  * One character for each group of characters that all of `preds` answer alike,
- * the most readable first. `/` is left out, since no segment holds one, and `.`
- * is a group of its own, for the leading-dot rule.
+ * the most readable first. `/` is left out, since no segment holds one, and so is
+ * half of a surrogate pair, which is not a character. `.` is a group of its own,
+ * for the leading-dot rule.
  */
 function representatives(preds: readonly CharPred[], ci: boolean): string[] {
   const cuts = new Set<number>([0, DOT, SLASH, SLASH + 1, 0xd800, 0xe000])
@@ -105,22 +106,8 @@ function representatives(preds: readonly CharPred[], ci: boolean): string[] {
   const starts = [...cuts].filter((c) => c <= MAX_CODE_POINT).sort((a, b) => a - b)
   const picks: { rank: number; cp: number }[] = []
   starts.forEach((lo, i) => {
-    if (lo === SLASH) return
+    if (lo === SLASH || isSurrogate(lo)) return
     const hi = (starts[i + 1] ?? MAX_CODE_POINT + 1) - 1
-    // Half of a surrogate pair is a character only where a pattern names it: as a
-    // literal, or in a range that starts or ends with one.
-    if (isSurrogate(lo)) {
-      const names = (from: number, to: number): boolean =>
-        from <= lo && lo <= to && (isSurrogate(from) || isSurrogate(to))
-      const named = preds.some((p) => {
-        if (p.kind === 'class') {
-          return p.ranges.some((r) => names(r.lo.codePointAt(0)!, r.hi.codePointAt(0)!))
-        }
-        return p.kind === 'lit' && p.ch.codePointAt(0) === lo
-      })
-      if (named) picks.push({ rank: 0x200000 + lo, cp: lo })
-      return
-    }
     picks.push(pick(lo, hi))
   })
   return picks.sort((a, b) => a.rank - b.rank).map((p) => String.fromCodePoint(p.cp))
