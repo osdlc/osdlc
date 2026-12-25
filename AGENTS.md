@@ -78,14 +78,13 @@ reviews off your machine, so its resources stay free:
    If your own session already runs in the cloud, that one counts. Otherwise
    start one: from a terminal, `claude --model <model> --cloud '<brief>'`;
    without one, a one-off cloud scheduled task (`/schedule`). Brief it to run
-   `/craft:code-review <pull request URL>` and post its findings as a pull
-   request comment. Two things are not this step: the paid
-   `claude ultrareview`, and the Agent tool's `isolation: "remote"` unless its
-   commands ran in the cloud, because it can run on your machine without
-   saying so.
-3. **This machine.** When no cloud session can run, run
-   `/craft:code-review <pull request URL>` in your own session, and post its
-   findings as a pull request comment.
+   `/craft:code-review origin/<base> --head <branch>`, with the pull request's
+   two branches, and to post the findings as a pull request comment. Two
+   things are not this step: the paid `claude ultrareview`, and the Agent
+   tool's `isolation: "remote"` unless its commands ran in the cloud, because
+   it can run on your machine without saying so.
+3. **This machine.** When no cloud session can run, run the same command in
+   your own session, and post its findings as a pull request comment.
 
 When you move past a step, say in the pull request why it did not work.
 Whichever step ran, answer each finding on the pull request and fix the ones
