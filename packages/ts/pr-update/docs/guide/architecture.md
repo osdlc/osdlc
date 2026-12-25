@@ -194,15 +194,14 @@ lists it on a scratch branch (`keptTrees` and `listedOnScratch`,
 its scratch branch and any other `pr-update/` branch it is on (`runBranches`,
 `prune.ts:427-430`), so a keep that stopped before its record leaves nothing.
 pr-update reads no worktree locks but one: a worktree is removed with one
-`git worktree remove --force` (`removeWorktree`,
-`update/registrations.ts:123-138`), and when git refuses (a locked one, say),
-that is a failure, reported, and the clone stays (`prune.ts:1062-1066`). The
+`git worktree remove --force` (`removeWorktree` in
+`update/registrations.ts`), and when git refuses (a locked one, say),
+that is a failure, reported, and the clone stays (`pruneClone` in `prune.ts`). The
 one exception is git's own: a killed `git worktree add` leaves its worktree
 locked with the reason `initializing`, and a run worktree whose run is over,
-whose `locked` file says exactly that, is unlocked and removed (`addLeftLock`,
-`update/registrations.ts:105-115`). A dry
-run cannot know git will refuse, so it reports such a tree as one it would
-remove. A machine file that cannot be read or is not valid removes no clone for
+whose `locked` file says exactly that, is unlocked and removed (`addLeftLock` in
+`update/registrations.ts`). A dry run reads the lock from git's list and
+reports the same failure (`lockedProblem`). A machine file that cannot be read or is not valid removes no clone for
 its age. Anything that cannot be read stays and is reported. `--dry-run`
 decides the same way and reads the clone's lock as a claim would, without
 taking it. The automatic prune at the end of `update --apply` is

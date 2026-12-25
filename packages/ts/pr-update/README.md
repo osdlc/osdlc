@@ -545,8 +545,8 @@ pr-update reads no worktree locks of its own, but one. It removes a worktree
 with one `git worktree remove --force`, which git refuses for one locked with
 `git worktree lock`. That worktree is reported under `failed`, with git's
 reason, it and its clone stay, and `prune` exits `1`; run
-`git worktree unlock <path>` to let it go. A dry run cannot know git will
-refuse, so it lists such a worktree as one it would remove. `update` leaves a
+`git worktree unlock <path>` to let it go. A dry run reads the lock from
+git's list, reports the same worktree under `failed`, and exits `1` too. `update` leaves a
 locked worktree of a killed run in place the same way. The one lock read is
 git's own: a `git worktree add` that was killed leaves its worktree locked
 with the reason `initializing`. A run worktree whose run is over, whose lock

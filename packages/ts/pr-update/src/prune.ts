@@ -922,7 +922,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
 
   // The run worktrees the walk reported, so a clone's own list below does not report one twice:
   // in a dry run, and in a real one when the walk removed a tree with no owner (no `.git`) whose
-  // clone still lists it.
+  // clone still lists it. A dry run also takes a tree that is not among them as one that stays.
   const reported = new Set(
     report.removed.filter((e) => e.kind === 'worktree').map((e) => realOf.get(e) ?? realOr(e.path)),
   )
@@ -1065,32 +1065,30 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       if (runTree) {
         const tree = measure(w.path)
         const check = checkRunWorktree(tree)
-        const gone = lstatOrNull(w.path) === null
-        const busyOwner =
-          check.left === null && check.lock !== null && dryRun && cloneLockHeld(check.lock)
         const refused = dryRun ? lockedProblem(git, w) : null
         // A tree still there after the walk stays. In a dry run, which removed nothing, that is one
-        // the walk did not report as removed.
-        const left = !gone && (!dryRun || !reported.has(realOr(w.path)))
-        if (check.left !== null || busyOwner || left) {
+        // the walk did not report as removed, one whose clone's lock is held included.
+        const stillThere =
+          lstatOrNull(w.path) !== null && (!dryRun || !reported.has(realOr(w.path)))
+        if (check.left !== null || stillThere) {
           stays.push(w.path)
         } else dead.push({ ...tree, branch: w.branch, refused })
       } else inUse.push(w.path)
     }
     for (const d of dead) {
       const again = reported.has(realOr(d.path))
-      const gone: PruneEntry = { kind: 'worktree', path: d.path, repo, bytes: d.bytes }
+      const entry: PruneEntry = { kind: 'worktree', path: d.path, repo, bytes: d.bytes }
       try {
         if (d.refused !== null) throw new Error(d.refused)
         if (!dryRun) dropRun(git, d.path, d.branch, records)
       } catch (e) {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
-        fail(gone, e)
+        fail(entry, e)
         stays.push(d.path)
         continue
       }
       // Reported here only when the walk did not report its folder already.
-      if (!again) done(gone)
+      if (!again) done(entry)
     }
     if (stays.length > 0) {
       leave({
