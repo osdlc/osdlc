@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/osdlc/osdlc/compare/idle-guard/v0.1.0...idle-guard/v0.1.1) - 2026-12-25
+
+### Other
+
+- no shutdown under work a job hands to a source, and a drain that keeps its cap
+
 ### Added
 
 - idle-guard: an idle-exit guard for a long-running server, with a registry of busy reasons, an idle timer on an injectable clock, a tower layer that holds a token for every request, and a shutdown routine that drains and flushes before the caller exits.

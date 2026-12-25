@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.4](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.9.3...markdown-vault-fs/v0.9.4) - 2026-12-25
+
+### Other
+
+- fold more spellings of a system folder
+- match \s in an excluded-file pattern as JavaScript does
+- read excluded-file patterns as JavaScript does, and report a root that cannot be reached
+
 ### Fixed
 
 - `is_system_path` knows more spellings of `_system`: other letters that fold to
