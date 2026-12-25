@@ -70,7 +70,8 @@
     "publint": "catalog:",
     "semver": "catalog:",
     "smol-toml": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",

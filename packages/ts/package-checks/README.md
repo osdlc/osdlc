@@ -14,6 +14,8 @@ osdlc/osdlc keeps them:
   package on npm comes with a breaking changeset.
 - **`affected`** picks the packages a pull request changed, plus the ones that
   depend on them, for CI.
+- **`affected-crates`** picks the crates a pull request changed, plus the ones
+  that depend on them, for CI.
 - **`stage`** publishes a new package's placeholder to npm and adds its
   trusted publisher, which CI needs before it can publish the package.
 - **`first-release`** publishes a new crate's first version to crates.io and
@@ -75,6 +77,7 @@ package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
 package-checks ts-api packages/ts/a          # built packages; every one with no arguments
 EVENT=pull_request package-checks affected HEAD^1 HEAD
+EVENT=pull_request package-checks affected-crates HEAD^1 HEAD
 package-checks logins                       # are you logged in to all three
 package-checks unpublished                  # which libraries need a first release
 package-checks publish --dry-run            # show the plan and build it
@@ -110,6 +113,9 @@ package-checks first-release --dry-run new-crate
   otherwise, when a shared file changed, or when the diff fails, it picks every
   package. It prints `packages`, `filter`, `build`
   and `dirs`, and appends them to `$GITHUB_OUTPUT` when that is set.
+- `affected-crates` does the same for the Cargo workspace, and prints `any`,
+  `all`, `crates` and `packages`. [What a change picks](#what-a-change-picks)
+  has the rules of both.
 - `stage` runs `pnpm install` when `node_modules` is missing at the root or in the package, builds the
   package and its workspace dependencies, then publishes `0.0.1-stage` under the `stage` tag and runs
   `npm trust github` with the repository from the package's `repository.url`
@@ -212,8 +218,68 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `families`       | `packages/conformance/families.json` | The conformance registry `affected` reads                             |
 | `shared`         | `[]`                                 | More path patterns that make `affected` pick every package            |
 | `rustTwinNames`  | `{}`                                 | A crate whose TypeScript twin has another folder name                 |
+| `rustShared`     | `[]`                                 | Path patterns that make `affected-crates` pick every crate            |
+| `rustTooling`    | `[]`                                 | Packages the crate checks run, by folder name                         |
+| `rustReads`      | `{}`                                 | A path prefix to the crates whose tests read files under it           |
 | `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
 | `scope`          | `@osdlc`                             | The npm scope `stage` accepts and `unpublished` lists; `null` for any |
+
+## What a change picks
+
+Both picks start from the files a pull request changed, add what depends on
+them, and fall back to everything when they cannot tell.
+
+`affected` picks a package when a file under it changed, under its Rust twin
+(`packages/rust/<name>/`, or the crate `rustTwinNames` maps to it), or under
+the suites or another implementation of its conformance family. It then adds
+every package that depends on a picked one. A change to a shared file picks
+every package: the root `package.json`, `pnpm-workspace.yaml`, `.npmrc`,
+`.oxlintrc.json`, `.changeset/config.json`, `package-checks.json`, the family
+registry, and the `shared` patterns.
+
+`affected-crates` picks a crate when a file under it changed, under the suites
+of a family it implements or reads, or under a `rustReads` prefix that names
+it. It then adds every crate of the workspace that depends on a picked one.
+A change picks every crate when it is to a file of the Cargo workspace folder
+outside every crate, to the family registry, to a file a `rustShared` pattern
+matches, or to a `rustTooling` package or a workspace package it depends on
+at run time. A `rustReads` crate or a `rustTooling` package that does not
+exist is an error.
+
+```json
+{
+  "rustShared": ["^\\.github/workflows/rust-ci\\.yml$", "^package\\.json$"],
+  "rustTooling": ["package-checks", "conformance-suites"],
+  "rustReads": { "packages/ts/typed-gh/tests/gh-releases/": ["typed-gh"] }
+}
+```
+
+Three files that every package or crate builds from are compared at the two
+ends of the diff, so a change to one picks only what it reaches:
+
+- `pnpm-lock.yaml` picks the packages whose importer entry differs, or a
+  snapshot their dependencies reach. It picks every package and every crate
+  when the root's do, every package when those of a package a `shared` pattern
+  covers do, and every crate when a `rustTooling` package's do.
+- `Cargo.lock` picks the crates whose own entry differs, or a package they
+  reach.
+- The workspace `Cargo.toml` picks the crates that take a
+  `[workspace.dependencies]` entry that differs. A new member picks nothing
+  more than its own folder does.
+
+Each falls back to everything when the two ends cannot be compared that way:
+a lockfile that is not pnpm's version 9 or has an entry missing, a change to
+the lockfile's settings or overrides, another Cargo.lock version, a member
+taken out of the workspace, or a change to `[workspace.package]`, the lints or a profile.
+
+On any event but `pull_request`, `affected` picks every package.
+`affected-crates` picks every crate, or none: none when it is given a base and
+the diff from it picks no crate, so a push that touches no crate can skip the
+Rust jobs.
+
+Neither pick sees a file a test reads from outside its package or crate,
+unless a rule above names it. List such a folder in `rustReads`, or in
+`shared` to check every package.
 
 ## From code
 
@@ -223,6 +289,8 @@ import {
   checkTsPackages,
   loadConfig,
   pick,
+  pickCrates,
+  readCrates,
   readWorkspace,
   shapeTs,
 } from '@osdlc/package-checks'
@@ -239,6 +307,9 @@ apiBreaks('/tmp/lib-0.4.2/package', 'packages/ts/lib')
 
 // The packages a change touches, and their dependents.
 pick({ event: 'pull_request', files: ['packages/ts/lib/a.ts'], manifests: readWorkspace(root, settings), settings })
+
+// The crates a change touches, and their dependents.
+pickCrates({ event: 'pull_request', files: ['packages/rust/lib/src/lib.rs'], crates: readCrates(root, settings), settings })
 ```
 
 ## Licence

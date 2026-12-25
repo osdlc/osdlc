@@ -1,6 +1,6 @@
 /**
  * The README's examples, run through the package name: the settings, the
- * shape checks as data, the API comparison, and the affected pick.
+ * shape checks as data, the API comparison, and the affected picks.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,15 @@ import { join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
-import { apiBreaks, OSDLC, pick, readConfig, shapeRs, shapeTs } from '@osdlc/package-checks'
+import {
+  apiBreaks,
+  OSDLC,
+  pick,
+  pickCrates,
+  readConfig,
+  shapeRs,
+  shapeTs,
+} from '@osdlc/package-checks'
 
 test('settings override osdlc rules', () => {
   const settings = readConfig({
@@ -62,4 +70,17 @@ test('the breaking changes between two built packages', () => {
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('a pull request picks the crates it changed and their dependents', () => {
+  const crates = new Map([
+    ['packages/rust/lib', { name: 'lib', dependsOn: [], inherits: [] }],
+    ['packages/rust/app', { name: 'app', dependsOn: ['packages/rust/lib'], inherits: [] }],
+    ['packages/rust/other', { name: 'other', dependsOn: [], inherits: [] }],
+  ])
+  const files = ['packages/rust/lib/src/lib.rs']
+  expect(pickCrates({ event: 'pull_request', files, crates, settings: OSDLC })).toEqual({
+    all: false,
+    crates: ['app', 'lib'],
+  })
 })

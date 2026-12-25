@@ -2,9 +2,9 @@
  * Checks for a repository of TypeScript and Rust packages: each package's
  * shape, its packed tarball in a clean consumer, that a breaking change to a
  * published crate sets its version, that a breaking change to a package on
- * npm has a breaking changeset, which packages a pull request affects,
- * staging a new package on npm, and the first release of a new crate. The
- * rules are osdlc's package standard;
+ * npm has a breaking changeset, which packages and crates a pull request
+ * affects, staging a new package on npm, and the first release of a new crate.
+ * The rules are osdlc's package standard;
  * `package-checks.json` changes the parts that differ by repository.
  */
 
@@ -19,8 +19,11 @@ export {
 export {
   affectedOutputs,
   changedFiles,
+  fileAt,
+  LOCKFILE,
   pick,
   readFamilies,
+  readLockfileImporters,
   readWorkspace,
   sharedPatterns,
   withDependencies,
@@ -29,6 +32,17 @@ export {
   type Manifest,
   type Manifests,
 } from './affected.ts'
+export {
+  crateOutputs,
+  pickCrates,
+  readCrates,
+  type AffectedCratesSettings,
+  type Crate,
+  type CratePick,
+  type Crates,
+} from './affected-crates.ts'
+export { changedLockedCrates, changedWorkspaceDependencies } from './cargo-workspace.ts'
+export { changedImporters } from './lockfile.ts'
 export { checkTsPackages, failureLine, packageDirs } from './check-ts.ts'
 export {
   cratesIoToken,
