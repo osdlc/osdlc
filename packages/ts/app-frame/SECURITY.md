@@ -30,8 +30,8 @@ The frame does these:
 
 - It shows the sharing form only to a viewer with `manageSharing`, and only when the client can change something. Without the permission it never shows a full or admin link, even when the host sends one.
 - It keeps full and admin links out of the page until the person reveals them. It writes no link to storage, the console or another window.
-- It reads the settings again before each change. If another window changed them, it sends only a change that turns something off. If they cannot be read, turning one of sharing and admin access off turns both off and sets the server to listen on this device only. No other change is sent then. Two windows that change something at the same moment are for the host to put in order.
-- In a browser it denies every permission until the host's access answer arrives, and when that answer fails or has no permission list. A gated page can still load then, with its controls off.
+- It reads the settings again before each change to them, and when its window gets focus. If another window changed them, it sends only a change that turns something off. If they cannot be read, turning one of sharing and admin access off turns both off and sets the server to listen on this device only. No other change is sent then. Two windows that change something at the same moment are for the host to put in order.
+- In a browser it denies every permission until the host's access answer arrives, and when that answer fails or has no permission list. A gated page can still load then, with only the controls that check `can()` off.
 - Its HTTP client drops share links from the status and refuses every change.
 
 It leaves these to the host:

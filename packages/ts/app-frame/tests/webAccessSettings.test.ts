@@ -770,20 +770,59 @@ describe('settings changed in another window', () => {
     )
   })
 
-  test('focus shows the new settings, unless a change here is not applied yet', async () => {
+  async function focus() {
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+  }
+  const checked = (el: HTMLElement, id: string) => (q(el, id) as HTMLInputElement).checked
+
+  test('focus shows the new settings', async () => {
     const { el } = await stale(ON, { ...ON, admin: false })
+    await focus()
+    expect(checked(el, 'wa-admin-toggle')).toBe(false)
+    expect(el.querySelector('[data-wa-error]')).toBeNull()
+  })
+
+  test('focus keeps a change that is not applied yet while the settings are the same', async () => {
+    const { el } = await stale(ON, { ...ON })
     const port = q(el, 'wa-port') as HTMLInputElement
-    const type = (value: string) => {
-      port.value = value
-      port.dispatchEvent(new Event('input'))
-    }
-    type('80')
-    window.dispatchEvent(new Event('focus'))
+    port.value = '80'
+    port.dispatchEvent(new Event('input'))
+    await focus()
+    expect(port.value).toBe('80')
+    expect(el.querySelector('[data-wa-error]')).toBeNull()
+  })
+
+  test.each([
+    ['no interface ticked', 'wa-listen', 'specific', 'change'],
+    ['an invalid port', 'wa-port', '0', 'input'],
+  ])('with %s, focus still shows that sharing was turned on', async (_, id, value, event) => {
+    const { el, calls } = await stale(status(), ON)
+    const field = q(el, id) as HTMLInputElement
+    field.value = value
+    field.dispatchEvent(new Event(event))
     await settle()
-    expect((q(el, 'wa-admin-toggle') as HTMLInputElement).checked).toBe(true)
-    type('7421')
+    expect(checked(el, 'wa-toggle')).toBe(false)
+    await focus()
+    expect(checked(el, 'wa-toggle')).toBe(true)
+    expect(checked(el, 'wa-admin-toggle')).toBe(true)
+    expect(q(el, 'wa-status').textContent).toContain('Running')
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
+    expect(calls).toEqual([])
+  })
+
+  test('a slow read on focus does not replace a newer result', async () => {
+    const { client } = fakeClient(status())
+    const el = await mount(client)
+    const read = client.status
+    let answer = (_: WebAccessStatus) => {}
+    client.status = () => new Promise((resolve) => (answer = resolve))
     window.dispatchEvent(new Event('focus'))
+    client.status = read
+    set(el, 'wa-toggle', true)
     await settle()
-    expect((q(el, 'wa-admin-toggle') as HTMLInputElement).checked).toBe(false)
+    answer(status())
+    await settle()
+    expect(checked(el, 'wa-toggle')).toBe(true)
   })
 })

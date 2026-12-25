@@ -173,14 +173,23 @@ async function load(): Promise<void> {
   }
 }
 
-/** Show what another window changed. A draft that is not applied yet is left alone. */
+/**
+ * Show what another window changed. A draft that is not applied yet stays only while the settings
+ * are the ones it was made on: otherwise a switch could read off for something that is on.
+ */
 async function refresh(): Promise<void> {
-  const untouched = () => !loading.value && !busy.value && Object.keys(changes()).length === 0
-  if (!status.value || !untouched()) return
+  if (!status.value || loading.value || busy.value) return
   const before = adopted
   try {
     const next = await props.client.status()
-    if (adopted === before && untouched()) adopt(next)
+    if (adopted !== before || loading.value || busy.value) return
+    const drafted = Object.keys(changes()).length > 0
+    if (drafted && sameSettings(next, status.value)) return
+    adopt(next)
+    if (drafted) {
+      actionError.value =
+        'The settings were changed in another window, so your change here was not applied. Check them and try again.'
+    }
   } catch {
     /* the next change reads it again */
   }
@@ -200,7 +209,7 @@ async function run(action: (sending: () => void) => Promise<WebAccessStatus>): P
   } catch (e) {
     if (!sent) {
       if (status.value) adopt(status.value)
-      actionError.value = `Nothing was changed, because the current settings could not be read: ${message(e)}`
+      actionError.value = `Nothing was changed, because the current settings could not be read. What is shown may be old: ${message(e)}`
       return false
     }
     actionError.value = message(e)

@@ -100,7 +100,7 @@ app-frame has no server. It does no origin, `Host` or path checks itself. All of
 - **Tauri commands.** `web_access_status`, `web_access_set` and `web_access_rotate_token` return or change credentials. Give them no HTTP route. By default Tauri lets every local window call the app's commands. Restrict them to the windows that show Settings, with an app manifest and capabilities. `shell-windows.json` does not do this. Do not name a share address under a capability's `remote.urls`.
 - **Content security policy.** Set one. A script in a `main`, `focus-*` or `surface-*` window can create webviews and call whatever commands that window may call.
 - **Untrusted params.** `restore(params)` gets values straight from the `view.state` URL parameter in a browser. Deep-link params are decoded text from whoever wrote the link, and may contain `/` or `..`. Validate both before using them as paths or ids. Ask before a destructive action.
-- **Token in the address.** Take the token out of the URL before the app loads, as the `web-access` landing page does. In a focused window the frame copies the query into each history entry.
+- **Token in the address.** Take the token out of the URL before the app loads, as the `web-access` landing page does. Switching a sub-function or a scope item carries the rest of the query, token included, into the new address, in any window.
 - **Plain HTTP.** Traffic is not encrypted. Use a trusted network, a VPN or TLS. Keep admin access off unless you need it.
 
 ## Exports
