@@ -27,10 +27,14 @@ export {
   idInner,
   idPattern,
   parseWikilink,
+  PROJECT_SOURCE,
   refId,
   refPattern,
+  refTarget,
+  refValue,
   wikilink,
   type RefPatternOptions,
+  type RefTarget,
 } from './wikilink.ts'
 export {
   describeWhere,

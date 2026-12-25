@@ -239,6 +239,13 @@ const CASES: [string, Partial<Pack>, Partial<Pack>, string[], string[]][] = [
     ['breaking kinds.k.document.links'],
   ],
   [
+    'whether a ref may name another project',
+    kind({}),
+    kind({ document: { crossProject: true } }),
+    ['addition kinds.k.document.crossProject'],
+    ['breaking kinds.k.document.crossProject'],
+  ],
+  [
     'a document folder',
     kind({ document: { type: 'k' } }),
     kind({ document: { type: 'k', folder: 'ks' } }),
@@ -353,7 +360,10 @@ describe('diffPacks', () => {
     expect(
       found(
         kind({ document: { type: 'k' } }),
-        kind({ strict: false, document: { type: 'k', folder: 'k', links: 'id' } }),
+        kind({
+          strict: false,
+          document: { type: 'k', folder: 'k', links: 'id', crossProject: false },
+        }),
       ).filter((c) => !c.startsWith('patch')),
     ).toEqual([])
   })

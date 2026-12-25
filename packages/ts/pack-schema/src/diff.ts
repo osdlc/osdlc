@@ -254,7 +254,12 @@ function changes(from: Pack, to: Pack): Change[] {
     if (a.version !== b.version)
       add('addition', `${path}.version`, `changed from ${show(a.version)} to ${show(b.version)}`)
     const [x, y] = [binding(a.document), binding(b.document)]
-    for (const k of union(x, y)) fixed(x[k], y[k], `${path}.document.${k}`)
+    for (const k of union(x, y)) {
+      const at = `${path}.document.${k}`
+      // Set, it admits a project before the id and refuses no ref it did not.
+      if (k === 'crossProject' && x[k] === false && y[k] === true) add('addition', at, 'set')
+      else fixed(x[k], y[k], at)
+    }
   }
 
   function enumeration(a: EnumValue[], b: EnumValue[], path: string): void {
@@ -387,5 +392,10 @@ function undescribed(s: Spec): object {
 /** A document binding with its defaults filled in, so writing one out is no change. */
 function binding(d: DocumentSpec | undefined): Record<string, unknown> {
   const folder = d?.folder ?? d?.type
-  return { ...d, links: d?.links ?? 'id', ...(folder !== undefined && { folder }) }
+  return {
+    ...d,
+    links: d?.links ?? 'id',
+    crossProject: d?.crossProject ?? false,
+    ...(folder !== undefined && { folder }),
+  }
 }
