@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   host shows for a session, on `tmux` and `orca`. `tmux_rename_window_argv`
   and `orca_rename_argv` build its commands. **Breaking** for a `match` on
   `HostPart` with no wildcard.
+- The `progress` part (`ProgressPart`, `HostPart::Progress`,
+  `SessionProgress`) shows how far a session has come, on `cmux`
+  (`cmux_set_progress_argv`).
 - `ListHarnessProcessesOptions::env_keys` names environment variables to
   return for each process, in the new `HarnessProcess::env`. They come from
   the read that gives `session_id`. A variable the process does not have is

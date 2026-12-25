@@ -360,6 +360,14 @@ export interface OpenedWorkspace {
   opened: boolean
 }
 
+/** How far a session's work has come, for {@link HostParts.progress}. */
+export interface SessionProgress {
+  /** From 0 (nothing done) to 1 (all done); a number outside that is taken as the nearer end. */
+  fraction: number
+  /** Short text shown beside the bar, such as the step's name. */
+  label?: string | undefined
+}
+
 /** What a `send` attempt learned about whether the message actually landed. */
 export interface SendReceipt {
   /** False for "nothing to send to" or "the host rejected/failed the send" — the caller tries the next route, same as a missing `send` part. */
@@ -397,7 +405,7 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `list`, the focus parts, `capture`, `close`, `interrupt` and `retitle`, which report a failed attempt
+ * failure — except `send`, `find`, `list`, the focus parts, `capture`, `close`, `interrupt`, `retitle` and `progress`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
  * `FoundSession[]`, `complete: false`, a `FocusFailure`, `null`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
@@ -450,6 +458,13 @@ export interface HostParts {
    * on a host that shows that one.
    */
   retitle(query: FindQuery, title: string): boolean
+  /**
+   * Shows how far the session (`query.sessionId`, else `query.cwd`) has come, where a person sees
+   * it without opening the pane. True when the host reported it done; false when there is no such
+   * session, or more than one, `fraction` is not a number, or the host call failed. Never throws.
+   * Like `close`, a query with an id never falls back to another session in the folder.
+   */
+  progress(query: FindQuery, progress: SessionProgress): boolean
   /**
    * OPTIONAL: for a host whose terminals live inside a workspace (an IDE
    * project). Makes sure one containing `query.cwd` is open, opening the cwd's
@@ -519,6 +534,7 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   close: 'close the pane of a session',
   interrupt: 'interrupt a session',
   retitle: 'change the title it shows for a session',
+  progress: 'show the progress of a session',
 }
 
 /** Thrown when a host is asked for a part it does not fulfil. */

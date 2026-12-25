@@ -18,7 +18,7 @@ name a pane, and its own failure modes. This package gives them one contract.
 
 A host fulfils the contract in parts: open a session, run a command, send text
 into an open session, find, list, focus, capture its screen, interrupt it, change its title,
-close it, open a workspace. A host offers only the parts its app supports. A caller asks for the
+show its progress, close it, open a workspace. A host offers only the parts its app supports. A caller asks for the
 part it needs with `requirePart` and gets a `HostPartMissing` error naming the
 host and the part when it is missing, never a silent fallback to another host.
 
@@ -96,7 +96,7 @@ Why the package has the shape it has, and the research on each host app, are in
 | `terminal` | all | nothing; runs in the caller's own terminal and blocks until the session exits | none |
 | `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, list, focus, capture, interrupt, retitle, close; can wait for the session to exit |
 | `wezterm` | all | `wezterm` on `PATH` and a running WezTerm | send, find, list, focus, capture, close |
-| `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, close |
+| `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, progress, close |
 | `herdr` | macOS, Linux | `herdr` on `PATH` | send, find, list, focus, capture, close |
 | `herdr-app` | macOS, Linux | the Herdr desktop app's `hc` on `PATH`; `herdr-app` on `PATH` to name and show the tab | send, find, list, focus, capture, interrupt, close |
 | `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, list, focus, interrupt, retitle, close |
@@ -144,7 +144,8 @@ requirePart(tmux, 'retitle')({ cwd: request.cwd, sessionId: 'pr-1234' }, 'step 2
 ```
 
 Only `tmux` uses `name`. Later calls find the session by its `sessionId`, never by the name.
-`retitle` changes what `tmux` and `orca` show after the launch. See
+`retitle` changes what `tmux` and `orca` show after the launch, and `progress` shows a bar on
+`cmux`. See
 [Working with open sessions](./docs/guide/sessions.md#name-a-session).
 
 ### List every session

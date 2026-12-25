@@ -6,7 +6,7 @@ description: Name a session, send text into a running agent, find, list, focus, 
 Once a session is open, a program often needs to reach it again: a review bot
 posts feedback into the agent that wrote the change, a scheduler checks whether
 the agent is still running, a person's "stop" button interrupts or closes it. These are the
-`send`, `find`, `focus`, `capture`, `interrupt`, `retitle` and `close` parts.
+`send`, `find`, `focus`, `capture`, `interrupt`, `retitle`, `progress` and `close` parts.
 
 ## Address a session
 
@@ -123,7 +123,7 @@ the pane; Orca sends its interrupt-style input to the terminal; the Herdr app
 presses the agent's stop key. Only `tmux`, `orca` and `herdr-app` offer the part;
 on any other host `requirePart` throws `HostPartMissing`.
 
-`interrupt`, `retitle` and `close` are stricter than the others. Given a `sessionId`, they
+`interrupt`, `retitle`, `progress` and `close` are stricter than the others. Given a `sessionId`, they
 act only on the pane bound to that id and never fall back to "whatever runs in
 this directory", so they cannot reach a session the person started by hand. On
 `cmux` that takes a workspace list it can read, so `close` returns `false`
@@ -265,6 +265,21 @@ requirePart(hosts.tmux, 'retitle')(query, 'step 2 of 3: tests') // true: tmux sh
 one line: a line break becomes a space, and a tmux format such as `#(command)` is shown, not run.
 `retitle` returns `false` for a blank title, for a session that is not open and for a call the host
 refused.
+
+## Show how far a session has come
+
+`cmux` can show a progress bar on a workspace's row in its sidebar, so a person sees how a task is
+going without opening the pane:
+
+```ts
+requirePart(hosts.cmux, 'progress')(query, { fraction: 0.4, label: 'running tests' })
+```
+
+`fraction` goes from 0 to 1, and a number outside that is taken as the nearer end. The call never
+throws. It returns `false` when cmux refuses (its control socket is closed to programs it did not
+start, unless the person opened it), when the fraction is not a number, and when there is not
+exactly one workspace to show it on. Only `cmux` has the part, so check for it before you ask:
+`hosts[name].progress?.(query, { fraction: 0.4 })`.
 
 ## The session knows its id
 

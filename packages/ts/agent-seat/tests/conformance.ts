@@ -85,6 +85,7 @@ import {
   cmuxSendEnterArgv,
   cmuxSessionMarker,
   cmuxSessionsArgv,
+  cmuxSetProgressArgv,
   cmuxTextIsUnsafe,
   cmuxWorkspaceListArgv,
   makeCmuxHost,
@@ -771,6 +772,8 @@ function step(host: Host, s: Obj, w: World): Json {
       return (requirePart(host, part as HostPart) as (q: unknown) => unknown)(args)
     case 'retitle':
       return requirePart(host, 'retitle')(args as never, String(args['title']))
+    case 'progress':
+      return requirePart(host, 'progress')(args as never, args as never)
     default:
       throw new Error(`no part ${part}`)
   }
@@ -875,6 +878,7 @@ const ARGV_FNS: Record<string, Fn> = {
   cmuxFocusArgv: ([h]) => cmuxFocusArgv(str(h)),
   cmuxCloseArgv: ([h]) => cmuxCloseArgv(str(h)),
   cmuxReadScreenArgv: ([h]) => cmuxReadScreenArgv(str(h)),
+  cmuxSetProgressArgv: ([h, f, l]) => cmuxSetProgressArgv(str(h), f as number, opt(l)),
   ottyCreateArgv: ([r]) => ottyCreateArgv(req(r)),
   ottyListArgv: () => ottyListArgv(),
   ottySendArgv: ([p, t]) => ottySendArgv(str(p), str(t)),
@@ -1121,6 +1125,7 @@ const PARTS: HostPart[] = [
   'close',
   'interrupt',
   'retitle',
+  'progress',
   'openWorkspace',
 ]
 

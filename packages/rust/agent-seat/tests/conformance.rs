@@ -968,6 +968,10 @@ fn step(host: &dyn Host, s: &Value, w: &W) -> Outcome {
             let p = require_part::<part::Interrupt>(host).map_err(missing)?;
             Ok(p.interrupt(&query()).into())
         }
+        "progress" => {
+            let p = require_part::<part::Progress>(host).map_err(missing)?;
+            Ok(p.progress(&query(), &from(&args)).into())
+        }
         "retitle" => {
             let p = require_part::<part::Retitle>(host).map_err(missing)?;
             Ok(p.retitle(&query(), text(&args["title"])).into())
@@ -1159,6 +1163,11 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "cmuxSendArgv" => ok(cmux::cmux_send_argv(s(0), s(1))),
         "cmuxSendEnterArgv" => ok(cmux::cmux_send_enter_argv(s(0))),
         "cmuxFocusArgv" => ok(cmux::cmux_focus_argv(s(0))),
+        "cmuxSetProgressArgv" => ok(cmux::cmux_set_progress_argv(
+            s(0),
+            arg(a, 1).as_f64().expect("a fraction"),
+            arg(a, 2).as_str(),
+        )),
         "cmuxCloseArgv" => ok(cmux::cmux_close_argv(s(0))),
         "cmuxReadScreenArgv" => ok(cmux::cmux_read_screen_argv(s(0))),
         "ottyCreateArgv" => res(otty::otty_create_argv(&req(0))),

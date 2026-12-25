@@ -19,7 +19,7 @@ them one contract.
 
 A host fulfils the contract in parts: open a session, run a command, send
 text into an open session, find, list, focus, capture its screen, interrupt
-it, change its title, close it, open a workspace. A caller asks for the part it needs with
+it, change its title, show its progress, close it, open a workspace. A caller asks for the part it needs with
 `require_part` and gets a `HostPartMissing` error naming the host and the
 part when it is missing, never a silent fallback to another host.
 

@@ -733,6 +733,18 @@ impl SendReceipt {
     }
 }
 
+/// How far a session's work has come, for [`ProgressPart`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionProgress {
+    /// From 0 (nothing done) to 1 (all done); a number outside that is taken
+    /// as the nearer end.
+    pub fraction: f64,
+    /// Short text shown beside the bar, such as the step's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
 /// A [`SendReceipt`] from a harness's own process or daemon.
 pub type NativeSendResult = SendReceipt;
 
@@ -776,12 +788,14 @@ pub enum HostPart {
     Interrupt,
     /// Change the title shown for a session.
     Retitle,
+    /// Show the progress of a session.
+    Progress,
     /// Open a workspace for a directory.
     OpenWorkspace,
 }
 
 /// Every [`HostPart`].
-pub const HOST_PARTS: [HostPart; 13] = [
+pub const HOST_PARTS: [HostPart; 14] = [
     HostPart::Session,
     HostPart::Terminal,
     HostPart::Send,
@@ -794,6 +808,7 @@ pub const HOST_PARTS: [HostPart; 13] = [
     HostPart::Close,
     HostPart::Interrupt,
     HostPart::Retitle,
+    HostPart::Progress,
     HostPart::OpenWorkspace,
 ];
 
@@ -813,6 +828,7 @@ impl HostPart {
             HostPart::Close => "close",
             HostPart::Interrupt => "interrupt",
             HostPart::Retitle => "retitle",
+            HostPart::Progress => "progress",
             HostPart::OpenWorkspace => "openWorkspace",
         }
     }
@@ -833,6 +849,7 @@ impl HostPart {
             HostPart::Close => "close the pane of a session",
             HostPart::Interrupt => "interrupt a session",
             HostPart::Retitle => "change the title it shows for a session",
+            HostPart::Progress => "show the progress of a session",
         }
     }
 }
@@ -1093,6 +1110,16 @@ pub trait RetitlePart {
     fn retitle(&self, query: &FindQuery, title: &str) -> bool;
 }
 
+/// The `progress` part: show how far a session has come, where a person sees
+/// it without opening the pane. Like `close`, a query with an id never falls
+/// back to another session in the folder.
+pub trait ProgressPart {
+    /// True when the host reported it done; false when there is no such
+    /// session, or more than one, the fraction is not a number, or the host
+    /// call failed.
+    fn progress(&self, query: &FindQuery, progress: &SessionProgress) -> bool;
+}
+
 /// The optional `open_workspace` part, for a host whose terminals live
 /// inside a workspace (an IDE project): make sure one containing `cwd` is
 /// open, opening its git root when none is. Idempotent.
@@ -1186,6 +1213,10 @@ pub trait Host: Send + Sync {
     fn retitle_part(&self) -> Option<&dyn RetitlePart> {
         None
     }
+    /// The `progress` part.
+    fn progress_part(&self) -> Option<&dyn ProgressPart> {
+        None
+    }
     /// The `open_workspace` part.
     fn open_workspace_part(&self) -> Option<&dyn OpenWorkspacePart> {
         None
@@ -1207,6 +1238,7 @@ pub fn has_part(host: &dyn Host, part: HostPart) -> bool {
         HostPart::Close => host.close_part().is_some(),
         HostPart::Interrupt => host.interrupt_part().is_some(),
         HostPart::Retitle => host.retitle_part().is_some(),
+        HostPart::Progress => host.progress_part().is_some(),
         HostPart::OpenWorkspace => host.open_workspace_part().is_some(),
     }
 }
@@ -1255,6 +1287,7 @@ pub mod part {
         Close => Close, ClosePart, close_part;
         Interrupt => Interrupt, InterruptPart, interrupt_part;
         Retitle => Retitle, RetitlePart, retitle_part;
+        Progress => Progress, ProgressPart, progress_part;
         OpenWorkspace => OpenWorkspace, OpenWorkspacePart, open_workspace_part;
     }
 }

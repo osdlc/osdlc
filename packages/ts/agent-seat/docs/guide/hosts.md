@@ -160,7 +160,9 @@ which needs cmux's control socket: by default cmux refuses callers it did not st
 workspace carries the marker they work by directory, leaving out workspaces marked for another
 session. When the list is refused they work by directory alone. `close` is the exception: with an id it
 closes the marked workspace or nothing. `send` types only when exactly one agent is found, and
-`close` acts only when exactly one workspace with an agent is. `send` also refuses text that
+`close` acts only when exactly one workspace with an agent is. `progress` shows a bar and a label
+on the workspace's row in the sidebar (`cmux set-progress`); it needs the control socket, and with
+an id it acts only on the marked workspace. `send` also refuses text that
 holds a line break or a `\n`, `\r` or `\t` escape, which cmux would press as keys.
 
 otty puts a tag derived from the id, or from the directory without one, in the tab's title.

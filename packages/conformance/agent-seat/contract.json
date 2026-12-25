@@ -76,7 +76,8 @@
               "focusResult",
               "canFocus",
               "capture",
-              "close"
+              "close",
+              "progress"
             ]
           }
         },
@@ -1036,6 +1037,17 @@
             "part": "retitle"
           },
           "expect": true
+        },
+        {
+          "name": "progress asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "progress"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'tmux' cannot show the progress of a session"
+          }
         }
       ]
     }

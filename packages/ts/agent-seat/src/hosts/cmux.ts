@@ -1,6 +1,6 @@
 /**
  * cmux: a new workspace on `cwd` whose first terminal runs a command, plus
- * send/find/focus/capture. Research: `docs/planning/research/cmux.md`
+ * send/find/focus/capture/close/progress. Research: `docs/planning/research/cmux.md`
  * (cmux 0.64.17).
  *
  * `workspace create` is the canonical spelling; `new-workspace` is the legacy
@@ -12,9 +12,10 @@
  * shapes are docs-only (cmux was not installed where this was written), so when
  * no workspace carries the marker, or the list is denied, `find` falls back to
  * `cwd`. It leaves out workspaces marked for another session, which it can tell
- * only when the list is not denied. `close` with a `sessionId` never falls back.
+ * only when the list is not denied. `close` and `progress` with a
+ * `sessionId` never fall back.
  *
- * Socket access: send/focus/capture and the workspace-list half of `find` use
+ * Socket access: send/focus/capture/close/progress and the workspace-list half of `find` use
  * the cmux control socket, which by default (`automation.socketControlMode`
  * "cmuxOnly") rejects callers not started inside cmux ("Access denied - only
  * processes started inside cmux can connect"; observed). Published docs
@@ -47,6 +48,7 @@ import {
   type HostRead,
   type SendReceipt,
   type SendRequest,
+  type SessionProgress,
 } from '../contract.ts'
 import { sessionViaTerminal } from '../harness.ts'
 import { commandLine } from '../command-line.ts'
@@ -115,6 +117,21 @@ export function cmuxFocusArgv(handle: string): string[] {
 /** `cmux workspace close <workspace>` (per `cmux workspace --help`); closes the whole workspace. */
 export function cmuxCloseArgv(handle: string): string[] {
   return ['workspace', 'close', handle.split('/')[0] ?? '']
+}
+
+/**
+ * `cmux set-progress <0-1> [--label <text>] --workspace <workspace>`: the bar on the workspace's
+ * row in the sidebar. `fraction` is held to 0-1 and written with at most four decimals.
+ */
+export function cmuxSetProgressArgv(handle: string, fraction: number, label?: string): string[] {
+  const held = Math.round(Math.min(1, Math.max(0, fraction)) * 10_000) / 10_000
+  return [
+    'set-progress',
+    String(held),
+    ...(label === undefined || label === '' ? [] : ['--label', label]),
+    '--workspace',
+    handle.split('/')[0] ?? '',
+  ]
 }
 
 export function cmuxReadScreenArgv(handle: string): string[] {
@@ -271,6 +288,36 @@ export function makeCmuxHost(opts: {
       : parseCmuxWorkspaces(all, query.cwd).filter((f) => !others.has(f.handle ?? ''))
   }
 
+  /**
+   * Runs `argv` on the one workspace of the session, for the parts that must not reach another:
+   * of the sessions found that `accept` takes, when they are all in one workspace. With several,
+   * any pick could be another session's. With a session id, only the workspace marked with it. A
+   * host built on this one with its own `find` (`self`) is asked through that. Never throws.
+   */
+  const onOneWorkspace = (
+    self: Host,
+    query: FindQuery,
+    accept: (s: FoundSession) => boolean,
+    argv: (workspace: string) => string[],
+  ): boolean => {
+    if (bin === null) return false
+    try {
+      const runner = resolveRunner(bin, opts.runner)
+      const found =
+        self.find === undefined || self.find === host.find
+          ? locate(query, quietRead(runner), false)
+          : self.find(query)
+      const workspaces = new Set(
+        found.flatMap((s) => (accept(s) && s.handle ? [s.handle.split('/')[0]] : [])),
+      )
+      const [workspace] = [...workspaces]
+      if (workspaces.size !== 1 || workspace === undefined) return false
+      return quietRun(runner, argv(workspace), { cwd: query.cwd, timeoutMs: 10_000 }) !== null
+    } catch {
+      return false
+    }
+  }
+
   const host: Host = {
     name: 'cmux',
     platforms: ['darwin'],
@@ -352,33 +399,20 @@ export function makeCmuxHost(opts: {
       }
     },
     close(query: FindQuery): boolean {
-      if (bin === null) return false
-      try {
-        // Only a workspace whose saved session names an agent, as in `send`: one found by
-        // cwd alone (the workspace-list fallback) may be one the person opened. Close only
-        // when exactly one such workspace is left: with several, any pick could close another session's.
-        // With a session id, only the workspace marked with it: another one at the cwd may be
-        // another agent's, and closing it cannot be undone. A host built on this one with its
-        // own `find` is asked through that.
-        const runner = resolveRunner(bin, opts.runner)
-        const found =
-          this.find === undefined || this.find === host.find
-            ? locate(query, quietRead(runner), false)
-            : this.find(query)
-        const workspaces = new Set(
-          found.flatMap((s) => (s.harness !== null && s.handle ? [s.handle.split('/')[0]] : [])),
-        )
-        const [workspace] = [...workspaces]
-        if (workspaces.size !== 1 || workspace === undefined) return false
-        return (
-          quietRun(runner, cmuxCloseArgv(workspace), {
-            cwd: query.cwd,
-            timeoutMs: 10_000,
-          }) !== null
-        )
-      } catch {
-        return false
-      }
+      // Only a workspace whose saved session names an agent, as in `send`: one found by cwd alone
+      // (the workspace-list fallback) may be one the person opened.
+      return onOneWorkspace(this, query, (s) => s.harness !== null, cmuxCloseArgv)
+    },
+    progress(query: FindQuery, { fraction, label }: SessionProgress): boolean {
+      if (Number.isNaN(fraction)) return false
+      // A workspace with no agent will do: the bar changes nothing in it, and the caller may
+      // have opened it for a plain command.
+      return onOneWorkspace(
+        this,
+        query,
+        () => true,
+        (workspace) => cmuxSetProgressArgv(workspace, fraction, label),
+      )
     },
   }
   return host

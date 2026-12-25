@@ -2243,6 +2243,122 @@
             "step 2",
             "--json"
           ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with a label",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1/sf1",
+              0.4,
+              "running tests"
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.4",
+            "--label",
+            "running tests",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with an empty label",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              0.5,
+              ""
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.5",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv at the end",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              1
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "1",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv above the end",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              7
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "1",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv below the start",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              -0.5
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv rounds",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              0.3333333333333333
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.3333",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with a tiny fraction",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              1e-7
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0",
+            "--workspace",
+            "ws1"
+          ]
         }
       ]
     }

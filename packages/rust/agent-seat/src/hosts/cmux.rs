@@ -1,12 +1,13 @@
 //! cmux: a new workspace on the cwd whose first terminal runs a command,
-//! plus send, find, focus, capture and close.
+//! plus send, find, focus, capture, close and progress.
 //!
 //! A caller session id is bound through `--description`: the create carries
 //! [`cmux_session_marker`], and a `find` with a session id keeps the
 //! workspaces whose listed description (or name or title) holds it; with
 //! none marked, or the list denied, it falls back to the cwd. It leaves out
 //! workspaces marked for another session, which it can tell only when the
-//! list is not denied. `close` with a session id never falls back.
+//! list is not denied. `close` and `progress` with a session id never
+//! fall back.
 //!
 //! The control socket rejects callers not started inside cmux by default;
 //! then send, focus and capture report "not accepted / false / none", and
@@ -114,6 +115,19 @@ pub fn cmux_close_argv(handle: &str) -> Vec<String> {
         "close".into(),
         workspace_of(handle).into(),
     ]
+}
+
+/// Argv for `cmux set-progress`: the bar on the workspace's row in the
+/// sidebar. `fraction` is held to 0-1 and written with at most four decimals.
+pub fn cmux_set_progress_argv(handle: &str, fraction: f64, label: Option<&str>) -> Vec<String> {
+    let held = (fraction.clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
+    // `abs`: a negative zero would be written `-0`.
+    let mut argv = vec!["set-progress".to_string(), held.abs().to_string()];
+    if let Some(label) = label.filter(|l| !l.is_empty()) {
+        argv.extend(["--label".to_string(), label.to_string()]);
+    }
+    argv.extend(["--workspace".to_string(), workspace_of(handle).to_string()]);
+    argv
 }
 
 /// Argv for `cmux read-screen`.
@@ -352,6 +366,9 @@ impl Host for CmuxHost {
     fn close_part(&self) -> Option<&dyn ClosePart> {
         Some(self)
     }
+    fn progress_part(&self) -> Option<&dyn ProgressPart> {
+        Some(self)
+    }
 }
 
 impl TerminalPart for CmuxHost {
@@ -551,33 +568,50 @@ impl CapturePart for CmuxHost {
     }
 }
 
-impl ClosePart for CmuxHost {
-    fn close(&self, query: &FindQuery) -> bool {
-        // Only a workspace whose saved session names an agent, and only when
-        // exactly one such workspace is left. With a session id, only the
-        // workspace marked with it: another one at the cwd may be another
-        // agent's, and closing it cannot be undone.
+impl CmuxHost {
+    /// Runs `argv` on the one workspace of the session, for the parts that
+    /// must not reach another: of the sessions found that `accept` takes,
+    /// when they are all in one workspace. With a session id, only the
+    /// workspace marked with it.
+    fn on_one_workspace(
+        &self,
+        query: &FindQuery,
+        accept: impl Fn(&FoundSession) -> bool,
+        argv: impl Fn(&str) -> Vec<String>,
+    ) -> bool {
         let Some(runner) = self.runner() else {
             return false;
         };
-        let mut workspaces: Vec<String> = Vec::new();
-        for s in self.locate(query, false, &HostRead::Quiet(&*runner)) {
-            let handle = Self::handle_of(&s);
-            if s.harness.is_some() && !handle.is_empty() {
-                let ws = workspace_of(handle).to_string();
-                if !workspaces.contains(&ws) {
-                    workspaces.push(ws);
-                }
-            }
-        }
-        let [workspace] = workspaces.as_slice() else {
+        let workspaces: BTreeSet<String> = self
+            .locate(query, false, &HostRead::Quiet(&*runner))
+            .iter()
+            .filter(|s| accept(s) && !Self::handle_of(s).is_empty())
+            .map(|s| workspace_of(Self::handle_of(s)).to_string())
+            .collect();
+        let (1, Some(workspace)) = (workspaces.len(), workspaces.first()) else {
             return false;
         };
-        quiet_run(
-            &*runner,
-            &cmux_close_argv(workspace),
-            &opts(&query.cwd, 10_000),
-        )
-        .is_some()
+        quiet_run(&*runner, &argv(workspace), &opts(&query.cwd, 10_000)).is_some()
+    }
+}
+
+impl ClosePart for CmuxHost {
+    fn close(&self, query: &FindQuery) -> bool {
+        // Only a workspace whose saved session names an agent: one found by
+        // cwd alone may be one the person opened.
+        self.on_one_workspace(query, |s| s.harness.is_some(), cmux_close_argv)
+    }
+}
+
+impl ProgressPart for CmuxHost {
+    fn progress(&self, query: &FindQuery, progress: &SessionProgress) -> bool {
+        // A workspace with no agent will do: the bar changes nothing in it,
+        // and the caller may have opened it for a plain command.
+        !progress.fraction.is_nan()
+            && self.on_one_workspace(
+                query,
+                |_| true,
+                |w| cmux_set_progress_argv(w, progress.fraction, progress.label.as_deref()),
+            )
     }
 }

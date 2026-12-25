@@ -2615,6 +2615,489 @@
             ],
             "files": {}
           }
+        },
+        {
+          "name": "progress on the one workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": [{\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws1\", \"surface_id\": \"sf\"}]}"
+              },
+              {
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress on a workspace with no agent",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": []}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress refuses two workspaces",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": [{\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws1\", \"surface_id\": \"sf\"}, {\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws2\", \"surface_id\": \"sf\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress by session id goes to its marked workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": [{\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws1\", \"surface_id\": \"sf\"}, {\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws2\", \"surface_id\": \"sf\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\": \"ws1\", \"cwd\": \"/work/app\", \"description\": \"agent-seat:pr_7-4e959588\"}, {\"id\": \"ws2\", \"cwd\": \"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress by session id with the workspace list denied",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": [{\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws2\", \"surface_id\": \"sf\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "Access denied"
+              },
+              {
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress that cmux refuses",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\": [{\"agent\": \"claude\", \"cwd\": \"/work/app\", \"workspace_id\": \"ws1\", \"surface_id\": \"sf\"}]}"
+              },
+              {
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ],
+                "exitCode": 1,
+                "stderr": "Error: ERROR: Access denied"
+              }
+            ],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "set-progress",
+                  "0.4",
+                  "--label",
+                  "tests",
+                  "--workspace",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "progress with no cmux",
+          "input": {
+            "options": {
+              "binary": null
+            },
+            "script": [],
+            "steps": [
+              {
+                "part": "progress",
+                "args": {
+                  "cwd": "/work/app",
+                  "fraction": 0.4,
+                  "label": "tests"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
         }
       ]
     }
