@@ -793,6 +793,53 @@ properties:
     })
   })
 
+  test('an if on a value that may be no object adds no branch', () => {
+    put(
+      'c/_schema/claims/claims.schema.yaml',
+      `type: object
+required: [source, tags]
+properties:
+  source:
+    if: { type: string }
+    then: { minLength: 1 }
+    else: { type: object, required: [url] }
+  tags:
+    type: array
+    minItems: 1
+    items: { if: { type: string }, else: { type: object, required: [name] } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'claims'), { source: '', tags: [''] })
+    assert.deepEqual(recordSkeleton(at('c'), 'claims', { source: { title: 'T' } }), {
+      source: { url: '', title: 'T' },
+      tags: [''],
+    })
+  })
+
+  test('an if on an optional field with no value given adds no branch, at any depth', () => {
+    const kinds = `if: { properties: { kind: { const: a } } }
+    then: { required: [alpha] }
+    else: { required: [beta] }`
+    put(
+      'c/_schema/kinds/kinds.schema.yaml',
+      `type: object
+required: [part]
+allOf:
+  - ${kinds}
+  - if: { properties: { part: { properties: { kind: { const: a } } } } }
+    then: { required: [gamma] }
+properties: { part: { type: object } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds'), { part: {} })
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds', { part: {} }), { part: {} })
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds', { kind: 'b' }), {
+      part: {},
+      beta: '',
+      kind: 'b',
+    })
+  })
+
   test('the given values are not changed', () => {
     const values = { step: 'test', suite: { name: 's' } }
     const got = recordSkeleton(at('c'), 'steps', values)

@@ -106,15 +106,45 @@ describe('problems', () => {
     ])
   })
 
+  test('end with the name of a field that any keyword refuses or misses', () => {
+    root('c', { extra: '"(draft)": 1\n' })
+    put(
+      'c/_schema/tasks/tasks.schema.yaml',
+      'type: object\nunevaluatedProperties: false\ndependentRequired: { card: [address] }\nproperties: { card: {} }\n',
+    )
+    put('c/tasks/A.md', '---\ncard: x\nextra: 2\n---\n')
+    const found = report().problems.map(({ field, path }) => [field, path])
+    assert.deepEqual(found.sort(), [
+      ['(data)', ['address']],
+      ['(data)', ['extra']],
+      ['(draft)', ['(draft)']],
+    ])
+  })
+
+  test('have the code of a cycle, and of a link that leaves the corpus', () => {
+    put('a/a.corpus-schema.yaml', 'corpus-schema: 0\nlevel: 2\nextends: { me: ./ }\n')
+    assert.deepEqual(
+      report('a').problems.map((p) => p.code),
+      ['source_cycle'],
+    )
+    root('c')
+    put('c/_schema/x/x.schema.yaml', 'x-extends: y\n')
+    put('c/_schema/y/y.schema.yaml', 'x-extends: x\n')
+    put('c/_schema/z/z.schema.yaml', 'type: object\n')
+    put('c/z/Z.md', '[out](../../a/a.corpus-schema.yaml)\n')
+    const codes = report().problems.map((p) => p.code)
+    assert.ok(codes.includes('type_cycle'))
+    assert.ok(codes.includes('link_leaves_corpus'))
+  })
+
   test('of a fix are in it too', () => {
     root('c')
     put('c/_schema/tasks/tasks.schema.yaml', 'type: object\n')
     put('c/tasks/A.md', '---\n---\n')
-    put('c/tasks/B.md', '---\nsee: [[A]]\n---\n[[A]]\n')
+    put('c/tasks/sub/B.md', '---\nsee: [[A]]\n---\n[[A]]\n')
     const { problems, warnings } = validateCorpus(at('c'), { fix: true })
-    assert.deepEqual(
-      problems.map((p) => p.severity === 'warning'),
-      warnings.map(() => true),
-    )
+    assert.deepEqual(problems.map(problemLine), warnings)
+    const codes = [...new Set(problems.map((p) => p.code))].sort()
+    assert.deepEqual(codes, ['fix_skipped', 'link_bare_name'])
   })
 })

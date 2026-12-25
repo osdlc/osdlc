@@ -7,6 +7,7 @@
 export const PROBLEM_CODES = [
   'abstract_type_has_folder',
   'copy_missing',
+  'copy_more',
   'copy_stale',
   'copy_unexpected',
   'corpus_id_invalid',
@@ -112,7 +113,8 @@ export interface ValidationProblem {
   field: string
   /**
    * The field's place in the file's data: property names and list indexes. Empty when the problem
-   * is in no one field, or in a file's name and not its data. For a field that is missing, or not allowed, it ends with that field's name.
+   * is in no one field, or in a file's name and not its data. For a field that is missing, or not
+   * allowed, it ends with that field's name.
    */
   path: (string | number)[]
   /** What is wrong, for a person to read. */

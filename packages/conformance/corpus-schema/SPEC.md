@@ -272,8 +272,8 @@ x-files:
 - `record` covers the files a record folder owns: every file under it, at any depth, but its
   record file.
 - `no-record` covers the files of a folder with no record, at any depth.
-- `type` covers the rest: the files no record folder and no folder with no record owns. These are the files in a narrative
-  folder, the type folder's own file of the `x-record-file` name, and every file whose extension
+- `type` covers the rest: the files no record folder and no folder with no record owns. These are
+  the files in a narrative folder, the type folder's own file of the `x-record-file` name, and every file whose extension
   is not a record's, such as an image.
 - A list that is present allows only what it names. A file at that level MUST match one or more
   of its patterns. A file that matches none is an error at that file. An empty list allows no
@@ -282,9 +282,10 @@ x-files:
 - A **folder with no record** is a folder a record has not been written to yet, such as the one a
   failed run leaves. It is a folder inside the type folder, at any depth, that is not narrative,
   holds one or more files, sits in no record folder and holds none, and whose every file, at any
-  depth, matches the `no-record` list. Its files are not records. A folder inside it is part of
+  depth, matches the `no-record` list of every type up the type's chain that has one. Its files are not records. A folder inside it is part of
   it. A folder with a file that does not match is a plain folder, so each file in it with a
-  record's extension is a record. With no `no-record` list, no folder is one.
+  record's extension is a record. With no
+  `no-record` list up the chain, no folder is one.
 - `x-files` only allows. It does not say that a file must exist.
 - A pattern is parts joined by `/`. In a part, `*` matches any run of characters and `?` matches
   one character, and neither matches `/`. `{n}` matches a number, one or more of the digits `0`
@@ -296,7 +297,7 @@ x-files:
   `record` the path starts at the record folder, so `results/*.csv` means the same in every
   record. For `no-record` it starts at the folder with no record, and for `type` at the type folder.
 - An entry of a list is a pattern, or a mapping with the keys `files`, a pattern, and `schema`, a
-  JSON Schema. The data of a file that matches such an entry, read as a record's data is, MUST
+  JSON Schema that is a mapping. The data of a file that matches such an entry, read as a record's data is, MUST
   validate against the schema of every such entry it matches. A `$ref` in the schema resolves
   against the type's whole schema file, so `#/$defs/run` names a schema there. A file that matches
   such an entry and is not a `.md`, `.yaml` or `.json` file is an error. The file is still not a
@@ -304,15 +305,20 @@ x-files:
 - A pattern MUST NOT be empty, start with `/`, hold `\`, hold an empty part, hold a part that is
   `.` or `..`, or hold `**` as part of a longer part. Such a pattern is an error, and so is a
   value that is not a mapping, a key other than `type`, `record` and `no-record`, a list that holds
-  anything but strings and mappings, and a mapping with no `files` or `schema` or with another key. A validator does not check the files of a level whose list has an error.
+  anything but strings and mappings, and a mapping with no `files` or `schema` or with another
+  key. A validator does not check the files of a level whose list has an error. For `no-record` it
+  still leaves out of the records each folder that the list's other patterns accept. A `schema` that
+  is no valid JSON Schema is an error too, but the list still holds: only that schema goes
+  unchecked.
 - A file MUST be allowed by every type up the type's chain that has a list for its level, each
-  checked alone, and pass the schemas each gives it. So a child narrows: it cannot allow a file
-  that a parent's list leaves out. A type that `uses` a parent type takes the parent's lists. A
-  child MAY add a `no-record` list where no parent has one.
+  checked alone, and pass the schemas each gives it. So within a level a child narrows: its list
+  cannot allow a file that a parent's list for that level leaves out. A type that `uses` a parent type takes the parent's lists. A
+  child MAY add a `no-record` list where no parent has one, and then the files of a folder it
+  accepts are at that level, no longer records or files of the `type` level.
 - `x-files` anywhere but the schema's root is an error.
 
 The patterns follow the path globs of [mdbase](https://github.com/mdbase-dev/mdbase-spec) v0.3.0
-(MIT), without its character classes, and add the rule for a pattern with no `/`.
+(MIT), without its character classes, and add `{n}` and the rule for a pattern with no `/`.
 
 ### Ids
 

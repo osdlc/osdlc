@@ -896,7 +896,7 @@
           }
         },
         {
-          "name": "an x-files value that is not two lists of patterns is an error, and so is one below the root",
+          "name": "an x-files value that is not lists of patterns is an error, and so is one below the root",
           "input": {
             "corpus": "corpora/files-bad-value"
           },
@@ -940,6 +940,9 @@
           },
           "expect": {
             "errors": [
+              "child/review/item-1.md: at",
+              "child/review/item-1.md: by",
+              "child/review/item-1.md: status",
               "steps/_shared/bad.json: unit",
               "steps/review/data/b.json: rows",
               "steps/review/data/c.csv: (file)",
@@ -962,8 +965,10 @@
               "_schema/entries/entries.schema.yaml: x-files.record.1.files",
               "_schema/entries/entries.schema.yaml: x-files.record.2.files",
               "_schema/entries/entries.schema.yaml: x-files.record.3.title",
+              "_schema/runs/runs.schema.yaml: x-files.no-record.1",
               "_schema/steps/steps.schema.yaml: x-files.record.0.schema",
-              "_schema/steps/steps.schema.yaml: x-files.record.1.schema.properties.to"
+              "_schema/steps/steps.schema.yaml: x-files.record.1.schema.properties.to",
+              "runs/test/other.md: title"
             ],
             "warnings": []
           }
@@ -979,7 +984,8 @@
               "plain/build/failure.md: title",
               "steps/deploy/failure.md: title",
               "steps/deploy/other.md: title",
-              "steps/test/failure.md: reason"
+              "steps/test/failure.md: reason",
+              "wide/test/index.md: title"
             ],
             "warnings": []
           }

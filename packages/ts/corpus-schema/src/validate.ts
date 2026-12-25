@@ -154,7 +154,13 @@ interface FileRule {
   validate?: ValidateFunction
 }
 /** With no list, `type` and `record` allow any file, and no folder goes without a record. */
-type FileRules = Partial<Record<FileLevel, FileRule[]>>
+interface FileRules extends Partial<Record<FileLevel, FileRule[]>> {
+  /**
+   * The patterns that can be read of a `no-record` list with an error. A folder they accept is still
+   * no folder of records, so one bad pattern does not make an error of every file in each of them.
+   */
+  readable?: FileRule[]
+}
 
 /** A record file, valid or not. */
 export interface RecordFile {
@@ -448,7 +454,13 @@ function placed(e: ErrorObject): { field: string; path: Path; message: string } 
   if (e.schemaPath.endsWith('/false schema'))
     return at(path, 'not allowed here (see the if/then rule in the schema)')
   const message = e.message ?? 'invalid'
-  return path.length === 0 ? { field: '(data)', path, message } : at(path, message)
+  const field = path.length === 0 ? '(data)' : path.join('.')
+  // The line names the object, as the message names the field.
+  if (e.keyword === 'unevaluatedProperties')
+    return { field, path: [...path, String(e.params.unevaluatedProperty)], message }
+  if (e.keyword === 'dependentRequired')
+    return { field, path: [...path, String(e.params.missingProperty)], message }
+  return { field, path, message }
 }
 
 /** Render one ajv error as `field: message`. */
@@ -747,9 +759,9 @@ function readRoot(c: Corpus): { file: string; data: Data; extensions: string[] }
   else if (level !== undefined) fail(c, 'level_invalid', rootFile, 'level', 'must be 1 or 2')
   for (const key of Object.keys(data))
     if (RESERVED_KEYS.has(key))
-      warn(c, 'root_key_reserved', rootFile, key, 'reserved for a later version; not checked yet')
+      warn(c, 'root_key_reserved', rootFile, [key], 'reserved for a later version; not checked yet')
     else if (!ROOT_KEYS.has(key))
-      warn(c, 'root_key_unknown', rootFile, key, 'not a corpus-schema v0 key')
+      warn(c, 'root_key_unknown', rootFile, [key], 'not a corpus-schema v0 key')
 
   const formats = data['formats'] ?? ['md']
   const list: unknown[] = Array.isArray(formats) ? formats : []
@@ -1654,7 +1666,9 @@ function readFileRules(c: Corpus, schemaFile: string, value: unknown): FileRules
       const matches = fileMatcher(pattern as string)
       return routed ? { matches, schemaAt: ['x-files', key, i, 'schema'] } : { matches }
     })
-    if (c.errors.length === before) rules[level] = read.filter((rule) => rule !== undefined)
+    const readable = read.filter((rule) => rule !== undefined)
+    if (c.errors.length === before) rules[level] = readable
+    else if (level === 'no-record') rules.readable = readable
   }
   return rules
 }
@@ -1664,9 +1678,9 @@ function readFileRules(c: Corpus, schemaFile: string, value: unknown): FileRules
  * `#/$defs/item`, points into the type's own schema.
  */
 function compileFileSchemas(type: Type): void {
-  const routed = Object.values(type.files ?? {})
-    .flat()
-    .filter((rule) => rule.schemaAt !== undefined)
+  const routed = FILE_LEVELS.flatMap((level) => type.files?.[level] ?? []).filter(
+    (rule) => rule.schemaAt !== undefined,
+  )
   if (routed.length === 0) return
   // One of its own, so the type's `$id` stays apart from another type's.
   const ajv = newAjv()
@@ -1697,7 +1711,7 @@ function noRecordFolders(
   folders: Map<string, string>,
 ): string[] {
   const lists = chain(type).flatMap((t) => {
-    const list = t.files?.['no-record']
+    const list = t.files?.['no-record'] ?? t.files?.readable
     return list === undefined ? [] : [list]
   })
   if (lists.length === 0) return []
@@ -2456,7 +2470,7 @@ function checkCopy(c: Corpus): void {
     if (found.length > COPY_LINES)
       fail(
         c,
-        'copy_stale',
+        'copy_more',
         here,
         '(copy)',
         `${found.length - COPY_LINES} more files differ; ${sync}`,

@@ -100,6 +100,8 @@ x-files:
     - "results/*.csv"
     - { files: "run-{n}.md", schema: { $ref: "#/$defs/run" } }
   no-record: ["failure.md", "index.md"]
+$defs:
+  run: { type: object, required: [status] }
 ```
 
 With this schema, `methods/Survey/query.sql` and `methods/Survey/results/counts.csv` pass, and
