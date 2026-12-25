@@ -2791,6 +2791,62 @@
               "outside"
             ]
           }
+        },
+        {
+          "name": "text two tabs past a block quote marker starts after the marker",
+          "input": {
+            "source": ">\t\tx"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                1
+              ]
+            ],
+            "skill_export": [
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "text two tabs past a list marker starts after the marker",
+          "input": {
+            "source": "-\t\tx"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                1
+              ]
+            ],
+            "skill_export": [
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "text past nested markers and a tab starts after the last marker",
+          "input": {
+            "source": "- > \t^y\n- >\t\tfoo"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                3
+              ],
+              [
+                "outside",
+                3
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside"
+            ]
+          }
         }
       ]
     },

@@ -358,14 +358,15 @@ class Cursor {
   textPos = 0
   textCol = 0
   private s = ''
-  private lineStart = 0
+  /** Just past the last container marker, or the line's start before any. */
+  private markerEnd = 0
   private end = 0
   private readonly breaks = new BreakRun()
 
   /** Start reading the line `s[lineStart, end)`. */
   reset(s: string, lineStart: number, end: number): this {
     this.s = s
-    this.lineStart = lineStart
+    this.markerEnd = lineStart
     this.end = end
     this.base = 0
     this.breaks.reset()
@@ -393,10 +394,11 @@ class Cursor {
 
   /**
    * Where the text starts for a caller that reads its first characters, or
-   * four characters before it when it is indented four columns or more.
+   * four characters before it, but no container marker, when it is indented
+   * four columns or more.
    */
   contentStart(): number {
-    return this.indent() > 3 ? Math.max(this.lineStart, this.textPos - 4) : this.textPos
+    return this.indent() > 3 ? Math.max(this.markerEnd, this.textPos - 4) : this.textPos
   }
 
   /** A `>` at the text is a block quote's marker: step past it and the space or tab after it. */
@@ -406,6 +408,7 @@ class Cursor {
     }
     const pos = this.textPos + 1
     const col = this.textCol + 1
+    this.markerEnd = pos
     // The marker takes one space or the first column of a tab after it.
     const next = pos < this.end ? this.s.charCodeAt(pos) : -1
     this.base = next === SPACE || next === TAB ? col + 1 : col
@@ -441,12 +444,13 @@ class Cursor {
       return null
     // An empty item cannot interrupt a paragraph.
     if (interrupts && isBlank(s, at + marker, end)) return null
-    const markerEnd = this.textCol + marker
-    this.skipSpace(at + marker, markerEnd)
+    this.markerEnd = at + marker
+    const markerCol = this.textCol + marker
+    this.skipSpace(this.markerEnd, markerCol)
     // Nothing after the marker, or an indented code block: the content
     // starts one column past the marker.
     const content =
-      this.textPos >= end || this.textCol - markerEnd >= 5 ? markerEnd + 1 : this.textCol
+      this.textPos >= end || this.textCol - markerCol >= 5 ? markerCol + 1 : this.textCol
     this.base = content
     return content
   }
