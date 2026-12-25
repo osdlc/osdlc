@@ -10,6 +10,8 @@ use cli_tool::{CapturedIo, Context};
 
 const NAME: &str = "CLI_TOOL_TEST_NOT_UTF8";
 const VALUE: &[u8] = b"caf\xe9";
+/// What the child prints once every check of its own has passed.
+const CHECKED: &str = "child checked";
 
 /// The child program of the test below.
 #[test]
@@ -33,16 +35,17 @@ fn child() {
         .output()
         .unwrap();
     assert_eq!(out.stdout, VALUE);
+    println!("{CHECKED}");
 }
 
 #[test]
 fn a_real_variable_that_is_not_utf8_reaches_a_child() {
     let run = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "child", "--ignored"])
+        .args(["--exact", "child", "--ignored", "--nocapture"])
         .env(NAME, std::ffi::OsString::from_vec(VALUE.to_vec()))
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success(), "{out}");
-    assert!(out.contains("1 passed"), "{out}");
+    assert!(out.contains(CHECKED), "{out}");
 }
