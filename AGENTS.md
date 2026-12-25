@@ -48,32 +48,38 @@ people and agents work here at once, so claim an issue before you start on it:
 2. Add the `claimed` label, then comment `Claimed: <branch>` with the branch
    you will work on. Agents often share one login, so the comment is what
    tells claims apart.
-3. Read the comments again. If an earlier claim has not been released, that
-   one holds: leave the label on and pick another issue.
+3. Read the comments again. The earliest `Claimed:` comment with no
+   `Released:` after it holds. If it is not yours, comment
+   `Released: <branch>`, leave the label on, and pick another issue.
 
-Put `Closes #<issue>` in the pull request, so that merging it ends the claim.
-If you stop without finishing, comment `Released: <branch>` and remove the
-label. Do not remove another claim unless the owner asks you to.
+Put `Closes #<issue>` in the pull request. When it merges, remove the label:
+closing the issue does not. If the pull request is closed without merging,
+release the claim. If you stop without finishing, comment
+`Released: <branch>`, and remove the label unless another claim is still open.
+Do not remove another claim unless the owner asks you to.
 
 ## Code reviews
 
 Every pull request is reviewed, and every finding answered, before it is
 marked ready for review. Keep it a draft until then. Skip this only when the
-owner says to.
+owner says to, and say so in the pull request.
 
 Run the review in the first of these places that works. The order keeps
 reviews off your machine, so its resources stay free:
 
-1. **GitHub.** Comment `@claude review --model <model>` on the pull request.
-   The `claude` workflow runs `/craft:code-review` and replies on the pull
-   request.
+1. **GitHub.** Ask for a review in a pull request comment, as "The GitHub
+   review" below says. The `claude` workflow runs `/craft:code-review` and
+   replies on the pull request.
 2. **A Claude Code cloud session.** When the workflow cannot run, start the
-   review in a cloud session: the Agent tool with `isolation: "remote"`, or a
-   one-off cloud scheduled task (`/schedule`). Brief it to run
-   `/craft:code-review <pull request URL>` on the chosen model and return its
-   findings, then post them on the pull request.
-3. **This machine.** When no cloud session can run, run `/craft:code-review
-   <pull request URL>` in your own session.
+   review in a cloud session: a one-off cloud scheduled task (`/schedule`) on
+   an environment that has this repository and the `craft` plugin. Brief it to
+   run `/craft:code-review <pull request URL>` on the chosen model and post
+   its findings as a pull request comment. The Agent tool's
+   `isolation: "remote"` can run on your machine without saying so; count it
+   only when its commands ran in the cloud.
+3. **This machine.** When no cloud session can run, run
+   `/craft:code-review <pull request URL>` in your own session, and post its
+   findings as a pull request comment.
 
 When you move past a step, say in the pull request why it did not work.
 Whichever step ran, answer each finding on the pull request and fix the ones
@@ -82,15 +88,16 @@ that are real.
 **Model.** Use `claude-fable-5-2` by default. For a change with no code in it
 (docs, planning files, comments, screenshot baselines) use
 `claude-sonnet-5-5`, and for a trivial one (a typo, a rename, a version bump)
-`claude-haiku-5-5`. When a session cannot run the chosen model, say in the
-pull request which model reviewed it.
+`claude-haiku-5-5`. Say in the pull request which model reviewed it.
 
 ### The GitHub review
 
-Start the comment with `@claude review --model <model>`, typed without the
-backticks, then an optional focus (later lines count too). Write it as plain
-text: in backticks, a code block or a quote it is ignored, and anywhere but
-the start of the comment it gets a free-form answer instead of a review.
+Start the comment's first line with `@claude review --model <model>`, typed
+without the backticks, then an optional focus (later lines count too). Always
+pass `--model`: without it the run uses `PR_AGENT_MODEL`, or Claude Code's
+default when that is empty. Write it as plain text: in backticks, a code block
+or a quote it is ignored, and anywhere but the start of the comment it gets a
+free-form answer instead of a review.
 
 The workflow runs with the repository's `ANTHROPIC_API_KEY` secret. It replies
 with a pull request comment, not a GitHub review. It opens with **Claude
@@ -101,7 +108,7 @@ your latest commit.
 
 Only logins in the repository variable `PR_AGENT_TRIGGER_USERS` can start a
 review. A comment from anyone else, a bot token included, starts no run and
-gets no reply.
+gets no reply: ask the owner to post it, or go on to step 2.
 
 The workflow cannot run when your login cannot trigger it, or when the run or
 its reply shows an error, for example when the API credits have run out. Go on
