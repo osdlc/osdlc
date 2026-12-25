@@ -40,6 +40,7 @@ describe('codeLanguageForPath', () => {
     ['skills/demo/hook.js', 'javascript'],
     ['skills/demo/install.sh', 'shell'],
     ['skills/demo/wire.ts', 'typescript'],
+    ['src/App.vue', 'vue'],
   ] as const)('%s resolves to %s', (path, expected) => {
     expect(codeLanguageForPath(path)).toBe(expected)
   })
@@ -73,6 +74,7 @@ describe('loadCodeLanguage', () => {
     'tsx',
     'python',
     'shell',
+    'vue',
   ] as const satisfies readonly CodeLanguageId[])('%s loads a real grammar', async (id) => {
     const extension = await loadCodeLanguage(id)
     // Every grammar is a non-empty extension; the plain fallback below is the
@@ -129,5 +131,28 @@ describe('dialects the extension implies', () => {
 
   test('a .ts file keeps the angle-bracket type assertion JSX would break', async () => {
     expect(await parse('a.ts', 'const n = <number>x')).not.toContain('⚠')
+  })
+})
+
+describe('a .vue file', () => {
+  const file = [
+    '<script setup lang="ts">',
+    'const n: number = 1',
+    '</script>',
+    '<template>',
+    '  <p v-if="n > 0" :title="String(n)" @click="go(n)">{{ n + 1 }}</p>',
+    '</template>',
+    '<style scoped>',
+    'p { color: red }',
+    '</style>',
+  ].join('\n')
+
+  test('parses its script as TypeScript, its style as CSS and its bindings as Vue', async () => {
+    const names = await parse('App.vue', file)
+    expect(names).not.toContain('⚠')
+    expect(names).toContain('TypeAnnotation')
+    expect(names).toContain('StyleSheet')
+    expect(names).toContain('VueAttributeName')
+    expect(names).toContain('Interpolation')
   })
 })

@@ -97,6 +97,7 @@ It emits `update:content` on each edit and `save` on ⌘S, Ctrl+S or vim's `:w`,
 | TypeScript | `.ts`, `.mts`, `.cts`, `.tsx` |
 | Python | `.py`, `.pyi` |
 | Shell | `.sh`, `.bash`, `.zsh`, `.ksh` |
+| Vue | `.vue` |
 
 Each grammar is a dynamic import, so showing a YAML file downloads no Python parser. Any other file
 is plain text. For another language, pass its CodeMirror package in `extensions`.

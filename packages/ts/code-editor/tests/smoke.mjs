@@ -11,7 +11,7 @@ import { renderToString } from 'vue/server-renderer'
 
 const core = await import('@osdlc/code-editor')
 assert.equal(core.codeLanguageForPath('a.yml'), 'yaml')
-for (const id of ['json', 'jsonc', 'yaml', 'tsx', 'python', 'shell']) {
+for (const id of ['json', 'jsonc', 'yaml', 'tsx', 'python', 'shell', 'vue']) {
   const grammar = await core.loadCodeLanguage(id)
   assert.ok(EditorState.create({ doc: 'a', extensions: [grammar] }), `${id} loads`)
 }

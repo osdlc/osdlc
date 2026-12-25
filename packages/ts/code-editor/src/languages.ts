@@ -29,6 +29,7 @@ export type CodeLanguageId =
   | 'tsx'
   | 'python'
   | 'shell'
+  | 'vue'
   | 'plain'
 
 /**
@@ -58,6 +59,7 @@ const EXTENSION_LANGUAGES: ReadonlyMap<string, CodeLanguageId> = new Map(
     bash: 'shell',
     zsh: 'shell',
     ksh: 'shell',
+    vue: 'vue',
   }),
 )
 
@@ -148,6 +150,12 @@ export async function loadCodeLanguage(language: CodeLanguageId): Promise<Extens
         import('@codemirror/legacy-modes/mode/shell'),
       ])
       return StreamLanguage.define(shell)
+    }
+    case 'vue': {
+      // Holds its own nested grammars: HTML and Vue in the template, TypeScript for
+      // `<script lang="ts">` and CSS for a plain `<style>`.
+      const { vue } = await import('@codemirror/lang-vue')
+      return vue()
     }
     case 'plain':
       return []
