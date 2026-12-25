@@ -95,7 +95,7 @@ const PROGRAM_FILTERS: Record<string, SecretRuleTest[]> = {
  *
  * The curl rules lose the run from `curl` to the option, since a long body may stand between them.
  * Their keyword still asks for `curl` in the text. The one for `-u` also leaves the space after the
- * secret, which the next option starts with.
+ * secret, which the next option starts with, and reads a bare password to the end of the word.
  */
 const LIMITS: Record<string, [from: string, to: string][]> = {
   'curl-auth-header': [
@@ -104,6 +104,7 @@ const LIMITS: Record<string, [from: string, to: string][]> = {
   'curl-auth-user': [
     [String.raw`\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r]`, String.raw`[ \t\n\r]`],
     [String.raw`(?:\s|\z)`, ''],
+    ['[\\w${}@.-]+', String.raw`[^\s"'\\;)|&<>\x60]+`],
   ],
   'maptiler-api-key-url': [['(?:[a-z0-9-]+\\.)*maptiler', '(?:[a-z0-9-]{1,63}\\.){0,8}maptiler']],
   'upstash-developer-api-key.1': [
@@ -116,7 +117,7 @@ const LIMITS: Record<string, [from: string, to: string][]> = {
 
 function limited(id: string, regex: string): string {
   return (LIMITS[id] ?? []).reduce((out, [from, to]) => {
-    if (!out.includes(from)) throw new Error(`${id}: the run to limit is not in its regex`)
+    if (!out.includes(from)) throw new Error(`${id}: ${from} is not in its regex`)
     return out.replaceAll(from, to)
   }, regex)
 }

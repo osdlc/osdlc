@@ -177,6 +177,14 @@ test.each([
   expect(found.map(([start, end]) => text.slice(start, end)).join()).toContain(secret)
 })
 
+test('a curl password is redacted to its end, whatever characters it has', async () => {
+  for (const mark of '+/=#!:%$~^*?,{') {
+    const [a, b] = [run(ALNUM, 9), run(ALNUM, 9)]
+    const out = (await redactor.redact(`curl -u ci:${a}${mark}${b} https://host.com`)).text
+    expect(out).toBe('curl -u [REDACTED:curl-auth-user] https://host.com')
+  }
+})
+
 test('both of two curl options are redacted', async () => {
   const [a, b] = [run(ALNUM, 16), run(ALNUM, 16)]
   const out = (await redactor.redact(`curl -u one:${a} -u two:${b} https://host.com`)).text

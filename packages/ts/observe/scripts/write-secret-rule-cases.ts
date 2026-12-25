@@ -13,7 +13,7 @@ import { sampleOf, seeded } from './sample-secret.ts'
 
 const SUITE = resolve(import.meta.dirname, '../../../conformance/agent-observe/suite.json')
 const DESCRIPTION =
-  "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. A case is named after its rule, whose id another rule's range may hide in the result."
+  "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. A rule's case is named after it. Another rule's range may hide its id in the result."
 
 /** A text in which `rule` finds a secret. */
 function sampleFor(rule: SecretRuleFile['rules'][number], file: SecretRuleFile): string {
