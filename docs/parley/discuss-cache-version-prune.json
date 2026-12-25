@@ -3,12 +3,18 @@
   "title": "workstation-cleaner: version-aware pruning of package caches",
   "summary": "Delete old versions in bun's cache (then npm and yarn) but keep what lockfiles under the targets name and the newest per package. Prior art, options, the rule, safety and seven decisions.",
   "created": "2026-12-24",
-  "revision": 1,
+  "revision": 2,
   "repo": {
     "remote": "https://github.com/osdlc/osdlc",
     "commit": "db8ce6b56"
   },
   "blocks": [
+    {
+      "id": "superseded",
+      "type": "prose",
+      "title": "Superseded",
+      "text": "The owner decided on 2026-12-24 not to build the version-aware plugin now. workstation-cleaner ships a `bun` descriptor instead, which runs bun's own `bun pm cache prune --max-age 30` (bun 1.4.4 or later; an older bun is listed with a no-prune-tool protest and left alone). This design is kept as backlog item B-0003, deferred until re-downloads become a real cost."
+    },
     {
       "id": "problem",
       "type": "prose",
@@ -172,7 +178,7 @@
       "id": "safety",
       "type": "prose",
       "title": "Safety",
-      "text": "- **In use.** A running `bun` or `bunx` process refuses every candidate (`in-use`), as descriptors do: an install may be cloning from an entry, and bun takes no lock on the cache.\n- **Re-check.** Before each delete the plugin checks again that the folder is there with the same mtime and size, that no lockfile now names it (the lockfiles are read again once per clean, not once per row), and that the newest-N set has not changed.\n- **What is deleted.** Only folders that match `<name>@<version>@@\u2026@@@<N>` inside the cache root, through `kit.remove`, and the one index symlink in `<name>/` that points at the folder. Nothing in the list of entries to leave alone, and no folder that is a symlink.\n- **Cost and size.** `re-download`. On Linux the size shown counts only files that no `node_modules` hard-links (link count 1), so the figure is what is freed.\n- **Dry run.** `survey` lists the rows and `clean` asks first, as for every plugin. The question below is how to show about a thousand rows.\n- **Tests.** Fixture caches built in a temp folder: version folders, index links, scoped and registry-hash names, `@T@` entries, `links/`, lockfiles of each format, a broken lockfile, and a running fake `bun`."
+      "text": "- **In use.** A running `bun` or `bunx` process refuses every candidate (`in-use`), as descriptors do: an install may be cloning from an entry, and bun takes no lock on the cache.\n- **Re-check.** Before each delete the plugin checks again that the folder is there with the same mtime and size, that no lockfile now names it (the lockfiles are read again once per clean, not once per row), and that the newest-N set has not changed.\n- **What is deleted.** Only folders that match `<name>@<version>@@…@@@<N>` inside the cache root, through `kit.remove`, and the one index symlink in `<name>/` that points at the folder. Nothing in the list of entries to leave alone, and no folder that is a symlink.\n- **Cost and size.** `re-download`. On Linux the size shown counts only files that no `node_modules` hard-links (link count 1), so the figure is what is freed.\n- **Dry run.** `survey` lists the rows and `clean` asks first, as for every plugin. The question below is how to show about a thousand rows.\n- **Tests.** Fixture caches built in a temp folder: version folders, index links, scoped and registry-hash names, `@T@` entries, `links/`, lockfiles of each format, a broken lockfile, and a running fake `bun`."
     },
     {
       "id": "shape-tradeoffs",
@@ -328,7 +334,9 @@
               "detail": "Best for bun users at large, but slow, not ours to merge, and still needs a cleaner row to run it with the targets' lockfiles. Could follow the plugin, not replace it."
             }
           ],
-          "recommended": "opt-plugin"
+          "recommended": "opt-plugin",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-rule",
@@ -352,7 +360,9 @@
               "detail": "A package no lockfile names loses every version once old, even its latest."
             }
           ],
-          "recommended": "rule-as-proposed"
+          "recommended": "rule-as-proposed",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-n",
@@ -374,7 +384,9 @@
               "title": "3"
             }
           ],
-          "recommended": "n-1"
+          "recommended": "n-1",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-d",
@@ -397,7 +409,9 @@
               "detail": "Same as dropping the age part."
             }
           ],
-          "recommended": "d-7"
+          "recommended": "d-7",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-unread",
@@ -420,7 +434,9 @@
               "detail": "Could delete versions that project uses (one download each)."
             }
           ],
-          "recommended": "unread-refuse"
+          "recommended": "unread-refuse",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-rows",
@@ -443,7 +459,9 @@
               "detail": "One row, but no way to spare a package, and one changed entry blocks all."
             }
           ],
-          "recommended": "rows-version"
+          "recommended": "rows-version",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-name",
@@ -461,12 +479,16 @@
               "detail": "Simpler now; `npm` would clash with the npm descriptor's name."
             }
           ],
-          "recommended": "name-pv"
+          "recommended": "name-pv",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         },
         {
           "id": "q-missed",
           "prompt": "What did I miss, or what else should the first PR cover?",
-          "kind": "text"
+          "kind": "text",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
         }
       ]
     }

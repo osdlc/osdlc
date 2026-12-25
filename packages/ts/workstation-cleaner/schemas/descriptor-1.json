@@ -175,12 +175,18 @@
             }
           },
           "removes": {
-            "description": "`unused`: the command removes only what nothing uses (a prune), with no idle check. `all`: it empties the folder (a wipe).",
+            "description": "`unused`: the command removes only what nothing uses (a prune), with no idle check. `old`: it removes only what is older than an age the command sets (a prune by age), with no idle check. `all`: it empties the folder (a wipe).",
             "type": "string",
             "enum": [
               "unused",
+              "old",
               "all"
             ]
+          },
+          "minVersion": {
+            "description": "The first version of the command's program that has this command, such as `1.4.4`. The program's `--version` is read once per survey; an older one, or one whose version can't be read, counts as not on PATH.",
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+$"
           },
           "held": {
             "description": "True: left out of the default, even when it's idle.",
@@ -200,6 +206,9 @@
             "command"
           ],
           "env": [
+            "command"
+          ],
+          "minVersion": [
             "command"
           ],
           "maxEntries": [

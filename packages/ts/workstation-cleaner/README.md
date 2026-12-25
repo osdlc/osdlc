@@ -604,7 +604,8 @@ const plugin = descriptorPlugin('pip', d)
   (`duplicate-entry`). Home is the run's (`ctx.home`), else `HOME`. It has a
   10 minute limit, which can stop it between two folders.
 - **object:** a running `inUse` process or lock refuses its candidates
-  (`in-use`); a prune with no program on PATH gets a `no-prune-tool` protest.
+  (`in-use`); a prune with no program on PATH, or one older than its
+  `minVersion`, gets a `no-prune-tool` protest.
   A folder, glob match or build folder that is there but whose idle time
   cannot be read (a folder in it gives `EACCES`, say) is listed, not sized,
   and refused `folder-unreadable`, since it may hide recent changes. (Of the
@@ -1326,8 +1327,10 @@ candidates:
 ```
 
 A candidate deletes its folder, or with `command` runs the tool's own command
-(naming the folder as `{path}`), with `removes: unused` for a prune or
-`removes: all` for a wipe. `inUse` lists `processes` and `locks` that make every
+(naming the folder as `{path}`), with `removes: unused` for a prune,
+`removes: old` for a prune by age or `removes: all` for a wipe. `minVersion`
+names the first version of the program with that command: an older one, by its
+`--version`, counts as not on PATH. `inUse` lists `processes` and `locks` that make every
 candidate wait, `project` adds folders inside each checkout of the targets, and
 `detect` (`all` or `any` of `onPath` and `exists`) decides when it runs. A
 descriptor with `system: true` never runs, nor one whose `supersededBy` names a
@@ -1335,7 +1338,10 @@ built-in or package plugin that runs this time; `status` gives a note for
 each. Every folder must sit inside home and pass the same checks as a plugin's
 root. The full format is the JSON Schema in `schemas/descriptor-1.json`.
 
-The package ships these, for macOS and Linux: `pnpm` (the store, pruned with
+The package ships these, for macOS and Linux: `bun` (the cache, pruned with
+`bun pm cache prune --max-age 30`, which removes the package versions bun
+downloaded more than 30 days ago, used or not, at the cost `re-download`; bun
+before 1.4.4 has no prune and counts as missing), `pnpm` (the store, pruned with
 `pnpm store prune`, and the metadata cache; the store stays `re-download`,
 since a project with no `node_modules` right now downloads what the prune
 removed again), `uv` (the cache, pruned with `uv cache prune`, at the cost
@@ -1347,7 +1353,7 @@ cache), `pip` (the cache), `yarn` (Classic's global cache; Berry's is left out,
 since Plug'n'Play projects run from it), `maven` (the local repository, at the
 cost `rebuild`; always held, so it goes only when picked) and `go` (the module
 cache after 30 days with no change, the build cache after a week, emptied with
-`go clean`). While the tool runs, every candidate of `pnpm`, `uv`, `gradle`
+`go clean`). While the tool runs, every candidate of `bun` (bun or bunx), `pnpm`, `uv`, `gradle`
 (any Gradle build or daemon), `npm` (npm or npx), `pip` (pip, pip3 or
 `python -m pip`), `yarn`, `maven` (mvn, `./mvnw`, mvnd or any process naming
 `maven`, such as IntelliJ's Maven server) and `go` (go, gopls, or any process

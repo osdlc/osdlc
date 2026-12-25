@@ -56,6 +56,7 @@ import {
 
 /** The shipped stores, by plugin name. */
 const STORES = [
+  'bun',
   'go',
   'gradle',
   'huggingface-hub',
@@ -70,7 +71,12 @@ const STORES = [
 type Store = (typeof STORES)[number]
 
 /** The stores whose candidates run a tool's command, and that program. */
-const TOOLS: Partial<Record<Store, string>> = { go: 'go', pnpm: 'pnpm', uv: 'uv' }
+const TOOLS: Partial<Record<Store, string>> = { bun: 'bun', go: 'go', pnpm: 'pnpm', uv: 'uv' }
+
+/** `program` on PATH, answering `--version` as `version` and anything else with nothing. */
+const tool = (program: string, version = '1.5.0'): Programs => ({
+  [program]: (argv) => (argv[0] === '--version' ? { stdout: `${version}\n` } : {}),
+})
 
 const OSES_TESTED = ['macos', 'linux'] as const
 
@@ -80,6 +86,7 @@ const both = (path: string): Record<TestedOs, string> => ({ macos: path, linux: 
 
 /** Each store's folders by `paths` key, under the home folder, when nothing moves them. */
 const DEFAULTS: Record<Store, Record<string, Record<TestedOs, string>>> = {
+  bun: { cache: both('.bun/install/cache') },
   go: {
     modcache: both('go/pkg/mod'),
     buildcache: { macos: 'Library/Caches/go-build', linux: '.cache/go-build' },
@@ -103,6 +110,7 @@ const DEFAULTS: Record<Store, Record<string, Record<TestedOs, string>>> = {
  * (the first word's last segment).
  */
 const RUNNING: Partial<Record<Store, { command: string; shown: string }>> = {
+  bun: { command: '/home/me/.bun/bin/bun install', shown: 'bun' },
   go: { command: '/usr/local/go/bin/go test ./...', shown: 'go' },
   gradle: {
     command:
@@ -267,7 +275,7 @@ async function surveyAndClean(plugin: Plugin, pick: string[] = []) {
 const ids = (cs: readonly { id: string }[]): string[] => cs.map((c) => c.id).sort()
 
 describe('the shipped folder', () => {
-  test('holds the nine stores, and each reads', () => {
+  test('holds the ten stores, and each reads', () => {
     const files = readdirSync(SHIPPED_DESCRIPTORS).sort()
     expect(files).toEqual(STORES.map((s) => `${s}.yaml`))
     for (const name of STORES) expect(shipped(name).store).toBe(name)
@@ -278,7 +286,7 @@ describe('the shipped folder', () => {
     expect(named).toEqual(Object.keys(RUNNING))
   })
 
-  test('a run loads all nine after the built-ins, by name', () => {
+  test('a run loads all ten after the built-ins, by name', () => {
     const { definitions, descriptors } = loadPlugins({})
     expect(definitions.map((d) => d.name)).toEqual([
       ...BUILT_IN_PLUGINS.map((d) => d.name),
@@ -287,7 +295,7 @@ describe('the shipped folder', () => {
     expect(descriptors.map((d) => [d.name, d.source])).toEqual(STORES.map((s) => [s, 'shipped']))
   })
 
-  test('status lists all nine on a home that has each store', async () => {
+  test('status lists all ten on a home that has each store', async () => {
     const h = tempHome()
     cleanups.push(h.cleanup)
     const os = osOf(process.platform)
@@ -324,7 +332,7 @@ describe.each(OSES_TESTED)('on %s', (os) => {
     test.each(storeEntries(TOOLS))(
       '%s passes with %s on PATH, and runs it on no moved folder',
       async (name, program) => {
-        const b = build(name, os, { programs: { [program]: () => ({}) } })
+        const b = build(name, os, { programs: tool(program) })
         expect(await contractSuite(b.plugin)).toEqual([])
         expect(actions(b)).toEqual([])
       },
@@ -336,11 +344,7 @@ describe.each(OSES_TESTED)('on %s', (os) => {
       '%s: delete throws for a candidate moved out behind a symlink',
       async (name) => {
         const program = TOOLS[name]
-        const b = build(
-          name,
-          os,
-          program === undefined ? {} : { programs: { [program]: () => ({}) } },
-        )
+        const b = build(name, os, program === undefined ? {} : { programs: tool(program) })
         const s = await survey([b.plugin], CTX)
         const c = s.candidates[0] as PathCandidate
         const outside = tempHome()
@@ -392,6 +396,70 @@ describe.each(OSES_TESTED)('on %s', (os) => {
         expect(s.objections.filter((o) => o.code === IN_USE)).toEqual([])
       },
     )
+  })
+
+  describe('bun', () => {
+    test('prunes the cache by age with bun, pointed at it, with no idle check', async () => {
+      const b = build('bun', os, { programs: tool('bun') })
+      const { survey: s, receipt } = await surveyAndClean(b.plugin)
+      expect(s.candidates.map((c) => [c.id, c.why, c.costDescription, c.held])).toEqual([
+        [
+          `bun:${b.folder('cache')}`,
+          'bun pm cache prune --cache-dir {path} --max-age 30 removes only what is older than its age limit',
+          're-download',
+          undefined,
+        ],
+      ])
+      expect(b.deleting.map((c) => [c.argv, c.opts.cwd])).toEqual([
+        [
+          ['bun', 'pm', 'cache', 'prune', '--cache-dir', b.folder('cache'), '--max-age', '30'],
+          b.home,
+        ],
+      ])
+      expect(receipt.steps.map((st) => st.result)).toEqual(['ok'])
+    })
+
+    test.each([
+      ['1.4.2', 'bun 1.4.2 is older than 1.4.4, the first with this prune'],
+      ['', 'bun --version says no version'],
+    ])('bun %j on PATH is left alone, with a no-prune-tool protest', async (version, why) => {
+      const b = build('bun', os, { programs: tool('bun', version) })
+      age(b.folder('cache'), 48)
+      const { survey: s, receipt } = await surveyAndClean(b.plugin)
+      expect(s.objections.map((o) => [o.candidate, o.code, o.reason])).toEqual([
+        [
+          `bun:${b.folder('cache')}`,
+          NO_PRUNE_TOOL,
+          `${why} to prune it; --allow ${NO_PRUNE_TOOL} removes the whole folder instead`,
+        ],
+      ])
+      expect(receipt.steps).toEqual([])
+      expect(actions(b)).toEqual([])
+      expect(existsSync(join(b.folder('cache'), 'blob'))).toBe(true)
+    })
+
+    test('without bun on PATH the cache is left alone, with a no-prune-tool protest', async () => {
+      const b = build('bun', os)
+      age(b.folder('cache'), 48)
+      const { survey: s, receipt } = await surveyAndClean(b.plugin)
+      expect(s.objections.map((o) => [o.candidate, o.code])).toEqual([
+        [`bun:${b.folder('cache')}`, NO_PRUNE_TOOL],
+      ])
+      expect(receipt.steps).toEqual([])
+      expect(existsSync(join(b.folder('cache'), 'blob'))).toBe(true)
+    })
+
+    test('a running bunx refuses the cache', async () => {
+      const command = '/home/me/.bun/bin/bunx some-tool'
+      const b = build('bun', os, {
+        programs: tool('bun'),
+        processes: processes([{ pid: PID, command }]),
+      })
+      const s = await survey([b.plugin], CTX)
+      expect(s.objections.filter((o) => o.code === IN_USE).map((o) => o.candidate)).toEqual(
+        ids(s.candidates),
+      )
+    })
   })
 
   describe('pnpm', () => {
@@ -807,6 +875,36 @@ describe.each(OSES_TESTED)('on %s', (os) => {
       (h) => ({ env: { [variable]: at(h, rel) }, moved: { [key]: at(h, movedRel) } }),
     ]
     const cases: Case[] = [
+      byEnv('bun', 'BUN_INSTALL_CACHE_DIR', 'bun', 'cache'),
+      byEnv('bun', 'BUN_INSTALL', 'bun', 'cache', 'bun/install/cache'),
+      [
+        'bun',
+        'BUN_INSTALL_CACHE_DIR, over BUN_INSTALL and the bunfig',
+        (h) => ({
+          env: { BUN_INSTALL_CACHE_DIR: at(h, 'cache'), BUN_INSTALL: at(h, 'bun') },
+          files: { '.bunfig.toml': `[install.cache]\ndir = "${at(h, 'bunfig')}"\n` },
+          moved: { cache: at(h, 'cache') },
+        }),
+      ],
+      [
+        'bun',
+        'install.cache.dir in ~/.bunfig.toml, over BUN_INSTALL',
+        (h) => ({
+          env: { BUN_INSTALL: at(h, 'bun') },
+          files: { '.bunfig.toml': `[install.cache]\ndir = "${at(h, 'bunfig')}"\n` },
+          moved: { cache: at(h, 'bunfig') },
+        }),
+      ],
+      [
+        'bun',
+        'install.cache.dir in the bunfig under XDG_CONFIG_HOME',
+        (h) => ({
+          env: { XDG_CONFIG_HOME: at(h, 'config') },
+          files: { 'moved/config/.bunfig.toml': `[install.cache]\ndir = "${at(h, 'bunfig')}"\n` },
+          moved: { cache: at(h, 'bunfig') },
+        }),
+      ],
+      byEnv('bun', 'XDG_CACHE_HOME', 'xdg', 'cache', 'xdg/.bun/install/cache'),
       byEnv('go', 'GOMODCACHE', 'mod', 'modcache'),
       byEnv('go', 'GOPATH', 'gopath', 'modcache', 'gopath/pkg/mod'),
       byEnv('go', 'GOCACHE', 'build', 'buildcache'),

@@ -56,7 +56,7 @@ import {
   type Plugin,
   type RunCtx,
 } from '../src/index.ts'
-import { descriptorLegend } from '../src/descriptor/engine.ts'
+import { atLeast, descriptorLegend, versionIn } from '../src/descriptor/engine.ts'
 import { SHIPPED_DESCRIPTORS } from '../src/descriptor/load.ts'
 import { decisions, relabelled } from './decisions.ts'
 import { effectiveSettings, resolveSettings, settingsIssues } from '../src/settings.ts'
@@ -2581,5 +2581,28 @@ candidates:
     expect(await b.plugin.detect(fakeContext())).toMatchObject({
       explain: { title: descriptorLegend('sys')['note:system']!.title, why: skipReason(b.d) },
     })
+  })
+})
+
+describe('a minVersion', () => {
+  test.each([
+    ['1.5.0\n', [1, 5, 0]],
+    ['bun 1.4.4-canary.1+9749a871a', [1, 4, 4]],
+    ['uv 0.9.12 (Homebrew)', [0, 9, 12]],
+    ['1.4', null],
+    ['', null],
+  ])('versionIn(%j) is %j', (text, v) => {
+    expect(versionIn(text)).toEqual(v)
+  })
+
+  test.each([
+    [[1, 4, 4], true],
+    [[1, 5, 0], true],
+    [[2, 0, 0], true],
+    [[1, 4, 3], false],
+    [[1, 3, 14], false],
+    [[0, 9, 9], false],
+  ] as const)('%j is at least 1.4.4: %s', (v, ok) => {
+    expect(atLeast(v, [1, 4, 4])).toBe(ok)
   })
 })
