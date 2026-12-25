@@ -14,6 +14,7 @@ import {
   disposeModules,
   registerModule,
   useContributions,
+  modulePermitted,
 } from '@osdlc/app-frame/app/composables/useContributions'
 import { provideAccess, resetAccess, can } from '@osdlc/app-frame/app/composables/useAccess'
 import { registerSettings, useSettingsSections } from '@osdlc/app-frame/app/composables/useSettings'
@@ -117,6 +118,8 @@ describe('the terminal plugin', () => {
     expect(terminalCommands()).toEqual([])
     expect(useContributions().panels.some((p) => p.id === 'terminal.panel')).toBe(false)
     expect(useSettingsSections().value.some((s) => s.id.startsWith('terminal'))).toBe(false)
+    // The status bar counts the permitted modules, so the transport's module goes too.
+    expect(useContributions().experiences.filter(modulePermitted)).toEqual([])
     expect(fetch).not.toHaveBeenCalled()
   })
 
