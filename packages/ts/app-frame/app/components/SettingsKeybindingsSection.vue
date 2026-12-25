@@ -10,9 +10,13 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import { contextKeyOwner } from '../composables/useContributions'
-import { useKeybindingOverrides } from '../composables/useKeybindingOverrides'
+import {
+  loadKeybindingOverrides,
+  useKeybindingOverrides,
+} from '../composables/useKeybindingOverrides'
 import { MAIN_SHELL_WINDOW_ID, resolveWindowCommands } from '../composables/useShellWindow'
 import { keybindingEnv } from '../utils/keybinding'
+import { chordIdentity } from '../utils/keybindingPick'
 import {
   buildShortcutRows,
   filterShortcutRows,
@@ -25,6 +29,8 @@ const shellWindow = useShellWindow()
 const windowCommands = useWindowCommands()
 const { os } = useDsOs()
 const { overrides, error, set, reset } = useKeybindingOverrides()
+// The boot read may have failed, and this is where a person sees that.
+void loadKeybindingOverrides()
 
 const commands = computed(() =>
   shellWindow.value.mode === 'surface'
@@ -61,14 +67,14 @@ let saving: Promise<unknown> = Promise.resolve()
 /** Take the next key press as `row`'s only chord, or as one more. */
 function record({ id }: ShortcutRow, mode: 'replace' | 'add') {
   recorder.start((chord) => {
-    const save = () => {
+    saving = saving.then(() => {
       // Read now, not at the click: an earlier save may have changed the chords since.
       const chords = rows.value.find((row) => row.id === id)?.chords ?? []
-      const kept = mode === 'add' ? chords.filter((other) => other !== chord) : []
+      const identity = chordIdentity(chord, os.value)
+      const kept =
+        mode === 'add' ? chords.filter((c) => chordIdentity(c, os.value) !== identity) : []
       return set(id, [...kept, chord])
-    }
-    // A save that threw must not hold up the next one.
-    saving = saving.then(save, save)
+    })
   })
   // Set after `start`, which ends a session on another row.
   recordingId.value = id

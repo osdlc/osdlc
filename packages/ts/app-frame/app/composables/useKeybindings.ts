@@ -1,6 +1,11 @@
 import { computed, onMounted, onUnmounted, type ComputedRef, type WritableComputedRef } from 'vue'
 
-import { keybindingEntries, pickPress, type KeybindingEntry } from '../utils/keybindingRegistry'
+import {
+  findCommand,
+  keybindingEntries,
+  pickPress,
+  type KeybindingEntry,
+} from '../utils/keybindingRegistry'
 import { useCapture } from './useCapture'
 import { useContextKeys } from './useContextKeys'
 
@@ -47,7 +52,7 @@ export function useCommandHint(id: string): ComputedRef<string | undefined> {
   const commands = useWindowCommands()
   const { os } = useDsOs()
   return computed(() => {
-    const chord = commands.value.findLast((command) => command.id === id)?.keybinding
+    const chord = findCommand(commands.value, id)?.keybinding
     return chord && chordHint(chord, os.value)
   })
 }

@@ -31,10 +31,11 @@ import {
   parseViewState,
 } from '@osdlc/app-frame/app/utils/detachedView'
 import { provideAccess } from '@osdlc/app-frame/app/composables/useAccess'
-import { keybindingEntries, pickPress } from '@osdlc/app-frame/app/utils/keybindingRegistry'
+import { keybindingEntries } from '@osdlc/app-frame/app/utils/keybindingRegistry'
 import { ALL_PERMISSIONS } from '@osdlc/app-frame/app/utils/access'
 import TerminalPanel from '../app/components/TerminalPanel.vue'
 import TerminalSettings from '../app/components/TerminalSettings.vue'
+import { terminalCommandPicker } from '../app/utils/pickTerminalCommand.ts'
 import { createWsTransport, type TerminalTransport } from '@osdlc/terminal-vue/core'
 import {
   TERMINAL_PANEL_ID,
@@ -115,8 +116,8 @@ function registerTerminal(
   })
   const host: TerminalFrameHost = {
     ...frame,
-    pickCommand: (event, context) =>
-      pickPress(
+    pickCommand: terminalCommandPicker(
+      () =>
         keybindingEntries(
           resolveWindowCommands(
             useContributions().commands,
@@ -124,10 +125,9 @@ function registerTerminal(
             { runtime: 'web', os: mac ? 'mac' : 'windows' },
           ),
         ),
-        event,
-        mac ? 'mac' : 'windows',
-        { editable: false, handled: false, lookup: (k) => context[k] ?? keys.get(k) },
-      )?.command,
+      () => (mac ? 'mac' : 'windows'),
+      (key) => keys.get(key),
+    ),
     mac: () => mac,
     windowKey: () => windowKey,
   }

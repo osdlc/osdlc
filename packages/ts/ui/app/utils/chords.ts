@@ -57,26 +57,33 @@ const KEY_ALIASES: Record<string, string> = {
 }
 
 /**
+ * The modifiers of a chord and the names of its keys, lowercased. A chord that is
+ * one key press names one key; `''` stands for a missing name.
+ */
+function chordTokens(chord: string): Omit<ParsedChord, 'key'> & { keys: string[] } {
+  const tokens: ReturnType<typeof chordTokens> = { mod: false, shift: false, alt: false, keys: [] }
+  for (const part of chord.split('+')) {
+    const token = part.trim().toLowerCase()
+    if (token === 'mod') tokens.mod = true
+    else if (token === 'ctrl') tokens.ctrl = true
+    else if (token === 'shift') tokens.shift = true
+    else if (token === 'alt') tokens.alt = true
+    else tokens.keys.push(token)
+  }
+  if (/(?:^|\+)\s*\+\s*$/.test(chord)) {
+    tokens.keys = [...tokens.keys.filter((name) => name !== ''), '+']
+  }
+  return tokens
+}
+
+/**
  * Splits a chord string like `'mod+shift+n'` into its modifier flags + key. A last `+` with
  * nothing or another `+` before it is the plus key: `'mod++'`.
  */
 export function parseChord(chord: string): ParsedChord {
-  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
-  const tokens = chord.split('+').map((t) => t.trim().toLowerCase())
-  let mod = false
-  let ctrl = false
-  let shift = false
-  let alt = false
-  let key = ''
-  for (const token of tokens) {
-    if (token === 'mod') mod = true
-    else if (token === 'ctrl') ctrl = true
-    else if (token === 'shift') shift = true
-    else if (token === 'alt') alt = true
-    else key = KEY_ALIASES[token] ?? token
-  }
-  if (plus) key = '+'
-  return { mod, ...(ctrl ? { ctrl: true as const } : {}), shift, alt, key }
+  const { keys, ...modifiers } = chordTokens(chord)
+  const key = keys.at(-1) ?? ''
+  return { ...modifiers, key: KEY_ALIASES[key] ?? key }
 }
 
 /** The named keys whose spelling is not their uppercase form: TanStack's key names are case-sensitive. */
@@ -96,12 +103,13 @@ const HOTKEY_NAMES: Record<string, LogicalKey> = {
   pageup: 'PageUp',
   tab: 'Tab',
   ' ': 'Space',
+  contextmenu: 'ContextMenu',
 }
 
 /**
  * A chord string as the object TanStack Hotkeys reads. `pressed` is the key of
  * the event to match: it gives the spelling of a named key the table does not
- * list, such as `ContextMenu`.
+ * list, such as `PrintScreen`.
  */
 function toHotkey(chord: string, pressed?: string): RawHotkeyChord {
   const { mod, ctrl = false, shift, alt, key } = parseChord(chord)
@@ -179,26 +187,26 @@ export function matchChord(
   return matchesKeyboardEvent(e, toHotkey(chord, e.key), os)
 }
 
-/** Names a chord can give a key longer than one character, past the function keys. */
-const NAMED_KEYS = new Set([...Object.keys(HOTKEY_NAMES), 'contextmenu'])
-
-/** Can {@link matchChord} match this chord: does it name exactly one key? */
+/**
+ * Does this chord name exactly one key: one character, a function key, or a named
+ * key this file knows? A few other named keys (`printscreen`) match too, but do
+ * not count here.
+ */
 export function isValidChord(chord: string): boolean {
-  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
-  const names = chord
-    .split('+')
-    .map((token) => token.trim().toLowerCase())
-    .filter((token) => !['mod', 'ctrl', 'shift', 'alt'].includes(token))
-  if (plus ? names.some((name) => name !== '') : names.length !== 1) return false
+  if (chordTokens(chord).keys.length !== 1) return false
   const { key } = parseChord(chord)
-  return [...key].length === 1 || NAMED_KEYS.has(key) || /^f([1-9]|1\d|2[0-4])$/.test(key)
+  return (
+    [...key].length === 1 || Object.hasOwn(HOTKEY_NAMES, key) || /^f([1-9]|1\d|2[0-4])$/.test(key)
+  )
 }
 
 /**
  * The chord a key press spells, for recording a shortcut: `mod` for ⌘ on mac and
- * Ctrl elsewhere, and the character the press typed, else the letter or digit
- * printed on the key. Undefined when no chord would match the press again: a
- * modifier alone, a dead key, or the Windows key.
+ * Ctrl elsewhere, and the character the press typed. The letter or digit of the
+ * key's position on a US keyboard stands in where that character would not do:
+ * with Option on mac, and on a layout of another script, whose chord would stop
+ * working on a Latin one. Undefined when no chord would match the press again: a
+ * modifier alone, a dead key with no letter or digit, or the Windows key.
  */
 export function chordFromEvent(e: KeyboardEvent, os: DsOs): string | undefined {
   const mac = os === 'mac'
@@ -209,11 +217,12 @@ export function chordFromEvent(e: KeyboardEvent, os: DsOs): string | undefined {
     ...(e.shiftKey ? ['shift'] : []),
     ...(e.altKey ? ['alt'] : []),
   ]
-  const typed = e.key === ' ' ? 'space' : e.key.toLowerCase()
+  const typed = e.key === ' ' || e.code === 'Space' ? 'space' : e.key.toLowerCase()
   const printed = /^(?:Key([A-Z])|Digit(\d))$/.exec(e.code)
   const position = (printed?.[1] ?? printed?.[2])?.toLowerCase()
   // Option types another character on mac (⌥S is `ß`), so the key's own letter reads better.
-  const keys = mac && e.altKey ? [position, typed] : [typed, position]
+  const otherScript = e.code.startsWith('Key') && !/^[ -~]+$/.test(e.key)
+  const keys = (mac && e.altKey) || otherScript ? [position, typed] : [typed, position]
   return keys
     .filter((key) => key !== undefined)
     .map((key) => [...modifiers, key].join('+'))

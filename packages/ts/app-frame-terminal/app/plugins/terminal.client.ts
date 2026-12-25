@@ -29,6 +29,7 @@ import {
 } from '@osdlc/terminal-vue/module'
 import TerminalPanel from '../components/TerminalPanel.vue'
 import TerminalSettings from '../components/TerminalSettings.vue'
+import { terminalCommandPicker } from '../utils/pickTerminalCommand.ts'
 import { acceptTerminalDev, type TerminalDev } from '../utils/terminalDev.ts'
 import { TerminalServiceKey, TerminalTransportKey } from '../utils/terminalKeys.ts'
 
@@ -103,14 +104,11 @@ export default defineNuxtPlugin(() => {
         toggle: () => region.toggle(),
       }
     },
-    // `editable: false`: a terminal is no text control to the frame's rule. Which
-    // chords leave it for the app is the skip-shell set's decision.
-    pickCommand: (event, context) =>
-      pickPress(entries.value, event, os.value, {
-        editable: false,
-        handled: false,
-        lookup: (key) => context[key] ?? keys.get(key),
-      })?.command,
+    pickCommand: terminalCommandPicker(
+      () => entries.value,
+      () => os.value,
+      (key) => keys.get(key),
+    ),
     mac: () => os.value === 'mac',
     windowKey: () => shellWindow.value.id,
     detach: {

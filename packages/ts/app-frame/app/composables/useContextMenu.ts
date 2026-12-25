@@ -1,3 +1,4 @@
+import { findCommand } from '../utils/keybindingRegistry'
 import { reactive, toRaw } from 'vue'
 import {
   permitted,
@@ -187,14 +188,10 @@ function openFor(targetType: string, subject: unknown, x: number, y: number) {
     return chord ? chordHint(chord, os) : undefined
   }
   const items = contextMenuItemsFor(targetType, subject)
-  // Read only for a row that names a command: the last registration is the one that runs.
-  const commandChord = (id: string) => {
-    const command = useWindowCommands().value.findLast((c) => c.id === id)
-    return command && { hint: command.keybinding && chordHint(command.keybinding, os) }
-  }
+  const commands = items.some((item) => item.command) ? useWindowCommands().value : []
   const rowHint = (item: ContextMenuItemDecl) => {
-    const bound = item.command === undefined ? undefined : commandChord(item.command)
-    return bound ? bound.hint : hintFor(item.keybinding)
+    const command = item.command === undefined ? undefined : findCommand(commands, item.command)
+    return hintFor(command ? command.keybinding : item.keybinding)
   }
   const groups = contextMenuGroupsFor(targetType, subject)
 

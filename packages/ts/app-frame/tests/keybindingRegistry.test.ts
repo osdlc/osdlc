@@ -1,20 +1,23 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { isAppChord, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
+import { isAppChord, isEditableEvent, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
 import type { CommandContribution } from '../app/composables/useContributions'
 import { resolveCommandKeybinding, resolveWindowCommands } from '../app/composables/useShellWindow'
 import type { KeybindingOs } from '../app/utils/keybinding'
 import {
   canHoldTogether,
   commandChords,
+  describeConflict,
+  entriesByPress,
   findChordConflicts,
   keybindingEntries,
   pickPress,
+  pressesCommand,
 } from '../app/utils/keybindingRegistry'
 
 // Nuxt auto-imports, free identifiers in the modules under test.
 beforeAll(() => {
-  Object.assign(globalThis, { isAppChord, matchChord, parseChord })
+  Object.assign(globalThis, { isAppChord, isEditableEvent, matchChord, parseChord })
 })
 
 type Bound = Pick<CommandContribution, 'keybinding' | 'when'>
@@ -180,6 +183,43 @@ describe('findChordConflicts', () => {
     expect(findChordConflicts(twice, 'mac')).toEqual([])
   })
 
+  // `mod+?` and `mod+shift+/` are one press; the spelling that names Shift goes first.
+  test.each([
+    [{}, {}, 'conflict', 'slash'],
+    [{}, { when: 'a' }, 'conflict', 'slash'],
+    [{ when: 'a' }, {}, 'override', 'slash'],
+    [{ when: 'a' }, { when: 'b' }, 'conflict', 'slash'],
+  ])('slash %j, question %j: %s, and %s runs as reported', (slash, question, kind, runs) => {
+    const pair = {
+      slash: { keybinding: 'mod+shift+/', ...slash },
+      question: { keybinding: 'mod+?', ...question },
+    }
+    const event = new KeyboardEvent('keydown', {
+      key: '?',
+      code: 'Slash',
+      metaKey: true,
+      shiftKey: true,
+    })
+    const context = { editable: false, handled: false, lookup: () => true }
+    for (const commands of [pair, { question: pair.question, slash: pair.slash }]) {
+      expect(conflictsOf(commands)).toMatchObject([{ kind, winner: runs }])
+      expect(pickPress(entriesOf(commands), event, 'mac', context)?.command.id).toBe(runs)
+    }
+  })
+
+  test('a command that spells one press twice counts once', () => {
+    const entries = entriesOf({ x: { keybinding: ['mod+?', 'mod+shift+/'] } })
+    expect(findChordConflicts(entries, 'mac')).toEqual([])
+    expect([...entriesByPress(entries, 'mac').values()]).toEqual([[entries[1]]])
+  })
+
+  test('the warning names both commands and the one that runs', () => {
+    const entries = entriesOf({ a: { keybinding: 'mod+u' }, b: { keybinding: 'mod+u' } })
+    expect(describeConflict(findChordConflicts(entries, 'mac')[0]!)).toBe(
+      'a and b both claim mod+u; b runs where both can',
+    )
+  })
+
   test('an undecided pair is reported as one', () => {
     const many = Array.from({ length: 15 }, (_, i) => `k${i}`).join(' && ')
     const found = findChordConflicts(
@@ -191,4 +231,21 @@ describe('findChordConflicts', () => {
     )
     expect(found).toMatchObject([{ kind: 'conflict', undecided: true }])
   })
+})
+
+test('pressesCommand leaves a chord that types text to a text field', () => {
+  const press = (target: HTMLElement, init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, ...init })
+    target.dispatchEvent(event)
+    return event
+  }
+  const [bound] = entriesOf({ palette: { keybinding: ['/', 'mod+shift+p'] } })
+  const field = document.createElement('input')
+  const plain = document.createElement('div')
+  const slash = { key: '/', code: 'Slash' }
+  const chord = { key: 'P', code: 'KeyP', metaKey: true, shiftKey: true }
+  expect(pressesCommand(press(field, slash), bound!.command, 'mac')).toBe(false)
+  expect(pressesCommand(press(plain, slash), bound!.command, 'mac')).toBe(true)
+  expect(pressesCommand(press(field, chord), bound!.command, 'mac')).toBe(true)
+  expect(pressesCommand(press(field, chord), undefined, 'mac')).toBe(false)
 })

@@ -33,20 +33,28 @@ export const KEYBINDINGS_NAMESPACE = 'keybindings'
 export const KEYBINDINGS_SECTION_ID = 'shell.keybindings'
 
 /**
- * The overrides in a stored value. Anything that is not a list of chords the
- * dispatcher can match is left out, so a hand-edited file cannot break it.
+ * The overrides in a stored value. What the dispatcher cannot match is left
+ * out, so a hand-edited file cannot break it: a chord that names no key, and an
+ * entry with no other chord, whose command keeps its declared ones.
  *
  * @experimental
  */
 export function parseKeybindingOverrides(values: unknown): KeybindingOverrides {
-  const stored = (values as { overrides?: unknown } | null | undefined)?.overrides
-  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return {}
   return Object.fromEntries(
-    Object.entries(stored).filter(
-      ([, chords]) =>
-        Array.isArray(chords) && chords.every((c) => typeof c === 'string' && isValidChord(c)),
-    ),
+    Object.entries(storedOverrides(values)).flatMap(([id, chords]) => {
+      if (!Array.isArray(chords)) return []
+      const valid = chords.filter((c): c is string => typeof c === 'string' && isValidChord(c))
+      return valid.length > 0 || chords.length === 0 ? [[id, valid]] : []
+    }),
   )
+}
+
+/** The `overrides` object as stored, unreadable entries included. */
+function storedOverrides(values: unknown): Record<string, unknown> {
+  const stored = (values as { overrides?: unknown } | null | undefined)?.overrides
+  return typeof stored === 'object' && stored !== null && !Array.isArray(stored)
+    ? (stored as Record<string, unknown>)
+    : {}
 }
 
 // One per window (SPA only), as the other registries.
@@ -86,25 +94,28 @@ function enqueue(task: () => Promise<void>): Promise<boolean> {
  * @experimental
  */
 export async function loadKeybindingOverrides(): Promise<boolean> {
-  const ok = await enqueue(async () => {
+  const didLoad = await enqueue(async () => {
     overrides.value = parseKeybindingOverrides(await read())
   })
-  if (!ok) console.warn('[keybindings] could not load your shortcuts', error.value)
-  return ok
+  if (!didLoad) console.warn('[keybindings] could not load your shortcuts', error.value)
+  return didLoad
 }
 
-/** Save `change` on top of what the host holds now, then apply it in this window and the others. */
+/**
+ * Save `change` on top of what the host holds now, then apply it in this window
+ * and the others. Entries this version cannot read stay as they are.
+ */
 function update(
-  change: (current: KeybindingOverrides) => Record<string, readonly string[]>,
+  change: (stored: Record<string, unknown>) => Record<string, unknown>,
 ): Promise<boolean> {
   return enqueue(async () => {
     const values = await read()
-    const next = change(parseKeybindingOverrides(values))
+    const next = { ...values, overrides: change(storedOverrides(values)) }
     await useTransport().settingSetNamespace({
       namespace: KEYBINDINGS_NAMESPACE,
-      values_json: JSON.stringify({ ...values, overrides: next }),
+      values_json: JSON.stringify(next),
     })
-    overrides.value = next
+    overrides.value = parseKeybindingOverrides(next)
     publishShell(SETTINGS_SAVED_TOPIC, KEYBINDINGS_NAMESPACE)
   })
 }
@@ -114,12 +125,12 @@ function update(
  *
  * - `overrides` holds the chords by command id, and `error` why the last read or
  *   write failed.
- * - `set(id, chords)` replaces a command's chords; an empty list unbinds it. It
- *   throws for a chord that names no key.
+ * - `set(id, chords)` replaces a command's chords; an empty list unbinds it. A
+ *   chord that names no key is refused.
  * - `reset(id)` goes back to the declared chords.
  *
  * `set` and `reset` apply once the host has saved, and resolve to `false` when
- * it could not.
+ * it could not, with the reason in `error`.
  *
  * @experimental
  */
@@ -132,13 +143,14 @@ export function useKeybindingOverrides(): {
   return {
     overrides: computed(() => overrides.value),
     error,
-    set(id, chords) {
-      const bad = chords.find((chord) => !isValidChord(chord))
-      if (bad !== undefined) throw new Error(`not a keyboard shortcut: ${JSON.stringify(bad)}`)
-      return update((current) => ({ ...current, [id]: [...chords] }))
-    },
+    set: (id, chords) =>
+      update((stored) => {
+        const bad = chords.find((chord) => !isValidChord(chord))
+        if (bad !== undefined) throw new Error(`not a keyboard shortcut: ${JSON.stringify(bad)}`)
+        return { ...stored, [id]: [...chords] }
+      }),
     reset: (id) =>
-      update((current) => Object.fromEntries(Object.entries(current).filter(([k]) => k !== id))),
+      update((stored) => Object.fromEntries(Object.entries(stored).filter(([k]) => k !== id))),
   }
 }
 

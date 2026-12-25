@@ -632,9 +632,9 @@ function terminalCommands(
 ) {
   const inTerminal = 'terminalFocus'
   const detach = tabDetach(controller, host)
+  const focusActive = () => controller.activeView()?.focus()
   // Off macOS `mod` is ctrl, whose chords are the shell's readline keys, so some
   // defaults differ there. See the README's platform table.
-  const focusActive = () => controller.activeView()?.focus()
   return [
     {
       id: 'terminal.toggle',

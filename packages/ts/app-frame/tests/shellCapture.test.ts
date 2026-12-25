@@ -185,8 +185,9 @@ describe('the commands', () => {
   })
 
   test('the surface answers the command’s own chords while the bar has focus', () => {
-    expect(shellCapture).toContain("c.id === 'shell.commandPaletteCommands'")
-    expect(shellCapture).toContain('matchChord(event, chord, os.value, { allowEditable: true })')
+    // How a press matches is `pressesCommand`'s, tested in `keybindingRegistry.test.ts`.
+    expect(shellCapture).toContain("COMMAND_MODE = 'shell.commandPaletteCommands'")
+    expect(shellCapture).toContain('pressesCommand(event, findCommand(')
     expect(shellCapture).toContain('capture.switchToCommands()')
   })
 })

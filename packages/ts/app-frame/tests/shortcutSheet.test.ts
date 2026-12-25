@@ -159,6 +159,25 @@ describe('active versus elsewhere', () => {
     ])
   })
 
+  test('one press spelled two ways: a command does not take it from itself, and Shift goes first', () => {
+    const run = () => {}
+    const twice = sheet([{ id: 'x', title: 'X', keybindings: ['mod+?', 'mod+shift+/'], run }], {})
+    expect(flat(twice.active)).toEqual(['x'])
+    expect(twice.elsewhere).toEqual([])
+    const two = sheet(
+      [
+        { id: 'slash', title: 'Slash', keybinding: 'mod+shift+/', run },
+        { id: 'question', title: 'Question', keybinding: 'mod+?', run },
+      ],
+      {},
+    )
+    expect(flat(two.active)).toEqual(['slash'])
+    expect(two.elsewhere[0]!.rows[0]).toMatchObject({
+      key: 'question',
+      note: 'Taken here by Slash',
+    })
+  })
+
   test('display-only rows land under their declared context', () => {
     const s = sheet([], {}, [
       { from: 'notes', id: 'bold', title: 'Bold', keybinding: 'mod+b', context: 'Editor' },

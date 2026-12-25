@@ -35,6 +35,36 @@ export function commandChords(
 }
 
 /**
+ * The command that runs under `id`: its latest registration.
+ *
+ * @experimental
+ */
+export function findCommand(
+  commands: readonly WindowCommand[],
+  id: string,
+): WindowCommand | undefined {
+  return commands.findLast((command) => command.id === id)
+}
+
+/**
+ * Does the press match a chord of this command? For a surface that answers a
+ * command itself; in a text control a chord that types text is left to the field.
+ *
+ * @experimental
+ */
+export function pressesCommand(
+  event: KeyboardEvent,
+  command: WindowCommand | undefined,
+  os: KeybindingOs,
+): boolean {
+  return commandChords(command).some(
+    (chord) =>
+      (isAppChord(chord) || !isEditableEvent(event)) &&
+      matchChord(event, chord, os, { allowEditable: true }),
+  )
+}
+
+/**
  * The entries of these commands, in registration order.
  *
  * @experimental
@@ -51,13 +81,30 @@ export function keybindingEntries(commands: readonly WindowCommand[]): Keybindin
   )
 }
 
+const namesShift = (entry: { keybinding: string }) => parseChord(entry.keybinding).shift
+
+/**
+ * The one of these entries, which all answer one press, that runs. A chord that
+ * names Shift exactly as it is held goes before one that matches only because
+ * the layout needs Shift to type its symbol or digit (Shift+7 types `/` on a
+ * German keyboard, so it matches both `mod+/` and `mod+shift+7`). Then
+ * `pickBinding` decides.
+ *
+ * @experimental
+ */
+export function pickSpelled<E extends BoundCommand & { keybinding: string }>(
+  candidates: readonly E[],
+  shiftHeld: boolean,
+  context: PressContext,
+): E | undefined {
+  const asHeld = candidates.filter((entry) => namesShift(entry) === shiftHeld)
+  return pickBinding(asHeld, context) ?? pickBinding(candidates, context)
+}
+
 /**
  * The entry a key press runs, or undefined for none. The window dispatcher and
- * the terminal's key routing both call this, so they cannot disagree. A chord
- * that names Shift exactly as it is held goes before one that matches only
- * because the layout needs Shift to type its symbol or digit (Shift+7 types `/`
- * on a German keyboard, so it matches both `mod+/` and `mod+shift+7`). Then
- * `pickBinding` decides.
+ * the terminal's key routing both call this, so they cannot disagree.
+ * {@link pickSpelled} chooses among the entries that match.
  *
  * @experimental
  */
@@ -70,9 +117,7 @@ export function pickPress<E extends BoundCommand & { keybinding: string }>(
   const candidates = entries.filter((entry) =>
     matchChord(event, entry.keybinding, os, { allowEditable: true }),
   )
-  if (candidates.length === 0) return undefined
-  const sameShift = candidates.filter((e) => parseChord(e.keybinding).shift === event.shiftKey)
-  return pickBinding(sameShift, context) ?? pickBinding(candidates, context)
+  return candidates.length === 0 ? undefined : pickSpelled(candidates, event.shiftKey, context)
 }
 
 /** The most context-key assignments {@link canHoldTogether} tries. */
@@ -121,7 +166,9 @@ export function canHoldTogether(a: string, b: string): boolean | undefined {
 /**
  * Two commands on one chord.
  *
- * - `conflict`: both can be the one to run, and only registration order decides.
+ * - `conflict`: both can answer, and nothing they declare on purpose decides. The
+ *   one that spells out Shift runs (`mod+shift+/` before `mod+?`), else the one
+ *   registered later.
  * - `override`: one has a `when` and the other none, so the first wins while its
  *   clause holds. This is how a command takes a chord over on purpose.
  *
@@ -132,10 +179,42 @@ export interface ChordConflict<E = KeybindingEntry> {
   chord: string
   /** In registration order. For an `override`, `winner` says which one has the `when`. */
   entries: readonly [E, E]
-  /** The entry that runs where both could: the gated one, else the later one. */
+  /** The entry that runs where both could. */
   winner: E
   /** True when the clauses name too many keys to decide, so it is reported to be safe. */
   undecided?: true
+}
+
+/**
+ * The entries by the press they answer ({@link chordIdentity}), one per command:
+ * where a command spells the press twice, the spelling that runs.
+ *
+ * @experimental
+ */
+export function entriesByPress(
+  entries: readonly KeybindingEntry[],
+  os: KeybindingOs,
+): Map<string, KeybindingEntry[]> {
+  const byPress = new Map<string, KeybindingEntry[]>()
+  for (const entry of entries) {
+    const id = chordIdentity(entry.keybinding, os)
+    const sharing = byPress.get(id) ?? []
+    byPress.set(id, sharing)
+    const twin = sharing.findIndex((other) => other.command === entry.command)
+    if (twin === -1) sharing.push(entry)
+    else if (namesShift(entry) && !namesShift(sharing[twin]!)) sharing[twin] = entry
+  }
+  return byPress
+}
+
+/**
+ * What a developer reads about a `conflict`.
+ *
+ * @experimental
+ */
+export function describeConflict({ chord, entries, winner }: ChordConflict): string {
+  const ids = entries.map((entry) => entry.command.id)
+  return `${ids.join(' and ')} both claim ${chord}; ${winner.command.id} runs where both can`
 }
 
 /**
@@ -150,23 +229,23 @@ export function findChordConflicts(
   os: KeybindingOs,
 ): ChordConflict[] {
   const latest = new Map(entries.map((entry) => [entry.command.id, entry.command]))
-  const byChord = new Map<string, KeybindingEntry[]>()
-  for (const entry of entries) {
-    if (latest.get(entry.command.id) !== entry.command) continue
-    const id = chordIdentity(entry.keybinding, os)
-    const sharing = byChord.get(id) ?? []
-    // One command may spell a chord twice (`mod+k` and `ctrl+k` off macOS).
-    if (!sharing.some((e) => e.command === entry.command)) sharing.push(entry)
-    byChord.set(id, sharing)
-  }
+  const live = entries.filter((entry) => latest.get(entry.command.id) === entry.command)
   const found: ChordConflict[] = []
-  for (const [chord, sharing] of byChord) {
+  for (const [chord, sharing] of entriesByPress(live, os)) {
     for (const [i, first] of sharing.entries()) {
       for (const second of sharing.slice(i + 1)) {
         const pair = { chord, entries: [first, second] as const }
+        const spelled =
+          namesShift(first) === namesShift(second) ? undefined : namesShift(first) ? first : second
         if ((first.when === undefined) !== (second.when === undefined)) {
-          const winner = first.when === undefined ? second : first
-          found.push({ ...pair, kind: 'override', winner })
+          const gated = first.when === undefined ? second : first
+          // An ungated chord that names Shift always runs first, so the gated one never does.
+          const unreachable = spelled !== undefined && spelled !== gated
+          found.push(
+            unreachable
+              ? { ...pair, kind: 'conflict', winner: spelled }
+              : { ...pair, kind: 'override', winner: gated },
+          )
           continue
         }
         const together =
@@ -177,7 +256,7 @@ export function findChordConflicts(
         found.push({
           ...pair,
           kind: 'conflict',
-          winner: second,
+          winner: spelled ?? second,
           ...(together === undefined ? { undecided: true as const } : {}),
         })
       }

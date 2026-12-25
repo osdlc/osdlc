@@ -98,11 +98,9 @@ function resetStatus(): void {
   alternatives.value = 0
 }
 
-/** The chords of the command that opens command mode, as this window has them. */
+const COMMAND_MODE = 'shell.commandPaletteCommands'
 const windowCommands = useWindowCommands()
-const commandsChords = computed(() =>
-  commandChords(windowCommands.value.findLast((c) => c.id === 'shell.commandPaletteCommands')),
-)
+const commandModeHint = useCommandHint(COMMAND_MODE)
 
 /**
  * The bar's default hints plus the two ways to commands, which  requires
@@ -121,7 +119,7 @@ const hints = computed(() => [
   ...(alternatives.value > 1 ? [{ keys: '↑↓', label: 'alternatives' }] : []),
   { keys: '⎋', label: 'clear' },
   {
-    keys: ['>', ...commandsChords.value.slice(0, 1).map((chord) => chordHint(chord, os.value))],
+    keys: ['>', ...(commandModeHint.value ? [commandModeHint.value] : [])],
     label: 'commands',
   },
 ])
@@ -133,9 +131,7 @@ const hints = computed(() => [
  * outside a text control; that second `switchToCommands` changes nothing.
  */
 function isCommandsChord(event: KeyboardEvent): boolean {
-  return commandsChords.value.some((chord) =>
-    matchChord(event, chord, os.value, { allowEditable: true }),
-  )
+  return pressesCommand(event, findCommand(windowCommands.value, COMMAND_MODE), os.value)
 }
 
 function onKeydown(event: KeyboardEvent): void {

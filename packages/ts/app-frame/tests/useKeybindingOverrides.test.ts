@@ -92,9 +92,33 @@ describe('useKeybindingOverrides', () => {
     expect(error.value).toBeNull()
   })
 
-  test('a chord that names no key is refused before anything is saved', () => {
-    expect(() => useKeybindingOverrides().set('a', ['mod+'])).toThrow('not a keyboard shortcut')
+  test('a chord that names no key is refused, and says why', async () => {
+    const { set, error } = useKeybindingOverrides()
+    expect(await set('a', ['mod+'])).toBe(false)
+    expect(String(error.value)).toContain('not a keyboard shortcut: "mod+"')
     expect(saved).toEqual({})
+  })
+
+  test('a change keeps stored entries it cannot read', async () => {
+    saved[KEYBINDINGS_NAMESPACE] = JSON.stringify({
+      later: 1,
+      overrides: { a: ['mod+u', 'mod+'], b: 'mod+b' },
+    })
+    const { overrides, set } = useKeybindingOverrides()
+    await set('c', ['mod+i'])
+    expect(overrides.value).toEqual({ a: ['mod+u'], c: ['mod+i'] })
+    expect(store()).toEqual({
+      later: 1,
+      overrides: { a: ['mod+u', 'mod+'], b: 'mod+b', c: ['mod+i'] },
+    })
+  })
+
+  test('a change does not overwrite a store it cannot read', async () => {
+    saved[KEYBINDINGS_NAMESPACE] = '{'
+    const { set, error } = useKeybindingOverrides()
+    expect(await set('a', ['mod+u'])).toBe(false)
+    expect(error.value).toBeInstanceOf(Error)
+    expect(saved[KEYBINDINGS_NAMESPACE]).toBe('{')
   })
 
   test('an unreadable store is reported, and does not lose what this window has', async () => {
@@ -109,12 +133,12 @@ describe('useKeybindingOverrides', () => {
   })
 })
 
-test('parseKeybindingOverrides keeps only lists of chords', () => {
+test('parseKeybindingOverrides keeps only chords it can match', () => {
   expect(
     parseKeybindingOverrides({
-      overrides: { a: ['mod+u'], b: 'mod+u', c: ['mod+'], d: [1], e: [] },
+      overrides: { a: ['mod+u'], b: 'mod+u', c: ['mod+'], d: [1], e: [], f: ['mod+', 'mod+f'] },
     }),
-  ).toEqual({ a: ['mod+u'], e: [] })
+  ).toEqual({ a: ['mod+u'], e: [], f: ['mod+f'] })
   for (const value of [undefined, null, {}, { overrides: [] }, { overrides: 'x' }]) {
     expect(parseKeybindingOverrides(value)).toEqual({})
   }

@@ -12,7 +12,7 @@ import {
   type KeybindingRuntime,
 } from './keybinding'
 import { chordIdentity, pickBinding } from './keybindingPick'
-import { commandChords, keybindingEntries, type KeybindingEntry } from './keybindingRegistry'
+import { commandChords, entriesByPress, keybindingEntries, pickSpelled } from './keybindingRegistry'
 import { parseWhen, type ContextValue, type WhenExpression } from './when'
 
 /**
@@ -197,13 +197,7 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   for (const command of input.commands) latest.set(command.id, command)
 
   const identity = (chord: string) => chordIdentity(chord, input.env.os)
-  const byChord = new Map<string, KeybindingEntry[]>()
-  for (const entry of keybindingEntries([...latest.values()])) {
-    const id = identity(entry.keybinding)
-    const list = byChord.get(id)
-    if (list) list.push(entry)
-    else byChord.set(id, [entry])
-  }
+  const byChord = entriesByPress(keybindingEntries([...latest.values()]), input.env.os)
 
   const press = {
     editable: Boolean(input.snapshot('inputFocus')),
@@ -251,7 +245,8 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
 
   for (const [chord, candidates] of byChord) {
     const taker = takenBy.get(chord)
-    const winner = taker === undefined ? pickBinding(candidates, press) : undefined
+    const shiftHeld = candidates.some((entry) => parseChord(entry.keybinding).shift)
+    const winner = taker === undefined ? pickSpelled(candidates, shiftHeld, press) : undefined
     for (const entry of candidates) {
       const { command } = entry
       const row = rowFor(command, entry.keybinding)

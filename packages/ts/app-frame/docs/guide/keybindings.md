@@ -45,7 +45,7 @@ command, whether it is the primary chord, and whether the person chose it.
 
 ## Conflicts
 
-Rule 3 means two commands on one chord can depend on load order. `findChordConflicts(entries, os)`
+Rule 3 means which of two commands on one chord runs can depend on load order. `findChordConflicts(entries, os)`
 lists each such pair:
 
 | Two commands on one chord                 | Result                                       |
@@ -60,7 +60,8 @@ each other, such as `panelFocus.a` and `panelFocus.b`, so say so in a clause: `a
 too many keys to try is listed as a conflict with `undecided: true`.
 
 Chords are compared as a US keyboard types them, so `mod+?` and `mod+shift+/` are one chord. On
-another layout such a pair can be two different presses.
+another layout such a pair can be two different presses. By rule 1 the one that names Shift runs, so
+it is a `conflict` when a command without a `when` names Shift and hides one that has a `when`.
 
 In development the frame logs a warning for each conflict in the window. To fail a test instead,
 check the commands your app registers:
@@ -78,7 +79,7 @@ expect(conflicts.filter((c) => c.kind === 'conflict')).toEqual([])
 ## A person's own shortcuts
 
 Settings has a "Keyboard shortcuts" section, which `shell.openKeyboardShortcuts` opens from the
-palette. It lists every command with its chords, where they work and any conflict. A person can
+palette. It lists every command of the main window with its chords, where they work and any conflict. A person can
 change the shortcut, add another, remove it, or reset it. `appConfig.shell.hiddenSettings` with
 `shell.keybindings` leaves the section and that command out.
 

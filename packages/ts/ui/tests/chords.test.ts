@@ -419,6 +419,12 @@ describe('chordFromEvent', () => {
     ['linux', { key: '+', code: 'NumpadAdd', ctrlKey: true }, 'mod++'],
     // Option types another character, so the letter on the key is what counts.
     ['mac', { key: 'ß', code: 'KeyS', altKey: true }, 'alt+s'],
+    ['mac', { key: '\u00a0', code: 'Space', altKey: true }, 'alt+space'],
+    ['mac', { key: 'Dead', code: 'KeyE', altKey: true }, 'alt+e'],
+    // A layout of another script, and one that is only another Latin arrangement.
+    ['linux', { key: 'ы', code: 'KeyS', ctrlKey: true }, 'mod+s'],
+    ['linux', { key: 'a', code: 'KeyQ', ctrlKey: true }, 'mod+a'],
+    ['windows', { key: 'ContextMenu', code: 'ContextMenu' }, 'contextmenu'],
   ] as const)('%s: %j spells %s, and the chord matches the press again', (os, init, chord) => {
     const event = keydown(init)
     expect(chordFromEvent(event, os)).toBe(chord)

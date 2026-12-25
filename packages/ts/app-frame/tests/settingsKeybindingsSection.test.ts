@@ -169,6 +169,20 @@ describe('Settings ▸ Keyboard shortcuts', () => {
     await vi.waitFor(() => expect(chordsOf('notes.new')).toEqual(['⌘U', '⌘I', '⌘J', '⌘B']))
   })
 
+  test('adding a press the command already has, spelled another way, replaces it', async () => {
+    await mount()
+    await click('notes.sync', 'change')
+    await press({ key: 'j', code: 'KeyJ', metaKey: true, shiftKey: true })
+    await vi.waitFor(() => expect(chordsOf('notes.sync')).toHaveLength(1))
+    await useKeybindingOverrides().set('notes.sync', ['mod+shift+]'])
+    await nextTick()
+    await click('notes.sync', 'add')
+    await press({ key: '}', code: 'BracketRight', metaKey: true, shiftKey: true })
+    await vi.waitFor(() =>
+      expect(useKeybindingOverrides().overrides.value['notes.sync']).toEqual(['mod+shift+}']),
+    )
+  })
+
   test('Escape cancels, and a new conflict shows at once', async () => {
     await mount()
     await click('notes.sync', 'change')

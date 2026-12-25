@@ -17,6 +17,7 @@ import {
 import { createKeyHandler } from '@osdlc/terminal-vue/core'
 import { createTerminalModule, type TerminalFrameHost } from '@osdlc/terminal-vue/module'
 import { isAppChord, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
+import { terminalCommandPicker } from '../app/utils/pickTerminalCommand.ts'
 
 beforeAll(() => {
   Object.assign(globalThis, { isAppChord, matchChord, parseChord })
@@ -79,15 +80,20 @@ function pressInTerminal(
 ) {
   const entries = keybindingEntries(resolve(os, overrides))
   const held: Record<string, boolean> = { terminalFocus: true, inputFocus: true }
-  const choose = (event: KeyboardEvent, editable: boolean) =>
+  const pickCommand = terminalCommandPicker(
+    () => entries,
+    () => os,
+    () => undefined,
+  )
+  const dispatch = (event: KeyboardEvent) =>
     pickPress(entries, event, os, {
-      editable,
+      editable: true,
       handled: event.defaultPrevented,
       lookup: (key) => held[key],
     })?.command
   const run = vi.fn()
   const handler = createKeyHandler({
-    pick: (event) => choose(event, false),
+    pick: (event) => pickCommand(event, held),
     config: () => ({ commandsToSkipShell: [], sendKeybindingsToShell: false }),
     run: (command) => run(command.id),
     mac: () => os === 'mac',
@@ -97,7 +103,7 @@ function pressInTerminal(
   const event = new KeyboardEvent('keydown', { cancelable: true, bubbles: true, ...init })
   const stop = vi.spyOn(event, 'stopPropagation')
   const toShell = handler(event)
-  const dispatched = stop.mock.calls.length === 0 ? choose(event, true)?.id : undefined
+  const dispatched = stop.mock.calls.length === 0 ? dispatch(event)?.id : undefined
   return { toShell, handler: run.mock.calls[0]?.[0] as string | undefined, dispatched }
 }
 

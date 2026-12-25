@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { effectScope, ref, type EffectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -64,6 +64,20 @@ describe('useChordRecorder', () => {
     scope.stop()
     expect(press({ key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented).toBe(false)
     expect(record).not.toHaveBeenCalled()
+  })
+
+  test.each(['Tab', 'Backspace'])('%s ends it with nothing recorded', (key) => {
+    const record = vi.fn()
+    recorder.start(record)
+    press({ key, code: key })
+    expect(recorder.recording.value).toBe(false)
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  test('leaving the window ends it', () => {
+    recorder.start(vi.fn())
+    window.dispatchEvent(new Event('blur'))
+    expect(recorder.recording.value).toBe(false)
   })
 
   test('starting again replaces the waiting session', () => {

@@ -2,7 +2,7 @@
 "@osdlc/app-frame": minor
 ---
 
-Let a person change keyboard shortcuts, and let a command have several. See `docs/guide/keybindings.md`.
+Added: a person can change keyboard shortcuts, and a command can have several. See `docs/guide/keybindings.md`.
 
 - `keybinding` takes a list of chords, at the top level or inside a runtime and OS map. The first one shows in menus and the palette. `resolveChords` gives them all and `commandChords` reads them off a window command.
 - Settings has a "Keyboard shortcuts" section that lists every command, marks conflicts, and changes, adds, removes and resets shortcuts. The new command `shell.openKeyboardShortcuts` opens it. The changes are saved through the settings transport in the namespace `keybindings`, and `useKeybindingOverrides()` reads and writes them.

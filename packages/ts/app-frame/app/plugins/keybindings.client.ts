@@ -8,7 +8,7 @@ import {
   KEYBINDINGS_NAMESPACE,
   loadKeybindingOverrides,
 } from '../composables/useKeybindingOverrides'
-import { findChordConflicts } from '../utils/keybindingRegistry'
+import { describeConflict, findChordConflicts } from '../utils/keybindingRegistry'
 
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook('app:created', () => void loadKeybindingOverrides())
@@ -27,14 +27,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   watch(
     () => findChordConflicts(entries.value, os.value),
     (conflicts) => {
-      for (const { kind, chord, entries: pair, winner } of conflicts) {
-        const ids = pair.map((entry) => entry.command.id)
-        const key = [chord, ...ids].join(' ')
-        if (kind !== 'conflict' || warned.has(key)) continue
-        warned.add(key)
-        console.warn(
-          `[keybindings] ${ids.join(' and ')} both claim ${chord}; ${winner.command.id} runs, because it registered last`,
-        )
+      for (const conflict of conflicts) {
+        const message = describeConflict(conflict)
+        if (conflict.kind !== 'conflict' || warned.has(message)) continue
+        warned.add(message)
+        console.warn(`[keybindings] ${message}`)
       }
     },
     { immediate: true },
