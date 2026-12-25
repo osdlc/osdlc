@@ -1,11 +1,11 @@
 /**
  * The README's examples, run through the package name: the settings, the
- * shape checks as data, and the affected pick.
+ * shape checks as data, and the affected picks.
  */
 
 import { expect, test } from 'vitest'
 
-import { OSDLC, pick, readConfig, shapeRs, shapeTs } from '@osdlc/package-checks'
+import { OSDLC, pick, pickCrates, readConfig, shapeRs, shapeTs } from '@osdlc/package-checks'
 
 test('settings override osdlc rules', () => {
   const settings = readConfig({
@@ -34,4 +34,17 @@ test('a pull request picks the packages it changed and their dependents', () => 
     'packages/ts/app',
     'packages/ts/lib',
   ])
+})
+
+test('a pull request picks the crates it changed and their dependents', () => {
+  const crates = new Map([
+    ['packages/rust/lib', { name: 'lib', dependsOn: [], inherits: [] }],
+    ['packages/rust/app', { name: 'app', dependsOn: ['packages/rust/lib'], inherits: [] }],
+    ['packages/rust/other', { name: 'other', dependsOn: [], inherits: [] }],
+  ])
+  const files = ['packages/rust/lib/src/lib.rs']
+  expect(pickCrates({ event: 'pull_request', files, crates, settings: OSDLC })).toEqual({
+    all: false,
+    crates: ['app', 'lib'],
+  })
 })
