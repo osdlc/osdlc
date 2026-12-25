@@ -401,15 +401,20 @@ describe('which row is active', () => {
       expect(palette.activeKey.value).toBe('b')
     })
 
-    test('a finger that moves over a row, as when scrolling, does not pick it', async () => {
+    test('a finger that moves over a row, as when scrolling, changes nothing', async () => {
       const groups = shallowRef(ranked('a', 'b', 'c'))
-      const { options, palette } = setup({ groups, filter: 'none' })
-      const touch = Object.assign(new Event('pointermove'), { pointerType: 'touch' })
-      options()[1]!.dispatchEvent(touch)
-      expect(palette.activeKey.value).toBe('b')
+      const { input, options, palette } = setup({ groups, filter: 'none' })
+      const touch = (index: number) =>
+        options()[index]!.dispatchEvent(
+          Object.assign(new Event('pointermove'), { pointerType: 'touch' }),
+        )
+      touch(1)
+      expect(palette.activeKey.value).toBe('a')
+      press(input, 'ArrowDown')
+      touch(2)
       groups.value = ranked('c', 'a', 'b')
       await nextTick()
-      expect(palette.activeKey.value).toBe('c')
+      expect(palette.activeKey.value).toBe('b')
     })
 
     test('reopening forgets it', async () => {

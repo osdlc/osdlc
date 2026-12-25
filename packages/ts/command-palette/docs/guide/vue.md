@@ -72,12 +72,13 @@ Bind each getter's result with `v-bind`:
 
 With `filter: 'none'` or a ranker, which row is active after `groups` changes depends on whether the
 person has moved to a row, with an arrow key or the pointer, since the query or the scope last changed
-or the palette opened (a finger that scrolls the list does not count):
+or the palette opened:
 
 - **They have not.** The top hit becomes active, since the rows are a new ranking.
 - **They have.** Their row stays active wherever it now is. An arrow key's row is scrolled back into
   view if the new rows moved it. If the row is gone or disabled, the top hit becomes active.
 
+A finger does not make a row active, since it may be scrolling the list. A tap chooses the row.
 A row can move under a resting pointer, and a click chooses the row that is there. With the local
 filter, the active row stays while it can be chosen.
 
