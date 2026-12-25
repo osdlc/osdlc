@@ -34,7 +34,7 @@ case in the family:
 
    ```sh
    cd packages/rust
-   cargo run -p yaml-splice --example conformance-write
+   cargo run -p yaml-splice --example yaml-splice-conformance-write
    ```
 
 3. Make the same change here, so `tests/conformance.test.ts` passes.
