@@ -278,13 +278,13 @@ fn gate_flags_read_no_store() {
     // Windows reports a path through a file as not found, which reads as no grant.
     #[cfg(unix)]
     assert!(matches!(
-        resolve_exec_gate(&store, dir.path(), true, None),
+        resolve_exec_gate(&store, &dir.path().join("repo"), true, None),
         Err(TrustError::Io { .. })
     ));
-    let allowed = resolve_exec_gate(&store, dir.path(), true, Some(true)).unwrap();
+    let allowed = resolve_exec_gate(&store, &dir.path().join("repo"), true, Some(true)).unwrap();
     assert!(allowed.allow_exec);
     assert_eq!(allowed.reason, GateReason::AllowedByFlag);
-    let off = resolve_exec_gate(&store, dir.path(), true, Some(false)).unwrap();
+    let off = resolve_exec_gate(&store, &dir.path().join("repo"), true, Some(false)).unwrap();
     assert!(!off.allow_exec);
     assert_eq!(off.reason, GateReason::ConfiguredOff);
 }
@@ -531,4 +531,168 @@ fn a_root_whose_real_path_is_too_long_is_refused() {
     }
     assert!(store.is_trusted(&base.join("good")).unwrap());
     assert!(!store.is_trusted(&base.join("bad")).unwrap());
+}
+
+/// Nothing in the store is a grant for `root`, and none can be written there.
+fn refused_inside(store: &TrustStore, root: &Path) -> bool {
+    let gate = resolve_exec_gate(store, root, true, None).unwrap();
+    let refused = matches!(store.trust(root), Err(TrustError::StoreInRepository { .. }));
+    refused && !store.is_trusted(root).unwrap() && gate.reason == GateReason::Untrusted
+}
+
+#[test]
+fn a_store_inside_the_repository_is_refused() {
+    let (dir, _, repo) = store_and_repo();
+    for inside in [repo.join(".t"), repo.join("deep/new/trusted"), repo.clone()] {
+        let store = TrustStore::at(inside.clone());
+        assert!(refused_inside(&store, &repo));
+        match store.trust(&repo) {
+            Err(TrustError::StoreInRepository { store: at, root }) => {
+                assert_eq!(at, inside);
+                assert_eq!(root, store.resolve_root(&repo).unwrap());
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            resolve_exec_gate(&store, &repo, true, Some(true))
+                .unwrap()
+                .allow_exec
+        );
+        // Another repository's grant is not this folder's to write.
+        assert!(!store.is_trusted(&dir.path().join("other")).unwrap());
+    }
+    for outside in [dir.path().join("repo-state"), repo.join("../state2")] {
+        let store = TrustStore::at(outside);
+        store.trust(&repo).unwrap();
+        assert!(store.is_trusted(&repo).unwrap());
+    }
+}
+
+#[test]
+fn a_grant_in_a_store_inside_the_repository_can_be_removed() {
+    let (_dir, store, repo) = store_and_repo();
+    let from = store.trust(&repo).unwrap().marker;
+    let inside = TrustStore::at(repo.join(".t"));
+    std::fs::create_dir(inside.dir()).unwrap();
+    std::fs::copy(&from, inside.dir().join(from.file_name().unwrap())).unwrap();
+    assert!(refused_inside(&inside, &repo));
+    assert!(inside.untrust(&repo).unwrap());
+    assert!(inside.list().unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_store_that_links_into_or_out_of_the_repository_is_refused() {
+    let (dir, _, repo) = store_and_repo();
+    let link = |to: &Path, at: &Path| std::os::unix::fs::symlink(to, at).unwrap();
+    std::fs::create_dir(repo.join("state")).unwrap();
+    std::fs::create_dir(dir.path().join("away")).unwrap();
+    link(&repo.join("state"), &dir.path().join("link"));
+    link(&dir.path().join("away"), &repo.join("out"));
+    for at in [dir.path().join("link/trusted"), repo.join("out/trusted")] {
+        assert!(refused_inside(&TrustStore::at(at), &repo));
+    }
+}
+
+/// A main checkout and a worktree, with the files `git worktree add` writes, and the worktree's
+/// own git folder.
+fn main_and_worktree(base: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let (main, worktree) = (base.join("main"), base.join("wt"));
+    let own = main.join(".git/worktrees/wt");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::create_dir(&worktree).unwrap();
+    let write = |file: PathBuf, text: String| std::fs::write(file, text).unwrap();
+    write(
+        worktree.join(".git"),
+        format!("gitdir: {}\n", own.display()),
+    );
+    write(own.join("commondir"), "../..\n".to_owned());
+    write(
+        own.join("gitdir"),
+        format!("{}\n", worktree.join(".git").display()),
+    );
+    (main, worktree, own)
+}
+
+#[test]
+fn a_registered_worktree_shares_only_when_the_store_opts_in() {
+    let (dir, store, _) = store_and_repo();
+    let (main, worktree, _) = main_and_worktree(dir.path());
+    let shared = store.clone().share_with_worktrees();
+    store.trust(&main).unwrap();
+    assert!(!store.is_trusted(&worktree).unwrap());
+    assert!(shared.is_trusted(&worktree).unwrap());
+    assert!(
+        resolve_exec_gate(&shared, &worktree, true, None)
+            .unwrap()
+            .allow_exec
+    );
+
+    // Removed, and given again, from the worktree.
+    assert!(shared.untrust(&worktree).unwrap());
+    assert!(!shared.is_trusted(&main).unwrap());
+    let given = shared.trust(&worktree).unwrap();
+    assert_eq!(given.root, shared.resolve_root(&main).unwrap());
+    assert_eq!(given.marker, shared.marker_path(&worktree).unwrap());
+
+    // A grant of the worktree's own, from before, counts, and `untrust` removes both.
+    store.trust(&worktree).unwrap();
+    assert!(shared.untrust(&worktree).unwrap());
+    assert!(store.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_folder_its_main_checkout_has_not_registered_shares_nothing() {
+    let (dir, store, _) = store_and_repo();
+    let (main, worktree, own) = main_and_worktree(dir.path());
+    let shared = store.share_with_worktrees();
+    shared.trust(&main).unwrap();
+
+    // The worktree's `.git` file, copied to another folder.
+    let folder = dir.path().join("claims");
+    std::fs::create_dir(&folder).unwrap();
+    let dot_git = folder.join(".git");
+    std::fs::copy(worktree.join(".git"), &dot_git).unwrap();
+    assert!(!shared.is_trusted(&folder).unwrap());
+    for text in [
+        format!("gitdir: {}\n", main.join(".git").display()),
+        "gitdir: \n".to_owned(),
+        "nonsense".to_owned(),
+    ] {
+        std::fs::write(&dot_git, &text).unwrap();
+        assert!(!shared.is_trusted(&folder).unwrap(), "{text}");
+    }
+    // A registration of its own that names the main checkout as the common folder.
+    let fake = folder.join("x/.git/worktrees/wt");
+    std::fs::create_dir_all(&fake).unwrap();
+    std::fs::write(fake.join("gitdir"), dot_git.to_str().unwrap()).unwrap();
+    std::fs::write(fake.join("commondir"), main.join(".git").to_str().unwrap()).unwrap();
+    std::fs::write(&dot_git, format!("gitdir: {}\n", fake.display())).unwrap();
+    assert!(!shared.is_trusted(&folder).unwrap());
+
+    #[cfg(unix)]
+    {
+        let inner = worktree.join("unpacked");
+        std::fs::create_dir(&inner).unwrap();
+        std::os::unix::fs::symlink("../.git", inner.join(".git")).unwrap();
+        assert!(!shared.is_trusted(&inner).unwrap());
+    }
+
+    // Relative paths, as `worktree.useRelativePaths` writes them.
+    std::fs::write(own.join("gitdir"), "../../../../wt/.git\n").unwrap();
+    std::fs::write(worktree.join(".git"), "gitdir: ../main/.git/worktrees/wt\n").unwrap();
+    assert!(shared.is_trusted(&worktree).unwrap());
+    // Git has forgotten the worktree.
+    std::fs::remove_dir_all(&own).unwrap();
+    assert!(!shared.is_trusted(&worktree).unwrap());
+}
+
+#[test]
+fn a_store_inside_a_worktree_or_its_main_checkout_is_refused() {
+    let (dir, _, _) = store_and_repo();
+    let (main, worktree, _) = main_and_worktree(dir.path());
+    for inside in [worktree.join(".t"), main.join(".t")] {
+        let store = TrustStore::at(inside).share_with_worktrees();
+        assert!(refused_inside(&store, &worktree));
+    }
 }

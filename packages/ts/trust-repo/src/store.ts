@@ -127,6 +127,7 @@ import { systemBaseDirs, TieredDirs, type EnvVars, type ResolveOptions } from '@
 
 import { homeDir } from './home.ts'
 import { resolveTrustRoot } from './paths.ts'
+import { isStoreInside, mainCheckoutOf, TrustStoreInRepositoryError } from './placement.ts'
 import { xdgHome } from './xdg.ts'
 
 /**
@@ -578,6 +579,15 @@ export interface TrustStoreOptions {
    * home to add `tool` and `trusted` to.
    */
   dir?: string
+  /**
+   * Let a linked worktree share the grant of its main checkout. Off by
+   * default, since it widens what a grant covers: one grant then covers every
+   * branch checked out in a worktree. The main checkout's own `.git` must have
+   * the worktree registered. `isTrusted` then also takes the main checkout's
+   * grants, `trust` records the grant for the main checkout, and `untrust` and
+   * `untrustAll` remove both.
+   */
+  shareWorktrees?: boolean
 }
 
 /**
@@ -664,6 +674,8 @@ export interface TrustStore {
    * a grant for `scope`. A marker is a grant only when it holds the key and
    * scope it is named after, so an empty, blank or damaged one is not.
    * {@link list} and {@link listGrants} skip such markers too, so they agree.
+   * Nothing in a store that is inside the root is a grant for it, since the
+   * repository could have written it.
    */
   isTrusted(key: TrustKey, scope?: string): Promise<boolean>
   /**
@@ -755,6 +767,24 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
     return scope === WHOLE_REPO_SCOPE
       ? join(dir(), markerName(resolved))
       : join(scopesDir(resolved), scopeFileName(scope))
+  }
+
+  /**
+   * The stored keys whose grants cover `key`: first the one a new grant is
+   * written for, and after it the folder itself, when it is a worktree that
+   * shares.
+   */
+  const covering = async (key: TrustKey): Promise<[string, ...string[]]> => {
+    const resolved = await resolveKey(key)
+    if (typeof key !== 'string' || opts.shareWorktrees !== true) return [resolved]
+    const main = await mainCheckoutOf(resolved)
+    return main === null ? [resolved] : [main, resolved]
+  }
+  /** The root in `keys` that the store is inside, if any. A `{ repo }` key has no folder. */
+  const holderOfStore = async (key: TrustKey, keys: string[]): Promise<string | undefined> => {
+    if (typeof key !== 'string') return undefined
+    for (const root of keys) if (await isStoreInside(dir(), root)) return root
+    return undefined
   }
 
   /** A marker's text; empty, which is no grant, when it cannot be read. */
@@ -849,14 +879,18 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
 
     async markerPath(key, scope = WHOLE_REPO_SCOPE) {
       const normalized = normalizeScope(scope)
-      return markerPath(await resolveKey(key), normalized)
+      return markerPath((await covering(key))[0], normalized)
     },
 
     async isTrusted(key, given = WHOLE_REPO_SCOPE) {
       const scope = normalizeScope(given)
-      const resolved = await resolveKey(key)
-      if (await hasGrant(resolved, WHOLE_REPO_SCOPE)) return true
-      return scope !== WHOLE_REPO_SCOPE && hasGrant(resolved, scope)
+      const keys = await covering(key)
+      if ((await holderOfStore(key, keys)) !== undefined) return false
+      for (const resolved of keys) {
+        if (await hasGrant(resolved, WHOLE_REPO_SCOPE)) return true
+        if (scope !== WHOLE_REPO_SCOPE && (await hasGrant(resolved, scope))) return true
+      }
+      return false
     },
 
     // The check and the write are separate steps, not one atomic step.
@@ -865,7 +899,10 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
     // grants needs to care.
     async trust(key, given) {
       const scope = given === undefined ? WHOLE_REPO_SCOPE : parseTrustScope(given)
-      const resolved = await resolveKey(key)
+      const keys = await covering(key)
+      const holder = await holderOfStore(key, keys)
+      if (holder !== undefined) throw new TrustStoreInRepositoryError(dir(), holder)
+      const [resolved] = keys
       const marker = markerPath(resolved, scope)
       const alreadyTrusted = await hasGrant(resolved, scope)
       if (!alreadyTrusted) {
@@ -887,18 +924,24 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
 
     async untrust(key, scope = WHOLE_REPO_SCOPE) {
       const normalized = normalizeScope(scope)
-      return removeGrant(await resolveKey(key), normalized)
+      let removed = false
+      for (const resolved of await covering(key)) {
+        if (await removeGrant(resolved, normalized)) removed = true
+      }
+      return removed
     },
 
     // Removes by path, not by scope name: the root's marker and its whole
     // `.scopes` folder. A marker whose name no scope maps to (one written
     // for `'just '` without trimming) goes too.
     async untrustAll(key) {
-      const resolved = await resolveKey(key)
-      const removed = (await listGrants()).filter((g) => g.root === resolved).map((g) => g.scope)
-      await rm(join(dir(), markerName(resolved)), { force: true })
-      await rm(scopesDir(resolved), { recursive: true, force: true })
-      return removed
+      const keys = await covering(key)
+      const removed = (await listGrants()).filter((g) => keys.includes(g.root)).map((g) => g.scope)
+      for (const resolved of keys) {
+        await rm(join(dir(), markerName(resolved)), { force: true })
+        await rm(scopesDir(resolved), { recursive: true, force: true })
+      }
+      return keys.length === 1 ? removed : [...new Set(removed)].sort()
     },
 
     // A missing store directory is an empty list, not an error. A machine

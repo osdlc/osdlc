@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Changed
+
+- **Breaking:** a store that is the repository it is asked about, or is inside
+  it, no longer grants that repository trust, since the repository could write
+  its own grant. `trust` fails with the new `TrustError::StoreInRepository`, and
+  `is_trusted` and the gate read a grant there as none. A per-run flag,
+  `untrust` and `list` work as before. A home folder that is itself a repository
+  can no longer be trusted while the store is under it.
+
+### Added
+
+- `TrustStore::share_with_worktrees`: a linked worktree shares the grant of its
+  main checkout, when that checkout has it registered. Off unless it is called.
+
 ### Fixed
 
 - A root whose real path is too long for the system to name is refused with
