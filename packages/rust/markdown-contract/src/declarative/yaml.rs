@@ -3,7 +3,7 @@
 //! Each reader returns `Ok(None)` for an absent key and an error for a value of the
 //! wrong type, as the TS compilers do. `err` builds the caller's error variant.
 
-use serde_yaml::{Mapping, Value};
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 
@@ -14,8 +14,7 @@ pub(super) type ErrFn = fn(String) -> DeclarativeError;
 pub(super) fn render(v: Option<&Value>) -> String {
     match v {
         None => "undefined".into(),
-        Some(v) => serde_json::to_string(&crate::frontmatter::yaml_to_json(v.clone()))
-            .unwrap_or_else(|_| "?".into()),
+        Some(v) => v.to_string(),
     }
 }
 
@@ -23,18 +22,17 @@ pub(super) fn render(v: Option<&Value>) -> String {
 pub(super) fn describe(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
-        Value::Sequence(_) => "a list",
-        Value::Mapping(_) => "object",
+        Value::Array(_) => "a list",
+        Value::Object(_) => "object",
         Value::String(_) => "string",
         Value::Number(_) => "number",
         Value::Bool(_) => "boolean",
-        Value::Tagged(_) => "a tagged value",
     }
 }
 
 /// `map[key]` as a number; `{path}.{key} must be a number` otherwise.
 pub(super) fn num(
-    map: &Mapping,
+    map: &Map<String, Value>,
     key: &str,
     path: &str,
     err: ErrFn,
@@ -49,7 +47,7 @@ pub(super) fn num(
 
 /// `map[key]` as a string; `{path}.{key} must be a string` otherwise.
 pub(super) fn string<'a>(
-    map: &'a Mapping,
+    map: &'a Map<String, Value>,
     key: &str,
     path: &str,
     err: ErrFn,
@@ -64,7 +62,7 @@ pub(super) fn string<'a>(
 
 /// `map[key]` as a boolean; `{path}.{key} must be a boolean` otherwise.
 pub(super) fn boolean(
-    map: &Mapping,
+    map: &Map<String, Value>,
     key: &str,
     path: &str,
     err: ErrFn,
@@ -78,9 +76,9 @@ pub(super) fn boolean(
 }
 
 /// `map[key]` as a list of strings, or `None` when it is absent or not one.
-pub(super) fn strings(map: &Mapping, key: &str) -> Option<Vec<String>> {
+pub(super) fn strings(map: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
     map.get(key)?
-        .as_sequence()?
+        .as_array()?
         .iter()
         .map(|v| v.as_str().map(str::to_string))
         .collect()
@@ -90,7 +88,7 @@ pub(super) fn strings(map: &Mapping, key: &str) -> Option<Vec<String>> {
 /// its v2 form, a key in `outside` is named as JSON Schema outside the subset, and any
 /// other key is unknown.
 pub(super) fn check_keys(
-    map: &Mapping,
+    map: &Map<String, Value>,
     allowed: &[&str],
     path: &str,
     v1: &[(&str, &str)],
@@ -98,9 +96,7 @@ pub(super) fn check_keys(
     err: ErrFn,
 ) -> Result<(), DeclarativeError> {
     for key in map.keys() {
-        let Some(k) = key.as_str() else {
-            return Err(err(format!("{path}: keys must be strings")));
-        };
+        let k = key.as_str();
         if allowed.contains(&k) {
             continue;
         }
@@ -121,7 +117,7 @@ pub(super) fn check_keys(
 
 /// The `description:` annotation: a string, stored for `Finding.hint`.
 pub(super) fn description_of(
-    map: &Mapping,
+    map: &Map<String, Value>,
     path: &str,
     err: ErrFn,
 ) -> Result<Option<String>, DeclarativeError> {
@@ -135,6 +131,6 @@ pub(super) fn scalar_string(v: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), crate::js::num),
         Value::Null => "null".into(),
-        Value::Sequence(_) | Value::Mapping(_) | Value::Tagged(_) => render(Some(v)),
+        Value::Array(_) | Value::Object(_) => render(Some(v)),
     }
 }

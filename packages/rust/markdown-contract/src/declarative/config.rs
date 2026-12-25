@@ -9,7 +9,7 @@
 //! (ref to YAML text). [`load_config_file`] supplies a `std::fs` resolver anchored at
 //! the config file's directory.
 
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 use super::load::{compile_contract_object, load_contract};
@@ -40,14 +40,14 @@ pub fn load_config(
 }
 
 fn compile_config(
-    raw: &serde_yaml::Mapping,
+    raw: &Map<String, Value>,
     resolver: &mut ContractResolver<'_>,
 ) -> Result<CorpusConfig, DeclarativeError> {
     let contracts = match raw.get("contracts") {
-        Some(Value::Mapping(m)) => m.clone(),
-        _ => serde_yaml::Mapping::new(),
+        Some(Value::Object(m)) => m.clone(),
+        _ => Map::new(),
     };
-    let Some(Value::Sequence(rules)) = raw.get("rules") else {
+    let Some(Value::Array(rules)) = raw.get("rules") else {
         return Err(err(
             "config.rules must be a list of { include, exclude?, contract }".into(),
         ));
@@ -61,7 +61,7 @@ fn compile_config(
 }
 
 fn glob_list(v: Option<&Value>) -> Option<Vec<String>> {
-    v.and_then(Value::as_sequence)
+    v.and_then(Value::as_array)
         .map(|seq| seq.iter().map(|g| g.as_str().map(str::to_string)).collect())
         .unwrap_or(None)
 }
@@ -69,10 +69,10 @@ fn glob_list(v: Option<&Value>) -> Option<Vec<String>> {
 fn compile_rule(
     rule: &Value,
     path: &str,
-    contracts: &serde_yaml::Mapping,
+    contracts: &Map<String, Value>,
     resolver: &mut ContractResolver<'_>,
 ) -> Result<CorpusRule, DeclarativeError> {
-    let Value::Mapping(map) = rule else {
+    let Value::Object(map) = rule else {
         return Err(err(format!("{path}: a rule must be a mapping")));
     };
     let include = match glob_list(map.get("include")) {
@@ -109,7 +109,7 @@ fn compile_rule(
 fn resolve_contract(
     reference: Option<&Value>,
     path: &str,
-    contracts: &serde_yaml::Mapping,
+    contracts: &Map<String, Value>,
     resolver: &mut ContractResolver<'_>,
 ) -> Result<Contract, DeclarativeError> {
     let Some(reference) = reference else {
@@ -117,7 +117,7 @@ fn resolve_contract(
             "{path}: a rule needs a contract (a name, a .yaml path, or an inline contract)"
         )));
     };
-    if let Value::Mapping(inline) = reference {
+    if let Value::Object(inline) = reference {
         // An inline contract object needs no envelope.
         return compile_contract_object(inline);
     }
@@ -127,10 +127,7 @@ fn resolve_contract(
         )));
     };
     // A name resolves through the `contracts` map; otherwise the string is itself a path.
-    let target = contracts
-        .get(Value::String(name.into()))
-        .and_then(Value::as_str)
-        .unwrap_or(name);
+    let target = contracts.get(name).and_then(Value::as_str).unwrap_or(name);
     let lower = target.to_ascii_lowercase();
     if !(lower.ends_with(".yaml") || lower.ends_with(".yml")) {
         return Err(DeclarativeError::CodeContractRef {
