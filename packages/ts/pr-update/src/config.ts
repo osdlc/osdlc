@@ -46,9 +46,9 @@ export const prUpdateConfigSchema = z
       ),
     restack: z
       .boolean()
-      .default(false)
+      .optional()
       .describe(
-        'Update a whole stack in one run, as `update --restack` does: a PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got. `--restack` and `--no-restack` override it for one run.',
+        'Update a whole stack in one run, as `update --restack` does: a PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got. Absent, a run over a whole repository does it and a run that names PRs (`--pr`, `--branch`) does not. `true` does it in both, and a run that names PRs then updates their stack ancestors too. `false` does it in neither. `--restack` and `--no-restack` override it for one run.',
       ),
     overrides: z
       .array(

@@ -2,16 +2,16 @@
 type: decision
 schema_version: '2'
 id: D-0002
-title: Restack a whole stack in one run, opt-in
+title: Restack a whole stack in one run
 state: open/accepted
 created: '2026-11-09'
-last_reviewed: '2026-11-09'
+last_reviewed: '2026-12-25'
 tags:
   - pr-update
   - stacks
   - rebase
 ---
-# Restack a whole stack in one run, opt-in
+# Restack a whole stack in one run
 
 ## Summary
 
@@ -19,8 +19,8 @@ tags:
 that is `blocked` only because its parent is behind is updated right after
 that parent, onto the head the parent just got. A rebase replays only the
 PR's own commits, with `rebase --onto <parent's new head> <parent's old
-head>`. It is opt-in: without the flag or `pr_update.restack: true`, a blocked child waits for the next
-run, as before.
+head>`. It is on by default for a run over a whole repository, and opt-in for a
+run that names PRs (amended 2026-12-25; it was opt-in everywhere before).
 
 ^summary
 
@@ -48,7 +48,11 @@ the work is not redone.
 
 ## Decision
 
-1. **`restack` (`--restack`) is an `update` input, off by default.**
+1. **`restack` (`--restack`, `pr_update.restack`) is on by default, except in a
+   run that names PRs.**
+   - Unset, a run over a repository restacks, and a run with `--pr` or
+     `--branch` does not. `true` and `false` hold for both. The flag wins over
+     the config.
    - With it, `selectTargets` makes a `blocked` row a target when its direct
      parent is a target, marked with `stackParent`. Rows come parent first,
      so a whole chain qualifies level by level.
@@ -87,8 +91,13 @@ the work is not redone.
   parent's PR does not have would show the parent's new commits in the
   child's diff. In a rehearsal there is nothing to show, so building on the
   parent's unpushed result is exactly the preview wanted.
-- **Opt-in** because it changes how many branches one run rewrites, and
-  `--branch` takes on ancestors it did not before. A caller asks for that.
+- **On for a whole repository** because the run rewrites the branches later
+  runs would rewrite anyway, and only this run knows each parent's old head. A
+  later run has to find it in the clone's reflog, which a fresh clone or CI
+  checkout does not have.
+- **Opt-in for named PRs** because `--branch` and `--pr` would take on
+  ancestors, and may force-push them, that nobody named. A caller asks for
+  that.
 
 ## Options considered
 
@@ -101,9 +110,11 @@ nothing and covers rehearsals. Chosen.
 
 ### Default on vs opt-in
 
-On by default would make a bare run rewrite whole stacks where it used to
-rewrite one level. Opt-in was chosen. It can become the default once it has
-run on real stacks.
+On by default makes a bare run rewrite whole stacks where it used to rewrite
+one level. Opt-in was chosen at first, until it had run on real stacks. On
+2026-12-25 the owner chose on, except when a PR is named (#766). One run then
+does more: more `verify` runs, and more CI at once. `--no-restack` and
+`pr_update.restack: false` keep one level per run.
 
 ### `--fork-point` for the multi-run path
 
@@ -122,13 +133,7 @@ the plain merge base.
   `prepare`. `selectTargets` gains a fourth `options` argument.
   `UpdateOutcome`'s `updated` arm gains `builtOid`.
 - typed-git's `RebaseOptions` gains `upstream`.
-- Without `--restack`, a child of a parent rebased in an earlier run is
+- Without a restack, a child of a parent rebased in an earlier run is
   rebased with `git rebase --fork-point`. That drops the parent's old commits
   only when this clone's reflog holds them, so a fresh clone can still replay
   them. See the `--fork-point` option above.
-
-## Open questions
-
-- A `restack` config key, so a project can make it the default without
-  passing the flag every time.
-- Whether `--restack` should become the default.

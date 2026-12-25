@@ -631,8 +631,8 @@ export function updateCommand(seams: CliSeams) {
       },
       restack: {
         kind: 'tristate',
-        offHelp: 'Do not restack this run, overriding a configured pr_update.restack: true.',
-        help: "Update a whole stack in one run: a PR blocked on its parent is updated right after it, onto the parent's new head. With --pr or --branch, their stack ancestors are updated too.",
+        offHelp: 'Do not restack this run: a PR blocked on its parent waits for a later run.',
+        help: "Update a whole stack in one run: a PR blocked on its parent is updated right after it, onto the parent's new head. On by default, except with --pr or --branch: there, passing it updates the named PRs' stack ancestors too.",
       },
       retryFailed: {
         kind: 'boolean',
