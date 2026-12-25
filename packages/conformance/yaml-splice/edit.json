@@ -1,7 +1,7 @@
 {
   "family": "yaml-splice",
   "reference": "rust",
-  "referenceVersion": "0.5.2",
+  "referenceVersion": "0.5.3",
   "sections": {
     "edit": {
       "description": "Top-level edits: `editYaml`/`edit_yaml` on `input.source` (a string, or `{\"hex\": …}` for bytes that are not UTF-8) with the batch `input.edits`, each externally tagged as `Set {key, value}`, `Remove {key}` or `Rename {from, to}`. Keys match ignoring case unless `input.caseSensitive` is true. `expect.bytes` is the whole output and `expect.changed` whether any byte changed; `error.kind` is the refusal, the edit error's variant in snake_case. A mapping value lists its keys in sorted order, so an implementation that sorts object keys and one that keeps them give the same bytes.",
