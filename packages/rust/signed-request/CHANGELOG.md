@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/osdlc/osdlc/compare/signed-request/v0.1.2...signed-request/v0.1.3) - 2026-12-25
+
+### Other
+
+- read the clock again under the cache lock
+- refuse a client path that would lose a part, and correct the docs
+
 ### Fixed
 
 - `SignedClient` sent another request than the one asked for when the path held a part that `Url`

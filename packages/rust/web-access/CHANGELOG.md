@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
+
+### Other
+
+- match a read-safe prefix as documented, and prefer a read token in a share link
+- keep a visitor signed in beside other apps' cookies, and finish a settings change that closes its own page
+
 ### Fixed
 
 - A read-safe rule ending in `/*` no longer matches its own prefix with a

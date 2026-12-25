@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/osdlc/osdlc/compare/finding-formats/v0.1.3...finding-formats/v0.1.4) - 2026-12-25
+
+### Other
+
+- read lcov, SARIF and JUnit output that was refused or misread
+
 ### Fixed
 
 - lcov: a tracefile is no longer refused over a branch expression that holds a

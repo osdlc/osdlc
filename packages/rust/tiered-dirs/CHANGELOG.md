@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.11](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.10...tiered-dirs/v0.3.11) - 2026-12-25
+
+### Other
+
+- an empty or relative TMPDIR no longer puts scratch in the working directory
+
 ### Fixed
 
 - An empty or relative `TMPDIR` no longer puts `scratch()` in the working
