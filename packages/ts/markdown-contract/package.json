@@ -89,6 +89,7 @@
   "dependencies": {
     "@osdlc/cli-tool": "workspace:^",
     "@osdlc/gfm-table": "workspace:^",
+    "@osdlc/markdown-link": "workspace:^",
     "@types/mdast": "^4.0.4",
     "micromark-util-types": "^2.0.2",
     "picomatch": "^4.0.4",

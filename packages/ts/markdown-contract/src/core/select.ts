@@ -12,7 +12,7 @@
  *   heading `Learn C#`. Headings inside fenced code are not headings. A fence opens on a line of
  *   three or more backticks or tildes, up to three spaces in, and closes on a line of at least as
  *   many of the same character, whatever follows them: the rules of some agent-skill renderers,
- *   which `@osdlc/markdown-link` calls `'skill-export'`.
+ *   as the `@osdlc/markdown-link` fence scan, `Fences`, reads them under `'skill-export'`.
  * - **A section** is its heading line through the line before the next heading of the same or a
  *   shallower level, so subsections come with it.
  * - **A heading path** (`Parent#Child`) names the heading by its last segment. The segments
@@ -22,10 +22,12 @@
  *   Only when no heading has that text is it split on `#` into a path.
  * - **A block** `^id` is labelled by a marker at the end of a line (after whitespace) or alone
  *   on a line, outside fenced code. Here fences follow CommonMark, inside list items and block
- *   quotes too, as `@osdlc/markdown-link` reads them under `'commonmark'`. Alone on its line, a
- *   marker labels the paragraph, list or fenced code above it, blank lines skipped. At the end of
- *   a list item it labels that one item. At the end of any other line it labels the paragraph
- *   the line ends. A paragraph, list or fenced code is walked back to a blank line or a heading,
+ *   quotes too, as `Fences` reads them under `'commonmark'`, the scan the Rust crate uses. It
+ *   does not track lazy continuation lines: a paragraph line not indented to its list item ends
+ *   the item, so a fence indented under the item after it opens outside the item. Alone on its
+ *   line, a marker labels the paragraph, list or fenced code above it, blank lines skipped. At
+ *   the end of a list item it labels that one item. At the end of any other line it labels the
+ *   paragraph the line ends. A paragraph, list or fenced code is walked back to a blank line or a heading,
  *   and neither ends the walk inside fenced code. A marker on a heading line, or alone on the
  *   line right under a heading, selects just that heading. The marker is never part of the
  *   selection.
@@ -37,10 +39,7 @@
  * reads it: unlike JavaScript's `\s`, U+0085 counts and U+FEFF does not.
  */
 
-import type { Nodes, Root } from 'mdast'
-import type { Extension } from 'micromark-util-types'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { type CodeRules, Fences } from '@osdlc/markdown-link'
 
 /** A selection's UTF-16 offsets into the body: `body.slice(start, end)` is its source. */
 export interface BodyRange {
@@ -157,30 +156,19 @@ function withoutClosingHashes(text: string): string {
   return text
 }
 
-/** `^ {0,3}(`{3,}|~{3,})`: the character and run length of a fence marker line. */
-function fenceRun(line: string): { char: string; length: number } | undefined {
-  let at = 0
-  while (at < 3 && line.charCodeAt(at) === 0x20) at++
-  const char = line[at]
-  if (char !== '`' && char !== '~') return undefined
-  let end = at
-  while (line[end] === char) end++
-  return end - at >= 3 ? { char, length: end - at } : undefined
+/**
+ * Whether each line is part of fenced code by `rules`, its marker lines included: the
+ * `@osdlc/markdown-link` fence scan, `Fences`, one line at a time.
+ */
+function fenced(lines: Line[], rules: CodeRules): boolean[] {
+  const fences = new Fences(rules)
+  return lines.map((line) => fences.line(line.text) !== 'outside')
 }
 
 /** `atxHeading` for each line, `undefined` inside fenced code. */
 function liveHeadings(lines: Line[]): Array<AtxHeading | undefined> {
-  let open: { char: string; length: number } | undefined
-  return lines.map((line) => {
-    const run = fenceRun(line.text)
-    if (open === undefined) {
-      if (run === undefined) return atxHeading(line.text)
-      open = run
-      return undefined
-    }
-    if (run !== undefined && run.char === open.char && run.length >= open.length) open = undefined
-    return undefined
-  })
+  const inFence = fenced(lines, 'skill-export')
+  return lines.map((line, i) => (inFence[i] ? undefined : atxHeading(line.text)))
 }
 
 function selectHeadingPathIn(
@@ -260,82 +248,10 @@ export function selectHeading(body: string, selector: string): string | undefine
   return range && textOf(body, range)
 }
 
-/**
- * CommonMark with raw HTML blocks turned off: the fences of the Rust crate's `markdown_link`
- * `Fences` scan under `CodeRules::CommonMark`, which knows list items and block quotes but no
- * HTML blocks, so a fence inside `<div>` is still a fence.
- */
-const NO_HTML_BLOCKS: Extension = { disable: { null: ['htmlFlow'] } }
-const FENCE_PROCESSOR = unified()
-  .use(remarkParse)
-  .use(function noHtmlBlocks() {
-    const data = this.data()
-    data.micromarkExtensions = [...(data.micromarkExtensions ?? []), NO_HTML_BLOCKS]
-  })
-
-/** `^ {0,3}(`{3,}|~{3,})` at a code node's start: a fence, not indented code. */
-const FENCE_START = /^ {0,3}(`{3,}|~{3,})/
-
-/** Whether `line`, indent aside, is a fence run that closes a fence opened by `run`. */
-function closesFence(line: string, run: string): boolean {
-  const close = /^[ \t]*(`+|~+)[ \t]*$/.exec(line)?.[1]
-  return close !== undefined && close[0] === run[0] && close.length >= run.length
-}
-
-/**
- * Whether each line is part of fenced code, its marker lines included. The fences are the `code`
- * nodes of a CommonMark parse that start with a fence run, so a fence in a list item or a block
- * quote counts and ends where its container does. The crate's line scan reads a few lines
- * differently, a tab-indented fence line in a list item among them, since the parser follows
- * CommonMark's tab stops.
- */
-function fenced(body: string, lines: Line[]): boolean[] {
-  const mask = lines.map(() => false)
-  if (!body.includes('```') && !body.includes('~~~')) return mask
-  // These lines read a byte order mark as text, which starts no fence, and read a lone `\r` as
-  // part of its line. The parser would skip the mark and break the line, so a letter and a
-  // space stand in for them, keeping the offsets and the lines.
-  const source = body.replace(/^\uFEFF/, 'x').replace(/\r(?!\n)/g, ' ')
-  const lineAt = (offset: number): number => {
-    let low = 0
-    let high = lines.length - 1
-    while (low < high) {
-      const mid = (low + high + 1) >> 1
-      if (lines[mid]!.start <= offset) low = mid
-      else high = mid - 1
-    }
-    return low
-  }
-  const walk = (node: Nodes, inQuote: boolean): void => {
-    if (node.type === 'code') {
-      const from = node.position?.start.offset
-      const to = node.position?.end.offset
-      if (from === undefined || to === undefined) return
-      const run = FENCE_START.exec(source.slice(from))?.[1]
-      if (run === undefined) return
-      const first = lineAt(from)
-      // The end is exclusive, and may be the start of the line after the code.
-      let last = lineAt(Math.max(from, to - 1))
-      // A blank line continues a list item, so it is inside a fence the item leaves open, as it
-      // is inside one left open at the top level. A blank line ends a block quote.
-      if (!inQuote && !(last > first && closesFence(lines[last]!.text, run))) {
-        while (last + 1 < lines.length && trim(lines[last + 1]!.text) === '') last++
-      }
-      for (let i = first; i <= last; i++) mask[i] = true
-      return
-    }
-    if ('children' in node) {
-      for (const child of node.children) walk(child, inQuote || node.type === 'blockquote')
-    }
-  }
-  walk(FENCE_PROCESSOR.parse(source) as Root, false)
-  return mask
-}
-
 /** The block `^id` labels, as a range of `body`. The module doc gives the three shapes. */
 export function selectBlockRange(body: string, id: string): BodyRange | undefined {
   const lines = linesOf(body)
-  const inFence = fenced(body, lines)
+  const inFence = fenced(lines, 'commonmark')
   const isHeading = (i: number): boolean => !inFence[i] && atxHeading(lines[i]!.text) !== undefined
   // The first line of the block that ends on line `end`: up to a blank line or a heading, or
   // `end` itself when it is a heading. A blank line in fenced code is part of the block, unless

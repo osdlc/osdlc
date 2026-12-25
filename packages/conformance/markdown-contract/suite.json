@@ -6394,6 +6394,56 @@
               7
             ]
           }
+        },
+        {
+          "name": "select_fragment: an ordered item at 2 after indented code opens a fence",
+          "input": {
+            "body": "    code\n\n2. ```\n   x ^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a lazy continuation line ends the list item a fence follows",
+          "input": {
+            "body": "- a\nlazy\n\n  ```\n  x\n\nafter ^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a blank line ends a fence in a block quote",
+          "input": {
+            "body": "> ```\n> a\n\n```\nb\n```\n^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": "```\nb\n```",
+            "range": [
+              11,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a closed fence does not run to the next one",
+          "input": {
+            "body": "```\na\n```\n\n```\nb\n```\n^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": "```\nb\n```",
+            "range": [
+              11,
+              20
+            ]
+          }
         }
       ]
     },

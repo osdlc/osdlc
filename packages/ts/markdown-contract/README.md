@@ -440,8 +440,11 @@ leading segments to be the nearest headings above the last one. A selector is
 tried as one heading's whole text before it is split on `#`. A `^id` marker
 counts only outside fenced code, fences in list items and block quotes
 included; one under fenced code selects the whole fence, and one on a heading
-line, or alone right under a heading, selects just that heading. Each
-`select*` function returns the selection trimmed, or `undefined`:
+line, or alone right under a heading, selects just that heading. Fenced code
+is what `Fences` from `@osdlc/markdown-link` reads as fenced, the scan the Rust
+crate uses, so both read the same lines as code. It does not track lazy
+continuation lines: a paragraph line not indented to its list item ends the
+item. Each `select*` function returns the selection trimmed, or `undefined`:
 
 - `selectFragment(body, fragment?)`: no fragment the whole body, `^id` a
   block, anything else a heading selector;
