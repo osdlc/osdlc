@@ -274,6 +274,48 @@ describe('TerminalPanel', () => {
     await until('A focused while shown', () => expect(vA.focusedShown).toContain(true))
   })
 
+  describe('a shell that exits', () => {
+    const exit = (host: ReturnType<typeof fakeHost>, sessionId: string, code: number) => {
+      const at = host.attachments.findLast((a) => a.sessionId === sessionId)!
+      at.handlers.onFrame({ seq: 0n, body: { type: 'Exit', code, signal: null } })
+    }
+
+    it('cleanly leaves its split, and does not take focus from outside the panel', async () => {
+      const { host, controller } = mountPanel()
+      await controller.open()
+      await controller.split('right')
+      await until('both attached', () => {
+        expect(controller.wasAttached('s1')).toBe(true)
+        expect(controller.wasAttached('s2')).toBe(true)
+      })
+      const editor = document.createElement('input')
+      document.body.append(editor)
+      editor.focus()
+      const before = views.length
+      const attached = host.attachments.length
+      exit(host, 's2', 0)
+      await until('s1 redrawn alone', () => expect(host.attachments).toHaveLength(attached + 1))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(document.querySelectorAll('[data-testid="terminal-leaf"]')).toHaveLength(1)
+      expect(views.slice(before).flatMap((v) => v.focusedShown)).toEqual([])
+      exit(host, 's1', 0)
+      await until('the empty panel', () =>
+        expect(document.querySelector('[data-testid="terminal-empty-new"]')).not.toBeNull(),
+      )
+    })
+
+    it('with an error stays and says so', async () => {
+      const { host, controller } = mountPanel()
+      await controller.open()
+      await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
+      exit(host, 's1', 3)
+      await until('the notice', () =>
+        expect(views[0]!.written.join('')).toContain('[exited with code 3]'),
+      )
+      expect(controller.layout().tabs).toHaveLength(1)
+    })
+  })
+
   describe('the tab strip', () => {
     const tabEl = (i: number) =>
       document.querySelector<HTMLElement>(`[data-testid="terminal-tab-${i}"]`)!.parentElement!

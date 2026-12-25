@@ -185,6 +185,21 @@ Settings and the layout are stored per device under `osdlc.terminal.settings.v1`
 `osdlc.terminal.layout.v1:<window>`. A store reads the earlier `sdlc.terminal.*` keys when the new
 one holds nothing, and writes the new key from then on.
 
+## When a shell exits
+
+The `closeOnExit` setting says what its pane does:
+
+| Setting | A shell that exits with code 0 | Any other end |
+|---|---|---|
+| `onCleanExit` (default) | The pane closes. | The pane stays and says how the shell ended. |
+| `always` | The pane closes. | The pane closes. |
+| `never` | The pane stays and says so. | The pane stays and says so. |
+
+A pane that closes goes the way Kill sends it: its neighbour takes the space, a tab with no pane left
+goes on the reopen stack, and the host forgets the session. A panel that draws `<TerminalView>` itself
+passes the view's `exit` event to `controller.sessionExited`, which applies the setting and resolves
+to whether the pane closed.
+
 ## Detach and dock
 
 Two instances can leave the main window: the whole panel and one tab. The state that travels is the
@@ -293,6 +308,7 @@ The experimental exports of `@osdlc/terminal-vue/core`:
 - `createSettingsStore`
 - `normalizeSettings`
 - `SETTINGS_STORAGE_KEY`
+- `CloseOnExit`
 - `DetachedClose`
 - `LinkActivation`
 - `SettingsStore`

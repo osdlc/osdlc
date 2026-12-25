@@ -57,6 +57,15 @@ describe('TerminalSettings', () => {
     expect(numberField(el, 'Scrollback').value).toBe('5000')
   })
 
+  it('stores what an exited shell does to its pane', () => {
+    const { settings, el } = mount()
+    const select = el.querySelector<HTMLSelectElement>('[data-testid="terminal-close-on-exit"]')!
+    expect(select.value).toBe('onCleanExit')
+    select.value = 'never'
+    select.dispatchEvent(new Event('change'))
+    expect(settings.get().closeOnExit).toBe('never')
+  })
+
   it('stores a number typed into a field', () => {
     const { settings, el } = mount()
     for (const [label, key, value] of [

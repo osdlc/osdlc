@@ -277,6 +277,52 @@ describe('kill', () => {
   })
 })
 
+describe('sessionExited', () => {
+  const clean = { code: 0, signal: null }
+  const failed = { code: 3, signal: null }
+  const byName = { code: 0, signal: 'Hangup: 1' }
+
+  test('a clean exit removes the pane from its split, then the tab, and the host forgets both', async () => {
+    const transport = transportOf()
+    const { controller } = make(transport)
+    await controller.open()
+    await controller.split('right')
+    expect(await controller.sessionExited('s2', clean)).toBe(true)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+    expect(controller.layout().tabs[0]!.root.kind).toBe('leaf')
+    expect(controller.canReopen()).toBe(false)
+    expect(await controller.sessionExited('s1', clean)).toBe(true)
+    expect(controller.layout().tabs).toEqual([])
+    expect(controller.canReopen()).toBe(true)
+    expect(vi.mocked(transport.kill).mock.calls).toEqual([['s2'], ['s1']])
+  })
+
+  test.each([
+    ['onCleanExit', failed, false],
+    ['onCleanExit', byName, false],
+    ['always', failed, true],
+    ['never', clean, false],
+  ] as const)('%s with %o closes: %s', async (closeOnExit, exit, closes) => {
+    const transport = transportOf()
+    const { controller } = make(transport)
+    controller.settings.set({ closeOnExit })
+    await controller.open()
+    expect(await controller.sessionExited('s1', exit)).toBe(closes)
+    expect(sessionIds(controller.layout())).toEqual(closes ? [] : ['s1'])
+    expect(transport.kill).toHaveBeenCalledTimes(closes ? 1 : 0)
+    if (!closes) expect(controller.meta('s1')?.exited).toBe(true)
+  })
+
+  test('a host that cannot forget the session keeps the pane', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const transport = transportOf({ kill: vi.fn(async () => Promise.reject(new Error('down'))) })
+    const { controller } = make(transport)
+    await controller.open()
+    expect(await controller.sessionExited('s1', clean)).toBe(false)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+})
+
 describe('dispose', () => {
   test('a spawn that resolves afterwards kills its PTY and touches nothing else', async () => {
     const spawned = deferred<SessionInfo>()

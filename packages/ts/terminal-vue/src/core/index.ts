@@ -51,6 +51,7 @@ export {
   createSettingsStore,
   normalizeSettings,
   SETTINGS_STORAGE_KEY,
+  type CloseOnExit,
   type DetachedClose,
   type LinkActivation,
   type SettingsStore,
