@@ -41,7 +41,7 @@ fn child() {
 #[test]
 fn a_real_variable_that_is_not_utf8_reaches_a_child() {
     let run = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "child", "--ignored", "--nocapture"])
+        .args(["--exact", "child", "--ignored", "--show-output"])
         .env(NAME, std::ffi::OsString::from_vec(VALUE.to_vec()))
         .output()
         .unwrap();
