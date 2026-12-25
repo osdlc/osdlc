@@ -27,6 +27,11 @@ export interface HandoffPlan {
   commits: string[]
   /** Every ref and the object it names. */
   refs: ReadonlyMap<string, string>
+  /**
+   * The object of every file staged at the stop, by path. What the run's own resolvers rebuilt is
+   * in it, and is not the session's work. A file still in conflict is not.
+   */
+  staged: ReadonlyMap<string, string>
 }
 
 /** What a commit keeps through a rebase, and its parents. */
@@ -44,7 +49,7 @@ const FACTS = 'format:%H%x00%P%x00%an <%ae> %at%x00%B%x1e'
 /**
  * A message as git's own clean-up leaves it when a stopped commit is continued: no trailing
  * blanks, one blank line at most between paragraphs. Lines that start with `#` stay, since the
- * rebase runs with `commit.cleanup=scissors` (`integrationEnv`).
+ * session runs with `commit.cleanup=scissors` (`HANDOFF_SESSION`).
  */
 function cleaned(message: string): string {
   return message
@@ -88,6 +93,33 @@ const treeOf = (git: Git, rev: string): string =>
 const filesBetween = (git: Git, from: string, to: string): string[] =>
   git.diffNameOnly({ rangeArgs: [from, to], noRenames: true })
 
+/** The object of each file in the index by path, less those in conflict. */
+const stagedFiles = (git: Git): Map<string, string> =>
+  new Map(
+    git
+      .rawChecked(['ls-files', '--stage', '-z'])
+      .stdout.split('\0')
+      .map((line) => /^\d+ ([0-9a-f]+) 0\t(.+)$/s.exec(line))
+      .filter((m) => m !== null)
+      .map((m) => [m[2]!, m[1]!]),
+  )
+
+/**
+ * What `git diff --check` reports for `paths` between two commits or trees, one entry an error,
+ * without the line number: a line that moved is the same error.
+ */
+function whitespaceErrors(git: Git, from: string, to: string, paths: string[]): string[] {
+  if (paths.length === 0) return []
+  const out = git.raw(['--literal-pathspecs', 'diff', '--check', from, to, '--', ...paths]).stdout
+  const errors: string[] = []
+  for (const line of out.split('\n')) {
+    // `<path>:<line>: <what>`, then the added line itself, but for a blank line at the end.
+    if (line.startsWith('+')) errors.push(`${errors.pop() ?? ''}: ${line.slice(1)}`)
+    else if (line !== '') errors.push(line.replace(/:\d+: /, ': '))
+  }
+  return errors
+}
+
 /**
  * `commit` replayed onto `onto`, as the rebase does it. Merge attributes are read from `onto`, as
  * the rebase had it checked out, not from the worktree, where the session could have left a
@@ -98,6 +130,12 @@ const replay = (git: Git, onto: string, commit: CommitFacts) =>
     mergeBase: commit.parents[0],
     env: { GIT_ATTR_SOURCE: onto },
   })
+
+/** Whether `base` already holds the change of `commit`, so that replaying it there does nothing. */
+function heldBy(git: Git, base: string, commit: CommitFacts): boolean {
+  const there = replay(git, base, commit)
+  return there.status === 'clean' && there.tree === treeOf(git, base)
+}
 
 /**
  * What is left of the rebase stopped in `worktree`, or why it cannot be handed over: a list with
@@ -134,13 +172,13 @@ export function planHandoff(
     const line = (e as Error).message.split('\n')[0]
     return { problem: `git cannot replay a commit to check the result (needs 2.41): ${line}` }
   }
-  return { branch, replayedTo, commits, refs: refsOf(git) }
+  return { branch, replayedTo, commits, refs: refsOf(git), staged: stagedFiles(git) }
 }
 
 /**
  * Whether the session finished the rebase as {@link HandoffPlan} asks, and at how many commits it
  * met a conflict, or the first thing wrong. `beside` names the files it changed in those commits
- * outside the conflicted ones. `leftMarkers` says which of a commit's `paths` hold conflict
+ * outside the conflicted ones. What the commit itself or a resolver wrote is not held against it. `leftMarkers` says which of a commit's `paths` hold conflict
  * markers.
  */
 export function checkHandoff(
@@ -186,17 +224,22 @@ export function checkHandoff(
     if (was === undefined) return bad(`lost ${short(sha)}`)
     if (was.parents.length !== 1) return bad(`replayed ${short(sha)}, which has no single parent`)
     const expected = replay(git, parent, was)
-    // git itself drops a commit whose change the base already has, unless it was empty before. One
-    // that touches a file the session wrote is not let go: its change may be there because the
-    // session squashed it into an earlier commit.
+    const name = `${short(sha)} ("${was.message.split('\n')[0]}")`
+    const now = made[next]
+    // git itself drops a commit whose change is already there, unless it was empty before. When it
+    // touches a file the session wrote, the base must have held the change before the session:
+    // otherwise the session may have squashed it into an earlier commit.
     if (expected.status === 'clean' && expected.tree === treeOf(git, parent)) {
       const files = filesBetween(git, was.parents[0]!, sha)
-      if (files.length > 0 && !files.some((p) => written.has(p))) continue
+      if (files.length > 0) {
+        if (!files.some((p) => written.has(p)) || heldBy(git, plan.replayedTo, was)) continue
+        if (now?.message !== was.message) {
+          return bad(`has no commit for ${name}, whose change is in a file it resolved earlier`)
+        }
+      }
     }
-    const now = made[next]
     next += 1
     if (now === undefined) return bad(count)
-    const name = `${short(sha)} ("${was.message.split('\n')[0]}")`
     if (now.parents.length !== 1 || now.parents[0] !== parent) {
       return bad('left a history that is not one line of commits')
     }
@@ -209,37 +252,32 @@ export function checkHandoff(
     } else {
       stops += 1
       if (stops > maxStops) return bad(`met more than ${maxStops} stop(s)`)
-      // On a conflict `expected.tree` holds git's half-merged files: what differs outside the
-      // conflicted ones is the session's.
-      const others = filesBetween(git, expected.tree, now.sha).filter(
-        (p) => !expected.conflicts.includes(p),
-      )
+      // On a conflict `expected.tree` holds git's half-merged files. What differs outside the
+      // conflicted ones is the session's, but for what a resolver had staged at the first stop.
+      const differs = filesBetween(git, expected.tree, now.sha)
+      const own =
+        sha === plan.commits[0]
+          ? (p: string): boolean =>
+              !plan.staged.has(p) || plan.staged.get(p) !== git.resolveRef(`${now.sha}:${p}`)
+          : (): boolean => true
+      const conflicted = expected.conflicts.filter(own)
+      const others = differs.filter((p) => !expected.conflicts.includes(p)).filter(own)
       for (const p of others) beside.add(p)
-      for (const p of [...expected.conflicts, ...others]) written.add(p)
+      for (const p of [...expected.conflicts, ...differs]) written.add(p)
       const marked = [
-        ...leftMarkers(now.sha, expected.conflicts),
+        ...leftMarkers(now.sha, conflicted),
         ...leftMarkers(now.sha, others).filter((p) => !leftMarkers(expected.tree, [p]).includes(p)),
       ]
       if (marked.length > 0) {
         return bad(`left conflict markers in ${marked.join(', ')} at ${name}`)
       }
-      for (const [from, paths] of [
-        [parent, expected.conflicts],
-        [expected.tree, others],
-      ] as const) {
-        if (paths.length === 0) continue
-        const check = git.raw([
-          '--literal-pathspecs',
-          'diff',
-          '--check',
-          from,
-          now.sha,
-          '--',
-          ...paths,
-        ])
-        if (check.exitCode !== 0) {
-          return bad(`left \`git diff --check\` errors at ${name}: ${check.stdout.split('\n')[0]}`)
-        }
+      const before = whitespaceErrors(git, was.parents[0]!, sha, conflicted)
+      const errors = [
+        ...whitespaceErrors(git, parent, now.sha, conflicted).filter((e) => !before.includes(e)),
+        ...whitespaceErrors(git, expected.tree, now.sha, others),
+      ]
+      if (errors.length > 0) {
+        return bad(`left \`git diff --check\` errors at ${name}: ${errors[0]}`)
       }
     }
     parent = now.sha

@@ -557,14 +557,14 @@ async function updateOneUnscoped(
     const handoff = settings.onRebaseConflict === 'handoff'
     const repairing = handoff || settings.onRebaseConflict === 'repair'
     const attempt = await rebaseThroughRungs(git, base, settings, runVerb, opts.worktree, {
-      env: integrationEnv(rerere),
+      env: integrationEnv(rerere, handoff ? HANDOFF_REBASE : []),
       rerere,
       cache: opts.cache,
       repair: repairing ? repairOf(settings, 'conflict', opts.apply) : null,
       maxRepairs: settings.maxRebaseStops ?? 3,
       // One id for this rebase, so a session is never carried to another PR.
       session: settings.repairSession === 'resume' ? { id: randomUUID() } : undefined,
-      handoff,
+      handoff: handoff ? integrationEnv(rerere, HANDOFF_SESSION) : null,
       target,
       // Each stop replays one commit. More stops than commits means git is
       // not making progress, and the loop would never end.
@@ -674,8 +674,8 @@ async function rebaseThroughRungs(
     maxRepairs: number
     /** The session every stop's repair is asked to share (`repair.session: resume`). */
     session?: { id: string } | undefined
-    /** Whether the first stop's repair finishes the rebase itself. */
-    handoff: boolean
+    /** The git environment of the first stop's repair when it finishes the rebase itself. */
+    handoff: Record<string, string> | null
     target: UpdateTarget
   },
 ): Promise<RebaseAttempt> {
@@ -743,13 +743,13 @@ async function rebaseThroughRungs(
           needsHuman,
           sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
         )
-        if (limits.handoff) {
+        if (limits.handoff !== null) {
           // The session stages only what it is asked to resolve, so what `rebuild` wrote is staged
           // here, or git would not continue. The conflicted files it gets stay unmerged.
           const stale = syncSubmodulesToIndex(git, worktree, settings)
           if (stale !== null) return failed(stale, true)
           git.add(['.', ...needsHuman.map((c) => `:(exclude,literal)${c.path}`)])
-          const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.env)
+          const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.handoff)
           if (!done.ok) {
             const left = stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
             // A rebase it finished wrongly is past aborting: put the scratch branch back.
@@ -1175,6 +1175,24 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
 }
 
 /**
+ * Git config of a rebase that may be handed over: the backend that writes the todo list
+ * `planHandoff` reads, and a list of plain picks, whatever the repository's own config says.
+ */
+const HANDOFF_REBASE = [
+  ['rebase.backend', 'merge'],
+  ['rebase.updateRefs', 'false'],
+  ['rebase.rebaseMerges', 'false'],
+] as const
+
+/**
+ * Git config of the session that finishes one. By default git takes the lines of a stopped
+ * commit's message that start with `#` for comments and removes them; `scissors` keeps them. It
+ * also tidies the blank lines and trailing spaces of the messages replayed after the stop, which
+ * git otherwise leaves alone, and cuts a message at a scissors line of its own.
+ */
+const HANDOFF_SESSION = [['commit.cleanup', 'scissors']] as const
+
+/**
  * The environment of the git calls that integrate the base and record a resolution: the rebase
  * and each `--continue`, the merge, its abort and its resolution commit. `targetGitEnv`, which
  * turns rerere off, with rerere turned back on when `rerere` is set, whatever the repository's
@@ -1190,20 +1208,19 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
  *   content in the worktree, so the run can tell which paths were replayed (`replayedPaths`),
  *   report them, and still rebuild a path a resolver claims. `add .` stages the rest.
  *
- * Either way:
- * - `commit.cleanup=scissors`: a stopped commit keeps the lines of its message that start with
- *   `#`, which git takes for comments at `--continue` by default.
- * - `rebase.backend=merge`: the one whose state the run reads (`REBASE_HEAD`, the todo list).
- *
  * Off, the `rerere.enabled=false` of `targetGitEnv`: in the project root and a located checkout,
  * the person's own `rr-cache/` and rerere config are never used, and no `rr-cache/` is made
  * there. A rehearsal records nothing, so it is off everywhere, and may report a conflict that an
  * `--apply` run in a clone clears with a resolution recorded earlier in that run.
+ *
+ * `extra` is git config on top ({@link HANDOFF_REBASE}, {@link HANDOFF_SESSION}).
  */
-function integrationEnv(rerere: boolean): Record<string, string> {
+function integrationEnv(
+  rerere: boolean,
+  extra: readonly (readonly [key: string, value: string])[] = [],
+): Record<string, string> {
   return targetGitEnv(process.env, [
-    ['commit.cleanup', 'scissors'],
-    ['rebase.backend', 'merge'],
+    ...extra,
     ...(rerere
       ? ([
           ['rerere.enabled', 'true'],
@@ -1504,8 +1521,8 @@ async function tryRepair(
 
 /**
  * Give the rebase stopped in `req.worktree` to one repair, which finishes it with git, and accept
- * the history it leaves only when `checkHandoff` does. `env` is the environment of the run's own
- * rebase (`integrationEnv`): hooks off, and rerere as for any other stop.
+ * the history it leaves only when `checkHandoff` does. `env` is its git environment
+ * (`integrationEnv` with {@link HANDOFF_SESSION}): hooks off, and rerere as for any other stop.
  */
 async function handOver(
   git: Git,

@@ -1037,7 +1037,7 @@ describe('the executor against real git', () => {
             tree.rawChecked(['reset', '--soft', 'HEAD~2'])
             commitWith(tree, 'three\n\nWhy it is needed.')
           }),
-          'left 3 commit(s) where the rebase had 4',
+          'has no commit for',
         ],
         [
           'rewords a commit',
@@ -1267,16 +1267,70 @@ describe('the executor against real git', () => {
           { resolvers: [{ paths: ['b.txt'], run: 'gen' }] },
           // It writes a file beside the one that conflicted, too.
           (_verb, cwd) => {
-            writeFileSync(join(cwd, 'b.txt'), 'generated\n')
-            writeFileSync(join(cwd, 'gen.txt'), 'generated\n')
+            // Whitespace a generator leaves is not the session's fault.
+            writeFileSync(join(cwd, 'b.txt'), 'generated  \n')
+            writeFileSync(join(cwd, 'gen.txt'), 'generated  \n')
             return ok
           },
         )
         expect(calls[0]!.paths).toEqual(['a.txt'])
         expect(out, describeOutcome(out)).toMatchObject({
           status: 'updated',
-          repaired: [{ mode: 'handoff', stops: 1 }],
+          // Nor is a file the resolver wrote named as the session's.
+          repaired: [{ note: 'done', mode: 'handoff', stops: 1 }],
         })
+      })
+
+      test('whitespace the commit itself brings is not held against the session', async () => {
+        const oid = makePr('breaks', [['one', { 'a.txt': 'break  \nbranch a\n' }]], {
+          'a.txt': 'main a\n',
+        })
+        const { out } = await handOverPr('breaks', oid, obedient('new top\nbreak  \nboth\n'))
+        expect(out.status, describeOutcome(out)).toBe('updated')
+      })
+
+      test('a dropped commit may touch a file resolved earlier when the base had its change', async () => {
+        const lines = (first: string, last: string) =>
+          [first, ...Array.from({ length: 20 }, (_, i) => `line ${i}`), last, ''].join('\n')
+        fx.worker.commit('long file', { 'long.txt': lines('top', 'end') })
+        fx.worker.git.push('origin', 'main')
+        const commits: [string, Record<string, string>][] = [
+          ['one', { 'long.txt': lines('branch top', 'end') }],
+          ['two', { 'long.txt': lines('branch top', 'new end') }],
+          ['three', { 'three.txt': 'three\n' }],
+        ]
+        const held = makePr('heldsame', commits, { 'long.txt': lines('main top', 'new end') })
+        const good = await handOverPr('heldsame', held, obedient(lines('both', 'new end')))
+        expect(good.out.status, describeOutcome(good.out)).toBe('updated')
+
+        // Here the base has it only because the session put it in `one`.
+        fx.worker.commit('back', { 'long.txt': lines('top', 'end') })
+        fx.worker.git.push('origin', 'main')
+        const lost = makePr('notheld', commits, { 'long.txt': lines('main top', 'end') })
+        const bad = await handOverPr('notheld', lost, obedient(lines('both', 'new end')))
+        expect(why(bad.out)).toContain('("two"), whose change is in a file it resolved earlier')
+      })
+
+      test('a config that adds steps to the rebase list does not stop a handoff', async () => {
+        const { git } = fx.worker
+        const oid = makeLongPr('refs')
+        git.rawChecked(['config', 'rebase.updateRefs', 'true'])
+        git.rawChecked(['config', 'rebase.rebaseMerges', 'true'])
+        git.rawChecked(['config', 'rebase.backend', 'apply'])
+        git.rawChecked(['branch', '-f', 'mine', `${oid}~1`])
+        const { out } = await handOverPr('refs', oid, obedient())
+        expect(out.status, describeOutcome(out)).toBe('updated')
+        expect(git.resolveRef('mine')).toBe(git.resolveRef(`${oid}~1`))
+      })
+
+      test('without a stop, a message keeps every byte', async () => {
+        const message = 'subject  \n\n\n\n# Why\nbecause  \n'
+        const oid = makePr('bytes', [[message, { 'x.txt': 'x\n' }]], { 'a.txt': 'main a\n' })
+        const { out, calls } = await handOverPr('bytes', oid, obedient())
+        expect(out.status, describeOutcome(out)).toBe('updated')
+        expect(calls).toEqual([])
+        const raw = fx.worker.git.rawChecked(['cat-file', 'commit', 'origin/bytes']).stdout
+        expect(raw.slice(raw.indexOf('\n\n') + 2)).toBe(message)
       })
 
       test('a commit git drops because the base has it is not missed', async () => {

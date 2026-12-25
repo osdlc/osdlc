@@ -794,10 +794,11 @@ rebuild the files they claim; at the later ones they do not run. `update` then c
   deleted, by the session or by a fetch meanwhile (another run's scratch branches aside);
 - the commits already replayed are untouched, and every commit that was left is there, in order,
   with its author and message. One the base already holds, which git drops itself, may be gone; one
-  whose conflict was resolved to nothing counts as dropped;
+  whose conflict was resolved to nothing, or whose change is there only through an earlier
+  resolution, counts as dropped;
 - a commit that replays without a conflict has exactly the content git gives it;
-- at most `repair.max_rebase_stops` commits met a conflict, and those hold no new conflict
-  markers and no `git diff --check` errors. A file changed in one of them outside its conflicts is
+- at most `repair.max_rebase_stops` commits met a conflict, and those hold no conflict
+  markers and no `git diff --check` errors that the commit or a resolver did not bring. A file changed in one of them outside its conflicts is
   allowed, and named in the `repaired` entry's `note`.
 
 Otherwise the branch is put back and the PR is reported as a conflict. `verify` and the push
