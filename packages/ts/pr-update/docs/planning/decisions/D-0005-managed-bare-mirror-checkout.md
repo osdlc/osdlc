@@ -180,7 +180,8 @@ it reads the checkout and never updates a PR in it.
   exists, and otherwise report the repository as not measured.
 - The trust gate runs for every target, not only the project root.
 - A located checkout's run worktree goes under pr-update's cache, not inside
-  the checkout.
+  the checkout. Moot since the amendment, under which no run is served from
+  such a checkout.
 
 ## Amendment (2026-12-24)
 
@@ -202,8 +203,8 @@ Owner answers (2026-12-24):
 - The project root stays in its own checkout: running pr-update there is the
   person's choice of it.
 - Checkouts are still found, by the standalone locator or a host's `locate`,
-  and only read. A found checkout seeds a new clone
-  (`--reference <checkout> --dissociate`, Clone step 3), and the
+  and only read. A found checkout seeds a new clone (`--reference` with
+  `--dissociate`, Clone step 3), and the
   `unpushed_local` guard reads its worktrees, so a branch with unpushed
   commits there is still not rewritten. The guard was the objection to a
   "mirror only" value; with it kept, that backlog item is done and deleted.
@@ -221,22 +222,62 @@ What the build changes:
   run's clone manager (`managedClones`) so a host can pass it, and sdlc does
   in `pr update` and `pr survey`. Without it, a non-root target is skipped as
   having no clone.
+- Looking up a clone that exists moves out of `locate`. Today only
+  `standaloneLocate` does it, and only when it finds no usable checkout, so a
+  host with its own `locate`, or a target with a found checkout, would never
+  reach its clone. `ManagedClones` gets the lookup, and the engine asks it for
+  every GitHub target other than the project root, whatever `locate` returned,
+  in `survey`, a rehearsal and `update --apply`.
+- The folder rule and the shallow check move with it. Today both are in the
+  standalone locator (`checkoutProblem` and `isShallow` in `src/locate.ts`),
+  and a host's answer gets neither. The engine applies them to every found
+  checkout, a host's included, before it seeds from one or the guard reads
+  one.
 - Goes: serving a target from a found checkout (its fetch, run worktrees,
-  scratch and kept branches), the port check on a found checkout (Known
-  problem 30), and the parts of the kept-tree owner check, cleanup and docs
-  that exist for trees a found checkout owns. A kept tree's owner is then the
-  project root's git directory or a clone.
+  scratch and kept branches), and the port check on a found checkout (Known
+  problem 30).
 - Stays: the locator, and the folder rule before pr-update reads a found
   checkout. Those reads (`git worktree list`, `rev-list --count`, and the new
   clone's `--reference`) start no program the checkout's config chooses, and
-  run with hooks off, so Known problem 29 becomes moot.
+  run with hooks off. Known problem 29 is then left only where pr-update runs
+  git in such a checkout to remove what an earlier version left (below).
+- Stays, for what earlier versions left: removing trees that a found checkout
+  owns ([below](#what-earlier-versions-left-in-found-checkouts)).
 - The report's `checkout.source` loses `located`.
 - The Build notes that describe serving the run from a found checkout are
-  deleted with that code: "What a run writes in a located checkout", "What a
-  killed run can leave in a located checkout", "Cleaning up in a located
-  checkout", "A located checkout's fetch does not prune" and "Several
-  checkouts of one repository", and the located-checkout parts of others.
-  Until the build lands they describe what runs.
+  deleted with that code: "What a run writes in a located checkout", "A
+  located checkout's fetch does not prune" and "Several checkouts of one
+  repository", and the located-checkout parts of others. "What a killed run
+  can leave in a located checkout" and "Cleaning up in a located checkout"
+  are cut down to what earlier versions left. Until the build lands they all
+  describe what runs.
+- The first-run question's last answer ("Do not clone: skip a repository with
+  no checkout"), the `checkout` key's description in `src/machine.ts`, and
+  the exit 2 message are reworded: each speaks of a repository with no
+  checkout, and now means one with no clone.
+
+### What earlier versions left in found checkouts
+
+Released versions served runs from found checkouts, so one can still own run
+worktrees and kept trees in pr-update's cache, with their `worktrees/<id>/`
+records and `pr-update/scratch-*` or `pr-update/failed-*` branches in its git
+directory. This rule follows from the owner's answers but is not one of them:
+it was added on 2026-12-25, when the review of the amendment asked for it.
+
+- pr-update still removes them, as it does now: pruning removes a dead run's
+  worktree, and `--discard-kept` or the PR moving removes a kept tree, each
+  through the git directory that owns it, after today's owner checks
+  (`treeOwnerProblem`). This is the one exception to "the engine writes only
+  in the project root's checkout and in pr-update's own folders". It deletes
+  only pr-update's own worktrees and `pr-update/*` branches, and adds nothing.
+- A PR whose kept tree a found checkout owns is skipped as `kept elsewhere`
+  until then, as any kept tree with another owner is.
+- This keeps no code that would otherwise go. A run in one project root
+  leaves worktrees that a later prune, started anywhere, has to remove, and
+  the tree's `.git` file names a git directory without saying whether it was
+  a project root or a found checkout.
+- `submodule.*` config keys that a killed run did not put back stay in that
+  checkout, as today: nothing records what they were.
 
 A Decision block below that the amendment changes ends with "(amended
 2026-12-24, not built yet)". The build drops "not built yet".
@@ -311,7 +352,10 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   - `checkout: local | mirror`. Unset until the person answers. `mirror`
     serves every target other than the project root from a clone. `local`
     never clones, so only the project root is updated and every other target
-    is skipped. (amended 2026-12-24, not built yet)
+    is skipped. An answer saved before the amendment still counts: `local`
+    as the refusal to clone it was, `mirror` as consent for every target,
+    those with a found checkout included. See the amendment's costs under
+    Consequences. (amended 2026-12-24, not built yet)
   - `mirror_dir: <path>`, optional.
   - `mirror_max_age_days: <n>`, default 30. It applies only to whole clones.
     `0` turns automatic pruning of clones off, and a bare `mirror prune` then
@@ -334,11 +378,15 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   - A found checkout is only read. It seeds a new clone (Clone step 3), and
     `unpushed_local` reads `git worktree list` in every matching checkout,
     each against its own `origin/<head>`. Nothing is fetched, branched or
-    registered in it, and no run worktree or kept tree belongs to it.
+    registered in it, and no new run worktree or kept tree belongs to it.
+    The only change ever made in it is removing what an earlier version left
+    (Amendment, "What earlier versions left in found checkouts").
     `--remote` applies to the project root only. (amended 2026-12-24, not
     built yet)
-  - A shallow checkout seeds no clone, since its history is cut. The guard
-    reads it as any other. (amended 2026-12-24, not built yet)
+  - A shallow checkout seeds no clone, since its history is cut, and neither
+    does a partial clone (one made with `--filter`), since objects are
+    missing from it. The guard reads both as any other. (amended 2026-12-24,
+    not built yet)
   - The run builds one index of the roots and resolves every target once,
     shared by the two target resolutions an `update` makes (`survey` and the
     executor).
@@ -403,9 +451,12 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
 - **No terminal.** When `canPrompt()` is false, a GitHub target has no
   clone yet, and nothing gives or refuses consent, `update --apply` exits 2
   and names `--mirror-dir`, `PR_UPDATE_MIRROR_DIR` and
-  `pr-update mirror enable`. This changes one case:
-  an unattended `--apply` whose `--repo` has no clone now fails instead of
-  skipping it. `checkout: local` restores the skip. The nightly
+  `pr-update mirror enable`. So an unattended `--apply --repo X` with no
+  saved answer fails until someone gives one, in two cases: X has no checkout
+  on the machine, which was skipped before this record, and X has a found
+  checkout, which was updated there before the amendment. `checkout: local`
+  turns the failure into a skip. It does not bring back updating X in its
+  checkout: only consent to clone gets X updated again. The nightly
   `pr-update.yml` never reaches this: it updates only the repository it
   checks out. (amended 2026-12-24, not built yet)
 - **`pr-update mirror`.** The prompt's answers are also commands, as
@@ -457,10 +508,17 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
      mode `0700`, so no one else can reach the clone before step 7 (git needs
      an empty or missing target, so nothing is written at `<tmp>` first)
      (changed during the build: Build note 1). When a found checkout passes
-     the folder rule and is not shallow, the git flags also carry
-     `--reference <checkout> --dissociate`: the clone copies that checkout's
-     objects from disk, fetches only what is missing, and keeps no link to
-     it (amended 2026-12-24, not built yet);
+     the folder rule and is neither shallow nor a partial clone, the git flags
+     also carry `--reference-if-able <git dir> --dissociate`: the clone copies
+     that checkout's objects from disk, fetches only what is missing, and
+     keeps no link to it. `<git dir>` is the checkout's
+     `git rev-parse --git-common-dir`, made absolute, not its folder: git
+     refuses a linked worktree there ("as a linked checkout is not supported
+     yet"), and a bare store's match is one. `--reference-if-able` clones
+     without the seed when git refuses it, but not when the seed turns out to
+     lack objects, where the clone fails. So a seeded clone that fails is
+     made once more without the seed, in a new staging folder, before the
+     target is skipped (amended 2026-12-24, not built yet);
   4. in the clone's own config, set `credential.https://<host>.helper` to an
      empty value and then to `!<gh> auth git-credential`, the two lines
      `gh auth setup-git` writes, so the fetch in step 6 and later fetches and
@@ -645,13 +703,27 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   `locateCheckout` on top of it (D-ZVIA), and trust-repo keys a clone by
   repository.
   Does not supersede D-0001..D-0004.
-- **The amendment's costs.** A clone on disk for each repository a `--repo`
-  run updates, even when the person has a checkout of it. A first `--repo`
-  run asks for consent to clone, sdlc's included. A target on a host other
-  than GitHub that a found checkout used to serve is skipped. What it buys:
-  pr-update never writes into a repository it did not make, other than the
-  project root it was run in, so the code that vets and cleans up in such a
-  repository goes, and Known problems 29 and 30 with it.
+- **The amendment's costs.**
+  - A clone on disk for each repository a `--repo` run updates, even when the
+    person has a checkout of it.
+  - A first `--repo` run asks for consent to clone, sdlc's included. An
+    unattended one with no saved answer, which updated a target in its found
+    checkout, exits 2 instead (Decision, "No terminal").
+  - Someone who saved `checkout: local` chose to skip repositories with no
+    checkout. Now every target but the project root is skipped, those with a
+    checkout included, until they run `pr-update mirror enable`. The skip's
+    note names that command.
+  - Someone who saved `checkout: mirror` gets a clone of every target, those
+    with a checkout included, with no new question and no size shown first.
+    The run prints each clone it makes.
+  - A target on a host other than GitHub that a found checkout used to serve
+    is skipped.
+
+  What it buys: a run never works inside a repository pr-update did not make,
+  other than the project root it was run in. What is left there is removing
+  its own leftovers from earlier versions. The code that fetches, branches and
+  adds worktrees in such a repository goes, Known problem 30 with it, and
+  Known problem 29 shrinks to those removals.
 - **Known limit: unpushed work in a checkout the tool cannot see.** A
   repository checked out outside every root still runs from the clone.
   `unpushed_local` cannot fire there, and `--force-with-lease` guards only
