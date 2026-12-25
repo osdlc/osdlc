@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "rootvar-standard",
+  "version": "0.1.0",
+  "description": "Probe for plugin variables, in the Agent Plugins format"
+}
