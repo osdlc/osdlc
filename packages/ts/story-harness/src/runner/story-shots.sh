@@ -2,7 +2,7 @@
 # Story screenshot baselines: shoot every enrolled story of a built Storybook in
 # light and dark, and compare each shot with its committed baseline.
 #
-#   story-shots <package dir> [--update | --a11y | --walk] [--include p1,p2] [--exclude p3] [--settle-ms N]
+#   story-shots <package dir> [--update | --a11y | --walk] [--with-a11y] [--include p1,p2] [--exclude p3] [--settle-ms N]
 #
 # The package's `story-shots` command runs this script.
 #
@@ -17,6 +17,10 @@
 # story sets `parameters.a11y.test: 'todo'` (see story-a11y.e2e.ts). It reads
 # and writes no baselines; the violations are in
 # `<package dir>/test-results/story-a11y/a11y-report.json`.
+#
+# `--with-a11y` adds that accessibility check to the screenshot check or to
+# `--update`: each story is opened once, shot, then scanned. The violations go
+# to the same file as under `--a11y`.
 #
 # `--walk` runs the keyboard walk instead: every enrolled story in light is
 # tabbed through from the start of the document, and Shift+Tab back
@@ -33,6 +37,9 @@
 #
 # SHOT_WORKERS=N sets the Playwright worker count in the container.
 # STORY_SHOTS_PLATFORM sets the container platform (default linux/amd64).
+# bin/story-shots.js sets two more: STORY_SHOTS_PREFLIGHT=1 checks the
+# arguments, the build and Docker, then exits, and STORY_SHOTS_CONTAINER names
+# the container.
 #
 # On a failure the expected/actual/diff images are in
 # `<package dir>/test-results/story-shots/`.
@@ -44,13 +51,13 @@ source "$RUNNER/platform.sh"
 # The image and the @playwright/test installed in it must be the same version.
 PLAYWRIGHT_VERSION="1.62.1"
 IMAGE="mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble"
-# The axe-core installed for --a11y. Keep it on the version your
+# The axe-core installed for --a11y and --with-a11y. Keep it on the version your
 # @storybook/addon-a11y resolves to, so the panel and this check agree.
 AXE_VERSION="4.14.1"
 PLATFORM="${STORY_SHOTS_PLATFORM:-linux/amd64}"
 
 usage() {
-  echo "usage: story-shots <package dir> [--update | --a11y | --walk] [--include p1,p2] [--exclude p3] [--settle-ms N]" >&2
+  echo "usage: story-shots <package dir> [--update | --a11y | --walk] [--with-a11y] [--include p1,p2] [--exclude p3] [--settle-ms N]" >&2
   exit 2
 }
 fail() {
@@ -62,6 +69,7 @@ PKG="$(cd "$1" && pwd -P)"
 shift
 
 MODE="check"
+WITH_A11Y=""
 INCLUDE=""
 EXCLUDE=""
 # Empty: the runner's own default (DEFAULT_SETTLE_MS in story.ts) applies.
@@ -71,6 +79,7 @@ while [[ $# -gt 0 ]]; do
     --update | --a11y | --walk)
       [[ "$MODE" == "check" ]] || fail "pass one of --update, --a11y and --walk"
       MODE="${1#--}" ;;
+    --with-a11y) WITH_A11Y=1 ;;
     --include | --exclude | --settle-ms)
       [[ $# -ge 2 ]] || fail "$1 needs a value"
       case "$1" in
@@ -83,6 +92,10 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+if [[ -n "$WITH_A11Y" ]] && [[ "$MODE" == "a11y" || "$MODE" == "walk" ]]; then
+  echo "story-shots: --with-a11y goes with the screenshot check or --update, not with --$MODE" >&2
+  usage
+fi
 # The same items the shooting side's splitList gives: story ids hold no
 # spaces, so drop them, then drop empty items. The prune below then only
 # splits on commas.
@@ -109,7 +122,8 @@ fi
 STATIC="$PKG/storybook-static"
 BASELINES="$PKG/.storybook/baselines"
 RESULTS="$PKG/test-results/story-shots"
-[[ "$MODE" == "a11y" ]] && RESULTS="$PKG/test-results/story-a11y"
+A11Y_RESULTS="$PKG/test-results/story-a11y"
+[[ "$MODE" == "a11y" ]] && RESULTS="$A11Y_RESULTS"
 [[ "$MODE" == "walk" ]] && RESULTS="$PKG/test-results/story-walk"
 
 if [[ ! -f "$STATIC/index.json" ]]; then
@@ -120,6 +134,8 @@ if ! docker info >/dev/null 2>&1; then
   echo "story-shots: Docker is not running; the baselines are made and checked in a Linux container" >&2
   exit 1
 fi
+
+[[ -z "${STORY_SHOTS_PREFLIGHT:-}" ]] || exit 0
 
 # Pull the image anonymously the first time. Docker Desktop's credential helper
 # wants the login keychain, which a non-interactive shell cannot reach, and the
@@ -157,19 +173,30 @@ if [[ "$MODE" == "check" || "$MODE" == "update" ]]; then
 fi
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
+A11Y_MOUNT=()
+if [[ -n "$WITH_A11Y" ]]; then
+  rm -rf "$A11Y_RESULTS"
+  mkdir -p "$A11Y_RESULTS"
+  A11Y_MOUNT=(-v "$A11Y_RESULTS:/a11y-artifacts" -e "WITH_A11Y=1" -e "A11Y_DIR=/work/a11y-results")
+fi
 
-echo "story-shots: $MODE run of $PKG in $IMAGE ($PLATFORM)"
+echo "story-shots: $MODE${WITH_A11Y:+ and a11y} run of $PKG in $IMAGE ($PLATFORM)"
 # The runner and the Storybook are mounted read-only and copied into the
 # container, which installs its own @playwright/test: the host's node_modules
 # may hold another platform's binaries. The npm cache is a named volume, so only
 # the first run downloads it. Only the baselines and results directories are
 # writable.
 status=0
-docker run --rm --platform "$PLATFORM" --ipc=host \
+# Outlive the container: bash runs a trap only once `docker run` returns, and
+# without one it would die at once and leave the container running. On a signal
+# bin/story-shots.js stops the container, and holds its lock until this exits.
+trap 'exit 143' INT TERM HUP
+docker run --rm --name "${STORY_SHOTS_CONTAINER:-story-shots-$$}" --platform "$PLATFORM" --ipc=host \
   -v "$RUNNER:/runner:ro" \
   -v "$STATIC:/storybook:ro" \
   ${BASELINE_MOUNT[@]+"${BASELINE_MOUNT[@]}"} \
   -v "$RESULTS:/artifacts" \
+  ${A11Y_MOUNT[@]+"${A11Y_MOUNT[@]}"} \
   -v "story-shots-npm-cache:/root/.npm" \
   -e "MODE=$MODE" \
   -e "STORY_INCLUDE=$INCLUDE" \
@@ -189,7 +216,7 @@ docker run --rm --platform "$PLATFORM" --ipc=host \
     npm init -y >/dev/null 2>&1
     npm pkg set type=module >/dev/null 2>&1
     packages=("@playwright/test@$PLAYWRIGHT_VERSION")
-    if [[ "$MODE" == "a11y" ]]; then packages+=("axe-core@$AXE_VERSION"); fi
+    if [[ "$MODE" == "a11y" || -n "${WITH_A11Y:-}" ]]; then packages+=("axe-core@$AXE_VERSION"); fi
     npm install --silent --no-audit --no-fund --prefer-offline "${packages[@]}"
     UPDATE=""
     if [[ "$MODE" == "check" || "$MODE" == "update" ]]; then
@@ -220,6 +247,10 @@ docker run --rm --platform "$PLATFORM" --ipc=host \
       # One report per run: every failing story and theme, or every walked story.
       node aggregate-report.js "$MODE" /work/test-results
     fi
+    if [[ -n "${WITH_A11Y:-}" ]]; then
+      node aggregate-report.js a11y "$A11Y_DIR"
+      cp -r "$A11Y_DIR/." /a11y-artifacts/
+    fi
     cp -r /work/test-results/. /artifacts/ 2>/dev/null || true
     # The container runs as root. Give what it wrote to the owner of the
     # mounted results folder as the container sees it (the host made it, like the
@@ -228,25 +259,26 @@ docker run --rm --platform "$PLATFORM" --ipc=host \
     # maps to the host user, under a rootless engine. Docker Desktop remaps it
     # anyway.
     owner="$(stat -c "%u:%g" /artifacts)"
-    chown -R "$owner" /baselines /artifacts 2>/dev/null || true
+    chown -R "$owner" /baselines /artifacts /a11y-artifacts 2>/dev/null || true
     exit $status
   ' || status=$?
 
 if [[ $status -ne 0 ]]; then
   # An empty report means the run broke before any story was scanned.
-  if [[ "$MODE" == "a11y" ]] && grep -q '"violations"' "$RESULTS/a11y-report.json" 2>/dev/null; then
-    echo "story-shots: violations are in $RESULTS/a11y-report.json" >&2
+  if [[ "$MODE" == "a11y" || -n "$WITH_A11Y" ]] && grep -q '"violations"' "$A11Y_RESULTS/a11y-report.json" 2>/dev/null; then
+    echo "story-shots: violations are in $A11Y_RESULTS/a11y-report.json" >&2
   fi
   exit $status
 fi
 if [[ "$MODE" == "walk" ]]; then
   echo "story-shots: the walk is in $RESULTS/walk-report.json and $RESULTS/walk/"
-elif [[ "$MODE" == "a11y" ]]; then
-  # `@storybook/addon-a11y` defaults every story to `test: 'todo'`, so a package
-  # with the addon sets `test: 'error'` to fail on its violations.
-  echo "story-shots: no story set to fail has WCAG A/AA violations; any others are in $RESULTS/a11y-report.json"
 elif [[ "$MODE" == "update" ]]; then
   echo "story-shots: baselines written to $BASELINES; commit them"
-else
+elif [[ "$MODE" == "check" ]]; then
   echo "story-shots: every shot matches its baseline"
+fi
+if [[ "$MODE" == "a11y" || -n "$WITH_A11Y" ]]; then
+  # `@storybook/addon-a11y` defaults every story to `test: 'todo'`, so a package
+  # with the addon sets `test: 'error'` to fail on its violations.
+  echo "story-shots: no story set to fail has WCAG A/AA violations; any others are in $A11Y_RESULTS/a11y-report.json"
 fi
