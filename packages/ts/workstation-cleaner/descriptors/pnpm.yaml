@@ -8,7 +8,7 @@
 # the versioned folder inside the store (such as store/v10), and --store-dir
 # takes that folder as it is. Without pnpm on PATH the store is
 # npm_config_store_dir, else store under PNPM_HOME or pnpm's default home,
-# listed with a no-prune-tool protest and left alone (D12). The metadata cache
+# listed with a no-prune-tool protest and left alone. The metadata cache
 # is where `pnpm config get cache-dir` says, else npm_config_cache_dir, else
 # pnpm's default, and is removed as a folder once idle.
 descriptor: 1

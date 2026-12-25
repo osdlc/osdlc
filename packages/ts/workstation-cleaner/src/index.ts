@@ -45,6 +45,15 @@ export {
   type Step,
 } from './plan.ts'
 export { outcomeOf, summarize, summaryText, type SummaryOptions } from './results.ts'
+export type {
+  ResultCard,
+  ResultOutcome,
+  ResultRow,
+  ResultSection,
+  ResultSummary,
+  Tally,
+} from './web/model.ts'
+export type { Tilde } from './web/names.ts'
 export {
   DEFAULT_SELECTION,
   DELETE_LIMIT_MS,
@@ -68,6 +77,7 @@ export {
   type CleanEvent,
   type CleanOptions,
   type Decision,
+  type GrantedFor,
   type Inspection,
   type PluginState,
   type Selection,
@@ -93,6 +103,7 @@ export {
   toolchainsDefinition,
   toolchainsPlugin,
   TOOLCHAINS_PLUGIN,
+  type MountOptions,
   type ToolchainsOptions,
 } from './toolchains.ts'
 export { FOLDER_UNREADABLE, type ArtifactOptions } from './artifacts.ts'
@@ -124,6 +135,7 @@ export {
   pathProblem,
   skipReason,
   type DescriptorOptions,
+  type DescriptorSettings,
 } from './descriptor/engine.ts'
 export {
   BUILT_IN_VARS,

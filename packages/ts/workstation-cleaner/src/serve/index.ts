@@ -5,8 +5,8 @@
  * the last survey's plan, as `clean --plan` runs a saved one (see `routes.ts`).
  *
  * It listens on 127.0.0.1 only, through cli-tool's `serveHttp`, and signs a
- * browser in with a one-shot boot token in the URL (`auth.ts`), as wayfinder's
- * web view does, since the page shows paths from the home folder.
+ * browser in with a one-shot boot token in the URL (`auth.ts`), since the
+ * page shows paths from the home folder.
  */
 
 import { newToken, serveHttp, type HttpServer } from '@osdlc/cli-tool/http'

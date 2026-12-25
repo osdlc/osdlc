@@ -7,4 +7,5 @@
  */
 export const COST_DESCRIPTIONS = ['none', 're-download', 'rebuild', 'lost'] as const
 
+/** What deleting a candidate costs: one of {@link COST_DESCRIPTIONS}. */
 export type CostDescription = (typeof COST_DESCRIPTIONS)[number]

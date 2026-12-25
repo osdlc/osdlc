@@ -33,6 +33,15 @@ cd packages/ts/workstation-cleaner
 pnpm test
 ```
 
+`pnpm test` runs the tests on the source. The examples in `examples/` run on
+the built package, as a user's program would, and hold every TypeScript block
+in the README. Build the package first, then run them:
+
+```sh
+pnpm run build
+pnpm run examples
+```
+
 Other checks:
 
 ```sh

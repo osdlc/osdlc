@@ -41,10 +41,14 @@ import {
   type Plugin,
 } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const DOCKER_PLUGIN = 'docker'
 
+/** The `kind` of a volume candidate, and the start of its id. */
 export const DOCKER_VOLUME = 'docker-volume'
+/** The `kind` of an image candidate, and the start of its id. */
 export const DOCKER_IMAGE = 'docker-image'
+/** The `kind` of the build cache candidate, and the start of its id. */
 export const DOCKER_BUILD_CACHE = 'docker-build-cache'
 
 /** The note that one of Docker's listings failed, so what it would have listed is not proposed. */
@@ -142,6 +146,7 @@ export function rfc3339(text: string): number | undefined {
 /** The ref of the one build cache candidate: what `docker builder prune` reclaims. */
 const BUILD_CACHE_REF = 'reclaimable'
 
+/** Options for {@link dockerPlugin}, over the kit's. */
 export interface DockerOptions extends KitOptions {
   /** Volume names never proposed, even when no container uses them. */
   keepVolumes?: readonly string[] | undefined

@@ -20,7 +20,11 @@ import type { Plugin, PluginDefinition } from './types.ts'
 
 export { BUILT_IN_PLUGINS }
 
-/** A run's plugin definitions, and where each package and descriptor among them came from. */
+/**
+ * A run's plugin definitions, and where each package and descriptor among them came from.
+ *
+ * @experimental
+ */
 export interface Loaded {
   /** The built-ins in run order, then the packages, then one plugin per descriptor, each by name. */
   definitions: readonly PluginDefinition[]
@@ -32,7 +36,11 @@ export interface Loaded {
   problems: readonly DescriptorProblem[]
 }
 
-/** The packages the config names: those loaded, and every entry with a `package`, loaded or not. */
+/**
+ * The packages the config names: those loaded, and every entry with a `package`, loaded or not.
+ *
+ * @experimental
+ */
 export interface Packages {
   loaded: readonly LoadedPackage[]
   entries: readonly PackageEntry[]
@@ -49,6 +57,8 @@ export interface Packages {
  *
  * @throws DescriptorLoadError for a descriptor folder that can't be read
  * @throws PackageError for a package named as a built-in plugin
+ *
+ * @experimental
  */
 export function findPlugins(
   sources: DescriptorSources,
@@ -126,6 +136,8 @@ export function withPackages(found: Loaded, loaded: readonly LoadedPackage[]): L
  *   `supersededBy` that names neither, or as loadDescriptors
  * @throws DescriptorError for a descriptor file that can't be used
  * @throws PackageError as findPlugins
+ *
+ * @experimental
  */
 export function loadPlugins(
   sources: DescriptorSources,
