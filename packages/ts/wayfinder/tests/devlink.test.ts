@@ -94,18 +94,21 @@ describe('way dev', () => {
   )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
-  test.skipIf(WINDOWS)('status --json keeps a linked path exact and terminal-safe', async () => {
-    const checkout = join(tmp, 'co\u001b]0;x\u0007\u202e\u009b')
-    mkdirSync(join(checkout, 'src'), { recursive: true })
-    writeFileSync(join(checkout, 'src', 'cli.ts'), '')
-    writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: '@osdlc/wayfinder' }))
-    expect((await run(['dev', 'link', checkout], { HOME: home })).code).toBe(0)
-    const r = await run(['dev', 'status', '--json'], { HOME: home })
-    expect(r.code).toBe(0)
-    expect(r.out).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/)
-    const s = JSON.parse(r.out) as { selection: { checkout: string } }
-    expect(s.selection.checkout).toBe(checkout)
-  })
+  test.skipIf(WINDOWS).each([[['--json']], [['--output', 'json']], [['--output=json']]])(
+    'status %j keeps a linked path exact and terminal-safe',
+    async (json) => {
+      const checkout = join(tmp, 'co\u001b]0;x\u0007\u202e\u009b')
+      mkdirSync(join(checkout, 'src'), { recursive: true })
+      writeFileSync(join(checkout, 'src', 'cli.ts'), '')
+      writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: '@osdlc/wayfinder' }))
+      expect((await run(['dev', 'link', checkout], { HOME: home })).code).toBe(0)
+      const r = await run(['dev', 'status', ...json], { HOME: home })
+      expect(r.code).toBe(0)
+      expect(r.out).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/)
+      const s = JSON.parse(r.out) as { selection: { checkout: string } }
+      expect(s.selection.checkout).toBe(checkout)
+    },
+  )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
   test.skipIf(WINDOWS)('status reports local when nothing is linked', async () => {
