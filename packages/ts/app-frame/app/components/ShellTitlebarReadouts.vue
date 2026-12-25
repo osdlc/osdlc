@@ -41,7 +41,7 @@ const router = useRouter()
 
 // Regions are fixed for the life of the app (`appConfig` is settled before the
 // first render), so a region that is off never calls its declaration: a
-// workbench window that merely has Backup installed starts no job watch for a
+// workbench window that merely has a module with jobs starts no job watch for a
 // pill it will not draw. A profile changed at runtime is ignored.
 const statusDecl = regions.value.status ? useStatusDecl().value : null
 const activityDecl = regions.value.activity ? useActivityDecl().value : null

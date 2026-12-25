@@ -103,7 +103,7 @@ describe('the presentation fields', () => {
       label: 'a',
       icon: 'i-lucide-terminal',
       hue: '212',
-      view: 'agent-pants.note',
+      view: 'notes.note',
     })
     expect(tabs()[0]).toEqual({
       key: documentKey('v1', 'a.md'),
@@ -113,7 +113,7 @@ describe('the presentation fields', () => {
       label: 'a',
       icon: 'i-lucide-terminal',
       hue: '212',
-      view: 'agent-pants.note',
+      view: 'notes.note',
     })
   })
 

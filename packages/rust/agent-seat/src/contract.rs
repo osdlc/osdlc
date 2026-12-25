@@ -10,6 +10,7 @@
 //! missing, never a silent fallback to another host: the person chose this
 //! one.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -510,8 +511,23 @@ pub struct HarnessProcess {
     /// the process (`/clear`).
     pub conversation_id: Option<String>,
     /// The caller's session id the process was started for:
-    /// [`SESSION_ID_ENV`] in its environment. `None` otherwise.
+    /// [`SESSION_ID_ENV`] in its environment. `None` otherwise. On macOS it
+    /// is read the same way as [`env`](Self::env), so it can hold the text of
+    /// the next variable, a secret included.
     pub session_id: Option<String>,
+    /// The variables asked for with
+    /// [`env_keys`](crate::ListHarnessProcessesOptions::env_keys) that the
+    /// process has in its environment, by name. A variable it does not have
+    /// is absent, and one set to nothing is an empty string. Empty when the
+    /// environment could not be read. `None` when `env_keys` was not given.
+    ///
+    /// On macOS, text shaped like `NAME=` after a space inside another value
+    /// is read as a variable of its own. Only names made of letters, digits
+    /// and `_`, not starting with a digit, are found: a variable with any
+    /// other name is read as part of the value before it, so a value here can
+    /// hold another variable's, a secret included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<BTreeMap<String, String>>,
     /// The host whose pane the process runs in, when one of the hosts asked
     /// shows that pane.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -14,6 +14,8 @@ import { chordIdentity, pickBinding } from './keybindingPick'
 import { parseWhen, type ContextValue, type WhenExpression } from './when'
 
 /**
+ * One row of the shortcuts panel: something a chord does, and its chords.
+ *
  * @experimental
  */
 export interface SheetRow {
@@ -28,6 +30,8 @@ export interface SheetRow {
 }
 
 /**
+ * The rows that work in one place, under the name of that place.
+ *
  * @experimental
  */
 export interface SheetGroup {
@@ -36,6 +40,9 @@ export interface SheetGroup {
 }
 
 /**
+ * The content of the shortcuts panel. {@link buildShortcutSheet} makes it and
+ * {@link filterSheet} narrows it.
+ *
  * @experimental
  */
 export interface ShortcutSheet {
@@ -58,14 +65,22 @@ export interface ContextNames {
 }
 
 /**
+ * The heading for rows whose clause names no place the panel knows. It comes
+ * last.
+ *
  * @experimental
  */
 export const OTHER = 'Other'
 /**
+ * The heading for commands with no `when` clause. It comes after the named
+ * places.
+ *
  * @experimental
  */
 export const GLOBAL = 'Global'
 /**
+ * The heading for commands whose clause reads the frame's `tabSource` keys.
+ *
  * @experimental
  */
 export const TABS = 'Tabs'
@@ -118,6 +133,8 @@ export function readableClause(source: string): string {
 }
 
 /**
+ * What {@link buildShortcutSheet} works from.
+ *
  * @experimental
  */
 export interface SheetInput {
@@ -142,6 +159,12 @@ function toGroups(groups: Map<string, SheetRow[]>): SheetGroup[] {
 }
 
 /**
+ * Build the shortcuts panel: what each chord would run now, and what the other
+ * rows need. Commands that share a chord are judged as the dispatcher judges
+ * them, and a row that would work here but for another one says which one takes
+ * its chord. A command with no chord here is left out, unless the other runtime
+ * has one.
+ *
  * @experimental
  */
 export function buildShortcutSheet(input: SheetInput): ShortcutSheet {

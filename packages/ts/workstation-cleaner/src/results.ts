@@ -40,6 +40,8 @@ export const OUTCOME_LABELS: Record<ResultOutcome, string> = {
 /**
  * What `receipt` came to: its recorded `outcome`; else `dry-run` for a dry
  * run, `running` for one not finished, and otherwise read from its steps.
+ *
+ * @experimental
  */
 export function outcomeOf(
   receipt: Pick<Receipt, 'outcome' | 'status' | 'steps' | 'dropped'>,
@@ -101,7 +103,11 @@ const firstLine = (text: string, max = 240): string => {
 
 // ---------------------------------------------------------------- the summary
 
-/** What {@link summarize} is given beside the receipt. */
+/**
+ * What {@link summarize} is given beside the receipt.
+ *
+ * @experimental
+ */
 export interface SummaryOptions {
   /** The plan the receipt ran, for each row's size, kind and the folder a ref belongs to. */
   plan?: Plan | undefined
@@ -213,6 +219,8 @@ function deletedText(step: Step, tilde: Tilde): string | null {
 /**
  * `receipt` as its results: the outcome and headline, then the rows by
  * outcome, rows with one cause in one card.
+ *
+ * @experimental
  */
 export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSummary {
   const tilde = opts.tilde ?? asIs
@@ -508,7 +516,11 @@ function headlineOf(
 
 // ---------------------------------------------------------------- as text
 
-/** `summary` as plain text for the terminal: the headline, then each section's cards and rows. */
+/**
+ * `summary` as plain text for the terminal: the headline, then each section's cards and rows.
+ *
+ * @experimental
+ */
 export function summaryText(summary: ResultSummary): string {
   const lines: string[] = [summary.headline]
   const size = (n: number | null): string => (n === null || n === 0 ? '' : `  ${formatBytes(n)}`)

@@ -22,6 +22,10 @@ import {
 import { activeModuleId, findModule, moduleLayout, type ModuleLayout } from './useContributions'
 
 /**
+ * The regions a page hides while it is mounted. Claim it with
+ * {@link claimShellChromeOverride}. A region it does not name stays as the host
+ * configured it, unless another claim hides it.
+ *
  * @experimental
  */
 export interface ShellChromeOverride {
@@ -50,6 +54,9 @@ export interface ShellChromeOverride {
 }
 
 /**
+ * The claims held now, by claim id. {@link mergeShellChromeOverrides} turns
+ * them into one answer.
+ *
  * @experimental
  */
 export type ShellChromeOverrideClaims = Record<string, ShellChromeOverride>

@@ -9,7 +9,7 @@
 # downloads it again (`re-download`). The prune came in bun 1.4.4. An older bun
 # reads `bun pm cache prune` as `bun pm cache`, prints the folder and removes
 # nothing, so it counts as missing: like no bun on PATH, the cache is listed
-# with a no-prune-tool protest and left alone (D12). Any bun or bunx process
+# with a no-prune-tool protest and left alone. Any bun or bunx process
 # refuses it in-use: bun takes no lock while an install reads the cache.
 descriptor: 1
 store: bun

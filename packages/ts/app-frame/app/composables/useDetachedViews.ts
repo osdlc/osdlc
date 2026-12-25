@@ -77,6 +77,9 @@ export const DETACH_ACK_TIMEOUT_MS = 10_000
 export type ViewStatus = 'opening' | 'detached'
 
 /**
+ * One detached view as the main window tracks it: which view it is, the window
+ * it is in, and whether that window has acknowledged it.
+ *
  * @experimental
  */
 export interface ViewEntry extends DetachedViewRef {
@@ -108,6 +111,9 @@ export interface DetachMeasurement extends DetachedViewRef {
 export type DetachResult = 'opened' | 'failed' | 'unavailable'
 
 /**
+ * What {@link createViewHost} works with: the bus, the registered panels and a
+ * way to open a window. The rest is optional, for tests and measurements.
+ *
  * @experimental
  */
 export interface ViewHostDeps {
@@ -123,6 +129,9 @@ export interface ViewHostDeps {
 }
 
 /**
+ * The main window's side of detached views: detach a panel, and ask which ones
+ * are out. {@link useViewHost} returns this window's.
+ *
  * @experimental
  */
 export interface ViewHost {
@@ -152,6 +161,15 @@ function panelNamed(host: ViewHostDeps, id: string): PanelContribution | undefin
 }
 
 /**
+ * Create the main window's half of the detach protocol. `detach` opens a window
+ * for a panel, and the panel leaves the main window only once that window
+ * reports that it is on screen. A window that does not report within
+ * `ackTimeoutMs` ({@link DETACH_ACK_TIMEOUT_MS} by default) is closed, and the
+ * panel stays.
+ *
+ * An app calls {@link useViewHost}. Call this with your own `deps` to test the
+ * protocol, and `dispose` the result.
+ *
  * @experimental
  */
 export function createViewHost(deps: ViewHostDeps): ViewHost {
@@ -361,6 +379,9 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
 // ── The detached window's half ──────────────────────────────────────────────
 
 /**
+ * What {@link createDetachedView} works with: the bus, the registered panels,
+ * the view this window was opened for and the state it was handed.
+ *
  * @experimental
  */
 export interface DetachedViewDeps {
@@ -389,6 +410,9 @@ export interface DetachedViewDeps {
 }
 
 /**
+ * The detached window's side of one view: restore its state, report that it is
+ * on screen, and hand it back. {@link useDetachedView} returns this window's.
+ *
  * @experimental
  */
 export interface DetachedView {
@@ -418,6 +442,14 @@ export interface DetachedView {
 }
 
 /**
+ * Create the detached window's half of the protocol for one view. Call
+ * `restore` before the panel's component mounts and `reportPainted` once it
+ * shows. `dock` hands the view back and closes the window, and `unload` is for
+ * a window that is going away.
+ *
+ * An app calls {@link useDetachedView}, which runs `unload` by itself on
+ * `pagehide`. Call this with your own `deps` to test the protocol.
+ *
  * @experimental
  */
 export function createDetachedView(deps: DetachedViewDeps): DetachedView {

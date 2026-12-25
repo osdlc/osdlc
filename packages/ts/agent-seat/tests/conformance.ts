@@ -1279,6 +1279,7 @@ function harnessProcesses(input: Obj): Json {
     )
     const listing = listHarnessProcesses({
       hosts,
+      envKeys: ex['envKeys'] as string[] | undefined,
       platform: String(ex['platform'] ?? 'darwin') as NodeJS.Platform,
       ps: w.runner('ps'),
       lsof: w.runner('lsof'),

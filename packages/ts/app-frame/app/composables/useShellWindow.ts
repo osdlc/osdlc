@@ -87,6 +87,9 @@ import { parseWhen } from '../utils/when'
 export type ShellWindowMode = 'workbench' | 'focused' | 'surface'
 
 /**
+ * What a window is: its id, its mode, and the one thing it shows when it is not
+ * the workbench. {@link useShellWindow} holds the current one.
+ *
  * @experimental
  */
 export interface ShellWindowContext {
@@ -429,6 +432,9 @@ export function useWindowModules() {
 export type OpenShellWindowResult = 'created' | 'focused' | 'failed'
 
 /**
+ * What {@link openShellWindow} opens. The size applies only to a new window,
+ * and is 1100 by 780 when left out.
+ *
  * @experimental
  */
 export interface OpenShellWindowOptions {

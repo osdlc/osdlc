@@ -11,8 +11,15 @@ import { COST_DESCRIPTIONS, DELETE_OUTCOMES, DROP_REASONS, LEVELS } from './type
 /**
  * 3: a plan records the file behind each descriptor plugin it ran. A plan of
  * another version is refused (see {@link parsePlan}).
+ *
+ * @experimental
  */
 export const PLAN_VERSION = 3
+/**
+ * The receipt format's version, which {@link ReceiptSchema} reads.
+ *
+ * @experimental
+ */
 export const RECEIPT_VERSION = 1
 
 const candidateFields = {
@@ -56,7 +63,11 @@ export const ObjectionSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
-/** A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256. */
+/**
+ * A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256.
+ *
+ * @experimental
+ */
 export const DescriptorRecordSchema = z
   .object({
     name: z.string(),
@@ -66,8 +77,15 @@ export const DescriptorRecordSchema = z
   })
   .strict()
 
+/** A descriptor plugin a plan ran, as a plan records it. */
 export type DescriptorRecord = z.infer<typeof DescriptorRecordSchema>
 
+/**
+ * The plan file, as `plan -o` writes it: the targets and options it was swept
+ * with, every candidate and every objection. {@link parsePlan} reads one.
+ *
+ * @experimental
+ */
 export const PlanSchema = z
   .object({
     version: z.literal(PLAN_VERSION),
@@ -99,6 +117,7 @@ export const PlanSchema = z
   })
   .strict()
 
+/** A saved plan: what a sweep found and what a plain `clean` of it runs. */
 export type Plan = z.infer<typeof PlanSchema>
 
 const DroppedSchema = z.object({
@@ -109,6 +128,7 @@ const DroppedSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
+/** A candidate the re-check left out, why ({@link DROP_REASONS}), and the detail. */
 export type Dropped = z.infer<typeof DroppedSchema>
 
 export const StepSchema = z.object({
@@ -143,6 +163,10 @@ export const StepSchema = z.object({
   explain: ExplanationSchema.optional(),
 })
 
+/**
+ * One step of a receipt: a candidate the run was to delete, and what came of
+ * it, which may be that it was not tried (`skipped`, or `would-run` in a dry run).
+ */
 export type Step = z.infer<typeof StepSchema>
 
 /**
@@ -152,8 +176,17 @@ export type Step = z.infer<typeof StepSchema>
  */
 export const RUN_OUTCOMES = ['done', 'partly-done', 'nothing-deleted', 'stopped'] as const
 
+/**
+ * What a run came to: one of {@link RUN_OUTCOMES}. More values may be added in a minor release, so handle one you do not know.
+ */
 export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 
+/**
+ * The receipt file `clean` writes: the plan it ran, each step and its
+ * result, and what the re-check left out.
+ *
+ * @experimental
+ */
 export const ReceiptSchema = z.object({
   version: z.literal(RECEIPT_VERSION),
   plan: z.string(),
@@ -172,6 +205,7 @@ export const ReceiptSchema = z.object({
   steps: z.array(StepSchema),
 })
 
+/** What a `clean` did, step by step. */
 export type Receipt = z.infer<typeof ReceiptSchema>
 
 /** How {@link clean} words a row skipped because the run stopped; an older receipt is read by it. */
@@ -182,6 +216,8 @@ export const STOPPED_PREFIX = 'the run stopped: '
  * `stopped`: the run stopped before its end; unset, read from the steps, as
  * an older receipt that records no outcome says it only there. `leftOut`:
  * how many rows the re-check left out, which keep a run from being done.
+ *
+ * @experimental
  */
 export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 0): RunOutcome {
   const halted =
@@ -197,6 +233,8 @@ export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 
  * Parse a plan's JSON text; `source` names where it came from, for the error.
  * A plan of another version, or one of this version this one cannot read (one
  * written before a field it needs, such as `targetsGiven`), is refused: sweep again.
+ *
+ * @experimental
  */
 export function parsePlan(text: string, source: string): Plan {
   let json: unknown
@@ -226,14 +264,27 @@ export function parsePlan(text: string, source: string): Plan {
   return parsed.data
 }
 
+/**
+ * Read the plan file at `path`, as {@link parsePlan} reads its text.
+ *
+ * @experimental
+ */
 export function readPlan(path: string): Plan {
   return parsePlan(readFileSync(path, 'utf8'), path)
 }
 
-/** The mode of a folder made for plans, receipts or the run log: only you may list or read it. */
+/**
+ * The mode of a folder made for plans, receipts or the run log: only you may list or read it.
+ *
+ * @experimental
+ */
 export const STATE_DIR_MODE = 0o700
 
-/** The mode of a plan, a receipt and the run log, which list paths in your home: only you may read them. */
+/**
+ * The mode of a plan, a receipt and the run log, which list paths in your home: only you may read them.
+ *
+ * @experimental
+ */
 export const STATE_FILE_MODE = 0o600
 
 /** `data` as JSON at `path`, atomically, readable only by you; a missing folder above it is made {@link STATE_DIR_MODE}. */
@@ -242,12 +293,22 @@ function writeJsonPrivate(path: string, data: unknown): void {
   atomicWrite(path, `${JSON.stringify(data, null, 2)}\n`, { mode: STATE_FILE_MODE })
 }
 
-/** Writes `plan` to `path` atomically, mode {@link STATE_FILE_MODE}. */
+/**
+ * Write `plan` to `path` as JSON, atomically: a reader never sees half a file. The file is
+ * mode {@link STATE_FILE_MODE}.
+ *
+ * @experimental
+ */
 export function writePlan(path: string, plan: Plan): void {
   writeJsonPrivate(path, plan)
 }
 
-/** Writes `receipt` to `path` atomically, mode {@link STATE_FILE_MODE}. */
+/**
+ * Write `receipt` to `path` as JSON, atomically, as {@link clean} does after every step. The
+ * file is mode {@link STATE_FILE_MODE}.
+ *
+ * @experimental
+ */
 export function writeReceipt(path: string, receipt: Receipt): void {
   writeJsonPrivate(path, receipt)
 }

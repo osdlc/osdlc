@@ -125,6 +125,14 @@ export function registerContextMenuGroup(
 }
 
 /**
+ * The shell's one context menu. `openFor(targetType, subject, x, y)` opens it
+ * with the rows registered for that target type that the subject and the viewer
+ * are eligible for. `dispatch(key)` runs a row and then closes the menu.
+ * `state` is what the menu component draws.
+ *
+ * Add rows with {@link registerContextMenu} and
+ * {@link registerContextMenuGroup}, which are returned here too.
+ *
  * @experimental
  */
 export function useContextMenu() {

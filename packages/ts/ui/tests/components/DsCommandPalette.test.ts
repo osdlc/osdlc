@@ -49,6 +49,25 @@ describe('DsCommandPalette', () => {
     mounted.unmount()
   })
 
+  test('server-ranked rows that arrive after an arrow key leave its row active', async () => {
+    const chosen: string[] = []
+    const props = reactive({
+      modelValue: true,
+      filter: 'none' as const,
+      groups: GROUPS,
+      onSelect: (key: string) => chosen.push(key),
+    })
+    const mounted = mountComponent(DsCommandPalette, props)
+    const input = mounted.host.querySelector('input')!
+    arrow(input, 'ArrowDown')
+    props.groups = [{ label: 'Records', items: [{ key: 'late', label: 'Late' }] }, ...GROUPS]
+    await nextTick()
+    expect(mounted.host.textContent).toContain('Late')
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(chosen).toEqual(['two'])
+    mounted.unmount()
+  })
+
   test('ArrowDown with nothing active lands on the first item', () => {
     const active: string[] = []
     const { mounted, input } = openPalette(active, { activeKey: 'gone' })

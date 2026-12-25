@@ -4,8 +4,8 @@
 # else uv under XDG_CACHE_HOME, which uv uses on macOS too. It is pruned:
 # `uv cache prune` removes only unused entries, so it runs with no idle check
 # and costs nothing you would miss (`none`).
-# Without uv on PATH it is listed with a no-prune-tool protest and left alone
-# (D12). Managed Pythons and installed tools are left out: deleting them
+# Without uv on PATH it is listed with a no-prune-tool protest and left alone.
+# Managed Pythons and installed tools are left out: deleting them
 # breaks environments and commands.
 descriptor: 1
 store: uv
