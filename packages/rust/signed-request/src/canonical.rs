@@ -97,9 +97,9 @@ pub(crate) fn token(s: &str, what: &'static str) -> Result<(), CanonicalError> {
 pub struct Parts<'a> {
     /// Which way the message travels.
     pub direction: Direction,
-    /// Who the message is for (1 to 128 printable ASCII characters).
+    /// Who the message is for (1 to 128 printable ASCII characters, no spaces).
     pub audience: &'a str,
-    /// The key id (1 to 128 printable ASCII characters).
+    /// The key id (1 to 128 printable ASCII characters, no spaces).
     pub key_id: &'a str,
     /// The key generation.
     pub epoch: u64,
@@ -134,16 +134,16 @@ pub(crate) fn check_nonce(nonce: &str) -> Result<(), CanonicalError> {
 /// # Errors
 ///
 /// [`CanonicalError::Invalid`] naming the first field that is refused: the audience or key id
-/// (not 1 to 128 printable ASCII characters), the method (not upper-case letters), the nonce, the
-/// body hash (not 64 hex digits) or the target (see [`check_target`]).
+/// (not 1 to 128 printable ASCII characters without spaces), the method (not upper-case letters),
+/// the nonce, the body hash (not 64 hex digits) or the target (see [`check_target`]).
 pub fn canonical_string(p: &Parts<'_>) -> Result<String, CanonicalError> {
     token(
         p.audience,
-        "audience must be 1 to 128 printable ASCII characters",
+        "audience must be 1 to 128 printable ASCII characters without spaces",
     )?;
     token(
         p.key_id,
-        "key id must be 1 to 128 printable ASCII characters",
+        "key id must be 1 to 128 printable ASCII characters without spaces",
     )?;
     if p.method.is_empty() || !p.method.bytes().all(|b| b.is_ascii_uppercase()) {
         return Err(CanonicalError::Invalid("method must be upper-case letters"));

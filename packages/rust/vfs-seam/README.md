@@ -10,7 +10,8 @@ library takes a `&dyn Vfs`; the host decides what answers it: a disk, a tree
 in memory, or a JavaScript object behind a wasm bridge.
 
 - `Vfs`: read, list, stat, write, create, rename and remove, plus the link
-  questions (`canonicalize`, `read_link`, `is_symlink`) with lexical defaults.
+  questions (`canonicalize`, `read_link`, `is_symlink`, `sees_links`) with
+  defaults for a host without links.
   It is not bound by `Send` or `Sync`, so a JavaScript-backed host can
   implement it.
 - `Vfs::write_if`: the compare-and-swap write. It writes only if the file is
@@ -23,9 +24,9 @@ in memory, or a JavaScript object behind a wasm bridge.
 - `NativeVfs`: `std::fs` (the `native` feature, on by default). `write_file`
   writes a temp file and renames it over the target, so no reader sees a torn
   file; `write_if` also flushes it to the drive.
-- `MemVfs`: a tree in memory, as strict as `std::fs` about missing parents and
-  occupied destinations. Each write moves the file's modification time, and a
-  test can set one by hand. It is `Send` and `Sync`, and its `write_if` checks
+- `MemVfs`: a tree in memory, as strict as `NativeVfs` about missing parents
+  and occupied destinations. Each write moves the file's modification time, and
+  a test can set one by hand. It is `Send` and `Sync`, and its `write_if` checks
   and writes under one lock.
 - `Metadata`: a file's size and its modification time in nanoseconds, which
   is exact and compares exactly. `modified_ms_f64` turns it into the
@@ -33,7 +34,8 @@ in memory, or a JavaScript object behind a wasm bridge.
   `ms_f64_to_ns` goes the other way, for a JS host that is given `mtimeMs`.
 - `PreviewVfs`: wraps another `Vfs`, reads through it, and captures writes,
   renames and removals instead of doing them. A dry run reports what it
-  captured.
+  captured. It does not see its own changes through a second path to the same
+  file, such as one through a symlink.
 - `Clock`, `SystemClock` (native) and `FixedClock`: the current time for a
   cache with a time-to-live, which `wasm32-unknown-unknown` cannot read
   itself.

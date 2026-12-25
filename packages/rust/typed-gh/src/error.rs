@@ -96,10 +96,13 @@ impl GhError {
         &self.command
     }
 
-    /// What the failure says, whole: for a stopped run the reason and then
-    /// gh's stderr; for a failed one gh's stderr, else its stdout or its
-    /// exit; for [`Unreadable`](GhFailureKind::Unreadable) what could not be
-    /// read; for [`Refused`](GhFailureKind::Refused) `not run: …`.
+    /// What the failure says, whole: for a run that was stopped or never
+    /// started the reason and then gh's stderr; for a failed one gh's stderr,
+    /// else its stdout or its exit; for
+    /// [`OutputIncomplete`](GhFailureKind::OutputIncomplete) that the output
+    /// was cut short; for [`Unreadable`](GhFailureKind::Unreadable) what could
+    /// not be read; for [`Refused`](GhFailureKind::Refused), and a call the
+    /// client's deadline left no time for, `not run: …`.
     pub fn detail(&self) -> &str {
         &self.detail
     }
@@ -279,7 +282,13 @@ fn refuses_what_it_lacks(stderr: &str) -> bool {
 fn classify(code: i32, stderr: &str) -> GhFailureKind {
     let lower = stderr.to_ascii_lowercase();
     let says = |words: &[&str]| words.iter().any(|word| lower.contains(word));
-    if says(&["rate limit exceeded", "secondary rate limit", "http 429"]) {
+    if says(&[
+        "rate limit exceeded",
+        // GitHub's words once the limit is spent; GraphQL's have no status.
+        "rate limit already exceeded",
+        "secondary rate limit",
+        "http 429",
+    ]) {
         GhFailureKind::RateLimited
     } else if code == 4
         || says(&[
@@ -325,7 +334,8 @@ fn status_in(stderr: &str) -> Option<u16> {
     })
 }
 
-/// What a run that never exited says: why it was stopped, then gh's stderr.
+/// What a run that never exited says: why it was stopped or never started,
+/// then gh's stderr.
 fn stop_words(result: &CommandResult, limit: TimeLimit) -> String {
     let Some(stop) = result.stop() else {
         return failure_text(result);
@@ -347,7 +357,12 @@ fn stop_words(result: &CommandResult, limit: TimeLimit) -> String {
             None => format!("stopped by signal {n}"),
         },
         (StopReason::Signal, None) => "stopped by a signal".to_owned(),
-        _ => return failure_text(result),
+        // The runner's own words: the output limit passed, or the OS error.
+        (reason, _) => match (reason, stop.error.as_deref().unwrap_or("").trim()) {
+            (StopReason::Output, "") => "gh wrote more output than allowed".to_owned(),
+            (_, "") => return failure_text(result),
+            (_, error) => error.to_owned(),
+        },
     };
     match result.stderr_lossy().trim() {
         "" => reason,

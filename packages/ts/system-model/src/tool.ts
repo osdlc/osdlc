@@ -122,6 +122,10 @@ export interface RunnerRole {
   /**
    * List the tasks. Called only when the tool was detected, with the
    * packages where it was found.
+   *
+   * An answer given after a command run through `ctx.runner` was killed, by
+   * its timeout or a signal, is returned but never stored. That holds for a
+   * shorter `timeoutMs` that the runner passes itself, too.
    */
   collect(ctx: RunnerContext, packages: readonly Package[]): Promise<ProviderResult>
   /**

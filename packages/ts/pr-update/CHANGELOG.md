@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.21.9] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/agent-call@0.19.2
+  - @osdlc/agent-seat@0.16.3
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/config-layers@0.13.3
+  - @osdlc/ecosystem@0.2.2
+  - @osdlc/trust-repo@0.6.4
+  - @osdlc/ref-lease@0.4.4
+  - @osdlc/typed-git@0.25.3
+
+### Fixed
+
+- b00c58d: `pr-update config unset` removes a key that the schema does not know when the layer's file has it under `pr_update` or `code_host`. Such a key makes the whole config invalid, and it could only be removed by hand. When the config is invalid already, `unset` now writes the file and warns about what is still wrong, so a file with two unknown keys is repaired one key at a time. It used to refuse a change that left anything wrong.
+
+### Security
+
+- 4e601c6: the note that says why a checkout is not used, because its `origin` is on another port than `--repo` names, shows that remote as `host:port/owner/repo`. It repeated the URL, with any credential written into it. If you keep one there and shared such output, replace it.
+- fd7f7a4: the installed command no longer hands off to the copy of this package in the `node_modules` of the repository you stand in, so a repository cannot choose which copy of the tool runs. To run the version a project pins, start the command there with `npx --no-install` or `pnpm exec`. `dev link` works as before.
+
 ## [0.21.8] - 2026-12-23
 
 ### Changed

@@ -10,7 +10,7 @@ use crate::guard::IdleGuard;
 pub struct ShutdownReport {
     /// The flush hook finished within [`crate::Policy::drain_cap`].
     pub flushed: bool,
-    /// How many times work appeared during a drain and the shutdown was called off.
+    /// How many times work was going on when a drain ended, and the shutdown was called off.
     pub cancelled: u32,
 }
 
@@ -20,7 +20,11 @@ pub struct ShutdownReport {
 /// over. After a commit, run `flush` within one more drain cap and return, so the caller can exit
 /// 0: a clean exit lets a host stop the process. Needs a Tokio runtime with time enabled.
 ///
-/// A source that turns busy after the commit is not stopped: see [`IdleGuard::commit_shutdown`].
+/// A shutdown that has already begun is carried on from the drain, with no wait for idle. That is
+/// also what a call finds after an earlier one was dropped during its drain, as in a `select!`: the
+/// guard then refuses requests until another call or [`IdleGuard::cancel_shutdown`].
+///
+/// Work that starts after the commit is not stopped: see [`IdleGuard::commit_shutdown`].
 pub async fn run_until_idle<F, Fut>(guard: &IdleGuard, poll: Duration, flush: F) -> ShutdownReport
 where
     F: FnOnce() -> Fut,
@@ -31,7 +35,9 @@ where
     let step = Duration::from_millis(250).min(poll);
     let mut cancelled = 0;
     loop {
-        while !guard.begin_shutdown() {
+        // Not `begin_shutdown` alone: once draining, it is false for as long as a source is busy,
+        // and that wait has no cap.
+        while !guard.is_draining() && !guard.begin_shutdown() {
             tokio::time::sleep(poll).await;
         }
         // A cap too large to add (`Duration::MAX`) means no deadline.
@@ -183,5 +189,35 @@ mod tests {
         clock.advance(Duration::from_secs(3600));
         let report = run_until_idle(&g, Duration::from_millis(10), || async {}).await;
         assert!(report.flushed);
+    }
+
+    /// The drain cap also holds for a shutdown the caller had already begun: requests are not
+    /// refused for as long as a source stays busy.
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_begun_by_the_caller_is_called_off_at_the_cap() {
+        let (clock, g) = guard();
+        let job = Arc::new(Flag(AtomicBool::new(false)));
+        g.add_source(job.clone());
+        clock.advance(Duration::from_secs(10));
+        assert!(g.begin_shutdown());
+        job.0.store(true, Ordering::SeqCst);
+        let g2 = g.clone();
+        let task = tokio::spawn(async move {
+            run_until_idle(&g2, Duration::from_millis(100), || async {}).await
+        });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(g.is_draining(), "within the cap the job is waited for");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(!g.is_draining(), "requests are served again");
+        job.0.store(false, Ordering::SeqCst);
+        clock.advance(Duration::from_secs(10));
+        let report = task.await.unwrap();
+        assert_eq!(
+            report,
+            ShutdownReport {
+                flushed: true,
+                cancelled: 1
+            }
+        );
     }
 }

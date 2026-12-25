@@ -4,14 +4,16 @@
 //! The zod schemas are `.strict()` at every level; these types are
 //! `deny_unknown_fields` and each has a `validate` for what the type system
 //! cannot say (patterns, ranges, dates, the headless slot rules). An explicit
-//! `null` is refused anywhere, as zod refuses it. The conformance
-//! cases in `packages/conformance/agent-router/catalogue_schema_*.json` hold
-//! accept and reject cases for both. Not mirrored: `RouterConfigSchema`, which
-//! belongs to the `config` subpath; see the [crate] docs.
+//! `null` and an array in place of an object are refused anywhere, as zod
+//! refuses them. The conformance cases in
+//! `packages/conformance/agent-router/catalogue_schema_*.json` hold accept and
+//! reject cases for both. Not mirrored: `RouterConfigSchema`, the
+//! `router:` config block.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -29,7 +31,8 @@ pub enum SchemaError {
     /// The document does not have the schema's shape: a missing, unknown or mistyped field.
     #[error("not valid for the schema: {0}")]
     Shape(#[from] serde_json::Error),
-    /// A value has the right type but breaks a rule, prefixed with its path.
+    /// A value breaks a rule serde does not check: a pattern or a range, or a form that serde
+    /// takes and the schema does not. The message starts with the value's path.
     #[error("{0}")]
     Invalid(String),
 }
@@ -40,28 +43,76 @@ fn invalid(path: &str, message: &str) -> SchemaError {
     SchemaError::Invalid(format!("{path}: {message}"))
 }
 
+/// The path of `key` in the object at `path`; the document itself is at `""`.
+fn child(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key.to_string()
+    } else {
+        format!("{path}.{key}")
+    }
+}
+
+/// `path` as a message names it.
+fn shown(path: &str) -> &str {
+    if path.is_empty() { "document" } else { path }
+}
+
 /// Refuses an explicit `null` anywhere in a document. Serde reads `null` into an `Option` as
 /// absent, but no field of the TypeScript schemas is nullable, so zod refuses it.
 fn no_null(value: &Value, path: &str) -> Check {
-    let at = |key: &str| {
-        if path.is_empty() {
-            key.to_string()
-        } else {
-            format!("{path}.{key}")
-        }
-    };
     match value {
-        Value::Null => Err(invalid(
-            if path.is_empty() { "document" } else { path },
-            "must not be null",
-        )),
+        Value::Null => Err(invalid(shown(path), "must not be null")),
         Value::Array(items) => items
             .iter()
             .enumerate()
             .try_for_each(|(i, item)| no_null(item, &format!("{path}[{i}]"))),
-        Value::Object(fields) => fields.iter().try_for_each(|(k, v)| no_null(v, &at(k))),
+        Value::Object(fields) => fields
+            .iter()
+            .try_for_each(|(k, v)| no_null(v, &child(path, k))),
         _ => Ok(()),
     }
+}
+
+/// `value` as `T`, refusing two forms serde reads and zod refuses: an array where `T` has an
+/// object, filled by position (`"cost": [5, 25]`, `"claude": []`), and an object or a number where
+/// `T` has a word (`"status": { "current": null }`, or `"via": 0` for the first variant).
+pub(super) fn from_plain_forms<T: DeserializeOwned + Serialize>(
+    value: &Value,
+) -> Result<T, SchemaError> {
+    let parsed = T::deserialize(value)?;
+    same_forms(value, &serde_json::to_value(&parsed)?, "")?;
+    Ok(parsed)
+}
+
+/// `written` is `value` read into a type and written back, so an object there that is an array in
+/// `value`, or a string there that is not one in `value`, was read from a form
+/// [`from_plain_forms`] refuses. A field that `written` lacks holds nothing to compare: a merged
+/// row may have an unknown field or a `null`.
+fn same_forms(value: &Value, written: &Value, path: &str) -> Check {
+    match (value, written) {
+        (Value::Array(_), Value::Object(_)) => Err(invalid(shown(path), "must be an object")),
+        (Value::String(_), Value::String(_)) => Ok(()),
+        (_, Value::String(_)) => Err(invalid(shown(path), "must be a string")),
+        (Value::Array(items), Value::Array(written)) => items
+            .iter()
+            .zip(written)
+            .enumerate()
+            .try_for_each(|(i, (item, w))| same_forms(item, w, &format!("{path}[{i}]"))),
+        (Value::Object(fields), Value::Object(written)) => {
+            fields.iter().try_for_each(|(k, v)| match written.get(k) {
+                Some(w) => same_forms(v, w, &child(path, k)),
+                None => Ok(()),
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// A document as `T`, refusing what serde takes and the TypeScript schemas do not: an explicit
+/// `null`, and the forms [`from_plain_forms`] refuses.
+fn read<T: DeserializeOwned + Serialize>(value: &Value) -> Result<T, SchemaError> {
+    no_null(value, "")?;
+    from_plain_forms(value)
 }
 
 fn ensure(cond: bool, path: &str, message: &str) -> Check {
@@ -465,8 +516,7 @@ pub struct SnapshotLayer {
 impl SnapshotLayer {
     /// Parse and check a snapshot document.
     pub fn parse(value: Value) -> Result<SnapshotLayer, SchemaError> {
-        no_null(&value, "")?;
-        let layer: SnapshotLayer = serde_json::from_value(value)?;
+        let layer: SnapshotLayer = read(&value)?;
         layer.validate()?;
         Ok(layer)
     }
@@ -593,8 +643,7 @@ pub struct MachineCatalogue {
 impl MachineCatalogue {
     /// Parse and check a machine catalogue document.
     pub fn parse(value: Value) -> Result<MachineCatalogue, SchemaError> {
-        no_null(&value, "")?;
-        let cat: MachineCatalogue = serde_json::from_value(value)?;
+        let cat: MachineCatalogue = read(&value)?;
         ensure(
             cat.version == MACHINE_CATALOGUE_VERSION,
             "version",
@@ -613,5 +662,44 @@ impl MachineCatalogue {
             .into_iter()
             .map(MachineLayer::into_layer)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn message(doc: Value) -> String {
+        MachineCatalogue::parse(doc)
+            .expect_err("the document is refused")
+            .to_string()
+    }
+
+    #[test]
+    fn an_array_in_place_of_an_object_is_refused_with_its_path() {
+        assert_eq!(
+            message(json!([1, "2026-10-20", []])),
+            "document: must be an object"
+        );
+        assert_eq!(
+            message(
+                json!({ "version": 1, "refreshed_at": "2026-10-20", "layers": [
+                { "source": "models.dev", "observed_at": "2026-10-20" },
+                { "source": "models.dev", "observed_at": "2026-10-20",
+                  "models": { "a/m": { "aliases": ["m"], "cost": [5, 25] } } },
+            ] })
+            ),
+            "layers[1].models.a/m.cost: must be an object"
+        );
+        let snapshot = json!({ "source": "snapshot", "observed_at": "2026-10-09",
+            "tools": { "codex": { "serves": ["openai", ["ollama", "--oss"]] } },
+            "providers": {}, "models": {} });
+        assert_eq!(
+            SnapshotLayer::parse(snapshot)
+                .expect_err("the document is refused")
+                .to_string(),
+            "tools.codex.serves[1]: must be an object"
+        );
     }
 }

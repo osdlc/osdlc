@@ -15,7 +15,8 @@
  * its cell of a table row, a line starting with `|`. `'skill-export'` reads
  * one line at a time and knows no containers for fences. Indented code and
  * raw HTML blocks follow list items under both, and do not know block
- * quotes.
+ * quotes. An item with nothing on its marker line ends at a blank line right
+ * after it.
  *
  * Every marker is ASCII, so a scan over UTF-16 code units never splits a
  * character.
@@ -114,6 +115,8 @@ class Fences {
   private readonly quotes: number[] = []
   /** Whether the last line was paragraph text, which a list item may interrupt only as CommonMark lets it. */
   private paragraph = false
+  /** Whether the last line ended with a list marker, so that its item is still empty. A blank line then ends the item. */
+  private emptyItem = false
   /** Where the text of the last line starts, past the markers of its containers. */
   contentStart = 0
   private readonly rules: CodeRules
@@ -124,6 +127,11 @@ class Fences {
 
   isOpen(): boolean {
     return this.open !== null
+  }
+
+  /** The last line was not paragraph text after all. */
+  endParagraph(): void {
+    this.paragraph = false
   }
 
   /** Ends the open fence, if any. */
@@ -190,6 +198,8 @@ class Fences {
     const cursor = this.cursor.reset(s, start, end)
     const wasParagraph = this.paragraph
     this.paragraph = false
+    const emptyItem = this.emptyItem
+    this.emptyItem = false
     let matched = 0
     if (blank) {
       // A blank line continues every list item and ends a block quote.
@@ -216,6 +226,7 @@ class Fences {
         matched++
       }
     }
+    if (emptyItem && matched === depth && cursor.textPos >= end) matched--
 
     if (this.open !== null) {
       if (matched >= this.open.depth) {
@@ -243,6 +254,7 @@ class Fences {
           const content = cursor.itemStart(interrupts)
           if (content === null) break
           this.push({ quote: false, content })
+          this.emptyItem = cursor.textPos >= end
         }
         interrupts = false
       }
@@ -301,8 +313,7 @@ class Cursor {
   private s = ''
   private lineStart = 0
   private end = 0
-  /** Where the run of one marker, spaces and tabs that `startsBreak` last read ends. */
-  private runEnd = 0
+  private readonly breaks = new BreakRun()
 
   /** Start reading the line `s[lineStart, end)`. */
   reset(s: string, lineStart: number, end: number): this {
@@ -310,7 +321,7 @@ class Cursor {
     this.lineStart = lineStart
     this.end = end
     this.base = 0
-    this.runEnd = 0
+    this.breaks.reset()
     this.skipSpace(lineStart, 0)
     return this
   }
@@ -379,7 +390,8 @@ class Cursor {
       return null
     }
     const after = at + marker < end ? s.charCodeAt(at + marker) : -1
-    if ((after !== -1 && after !== SPACE && after !== TAB) || this.startsBreak(at)) return null
+    if ((after !== -1 && after !== SPACE && after !== TAB) || this.breaks.thematic(s, at, end))
+      return null
     // An empty item cannot interrupt a paragraph.
     if (interrupts && isBlank(s, at + marker, end)) return null
     const markerEnd = this.textCol + marker
@@ -391,17 +403,31 @@ class Cursor {
     this.base = content
     return content
   }
+}
+
+/**
+ * `thematicBreak` at one list marker of a line after another, in one pass
+ * over the line. In `- - - x` the same character stops every marker from
+ * being a break, so where the run ends is kept: finding it again for each
+ * marker would make a line of nested items quadratic.
+ */
+class BreakRun {
+  /** Where the run of one marker, spaces and tabs last read ends. */
+  private runEnd = 0
+
+  /** Start a new line. */
+  reset(): void {
+    this.runEnd = 0
+  }
 
   /**
-   * Whether the line from `at`, a list marker, is a thematic break. In
-   * `- - - x` the same character stops every marker from being one, so where
-   * the run ends is kept: finding it again for each marker would make a line
-   * of nested items quadratic. A later marker inside the run is the same one.
+   * Whether `s[at, end)`, to the end of its line, is a thematic break. `at` is
+   * not a space or tab, and is past the `at` of the call before on this line.
    */
-  private startsBreak(at: number): boolean {
-    const { s, end } = this
-    const mark = s.charCodeAt(at)
+  thematic(s: string, at: number, end: number): boolean {
+    // A marker inside the run is the run's own.
     if (at >= this.runEnd) {
+      const mark = s.charCodeAt(at)
       let i = at + 1
       for (; i < end; i++) {
         const code = s.charCodeAt(i)
@@ -881,12 +907,18 @@ class Blocks {
   /** Whether a `<pre>`, `<script>`, `<style>` or `<textarea>` block is open. */
   private rawHtml = false
   /** The column where each open list item's text starts, innermost last. */
-  private items: number[] = []
+  private readonly items: number[] = []
+  private readonly breaks = new BreakRun()
   /**
    * Whether the line before was paragraph text, which a line indented four
    * or more columns continues rather than starting indented code.
    */
   private paragraph = false
+  /**
+   * Whether the line before ended with a list marker, so that its item is
+   * still empty. A blank line then ends the item.
+   */
+  private emptyItem = false
 
   constructor(rules: CodeRules) {
     this.rules = rules
@@ -906,6 +938,8 @@ class Blocks {
     if (this.rules === 'none') return false
     const end = lineEndAt > start && s.charCodeAt(lineEndAt - 1) === CR ? lineEndAt - 1 : lineEndAt
     const [column, rest] = indent(s, start, end, 0)
+    const emptyItem = this.emptyItem
+    this.emptyItem = false
     if (this.rawHtml) {
       if (column >= this.base || isBlank(s, rest, end)) {
         this.rawHtml = !closesRawHtml(s, start, end)
@@ -921,48 +955,108 @@ class Blocks {
       return true
     }
     if (fence === 'marker') {
-      this.items = this.items.filter((item) => item <= column)
+      this.closeItems(column)
       this.paragraph = false
-      return true
+      // A fence may open on the marker line of the items it is in.
+      let col = column
+      let at = rest
+      for (;;) {
+        const marker = listMarker(s, at, end)
+        if (marker === null || !marker.text) return true
+        ;[col, at] = this.openItem(s, col, at, end, marker.length)
+      }
     }
     if (isBlank(s, rest, end)) {
       this.paragraph = false
+      if (emptyItem) this.items.pop()
       return false
     }
     const base = this.baseAt(column)
-    const relative = column - base
-    if (this.paragraph && (relative >= 4 || !this.interrupts(s, rest, end))) {
+    if (this.paragraph && (column - base >= 4 || !this.interrupts(s, rest, end, column))) {
       // A lazy or indented continuation line: the paragraph and the list
       // items it is in go on.
       return false
     }
-    this.items = this.items.filter((item) => item <= column)
-    if (relative >= 4) return true
-    if (opensRawHtml(s, rest, end)) {
-      this.base = base
-      this.rawHtml = !closesRawHtml(s, start, end)
+    // An underline is one only in the item that its paragraph is in.
+    this.paragraph = this.paragraph && this.inEveryItem(column)
+    this.closeItems(column)
+    return this.block(s, start, end, column, rest, base)
+  }
+
+  /**
+   * Reads the block that starts at `at` on the line `s[start, end)`, at
+   * `column`, in a container whose text starts at `base`, and any blocks
+   * nested in it by list markers on the same line. Whether the line is code.
+   */
+  private block(
+    s: string,
+    start: number,
+    end: number,
+    column: number,
+    at: number,
+    base: number,
+  ): boolean {
+    this.breaks.reset()
+    for (;;) {
+      const afterParagraph = this.paragraph
       this.paragraph = false
-      return true
+      if (column - base >= 4) return true
+      if (opensRawHtml(s, at, end)) {
+        this.base = base
+        this.rawHtml = !closesRawHtml(s, start, end)
+        // `Fences` reads the line as text, and none of the block's later lines.
+        this.fences.endParagraph()
+        return true
+      }
+      if (
+        this.breaks.thematic(s, at, end) ||
+        atxHeading(s, at, end) ||
+        isSetext(s, at, end, afterParagraph)
+      ) {
+        return false
+      }
+      if (s.startsWith('<!--', at)) {
+        // As for raw HTML: `Fences` reads the line as text.
+        this.fences.endParagraph()
+        return false
+      }
+      const marker = listMarker(s, at, end)
+      if (marker === null) {
+        this.paragraph = true
+        return false
+      }
+      ;[column, at] = this.openItem(s, column, at, end, marker.length)
+      if (!marker.text) {
+        this.emptyItem = true
+        return false
+      }
+      base = this.baseAt(column)
     }
-    const marker = listMarker(s, rest, end)
-    if (
-      thematicBreak(s, rest, end) ||
-      atxHeading(s, rest, end) ||
-      isSetext(s, rest, end, this.paragraph) ||
-      s.startsWith('<!--', rest)
-    ) {
-      this.paragraph = false
-    } else if (marker !== null) {
-      const markerEnd = column + marker.length
-      const [spacesEnd, textAt] = indent(s, rest + marker.length, end, markerEnd)
-      const gap = spacesEnd - markerEnd
-      const item = textAt === end || gap > 4 ? markerEnd + 1 : spacesEnd
-      this.items.push(item)
-      this.paragraph = marker.text
-    } else {
-      this.paragraph = true
-    }
-    return false
+  }
+
+  /**
+   * Opens the list item whose marker, `marker` characters long, is at `at`, at
+   * `column`, on a line that ends at `end`. The column and the index of what
+   * follows it.
+   */
+  private openItem(
+    s: string,
+    column: number,
+    at: number,
+    end: number,
+    marker: number,
+  ): [number, number] {
+    const markerEnd = column + marker
+    const [textColumn, textAt] = indent(s, at + marker, end, markerEnd)
+    // Nothing after the marker, or indented code: the text starts one column
+    // past the marker.
+    this.items.push(textAt === end || textColumn - markerEnd > 4 ? markerEnd + 1 : textColumn)
+    return [textColumn, textAt]
+  }
+
+  /** Closes the list items that a line starting at `column` is not in. */
+  private closeItems(column: number): void {
+    this.items.length = this.itemsAt(column)
   }
 
   /**
@@ -970,10 +1064,31 @@ class Blocks {
    * `column` is in starts, or 0.
    */
   private baseAt(column: number): number {
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      if (this.items[i]! <= column) return this.items[i]!
+    const depth = this.itemsAt(column)
+    return depth === 0 ? 0 : this.items[depth - 1]!
+  }
+
+  /**
+   * Whether a line starting at `column` is in every open list item, and so in
+   * the one that an open paragraph is in.
+   */
+  private inEveryItem(column: number): boolean {
+    return this.itemsAt(column) === this.items.length
+  }
+
+  /**
+   * How many of the open list items a line starting at `column` is in. Each
+   * item's text starts past that of the one it is in.
+   */
+  private itemsAt(column: number): number {
+    let lo = 0
+    let hi = this.items.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (this.items[mid]! <= column) lo = mid + 1
+      else hi = mid
     }
-    return 0
+    return lo
   }
 
   /**
@@ -994,10 +1109,11 @@ class Blocks {
 
   /**
    * Whether the line from `at`, its first character that is not a space or
-   * tab, to `end` starts a block that ends a paragraph. A list item does
-   * when a list is open, or when it has text and is a bullet or starts at 1.
+   * tab, at `column`, to `end` starts a block that ends a paragraph. A list
+   * item does when it has text and is a bullet or starts at 1, or when the
+   * line is not in the list item that the paragraph is in.
    */
-  private interrupts(s: string, at: number, end: number): boolean {
+  private interrupts(s: string, at: number, end: number, column: number): boolean {
     const marker = listMarker(s, at, end)
     return (
       opensFence(s, at, end, this.rules) !== null ||
@@ -1005,10 +1121,10 @@ class Blocks {
       s.startsWith('<!--', at) ||
       thematicBreak(s, at, end) ||
       atxHeading(s, at, end) ||
-      isSetext(s, at, end, true) ||
+      isSetext(s, at, end, this.inEveryItem(column)) ||
       s[at] === '>' ||
       (marker !== null &&
-        (this.items.length > 0 ||
+        (!this.inEveryItem(column) ||
           (marker.text && (marker.length === 1 || s.slice(at, at + marker.length - 1) === '1'))))
     )
   }

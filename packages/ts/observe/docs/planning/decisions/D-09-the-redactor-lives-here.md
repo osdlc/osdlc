@@ -46,14 +46,22 @@ as `[REDACTED:<rule>]`.
    - PEM and PGP private key blocks, by a linear scan, which the preset misses on
      short bodies.
    - Passwords in connection strings, `Authorization` and cookie headers, and
-     bearer tokens.
+     bearer tokens. A cookie or digest value goes on past a quoted value inside
+     it (`theme="dark"; sid=...`).
    - `assigned-secret`: a key name (`password`, `passwd`, `pwd`, `secret`,
      `token`, `api_key`, `access_key`, `private_key`, `credential`, with an
      identifier tail so `DB_PASSWORD` and `client_secret_key` match; `auth`
      takes no tail, so `author` does not; `pass` and `passphrase` only as a
      whole segment, so `DB_PASS` matches and `bypass` does not) followed by
-     `:` or `=` and a value. A quoted value redacts up to 2000 characters, a
-     bare value from 6 characters to the next space. Under a password-like key
+     `:` or `=` and a value. A quoted value redacts to its closing quote, or to
+     the end of the line when there is none (a clipped log) and the value has 6
+     characters or more. The quote may instead close a string that ends in the
+     key, so a lone comma before the next quote is no value
+     (`{"stdout":"Password:","exit":1}`), and neither is text with no closing
+     quote of its own that starts with a space or with punctuation that follows
+     a string (`log("token:", token)`). In JSON inside a
+     string (`\"password\":\"...\"`) the escaped quotes count as the quotes. A
+     bare value redacts from 6 characters to the next space. Under a password-like key
      in the `key: value` or `key = value` form (YAML, `.ini`, logs), an
      unquoted value runs to the end of the line, so a passphrase with spaces
      goes whole; a shell `PASSWORD=x y` assigns only `x`. Only
@@ -61,7 +69,9 @@ as `[REDACTED:<rule>]`.
      that read as code (a call, a member chain off a known receiver, a type
      name, `$VAR`) are exempt, except under a password-like key, where only
      type names and variable references are: `password=correct.horse.battery`
-     is redacted.
+     is redacted. An unquoted path under `PWD` or `OLDPWD`, the shell's
+     directories, is exempt; one under `DB_PWD`, `db.pwd`, `?user=u&pwd=` or `Uid=sa;Pwd=` is
+     not.
    - `high-entropy`: a long token of Shannon entropy 4 or more right after a
      key-like word, so git SHAs and UUIDs in prose pass.
 3. **Environment values.** The exact values, 8 characters or longer, of
@@ -75,7 +85,10 @@ as `[REDACTED:<rule>]`.
    redactor is built.
 
 `redactJson` also blanks the whole value of a secret-named key, since a
-per-string pass cannot see that `{ "password": "hunter22" }` is a secret.
+per-string pass cannot see that `{ "password": "hunter22" }` is a secret. A
+number there is kept when a whole word of the key says it is a count or a limit
+(`token_count`, `tokenLimit`, but not `adminPassword`), and `token` in a plural
+(`input_tokens`, but not `tokenString`) is a count.
 
 Every built-in pass has a 100 KiB adversarial-input timing test. Accepted
 limits: a bare 40-character AWS secret key with no key name or access key id

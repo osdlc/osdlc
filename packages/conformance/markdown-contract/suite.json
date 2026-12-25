@@ -1,7 +1,7 @@
 {
   "family": "markdown-contract",
   "reference": "ts",
-  "referenceVersion": "0.10.3",
+  "referenceVersion": "0.10.4",
   "sections": {
     "validate": {
       "description": "Compile a YAML contract (mcVersion 2) and validate one document against it, with the path fixture.md. A case gives the contract text and the document bytes as they are. expect.findings lists every finding in engine order as { id, level, line?, hint? }: line is the 1-based line of the finding position and is left out when the finding has none, and hint is left out when the finding has none.",
@@ -2751,6 +2751,206 @@
                 "id": "content/table/min-rows",
                 "level": "error",
                 "line": 3
+              }
+            ]
+          }
+        },
+        {
+          "name": "55-text-forbids-real-line.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v55 — forbids on the real line of a wrapped text  (TS fixture: 55-text-forbids-real-line.ts)\n\nbody:\n  additionalSections: true\n  sections: []\n  forbids:\n    - pattern: TBD\n",
+            "source": "## Plan\n\nThe owner is Ana.  \nThe date is Friday.\n\n- One step.\n\n  No open question.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "55-text-forbids-real-line.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v55 — forbids on the real line of a wrapped text  (TS fixture: 55-text-forbids-real-line.ts)\n\nbody:\n  additionalSections: true\n  sections: []\n  forbids:\n    - pattern: TBD\n",
+            "source": "## Plan\n\nThe owner is Ana.  \nThe date is TBD.\n\n- One step.\n\n  Then TBD.\n-\n  [ ] TBD\n- [ ]\n  TBD\n\n![chart](a.png)\nTBD\n\n> The [page](a.md\n> \"title\") is\n> TBD\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 4
+              },
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 8
+              },
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 10
+              },
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 12
+              },
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 15
+              },
+              {
+                "id": "text/forbids/doc/1en0qr7",
+                "level": "error",
+                "line": 19
+              }
+            ]
+          }
+        },
+        {
+          "name": "56-anchor-in-code.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v56 — A ^id at the end of inline code or a link  (TS fixture: 56-anchor-in-code.ts)\n\nbody:\n  sections:\n    - section: Log\n      anchor: main\n",
+            "source": "## Log\n\nSee the main branch. ^main\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "56-anchor-in-code.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v56 — A ^id at the end of inline code or a link  (TS fixture: 56-anchor-in-code.ts)\n\nbody:\n  sections:\n    - section: Log\n      anchor: main\n",
+            "source": "## Log\n\nRun `git log ^main`\n\n- [the diff ^main](diff.md)\n\n`^main`\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/anchor-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Log"
+              }
+            ]
+          }
+        },
+        {
+          "name": "57-frontmatter-no-keys.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v57 — Frontmatter with only a comment  (TS fixture: 57-frontmatter-no-keys.ts)\n\nfrontmatter:\n  type: object\n  required: [id]\n  properties:\n    id: { type: string }\n    status: { enum: [open, closed] }\n",
+            "source": "---\n# the keys\nid: A-1\n---\n\n## Notes\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "57-frontmatter-no-keys.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v57 — Frontmatter with only a comment  (TS fixture: 57-frontmatter-no-keys.ts)\n\nfrontmatter:\n  type: object\n  required: [id]\n  properties:\n    id: { type: string }\n    status: { enum: [open, closed] }\n",
+            "source": "---\n# no keys yet\n---\n\n## Notes\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              }
+            ]
+          }
+        },
+        {
+          "name": "58-frontmatter-nested-lines.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v58 — Frontmatter lines under a comment, in nested lists and of a quoted key  (TS fixture: 58-frontmatter-nested-lines.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    owner: { type: object, properties: { name: { type: string } } }\n    steps:\n      type: array\n      items: { type: array, items: { type: object, properties: { n: { type: string } } } }\n    \"it's\": { type: string }\n",
+            "source": "---\nowner: # who asks\n  name: Ana\nsteps:\n  - - n: one\n'it''s': ok\n---\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "58-frontmatter-nested-lines.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v58 — Frontmatter lines under a comment, in nested lists and of a quoted key  (TS fixture: 58-frontmatter-nested-lines.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    owner: { type: object, properties: { name: { type: string } } }\n    steps:\n      type: array\n      items: { type: array, items: { type: object, properties: { n: { type: string } } } }\n    \"it's\": { type: string }\n",
+            "source": "---\nowner: &owner # who asks\n  name: 1\nsteps: # in order\n  - - n: 1\n    - n: 2\n  -\n    - n: 3\n'it''s': 4\n---\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 5
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 6
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 8
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 9
+              }
+            ]
+          }
+        },
+        {
+          "name": "59-frontmatter-string-checks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v59 — String lengths and formats, and a list that is too long  (TS fixture: 59-frontmatter-string-checks.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    title: { type: string, maxLength: 4 }\n    at: { type: string, format: datetime }\n    icon: { type: string, format: emoji }\n    run: { type: string, format: ulid }\n    tags: { type: array, maxItems: 2, items: { type: string } }\n    count: { type: integer }\n",
+            "source": "---\ntitle: \"🚀🚀🚀🚀\"\nat: \"2026-01-02T03:04:05Z\"\nicon: \"👍🏽\"\nrun: 01ARZ3NDEKTSV4RRFFQ69G5FAV\ntags: [a, b]\ncount: 3\n---\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "59-frontmatter-string-checks.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v59 — String lengths and formats, and a list that is too long  (TS fixture: 59-frontmatter-string-checks.ts)\n\nfrontmatter:\n  type: object\n  properties:\n    title: { type: string, maxLength: 4 }\n    at: { type: string, format: datetime }\n    icon: { type: string, format: emoji }\n    run: { type: string, format: ulid }\n    tags: { type: array, maxItems: 2, items: { type: string } }\n    count: { type: integer }\n",
+            "source": "---\ntitle: \"🚀🚀🚀🚀🚀\"\nat: \"2026-01-02T03:04Z\"\nicon: \"3\"\nrun: 81ARZ3NDEKTSV4RRFFQ69G5FAV\ntags:\n  - a\n  - 2\n  - c\ncount: 1.5\n---\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 2
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 4
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 5
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 6
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 10
               }
             ]
           }

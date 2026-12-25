@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Changed
+
+- 065fdce: Files on documentation paths count as docs, and a count can be rolled up by package.
+
+  - **Breaking: documentation paths.** A file on a path GitHub linguist's `documentation.yml` lists is in the `docs` group: anything under `docs/`, `examples/`, `demo/`, `samples/` or `man/` at the repository's root, and files such as `LICENSE`. An HTML page or a script there was `source`, `tests` or `other`, so those groups get smaller, in `count` and in `diff`, `describe` and `prep`. A change to such a file is in the `docs` change category, and its public API delta and complexity are not measured. `prep` and the risk list of `describe` still take a test there, such as `examples/a.test.ts`, for a test. The totals by kind do not change. A name such as `README` does not make code docs: `readme.test.ts` is still a test. `-linguist-documentation` in `.gitattributes` turns the rule off for a path, and `DEFAULT_RULES.docs` lists the globs.
+  - `countByOwner(report, directories)` sums a detailed count for each directory: `own` for the files whose deepest directory it is, and `total` for everything under it, each with the report's `files`, `lines`, `kinds`, `languages` and `groups`.
+  - `countDirectory` on a directory below the repository's root applies the built-in group rules to paths from that root, so a file has the same group whichever directory is counted.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/gfm-table@0.5.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/system-model@0.12.2
+  - @osdlc/typed-gh@0.22.2
+  - @osdlc/typed-git@0.25.3
+
+### Security
+
+- fd7f7a4: the installed command no longer hands off to the copy of this package in the `node_modules` of the repository you stand in, so a repository cannot choose which copy of the tool runs. To run the version a project pins, start the command there with `npx --no-install` or `pnpm exec`. `dev link` works as before.
+
 ## [0.3.8] - 2026-12-23
 
 ### Changed

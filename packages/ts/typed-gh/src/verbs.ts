@@ -761,10 +761,21 @@ function readPartialPages(r: CommandResult, paginate: boolean): GraphqlPage[] | 
  * `subscription`. Strings and comments are dropped first, and only the words
  * outside every `{…}` and `(…)` are read, which is where an operation's
  * keyword stands. So a leading fragment, a leading `,` (an ignored token) or a
- * second operation after a query cannot hide one.
+ * second operation after a query cannot hide one. An operation, fragment or
+ * directive of that name counts too. In a document with a string left open,
+ * which GitHub refuses, either word anywhere counts.
  */
 function writesOrStreams(document: string): boolean {
-  const code = document.replace(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/g, ' ')
+  let open = false
+  const code = document.replace(
+    // In a block string, `\"""` is three quotes in the text, not the end.
+    /"""(?:\\"""|(?!""")[\s\S])*("""|$)|"(?:[^"\\\n\r]|\\[^\n\r])*("|)|#[^\n\r]*/g,
+    (_text, blockEnd?: string, lineEnd?: string) => {
+      open ||= blockEnd === '' || lineEnd === ''
+      return ' '
+    },
+  )
+  if (open) return /mutation|subscription/.test(document)
   let depth = 0
   for (const token of code.matchAll(/[{}()]|[_A-Za-z][_0-9A-Za-z]*/g)) {
     const t = token[0]

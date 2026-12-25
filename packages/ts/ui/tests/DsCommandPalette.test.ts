@@ -95,16 +95,30 @@ const pressEnter = (input: Element) =>
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 
 describe('DsCommandPalette activation', () => {
-  test('Enter declines the active row when it is disabled', async () => {
+  test('Enter takes the first row that is not disabled', async () => {
     const { host, input, open, selected } = await openPalette([
       { key: 'delete-workspace', label: 'Delete Workspace…', disabled: true },
       { key: 'new-task', label: 'New Task' },
     ])
 
-    // The pointer arm is already closed off — this is the contract the
-    // keyboard arm has to match.
+    // The pointer arm is closed off, and the keyboard arm passes over the row too.
     const row = host.querySelectorAll('button')[0]
     expect(row?.hasAttribute('disabled')).toBe(true)
+
+    expect(host.querySelector('[data-active]')?.textContent).toContain('New Task')
+
+    pressEnter(input)
+    await until('the select emit', () => selected.length > 0 || null)
+
+    expect(selected).toEqual(['new-task'])
+    expect(open.value).toBe(false)
+  })
+
+  test('Enter does nothing when every row is disabled', async () => {
+    const { host, input, open, selected } = await openPalette([
+      { key: 'delete-workspace', label: 'Delete Workspace…', disabled: true },
+    ])
+    expect(host.querySelector('[data-active]')).toBeNull()
 
     pressEnter(input)
     // Nothing should arrive; a fixed drain is right where the assertion is

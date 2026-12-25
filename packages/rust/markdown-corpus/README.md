@@ -75,7 +75,8 @@ assert_eq!(corpus.resolve("Alpha", "Home.md").as_deref(), Some("Alpha.md"));
   (under dot-named folders, say) as files a link resolves to, without
   reading them.
 - **Frontmatter.** Notes split strictly by default. `SplitMode::Lenient`
-  also takes a block with blank lines before it or spaces after a fence.
+  also takes a block with blank lines or indentation before it, or spaces
+  after a fence.
 - **Edges.** Each edge is a link, an embed or a frontmatter reference.
   Unresolved edges are kept.
 - **Tags.** Tag syntax is not built in. Pass a `TagLexer` in `LoadOptions` to

@@ -53,7 +53,8 @@ pub struct CursorRuleMapping {
 ///   cursor has one read kind and one write kind.
 /// - `Bash` becomes `Shell(*)`. `Bash(git push:*)` / `Bash(git *)` become
 ///   `Shell(git)`, the command's first word, `approximated`. For an allow
-///   entry with arguments that would widen the grant, so it is dropped; a
+///   entry with arguments, or without the trailing `*` (`Bash(git)` allows
+///   the bare command alone), that would widen the grant, so it is dropped; a
 ///   deny entry keeps the wider rule, which only blocks more.
 /// - `mcp__server__tool` becomes `Mcp(server:tool)`, `mcp__server` becomes
 ///   `Mcp(server:*)`.
@@ -116,7 +117,8 @@ pub fn map_cursor_tool(entry: &str, kind: RuleKind) -> CursorRuleMapping {
         if first.is_empty() || first.contains('*') {
             return dropped(name, Some("cannot derive a command name"));
         }
-        if kind == RuleKind::Allow && command != first {
+        // Without a trailing `*` the entry allows the bare command alone.
+        if kind == RuleKind::Allow && (command != first || stripped == arg) {
             return dropped(
                 name,
                 Some(&format!(

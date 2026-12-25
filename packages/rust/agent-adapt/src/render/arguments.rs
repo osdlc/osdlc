@@ -4,7 +4,7 @@
 //! Three functions, three destinations on the rendered file:
 //!
 //! * [`derive_argument_hint`] — a single line for a dialect that has one
-//!   field for it (Claude Code's `argument-hint`). Never called
+//!   field for it (`argument-hint`). Never called
 //!   automatically: [`crate::render::render_skill_md`] and
 //!   [`crate::render::render_command_md`] emit whatever
 //!   [`crate::Skill::argument_hint`] / [`crate::Command::argument_hint`]
@@ -21,8 +21,8 @@
 //!
 //! # Why the body section is not optional the way the hint is
 //!
-//! `argument-hint` is Claude Code's own field, so a dialect that omits it
-//! (every dialect but Claude Code's, via
+//! On a skill, `argument-hint` is Claude Code's own field, so a dialect that
+//! omits it (every dialect but Claude Code's, via
 //! [`crate::AGENT_SKILLS_EXTENSION_FIELDS`]) legitimately has nowhere to put
 //! it. The body has no such closed vocabulary — every runtime reads
 //! Markdown prose — so the section is written everywhere the skill or
@@ -155,7 +155,7 @@ pub enum ArgumentSite {
 ///
 /// | Runtime | Mechanism named |
 /// |---|---|
-/// | [`RuntimeId::CodexCli`] | `$ARGUMENTS`; positional `$1`.. (1-based); named `$KEY` set at invocation as `KEY=value` |
+/// | [`RuntimeId::CodexCli`] | `$ARGUMENTS`; positional `$1`..`$9` (1-based); named `$KEY` set at invocation as `KEY=value` |
 /// | [`RuntimeId::OpenCode`] | `$ARGUMENTS`; positional `$1`.. (1-based) |
 /// | [`RuntimeId::GithubCopilot`] | `${input:name}` per declared argument |
 ///
@@ -217,6 +217,9 @@ fn claude_code_lead_in(out: &mut String, arguments: &[Argument]) {
     out.push_str(".\n\n");
 }
 
+/// The last positional placeholder Codex documents is `$9`.
+const CODEX_MAX_POSITIONAL: usize = 9;
+
 /// Codex custom prompts: `$1`..`$9` positional (1-based, per
 /// <https://learn.chatgpt.com/docs/custom-prompts> — "Positional placeholders:
 /// `$1` through `$9` expand from space-separated arguments"), `$ARGUMENTS`
@@ -226,15 +229,27 @@ fn claude_code_lead_in(out: &mut String, arguments: &[Argument]) {
 /// is a lowercase slug, so the named form is derived by upper-casing it and
 /// turning hyphens into underscores — `pr-number` becomes `$PR_NUMBER`.
 fn codex_cli_lead_in(out: &mut String, arguments: &[Argument]) {
-    out.push_str(
+    let up_to = if arguments.len() > CODEX_MAX_POSITIONAL {
+        " up to `$9`"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
         "The full invocation text is available as `$ARGUMENTS`. Each argument below is also \
-         available by position, counting from `$1` in declaration order, and by a named \
+         available by position, counting from `$1`{up_to} in declaration order, and by a named \
          variable set at invocation as `KEY=value` (`$$` escapes a literal `$`): ",
-    );
+    ));
     let refs: Vec<String> = arguments
         .iter()
         .enumerate()
-        .map(|(i, arg)| format!("`${}`/`${}`", i + 1, codex_named_variable(&arg.name)))
+        .map(|(i, arg)| {
+            let named = codex_named_variable(&arg.name);
+            if i < CODEX_MAX_POSITIONAL {
+                format!("`${}`/`${named}`", i + 1)
+            } else {
+                format!("`${named}`")
+            }
+        })
         .collect();
     out.push_str(&refs.join(", "));
     out.push_str(".\n\n");
@@ -509,5 +524,21 @@ mod tests {
             render_arguments_section(&[arg], RuntimeId::Antigravity, ArgumentSite::Skill).unwrap();
         assert!(section.contains("- `verbose` (optional)\n"), "{section}");
         assert!(!section.contains("`verbose` (optional):"), "{section}");
+    }
+
+    #[test]
+    fn codex_positional_refs_stop_at_nine() {
+        let arguments: Vec<Argument> = (1..=10).map(|i| required(&format!("a{i}"))).collect();
+        let section = |n: usize| {
+            render_arguments_section(&arguments[..n], RuntimeId::CodexCli, ArgumentSite::Command)
+                .unwrap()
+        };
+        let nine = section(9);
+        assert!(nine.contains("from `$1` in declaration order"), "{nine}");
+        assert!(nine.contains("`$9`/`$A9`.\n"), "{nine}");
+        let ten = section(10);
+        assert!(ten.contains("from `$1` up to `$9` in"), "{ten}");
+        assert!(ten.contains("`$9`/`$A9`, `$A10`.\n"), "{ten}");
+        assert!(!ten.contains("$10"), "{ten}");
     }
 }

@@ -32,7 +32,8 @@
  */
 import { toCamelKey } from './camel.js'
 import { ContractBuildError } from './grammar.js'
-import { codeTextLine } from './projection.js'
+import type { LineShift } from './projection.js'
+import { codeTextLine, lineShiftsOf } from './projection.js'
 import type { TextKind, TextMatchResult, TextMatchSpec } from './text-match.js'
 import { buildTextFindings, countBoundProblem, matchText } from './text-match.js'
 import type { BlockNode, Ctx, Doc, DocRule, DocTree, Finding, Rule, SectionNode } from './types.js'
@@ -75,25 +76,73 @@ function assertCountBounds(kind: TextKind, specs: TextMatchSpec[]): void {
  * source, so match positions fall on real source lines. A piece of text may span several lines
  * (a wrapped paragraph). Each of its lines goes on the next source line. Two pieces on one line
  * are joined by a space.
+ *
+ * Some prose has fewer line breaks than its source, such as a paragraph with a hard break. The
+ * rendered text keeps it as it is, and `sourceLine` gives the real line of a match in it.
  */
 class LineBuffer {
   private lines: string[] = []
+  /**
+   * For each line that shifted prose is on, that prose and what is placed after it, from left to
+   * right.
+   */
+  private pieces: Piece[][] = []
 
-  place(line: number, text: string): void {
+  /** Adds `text` at source line `line`, with the line shifts of the prose it is, if any. */
+  place(line: number, text: string, shifts?: LineShift[]): void {
     if (text === '') return
     const parts = text.split('\n')
+    let at = 0
     for (let i = 0; i < parts.length; i++) {
       const idx = line - 1 + i
-      if (idx < 0) continue
-      while (this.lines.length <= idx) this.lines.push('')
-      const existing = this.lines[idx]!
-      this.lines[idx] = existing === '' ? parts[i]! : `${existing} ${parts[i]!}`
+      const part = parts[i]!
+      if (idx >= 0) {
+        while (this.lines.length <= idx) this.lines.push('')
+        const existing = this.lines[idx]!
+        const start = existing === '' ? 0 : existing.length + 1
+        if (shifts || this.pieces[idx]) {
+          ;(this.pieces[idx] ??= []).push({ start, line: i, at, shifts })
+        }
+        this.lines[idx] = existing === '' ? part : `${existing} ${part}`
+      }
+      at += part.length + 1
     }
+  }
+
+  /** The source line of the text at a 1-based line and column of the rendered text. */
+  sourceLine(line: number, col: number): number {
+    const piece = this.pieces[line - 1]?.filter((p) => p.start < col).pop()
+    if (!piece?.shifts) return line
+    const at = piece.at + (col - 1 - piece.start)
+    const shift = lastShiftAt(piece.shifts, at)
+    return shift === undefined ? line : piece.line + shift.shift
   }
 
   render(): string {
     return this.lines.join('\n')
   }
+}
+
+/** One line of a text in a `LineBuffer`. */
+interface Piece {
+  /** The 0-based column in the buffer's line that it starts at. */
+  start: number
+  /** Which line of the text it is, from 0, and the index in the text where it starts. */
+  line: number
+  at: number
+  shifts: LineShift[] | undefined
+}
+
+/** The last of `shifts`, which are in ascending order, that starts at or before `at`. */
+function lastShiftAt(shifts: LineShift[], at: number): LineShift | undefined {
+  let low = 0
+  let high = shifts.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (shifts[mid]!.at <= at) low = mid + 1
+    else high = mid
+  }
+  return shifts[low - 1]
 }
 
 /**
@@ -103,10 +152,10 @@ class LineBuffer {
 function placeBlock(buf: LineBuffer, block: BlockNode, footnotes: boolean): void {
   switch (block.kind) {
     case 'paragraph':
-      buf.place(block.pos.line, block.text)
+      buf.place(block.pos.line, block.text, lineShiftsOf(block))
       break
     case 'list':
-      for (const item of block.items) buf.place(item.pos.line, item.text)
+      for (const item of block.items) buf.place(item.pos.line, item.text, lineShiftsOf(item))
       break
     case 'code':
       buf.place(codeTextLine(block), block.value)
@@ -118,10 +167,11 @@ function placeBlock(buf: LineBuffer, block: BlockNode, footnotes: boolean): void
       })
       break
     case 'quote':
-      for (const part of block.paragraphs) buf.place(part.line, part.text)
+      for (const part of block.paragraphs) buf.place(part.line, part.text, lineShiftsOf(part))
       break
     case 'footnoteDefinition':
-      if (footnotes) for (const part of block.paragraphs) buf.place(part.line, part.text)
+      if (footnotes)
+        for (const part of block.paragraphs) buf.place(part.line, part.text, lineShiftsOf(part))
       break
     case 'html':
     case 'thematicBreak':
@@ -136,29 +186,31 @@ function placeBlock(buf: LineBuffer, block: BlockNode, footnotes: boolean): void
  * the `SectionNode`, not the `SectionView`, because the node has each block's position, so a
  * `forbids` hit reports the real line.
  */
-function sectionScopeText(node: SectionNode, footnotes = false): string {
+function sectionScope(node: SectionNode, footnotes = false): LineBuffer {
   const buf = new LineBuffer()
   const walk = (n: SectionNode): void => {
     for (const block of n.blocks) placeBlock(buf, block, footnotes)
     for (const child of n.sections) walk(child)
   }
   walk(node)
-  return buf.render()
+  return buf
 }
 
 /**
- * Matches `spec` against scope text built by `LineBuffer` and keeps only each hit's line. The
+ * Matches `spec` against `text`, which `buf` rendered, and keeps only each hit's source line. The
  * buffer places each block's flattened text from column 1, without list markers, table pipes,
  * indentation or inline markup, so a column in it is not a source column.
  */
-function matchScopeText(text: string, spec: TextMatchSpec): TextMatchResult {
+function matchScopeText(buf: LineBuffer, text: string, spec: TextMatchSpec): TextMatchResult {
   const match = matchText(text, spec)
-  return { ...match, positions: match.positions.map((p) => ({ line: p.line })) }
+  if ((spec.max ?? 0) > 0) return match // a count problem is on the heading, not on a hit
+  const positions = match.positions.map((p) => ({ line: buf.sourceLine(p.line, p.col ?? 1) }))
+  return { ...match, positions }
 }
 
 /** The text of the whole document, footnote definitions included, each block on its source line. */
-function docScopeText(tree: DocTree): string {
-  return sectionScopeText(tree.root, true)
+function docScope(tree: DocTree): LineBuffer {
+  return sectionScope(tree.root, true)
 }
 
 // ── The builders ───────────────────────────────────────────────────────────────────────
@@ -180,7 +232,7 @@ export function requires(specs: TextMatchSpec[]): Rule {
     id: 'text/requires',
     run(node: SectionNode, ctx: Ctx): Finding[] {
       const scopeKey = toCamelKey(node.name)
-      const text = sectionScopeText(node)
+      const text = sectionScope(node).render()
       const out: Finding[] = []
       for (const spec of specs) {
         out.push(
@@ -215,14 +267,15 @@ export function forbids(specs: TextMatchSpec[]): Rule {
     id: 'text/forbids',
     run(node: SectionNode, ctx: Ctx): Finding[] {
       const scopeKey = toCamelKey(node.name)
-      const text = sectionScopeText(node)
+      const buf = sectionScope(node)
+      const text = buf.render()
       const out: Finding[] = []
       for (const spec of specs) {
         out.push(
           ...buildTextFindings({
             kind: 'forbids',
             spec,
-            match: matchScopeText(text, spec),
+            match: matchScopeText(buf, text, spec),
             scopeKey,
             scope: node.name,
             scopePos: node.pos,
@@ -254,7 +307,8 @@ export function textRule(spec: TextRuleSpec): DocRule {
     __brand: 'DocRule',
     id: 'text/doc',
     run(doc: Doc, ctx: Ctx, tree: DocTree): Finding[] {
-      const text = docScopeText(tree)
+      const buf = docScope(tree)
+      const text = buf.render()
       const out: Finding[] = []
       for (const s of requiresSpecs) {
         out.push(
@@ -272,7 +326,7 @@ export function textRule(spec: TextRuleSpec): DocRule {
           ...buildTextFindings({
             kind: 'forbids',
             spec: s,
-            match: matchScopeText(text, s),
+            match: matchScopeText(buf, text, s),
             scopeKey: 'doc',
             ctx,
           }),

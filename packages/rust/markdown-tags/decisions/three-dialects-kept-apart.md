@@ -22,7 +22,7 @@ name rules that already existed.
 
 ## Consequences
 
-- Every function takes a dialect, and the default is documented
+- `inline_tags` and `tag_at` take a dialect, and the default is documented
   ([obsidian-is-the-default.md](./obsidian-is-the-default.md)).
 - A change to a rule is a change to one dialect, with cases in the shared
   conformance suite for all three.

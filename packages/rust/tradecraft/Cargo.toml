@@ -1,6 +1,6 @@
 [package]
 name = "tradecraft"
-version = "0.4.1"
+version = "0.4.2"
 edition.workspace = true
 rust-version.workspace = true
 description = "Renamed to skillwright. This release only points there: install `skillwright` instead."

@@ -2,7 +2,7 @@
 //! `packages/conformance/frontmatter-lossless/suite.json`.
 //!
 //! ```sh
-//! cargo run -p frontmatter-lossless --example conformance-write
+//! cargo run -p frontmatter-lossless --example frontmatter-lossless-conformance-write
 //! ```
 //!
 //! Inputs are written by hand in the suite. This rewrites every case's
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     match write() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("conformance-write: {err}");
+            eprintln!("frontmatter-lossless-conformance-write: {err}");
             ExitCode::FAILURE
         }
     }

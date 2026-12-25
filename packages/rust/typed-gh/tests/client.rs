@@ -1040,6 +1040,23 @@ fn a_stopped_or_cut_run_says_why() {
         "{aborted}"
     );
 
+    // gh's stderr does not take the place of the reason.
+    let over = failure(fake_never_exited(StopReason::Output).stderr("Fetching...\n"));
+    assert_eq!(over.kind(), GhFailureKind::OutputCap);
+    assert_eq!(over.detail(), "fake: output\nFetching...");
+    let bare = failure(CommandResult::stopped(StopReason::Output).stderr("Fetching...\n"));
+    assert_eq!(
+        bare.detail(),
+        "gh wrote more output than allowed\nFetching..."
+    );
+    let spawn = StopReason::Spawn(SpawnProblem::Other);
+    let lost = failure(fake_never_exited(spawn).stderr("Fetching...\n"));
+    assert_eq!(lost.kind(), GhFailureKind::Spawn);
+    assert_eq!(lost.detail(), "fake: spawn\nFetching...");
+    // A runner that gives no reason: what gh said is all there is.
+    let silent = failure(CommandResult::stopped(spawn).stderr("Fetching...\n"));
+    assert_eq!(silent.detail(), "Fetching...");
+
     let mut cut = ok("[1]");
     cut.output_incomplete = true;
     let runner = every_call(cut);

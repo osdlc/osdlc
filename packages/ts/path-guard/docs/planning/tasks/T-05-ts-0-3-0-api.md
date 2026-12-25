@@ -1,7 +1,7 @@
 ---
 id: T-05
 type: task
-state: open
+state: done
 created: 2026-10-20
 ---
 
@@ -14,7 +14,10 @@ created: 2026-10-20
 `lexical` namespace, a `PathGuard` class bound to one `Resolver`, a `./node`
 entry for the real disk, absolute input, and the split error kinds.
 
-## Today
+## Before
+
+Done in [#390](https://github.com/osdlc/osdlc/pull/390). This section says how
+the package was before it.
 
 `index.ts` exports a flat API. `resolve.ts` and `contained.ts` import
 `node:fs`, so `.` loads it. The `Resolver` is an optional last argument that
@@ -68,7 +71,7 @@ relative argument.
 
 ## Acceptance criteria
 
-- [ ] The package version is 0.3.0.
+- [x] The package version is 0.3.0, set by the Version Packages PR, #403.
 - [x] `exports` has `.`, `./lexical` and `./node`.
 - [x] A test fails on any `node:fs` import reachable from `.`, and on any
       `node:` import reachable from `./lexical`.
@@ -92,5 +95,5 @@ relative argument.
       `not_absolute` where it threw `parent_segment` or `escapes`.
 - [x] [D-05](../decisions/D-05-kept-names-for-0-2.md) is marked
       `superseded` by D-06.
-- [ ] The PR links the Rust PR ([T-04](T-04-rust-0-3-0-api.md)), as the
+- [x] The Rust change ([T-04](T-04-rust-0-3-0-api.md)) is in the same PR, as the
       [twin rule](../../../../../README.md#library-families) asks.

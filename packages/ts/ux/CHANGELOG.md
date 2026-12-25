@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- 9e6d414: `stripEach`, experimental: a template tag for a line made of untrusted values. `` stripEach`${path}: ${error}` `` runs `stripControls` on each value on its own and leaves the template's text as written, so a value that ends in an unfinished escape sequence, such as `ESC ]`, cannot take the rest of the line. `stripEach({ newline: true })` returns a tag that cleans with those options.
+
+### Changed
+
+- 60dee0e: `reveal` and `revealLine`, experimental: untrusted text with each hidden character shown as `\u{XXXX}` (uppercase hex, at least four digits) instead of removed, so `ESC [31m` shows as `\u{001B}[31m`. They cover the C0, DEL and C1 controls, the bidirectional controls, the zero-width characters, the invisible format and filler characters, the line and paragraph separators and the tag characters. `reveal` keeps line feeds and tabs. `revealLine` shows them, and carriage returns, as `\n`, `\t` and `\r`, so the text stays on one line.
+- 30b752c: `stripControls` stops an unfinished OSC, DCS, SOS, PM or APC string before a line feed. Before, a string with no BEL or ST took the rest of the text, every line after it included. Now the lines after it stay, as they already did after an unfinished CSI.
+
 ## [0.1.2] - 2026-12-23
 
 ### Changed

@@ -53,7 +53,7 @@ and `tests/corpus-dist.test.ts` (on `dist/`), both through
 `tests/conformance.ts`, and by the Rust crate's `tests/conformance.rs`. The
 Rust crate is the family's reference. A new case goes into the suite: write
 its `input` by hand, then run `cargo run -p frontmatter-lossless --example
-conformance-write` from `packages/rust` to write its expected value. A change
+frontmatter-lossless-conformance-write` from `packages/rust` to write its expected value. A change
 to how notes are split changes both implementations and the suite together.
 See
 [D-07](https://github.com/osdlc/osdlc/blob/main/packages/ts/frontmatter-lossless/docs/planning/decisions/D-07-conformance-corpus.md)

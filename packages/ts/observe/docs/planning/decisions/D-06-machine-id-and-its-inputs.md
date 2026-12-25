@@ -12,7 +12,9 @@ created: 2026-10-18
 - `machineId()` has side effects. It reads `OBSERVE_MACHINE_ID` (or
   `SDLC_MACHINE_ID`). If that is unset, it reads the cache file. If the file
   holds no id written on this host, it probes the platform, which can spawn
-  `ioreg` or `reg`, and writes the cache file. It resolves once per process.
+  `ioreg` or `reg`, and writes the cache file. An id from the hostname, used
+  when the probe fails, is not written, so a later process probes again. It
+  resolves once per process.
 - `sessionEnv`, the reconcile run and `isThisMachine` take an optional
   `machine` input. When it is given, they do not call `machineId()`.
 

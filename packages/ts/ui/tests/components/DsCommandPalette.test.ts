@@ -78,7 +78,53 @@ function press(target: Element, key: string, init: KeyboardEventInit = {}) {
   )
 }
 
+describe('DsCommandPalette disabled rows', () => {
+  test('the arrows pass over them', () => {
+    const active: string[] = []
+    const rows = [
+      { key: 'a', label: 'A' },
+      { key: 'b', label: 'B', disabled: true },
+      { key: 'c', label: 'C' },
+    ]
+    const { mounted, input } = openPalette(active, { groups: [{ items: rows }] })
+    arrow(input, 'ArrowDown')
+    arrow(input, 'ArrowDown')
+    expect(active).toEqual(['a', 'c', 'a'])
+    mounted.unmount()
+  })
+})
+
+describe('DsCommandPalette pointer', () => {
+  test('a row becomes active when the pointer moves, not when it scrolls under it', async () => {
+    const { mounted } = openPalette([])
+    const row = mounted.host.querySelectorAll('.ds-command-palette__row')[2]!
+    row.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(text(mounted.host.querySelector('[data-active]'))).toBe('One')
+    row.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+    await nextTick()
+    expect(text(mounted.host.querySelector('[data-active]'))).toBe('Three')
+    mounted.unmount()
+  })
+
+  test('pressing the mouse on a row leaves focus in the field', () => {
+    const { mounted } = openPalette([])
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    mounted.host.querySelector('.ds-command-palette__row')!.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    mounted.unmount()
+  })
+})
+
 describe('DsCommandPalette ⌫ on an empty field', () => {
+  test('does not emit while the key is held, as when it cleared the query', () => {
+    let fired = 0
+    const { mounted, input } = openPalette([], { onBackspaceEmpty: () => fired++ })
+    press(input, 'Backspace', { repeat: true })
+    expect(fired).toBe(0)
+    mounted.unmount()
+  })
+
   test('emits backspace-empty when the field is empty', () => {
     let fired = 0
     const mounted = mountComponent(DsCommandPalette, {
@@ -814,10 +860,11 @@ describe('DsCommandPalette scope chips', () => {
     mounted.unmount()
   })
 
-  test('a scope that names no chip leaves the first chip as the tab stop, and arrows go on from it', async () => {
+  test('a scope that names no chip becomes the first chip, and arrows go on from it', async () => {
     const { state, mounted } = scoped({ scope: 'gone' })
     expect(chips(mounted.host).map((el) => el.tabIndex)).toEqual([0, -1, -1, -1])
-    expect(pressed(mounted.host)).toEqual([])
+    expect(state.scope).toBe('all')
+    expect(pressed(mounted.host)).toEqual(['all'])
     press(chips(mounted.host)[0]!, 'ArrowRight')
     await nextTick()
     expect(state.scope).toBe('records')
@@ -849,6 +896,13 @@ describe('DsCommandPalette scope chips', () => {
       seen.push(state.scope)
     }
     expect(seen).toEqual(['records', 'commands', 'records', 'pages', 'all', 'all'])
+    mounted.unmount()
+  })
+
+  test('an arrow with a modifier held is left alone', () => {
+    const { state, mounted } = scoped()
+    press(chips(mounted.host)[0]!, 'ArrowRight', { altKey: true })
+    expect(state.scope).toBe('all')
     mounted.unmount()
   })
 

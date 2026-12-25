@@ -59,7 +59,12 @@ const bin = join(dist, '..', 'bin', 'story-shots.js')
 assert.ok(existsSync(join(dist, 'runner', 'story-shots.sh')), 'dist/runner/story-shots.sh ships')
 for (const name of ['platform.sh', 'prune.sh'])
   assert.ok(existsSync(join(dist, 'runner', name)), `dist/runner/${name} ships`)
-for (const name of ['story-a11y.e2e.js', 'story-walk.e2e.js', 'aggregate-report.js'])
+for (const name of [
+  'a11y-scan.js',
+  'story-a11y.e2e.js',
+  'story-walk.e2e.js',
+  'aggregate-report.js',
+])
   assert.ok(existsSync(join(dist, 'runner', name)), `dist/runner/${name} ships`)
 const usage = spawnSync(process.execPath, [bin], { encoding: 'utf8' })
 assert.equal(usage.status, 2, `story-shots exited ${usage.status}: ${usage.stderr}`)
@@ -78,6 +83,7 @@ refused(['--settle-ms', '1.5'], {}, /--settle-ms takes a whole number/)
 refused(['--settle-ms'], {}, /--settle-ms needs a value/)
 refused([], { SHOT_WORKERS: '0' }, /SHOT_WORKERS takes a whole number of at least 1/)
 refused(['--a11y', '--walk'], {}, /pass one of --update, --a11y and --walk/)
+refused(['--a11y', '--with-a11y'], {}, /usage: story-shots <package dir>/)
 refused(['--walk'], { WALK_MAX: '0' }, /WALK_MAX takes a whole number of at least 1/)
 refused([], { SHOT_WORKERS: 'two' }, /SHOT_WORKERS takes a whole number of at least 1/)
 

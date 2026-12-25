@@ -83,7 +83,8 @@ fn a_first_refresh_scans_every_note_and_indexes_the_attachments_too() {
     let stats = g.refresh(&*d, &FixedClock::new(0), root());
     assert_eq!(stats.added, 4, "three content notes plus _system/config.md");
     assert_eq!(stats.unchanged, 0);
-    assert!(stats.resolvable > 4, "the svg too: {}", stats.resolvable);
+    assert_eq!(stats.resolvable, g.paths().len(), "the svg too");
+    assert_eq!(stats.resolvable, 5);
 }
 
 #[test]
@@ -160,6 +161,35 @@ fn a_same_size_edit_inside_one_millisecond_is_still_seen() {
 }
 
 #[test]
+fn a_links_line_counts_every_newline_before_it() {
+    let d = vault(&[(
+        "A.md",
+        "---\nk: v\n---\n[[B]] [[B]]\r\n\né [[B]]\n[[B\n[[B]]",
+    )]);
+    let g = graph();
+    g.refresh(&*d, &FixedClock::new(0), root());
+    let lines: Vec<u64> = g.outbound("A.md").iter().filter_map(|e| e.line).collect();
+    assert_eq!(lines, [1, 1, 3, 5]);
+}
+
+#[test]
+fn a_note_with_many_links_is_scanned_in_one_pass_over_its_lines() {
+    let body: String = (0..80_000)
+        .map(|n| format!("- [[Note {n}]] and some words\n"))
+        .collect();
+    let d = vault(&[("A.md", &body)]);
+    let g = graph();
+    let started = std::time::Instant::now();
+    g.refresh(&*d, &FixedClock::new(0), root());
+    let took = started.elapsed();
+    let edges = g.outbound("A.md");
+    assert_eq!(edges.last().unwrap().line, Some(80_000));
+    // About a second in a debug build; counting the lines anew for each link
+    // took most of a minute in a release build.
+    assert!(took.as_secs() < 8, "{took:?}");
+}
+
+#[test]
 fn a_snapshot_reads_paths_and_notes_from_one_sweep() {
     let d = linked_vault();
     let (g, c) = (graph(), FixedClock::new(0));
@@ -212,7 +242,7 @@ fn a_failed_walk_leaves_the_graph_as_it_was() {
     );
     assert_eq!(g.len(), 4, "the last good sweep stays");
     // A failed walk is reported as the graph stands, as a reused sweep is.
-    let resolvable = g.with_index(|i| i.len());
+    let resolvable = g.paths().len();
     assert_eq!(
         g.refresh_now(&*d, &c, root()),
         GraphStats {
@@ -225,6 +255,43 @@ fn a_failed_walk_leaves_the_graph_as_it_was() {
     // A failed walk is not fresh: inside the TTL, the next one walks, and
     // fails, again.
     assert!(g.try_refresh(&*d, &c, root()).is_err());
+}
+
+#[test]
+fn a_failed_walk_is_never_fresh_whatever_the_ttl_and_the_clock_do_next() {
+    // (watched before the failure, watched after it, the next refresh's time)
+    for (before, after, next) in [
+        (false, false, 900),
+        (false, true, 1_000),
+        (true, true, 900),
+        (true, true, 1_000),
+    ] {
+        let d = linked_vault();
+        let c = FixedClock::new(1_000);
+        let g = walking(Errors::Propagate);
+        if before {
+            g.set_watched();
+        }
+        g.try_refresh(&*d, &c, root()).unwrap();
+        let gone = MemVfs::new();
+        assert!(g.try_refresh_now(&gone, &c, root()).is_err());
+        if after {
+            g.set_watched();
+        }
+        let next = FixedClock::new(next);
+        assert!(
+            g.try_refresh(&gone, &next, root()).is_err(),
+            "{before} {after} {next:?}"
+        );
+        // A walk that succeeds is fresh again, whether it found nothing
+        // moved or rebuilt.
+        g.try_refresh(&*d, &next, root()).unwrap();
+        assert!(g.try_refresh(&gone, &next, root()).is_ok());
+        assert!(g.try_refresh_now(&gone, &next, root()).is_err());
+        put(&d, "New.md", "new\n");
+        assert_eq!(g.try_refresh(&*d, &next, root()).unwrap().added, 1);
+        assert!(g.try_refresh(&gone, &next, root()).is_ok());
+    }
 }
 
 #[test]
@@ -629,6 +696,160 @@ fn an_apply_during_a_sweep_is_not_overwritten_by_the_swap() {
     g.refresh_now(&*d, &c, root());
     assert_eq!(g.backlink_sources("B.md"), vec!["Home.md"]);
     assert!(g.backlink_sources("A.md").is_empty());
+}
+
+#[test]
+fn a_sweep_dropped_for_an_apply_walks_again() {
+    let d = vault(&[("Home.md", "# Home\n"), ("A.md", "# A\n")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+
+    // The caller's own edit, which no watcher names, and one a watcher
+    // applies while the caller's sweep runs.
+    put(&d, "Mine.md", "See [[Home]].\n");
+    let (gg, dd) = (Arc::clone(&g), Rc::clone(&d));
+    mid_sweep(move || {
+        put(&dd, "A.md", "See [[Home]] too.\n");
+        gg.apply_changes(&*dd, root(), &["A.md".to_string()]);
+    });
+    let stats = g.refresh_now(&*d, &c, root());
+    assert_eq!(g.backlink_sources("Home.md"), ["A.md", "Mine.md"]);
+    assert_eq!((stats.added, stats.updated, stats.unchanged), (1, 0, 2));
+}
+
+#[test]
+fn a_sweep_that_loses_every_try_to_an_apply_is_not_fresh() {
+    let d = vault(&[("Home.md", "# Home\n"), ("A.md", "# A\n")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+
+    put(&d, "Mine.md", "See [[Home]].\n");
+    apply_mid_sweep(&g, &d, MAX_TRIES);
+    g.refresh_now(&*d, &c, root());
+    assert_eq!(g.applied(), u64::from(MAX_TRIES), "one apply per walk");
+    assert!(g.backlink_sources("Home.md").is_empty());
+    // Inside the TTL, yet the next refresh walks.
+    assert_eq!(g.refresh(&*d, &c, root()).added, 1);
+    assert_eq!(g.backlink_sources("Home.md"), ["Mine.md"]);
+}
+
+/// Lands an apply in each of the next `times` sweeps.
+fn apply_mid_sweep(g: &Arc<LinkGraph>, d: &Rc<MemVfs>, times: u32) {
+    if times == 0 {
+        return;
+    }
+    let (g, d) = (Arc::clone(g), Rc::clone(d));
+    mid_sweep(move || {
+        g.apply_changes(&*d, root(), &["A.md".to_string()]);
+        apply_mid_sweep(&g, &d, times - 1);
+    });
+}
+
+#[test]
+fn a_sweep_does_not_overwrite_one_that_started_after_it() {
+    let d = vault(&[("Home.md", "See [[A]].\n"), ("A.md", "a"), ("B.md", "b")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+
+    // Moves something, so the slow sweep has a result to install.
+    put(&d, "New.md", "new\n");
+    let (gg, dd) = (Arc::clone(&g), Rc::clone(&d));
+    mid_sweep(move || {
+        // The slow sweep has read Home; this one reads it after the edit.
+        put(&dd, "Home.md", "Now see [[B]].\n");
+        gg.refresh_now(&*dd, &FixedClock::new(1), root());
+    });
+    g.refresh_now(&*d, &c, root());
+    assert_eq!(g.backlink_sources("B.md"), ["Home.md"]);
+    assert!(g.backlink_sources("A.md").is_empty());
+}
+
+#[test]
+fn a_sweep_does_not_overwrite_a_clean_one_that_started_after_it() {
+    let d = vault(&[("Home.md", "See [[Ghost]].\n")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+
+    put(&d, "Ghost.md", "boo\n");
+    let (gg, dd) = (Arc::clone(&g), Rc::clone(&d));
+    mid_sweep(move || {
+        // The slow sweep has seen Ghost; this one finds nothing moved.
+        rm(&dd, "Ghost.md");
+        assert_eq!(
+            gg.refresh_now(&*dd, &FixedClock::new(0), root()).unchanged,
+            1
+        );
+    });
+    g.refresh_now(&*d, &c, root());
+    assert_eq!(g.paths(), ["Home.md"]);
+}
+
+#[test]
+fn an_apply_does_not_overwrite_a_sweep_that_started_after_it() {
+    let d = vault(&[("Home.md", "# Home\n"), ("A.md", "a"), ("B.md", "b")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+
+    put(&d, "Home.md", "See [[A]].\n");
+    let (gg, dd) = (Arc::clone(&g), Rc::clone(&d));
+    mid_apply(move || {
+        // The apply has read Home; this sweep reads it after another edit.
+        put(&dd, "Home.md", "Now see [[B]].\n");
+        gg.refresh_now(&*dd, &FixedClock::new(0), root());
+    });
+    g.apply_changes(&*d, root(), &["Home.md".to_string()]);
+    assert_eq!(g.applied(), 1);
+    assert_eq!(g.backlink_sources("B.md"), ["Home.md"]);
+    assert!(g.backlink_sources("A.md").is_empty());
+}
+
+#[test]
+fn an_apply_does_not_overwrite_what_a_corpus_switch_and_back_read() {
+    let d = vault(&[("Home.md", "# Home\n"), ("A.md", "a"), ("B.md", "b")]);
+    d.insert("/other/X.md", "x").unwrap();
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.refresh_now(&*d, &c, root());
+
+    put(&d, "Home.md", "See [[A]].\n");
+    let (gg, dd) = (Arc::clone(&g), Rc::clone(&d));
+    mid_apply(move || {
+        let c = FixedClock::new(0);
+        put(&dd, "Home.md", "Now see [[B]].\n");
+        gg.refresh_now(&*dd, &c, Path::new("/other"));
+        gg.refresh_now(&*dd, &c, root());
+    });
+    g.apply_changes(&*d, root(), &["Home.md".to_string()]);
+    assert_eq!(g.backlink_sources("B.md"), ["Home.md"]);
+}
+
+#[test]
+fn an_apply_that_loses_every_try_to_a_sweep_lands_and_marks_the_graph_stale() {
+    let d = vault(&[("Home.md", "# Home\n"), ("A.md", "a")]);
+    let (g, c) = (Arc::new(graph()), FixedClock::new(0));
+    g.set_watched();
+    g.refresh_now(&*d, &c, root());
+    put(&d, "Home.md", "See [[A]].\n");
+
+    fn sweep_mid_apply(g: &Arc<LinkGraph>, d: &Rc<MemVfs>, times: u32) {
+        if times == 0 {
+            return;
+        }
+        let (g, d) = (Arc::clone(g), Rc::clone(d));
+        mid_apply(move || {
+            g.refresh_now(&*d, &FixedClock::new(0), root());
+            sweep_mid_apply(&g, &d, times - 1);
+        });
+    }
+    sweep_mid_apply(&g, &d, MAX_TRIES);
+    g.apply_changes(&*d, root(), &["Home.md".to_string()]);
+    assert_eq!(g.applied(), 1, "only the last try counts");
+    assert_eq!(g.backlink_sources("A.md"), ["Home.md"]);
+    assert!(walks(&g, &*d, &c), "stale");
 }
 
 #[test]
@@ -1041,6 +1262,49 @@ fn inbound_types_each_edge_and_can_include_frontmatter() {
 }
 
 #[test]
+fn inbound_gives_each_link_on_a_line_its_own_target() {
+    let d = vault(&[
+        ("Alpha.md", "# Alpha\n"),
+        ("Beta.md", "# Beta\n"),
+        (
+            "Home.md",
+            "[[Alpha]] then [[Beta]], [b](Beta.md) and ![[beta]]\n",
+        ),
+    ]);
+    let g = graph();
+    g.refresh(&*d, &FixedClock::new(0), root());
+    let to_beta: Vec<(EdgeKind, String)> = g
+        .inbound("Beta.md", &EdgeKind::ALL)
+        .into_iter()
+        .map(|e| (e.kind, e.target))
+        .collect();
+    assert_eq!(
+        to_beta,
+        [
+            (EdgeKind::Link, "Beta".to_string()),
+            (EdgeKind::Link, "Beta".to_string()),
+            (EdgeKind::Embed, "beta".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn inbound_leaves_out_a_body_self_link_and_keeps_a_frontmatter_one() {
+    let d = vault(&[(
+        "Home.md",
+        "---\nup: \"[[Home]]\"\n---\nSee [[Home]] and ![[Home]].\n",
+    )]);
+    let g = graph();
+    g.refresh(&*d, &FixedClock::new(0), root());
+    let kinds: Vec<EdgeKind> = g
+        .inbound("Home.md", &EdgeKind::ALL)
+        .iter()
+        .map(|e| e.kind)
+        .collect();
+    assert_eq!(kinds, [EdgeKind::Frontmatter]);
+}
+
+#[test]
 fn unresolved_edges_are_kept() {
     let d = linked_vault();
     let (g, c) = (graph(), FixedClock::new(0));
@@ -1217,6 +1481,100 @@ mod native {
         second.lock().unwrap().take().unwrap().join().unwrap();
 
         assert_eq!(g.backlink_sources("B.md"), vec!["Home.md"]);
+        assert!(g.backlink_sources("A.md").is_empty());
+    }
+
+    #[test]
+    fn a_later_sweep_that_moved_nothing_replaces_an_older_one_installed_meanwhile() {
+        let d = tempvault(&[("Home.md", "See [[Ghost]].\n")]);
+        let g = Arc::new(LinkGraph::new());
+        g.set_watched();
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+
+        // The older sweep finds Ghost and stops before it installs.
+        write(d.path(), "Ghost.md", "boo\n");
+        let (walked, has_walked) = mpsc::channel();
+        let (go, may_go) = mpsc::channel::<()>();
+        let (gg, root) = (Arc::clone(&g), d.path().to_path_buf());
+        let older = std::thread::spawn(move || {
+            mid_sweep(move || {
+                walked.send(()).unwrap();
+                may_go.recv().unwrap();
+            });
+            gg.refresh_now(&NativeVfs, &SystemClock, &root)
+        });
+        has_walked.recv().unwrap();
+
+        // The later one starts when Ghost is gone again, so it finds nothing
+        // moved, and the older one installs just before it.
+        std::fs::remove_file(d.path().join("Ghost.md")).unwrap();
+        mid_sweep(move || {
+            go.send(()).unwrap();
+            assert_eq!(older.join().unwrap().added, 1);
+        });
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+        assert_eq!(g.paths(), ["Home.md"]);
+        assert_eq!(g.unresolved().len(), 1);
+        assert_eq!(g.rebuilds(), 3, "both sweeps rebuilt");
+    }
+
+    /// Runs `apply_changes` for `rel` on another thread, which stops once it
+    /// has read the file. The call returned lets it install, and waits.
+    fn apply_held(g: &Arc<LinkGraph>, root: &Path, rel: &str) -> impl FnOnce() + 'static {
+        let (read, has_read) = mpsc::channel();
+        let (go, may_go) = mpsc::channel::<()>();
+        let (g, root, rel) = (Arc::clone(g), root.to_path_buf(), rel.to_string());
+        let apply = std::thread::spawn(move || {
+            mid_apply(move || {
+                read.send(()).unwrap();
+                may_go.recv().unwrap();
+            });
+            g.apply_changes(&NativeVfs, &root, &[rel]);
+        });
+        has_read.recv().unwrap();
+        move || {
+            go.send(()).unwrap();
+            apply.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_clean_sweep_that_an_apply_overtook_walks_again() {
+        let d = tempvault(&[("Home.md", "See [[Ghost]].\n")]);
+        let g = Arc::new(LinkGraph::new());
+        g.set_watched();
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+
+        // The apply has read Ghost when it goes away, so the sweep finds
+        // nothing moved, and the apply installs just before it.
+        write(d.path(), "Ghost.md", "boo\n");
+        let install = apply_held(&g, d.path(), "Ghost.md");
+        std::fs::remove_file(d.path().join("Ghost.md")).unwrap();
+        mid_sweep(install);
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+        assert_eq!(g.applied(), 1);
+        assert_eq!(g.paths(), ["Home.md"]);
+    }
+
+    #[test]
+    fn an_apply_does_not_overwrite_a_sweep_that_started_before_it_and_read_later() {
+        let d = tempvault(&[("Home.md", "# Home\n"), ("A.md", "a"), ("B.md", "b")]);
+        let g = Arc::new(LinkGraph::new());
+        g.set_watched();
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+
+        // The sweep has started when the apply reads Home, and reads it
+        // itself only after another edit.
+        write(d.path(), "Home.md", "See [[A]].\n");
+        let held = std::cell::RefCell::new(None);
+        let vfs = hooks::StatHook::after(&NativeVfs, d.path().join("A.md"), || {
+            *held.borrow_mut() = Some(apply_held(&g, d.path(), "Home.md"));
+            write(d.path(), "Home.md", "Now see [[B]] instead.\n");
+        });
+        g.refresh_now(&vfs, &SystemClock, d.path());
+        let install = held.borrow_mut().take().unwrap();
+        install();
+        assert_eq!(g.backlink_sources("B.md"), ["Home.md"]);
         assert!(g.backlink_sources("A.md").is_empty());
     }
 
