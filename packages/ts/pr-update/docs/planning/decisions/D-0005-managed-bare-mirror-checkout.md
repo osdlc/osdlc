@@ -21,8 +21,9 @@ is updated in a managed bare clone, whether or not the machine holds a
 checkout of it, whichever host runs the engine: sdlc as well as the standalone
 binary. A checkout found on the machine, under the roots in
 `~/.config/osdlc/repositories.yaml` (or, with none configured, beside the
-project root) or through a host's own `locate`, is only read: it seeds a new
-clone, and the `unpushed_local` guard reads its worktrees. The clone is not a
+project root) or through a host's own `locate`, is only read, apart from
+removing what earlier versions left in it: it seeds a new clone, and the
+`unpushed_local` guard reads its worktrees. The clone is not a
 `git clone --mirror`: it keeps the `origin/<branch>` remote-tracking layout
 that `survey` and `update` already read. The first `update --apply` that needs
 a clone asks before making one, and the answer is saved in
@@ -251,10 +252,14 @@ What the build changes:
   can leave in a located checkout" and "Cleaning up in a located checkout"
   are cut down to what earlier versions left. Until the build lands they all
   describe what runs.
-- The first-run question's last answer ("Do not clone: skip a repository with
-  no checkout"), the `checkout` key's description in `src/machine.ts`, and
-  the exit 2 message are reworded: each speaks of a repository with no
-  checkout, and now means one with no clone.
+- These are reworded, since each speaks of a repository with no checkout and
+  now means one with no clone: the first-run question's heading and its last
+  answer ("Do not clone: skip a repository with no checkout"), the
+  `checkout` key's description in `src/machine.ts`, the exit 2 message, and
+  the note `update --apply` prints for a target that `checkout: local` skips
+  ("no checkout on this machine, and checkout: local in <file> makes no
+  clone"). That note must also name `pr-update mirror enable`, as the note of
+  `survey` and a rehearsal does and it does not today.
 
 ### What earlier versions left in found checkouts
 
@@ -264,8 +269,8 @@ records and `pr-update/scratch-*` or `pr-update/failed-*` branches in its git
 directory. This rule follows from the owner's answers but is not one of them:
 it was added on 2026-12-25, when the review of the amendment asked for it.
 
-- pr-update still removes them, as it does now: pruning removes a dead run's
-  worktree, and `--discard-kept` or the PR moving removes a kept tree, each
+- pr-update still removes those whose folder is there: pruning removes a dead
+  run's worktree, and `--discard-kept` or the PR moving removes a kept tree, each
   through the git directory that owns it, after today's owner checks
   (`treeOwnerProblem`). This is the one exception to "the engine writes only
   in the project root's checkout and in pr-update's own folders". It deletes
@@ -276,6 +281,12 @@ it was added on 2026-12-25, when the review of the amendment asked for it.
   leaves worktrees that a later prune, started anywhere, has to remove, and
   the tree's `.git` file names a git directory without saying whether it was
   a project root or a found checkout.
+- When a killed run's folder is gone (a cache cleaner emptied `~/.cache`,
+  say), its scratch branch stays in the found checkout. Pruning walks the
+  folders under `worktrees/`, and the other cleanup, the next run served from
+  the same git directory (`releaseStaleScratch`), no longer happens there.
+  The person deletes the branch; its worktree record goes with `git worktree
+  prune`, which git's own `gc` runs in time.
 - `submodule.*` config keys that a killed run did not put back stay in that
   checkout, as today: nothing records what they were.
 
@@ -514,7 +525,9 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
      keeps no link to it. `<git dir>` is the checkout's
      `git rev-parse --git-common-dir`, made absolute, not its folder: git
      refuses a linked worktree there ("as a linked checkout is not supported
-     yet"), and a bare store's match is one. `--reference-if-able` clones
+     yet"), and a bare store's match is one. When several checkouts qualify,
+     the first by path seeds the clone; of a host's answer, its `path` comes
+     before its `others`. `--reference-if-able` clones
      without the seed when git refuses it, but not when the seed turns out to
      lack objects, where the clone fails. So a seeded clone that fails is
      made once more without the seed, in a new staging folder, before the
@@ -711,11 +724,22 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     checkout, exits 2 instead (Decision, "No terminal").
   - Someone who saved `checkout: local` chose to skip repositories with no
     checkout. Now every target but the project root is skipped, those with a
-    checkout included, until they run `pr-update mirror enable`. The skip's
-    note names that command.
+    checkout included, until they run `pr-update mirror enable`. The build
+    makes the skip's note name that command.
   - Someone who saved `checkout: mirror` gets a clone of every target, those
     with a checkout included, with no new question and no size shown first.
     The run prints each clone it makes.
+  - `survey` and a rehearsal no longer measure a target in its found
+    checkout. They use a clone that exists, and only `update --apply` makes
+    one, so a person who only surveys, or who saved `checkout: local`, sees
+    the target as not measured. `pr-update mirror enable` alone does not
+    bring the measurement back: an `update --apply` for the target has to run
+    first.
+  - Trust given to a found checkout does not cover the clone. A checkout is
+    trusted by its path and a clone as `host/owner/name` (`targetTrustKey` in
+    `src/trust.ts`). For a target whose settings run commands, a run at a
+    terminal asks again, and an unattended one skips it as `untrusted` until
+    the person runs `pr-update trust host/owner/name`.
   - A target on a host other than GitHub that a found checkout used to serve
     is skipped.
 
