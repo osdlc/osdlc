@@ -504,3 +504,45 @@ describe('opening the panel from the ⌘K palette', () => {
     surface.stop()
   })
 })
+
+describe('several chords', () => {
+  const env: KeybindingEnv = { runtime: 'desktop', os: 'mac' }
+  const names = { module: () => undefined, keyOwner: () => undefined, panel: () => undefined }
+  const resolve = (command: Partial<CommandContribution>, override?: string[]) =>
+    resolveCommandKeybinding(
+      { id: 'x', title: 'X', run: () => {}, ...command } as CommandContribution,
+      env,
+      override,
+    )
+  const sheetOf = (commands: ReturnType<typeof resolve>[]) =>
+    buildShortcutSheet({ commands, shortcuts: [], env, snapshot: () => undefined, names })
+
+  test('share the command’s row', () => {
+    const sheet = sheetOf([resolve({ keybinding: ['mod+d', 'mod+u'] })])
+    expect(sheet.active).toMatchObject([{ rows: [{ key: 'x', chords: ['mod+d', 'mod+u'] }] }])
+  })
+
+  test('split when another command takes one of them', () => {
+    const sheet = sheetOf([
+      resolve({ keybinding: ['mod+d', 'mod+u'] }),
+      resolve({ id: 'y', title: 'Y', keybinding: 'mod+u' }),
+    ])
+    expect(sheet.active[0]!.rows.map((r) => [r.key, r.chords])).toEqual([
+      ['x', ['mod+d']],
+      ['y', ['mod+u']],
+    ])
+    expect(sheet.elsewhere[0]!.rows).toMatchObject([
+      { key: 'x', chords: ['mod+u'], note: 'Taken here by Y' },
+    ])
+  })
+
+  test('chosen by the person show no chord for the other runtime', () => {
+    const command = { keybinding: { desktop: 'mod+w', web: 'mod+e' } }
+    expect(sheetOf([resolve(command)]).active[0]!.rows[0]!.otherRuntime).toBeDefined()
+    expect(sheetOf([resolve(command, ['mod+u'])]).active[0]!.rows[0]).toEqual({
+      key: 'x',
+      title: 'X',
+      chords: ['mod+u'],
+    })
+  })
+})

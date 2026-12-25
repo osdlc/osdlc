@@ -14,10 +14,8 @@ test('"Open in Terminal" is hidden for a subject with no directory', () => {
   const transport = {} as TerminalTransport
   const host: TerminalFrameHost = {
     panelRegion: () => null,
-    commands: () => [],
-    holds: () => true,
+    pickCommand: () => undefined,
     mac: () => false,
-    matches: () => false,
     windowKey: () => 'w',
   }
   const context = {

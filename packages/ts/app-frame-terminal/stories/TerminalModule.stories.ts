@@ -15,10 +15,9 @@ import { usePanelRegion } from '@osdlc/app-frame/app/composables/usePanelRegion'
 import { useKeybindings } from '@osdlc/app-frame/app/composables/useKeybindings'
 import { resolveWindowCommands } from '@osdlc/app-frame/app/composables/useShellWindow'
 import { provideAccess } from '@osdlc/app-frame/app/composables/useAccess'
-import { parseWhen } from '@osdlc/app-frame/app/utils/when'
+import { keybindingEntries, pickPress } from '@osdlc/app-frame/app/utils/keybindingRegistry'
 import { registerTabSource, TAB_COMMANDS } from '@osdlc/app-frame/app/composables/useTabSources'
 import { ALL_PERMISSIONS } from '@osdlc/app-frame/app/utils/access'
-import { matchChord } from '@osdlc/ui/app/utils/chords'
 import TerminalLayoutPanel from '../app/components/TerminalPanel.vue'
 import TerminalSettings from '../app/components/TerminalSettings.vue'
 import { createWsTransport, type TerminalTransport } from '@osdlc/terminal-vue/core'
@@ -144,11 +143,13 @@ function inFrame(on: 'web' | 'desktop') {
           select: (id) => region.select(id),
           toggle: () => region.toggle(),
         }),
-        commands: windowCommands,
-        holds: (when, overrides) => parseWhen(when).evaluate((k) => overrides[k] ?? keys.get(k)),
+        pickCommand: (event, context) =>
+          pickPress(keybindingEntries(windowCommands()), event, mac ? 'mac' : 'windows', {
+            editable: false,
+            handled: false,
+            lookup: (k) => context[k] ?? keys.get(k),
+          })?.command,
         mac: () => mac,
-        matches: (e, chord) =>
-          matchChord(e, chord, mac ? 'mac' : 'windows', { allowEditable: true }),
         windowKey: () => 'story',
         tabSource: (source) =>
           registerTabSource({

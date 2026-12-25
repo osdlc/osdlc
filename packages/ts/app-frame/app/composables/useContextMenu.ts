@@ -187,6 +187,15 @@ function openFor(targetType: string, subject: unknown, x: number, y: number) {
     return chord ? chordHint(chord, os) : undefined
   }
   const items = contextMenuItemsFor(targetType, subject)
+  // Read only for a row that names a command: the last registration is the one that runs.
+  const commandChord = (id: string) => {
+    const command = useWindowCommands().value.findLast((c) => c.id === id)
+    return command && { hint: command.keybinding && chordHint(command.keybinding, os) }
+  }
+  const rowHint = (item: ContextMenuItemDecl) => {
+    const bound = item.command === undefined ? undefined : commandChord(item.command)
+    return bound ? bound.hint : hintFor(item.keybinding)
+  }
   const groups = contextMenuGroupsFor(targetType, subject)
 
   activeItems = items
@@ -204,7 +213,7 @@ function openFor(targetType: string, subject: unknown, x: number, y: number) {
         key: item.id,
         label: typeof item.label === 'function' ? item.label(subject) : item.label,
         intent: item.intent,
-        trailingHint: hintFor(item.keybinding),
+        trailingHint: rowHint(item),
       })),
     })
   }

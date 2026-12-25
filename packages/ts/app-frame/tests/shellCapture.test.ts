@@ -184,10 +184,9 @@ describe('the commands', () => {
     expect(plugin).toContain("capture.open({ mode: 'commands' })")
   })
 
-  test('the surface answers ⇧⌘P itself while the bar has focus', () => {
-    expect(shellCapture).toContain(
-      "matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })",
-    )
+  test('the surface answers the command’s own chords while the bar has focus', () => {
+    expect(shellCapture).toContain("c.id === 'shell.commandPaletteCommands'")
+    expect(shellCapture).toContain('matchChord(event, chord, os.value, { allowEditable: true })')
     expect(shellCapture).toContain('capture.switchToCommands()')
   })
 })

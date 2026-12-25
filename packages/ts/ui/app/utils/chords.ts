@@ -179,6 +179,47 @@ export function matchChord(
   return matchesKeyboardEvent(e, toHotkey(chord, e.key), os)
 }
 
+/** Names a chord can give a key longer than one character, past the function keys. */
+const NAMED_KEYS = new Set([...Object.keys(HOTKEY_NAMES), 'contextmenu'])
+
+/** Can {@link matchChord} match this chord: does it name exactly one key? */
+export function isValidChord(chord: string): boolean {
+  const plus = /(?:^|\+)\s*\+\s*$/.test(chord)
+  const names = chord
+    .split('+')
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => !['mod', 'ctrl', 'shift', 'alt'].includes(token))
+  if (plus ? names.some((name) => name !== '') : names.length !== 1) return false
+  const { key } = parseChord(chord)
+  return [...key].length === 1 || NAMED_KEYS.has(key) || /^f([1-9]|1\d|2[0-4])$/.test(key)
+}
+
+/**
+ * The chord a key press spells, for recording a shortcut: `mod` for ⌘ on mac and
+ * Ctrl elsewhere, and the character the press typed, else the letter or digit
+ * printed on the key. Undefined when no chord would match the press again: a
+ * modifier alone, a dead key, or the Windows key.
+ */
+export function chordFromEvent(e: KeyboardEvent, os: DsOs): string | undefined {
+  const mac = os === 'mac'
+  if (!mac && e.metaKey) return undefined
+  const modifiers = [
+    ...((mac ? e.metaKey : e.ctrlKey) ? ['mod'] : []),
+    ...(mac && e.ctrlKey ? ['ctrl'] : []),
+    ...(e.shiftKey ? ['shift'] : []),
+    ...(e.altKey ? ['alt'] : []),
+  ]
+  const typed = e.key === ' ' ? 'space' : e.key.toLowerCase()
+  const printed = /^(?:Key([A-Z])|Digit(\d))$/.exec(e.code)
+  const position = (printed?.[1] ?? printed?.[2])?.toLowerCase()
+  // Option types another character on mac (⌥S is `ß`), so the key's own letter reads better.
+  const keys = mac && e.altKey ? [position, typed] : [typed, position]
+  return keys
+    .filter((key) => key !== undefined)
+    .map((key) => [...modifiers, key].join('+'))
+    .find((chord) => isValidChord(chord) && matchChord(e, chord, os, { allowEditable: true }))
+}
+
 const TEXT_EDITING_LETTERS = new Set(['a', 'c', 'v', 'x', 'z', 'y'])
 const TEXT_EDITING_KEYS = new Set([
   'arrowleft',

@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { chordHint, isAppChord, matchChord, parseChord } from '../app/utils/chords'
+import {
+  chordFromEvent,
+  chordHint,
+  isAppChord,
+  isValidChord,
+  matchChord,
+  parseChord,
+} from '../app/utils/chords'
 
 // Plain objects shaped like the `KeyboardEvent`/`EventTarget` fields
 // `matchChord` reads, not real DOM globals: the helper must also work where
@@ -377,5 +384,54 @@ describe('a literal ctrl token', () => {
   test('hints', () => {
     expect(chordHint('ctrl+`', 'mac')).toBe('⌃`')
     expect(chordHint('ctrl+`', 'windows')).toBe('Ctrl+`')
+  })
+})
+
+describe('isValidChord', () => {
+  test.each([
+    'mod+k',
+    'k',
+    '/',
+    'mod++',
+    '+',
+    'mod+shift+left',
+    'f2',
+    'f24',
+    'ctrl+`',
+    'mod+space',
+  ])('%s names a key', (chord) => expect(isValidChord(chord)).toBe(true))
+  test.each(['', 'mod', 'mod+', 'mod+shift', 'mod+k+j', 'mod+banana', 'f25', 'mod+k++'])(
+    '%j does not',
+    (chord) => expect(isValidChord(chord)).toBe(false),
+  )
+})
+
+describe('chordFromEvent', () => {
+  test.each([
+    ['mac', { key: 'k', code: 'KeyK', metaKey: true }, 'mod+k'],
+    ['mac', { key: 'K', code: 'KeyK', metaKey: true, shiftKey: true }, 'mod+shift+k'],
+    ['mac', { key: '`', code: 'Backquote', ctrlKey: true }, 'ctrl+`'],
+    ['linux', { key: 'k', code: 'KeyK', ctrlKey: true }, 'mod+k'],
+    ['linux', { key: '%', code: 'Digit5', ctrlKey: true, shiftKey: true }, 'mod+shift+%'],
+    ['linux', { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true }, 'alt+arrowleft'],
+    ['linux', { key: ' ', code: 'Space', ctrlKey: true }, 'mod+space'],
+    ['linux', { key: 'F2', code: 'F2' }, 'f2'],
+    ['linux', { key: '+', code: 'NumpadAdd', ctrlKey: true }, 'mod++'],
+    // Option types another character, so the letter on the key is what counts.
+    ['mac', { key: 'ß', code: 'KeyS', altKey: true }, 'alt+s'],
+  ] as const)('%s: %j spells %s, and the chord matches the press again', (os, init, chord) => {
+    const event = keydown(init)
+    expect(chordFromEvent(event, os)).toBe(chord)
+    expect(matchChord(event, chord, os)).toBe(true)
+  })
+
+  test('a modifier alone, a dead key and the Windows key spell nothing', () => {
+    expect(
+      chordFromEvent(keydown({ key: 'Shift', code: 'ShiftLeft', shiftKey: true }), 'mac'),
+    ).toBeUndefined()
+    expect(chordFromEvent(keydown({ key: 'Dead', code: 'BracketLeft' }), 'mac')).toBeUndefined()
+    expect(
+      chordFromEvent(keydown({ key: 'k', code: 'KeyK', metaKey: true }), 'windows'),
+    ).toBeUndefined()
   })
 })

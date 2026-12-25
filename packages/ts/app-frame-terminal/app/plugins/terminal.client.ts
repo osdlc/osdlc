@@ -80,7 +80,7 @@ export default defineNuxtPlugin(() => {
     }),
   )
 
-  const windowCommands = useWindowCommands()
+  const entries = useKeybindingRegistry()
   const keys = useContextKeys()
   const os = useDsOs().os
   const shellWindow = useShellWindow()
@@ -103,10 +103,15 @@ export default defineNuxtPlugin(() => {
         toggle: () => region.toggle(),
       }
     },
-    commands: () => windowCommands.value,
-    holds: (when, overrides) => parseWhen(when).evaluate((key) => overrides[key] ?? keys.get(key)),
+    // `editable: false`: a terminal is no text control to the frame's rule. Which
+    // chords leave it for the app is the skip-shell set's decision.
+    pickCommand: (event, context) =>
+      pickPress(entries.value, event, os.value, {
+        editable: false,
+        handled: false,
+        lookup: (key) => context[key] ?? keys.get(key),
+      })?.command,
     mac: () => os.value === 'mac',
-    matches: (event, chord) => matchChord(event, chord, os.value, { allowEditable: true }),
     windowKey: () => shellWindow.value.id,
     detach: {
       window() {

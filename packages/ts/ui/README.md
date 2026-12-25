@@ -162,6 +162,15 @@ chordHint('mod+shift+p', 'mac') // '⇧⌘P'
 chordHint('mod+shift+p', 'windows') // 'Ctrl+Shift+P'
 ```
 
+To let a person choose a shortcut, record it from their next key press. `recording` is true while it waits, and `rejected` when the last press cannot be a shortcut. Escape cancels:
+
+```ts
+const recorder = useChordRecorder(os)
+recorder.start((chord) => save(chord)) // 'mod+shift+p'
+```
+
+`chordFromEvent` gives the chord of one key press, and `isValidChord` checks a stored one.
+
 [TanStack Hotkeys](https://tanstack.com/hotkeys) does the matching and most of the labels. The rules are:
 
 - A modifier the chord does not name must not be held, except one that the layout needs to type the symbol or digit. On a German keyboard, `/` matches Shift+7 and `@` matches AltGr+Q.

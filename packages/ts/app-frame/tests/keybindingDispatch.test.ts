@@ -32,10 +32,12 @@ import { registerWindowCommand, resetWindowCommands } from '../app/composables/u
 import { useContributions } from '../app/composables/useContributions'
 import { resetContextKeys, useContextKeys } from '../app/composables/useContextKeys'
 import { useKeybindings } from '../app/composables/useKeybindings'
+import type { KeybindingOverrides } from '../app/composables/useKeybindingOverrides'
 import { useFocusedElement } from '../app/composables/useFocusedElement'
 
 let listener: ((e: KeyboardEvent) => void) | undefined
 const keys = useContextKeys()
+const overrides = ref<KeybindingOverrides>({})
 
 beforeAll(() => {
   Object.assign(globalThis, {
@@ -56,6 +58,7 @@ beforeAll(() => {
             mode: 'workbench',
           } as never,
           { runtime: 'web', os: 'mac' },
+          overrides.value,
         ),
       ),
   })
@@ -75,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   disposeModules()
   resetWindowCommands()
+  overrides.value = {}
 })
 
 const ran: string[] = []
@@ -110,6 +114,27 @@ function pressAt(el: Element, init: KeyboardEventInit = {}): KeyboardEvent {
   el.remove()
   return e
 }
+
+describe('several chords, and the person’s own', () => {
+  test('each chord of a command runs it', () => {
+    registerModule(mod('a', [cmd('split', { keybinding: ['mod+d', 'mod+\\'] })]))
+    press({ key: 'd' })
+    press({ key: '\\' })
+    expect(ran).toEqual(['split', 'split'])
+  })
+
+  test('an override takes the declared chord’s place at once, and an empty one unbinds', () => {
+    registerModule(mod('a', [cmd('open')]))
+    overrides.value = { open: ['mod+u'] }
+    press({ key: 'k' })
+    expect(ran).toEqual([])
+    press({ key: 'u' })
+    expect(ran).toEqual(['open'])
+    overrides.value = { open: [] }
+    expect(press({ key: 'u' }).defaultPrevented).toBe(false)
+    expect(ran).toEqual(['open'])
+  })
+})
 
 describe('a press that matches two chords', () => {
   // Shift+1 types `1` on a French keyboard.
