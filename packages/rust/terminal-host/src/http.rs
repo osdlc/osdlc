@@ -44,10 +44,18 @@
 //!    every terminal request same-origin.
 //!
 //! In guarded mode the token endpoint is a 404, which tells a page its mode.
+//!
+//! # Who is here
+//!
+//! A browser that may use the terminal can attach to any session, the desktop's
+//! own included. [`TerminalHttp::attachments`] lists the ones attached over HTTP
+//! now, and [`TerminalHttp::on_activity`] is told as they come and go, so an app
+//! can show it.
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::Router;
@@ -58,7 +66,7 @@ use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use tokio::runtime::RuntimeFlavor;
 use tokio::sync::mpsc;
@@ -87,6 +95,83 @@ const BAD_FRAME: &str = "bad terminal frame";
 /// terminal. See [`TerminalHttp::guarded`].
 pub type Admit = Arc<dyn Fn(AccessContext, Grant) -> bool + Send + Sync>;
 
+/// A session's view over HTTP: who is attached, to what, since when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct HttpAttachment {
+    /// The session it draws and types into.
+    pub session: SessionId,
+    /// Pass it with `session` to [`SessionHost::detach`] to cut this view off.
+    pub attachment: AttachmentId,
+    /// The client's address, or a reverse proxy's when one is in front. `None`
+    /// when the server was wired without `ConnectInfo`.
+    pub peer: Option<SocketAddr>,
+    /// Loopback or beyond, as the web-access guard found it, or from `peer`
+    /// in token mode.
+    pub context: AccessContext,
+    /// Milliseconds since the Unix epoch.
+    pub since: u64,
+}
+
+/// What a client over HTTP did; see [`TerminalHttp::on_activity`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HttpActivity {
+    /// Started a session. A client that draws it attaches next, so an app that
+    /// shows one notice for each view needs only [`HttpActivity::Attached`].
+    Spawned {
+        /// The new session.
+        session: SessionId,
+        /// As [`HttpAttachment::peer`].
+        peer: Option<SocketAddr>,
+        /// As [`HttpAttachment::context`].
+        context: AccessContext,
+    },
+    /// Attached to a session, its own or another's.
+    Attached(HttpAttachment),
+    /// Left, was detached, or its session was forgotten.
+    Detached(HttpAttachment),
+}
+
+type OnActivity = Arc<dyn Fn(&HttpActivity) + Send + Sync>;
+
+/// The attachments made over HTTP that are still open, in order.
+#[derive(Default)]
+struct Attached(Mutex<Vec<HttpAttachment>>);
+
+impl Attached {
+    fn list(&self) -> std::sync::MutexGuard<'_, Vec<HttpAttachment>> {
+        self.0.lock().expect("attachments lock")
+    }
+}
+
+/// Who sent a request: the peer address and the context.
+struct Client {
+    peer: Option<SocketAddr>,
+    context: AccessContext,
+}
+
+impl<S: Sync> axum::extract::FromRequestParts<S> for Client {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|ConnectInfo(peer)| *peer);
+        let context = parts
+            .extensions
+            .get::<AccessContext>()
+            .copied()
+            .unwrap_or_else(|| AccessContext::from_peer(peer));
+        Ok(Self { peer, context })
+    }
+}
+
 /// A terminal host plus its router's guard: a per-boot token or the web-access
 /// guard's verdict. Build one only where browser access is wanted.
 #[derive(Clone)]
@@ -97,6 +182,8 @@ pub struct TerminalHttp {
     admit: Option<Admit>,
     expose_token: bool,
     token_origins: Arc<[String]>,
+    attached: Arc<Attached>,
+    on_activity: Option<OnActivity>,
 }
 
 impl TerminalHttp {
@@ -108,6 +195,8 @@ impl TerminalHttp {
             admit: None,
             expose_token: false,
             token_origins: Arc::from([]),
+            attached: Arc::default(),
+            on_activity: None,
         }
     }
 
@@ -123,6 +212,8 @@ impl TerminalHttp {
             admit: Some(Arc::new(admit)),
             expose_token: false,
             token_origins: Arc::from([]),
+            attached: Arc::default(),
+            on_activity: None,
         }
     }
 
@@ -135,6 +226,34 @@ impl TerminalHttp {
         self.expose_token = true;
         self.token_origins = origins.into_iter().collect();
         self
+    }
+
+    /// Calls `on_activity` for each session a client starts and each view it
+    /// opens or closes. It runs on the server's own threads, outside every lock,
+    /// so it may read [`TerminalHttp::attachments`]; keep it short, and hand slow
+    /// work such as a desktop notice to another thread.
+    #[must_use]
+    pub fn on_activity(
+        mut self,
+        on_activity: impl Fn(&HttpActivity) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_activity = Some(Arc::new(on_activity));
+        self
+    }
+
+    /// The views open over HTTP now, oldest first, across every clone of this
+    /// value and every router made from it. To end one, call
+    /// [`SessionHost::detach`]: its socket closes. [`SessionHost::kill`] ends its
+    /// session.
+    #[must_use]
+    pub fn attachments(&self) -> Vec<HttpAttachment> {
+        self.attached.list().clone()
+    }
+
+    fn tell(&self, activity: &HttpActivity) {
+        if let Some(f) = &self.on_activity {
+            f(activity);
+        }
     }
 
     /// The routes, guarded. `Router<S>` for any `S`, so it merges into a router
@@ -351,6 +470,7 @@ async fn profiles(State(t): State<TerminalHttp>) -> Json<Vec<crate::Profile>> {
 
 async fn spawn(
     State(t): State<TerminalHttp>,
+    client: Client,
     Json(req): Json<SpawnRequest>,
 ) -> Reply<crate::SessionInfo> {
     // Opening a PTY and forking is blocking work; keep it off the runtime's workers.
@@ -358,6 +478,11 @@ async fn spawn(
     let info = spawn_blocking(move || host.spawn(req))
         .await
         .map_err(|e| HostError::Io(std::io::Error::other(e)))??;
+    t.tell(&HttpActivity::Spawned {
+        session: info.id.clone(),
+        peer: client.peer,
+        context: client.context,
+    });
     Ok(Json(info))
 }
 
@@ -445,22 +570,41 @@ impl FrameSink for SocketSink {
 }
 
 /// Detaches its attachment on drop, so a failed or never-completed upgrade, or
-/// a socket task cancelled mid-flight, cannot leave the sink registered.
+/// a socket task cancelled mid-flight, cannot leave the sink registered. It is
+/// listed in [`TerminalHttp::attachments`] for as long.
 struct AttachGuard {
-    host: Arc<dyn SessionHost>,
-    id: SessionId,
-    attachment: AttachmentId,
+    http: TerminalHttp,
+    view: HttpAttachment,
+}
+
+impl AttachGuard {
+    fn new(http: TerminalHttp, view: HttpAttachment) -> Self {
+        http.attached.list().push(view.clone());
+        // Made first: if the callback panics, the drop still detaches.
+        let guard = Self { http, view };
+        guard.http.tell(&HttpActivity::Attached(guard.view.clone()));
+        guard
+    }
 }
 
 impl Drop for AttachGuard {
     fn drop(&mut self) {
         // The host may already have dropped it (the sink reported Closed).
-        let _ = self.host.detach(&self.id, self.attachment);
+        let _ = self
+            .http
+            .host
+            .detach(&self.view.session, self.view.attachment);
+        self.http
+            .attached
+            .list()
+            .retain(|a| a.attachment != self.view.attachment);
+        self.http.tell(&HttpActivity::Detached(self.view.clone()));
     }
 }
 
 async fn attach(
     State(t): State<TerminalHttp>,
+    client: Client,
     Query(q): Query<IdArgs>,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
@@ -474,11 +618,17 @@ async fn attach(
         .map_err(|e| HostError::Io(std::io::Error::other(e)))??;
     // Created before `on_upgrade`: if the upgrade fails the closure is dropped
     // with the guard inside it.
-    let guard = AttachGuard {
-        host: Arc::clone(&t.host),
-        id: q.id,
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let view = HttpAttachment {
+        session: q.id,
         attachment: info.attachment,
+        peer: client.peer,
+        context: client.context,
+        since,
     };
+    let guard = AttachGuard::new(t, view);
     Ok(ws.on_upgrade(move |socket| serve_socket(socket, guard, info, rx)))
 }
 
@@ -530,9 +680,9 @@ enum Queued {
 impl Input {
     fn new(guard: &AttachGuard) -> Self {
         Self {
-            host: Arc::clone(&guard.host),
-            id: guard.id.clone(),
-            attachment: guard.attachment,
+            host: Arc::clone(&guard.http.host),
+            id: guard.view.session.clone(),
+            attachment: guard.view.attachment,
             queue: VecDeque::new(),
             queued: 0,
             writing: None,
@@ -667,6 +817,19 @@ mod tests {
     use super::*;
     use crate::{HostConfig, InProcessHost};
 
+    fn guard(host: &Arc<dyn SessionHost>, id: &SessionId, attachment: AttachmentId) -> AttachGuard {
+        AttachGuard::new(
+            TerminalHttp::new(Arc::clone(host), "t".into()),
+            HttpAttachment {
+                session: id.clone(),
+                attachment,
+                peer: None,
+                context: AccessContext::WebRemote,
+                since: 0,
+            },
+        )
+    }
+
     struct Null;
     impl FrameSink for Null {
         fn send(&self, _: &Frame) -> Delivery {
@@ -683,11 +846,7 @@ mod tests {
         let id = session.id;
         let info = host.attach(&id, Arc::new(Null)).unwrap();
         assert_eq!(host.list()[0].attachments, 1);
-        drop(AttachGuard {
-            host: Arc::clone(&host),
-            id: id.clone(),
-            attachment: info.attachment,
-        });
+        drop(guard(&host, &id, info.attachment));
         assert_eq!(host.list()[0].attachments, 0);
         host.kill(&id, None).unwrap();
     }
@@ -700,11 +859,7 @@ mod tests {
             .unwrap()
             .id;
         let info = host.attach(&id, Arc::new(Null)).unwrap();
-        let guard = AttachGuard {
-            host: Arc::clone(&host),
-            id: id.clone(),
-            attachment: info.attachment,
-        };
+        let guard = guard(&host, &id, info.attachment);
         let mut input = Input::new(&guard);
         for data in ["one\n", "two\n"] {
             input.queued += data.len();
