@@ -189,7 +189,6 @@ async function refresh(): Promise<void> {
     if (adopted !== seen || loading.value || busy.value) return
     const drafted = Object.keys(changes()).length > 0
     if (drafted && sameSettings(next, status.value)) {
-      adopted++
       status.value = next
       return
     }
