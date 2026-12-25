@@ -601,7 +601,14 @@
           "input": {
             "corpus": "corpora/in-place/item"
           },
-          "expect": {}
+          "expect": {
+            "errors": [
+              "results/R-2.md: cited_by"
+            ],
+            "warnings": [
+              "results/R-2.md: body"
+            ]
+          }
         },
         {
           "name": "a reference in place needs a path to another corpus, and a cycle needs every step in place",

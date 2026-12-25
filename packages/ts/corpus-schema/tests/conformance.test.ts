@@ -22,7 +22,9 @@ test('every corpus folder is named by one case', () => {
     .filter((d) => d.isDirectory())
     .map((d) => `corpora/${d.name}`)
   const named = Object.values(suite.sections).flatMap((s) => s.cases.map((c) => c.input.corpus))
-  assert.deepEqual([...named].sort(), folders.sort())
+  // A case can also name a corpus nested in one of the folders, as `in-place/item` does.
+  const top = named.filter((path) => path.split('/').length === 2)
+  assert.deepEqual(top.sort(), folders.sort())
 })
 
 for (const [name, section] of Object.entries(suite.sections))
