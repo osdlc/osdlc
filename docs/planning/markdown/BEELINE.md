@@ -295,7 +295,8 @@ The repo's rules apply to every change:
 - Never force-push.
 - Write every pull request as a Markdown link, such as
   [#790](https://github.com/osdlc/osdlc/pull/790), never a bare number.
-- After CI passes on a pull request, comment `@claude review`, then fix or answer each finding.
+- Keep a pull request a draft and review it once CI passes, as [AGENTS.md](../../../AGENTS.md#code-reviews)
+  says. Mark it ready after the findings are answered.
 - Only the owner merges, publishes, tags, and changes repo or npm settings.
 
 ## For an orchestrator loop
