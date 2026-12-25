@@ -10,8 +10,10 @@ import { mountComponent, type MountedComponent } from '../setup/mountComponent'
 import {
   DGRID_MIN_WIDTH,
   type DsGridColumn,
+  type DsGridGroup,
   type DsGridRow,
   type DsGridSort,
+  type DsGridSummary,
   type DsGridValue,
 } from '../../app/utils/dataGrid'
 import DsDataGrid, {
@@ -907,7 +909,7 @@ describe('windowing', () => {
     await nextTick()
     expect(document.activeElement).toBe(cell(g, 37, 0))
     await scrollTo(el, 6000)
-    expect($(g, '.dg__totals .dg__summary')!.title).toBe('Sum 1')
+    expect($(g, '.dg__totals .dgs')!.title).toBe('Sum 1')
   })
 
   test('virtualizeAt and rowHeight are props', () => {
@@ -1557,23 +1559,51 @@ describe('group headings and summaries', () => {
       ['g1 2', 'Sum 1', '', 'Unique 2', ''],
       ['g2 2', 'Sum 5', '', '', ''],
     ])
-    expect($(g, '.dg__summary')!.title).toBe('Sum 1')
+    expect($(g, '.dgs')!.title).toBe('Sum 1')
   })
 
   test('the name covers the columns before the first summary, and the row number', () => {
     const groups = { g1: { summaries: { done: { name: 'Checked', value: 1 } } } }
     const g = mount({ rows: grouped(), groups, rowNumbers: true })
-    const name = $(g, '.dg__group--summaries .dg__group-cell')!
-    expect(name.style.gridColumn).toContain('span 3')
-    expect(name.getAttribute('aria-colspan')).toBe('3')
+    expect($(g, '.dg__group--summaries .dg__group-lead')!.style.gridColumn).toContain('span 3')
+    expect($(g, '.dg__group--summaries .dg__group-cell')!.getAttribute('aria-colspan')).toBe('3')
     expect(headers(g)[0]).toEqual(['g1 2', 'Checked 1', '', ''])
   })
 
-  test("the first column's summary shares the cell with the name", () => {
-    const summaries = { name: { name: 'Filled', value: 2 } }
-    const g = mount({ rows: grouped(2), groups: { g1: { summaries } } })
-    expect(headers(g)[0]).toEqual(['g1 1 Filled 2', '', '', '', ''])
-    expect($(g, '.dg__group-cell')!.style.gridColumn).toContain('span 1')
+  test("the first column's summary is a cell of its own, not part of the group's name", () => {
+    const groups = { g1: { summaries: { name: { name: 'Filled', value: 2 } } } }
+    for (const rowNumbers of [false, true]) {
+      const g = mount({ rows: grouped(2), groups, rowNumbers })
+      const row = $(g, '.dg__group--summaries')!
+      expect(text(row.querySelector('[role="rowheader"]')!)).toBe('g1 1')
+      expect(row.querySelector('[role="rowheader"]')!.getAttribute('aria-colspan')).toBe('1')
+      expect($(g, '.dg__group-lead')!.style.gridColumn).toContain(`span ${rowNumbers ? 2 : 1}`)
+      const first = row.querySelector('[role="gridcell"]')!
+      expect(text(first)).toBe('Filled 2')
+      expect(first.getAttribute('aria-colindex')).toBe(rowNumbers ? '2' : '1')
+      g.unmount()
+    }
+  })
+
+  test('summaries and labels added to a reactive record later are drawn', async () => {
+    const summaries = reactive<Record<string, DsGridSummary>>({})
+    const groups = reactive<Record<string, DsGridGroup>>({})
+    const g = mount({ rows: grouped(), summaries, groups })
+    expect($(g, '.dg__totals')).toBeNull()
+    summaries.n = sum(6)
+    groups.g1 = { label: 'One', summaries: { n: sum(1) } }
+    await nextTick()
+    expect(totals(g)[1]).toBe('Sum 6')
+    expect(headers(g)).toEqual([['One 2', 'Sum 1', '', '', ''], ['g2 2']])
+    summaries.n = sum(7)
+    await nextTick()
+    expect(totals(g)[1]).toBe('Sum 7')
+  })
+
+  test("the rows without a group take their label and summaries from ''", () => {
+    const rows = makeRows(3).map((r, i) => (i === 0 ? { ...r, group: 'A' } : r))
+    const g = mount({ rows, groups: { '': { label: 'None', summaries: { n: sum(3) } } } })
+    expect(headers(g)).toEqual([['A 1'], ['None 2', 'Sum 3', '', '', '']])
   })
 
   test('columns start wide enough for their summaries and the group name', () => {
@@ -1613,7 +1643,7 @@ describe('group headings and summaries', () => {
       ['g1 2', 'Sum 1'],
       ['g2 2', 'Sum 5'],
     ])
-    expect($(g, '.dg__group-cell')!.style.gridColumn).toContain('span 2')
+    expect($(g, '.dg__group-lead')!.style.gridColumn).toContain('span 2')
   })
 
   test('a value reads as a cell of its column does, and an empty one as —', () => {
@@ -1625,6 +1655,13 @@ describe('group headings and summaries', () => {
     })
     expect(totals(g)).toEqual(['Count 1', 'Sum 2,000', 'Sum —'])
     g.unmount()
+    // A text column groups no digits below 10,000, whatever its id.
+    const odd = mount({
+      columns: [{ id: 'constructor', label: 'C', type: 'text' }],
+      summaries: { constructor: { name: 'Count', value: 1234 } },
+    })
+    expect(totals(odd)).toEqual(['Count 1234'])
+    odd.unmount()
     // No cell reaches 10,000 but the sum does.
     const small = mount({ summaries: { n: sum(12_000) } })
     expect(totals(small)[1]).toBe('Sum 12,000')
@@ -1650,6 +1687,7 @@ describe('group headings and summaries', () => {
     expect($(g, '.dg__totals')).toBeNull()
     expect($(g, '.dg__group--summaries')).toBeNull()
     expect(headers(g)).toEqual([['constructor 2']])
+    expect($(g, '.dg')!.style.getPropertyValue('--ds-grid-cols')).not.toContain('NaN')
     expect($(g, '[role="grid"]')!.getAttribute('aria-rowcount')).toBe('3')
   })
 
