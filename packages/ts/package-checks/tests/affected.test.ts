@@ -127,3 +127,37 @@ test('a family links its implementations, its readers and its suite', () => {
   assert.deepEqual(fam(['packages/conformance/other/suite.json']), [])
   assert.deepEqual(fam(['packages/conformance/families.json']), ALL)
 })
+
+test('a narrowed lockfile picks the packages it changes, and their dependents', () => {
+  const at = (lockfileImporters: string[] | null, files = ['pnpm-lock.yaml']) =>
+    pick({ event: 'pull_request', files, manifests, lockfileImporters })
+  assert.deepEqual(at(null), ALL)
+  assert.deepEqual(at([]), [])
+  assert.deepEqual(at(['packages/ts/lib']), ['packages/ts/app', 'packages/ts/lib'])
+  // A workspace folder that is no TypeScript package picks nothing.
+  assert.deepEqual(at(['packages/profiles/claims', 'packages/ts/twin']), ['packages/ts/twin'])
+  // The root's dependencies are the tools every package is checked with.
+  assert.deepEqual(at(['.', 'packages/ts/twin']), ALL)
+  // Beside the other changes, and another shared file still picks every package.
+  assert.deepEqual(at(['packages/ts/twin'], ['pnpm-lock.yaml', 'packages/ts/wasm/a.ts']), [
+    'packages/ts/twin',
+    'packages/ts/wasm',
+  ])
+  assert.deepEqual(at(['packages/ts/twin'], ['pnpm-lock.yaml', 'pnpm-workspace.yaml']), ALL)
+  // Unread when the lockfile did not change.
+  assert.deepEqual(at(['.'], ['packages/ts/wasm/a.ts']), ['packages/ts/wasm'])
+})
+
+test('a lockfile change to a package a shared pattern covers picks every package', () => {
+  const settings = { ...OSDLC, shared: ['^packages/ts/twin/'] }
+  const at = (dir: string) =>
+    pick({
+      event: 'pull_request',
+      files: ['pnpm-lock.yaml'],
+      manifests,
+      settings,
+      lockfileImporters: [dir],
+    })
+  assert.deepEqual(at('packages/ts/twin'), ALL)
+  assert.deepEqual(at('packages/ts/wasm'), ['packages/ts/wasm'])
+})
