@@ -14911,22 +14911,22 @@
         {
           "name": "curl-auth-header",
           "input": {
-            "dotted": "curl -H=·AuTHoRIZ·ATIOn:  ·\tbAsiC\t1·1C5hwjDq·aZiA8Fo0·d3eQ==&"
+            "dotted": "curl \n-H·\tX-TOKen·: -R3QCk·8NwltD7H·auID|"
           },
           "expect": {
-            "text": "curl -H=AuTHoRIZATIOn:  \tbAsiC\t[REDACTED:auth-scheme]",
+            "text": "curl \n-H\tX-TOKen: [REDACTED:assigned-secret]",
             "redactions": {
-              "auth-scheme": 1
+              "assigned-secret": 1
             }
           }
         },
         {
           "name": "curl-auth-user",
           "input": {
-            "dotted": "curl\n-u=·\":fKslCc·Iz0fZnSu·n4QoS2TH·aOh\""
+            "dotted": "curl \r-u·=\"8PdwAs·s5J78qbn·B:\" "
           },
           "expect": {
-            "text": "curl\n-u=[REDACTED:curl-auth-user]",
+            "text": "curl \r-u=[REDACTED:curl-auth-user] ",
             "redactions": {
               "curl-auth-user": 1
             }
@@ -19294,10 +19294,10 @@
         {
           "name": "anthropic-key",
           "input": {
-            "dotted": "0sk-ant-·api01-os·dqgBoFk8·7TXkpB2n·IlzjvK1j·jp5ZTVho·Qcb8oBWs·VLqth48i·3Ysa83kl·WrvqrpfG·4Dtlq2PW·tfuHs6UE·zI1hipRT·31DRaidG·0c1vLH"
+            "dotted": "\\bsk-ant·-api90-d·qgBoFk87·TXkpB2nI·lzjvK1jj·p5ZTVhoQ·cb8oBWsV·Lqth48i3·Ysa83klW·rvqrpfG4·Dtlq2PWt·fuHs6UEz·I1hipRT3·1DRaidG0·c1vLH2QM·4nLiV65"
           },
           "expect": {
-            "text": "0[REDACTED:anthropic-key]",
+            "text": "\\b[REDACTED:anthropic-key]",
             "redactions": {
               "anthropic-key": 1
             }
@@ -19306,10 +19306,10 @@
         {
           "name": "openai-key",
           "input": {
-            "dotted": "4sk-Qo4N·mExwytV4·qYjpnriU·nlBT3Blb·kFJXw8m9·X9XGCjiU·GaUZ1HL0·dbNMqefp·oFfxQ"
+            "dotted": "\\u9aa5sk·-wytV4qY·jpnriUnl·BtowKZeK·T3BlbkFJ·XGCjiUGa·UZ1HL0db·NMqefpo"
           },
           "expect": {
-            "text": "4[REDACTED:openai-key]",
+            "text": "\\u9aa5[REDACTED:openai-key]",
             "redactions": {
               "openai-key": 1
             }
@@ -19318,10 +19318,10 @@
         {
           "name": "groq-key",
           "input": {
-            "dotted": "\\ngsk_aX·hDW3jWhy·BV6I7RlN·Gf3Vif8S·SZDZZFja·Z5ikS1lV·eaRrPq4I·79"
+            "dotted": "%6Egsk_X·hDW3jWhy·BV6I7RlN·Gf3Vif8S·SZDZZFja·Z5ikS1lV·eaRrPq4I·791IwZxG·I5XKodzq·j"
           },
           "expect": {
-            "text": "\\n[REDACTED:groq-key]",
+            "text": "%6E[REDACTED:groq-key]",
             "redactions": {
               "groq-key": 1
             }
@@ -19330,10 +19330,10 @@
         {
           "name": "huggingface-token",
           "input": {
-            "dotted": "\\thf_tSq·cgGDQqEW·PbZFiBRh·vxTSGeyC·CURINwvi·mX"
+            "dotted": "%afhf_Sq·cgGDQqEW·PbZFiBRh·vxTSGeyC·CURINwvi·mXmIcotH·ehPeNOiz·MfANY"
           },
           "expect": {
-            "text": "\\t[REDACTED:huggingface-token]",
+            "text": "%af[REDACTED:huggingface-token]",
             "redactions": {
               "huggingface-token": 1
             }
@@ -19342,10 +19342,10 @@
         {
           "name": "npm-token",
           "input": {
-            "dotted": "\\tnpm_WB·AJtoJSwu·KngWuztW·Y7tnd5jE·BXzSj8ze·cV'"
+            "dotted": "%FDnpm_B·AJtoJSwu·KngWuztW·Y7tnd5jE·BXzSj8ze·cVC"
           },
           "expect": {
-            "text": "\\t[REDACTED:npm-token]'",
+            "text": "%FD[REDACTED:npm-token]",
             "redactions": {
               "npm-token": 1
             }
@@ -19354,10 +19354,10 @@
         {
           "name": "github-token",
           "input": {
-            "dotted": "\\tgithub·_pat_kkq·O6CLYh7v·pnINFXHF·p4mIEmGV·D1Y7kWrp·ItR4beIF·CgSGT4a0·kmJHaGm8·xk4MDmvJ·S1iF07Wb·RutMstzi·TKNTI0Ee·uyfzb"
+            "dotted": "\\u7BB5gh·u_vjRdKi·cwN9Vs1T·I7kcSMaJ·ZWNvGeZt·LRwNSasu·vL"
           },
           "expect": {
-            "text": "\\t[REDACTED:github-token]",
+            "text": "\\u7BB5[REDACTED:github-token]",
             "redactions": {
               "github-token": 1
             }
@@ -19366,10 +19366,10 @@
         {
           "name": "gitlab-token",
           "input": {
-            "dotted": "glpat-dO·r0WBaQ2z·QIogDXc7·TKiBWYEQ·"
+            "dotted": "3glpat-O·r0WBaQ2z·QIogDXc7·TKiBWYEQ·KiLjP9fx·OM"
           },
           "expect": {
-            "text": "[REDACTED:gitlab-token]",
+            "text": "3[REDACTED:gitlab-token]",
             "redactions": {
               "gitlab-token": 1
             }
@@ -19378,10 +19378,10 @@
         {
           "name": "slack-token",
           "input": {
-            "dotted": "1xoxp-po·w6oZ-jyY·Z0HrBare·ltKD50Hz·oTk-v1iN·dcF9Nozw·l4wEhHdP·-XVdpOFK·HsvWf2Gq·YY-aFc-t·WKG4N-aK·KA7BHbSM·UTKbYKPY·Ya-GvOug·W0WtkF3j·dpCupSto·NR-dOWl-·IlTbD2ge·ELVgP-mU·27kcqY6h·7W6uCNNO·uZfMUY-b·S0nZXuiO·2l8ozo3L·PgYM6Qde·-DJlXe6l·lc9Mo7m4·QQafk5BY·-5969-He·kmx5gRz3·D-9FXRNp·vzpQ-js9·kWuUm56q·i4dqkN7v·0EMqB2-V·9tMPtbUx·0LUn3en-·DTJiHpeS·H4RTTgCp·spy-sqeM·D8UVsk1f·d-7zPyY5·"
+            "dotted": "\\txapp-w·6oZp6Orj·yYZ0HrBa·relt-H-o·J0lv1iNd·cF9Nozwl·4w-Pzj5f·XVdpOFKH·svW-YYYb·x6aFcoB6·CtWKG4NS·6P-A7BHb·SMUT-KPY·YaG2xuGv·Oug"
           },
           "expect": {
-            "text": "1[REDACTED:slack-token]",
+            "text": "\\t[REDACTED:slack-token]",
             "redactions": {
               "slack-token": 1
             }
@@ -19390,10 +19390,10 @@
         {
           "name": "linear-key",
           "input": {
-            "dotted": "\\tlin_ap·i_rPbrsn·V1aT84Yx·4cCS1PYd·XXRhClg1·uyLJToR2·sRALs1M"
+            "dotted": "%cFlin_a·pi_Pbrsn·V1aT84Yx·4cCS1PYd·XXRhClg1·uyLJToR2·sRALs1MP·9AIhwbhB·"
           },
           "expect": {
-            "text": "\\t[REDACTED:linear-key]",
+            "text": "%cF[REDACTED:linear-key]",
             "redactions": {
               "linear-key": 1
             }
@@ -19402,10 +19402,10 @@
         {
           "name": "notion-token",
           "input": {
-            "dotted": "ntn_5802·8875090j·PsSBjUSN·dAS6y1U2·erKj8E9i·i3fFKmuf·hh136El1·jTgPaDUw·uMWKDh6"
+            "dotted": "9ntn_802·88750908·PsSBjUSN·dAS6y1U2·erKj8E9i·i3fFKmuf·hh136El1·jTgPaDUw·uMWKD"
           },
           "expect": {
-            "text": "[REDACTED:notion-token]",
+            "text": "9[REDACTED:notion-token]",
             "redactions": {
               "notion-token": 1
             }
@@ -19414,10 +19414,10 @@
         {
           "name": "sendgrid-key",
           "input": {
-            "dotted": "SG.cKx3P·49DUkebP·u5JLm4dt·90Mte.Fb·olOvPbbs·cy5bfdeD·"
+            "dotted": "0SG.Kx3P·49DUkebP·u5JLm4dt·90M.96Fb·olOvPbbs·cy5bf"
           },
           "expect": {
-            "text": "[REDACTED:sendgrid-key]",
+            "text": "0[REDACTED:sendgrid-key]",
             "redactions": {
               "sendgrid-key": 1
             }
@@ -19426,10 +19426,10 @@
         {
           "name": "shopify-token",
           "input": {
-            "dotted": "\\nshppa_·zztCYmwp·cCd3N44J·VjrsOJnG·ZUTPdJey·WxBNE070·6HjyGN"
+            "dotted": "%4Fshpat·_ztCYmwp·cCd3N44J·VjrsOJnG·ZUTPdJey·WxBNE070·6HjyGNKD·9KXhcueo·D"
           },
           "expect": {
-            "text": "\\n[REDACTED:shopify-token]",
+            "text": "%4F[REDACTED:shopify-token]",
             "redactions": {
               "shopify-token": 1
             }
@@ -19450,10 +19450,10 @@
         {
           "name": "grafana-token",
           "input": {
-            "dotted": "9glsa_XG·aaOr7725·WzkkL1Kd·O6yv5e3q·pF4K5L_9·7dfcFc1"
+            "dotted": "\\ufAfBgl·c_r7725W·zkkL1KdO·6yv5e3qp·F4K5LaLK·QKtxqhp5·8W1"
           },
           "expect": {
-            "text": "9[REDACTED:grafana-token]",
+            "text": "\\ufAfB[REDACTED:grafana-token]",
             "redactions": {
               "grafana-token": 1
             }
@@ -19462,10 +19462,10 @@
         {
           "name": "onepassword-token",
           "input": {
-            "dotted": "4ops_eyq·NvvQyKzX·zEqT1UJ3·zbsIzBLd·rCzqrdTF·UmRKMXU4·rbQXqJgi·Suyu22RC·JA5pNBzS·yf1KfYKY·xrLDXFAj·R9n1zMkg·0Tsi1zub·YFP7bkwb·oCJ"
+            "dotted": "\\nops_ey·vvQyKzXz·EqT1UJ3z·bsIzBLdr·CzqrdTFU·mRKMXU4r·bQXqJgiS·uyu22RCJ·A5pNBzSy·f1KfYKYx·rLDXFAjR·9n1zMkg0·Tsi1zubY·FP7bkwbo·CJ1s6"
           },
           "expect": {
-            "text": "4[REDACTED:onepassword-token]",
+            "text": "\\n[REDACTED:onepassword-token]",
             "redactions": {
               "onepassword-token": 1
             }
@@ -19474,10 +19474,10 @@
         {
           "name": "vault-key",
           "input": {
-            "dotted": "8hvr.yng·PQfWN1xm·bG5WqeCn·ur3zfZUI·EtMWK02l·6bgR79kb·1XxLYC0h·1JYaNdC3·LlDu9Drv·OjViCitz·U8ydWvK8·oqaWztGo·W2PcupjV·B4xNpLua·tuaLf"
+            "dotted": "\\u21dChv·r.N1xmbG·5WqeCnur·3zfZUIEt·MWK02l6b·gR79kb1X·xLYC0h1J·YaNdC3Ll·Du9DrvOj·ViCitzU8·ydWvK8oq·aWztGoW2·PcupjVB4·xNpLuatu·a"
           },
           "expect": {
-            "text": "8[REDACTED:vault-key]",
+            "text": "\\u21dC[REDACTED:vault-key]",
             "redactions": {
               "vault-key": 1
             }
@@ -19486,10 +19486,10 @@
         {
           "name": "vercel-token",
           "input": {
-            "dotted": "8vcp_dhb·iVFmnsws·YGolqy5c·jZkQSwsI·ga7DV2Uv·ozV4gNiO·"
+            "dotted": "\\ucc6cvc·p_nswsYG·olqy5cjZ·kQSwsIga·7DV2Uvoz·V4gNiO8g·O"
           },
           "expect": {
-            "text": "8[REDACTED:vercel-token]",
+            "text": "\\ucc6c[REDACTED:vercel-token]",
             "redactions": {
               "vercel-token": 1
             }
@@ -19498,10 +19498,10 @@
         {
           "name": "databricks-token",
           "input": {
-            "dotted": "dapi03AD·8C1e7DCb·e10C5Af2·EacDcF0F·8Cf5"
+            "dotted": "0dapi3AD·8C1e7DCb·e10C5Af2·EacDcF0F·8Cf54"
           },
           "expect": {
-            "text": "[REDACTED:databricks-token]",
+            "text": "0[REDACTED:databricks-token]",
             "redactions": {
               "databricks-token": 1
             }
@@ -19522,10 +19522,10 @@
         {
           "name": "figma-token",
           "input": {
-            "dotted": "4figd_bQ·2I0sPSkA·q44RcgcO·wCew2JdF·vaWxOPNH·B6mc6rAf·u"
+            "dotted": "\\nfigd_2·I0sPSkAq·44RcgcOw·Cew2JdFv·aWxOPNHB·6mc6rAfu·ZJZgY3NS·q"
           },
           "expect": {
-            "text": "4[REDACTED:figma-token]",
+            "text": "\\n[REDACTED:figma-token]",
             "redactions": {
               "figma-token": 1
             }
@@ -19534,10 +19534,10 @@
         {
           "name": "cloudflare-token",
           "input": {
-            "dotted": "\\rcfk_T2·OL2eA1gK·m2JQtJuh·BvHZD2GN·vbkTGubt·gaTJZkcd·48e94d"
+            "dotted": "%B0cfat_·L2eA1gKm·2JQtJuhB·vHZD2GNv·bkTGubtg·aTJZkWoq·8e94d1dc·"
           },
           "expect": {
-            "text": "\\r[REDACTED:cloudflare-token]",
+            "text": "%B0[REDACTED:cloudflare-token]",
             "redactions": {
               "cloudflare-token": 1
             }
@@ -19546,10 +19546,10 @@
         {
           "name": "tailscale-token",
           "input": {
-            "dotted": "\\ntskey-·uoctx-yy·R36OvfK7·2iH5Knch·jN51hGxu·7en-GMBl·aAnouIbI·SaZinBqk·E1iBy2z5·iFcDfLbJ·TMbW"
+            "dotted": "%4Atskey·-octxs-y·R36OvfK7·2iH5Knch·jN51hGxu·7enL7yG-·aAnouIbI·SaZinBqk·E1iBy2z5·iFcDfLbJ·TM"
           },
           "expect": {
-            "text": "\\n[REDACTED:tailscale-token]",
+            "text": "%4A[REDACTED:tailscale-token]",
             "redactions": {
               "tailscale-token": 1
             }

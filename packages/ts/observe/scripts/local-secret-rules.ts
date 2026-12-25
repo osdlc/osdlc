@@ -11,10 +11,12 @@
 import type { UpstreamRule } from './import-secret-rules.ts'
 
 /**
- * What may stand before a token: anything but a letter, or the letter of a `\n` when the text is
- * JSON inside a string.
+ * What may stand before a token: anything but a letter, or an escape that ends in one. That is a
+ * terminal's colour (`ESC[32m`, also written `\u001b[32m`), `\n` or `\u003c` when the text is JSON
+ * inside a string, and `%3D` in a URL.
  */
-const BEFORE = '(?:^|[^A-Za-z]|\\\\[nrt])'
+const ESC = String.raw`(?:\x1b|\\(?:u001[bB]|x1[bB]|e|033))`
+const BEFORE = String.raw`(?:^|[^A-Za-z]|\\[bfnrt]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2}|${ESC}\[[0-9;]{0,16}[A-Za-z])`
 
 /** A token that starts with one of `prefixes`. */
 function token(id: string, prefixes: string[], pattern: string): UpstreamRule {
@@ -35,7 +37,7 @@ export const LOCAL_RULES: UpstreamRule[] = [
   // Exactly 36 characters: npm's own variables (`npm_package_...`) are longer words.
   {
     id: 'npm-token',
-    regex: `${BEFORE}(npm_[A-Za-z0-9_]{36})(?:[^A-Za-z0-9_]|$)`,
+    regex: `${BEFORE}(npm_[A-Za-z0-9_]{36})\\b`,
     keywords: ['npm_'],
     confidence: 'high',
   },

@@ -83,6 +83,10 @@ const CONTEXTS: ((token: string) => string)[] = [
   (t) => `line\\n${t}\\n`,
   (t) => `_${t} `,
   (t) => `à ${t}é`,
+  (t) => `\x1b[32m${t}\x1b[0m`,
+  (t) => `key: \\u001b[1;33m${t}\\u001b[39m\\n`,
+  (t) => `\\u003c${t}\\u003e`,
+  (t) => `?key%3D${t}%26`,
 ]
 
 /** Secrets that only their surroundings give away. */
@@ -155,6 +159,22 @@ test('a curl password is redacted whatever word it starts with, and a variable i
   expect((await redactor.redact(variable)).text).toBe(variable)
 })
 
+test.each(Object.entries(TOKENS))('%s, twice with one character between', async (_, make) => {
+  for (const between of [',', '\n', ' ']) {
+    const [a, b] = [make(), make()]
+    const out = (await redactor.redact(`${a}${between}${b}${between}`)).text
+    expect(leaks(out, a) || leaks(out, b), `${a}\n${b}\n${out}`).toBe(false)
+  }
+})
+
+test.each(['-u me:', "-H 'X-Api-Key: "])('a curl secret after a long body: %s', async (option) => {
+  const secret = run(ALNUM, 20)
+  const text = `curl https://host.com -d '${'{"a": 1} '.repeat(200)}' ${option}${secret}`
+  expect(
+    leaks((await redactor.redact(`${text}${option[1] === 'H' ? "'" : ''}`)).text, secret),
+  ).toBe(false)
+})
+
 describe('what is no secret stays', () => {
   test.each([
     'commit 4f3a9c2e11b4d8e70a5b6c7d8e9f0a1b2c3d4e5f on main',
@@ -219,7 +239,10 @@ describe('portablePattern', () => {
     expect(portablePattern(pattern)).toBe(want)
   })
 
-  test.each(['(?=a)', '\\pL', '[[:word:]]', 'a)', '(a', 'é'])('refuses %s', (pattern) => {
-    expect(() => portablePattern(pattern)).toThrow()
-  })
+  test.each(['(?=a)', '\\pL', '[[:word:]]', 'a)', '(a', 'é', '(a{0,500})'])(
+    'refuses %s',
+    (pattern) => {
+      expect(() => portablePattern(pattern)).toThrow()
+    },
+  )
 })

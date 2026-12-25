@@ -11,8 +11,9 @@
  * - in a pattern with a capture group, an unbounded quantifier outside the groups stops at
  *   {@link CONTEXT_CAP}. That text is the context around the secret. JavaScript backtracks, so
  *   without a limit a hostile line would take quadratic time. Rust does not, and there a counted
- *   run costs memory, so the Rust twin turns `{0,500}` and `{1,500}` back into `*` and `+`. The
- *   secret itself has no cap, so a long one is redacted to its end.
+ *   run costs memory, so the Rust twin turns `{0,500}` and `{1,500}` back into `*` and `+`. So
+ *   behind a longer context only Rust finds the secret. The secret itself has no cap, so a long
+ *   one is redacted to its end.
  *
  * The result is in the syntax of Rust's `regex` crate, which has no other way to write three
  * assertions: `(?-u:\b)`, `(?m:^)` and `(?m:$)`. The JavaScript loader replaces those three
@@ -167,9 +168,9 @@ class Rewriter {
     const m = /^(?:[*+?]|\{\d+(?:,\d*)?\})\??/.exec(this.src.slice(this.at))
     if (!m) return ''
     this.at += m[0].length
-    if (this.captures > 0) return m[0]
     // The same limit in the source would read as this one, and Rust takes this one out.
-    if (new RegExp(`,${CONTEXT_CAP}\\}`).test(m[0])) this.fail(`a limit of ${CONTEXT_CAP}`)
+    if (new RegExp(`^\\{[01],${CONTEXT_CAP}\\}`).test(m[0])) this.fail(`a limit of ${CONTEXT_CAP}`)
+    if (this.captures > 0) return m[0]
     if (/^\{\d+,\}/.test(m[0])) this.fail('an unbounded count this does not limit')
     return m[0].replace(/^\*/, `{0,${CONTEXT_CAP}}`).replace(/^\+/, `{1,${CONTEXT_CAP}}`)
   }

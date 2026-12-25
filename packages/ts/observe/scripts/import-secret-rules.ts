@@ -92,8 +92,19 @@ const PROGRAM_FILTERS: Record<string, SecretRuleTest[]> = {
  * Limits put on a run that something must follow, by rule id, where `CONTEXT_CAP` does not reach
  * or is too loose. Without one, a long run with nothing after it takes quadratic time in
  * JavaScript. 64 and 63 are the most an email's name and a domain's label may have.
+ *
+ * The curl rules lose the run from `curl` to the option, since a long body may stand between them.
+ * Their keyword still asks for `curl` in the text.
  */
 const LIMITS: Record<string, [from: string, to: string]> = {
+  'curl-auth-header': [
+    String.raw`\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r]`,
+    String.raw`[ \t\n\r]`,
+  ],
+  'curl-auth-user': [
+    String.raw`\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r]`,
+    String.raw`[ \t\n\r]`,
+  ],
   'maptiler-api-key-url': ['(?:[a-z0-9-]+\\.)*maptiler', '(?:[a-z0-9-]{1,63}\\.){0,8}maptiler'],
   'upstash-developer-api-key.1': [
     '[a-z0-9_+%.-]+@[a-z0-9-]+(?:[.][a-z0-9-]+)+:',

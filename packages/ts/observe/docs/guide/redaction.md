@@ -143,6 +143,9 @@ Redaction lowers the chance that a secret reaches a log. It is not a guarantee.
 - **A secret with no shape and no context.** A bare 40-character AWS secret key
   with no key name or access key id nearby looks like any other base64 string.
 - **A secret split across a line wrap.**
+- **A secret far from the words that give it away.** Where a rule needs text around
+  the secret, such as the provider's name, it reads at most 500 characters of it.
+  The Rust twin has no such limit, so it can find one this misses.
 - **Your own secret formats**, until you add them.
 
 Keep logs as private as the things they record.
