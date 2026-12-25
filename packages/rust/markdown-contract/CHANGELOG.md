@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.4](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.3...markdown-contract/v0.10.4) - 2026-12-25
+
+### Other
+
+- updated the following local packages: markdown-link
+
 ### Fixed
 
 - A `text/forbids` finding is on the line its phrase is on. It was one or more
