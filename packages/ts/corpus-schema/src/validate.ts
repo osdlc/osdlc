@@ -2180,8 +2180,8 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
 
 /**
  * Where `path`, from the root of `c` and with `/`, points in a corpus that `c` references in place,
- * or undefined when it points into none, or into `c` itself. `filesOnly` leaves out folders, which a wikilink cannot
- * name.
+ * or undefined when it points into none, or into `c` itself. `filesOnly` leaves out folders, which a
+ * wikilink cannot name.
  */
 function intoPlace(c: Corpus, path: string, dest: string, filesOnly = false): Resolution {
   if (c.inPlace.size === 0) return undefined
