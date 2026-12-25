@@ -203,10 +203,11 @@ const typeSignatures = (type: ts.TypeNode): ts.SignatureDeclaration[] =>
  * The types an exported function, constructor or method takes as a
  * parameter, and the types of their properties in turn. A caller builds
  * these, so a new required property breaks it. A callback's parameters are
- * the library's output, so they are not followed, and neither are the
- * methods of an interface that is itself such a type, unless the library also
- * hands it out: the caller implements those. `Partial`, `Omit` and `Pick` are not followed either, since the
- * property that is new may be one they leave out.
+ * the library's output, so they are not followed. Neither are the methods of
+ * a type that is itself taken, since the caller may implement those; the
+ * declarations do not say whether the library hands such a type out too, so
+ * that break is missed. `Partial`, `Omit` and `Pick` are not followed, since
+ * the property that is new may be one they leave out.
  */
 function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<ts.Symbol> {
   /** Calls `each` with every type `node` names, outside the callbacks in it. */
@@ -258,19 +259,6 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
     )
 
   const inputs = new Set<ts.Symbol>()
-  /** Types the library hands out: what an exported function, method or variable gives. */
-  const handedOut = new Set<ts.Symbol>()
-  const called = (decl: ts.SignatureDeclaration): void => {
-    params(decl, inputs)
-    if (decl.type === undefined) return
-    // What a function must be given and returns, such as a config, is still the
-    // caller's. A type only an optional argument names can come from the library.
-    const given = new Set<ts.Symbol>()
-    for (const p of decl.parameters)
-      if (p.type !== undefined && !p.questionToken && !p.dotDotDotToken)
-        named(p.type, (s) => given.add(s))
-    named(decl.type, (s) => given.has(s) || handedOut.add(s))
-  }
   const seen = new Set<ts.Symbol>()
   const types: ts.Symbol[] = []
   const walk = (module: ts.Symbol): void => {
@@ -282,46 +270,29 @@ function inputTypes(checker: ts.TypeChecker, modules: Iterable<ts.Symbol>): Set<
       if (s.flags & ts.SymbolFlags.Module) walk(s)
       if (s.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) types.push(s)
       for (const d of s.declarations ?? []) {
-        if (ts.isFunctionDeclaration(d)) called(d)
+        if (ts.isFunctionDeclaration(d)) params(d, inputs)
         else if (ts.isClassDeclaration(d)) {
           for (const m of d.members)
             if ((ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m)) && !isPrivate(m))
-              called(m)
-            else if (
-              (ts.isPropertyDeclaration(m) || ts.isGetAccessorDeclaration(m)) &&
-              m.type !== undefined &&
-              !isPrivate(m)
-            )
-              named(m.type, (t) => handedOut.add(t))
-        } else if (ts.isVariableDeclaration(d) && d.type !== undefined) {
-          typeSignatures(d.type).forEach(called)
-          named(d.type, (t) => handedOut.add(t))
-        }
+              params(m, inputs)
+        } else if (ts.isVariableDeclaration(d) && d.type !== undefined)
+          for (const sig of typeSignatures(d.type)) params(sig, inputs)
       }
     }
   }
   for (const m of modules) walk(m)
 
-  // An exported type no signature takes is the library's too. Another type's
-  // methods count here, so a listener that only one of those takes is the
-  // caller's. A type's own do not: `equals(other: T)` says nothing about T.
+  // A method of an exported type that nothing takes is one the caller calls.
+  // Another type's methods count as taking it, so a listener that only one of
+  // those takes is the caller's. A type's own do not: `equals(other: T)` says
+  // nothing about T.
   const taken = new Set(inputs)
   for (const s of types) {
     const own = new Set<ts.Symbol>()
     for (const m of methods(s)) params(m, own)
     for (const t of own) if (t !== s) taken.add(t)
   }
-  for (const s of types) if (!taken.has(s)) handedOut.add(s)
-  // The caller calls the methods of these types. A Set visits what `called`
-  // adds to it while it is iterated.
-  // What the exported functions take, before the methods below add to it, so
-  // that the order of the declarations does not matter.
-  const passed = new Set(inputs)
-  for (const s of handedOut) {
-    methods(s).forEach(called)
-    // The caller fills in the properties of a type it also passes in.
-    if (!passed.has(s)) for (const type of holds(s)) named(type, (t) => handedOut.add(t))
-  }
+  for (const s of types) if (!taken.has(s)) for (const m of methods(s)) params(m, inputs)
   return inputs
 }
 

@@ -171,47 +171,23 @@ test('a type a method takes gains no required property, unless the caller implem
     'export interface C { sub(l: L): void }\nexport interface L { on(o: O): void }\n',
   )
   assert.deepEqual(breaks(m0!, m1!), [])
-  // The library hands out H, so its methods are called, though a function takes it back.
+  // A type that is both taken and handed out may be the caller's own: missed, never a false failure.
   const [h0, h1] = input(
     'export interface H { write(o: O): void }\n' +
-      'export declare function open(): Promise<H>\nexport declare function close(h: H): void\n',
+      'export declare function open(): H\nexport declare function close(h: H): void\n',
   )
-  assert.deepEqual(breaks(h0!, h1!), required)
-  // The same however H reaches the caller.
-  for (const out of [
-    'export interface S { conn: H }\nexport declare function open(): S',
-    'export interface B { conn: H }\nexport interface S extends B {}\nexport declare function open(): S',
-    'export type R = H | null\nexport declare function open(): R',
-    'export declare function open(parent?: H): H',
-    'export declare function open(options?: { resume?: H }): H',
-    'export declare class C { conn: H }',
-    'export declare class C { get conn(): H }',
-    'export declare const conn: H',
-  ]) {
-    const [r0, r1] = input(
-      `export interface H { write(o: O): void }\n${out}\nexport declare function close(h: H): void\n`,
-    )
-    assert.deepEqual(breaks(r0!, r1!), required, out)
-  }
-  // The order of the declarations does not matter.
-  const open = 'export declare function open(): S\n'
-  const pool = 'export declare function pool(): T\n'
-  for (const order of [open + pool, pool + open]) {
-    const [s0, s1] = input(
-      'export interface H { write(o: O): void }\nexport interface S { conn: H }\n' +
-        `export interface T { close(s: S): void }\n${order}export declare function end(h: H): void\n`,
-    )
-    assert.deepEqual(breaks(s0!, s1!), required, order)
-  }
+  assert.deepEqual(breaks(h0!, h1!), [])
   // A method that takes its own type does not make the type the caller's.
   const [x0, x1] = input('export interface Tx { run(o: O): void; join(other: Tx): void }\n')
   assert.deepEqual(breaks(x0!, x1!), required)
-  // A function that returns what it was given hands out nothing of its own.
-  const [d0, d1] = input(
-    'export interface L { on(o: O): void }\nexport interface Config { listener: L }\n' +
-      'export declare function define(c: Config): Config\n',
+  // An input's inherited properties are the caller's to fill in.
+  assert.deepEqual(
+    breaks(
+      'export interface B { a: string }\nexport interface I extends B {}\nexport declare function f(i: I): void\n',
+      'export interface B { a: string; b: string }\nexport interface I extends B {}\nexport declare function f(i: I): void\n',
+    ),
+    ['@x/lib: B.b is new and required', '@x/lib: I.b is new and required'],
   )
-  assert.deepEqual(breaks(d0!, d1!), [])
   // Type aliases, of a function and of an object type.
   const [a0, a1] = input('export type F = (o: O) => void\n')
   assert.deepEqual(breaks(a0!, a1!), required)
