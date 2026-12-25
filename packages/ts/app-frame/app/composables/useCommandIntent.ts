@@ -26,6 +26,10 @@ import { getCurrentScope, onScopeDispose } from 'vue'
 export const INTENT_TTL_MS = 5000
 
 /**
+ * What a page runs when its intent arrives, called with the payload that
+ * {@link requestIntent} was given. Register it with
+ * {@link registerIntentHandler}.
+ *
  * @experimental
  */
 export type IntentHandler = (payload?: unknown) => void | Promise<void>

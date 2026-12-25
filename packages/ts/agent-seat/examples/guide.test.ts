@@ -267,6 +267,26 @@ describe('harness processes', () => {
     expect(processes).toEqual(expected)
   })
 
+  test('your own variables', () => {
+    const tagged: ListHarnessProcessesOptions = {
+      ...machine,
+      ps: {
+        run: (argv) =>
+          ok(
+            argv[0] === '-A'
+              ? '  501   500 claude\n'
+              : '501 ttys004  Sun Dec  6 07:05:09 2026     claude TOOL_WORK_ID=item-42 TOOL_ROLE=reviewer HOME=/h\n',
+          ),
+      },
+    }
+    const { processes } = listHarnessProcesses({
+      ...tagged,
+      envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE'],
+    })
+    const mine = processes.filter((p) => p.env?.['TOOL_WORK_ID'] === 'item-42')
+    expect(mine[0]?.env).toEqual({ TOOL_WORK_ID: 'item-42', TOOL_ROLE: 'reviewer' })
+  })
+
   test('which pane each one is in', () => {
     const listed = `sd-todo-1-d7071d09\t0\t${Buffer.from('todo-1').toString('base64url')}\t500\t/dev/ttys004\tclaude\t/work/my-repo\n`
     const tmux = makeTmuxHost({ runner: { run: () => ok(listed) }, available: () => true })

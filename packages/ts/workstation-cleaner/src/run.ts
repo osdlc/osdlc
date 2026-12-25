@@ -76,7 +76,7 @@ export const OUTSIDE_ROOTS = 'outside-roots'
 /** The protest on a candidate whose `costDescription` is `lost`. */
 export const DISCARD_USER_DATA = 'discard-user-data'
 
-/** The protest on a candidate whose idle time could not be measured in the time budget (D11). */
+/** The protest on a candidate whose idle time could not be measured in the time budget. */
 export const UNMEASURED = 'unmeasured'
 
 export { errorText } from './helpers.ts'
@@ -203,6 +203,10 @@ async function answerWithin<T>(
   }
 }
 
+/**
+ * What {@link survey} found: the plugins that ran, every candidate and
+ * objection, and the warnings. {@link plan} turns it into a plan.
+ */
 export interface Survey {
   /** The detected plugins, in order. */
   plugins: Plugin[]
@@ -351,6 +355,7 @@ export type SurveyEvent =
   | { type: 'warning'; text: string }
   | { type: 'done'; candidates: number; ms: number }
 
+/** Options for {@link survey}, {@link inspect} and {@link recheck}. */
 export interface SurveyOptions {
   /** Called with each {@link SurveyEvent}; what it throws is ignored. */
   onProgress?: ((event: SurveyEvent) => void) | undefined
@@ -673,6 +678,7 @@ export interface PluginState {
   selfRoots: readonly string[]
 }
 
+/** What {@link inspect} found: each plugin's state, the scoped context and the warnings. */
 export interface Inspection {
   plugins: PluginState[]
   /** The run's context after `scope`. */
@@ -690,7 +696,7 @@ export interface Inspection {
  * gone worktrees) is not listed. It proposes and deletes nothing, so it is
  * quick where `discover` walks every checkout; git is asked once per target
  * only when a plugin gives a root to check; plugins are asked one after
- * another (D2), so each hook that hangs adds its time limit. A plugin `skip`
+ * another, so each hook that hangs adds its time limit. A plugin `skip`
  * picks is listed as `skipped`, after the check for a second plugin of its
  * name, and none of its hooks run.
  */
@@ -1071,6 +1077,8 @@ export function spares(entry: string, c: Candidate): boolean {
 /**
  * Refuses a selection that contradicts itself: a candidate both chosen and
  * spared by the same text.
+ *
+ * @experimental
  */
 export function checkSelection(sel: Selection): void {
   const chosen = [...(sel.select ?? []), ...sel.pick]
@@ -1078,7 +1086,11 @@ export function checkSelection(sel: Selection): void {
   if (both !== undefined) throw new SelectionError(`${both} is both picked and spared`)
 }
 
-/** A selection that cannot be honoured as typed. */
+/**
+ * A selection that cannot be honoured as typed.
+ *
+ * @experimental
+ */
 export class SelectionError extends Error {
   override name = 'SelectionError'
 }
@@ -1128,6 +1140,7 @@ export function plan(
   }
 }
 
+/** What a plan runs, and what it leaves out and why, as {@link decide} works it out. */
 export interface Decision {
   /** What runs, each candidate after the ones it requires. */
   run: Candidate[]
@@ -1343,7 +1356,11 @@ function closeRequires(
   return { run }
 }
 
-/** What the plan decided, from its own candidates and objections. */
+/**
+ * What the plan decided, from its own candidates and objections.
+ *
+ * @experimental
+ */
 export function decidePlan(p: Plan): Decision {
   return decide(
     p.candidates,
@@ -1478,6 +1495,7 @@ export async function recheck(
   return { decision: { ...closeRequires(kept, dropped, explain), dropped }, survey: fresh }
 }
 
+/** Options for {@link clean}. All are optional. */
 export interface CleanOptions {
   /** Where the plan came from, for the receipt. */
   source?: string
@@ -1489,11 +1507,14 @@ export interface CleanOptions {
   dropped?: readonly Dropped[]
   /** Every plugin name this install has, as {@link recheck} takes it. */
   known?: Iterable<string> | undefined
+  /** The clock the receipt's times are read from. Default: the system clock. */
   now?: () => Date
   /**
    * Per protest code, the rows a person allowed it for, as `clean -i` asks
    * row by row. A plan's `allow` is one list, so at delete time a row that
    * carries one of these codes and was not asked about it is dropped.
+   *
+   * @experimental
    */
   grantedFor?: GrantedFor
   /** Called with each {@link CleanEvent}; what it throws is ignored. */
@@ -1518,7 +1539,11 @@ export type CleanEvent =
   | { type: 'step'; id: string; state: 'running' }
   | { type: 'step'; id: string; state: Step['result']; error: string | null }
 
-/** Per protest code, the ids it was allowed for. */
+/**
+ * Per protest code, the ids it was allowed for.
+ *
+ * @experimental
+ */
 export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
 
 /**

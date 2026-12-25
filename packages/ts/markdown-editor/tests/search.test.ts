@@ -184,9 +184,8 @@ describe('the find chord seam', () => {
 
   test("without onFind the same chord opens CodeMirror's own panel", () => {
     const { view, scope } = mount('alpha')
-    // The load-bearing half of the agent-pants promise, and the reason this
-    // asserts on the PANEL rather than on our command declining: what that
-    // consumer must keep is the stock behaviour, which is a panel appearing.
+    // A host that installs no find bar must keep a working find. Our own find
+    // binding is absent then, so the chord has to open the stock panel.
     expect(view.dom.querySelector('.cm-panel')).toBe(null)
     pressFind(view)
     expect(view.dom.querySelector('.cm-panel')).not.toBe(null)

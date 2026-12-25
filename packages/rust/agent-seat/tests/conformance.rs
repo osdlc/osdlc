@@ -1633,6 +1633,7 @@ fn harness_processes(input: &Value) -> Outcome {
     let listing = list_harness_processes(
         &refs,
         &ListHarnessProcessesOptions {
+            env_keys: ex.get("envKeys").map(from_or_default),
             timeout_ms: None,
             platform: Some(Platform::from_name(
                 ex.get("platform")

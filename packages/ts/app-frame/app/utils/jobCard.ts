@@ -1,4 +1,7 @@
 /**
+ * How far a job has come: `done` of `total`. With no `total` the card draws no
+ * progress bar.
+ *
  * @experimental
  */
 export interface JobCardProgress {
@@ -34,6 +37,9 @@ export interface JobCardSource {
 export type JobCardState = 'idle' | 'running' | 'ok' | 'error' | 'cancelled'
 
 /**
+ * What `ShellJobCard` shows of a job. Its times are ISO 8601 strings.
+ * {@link toJobCardInfo} makes it from a host's job status.
+ *
  * @experimental
  */
 export interface JobCardInfo {

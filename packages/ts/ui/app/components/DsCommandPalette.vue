@@ -73,7 +73,7 @@ export type DsPaletteModifiers = PaletteModifiers
 // Consumes: DsMenuRow, UModal, UInput, UKbd, `--ds-text-muted`,
 // `--ds-border`.
 import { computed } from 'vue'
-import { isComposingKey, topHit } from '@osdlc/command-palette'
+import { isComposingKey } from '@osdlc/command-palette'
 import { useCommandPalette } from '@osdlc/command-palette/vue'
 // Explicit value import for DsMenuRow — see DsMenu.vue's note on Storybook
 // portability; DsMenuGroup/DsMenuItem are type-only from DsMenu.vue.
@@ -153,9 +153,6 @@ const palette = useCommandPalette<DsMenuItem>({
   onBackspaceEmpty: () => emit('backspace-empty'),
 })
 const { groups: filteredGroups, items: flatItems, announcement } = palette
-
-// Mounted already open, as under a host's own `v-if`, the first row is active too.
-if (props.modelValue && activeKey.value === null) activeKey.value = topHit(flatItems.value)
 
 function inputProps() {
   const attrs = palette.getInputProps()

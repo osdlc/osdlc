@@ -75,7 +75,7 @@ beforeEach(() => {
 
 vi.mock('../app/composables/useContextKeys', () => ({
   useContextKeys: () => ({
-    get: (key: string) => (key === 'activeModule' ? (keys.notes ? 'notes' : 'fitness') : undefined),
+    get: (key: string) => (key === 'activeModule' ? (keys.notes ? 'notes' : 'tasks') : undefined),
   }),
 }))
 

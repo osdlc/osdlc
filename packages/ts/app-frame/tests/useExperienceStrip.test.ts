@@ -31,7 +31,7 @@ const checks = defineModule({
     { id: 'dashboard', title: 'Dashboard', order: 10 },
     { id: 'media', title: 'Media', order: 60, scope: { accepts: 'exactly-one' } },
   ],
-  scope: { accepts: 'any', reads: ['polishLintGetScanResults'] },
+  scope: { accepts: 'any', reads: ['lintGetScanResults'] },
   contributes: { nav: [{ label: 'Checks', to: '/apps/checks', order: 60 }] },
 })
 
@@ -49,11 +49,11 @@ const vaults = defineModule({
 
 /** A second module WITH sub-functions, so "the route's module wins" has two
  * candidates to choose between rather than one. */
-const backup = defineModule({
-  id: 'backup',
-  title: 'Backup',
+const tasks = defineModule({
+  id: 'tasks',
+  title: 'Tasks',
   subFunctions: [{ id: 'jobs', title: 'Jobs' }],
-  contributes: { nav: [{ label: 'Backup', to: '/apps/backup', order: 20 }] },
+  contributes: { nav: [{ label: 'Tasks', to: '/apps/tasks', order: 20 }] },
 })
 
 describe('sub-function declarations', () => {
@@ -144,7 +144,7 @@ describe('activeStripEntry', () => {
   })
 
   test('a sibling route with a shared prefix does not steal the match', () => {
-    expect(activeStripEntry(entries, '/apps/polishing')).toBeUndefined()
+    expect(activeStripEntry(entries, '/apps/checks-archive')).toBeUndefined()
   })
 })
 
@@ -161,10 +161,10 @@ describe('resolveStripModule — which experience the standalone strip carries',
 
   test('the module owning the route wins, even against a declared home', () => {
     registerModule(checks)
-    registerModule(backup)
+    registerModule(tasks)
     expect(
-      resolveStripModule([stripEntry(checks), stripEntry(backup)], '/apps/backup', checks)?.id,
-    ).toBe('backup')
+      resolveStripModule([stripEntry(checks), stripEntry(tasks)], '/apps/tasks', checks)?.id,
+    ).toBe('tasks')
   })
 
   test('a route whose module declares NO sub-functions falls through to the home', () => {

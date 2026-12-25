@@ -2,8 +2,7 @@
 title: shell:capture — the module's half of the ⌘K surface
 ---
 
-⌘K opens one surface with two modes:
-[](../../../../.
+⌘K opens one surface with two modes: a capture bar and the command palette.
 A module that contributes a `shell:capture` extension gets a capture bar on
 that key; a module that contributes nothing gets the command palette it always
 had. Both halves are mounted once in `layouts/default.vue`, beside each other.
@@ -13,9 +12,10 @@ what the sentence meant. Nothing in the frame imports anything from an
 experience, and a second experience contributing the point gets the same
 surface with no change here.
 
-The four presentational components the surface is built from —
-`DDialogBlur`, `DCaptureBar`, `DMeterRow`, `DMediaFrame` — are documented in
-[the design system](../../ui/docs/capture-surface.md).
+The surface is a `DsCaptureBar` in a `DsDialogBlur`, both from `@osdlc/ui`, and
+[its README](https://github.com/osdlc/osdlc/blob/main/packages/ts/ui/README.md#capture-bar)
+documents them. A provider can draw its proposal with the same layer's
+`DsMeterRow` and `DsMediaFrame`.
 
 ## Contributing a surface
 
@@ -26,7 +26,7 @@ other extension point uses:
 contributes: {
   extensions: {
     'shell:capture': [
-      { id: 'fitness.capture', component: FitnessCaptureProvider, order: 10 },
+      { id: 'notes.capture', component: NoteCaptureProvider, order: 10 },
     ],
   },
 }
@@ -84,10 +84,10 @@ defineExpose({
 
 ## The keyboard
 
-This table is the bar's keyboard. `DCaptureBar` binds it to its own input, so
+This table is the bar's keyboard. `DsCaptureBar` binds it to its own input, so
 every row below holds while the caret is in the bar. Inside the proposal's
-fields only the keys the provider itself takes are live (`FitnessCaptureProvider`
-takes `⏎` and `⌘⏎` on its field grid), plus `⎋` and `⇧⌘P`, which the
+fields only the keys the provider itself takes are live (`NoteCaptureProvider`
+could take `⏎` and `⌘⏎` on its fields), plus `⎋` and `⇧⌘P`, which the
 surface handles wherever focus sits (below).
 
 | Key | Does | Who answers |
@@ -103,14 +103,14 @@ surface handles wherever focus sits (below).
 
 After `⌘⏎` the surface stays up and the provider drops its proposal, which
 takes the focused control with it. `ShellCapture` calls the `focus()` that
-`DCaptureBar` exposes, so the caret is back in the bar rather than on the
+`DsCaptureBar` exposes, so the caret is back in the bar rather than on the
 document body with the next entry going nowhere.
 
 Arrows are unmodified-only and every key is behind the IME guard, both from
-`DCaptureBar`.
+`DsCaptureBar`.
 
 `⎋` is handled in exactly ONE place: `ShellCapture`'s own `onKeydown`, on the
-element wrapping the whole surface. `DCaptureBar` deliberately does NOT claim
+element wrapping the whole surface. `DsCaptureBar` deliberately does NOT claim
 the key — a dismissable layer dismisses only on an Escape it sees unprevented,
 so claiming it in the bar would disarm Escape for any dialog the bar sits in —
 and it does not stop the key propagating either. A press in the bar's input
@@ -140,10 +140,10 @@ dialog holding both modes is what would close that gap.
 ## Opening it from a page
 
 ```ts
-useCapture().open({ text: `${exercise.name} ` })
+useCapture().open({ text: `${note.title} ` })
 ```
 
-That is what a "Log this" button calls. The mode is the arbiter's: on a route
+That is what an "Add to this note" button calls. The mode is the arbiter's: on a route
 whose module contributes `shell:capture`, it is the bar.
 
 `useCapture()` also carries `close()`, `toggle()` (what ⌘K does),

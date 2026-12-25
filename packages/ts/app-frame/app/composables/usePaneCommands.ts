@@ -99,6 +99,11 @@ const PANE_COMMANDS: PaneCommandSpec[] = [
 let registered = false
 
 /**
+ * Register the frame's pane commands (`mod+1` to `mod+4`) and point them at one
+ * pane group. Call it in the setup of the layout that hosts the group. The
+ * commands are registered once and stay in the palette; with no group mounted
+ * they do nothing.
+ *
  * @param controller The layout-hosted `<PaneGroup>` controller (its exposed
  * `controller`), as a ref/getter that resolves to null before mount / after
  * unmount. Pass e.g. `computed(() => paneGroupRef.value?.controller ?? null)`.

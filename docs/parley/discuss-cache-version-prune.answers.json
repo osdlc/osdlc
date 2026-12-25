@@ -1,0 +1,24 @@
+{
+  "doc": "discuss-cache-version-prune",
+  "updated": "2026-12-25T05:16:50.335Z",
+  "verdict": "reviewing",
+  "comments": [],
+  "choices": {
+    "q-shape": {
+      "selected": [
+        "opt-plugin"
+      ],
+      "at": "2026-12-25T05:16:50.335Z",
+      "hash": "f8ea7c4b8435",
+      "revision": 1,
+      "tab": "7755edc8d547dcac0c34c6a3",
+      "who": {
+        "id": "u-2XsZI1eC5TW2",
+        "name": "SK Sizer"
+      }
+    }
+  },
+  "seen": {
+    "q-shape": "f8ea7c4b8435"
+  }
+}

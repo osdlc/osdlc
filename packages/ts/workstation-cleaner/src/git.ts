@@ -62,6 +62,7 @@ import {
   type PluginDefinition,
 } from './types.ts'
 
+/** Options for {@link gitPlugin} and {@link gitDefinitionWith}, over the runners for `git` and the forge. */
 export interface GitPluginOptions extends Runners {
   /** What the sweep judges; the plugin sets `cwd` from the run. */
   sweep?: Pick<
