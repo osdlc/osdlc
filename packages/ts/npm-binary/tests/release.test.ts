@@ -254,7 +254,7 @@ describe('the Homebrew formula', () => {
     livecheckTagPrefix: 'tool.x/v',
     assets: [
       { os: 'linux', cpu: 'x64', file: 'tool-1.2.0-linux', sha256: A },
-      { os: 'darwin', cpu: 'x64', file: 'tool-1.2.0-mac-x64', sha256: A },
+      { os: 'darwin', cpu: 'x64', file: 'tool-1.2.0-mac-intel', sha256: A },
       { os: 'darwin', cpu: 'arm64', file: 'tool-1.2.0-mac', sha256: A },
     ],
   }
@@ -280,7 +280,7 @@ class MyTool < Formula
     end
 
     on_intel do
-      url "https://example.com/releases/tool/v1.2.0/tool-1.2.0-mac-x64"
+      url "https://example.com/releases/tool/v1.2.0/tool-1.2.0-mac-intel"
       sha256 "${A}"
     end
   end
@@ -314,9 +314,11 @@ end
   })
 
   test('has a version line when Homebrew would misread the file name', () => {
-    const has = (file: string, version = '1.2.0') => {
+    const has = (file: string, version = '1.2.0', urlBase = options.urlBase) => {
       const assets = [{ ...options.assets[0]!, file }]
-      return renderFormula({ ...options, version, assets }).includes(`  version "${version}"\n`)
+      return renderFormula({ ...options, version, urlBase, assets }).includes(
+        `  version "${version}"\n`,
+      )
     }
     expect(has('tool-1.2.0-aarch64-apple-darwin')).toBe(false)
     expect(has('tool-1.2.0.tar.gz')).toBe(false)
@@ -325,6 +327,16 @@ end
     expect(has('tool-linux-x64')).toBe(true)
     expect(has('tool-2-1.2.0-aarch64-apple-darwin')).toBe(true)
     expect(has('tool-1.2.0-rc.1-linux', '1.2.0-rc.1')).toBe(true)
+    // Homebrew reads 64, 86.64 and 1.2.0-pre.
+    expect(has('tool-1.2.0-darwin-arm64')).toBe(true)
+    expect(has('tool-1.2.0-linux-amd64.tar.gz')).toBe(true)
+    expect(has('tool-1.2.0-linux-amd64.gz')).toBe(true)
+    expect(has('tool-1.2.0-linux-x86_64')).toBe(true)
+    expect(has('tool-1.2.0-prebuilt-linux')).toBe(true)
+    // It reads a GitHub release's tag first, but not one with a prefix.
+    const gh = 'https://github.com/acme/tool/releases/download'
+    expect(has('tool-linux-x64', '1.2.0', `${gh}/v1.2.0`)).toBe(false)
+    expect(has('tool-linux-x64', '1.2.0', `${gh}/tool/v1.2.0`)).toBe(true)
   })
 
   test('licences', () => {
@@ -353,6 +365,9 @@ end
       { desc: 'tool for x' },
       { desc: ' Tool' },
       { desc: 'My-tool does x' },
+      { desc: 'My tool for x' },
+      { desc: 'MyTool for x' },
+      { desc: 'eBPF tracer' },
       { name: 'Bad_Name' },
       { name: '7tool' },
       { name: 'tool-' },
@@ -368,7 +383,12 @@ end
   })
 
   test('accepts what brew audit does', () => {
-    for (const desc of ['Convert png, jpg, etc.', 'macOS tool', 'Another tool']) {
+    for (const desc of [
+      'Convert png, jpg, etc.',
+      'macOS tool',
+      'Another tool',
+      'A/B test runner',
+    ]) {
       expect(renderFormula({ ...options, desc })).toContain(`desc "${desc}"`)
     }
   })
@@ -470,6 +490,9 @@ describe('packing', () => {
     const project = npm.calls[0]!.opts!.cwd!
     expect(existsSync(project)).toBe(false)
     expect(npm.calls[0]!.opts!.timeoutMs).toBe(120_000)
+    expect(npx.calls[0]!.opts!.timeoutMs).toBe(120_000)
+    checkInstall({ ...options, expected: 'tool version 1.0.0', timeoutMs: 5 })
+    expect([npm, npx].map(({ calls }) => calls.at(-1)!.opts!.timeoutMs)).toEqual([5, 5])
   })
 
   test('a failing command throws, and checkInstall still cleans up', () => {

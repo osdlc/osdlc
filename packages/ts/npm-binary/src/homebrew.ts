@@ -49,6 +49,8 @@ const CPU_BLOCKS = [
   ['arm64', 'on_arm'],
   ['x64', 'on_intel'],
 ] as const
+/** The words Homebrew lets a `desc` start with in lowercase. */
+const LOWERCASE_WORDS = ['iOS', 'iPhone', 'macOS']
 
 /**
  * The formula's Ruby source. It installs the binary for the host as
@@ -69,10 +71,13 @@ export function renderFormula({
   generatedBy = '@osdlc/npm-binary',
 }: FormulaOptions): string {
   if (desc.length > 80) throw new Error(`desc is ${desc.length} characters; Homebrew allows 80`)
-  if (desc !== desc.trim() || /^[a-z]+\b/.test(desc)) {
+  const first = desc.split(/\s/)[0]!
+  if (desc !== desc.trim() || (/^[a-z]/.test(desc) && !LOWERCASE_WORDS.includes(first))) {
     throw new Error('desc must start with a capital letter and have no spaces around it')
   }
-  if (new RegExp(`^(a|an|the|${escapeRegExp(name)})\\b`, 'i').test(desc)) {
+  // `My tool` and `MyTool` count as the name `my-tool`, as they do for Homebrew.
+  const spelled = [...name.replaceAll('-', '')].map(escapeRegExp).join('[\\s-]?')
+  if (new RegExp(`^((a|an|the)\\s|${spelled}\\b)`, 'i').test(desc)) {
     throw new Error('desc must not start with an article or the name of the formula')
   }
   if (desc.endsWith('.') && !desc.endsWith('etc.')) {
@@ -98,7 +103,7 @@ export function renderFormula({
     `  homepage ${rubyString(homepage)}`,
   ]
   // `brew audit` calls a `version` line redundant when Homebrew can read it from the URL.
-  if (!assets.every((a) => fileNameGivesVersion(a.file, version))) {
+  if (!assets.every((a) => urlGivesVersion(urlBase, a.file, version))) {
     lines.push(`  version ${rubyString(version)}`)
   }
   lines.push(`  ${licenseLine(license)}`)
@@ -216,16 +221,26 @@ function isNewer(installed: string, version: string): boolean {
 }
 
 /**
- * Whether Homebrew is sure to read `version` from an asset's file name, which
- * it looks at before the rest of the URL. It takes the first number after a
- * dash or underscore, so `tool-2-1.0.0-linux` and `tool-x86_64` read wrong.
+ * Whether Homebrew is sure to read `version` from an asset's URL. Its parsers
+ * are in `version.rb` in Homebrew/brew, and the first that matches wins. When
+ * in doubt this says no: a `version` line too many only fails an audit, and one
+ * too few can install the tool as another version.
  */
-function fileNameGivesVersion(file: string, version: string): boolean {
+function urlGivesVersion(urlBase: string, file: string, version: string): boolean {
   if (!/^\d+(\.\d+)+$/.test(version)) return false
-  const at = file.search(/[-_]\d/)
-  return (
-    at !== -1 && new RegExp(`^-${escapeRegExp(version)}(-|\\.(tar|tgz|zip))`).test(file.slice(at))
-  )
+  const v = escapeRegExp(version)
+  // The tag of a GitHub release is read before the file name.
+  if (new RegExp(`^https://github\\.com/.+/releases/download/([rvV]_?)?${v}$`).test(urlBase)) {
+    return true
+  }
+  const stem = file.replace(/(\.tar)?\.[a-z]\w*$/i, '')
+  const at = stem.search(/[-_]\d/)
+  const match = at === -1 ? null : new RegExp(`^-${v}(?:-(.*))?$`).exec(stem.slice(at))
+  if (!match) return false
+  // Read before the version: a number at the end (`-arm64`) or after a dash,
+  // and a pre-release word.
+  const rest = match[1] ?? ''
+  return !/\d$|(^|-)\d/.test(rest) && !/^(alpha|beta|pre|rc)/i.test(rest)
 }
 
 /** `repo-cleaner` to `RepoCleaner`, the class Homebrew looks for. */
