@@ -1071,8 +1071,10 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         const busyOwner =
           check.left === null && check.lock !== null && dryRun && cloneLockHeld(check.lock)
         const refused = dryRun ? lockedProblem(git, w) : null
-        // One that is locked and still there is under `failed` already, from the walk above.
-        if (check.left !== null || busyOwner || (!gone && (!dryRun || refused !== null))) {
+        // A locked one that is still there is under `failed` already, unless the walk could not tell
+        // that this clone lists it (no `.git` in its folder, say) and reported it as removed.
+        const failedInWalk = refused !== null && !reported.has(realOr(w.path))
+        if (check.left !== null || busyOwner || (!gone && (!dryRun || failedInWalk))) {
           stays.push(w.path)
         } else dead.push({ ...tree, branch: w.branch, refused })
       } else inUse.push(w.path)
@@ -1167,17 +1169,18 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       }
     }
     if (dryRun) {
-      const locked = worktrees.find((w) => kept.includes(w.path) && lockedProblem(git, w) !== null)
-      if (locked !== undefined) {
-        const k = locked.path
-        fail(
-          { kind: 'kept', path: k, repo, bytes: sizeOf(k) },
-          new Error(lockedProblem(git, locked)!),
-        )
-        leave({ skip: 'kept', reason: `its kept worktree ${k} stays` })
-        return
+      // In the order the removal below takes them, which stops at the first one git refuses.
+      for (const k of all) {
+        const keptEntry: PruneEntry = { kind: 'kept', path: k, repo, bytes: sizeOf(k) }
+        const listed = worktrees.find((w) => w.path === k)
+        const refused = listed === undefined ? null : lockedProblem(git, listed)
+        if (refused !== null) {
+          fail(keptEntry, new Error(refused))
+          leave({ skip: 'kept', reason: `its kept worktree ${k} stays` })
+          return
+        }
+        done(keptEntry)
       }
-      for (const k of all) done({ kind: 'kept', path: k, repo, bytes: sizeOf(k) })
       done({ ...entry, bytes })
       return
     }

@@ -2256,6 +2256,49 @@ describe('every removal passes one check, the same in a dry run', () => {
       },
     )
 
+    test.each([0, 1])(
+      'two kept trees of which the one at %i is locked: a dry run names the one that goes first too',
+      (at) => {
+        const clone = makeClone('acme/api', 400)
+        const trees = [keptWorktree(clone, 'acme/api', 7), keptWorktree(clone, 'acme/api', 8)]
+        // In the order git lists them, which is the order they are removed in.
+        const order = listed(clone).filter((p) => trees.includes(p))
+        const locked = order[at]!
+        git(clone, 'worktree', 'lock', '--reason', 'held', locked)
+
+        for (const dryRun of [true, false]) {
+          const r = prune({ ...everything, dryRun })
+          expect(r.removed.map((e) => [e.kind, e.path])).toEqual(
+            order.slice(0, at).map((p) => ['kept', p]),
+          )
+          expect(r.failed.map((e) => [e.kind, e.path])).toEqual([['kept', locked]])
+          expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'kept']])
+        }
+        expect(listed(clone)).toEqual(order.slice(at))
+      },
+    )
+
+    test('a locked dead run worktree with no .git in its folder fails in a dry run too', () => {
+      const clone = makeClone('acme/api', 400)
+      const dead = runWorktree(clone, 'acme/api')
+      git(clone, 'worktree', 'lock', '--reason', 'mine', dead)
+      unlinkSync(join(dead, '.git'))
+
+      for (const dryRun of [true, false]) {
+        const r = prune({ allClones: true, dryRun })
+        // Its folder goes, as one no git directory claims. Its entry in the clone does not.
+        expect(r.removed.map((e) => [e.kind, e.path])).toEqual([['worktree', dead]])
+        expect(r.failed).toEqual([
+          expect.objectContaining({
+            kind: 'worktree',
+            path: dead,
+            reason: expect.stringContaining(`${dead} stays: git would not remove it`),
+          }),
+        ])
+        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
+      }
+    })
+
     /** The `locked` file git keeps for the worktree at `tree` of `clone`. */
     const lockFile = (clone: string, tree: string): string =>
       join(clone, 'worktrees', basename(tree), 'locked')
