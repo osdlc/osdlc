@@ -127,7 +127,9 @@ describe('way dev', () => {
 
       r = await run(['dev', 'history', '--json'], { HOME: home })
       expect(r.code).toBe(0)
-      const rows = JSON.parse(r.out) as Array<{ checkout: string; active: boolean }>
+      const { checkouts: rows } = JSON.parse(r.out) as {
+        checkouts: Array<{ checkout: string; active: boolean }>
+      }
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ checkout: ROOT, active: true })
 
@@ -138,14 +140,14 @@ describe('way dev', () => {
   )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
-  test.skipIf(WINDOWS)('--help exits 0 with the verb table; a bad verb exits 2', async () => {
+  test.skipIf(WINDOWS)('--help exits 0 with the list of verbs; a bad verb exits 2', async () => {
     const help = await run(['dev', '--help'], { HOME: home })
     expect(help.code).toBe(0)
-    expect(help.out).toContain('usage: way dev <verb>')
+    expect(help.out).toContain('usage: way dev <command>')
     const bogus = await run(['dev', 'bogus'], { HOME: home })
     expect(bogus.code).toBe(2)
     // The usage after the error keeps its lines.
-    expect(bogus.err).toMatch(/unknown verb 'bogus'\n\n.*\n/)
+    expect(bogus.err).toMatch(/unknown command 'bogus'\nusage: .*\n/)
   })
 })
 
