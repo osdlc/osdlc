@@ -61,7 +61,7 @@ export function standaloneConfig(
 
 /**
  * Load the layered config of `projectRoot`: the two mounted sections with every
- * default filled. A missing file is not an error, since every key has a default.
+ * default filled. A missing file is not an error, since every key is optional.
  */
 export function loadConfigLayers(
   file: ConfigFileSpec,
