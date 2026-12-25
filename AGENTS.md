@@ -20,7 +20,9 @@ Implementation work (a change to code, tests, configuration or the build)
 starts from a GitHub issue in this repository, and its pull request says
 `Closes #<issue>`. When there is no issue, open one before you start.
 
-Groom the issue, accurately and completely, before you claim it. It states:
+If the issue already has the `claimed` label, leave it as it is and pick
+another. Otherwise groom it, accurately and completely, before you claim it.
+It states:
 
 - the goal, and the problem behind it;
 - what is in scope, and what is not;
@@ -77,14 +79,14 @@ reviews off your machine, so its resources stay free:
    review in a cloud session that has this repository. If your own session
    already runs in the cloud, that one counts. Otherwise start one: from a
    terminal, `claude --model <model> --cloud '<brief>'`; without one, a
-   one-off cloud scheduled task (`/schedule`). Brief it to run
-   `/craft:code-review origin/<base> --head <branch>`, with the pull request's
-   two branches, and to post the findings as a pull request comment. Two
+   one-off cloud scheduled task (`/schedule`). Brief it to check out the pull
+   request's branch, run `/craft:code-review origin/<base>` with the pull
+   request's base branch, and post the findings as a pull request comment. Two
    things are not this step: the paid `claude ultrareview`, and the Agent
    tool's `isolation: "remote"` unless its commands ran in the cloud, because
    it can run on your machine without saying so.
-3. **This machine.** When no cloud session can run, run the same command in
-   your own session, and post its findings as a pull request comment.
+3. **This machine.** When no cloud session can run, do the same in your own
+   session.
 
 Where a session has no `craft` plugin, follow the skill's own text:
 `.claude-plugin/packs/craft/skills/code-review/SKILL.md` in
@@ -92,13 +94,17 @@ Where a session has no `craft` plugin, follow the skill's own text:
 
 When you move past a step, say in the pull request why it did not work.
 Whichever step ran, answer each finding on the pull request and fix the ones
-that are real.
+that are real. Then review the fix commits too, until a pass finds nothing
+new, for at most three passes. Findings still open after the third go to the
+owner. For each pass, name the commit it reviewed.
 
 **Model.** Use `claude-fable-5-2` by default. For a change with no code in it
 (docs, planning files, comments, screenshot baselines) use
 `claude-sonnet-5-6`. For a trivial one, in code or not (a typo, a version
-bump, a file rename with no change in logic), use `claude-haiku-5-5`. Say in
-the pull request which model reviewed it.
+bump, a file rename with no change in logic), use `claude-haiku-5-5`. Set it
+with `--model`, or on the scheduled task. A session that cannot change its
+model reviews on the one it has. Either way, say in the pull request which
+model reviewed it.
 
 ### The GitHub review
 
