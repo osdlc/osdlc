@@ -12,7 +12,7 @@ use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProc
 use crate::conversation::Conversation;
 use crate::failure::{ClassifyOptions, FailureCause, FailureOutput};
 use crate::js;
-use crate::locked::{FIELD as LOCKED, LOCKED_ENV, LOCKED_TOOLS, check_locked};
+use crate::locked::{FIELD as LOCKED, LOCKED_TOOLS, check_locked, lock_env};
 use crate::models::is_below_low;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode, PluginSpec};
@@ -345,9 +345,7 @@ impl AgentAdapter for ClaudeAdapter {
         check_locked("claude", spec)?;
         let mut planned = plan_claude(&self.command, spec);
         if spec.locked() {
-            for (name, value) in LOCKED_ENV {
-                planned.env.insert(name.into(), value.into());
-            }
+            lock_env(&mut planned.env);
         }
         Ok(planned)
     }

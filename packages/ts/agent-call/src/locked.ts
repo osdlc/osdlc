@@ -12,9 +12,18 @@ export const LOCKED_TOOLS: readonly string[] = Object.freeze(['Read', 'Grep', 'G
  * sets. Set to 1, this one makes claude load the `CLAUDE.md` and rules of every
  * `context.dirs` entry as instructions.
  */
-export const LOCKED_ENV: Readonly<Record<string, string>> = Object.freeze({
+const LOCKED_ENV: Readonly<Record<string, string>> = Object.freeze({
   CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '0',
 })
+
+/**
+ * `env` with `LOCKED_ENV` laid over it. A name in another case goes too: on
+ * Windows it is the same variable, and the last one set would win.
+ */
+export function lockedEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  const kept = Object.entries(env).filter(([name]) => !(name.toUpperCase() in LOCKED_ENV))
+  return { ...Object.fromEntries(kept), ...LOCKED_ENV }
+}
 
 const FIELD = 'permissions.locked'
 
@@ -51,7 +60,11 @@ function lockedConflict(spec: AgentCallSpec): string | null {
   return `cannot read the context.files entry ${JSON.stringify(file)}: it is outside cwd and context.dirs`
 }
 
-/** The first of `context.files` that a locked agent is refused: it is named in the prompt, and read with a tool. */
+/**
+ * The first of `context.files` that a locked agent is refused: it is named in
+ * the prompt, and read with a tool. Paths are compared by name, so nothing is
+ * read here: a link is not followed, and `~` is not expanded.
+ */
 function unreadableFile(spec: AgentCallSpec): string | undefined {
   const cwd = resolve(spec.cwd ?? '.')
   const readable = [cwd, ...(spec.context?.dirs ?? []).map((dir) => resolve(cwd, dir))]

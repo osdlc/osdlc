@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::adapters::PlanError;
@@ -18,8 +19,18 @@ pub(crate) const LOCKED_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 /// Variables a locked claude always gets, over whatever the host or
 /// `spec.env` sets. Set to 1, this one makes claude load the `CLAUDE.md` and
 /// rules of every `context.dirs` entry as instructions.
-pub(crate) const LOCKED_ENV: [(&str, &str); 1] =
-    [("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "0")];
+const LOCKED_ENV: [(&str, &str); 1] = [("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "0")];
+
+/// Lays [`LOCKED_ENV`] over `env`. A name in another case goes too: on Windows
+/// it is the same variable, and the last one set would win.
+pub(crate) fn lock_env(env: &mut IndexMap<String, String>) {
+    env.retain(|name, _| {
+        !LOCKED_ENV
+            .iter()
+            .any(|(locked, _)| name.eq_ignore_ascii_case(locked))
+    });
+    env.extend(LOCKED_ENV.map(|(name, value)| (name.to_string(), value.to_string())));
+}
 
 pub(crate) const FIELD: &str = "permissions.locked";
 
@@ -74,7 +85,8 @@ fn locked_conflict(spec: &AgentCallSpec) -> Option<String> {
 }
 
 /// The first of `context.files` that a locked agent is refused: it is named in
-/// the prompt, and read with a tool.
+/// the prompt, and read with a tool. Paths are compared by name, so nothing is
+/// read here: a link is not followed, and `~` is not expanded.
 fn unreadable_file(spec: &AgentCallSpec) -> Option<&str> {
     let here = std::env::current_dir().unwrap_or_default();
     let cwd = resolve(&here, spec.cwd.as_deref().unwrap_or(Path::new("")));

@@ -259,7 +259,8 @@ can), when `mode` is not `read-only`, and when the spec sets a field that would
 loosen it: `allowTools`, another tool in `tools`, `mcp.servers`, `plugins`,
 `session.resume`, `session.continueLast` or `extraArgs`. A `context.files` entry
 outside the working directory and `context.dirs` is refused too, because the
-agent could not read it.
+agent could not read it. Paths are compared by name: links are not followed and
+`~` is not expanded, so write both the same way.
 
 ```ts
 const judge: AgentCallSpec = {
