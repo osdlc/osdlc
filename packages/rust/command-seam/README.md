@@ -39,6 +39,28 @@ let ok = run_checked(&git, &args(["rev-parse", "HEAD"]), &opts)?;
 println!("{}", ok.stdout_lossy());
 ```
 
+When the program is known only at each call, `ProgramRunner` takes it as the
+first argument. A `FakeRunner` in its place is then keyed by the whole command
+line, program first:
+
+```rust
+use command_seam::testing::FakeRunner;
+use command_seam::{args, CommandResult, CommandRunner, ProgramRunner, RunOptions};
+
+fn version(runner: &dyn CommandRunner, program: &str) -> String {
+    let result = runner.run(&args([program, "--version"]), &RunOptions::default());
+    result.stdout_lossy().trim().to_owned()
+}
+
+let real = version(&ProgramRunner, "git");
+let fake = FakeRunner::new().answer("git --version", CommandResult::exited(0).stdout("git version 2\n"));
+assert_eq!(version(&fake, "git"), "git version 2");
+```
+
+It finds the program as `SpawnRunner` does, on every `PATH` entry, relative
+ones included. To search the absolute entries alone, pass it the path
+`which_absolute` returns.
+
 To watch a run while it happens, pass a `RunObserver` to `run_observed`. It
 gets the child's pid, each piece of output as it is read (the pieces of a
 stream join to what the result keeps), a stdin write that failed, and it can
