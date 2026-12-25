@@ -178,18 +178,22 @@ fn with_body<T>(
 ///
 /// The lines are the ones mdast gives the TypeScript package's code nodes, which comrak's
 /// sourcepos does not always give. Indented code ends at its last line that is not blank,
-/// or at a blank line after it that is still indented as code. A fence that is never
+/// or at a blank line after it that is still indented as code, unless the code starts
+/// right under a block quote. A fence that is never
 /// closed runs to the last line that stays in its containers, blank lines and the empty
 /// one after a final line break included, and one line more when the next line starts a
 /// list item, a block quote or a footnote definition.
 pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> {
     let split = split_frontmatter(source);
     let line_offset = lines_before(source, &split.body);
-    let body = without_bom(&split.body);
+    // comrak and mdast also end a line at a lone `\r`.
+    let body = without_bom(&split.body)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     let lines: Vec<&str> = body.split('\n').collect();
 
     let arena = Arena::new();
-    let root = comrak::parse_document(&arena, body, &gfm_options());
+    let root = comrak::parse_document(&arena, &body, &gfm_options());
     let mut out = std::collections::BTreeSet::new();
     for node in root.descendants() {
         let NodeValue::CodeBlock(cb) = &node.data.borrow().value else {
@@ -205,9 +209,14 @@ pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> 
                 after_containers(line, &containers).map(|(indent, text)| (number, indent, text))
             });
         let end = if !cb.fenced {
+            // mdast leaves out the blank lines after code that follows a block quote's
+            // last line.
+            let after_quote = start > 1
+                && after_containers(lines[start - 2], &containers)
+                    .is_some_and(|(indent, text)| indent <= 3 && text.starts_with('>'));
             inside
                 .take_while(|&(_, indent, text)| text.is_empty() || indent >= 4)
-                .filter(|&(_, indent, _)| indent >= 4)
+                .filter(|&(_, indent, text)| indent >= 4 && !(after_quote && text.is_empty()))
                 .last()
                 .map_or(start, |(number, ..)| number)
         } else if cb.closed {
@@ -259,7 +268,6 @@ fn containers_of<'a>(node: &'a AstNode<'a>) -> Vec<Container> {
 /// `line` past the containers it continues: the columns of indent left, the text after
 /// them, and how many of `containers` it continues.
 fn split_containers<'l>(line: &'l str, containers: &[Container]) -> (usize, &'l str, usize) {
-    let line = line.trim_end_matches('\r');
     // `text` starts at column `col`; the containers so far took the columns up to `base`.
     let skip_space = |text: &'l str, mut col: usize| {
         let rest = text.trim_start_matches([' ', '\t']);

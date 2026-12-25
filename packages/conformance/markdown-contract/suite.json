@@ -4488,6 +4488,53 @@
               1
             ]
           }
+        },
+        {
+          "name": "code_block_lines: indented code after lone CR line breaks",
+          "input": {
+            "source": "a\r\r    x"
+          },
+          "expect": {
+            "lines": [
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a fence after lone CR line breaks",
+          "input": {
+            "source": "a\r\r```\rx\r```"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code right under a block quote with an indented blank line after it",
+          "input": {
+            "source": "> # h\n    a\n    "
+          },
+          "expect": {
+            "lines": [
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code after a block quote and a blank line with an indented blank line after it",
+          "input": {
+            "source": "> a\n\n    c\n    "
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
         }
       ]
     },
