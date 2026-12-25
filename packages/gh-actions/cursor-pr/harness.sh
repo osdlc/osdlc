@@ -17,9 +17,11 @@ cursor_marketplace="${RUNNER_TEMP:-/tmp}/cursor-pr-marketplace"
 cursor_packs="$cursor_marketplace/.cursor-plugin/packs"
 
 # Clones the marketplace's main, as claude-pr and codex-pr do. CURSOR_MARKETPLACE
-# is the git URL, or a folder in the tests.
+# is the git URL, or a folder in the tests. A skill the repository or the runner
+# already has needs no clone.
 harness_prepare() {
   if [ -d "$cursor_marketplace" ]; then return 0; fi
+  if [ "$MODE" = run ] && harness_skill_resolve "$SKILL_NAME" > /dev/null; then return 0; fi
   if ! git clone -q --depth 1 "${CURSOR_MARKETPLACE:-https://github.com/osdlc/marketplace.git}" "$cursor_marketplace" >&2; then
     echo "Could not clone osdlc/marketplace, which holds the skills. Run the job again."
     return 1

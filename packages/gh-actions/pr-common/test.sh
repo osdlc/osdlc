@@ -356,6 +356,12 @@ for clone_req in "review|@cursor review" "run|@cursor /craft:code-review"; do
   check "cursor ${clone_req%%|*}: the reason is the result" grep -q 'Could not clone osdlc/marketplace' "$RUNNER_TEMP/cursor-pr-result.json"
   check "cursor ${clone_req%%|*}: the agent did not start" test ! -e "$FAKE_DIR/keys"
 done
+# A skill the repository has itself does not need the marketplace.
+mkdir -p "$T/repo/.cursor/skills/own"
+echo '# own skill text' > "$T/repo/.cursor/skills/own/SKILL.md"
+CURSOR_MARKETPLACE="$T/missing" run cursor run good "@cursor /own"
+[ "$status" = 0 ] && ok "cursor run: the repository's own skill runs without the marketplace" || bad "cursor run: the repository's own skill runs without the marketplace"
+rm -rf "$T/repo/.cursor/skills"
 mkdir -p "$T/repo/.cursor"
 echo '{"keep":1}' > "$T/repo/.cursor/cli.json"
 run cursor answer good
