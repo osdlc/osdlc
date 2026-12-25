@@ -1,6 +1,5 @@
 ---
-kind: run
-specifiedBy: "[Running process](../../methods/Running%20process/Running%20process.md)"
+kind: help-text
 harness: "[Grok Build](../../harnesses/Grok%20Build.md)"
 version: 1.0.116
 version_basis: exact
