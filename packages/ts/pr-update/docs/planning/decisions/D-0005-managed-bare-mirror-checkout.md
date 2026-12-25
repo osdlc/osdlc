@@ -254,13 +254,16 @@ What the build changes:
   describe what runs.
 - Every message and help text that speaks of a target with no checkout is
   reworded, since the clone now serves every target but the project root,
-  whether or not it has a checkout. Search `src/` for "no checkout". On
-  2026-12-25 that finds the first-run question's heading and last answer, the
-  exit 2 message and the `checkout: local` skip note (`src/mirror.ts`), the
+  whether or not it has a checkout. Search `src/` for "no checkout" and
+  "no local checkout". On 2026-12-25 that finds the first-run question's
+  heading and last answer, the exit 2 message and the `checkout: local` skip note (`src/mirror.ts`), the
   not-found note (`src/locate.ts`), the skip reason in `src/update.ts`, the
   `checkout` key's description (`src/machine.ts`), and the help of
   `--mirror-dir` (`src/commands.ts`), `--repo` (`src/survey.ts`) and
-  `mirror`, `mirror enable` and `mirror disable` (`src/mirror-cli.ts`).
+  `mirror`, `mirror enable` and `mirror disable` (`src/mirror-cli.ts`), and
+  `survey`'s "no local checkout — drift not measured" line, which
+  `README.md` quotes, with its `measurable` field's description
+  (`src/survey.ts`).
 - The note `update --apply` prints for a target that `checkout: local` skips
   names `pr-update mirror enable`, as the note of `survey` and a rehearsal
   does. Today it does not.
@@ -297,10 +300,11 @@ it was added on 2026-12-25, when the review of the amendment asked for it.
   - the branch of a tree whose folder is gone (a cache cleaner emptied
     `~/.cache`, say), a killed run's `pr-update/scratch-*` and a kept tree's
     `pr-update/failed-*` alike. Pruning walks the folders under
-    `worktrees/`, and a kept record whose folder is gone is not used. The next
-    run served from the same git directory removes a scratch branch
-    (`releaseStaleScratch`), but after the build that happens only if the
-    person runs pr-update with that checkout as the project root.
+    `worktrees/`, and a kept record whose folder is gone is not used. An
+    `update` served from the same git directory removes a scratch branch when
+    it has a PR to update there (`releaseStaleScratch`), but after the build
+    that happens only if the person runs it with that checkout as the project
+    root.
 
   By hand, in the checkout: `git worktree remove --force <folder>` if the
   folder is there, else `git worktree prune`; then `git branch -D <branch>`.
@@ -618,7 +622,7 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
 
   | Item | Removed by |
   | --- | --- |
-  | A run's worktree and scratch branch | The run, in a `finally` (`src/update/execute.ts`). A killed run's are removed by the next run served from the same git directory, or by pruning (below) |
+  | A run's worktree and scratch branch | The run, in a `finally` (`src/update/execute.ts`). A killed run's are removed by the next `update` served from the same git directory with a PR to update there, or by pruning (below) |
   | A killed run's worktree under `worktrees/` in the cache | Pruning, automatic or by hand, whatever repository it belongs to |
   | A kept worktree (`keep_failed`) | `--discard-kept`, `--retry-failed`, or the PR moving, whatever is in it; `mirror prune --discard-kept` with its clone; a cache cleaner (changed during the build: Build note 1, Build note "The ownership contract") |
   | `origin/<branch>` for a deleted branch | `fetch --prune` on each unscoped fetch of the project root or a managed clone (amended 2026-12-24, not built yet) |
