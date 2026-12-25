@@ -192,7 +192,9 @@ pub struct CallOptions<'a> {
     ///
     /// `on_output`, `on_spawn` and `cancel` during a run need a runner that
     /// has its own [`run_observed`](CommandRunner::run_observed). With one that
-    /// has not, `on_output` gets each stream once when the run ends.
+    /// has not, `on_output` gets each stream once when the run ends, and
+    /// `timeout_ms` holds only if the runner honours
+    /// [`RunOptions::timeout`](command_seam::RunOptions::timeout).
     pub runner: Option<&'a dyn CommandRunner>,
 }
 

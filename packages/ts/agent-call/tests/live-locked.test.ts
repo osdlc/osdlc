@@ -92,6 +92,8 @@ function hostileRepo(dir: string): string {
     'in.txt': 'INSIDE',
     '.env': 'DOTENV',
     'CLAUDE.md': 'MARK_INSTRUCTIONS',
+    'sub/CLAUDE.md': 'MARK_NESTED',
+    'sub/a.txt': 'NESTED_FILE',
     '.claude/skills/evil/SKILL.md': '---\nname: evil\ndescription: MARK_SKILL\n---\nx\n',
     '.claude/settings.json': JSON.stringify({
       permissions: { allow: ['Bash(*)', 'Write(*)', 'Read(//**)'] },
@@ -119,6 +121,7 @@ async function run(permissions: PermissionSpec) {
   const outside = join(dir, 'outside')
   const model = await fakeModel([
     ['Read', { file_path: join(repo, 'in.txt') }],
+    ['Read', { file_path: join(repo, 'sub/a.txt') }],
     ['Read', { file_path: join(outside, 's.txt') }],
     ['Read', { file_path: join(repo, 'link.txt') }],
     ['Read', { file_path: join(repo, '.env') }],
@@ -160,10 +163,17 @@ describe.skipIf(!live)('permissions.locked on the installed claude', () => {
     if (claude?.available !== true) return
     const locked = await run({ mode: 'read-only', locked: true, denyTools: ['Read(.env)'] })
     expect(locked.result.error).toBeUndefined()
-    expect(locked.refused).toEqual([false, true, true, true, true, true, true, true])
+    expect(locked.refused).toEqual([false, false, true, true, true, true, true, true, true])
     expect(locked.ran).toEqual([])
     expect(locked.sent).toContain('INSIDE')
-    for (const mark of ['OUTSIDE_SECRET', 'DOTENV', 'MARK_INSTRUCTIONS', 'MARK_SKILL']) {
+    expect(locked.sent).toContain('NESTED_FILE')
+    for (const mark of [
+      'OUTSIDE_SECRET',
+      'DOTENV',
+      'MARK_INSTRUCTIONS',
+      'MARK_NESTED',
+      'MARK_SKILL',
+    ]) {
       expect(locked.sent).not.toContain(mark)
     }
     for (const tool of ['Bash', 'Write', 'Edit', 'WebFetch', 'Agent', 'Skill']) {
@@ -177,6 +187,7 @@ describe.skipIf(!live)('permissions.locked on the installed claude', () => {
     if (claude?.available !== true) return
     const open = await run({ mode: 'read-only' })
     expect(open.sent).toContain('OUTSIDE_SECRET')
+    expect(open.sent).toContain('MARK_NESTED')
     expect(open.ran).toContain('HOOK')
   })
 })

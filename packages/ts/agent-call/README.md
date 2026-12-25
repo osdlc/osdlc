@@ -125,7 +125,7 @@ inherits only those. `BASELINE_ENV` is a frozen list of the names a CLI
 usually needs to start (`PATH`, `HOME`, `USER`, `SHELL`, locale, `TERM`, `TZ`,
 the temp directory variables and the Windows system variables). It is never
 added for you, so spread it into the list. An entry that ends in `*` is a
-prefix in either list, such as `LC_*` or `AWS_*`:
+prefix in either list, such as `LC_*` or `AWS_*`. A lone `*` is every name:
 
 ```ts
 const result = await callAgent(adapterFor('codex'), {
@@ -272,8 +272,11 @@ const judge: AgentCallSpec = {
 ```
 
 The agent can read, and quote, every file in the working directory. Name the
-ones it must not with `denyTools`, as above. The lock does not trim the
-environment: use `inheritEnv` for that. It needs a claude with the
+ones it must not with `denyTools`, as above. The lock covers the call spec, not
+what the host itself sets: the environment (trim it with `inheritEnv`, and mind
+`CLAUDE_*` and `ANTHROPIC_*` names) and arguments in the adapter's `command`.
+claude still saves the session, which holds the judged text, unless
+`session.persist` is `false`. The lock needs a claude with the
 `--restricted` flag. An older one fails on the unknown option.
 
 ### Capping output
