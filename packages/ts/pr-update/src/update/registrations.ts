@@ -18,7 +18,7 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
-import type { Git } from '@osdlc/typed-git'
+import type { Git, Worktree } from '@osdlc/typed-git'
 
 import { realOr } from '../real-path.ts'
 import { RUN_NAME, runTreeLive } from '../run-trees.ts'
@@ -112,6 +112,17 @@ function addLeftLock(git: Git, path: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Why git would not remove the listed worktree `entry`, for a dry run, which cannot ask it; or
+ * null. {@link removeWorktree} fails for the same worktrees: a locked one, unless the lock is
+ * git's own ({@link addLeftLock}).
+ */
+export function lockedProblem(git: Git, entry: Worktree): string | null {
+  if (!entry.locked || addLeftLock(git, entry.path)) return null
+  const why = entry.lockReason === null ? '' : `, lock reason: ${entry.lockReason.split('\n')[0]}`
+  return `${entry.path} stays: git would not remove it: it is locked${why}`
 }
 
 /**

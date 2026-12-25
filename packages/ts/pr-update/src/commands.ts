@@ -370,15 +370,16 @@ export function touchedCache(out: UpdateOutput): boolean {
  * has let go of its locks. A run that never touched the cache, or that a signal stopped, removes
  * nothing. Each thing removed, each thing left for a folder someone else could write to or one
  * pr-update did not make, and the space freed are noted; a failure is noted and does not change
- * the run's exit.
+ * the run's exit. Returns the whole of it for the output's `pruned`, or undefined when nothing was
+ * walked.
  */
 function pruneAfterRun(
   ctx: CommandContext,
   seams: CliSeams,
   out: UpdateOutput,
   dir: string | undefined,
-): void {
-  if (!touchedCache(out)) return
+): UpdateOutput['pruned'] {
+  if (!touchedCache(out)) return undefined
   try {
     const report = pruneMirror({
       env: ctx.env,
@@ -403,8 +404,12 @@ function pruneAfterRun(
     }
     for (const e of report.failed) ctx.note(`could not prune ${e.path}: ${e.reason ?? ''}`)
     if (report.removed.length > 0) ctx.note(`pruning freed ${formatBytes(report.freedBytes)}`)
+    const { removed, skipped, failed, freedBytes } = report
+    return { removed, skipped, failed, freedBytes }
   } catch (e) {
-    ctx.note(`pruning after the run failed: ${(e as Error).message.split('\n')[0]}`)
+    const error = (e as Error).message.split('\n')[0] ?? ''
+    ctx.note(`pruning after the run failed: ${error}`)
+    return { removed: [], skipped: [], failed: [], freedBytes: 0, error }
   }
 }
 
@@ -838,7 +843,8 @@ export function updateCommand(seams: CliSeams) {
       const interrupted = forwardedExitCode()
       // A stopped run cleans up nothing more: the host wants it gone.
       if (out.applied && interrupted === undefined) {
-        pruneAfterRun(ctx, seams, out, mirrorDirFlag(ctx, flags.mirrorDir))
+        const pruned = pruneAfterRun(ctx, seams, out, mirrorDirFlag(ctx, flags.mirrorDir))
+        if (pruned !== undefined) out = { ...out, pruned }
       }
       if (reportFile !== undefined) {
         try {

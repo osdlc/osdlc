@@ -1501,11 +1501,20 @@ describe('pruning at the end of update --apply', () => {
     cpSync(old, fresh, { recursive: true })
     writeFileSync(join(fresh, CLONE_STAMP), `${new Date().toISOString()}\n`)
 
-    const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+    const file = join(scratch, 'out.json')
+    const args = ['--repo', 'acme/api', '--mirror-dir', dir, '--apply', '--json', '--report', file]
+    const r = await run('update', ...args)
 
     expect(r.code).toBe(EXIT.ok)
     expect(r.err).toMatch(new RegExp(`pruned the clone ${literal(old)} \\(`))
     expect(r.err).toMatch(/pruning freed /)
+    // And in what a program reads (known problem 4).
+    for (const json of [r.out, readFileSync(file, 'utf8')]) {
+      const { pruned } = JSON.parse(json)
+      expect(pruned.removed).toEqual([expect.objectContaining({ kind: 'clone', path: old })])
+      expect(pruned.freedBytes).toBeGreaterThan(0)
+      expect(pruned.failed).toEqual([])
+    }
     expect(existsSync(old)).toBe(false)
     expect(existsSync(fresh)).toBe(true)
     // The clone the run just used is not old.
@@ -1530,6 +1539,7 @@ describe('pruning at the end of update --apply', () => {
       source: 'clone',
     })
     expect(rehearsal.err).not.toContain('pruned')
+    expect(JSON.parse(rehearsal.out)).not.toHaveProperty('pruned')
     expect(existsSync(older)).toBe(true)
   })
 

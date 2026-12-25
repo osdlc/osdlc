@@ -27,6 +27,7 @@ import {
   writeMirrorAnswer,
   type MirrorAnswer,
 } from './mirror.ts'
+import { pruneLists } from './prune-output.ts'
 import { listMirror, pruneMirror, renderListText, renderPruneText } from './prune.ts'
 
 /** What `mirror enable` and `mirror disable` print. */
@@ -98,20 +99,6 @@ const listOutput = z.object({
     ),
 })
 
-const pruneEntry = z.object({
-  kind: z.enum(['worktree', 'kept', 'clone', 'leftover']),
-  path: z.string(),
-  repo: z.string().optional().describe('host/owner/name, when known.'),
-  bytes: z.number().int(),
-  reason: z.string().optional().describe('Why it was left, or the error that stopped it.'),
-  skip: z
-    .enum(['folder', 'foreign', 'busy', 'in-use', 'kept'])
-    .optional()
-    .describe(
-      'For one left alone, the kind of reason: a folder someone else could write to or owns (folder), not a clone pr-update may change (foreign), another run holds its lock (busy), a worktree in use (in-use), kept worktrees (kept).',
-    ),
-})
-
 const pruneOutput = z.object({
   dryRun: z.boolean(),
   mirrorDir: z.string().describe('The clone directory walked.'),
@@ -123,10 +110,7 @@ const pruneOutput = z.object({
     .describe(
       'The age a clone had to pass, in days; null with --all-clones, or at age 0 or with a machine file that cannot be read (no clone).',
     ),
-  removed: z.array(pruneEntry).describe('What was removed, or would be with --dry-run.'),
-  skipped: z.array(pruneEntry).describe('What was left alone, with why.'),
-  failed: z.array(pruneEntry).describe('What could not be removed or read, with the error.'),
-  freedBytes: z.number().int(),
+  ...pruneLists,
 })
 
 const MIRROR_DIR_HELP =

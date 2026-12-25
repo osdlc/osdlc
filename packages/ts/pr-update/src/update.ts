@@ -82,6 +82,7 @@ import type {
   TargetCheckout,
   TrustTarget,
 } from './ports.ts'
+import { pruneLists } from './prune-output.ts'
 import { CLONE_MARKER, claimsToBeClone, treeOwnerProblem } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
@@ -466,6 +467,15 @@ export const output = z.object({
     .optional()
     .describe(
       "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
+    ),
+  pruned: z
+    .object({
+      ...pruneLists,
+      error: z.string().optional().describe('Why the pruning stopped, when it did.'),
+    })
+    .optional()
+    .describe(
+      'Present when the CLI pruned its cache after an `--apply` run that used it: as `mirror prune` reports it. Nothing in it changes the exit code.',
     ),
   repos: z
     .array(repoEntry)

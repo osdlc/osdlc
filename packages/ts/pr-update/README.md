@@ -582,7 +582,8 @@ At the end of an `update --apply` that used a clone or made a run worktree in
 the cache, the run prunes the same way, as a bare `mirror prune` would, and
 notes each thing removed, each thing it left for a folder someone else could
 write to or a clone pr-update may not change, each thing it could not remove,
-and the space freed. A pruning that fails does not change the run's exit. A
+and the space freed. The JSON output and `--report` hold all of it under
+`pruned`, in the lists `mirror prune --json` prints. A pruning that fails does not change the run's exit. A
 run that never touched the cache, a run a signal stopped, and a rehearsal
 remove nothing.
 
