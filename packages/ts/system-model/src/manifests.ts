@@ -36,6 +36,16 @@ export interface DepFact {
 }
 
 /**
+ * One entry of a `[workspace.dependencies]` table.
+ *
+ * @experimental
+ */
+export interface CargoWorkspaceDepFact extends Omit<DepFact, 'kind'> {
+  /** The key a member inherits it by, in `<key>.workspace = true`. Differs from `name` on a rename. */
+  key: string
+}
+
+/**
  * A `package.json`.
  *
  * @experimental
@@ -93,6 +103,12 @@ export interface CargoFact {
    * applied them to the `deps` of the workspace's crates.
    */
   workspaceRenames?: Record<string, string> | undefined
+  /**
+   * Every `[workspace.dependencies]` entry, in key order. Omitted when there
+   * are none. They are not in `deps`: a crate depends on one only by
+   * inheriting it.
+   */
+  workspaceDeps?: CargoWorkspaceDepFact[] | undefined
   /** `[workspace.package].publish` is `false` or `[]`. */
   workspacePrivate?: boolean | undefined
   /** `[[bin]]` sections present. */

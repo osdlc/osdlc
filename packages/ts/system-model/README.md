@@ -133,8 +133,8 @@ Evidence tiers run from the most direct to the least: `manifest` (1),
 | `@osdlc/system-model/aspect` | `Aspect`, `Evidence`, `EvidenceKind`, `EVIDENCE_TIERS`, `ALL_ASPECTS`, `hasAspect`, `strongestTier` |
 | `@osdlc/system-model/detect` | `createProject`, the task model, the profile and `ToolDef` types |
 | `@osdlc/system-model/builtins` | `builtins`, every built-in tool in report order, and `BUILTIN_TOOL_IDS` |
-| `@osdlc/system-model/node` | bun, pnpm, yarn, npm, `node-scripts`, and the node ecosystem |
-| `@osdlc/system-model/rust` | cargo, cargo aliases, and the rust ecosystem |
+| `@osdlc/system-model/node` | bun, pnpm, yarn, npm, `node-scripts`, the node ecosystem, and `parsePackageJson` |
+| `@osdlc/system-model/rust` | cargo, cargo aliases, the rust ecosystem, and `parseCargo` |
 | `@osdlc/system-model/python` | uv, poetry, pip, the `python` runner, Poe the Poet, PDM, Hatch, and the python ecosystem |
 | `@osdlc/system-model/jvm` | gradle, maven, sbt, and the jvm ecosystem |
 | `@osdlc/system-model/php` | composer and the php ecosystem |
@@ -202,6 +202,32 @@ discovery git call 30 s.
 anywhere above wins over a package manifest. A repository marker is `.git`,
 or a marker a tool flags as a workspace root, such as moon's
 `.moon/workspace.yml`. So a monorepo member resolves to the monorepo.
+
+### One manifest, from its text
+
+`parseCargo` and `parsePackageJson` read a manifest you already have as text,
+such as an old version from `git show`. They read no file. This lists the
+crates a change adds to a cargo workspace:
+
+```ts
+import { parseCargo } from '@osdlc/system-model/rust'
+
+const names = (text: string) => {
+  const { deps = [], workspaceDeps = [] } = parseCargo(text, 'Cargo.toml')
+  return new Set([...deps, ...workspaceDeps].map((dep) => dep.name))
+}
+const before = names(oldText)
+const added = [...names(newText)].filter((name) => !before.has(name))
+```
+
+`deps` holds the top-level dependency tables, then those of each
+`[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`. A
+crate that inherits a renamed dependency lists it in `deps` under its key,
+because the rename is in the workspace root's file. `project.detect` reads
+both files and gives the real name.
+
+For text that does not parse, `parseCargo` returns a fact with `error` set.
+`parsePackageJson` throws.
 
 ### Patterns
 
@@ -517,12 +543,20 @@ any release.
 
 The experimental exports of `@osdlc/system-model/detect`:
 
-`CachedCatalog`, `CargoFact`, `DepFact`, `DepFactKind`, `DepFactSpecifierKind`,
+`CachedCatalog`, `CargoFact`, `CargoWorkspaceDepFact`, `DepFact`, `DepFactKind`, `DepFactSpecifierKind`,
 `GemfileFact`, `GoModFact`, `HookDef`, `HookManagerRole`, `ManifestFacts`,
 `PackageJsonFact`, `PackageManagerChoice`, `PackageManagerRole`, `ParamBinding`,
 `PinnedInstall`, `PinnedInstallOptions`, `PinnedSource`, `PyprojectFact`, `RunnerCacheState`,
 `SYNTHESIZED_RUNNERS`, `StaleReason`, `StoringCatalog`, `ToolAction`, `ToolFact`,
 `ToolManagerRole`
+
+The experimental exports of `@osdlc/system-model/node`:
+
+`parsePackageJson`
+
+The experimental exports of `@osdlc/system-model/rust`:
+
+`parseCargo`
 
 The experimental exports of `@osdlc/system-model/groups`:
 
