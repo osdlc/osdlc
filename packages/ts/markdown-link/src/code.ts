@@ -118,6 +118,9 @@ interface OpenFence extends Fence {
  * time and knows no containers. `'none'` finds no fence. The Rust crate's
  * `code::Fences`.
  *
+ * It does not know raw HTML blocks or HTML comments: a fence line inside one
+ * opens a fence here, though `stripCode` ignores it.
+ *
  * For example, with `const fences = new Fences('commonmark')`,
  * `fences.line('- ```')` is `'marker'`, then `fences.line('  code')` is
  * `'inside'` and `fences.contentStart()` is `2`.

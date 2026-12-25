@@ -72,7 +72,8 @@ headings or `^block` markers outside code, for example. Give it each line
 without its `\n`, in order. `line` says whether the line is a fence's
 `'marker'` line, `'inside'` a fence or `'outside'` every fence, and
 `contentStart()` says where that line's text starts, past the block quote and
-list item markers it is in.
+list item markers it is in. It does not know raw HTML blocks or HTML comments:
+a fence line inside one opens a fence here, though `stripCode` ignores it.
 
 ```ts
 import { Fences } from '@osdlc/markdown-link'

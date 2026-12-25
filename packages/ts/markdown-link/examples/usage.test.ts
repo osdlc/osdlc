@@ -83,6 +83,15 @@ describe('code', () => {
     expect(fences.contentStart()).toBe(0)
   })
 
+  test("Fences under 'none' finds no fence", () => {
+    const fences = new Fences('none')
+    expect(['```', 'code', '```'].map((line) => fences.line(line))).toEqual([
+      'outside',
+      'outside',
+      'outside',
+    ])
+  })
+
   test('codeRanges says where the code is', () => {
     const text = 'a `x` b'
     const ranges: TextRange[] = codeRanges(text, 'commonmark')
