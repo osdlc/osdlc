@@ -12,7 +12,12 @@
 
 import type { EditorCommand } from '@osdlc/markdown-editor'
 
-/** @experimental */
+/**
+ * One entry in a toolbar group: a command button, or one of the three menus the
+ * toolbar draws itself. `kind` says which.
+ *
+ * @experimental
+ */
 export type MdToolbarItem =
   /** One `DsIconButton` running the command with this id. */
   | { kind: 'command'; id: string }
@@ -23,7 +28,13 @@ export type MdToolbarItem =
   /** Trailing overflow menu; `ids` are commands that always live in it. */
   | { kind: 'more-actions'; ids: readonly string[] }
 
-/** @experimental */
+/**
+ * Toolbar items that stay together, set apart from the next group and moved
+ * into the overflow menu as one. Add groups to `MdSurface` with a plugin's
+ * `toolbar`, or pass a whole layout to `MdToolbar`.
+ *
+ * @experimental
+ */
 export interface MdToolbarGroup {
   /** Stable key for group rendering and overflow collapsing. */
   id: string
@@ -32,7 +43,14 @@ export interface MdToolbarGroup {
 
 const cmd = (id: string): MdToolbarItem => ({ kind: 'command', id })
 
-/** @experimental */
+/**
+ * The layout `MdToolbar` shows when it gets no `layout`. In `MdSurface`, a
+ * plugin's `toolbar` groups come after these. To change what the bar shows,
+ * pass `MdToolbar` a copy with groups removed, added or in another order. Every
+ * group needs an id of its own: a later one with the same id is dropped.
+ *
+ * @experimental
+ */
 export const MD_TOOLBAR_DEFAULT_LAYOUT: readonly MdToolbarGroup[] = [
   {
     id: 'format',
@@ -72,7 +90,12 @@ export const MD_TOOLBAR_DEFAULT_LAYOUT: readonly MdToolbarGroup[] = [
   { id: 'more', items: [{ kind: 'more-actions', ids: ['editor.save'] }] },
 ]
 
-/** @experimental */
+/**
+ * The options of {@link mdFilterToolbarLayout}. `MdToolbar` sets them itself, so
+ * you need them only when you call that function for a toolbar of your own.
+ *
+ * @experimental
+ */
 export interface MdFilterToolbarLayoutOptions {
   /**
    * Keep the insert menu even when the catalogue has no `insert` commands;

@@ -7,14 +7,26 @@
 
 import type { EditorCommand } from '@osdlc/markdown-editor'
 
-/** @experimental */
+/**
+ * One button of the table menu. `id` is the `table.*` command it runs, `label`
+ * its tooltip and accessible name, and `icon` its icon class.
+ *
+ * @experimental
+ */
 export interface MdTableButton {
   id: string
   label: string
   icon: string
 }
 
-/** @experimental */
+/**
+ * Every button `MdTableMenu` can show, in order: rows, then columns, then
+ * alignment. For a table menu of your own, take the buttons from
+ * {@link mdTableLiveGroups}, which leaves out the commands an editor does not
+ * have.
+ *
+ * @experimental
+ */
 export const MD_TABLE_MENU_GROUPS: readonly (readonly MdTableButton[])[] = [
   [
     {

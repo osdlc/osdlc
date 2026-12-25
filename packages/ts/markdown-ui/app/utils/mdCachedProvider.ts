@@ -52,7 +52,15 @@ export interface MdCachedSources {
   assetUrl(path: string): Promise<string | null>
 }
 
-/** @experimental */
+/**
+ * The provider that {@link createMdCachedProvider} returns: a
+ * `MarkdownProvider` for `MdSurface`, with two methods for the host that owns
+ * the cache. Call `reset` when notes change, then `redraw()` on the surface,
+ * because `reset` does not fire `onInvalidate`. Call `dispose` when you are
+ * done with the provider.
+ *
+ * @experimental
+ */
 export interface MdCachedProvider extends MarkdownProvider {
   /**
    * Forget resolutions and loaded notes, e.g. after the file changed on
@@ -78,7 +86,19 @@ function normalizeTarget(target: string): string {
   return t.replace(/\.md$/i, '').toLowerCase()
 }
 
-/** @experimental */
+/**
+ * Make a `MarkdownProvider` for a host whose link lookups are async, such as a
+ * backend call. The renderer needs its answers at once, so the provider answers
+ * from a cache: a note link is `missing` until its lookup lands, then
+ * `onInvalidate` fires and `MdSurface` redraws. The lookups of one render go
+ * out together, one `resolveTargets` call per note.
+ *
+ * `searchNotes` and `searchTags` find no results. For link and tag completion
+ * in the editor, spread the provider into an object with your own. Do that
+ * once, because `MdSurface` remounts its editor for a new provider object.
+ *
+ * @experimental
+ */
 export function createMdCachedProvider(sources: MdCachedSources): MdCachedProvider {
   /** `from \0 normalized target` → path, or `null` for a confirmed miss. */
   let resolved = new Map<string, string | null>()
