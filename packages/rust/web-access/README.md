@@ -189,6 +189,41 @@ Every response carries `Referrer-Policy: no-referrer` and
 origins, and an admin link refused off a public name, can be reported to a
 callback (`GuardState::with_on_denied`), at most 30 a minute.
 
+## Paired devices
+
+Share links hand every device the same token. With `SharingRuntime`, a device
+can have a token of its own, so you can cut off one and leave the rest:
+
+```rust
+use web_access::{Grant, RuntimeError, SharingRuntime};
+
+async fn pair_then_revoke(runtime: &SharingRuntime) -> Result<(), RuntimeError> {
+    let (device, token) = runtime.pair_device("iPad", Grant::Full).await?;
+    // Hand `token` to the device in a cookie or a header. It is not shown again.
+    let _ = token;
+
+    for d in runtime.devices()? {
+        println!("{} (paired {}, last seen {:?})", d.name, d.paired_at, d.last_seen);
+    }
+    runtime.revoke_device(&device.id).await?;
+    Ok(())
+}
+```
+
+- `web-access-devices.json` in the token directory holds each token's SHA-256,
+  never the token.
+- Revoking closes the device's open connections at once. Its next request gets
+  401. Nothing restarts.
+- The guard refuses a device's token in a `?token=` link, so it is never in a
+  URL.
+- Rotating a shared token does not sign paired devices out. Turning admin off
+  forgets every device paired with the `admin` grant.
+- A damaged file is an error that names it, and the server does not start.
+  Delete the file to forget every device.
+
+The crate has no pairing page or pairing code yet: your app decides how a
+device asks to be paired.
+
 ## Wrong tokens
 
 An address may present ten wrong tokens in a minute. After that, a wrong token
@@ -335,7 +370,11 @@ are listed in the [changelog](CHANGELOG.md).
 Every public item is stable within the 0.6 line, except these, which are
 experimental and may change in a patch release:
 
-- `Tokens::with_label`
+- `Device`
+- `DevicesError`
+- `SharingRuntime::pair_device`
+- `SharingRuntime::revoke_device`
+- `SharingRuntime::devices`
 - `Tls`
 - `TlsError`
 - `ServeOptions::tls`

@@ -240,6 +240,7 @@ The `token` module keeps tokens in files in a directory you choose:
 | `web-access-token` | full | always, once minted |
 | `web-access-read-token` | read | always, once minted |
 | `web-access-admin-token` | admin | only while admin access is on |
+| `web-access-devices.json` | the hash of each paired device's token | once a device is paired |
 
 ```rust
 use std::path::Path;
@@ -570,7 +571,7 @@ What it does not protect against, and what to do instead:
 | Reverse proxies | Behind a proxy on the same machine, every request comes from loopback, so every request is `WebLocal`. | Do not put a proxy in front, or turn `loopback_open` off and do not trust `WebLocal`. A TLS proxy on another machine works with `public_hosts`. |
 | Public names are client-chosen | The `Host` header is the client's. A peer that reaches the port directly can send a public name, so `admin_public_only` does not prove a request came through the proxy. | Treat the admin token as the control. Keep the port reachable only from the proxy where you can. |
 | Windows file permissions | Token files get no owner-only mode. | Keep the token directory in the user's profile, such as under `%LOCALAPPDATA%`. |
-| One token per grant | Every device shares the same token, so you cannot revoke one device. | Rotate the token, which signs every device out. |
+| One token per share link | Every device that opens a link shares its token, so you cannot revoke one of them. | [Pair](../README.md#paired-devices) each device with a token of its own, or rotate the token, which signs out every device that used the link. |
 
 Report a vulnerability as [SECURITY.md](../SECURITY.md) says.
 
@@ -593,7 +594,8 @@ scripts; for people, open the link in the system browser.
 
 **How do I sign every device out?** Rotate the grant's token:
 `runtime.rotate(Grant::Full)`. The streams and WebSockets opened with the old
-token close at once; the other grants' stay open. See the security model.
+token close at once; the other grants' stay open. Paired devices keep their own
+tokens: revoke each with `runtime.revoke_device(&id)`. See the security model.
 
 **Can I use my own header name?** Not yet. The header is `x-web-access-token`
 (`web_access::guard::TOKEN_HEADER`).

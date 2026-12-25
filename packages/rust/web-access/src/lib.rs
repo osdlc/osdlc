@@ -11,6 +11,7 @@ mod attempts;
 mod config;
 mod conn;
 pub mod context;
+mod devices;
 pub mod guard;
 mod interfaces;
 mod origin;
@@ -25,6 +26,7 @@ pub mod token;
 
 pub use config::{Listen, WebAccessConfig};
 pub use context::{AccessContext, Grant};
+pub use devices::{Device, DevicesError};
 pub use guard::{
     ConnectionCut, Denial, DenialReason, GuardPolicy, GuardState, PublicHost, Tokens, TokensError,
     normalize_public_host, origin_matches_host, origin_matches_public_host,

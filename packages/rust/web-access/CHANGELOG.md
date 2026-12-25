@@ -16,8 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `ServeOptions::tls` and `Tls::from_pem`, with the new `tls` feature: `serve`
   speaks HTTPS with the app's certificate. Links are then `https://`, the share
   cookies carry `Secure`, and an `Origin` must be `https://`. Experimental.
+- Paired devices, each with a token of its own that can be revoked alone:
+  `SharingRuntime::pair_device`, `revoke_device` and `devices`. The file holds
+  hashes, not tokens. Experimental.
 - The README says how to serve over HTTPS without a certificate of your own,
   through Tailscale Serve.
+
+### Removed
+
+- `Tokens::with_label`, which was experimental. Nothing read the label. To name
+  a device, pair it with `SharingRuntime::pair_device`.
 
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 

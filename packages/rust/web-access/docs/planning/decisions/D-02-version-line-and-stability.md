@@ -14,7 +14,7 @@ created: 2026-11-07
 - The crate stays on 0.x. A breaking change bumps the minor version.
 - Every public item is stable within the 0.6 line except the ones the README
   lists as experimental, which may change in a patch release. Today they are
-  `Tokens::with_label`, `Tls`, `TlsError` and `ServeOptions::tls`. An experimental item says `**Experimental.**` in its
+  the paired-device items of `SharingRuntime` and those of TLS. An experimental item says `**Experimental.**` in its
   docs, and `tests/stability.rs` checks that the README list and those markers
   name the same items.
 - The enums and the output structs that may grow (`Listen`, `AccessContext`,
