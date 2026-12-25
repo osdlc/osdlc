@@ -36,6 +36,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `select` no longer selects a heading with no text (`##  `). An empty
+  selector, or a path of one empty segment, selected it, against the
+  documented rule.
+
+## [0.10.4](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.3...markdown-contract/v0.10.4) - 2026-12-25
+
+### Other
+
+- updated the following local packages: markdown-link
+
+### Fixed
+
 - A `text/forbids` finding is on the line its phrase is on. It was one or more
   lines off when the text above the phrase in the same paragraph or list item
   has fewer line breaks than its source, as after a hard break, an image, a
@@ -74,10 +86,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `select`: a `^id` under fenced code selects all of the code, also past a blank
   line or a `# comment` in it; a `^id` inside fenced code is not a marker; and
   one on or right under a heading does not take in the text above the heading.
-
-- `select` no longer selects a heading with no text (`##  `). An empty
-  selector, or a path of one empty segment, selected it, against the
-  documented rule.
 
 ## [0.10.3](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.2...markdown-contract/v0.10.3) - 2026-12-24
 
