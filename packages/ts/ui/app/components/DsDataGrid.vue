@@ -285,7 +285,7 @@ function widthOf(col: DsGridColumn): number {
   return Math.round(
     ownEntry(widths.value, col.id) ??
       col.width ??
-      fitted.value[col.id] ??
+      ownEntry(fitted.value, col.id) ??
       DGRID_TYPE_WIDTH[col.type],
   )
 }
@@ -1292,7 +1292,8 @@ defineExpose({
  */
 .dg__td,
 .dg__group-name :deep(*) {
-  scroll-margin-top: var(--ds-grid-row-h);
+  /* The head has a border under its row height. */
+  scroll-margin-top: calc(var(--ds-grid-row-h) + 1px);
 }
 .dg--totals .dg__td,
 .dg--totals .dg__group-name :deep(*) {
@@ -1474,8 +1475,11 @@ defineExpose({
   position: static;
   min-width: 0;
 }
+/* The margin and padding cancel out: they leave room for a link's focus ring, which this would clip. */
 .dg__group--summaries .dg__group-name {
   min-width: 0;
+  margin: -4px;
+  padding: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

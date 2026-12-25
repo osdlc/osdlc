@@ -1677,9 +1677,13 @@ describe('group headings and summaries', () => {
   })
 
   test('a summary of no column draws nothing; neither does an inherited name', () => {
-    const constructorColumn: DsGridColumn = { id: 'constructor', label: 'C', type: 'text' }
     const g = mount({
-      columns: [...COLUMNS, constructorColumn],
+      // A checkbox column has no fitted width of its own to find first.
+      columns: [
+        ...COLUMNS,
+        { id: 'constructor', label: 'C', type: 'text' },
+        { id: 'toString', label: 'S', type: 'checkbox' },
+      ],
       rows: makeRows(2).map((r) => ({ ...r, group: 'constructor' })),
       groups: { other: { summaries: { n: sum(1) } } },
       summaries: { gone: sum(1) },
