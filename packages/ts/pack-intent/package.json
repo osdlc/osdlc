@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/pack-intent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The intent pack for @osdlc/pack-schema: principles, standards, decisions, drivers, products, capabilities, terms and references, as kinds, with TypeScript types, JSON Schema and a validator.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -72,7 +72,7 @@
     "@osdlc/pack-document": "workspace:^"
   },
   "peerDependencies": {
-    "@osdlc/pack-schema": "^0.2.0"
+    "@osdlc/pack-schema": "^0.3.0"
   },
   "devDependencies": {
     "@osdlc/pack-schema": "workspace:^",

@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-25
+
+### Changed
+
+- ac2033b: - `send` answers `uncertain: true`, not `accepted: false`, when the app's command was stopped before it exited, as at the time limit: the text may be in the session, and a caller that tried its next route could deliver it twice. This holds for every host with a `send` part and for `harnessNativeSend`. On `jetbrains` and `vscode` it holds too when the app may have taken the request and gave no reply; a VS Code window that closes the connection no longer costs the whole time limit. On `herdr-app` a command that could not start is refused, where it was `uncertain`. On `tmux` it holds too when the text was pasted and the Enter after it failed, as on `wezterm` and `cmux` before.
+  - `cmux`: `close` with a session id closes only the workspace marked with that id. Before, with no marked workspace or with the workspace list refused, it closed the one agent workspace at the cwd, which could be another agent's.
+  - `otty`: `send` types only when exactly one tagged tab shows an agent. Before, it typed into the first of several.
+  - `tmux`: a command of one word whose path holds a space runs. tmux gives a lone word to its shell, which split it, and the session ended at once while `terminal` returned 0. A shell command line given as one word no longer runs there, as on every other host: `argv` is a program and its arguments.
+  - `tmux`: `find` reports `alive: false` for a dead pane (`remain-on-exit`), as `list` does.
+  - `listHarnessProcesses` places a harness in an `orca` or `herdr-app` terminal in which the app shows no agent. Before, it had no `host`, and the session's empty `processes` read as "no harness here".
+  - `terminal`: an empty `argv` is refused when `env` is set too. It ran `env` alone, which prints the environment.
+  - When the temporary folder is missing or cannot be entered, the commands that are about no folder run in `/`. Before, none of them started, so every listing was empty.
+- Updated dependencies:
+  - @osdlc/agent-call@0.19.2
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/detect-harness@0.9.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/process-table@0.2.0
+  - @osdlc/typed-git@0.25.3
+
+### Security
+
+- fa0027e: a path no longer passes for another one through a link whose target holds a `..`, or through folders deeper than the operating system's path limit.
+
+  - `nodeGuard` and `nodeResolver` in `@osdlc/path-guard` read a `..` in a link's target as the OS does, on Linux and macOS. They folded it as text, so a file outside the root could count as inside. On macOS a real path now has the case each name has on disk.
+  - On Linux and macOS, a path that is, or whose links lead to one that is, too long for the operating system is `unresolvable`: `PathGuard.resolve` and `PathGuard.realPath` throw a `PathError` of that kind, `tryResolve` returns null and `contains` answers false. The part beyond the limit was read as missing. A `Resolver` of your own reports such a path with an error whose `code` is `ENAMETOOLONG`.
+  - `@osdlc/trust-repo` refuses a root that is or leads to such a path: every store method and the gate reject it with that `PathError`, and so does a policy with `paths` rules. A `paths` pattern like that matches nothing. In both cases above a folder could count as trusted because another one was. On macOS a grant made for a root typed in another case than the disk's no longer counts; run the tool's `trust` again.
+  - `@osdlc/agent-seat`, `@osdlc/markdown-vault-bases` and `@osdlc/rule-review` handle the new error: such a path is no other path's equal, lies outside the vault, and is not read.
+
 ## [0.16.2] - 2026-12-23
 
 ### Changed

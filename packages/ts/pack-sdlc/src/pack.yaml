@@ -1,7 +1,7 @@
 # The sdlc pack: the work a project plans and tracks. Requires intent for the document
 # base and the kinds work links to.
 pack: sdlc
-version: 0.1.0
+version: 0.1.1
 description: Work items, milestones, backlog, roadmaps, friction and notes.
 requires: { document: ^0.1.0, intent: ^0.1.0 }
 
