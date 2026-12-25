@@ -72,6 +72,7 @@ export type {
   RepairKind,
   RepairRequest,
   RepairResult,
+  RepairSessionMode,
   RunVerb,
   TargetCheckout,
   TrustTarget,

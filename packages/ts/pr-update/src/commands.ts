@@ -47,6 +47,7 @@ import {
 import { formatBytes, pruneMirror } from './prune.ts'
 import { gitMissingFailure, preflight, repositoryVarsRefusal, type WhichSeam } from './preflight.ts'
 import {
+  HANDOFF_AGENTS,
   REPAIR_AGENTS,
   REPAIR_AGENT_SUMMARIES,
   REPAIR_MODES,
@@ -756,6 +757,18 @@ export function updateCommand(seams: CliSeams) {
       if (command !== null && mode !== 'headless') {
         throw new UsageError(
           `repair mode ${mode} runs an agent; it cannot be used with a repair command`,
+        )
+      }
+      const onConflict = layers.merged.pr_update.on_rebase_conflict
+      if (
+        flags.apply &&
+        onConflict === 'handoff' &&
+        agent !== null &&
+        mode === 'headless' &&
+        !HANDOFF_AGENTS.includes(agent)
+      ) {
+        throw new UsageError(
+          `on_rebase_conflict: handoff cannot use ${agent} headless, which cannot run git in the update worktree; use ${HANDOFF_AGENTS.join(', ')}, a repair command, or an attended repair mode`,
         )
       }
       // The agent shares stdout, which `--json` and a pipe own.

@@ -43,6 +43,7 @@ import { NothingDetectedError } from '../src/detect.ts'
 import { claimProcessLock } from '../src/process-lock.ts'
 import { takeRerere } from '../src/update/rerere.ts'
 import { targetGitEnv } from '../src/update/execute.ts'
+import { commandRepair } from '../src/defaults.ts'
 import { ownedUnder, removeWorktree } from '../src/update/registrations.ts'
 import {
   WORK_BRANCH,
@@ -853,6 +854,288 @@ describe('the executor against real git', () => {
         const out = await run('dry', oid, { resolvers, repair }, false)
         expect(out.status).toBe('conflict')
         expect(repair.calls).toEqual([])
+      })
+    })
+
+    describe('repair.session at rebase stops', () => {
+      /** Fixes the listed files, and says it kept a session when asked to, unless `keeps` is false. */
+      function sessionRepair(keeps = true): Repair & { calls: RepairRequest[] } {
+        const calls: RepairRequest[] = []
+        const fn = async (req: RepairRequest): Promise<RepairResult> => {
+          calls.push(req)
+          for (const p of req.paths) writeFileSync(join(req.worktree, p), `fix ${calls.length}\n`)
+          const session = keeps && req.session !== undefined ? { session: req.session.id } : {}
+          return { ok: true, note: 'fixed', ...session }
+        }
+        return Object.assign(fn, { calls })
+      }
+      const run = (branch: string, oid: string, extra: Partial<UpdateSettings>) =>
+        inWorktree((wt) =>
+          updateOne(
+            wt,
+            target({ head: branch, headOid: oid, strategy: 'rebase' }),
+            settings({ onRebaseConflict: 'repair', repairOn: ['conflict'], ...extra }),
+            recorder(),
+            { apply: true, worktree: wtRoot },
+          ),
+        )
+
+      test('new: no stop is given a session, and each entry says so', async () => {
+        const oid = makeTwoStopPr('fresh', 'shared.ts')
+        const repair = sessionRepair()
+        const out = await run('fresh', oid, { repair })
+        expect(repair.calls.map((c) => c.session)).toEqual([undefined, undefined])
+        const entry = { kind: 'conflict', note: 'fixed', mode: 'new', stops: 1 }
+        expect(out).toMatchObject({ status: 'updated', repaired: [entry, entry] })
+      })
+
+      test('resume: the stops of one PR share an id, and the next PR gets another', async () => {
+        const repair = sessionRepair()
+        const first = await run('res1', makeTwoStopPr('res1', 'shared.ts'), {
+          repair,
+          repairSession: 'resume',
+        })
+        const second = makeTwoStopPr('res2', 'shared.ts')
+        fx.worker.commit('main again', { 'build/out.txt': 'main 2\n', 'shared.ts': 'main 2\n' })
+        fx.worker.git.push('origin', 'main')
+        fx.worker.git.fetch('origin')
+        await run('res2', second, { repair, repairSession: 'resume' })
+        const ids = repair.calls.map((c) => c.session?.id)
+        expect(ids).toHaveLength(4)
+        expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
+        expect(ids[1]).toBe(ids[0])
+        expect(ids[2]).not.toBe(ids[0])
+        expect(ids[3]).toBe(ids[2])
+        const entry = { kind: 'conflict', note: 'fixed', mode: 'resume', session: ids[0], stops: 1 }
+        expect(first).toMatchObject({ repaired: [entry, entry] })
+      })
+
+      test('resume with a repair that keeps no session is recorded as new', async () => {
+        const out = await run('nokeep', makeTwoStopPr('nokeep', 'shared.ts'), {
+          repair: sessionRepair(false),
+          repairSession: 'resume',
+        })
+        if (out.status !== 'updated') throw new Error(describeOutcome(out))
+        expect(out.repaired?.map((r) => r.mode)).toEqual(['new', 'new'])
+      })
+    })
+
+    describe('on_rebase_conflict: handoff', () => {
+      type Session = (tree: Git, req: RepairRequest) => void
+
+      /**
+       * A PR of four commits, of which `one` and `three` conflict with `main`, and `two` and
+       * `four` do not. Returns its pushed head.
+       */
+      function makeLongPr(branch: string): string {
+        const { git } = fx.worker
+        git.checkout('main', { branch })
+        fx.worker.commit('one', { 'a.txt': 'branch a\n' })
+        fx.worker.commit('two', { 'two.txt': 'two\n' })
+        fx.worker.commit('three\n\nWhy it is needed.', { 'b.txt': 'branch b\n' })
+        fx.worker.commit('four', { 'four.txt': 'four\n' })
+        git.push('origin', branch)
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        fx.worker.commit('main moves', { 'a.txt': 'main a\n', 'b.txt': 'main b\n' })
+        git.push('origin', 'main')
+        git.fetch('origin')
+        return oid
+      }
+
+      /** Resolve and continue until the rebase is over, as the prompt asks. */
+      const finish: Session = (tree, req) => {
+        for (let i = 0; i < 10 && tree.repoState().rebasing; i += 1) {
+          for (const { path } of tree.lsFilesUnmerged()) {
+            writeFileSync(join(req.worktree, path), 'both\n')
+          }
+          tree.add(['.'])
+          tree.rebaseContinue({ env: req.handoff!.env })
+        }
+      }
+
+      async function handoff(
+        branch: string,
+        session: Session,
+        extra: Partial<UpdateSettings> = {},
+        apply = true,
+      ) {
+        const oid = makeLongPr(branch)
+        const calls: RepairRequest[] = []
+        const repair: Repair = async (req) => {
+          calls.push(req)
+          session(fx.worker.git.at(req.worktree), req)
+          return { ok: true, note: 'done' }
+        }
+        let left: { head: string | null; dirty: boolean } | undefined
+        const out = await inWorktree(async (wt) => {
+          const outcome = await updateOne(
+            wt,
+            target({ head: branch, headOid: oid, strategy: 'rebase' }),
+            settings({ onRebaseConflict: 'handoff', repairOn: ['conflict'], repair, ...extra }),
+            recorder(),
+            { apply, worktree: wtRoot },
+          )
+          left = { head: wt.resolveRef('HEAD'), dirty: wt.isDirty() }
+          return outcome
+        })
+        const { git } = fx.worker
+        git.fetch('origin')
+        return { out, calls, oid, left, remote: git.resolveRef(`origin/${branch}`) }
+      }
+
+      test('one session finishes the rebase, and the result is pushed', async () => {
+        const { out, calls } = await handoff('ho', finish)
+        expect(out).toMatchObject({
+          status: 'updated',
+          pushed: true,
+          repaired: [{ kind: 'conflict', note: 'done', mode: 'handoff', stops: 2 }],
+        })
+        expect(calls).toHaveLength(1)
+        expect(calls[0]).toMatchObject({ paths: ['a.txt'], handoff: { maxStops: 3 } })
+        const { git } = fx.worker
+        expect(git.logLines({ range: 'origin/main..origin/ho', format: '%s' })).toEqual([
+          'four',
+          'three',
+          'two',
+          'one',
+        ])
+        expect(git.showAtRev('origin/ho', 'b.txt')).toBe('both\n')
+      })
+
+      test('files left beside the commits are dropped before verify', async () => {
+        const { out, left } = await handoff('beside', (tree, req) => {
+          finish(tree, req)
+          writeFileSync(join(req.worktree, 'notes.txt'), 'mine\n')
+          writeFileSync(join(req.worktree, 'two.txt'), 'edited\n')
+        })
+        expect(out.status).toBe('updated')
+        expect(left?.dirty).toBe(false)
+      })
+
+      const commitWith = (tree: Git, message: string): void =>
+        tree.commit({ message, noVerify: true })
+      const rewrite =
+        (change: (tree: Git, req: RepairRequest) => void): Session =>
+        (tree, req) => {
+          finish(tree, req)
+          change(tree, req)
+        }
+
+      test.each<[string, Session, string]>([
+        ['stops early', () => {}, 'did not finish the rebase'],
+        [
+          'drops the last commit',
+          rewrite((tree) => tree.resetHard('HEAD~1')),
+          'left 3 commit(s) where the rebase had 4',
+        ],
+        [
+          'squashes two commits',
+          rewrite((tree) => {
+            tree.rawChecked(['reset', '--soft', 'HEAD~2'])
+            commitWith(tree, 'three\n\nWhy it is needed.')
+          }),
+          'left 3 commit(s) where the rebase had 4',
+        ],
+        [
+          'rewords a commit',
+          rewrite((tree) => tree.rawChecked(['commit', '--amend', '-m', 'better'])),
+          'reworded, reordered or replaced',
+        ],
+        [
+          'reorders two commits',
+          rewrite((tree) => {
+            const four = tree.resolveRef('HEAD')!
+            const three = tree.resolveRef('HEAD~1')!
+            tree.resetHard('HEAD~2')
+            tree.rawChecked(['cherry-pick', four, three])
+          }),
+          'reworded, reordered or replaced',
+        ],
+        [
+          'takes over a commit',
+          rewrite((tree) =>
+            tree.rawChecked([
+              'commit',
+              '--amend',
+              '--no-edit',
+              '--author',
+              'Eve <eve@example.com>',
+            ]),
+          ),
+          'changed the author of',
+        ],
+        [
+          'changes a commit that had no conflict',
+          rewrite((tree, req) => {
+            writeFileSync(join(req.worktree, 'extra.txt'), 'extra\n')
+            tree.add(['.'])
+            tree.rawChecked(['commit', '--amend', '--no-edit'])
+          }),
+          'which had no conflict',
+        ],
+        ['creates a ref', rewrite((tree) => tree.rawChecked(['tag', 'mine'])), 'refs/tags/mine'],
+        [
+          'moves a branch',
+          rewrite((tree) => tree.rawChecked(['update-ref', 'refs/remotes/origin/main', 'HEAD'])),
+          'refs/remotes/origin/main',
+        ],
+        [
+          'leaves the branch',
+          rewrite((tree) => tree.rawChecked(['checkout', '--detach'])),
+          'left the branch it was given',
+        ],
+        [
+          'leaves conflict markers',
+          (tree, req) => {
+            for (let i = 0; i < 10 && tree.repoState().rebasing; i += 1) {
+              tree.add(['.'])
+              tree.rebaseContinue({ env: req.handoff!.env })
+            }
+          },
+          'left conflict markers in a.txt',
+        ],
+        [
+          'leaves a whitespace error',
+          (tree, req) => {
+            writeFileSync(join(req.worktree, 'a.txt'), 'both  \n')
+            tree.add(['.'])
+            tree.rebaseContinue({ env: req.handoff!.env })
+            finish(tree, req)
+          },
+          '`git diff --check` errors',
+        ],
+      ])('a session that %s is rejected, and nothing is pushed', async (_, session, why) => {
+        const { out, oid, left, remote } = await handoff('bad', session)
+        if (out.status !== 'conflict') throw new Error(`got ${describeOutcome(out)}`)
+        expect(out.needsHuman[0]!.why).toContain(why)
+        expect(remote).toBe(oid)
+        // The worktree is back at the PR's head, for the next PR or for a person.
+        expect(left).toEqual({ head: oid, dirty: false })
+      })
+
+      test('more stops than max_rebase_stops are rejected', async () => {
+        const { out } = await handoff('many', finish, { maxRebaseStops: 1 })
+        if (out.status !== 'conflict') throw new Error(`got ${out.status}`)
+        expect(out.needsHuman[0]!.why).toContain('met more than 1 stop(s)')
+      })
+
+      test('a rehearsal calls nothing', async () => {
+        const { out, calls } = await handoff('dryho', finish, {}, false)
+        expect(out.status).toBe('conflict')
+        expect(calls).toEqual([])
+      })
+
+      test('a command repair can finish it, with git set up in its environment', async () => {
+        const script =
+          'while [ -e "$(git rev-parse --git-path rebase-merge)" ]; do ' +
+          'for f in $(git diff --name-only --diff-filter=U); do echo both > "$f"; done; ' +
+          'git add . && git rebase --continue >/dev/null 2>&1; done; echo "max $PR_UPDATE_MAX_STOPS"'
+        const { out } = await handoff('cmd', finish, { repair: commandRepair(script) })
+        expect(out).toMatchObject({
+          status: 'updated',
+          repaired: [{ note: 'max 3', mode: 'handoff', stops: 2 }],
+        })
       })
     })
 

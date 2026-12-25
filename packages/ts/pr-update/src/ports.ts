@@ -70,17 +70,36 @@ export interface RepairRequest {
    * branch's final state.
    */
   replaying?: { sha: string; subject: string; onto: string } | undefined
+  /**
+   * Set at a rebase stop with `repair.session: resume`: one id for every stop of this PR's
+   * rebase, a UUID no other PR gets. A repair that can keeps one agent session under it, and
+   * says which in {@link RepairResult.session}.
+   */
+  session?: { id: string } | undefined
+  /**
+   * Set at a rebase stop with `on_rebase_conflict: handoff`: the repair finishes the rebase
+   * itself, running `git add` and `git rebase --continue` until none is left. `env` is for every
+   * git it runs: hooks off, no editor. The rules of {@link Repair} give way to `update`'s check of
+   * the history it leaves (`update/handoff.ts`).
+   */
+  handoff?: { maxStops: number; env: Readonly<Record<string, string>> } | undefined
 }
+
+/** How the agent was used at a rebase stop: a session of its own, one kept for the PR, or the whole rebase. */
+export type RepairSessionMode = 'new' | 'resume' | 'handoff'
 
 export interface RepairResult {
   /** True when the repair claims it fixed the tree. The executor still checks. */
   ok: boolean
   note: string
+  /** The agent's own id of the session it kept for {@link RepairRequest.session}. Absent: it kept none. */
+  session?: string | undefined
 }
 
 /**
  * Edits the worktree to fix one problem. It must not commit, move HEAD or
- * create refs: the executor checks that, then stages, commits and verifies.
+ * create refs, except with {@link RepairRequest.handoff}: the executor checks
+ * that, then stages, commits and verifies.
  * Async because the usual repair is an agent run, which takes minutes.
  */
 export type Repair = (req: RepairRequest) => Promise<RepairResult>

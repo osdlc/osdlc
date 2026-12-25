@@ -127,6 +127,15 @@ flowchart TD
 A repair is accepted only if it did not move HEAD, create refs, give up, leave
 conflict markers, or leave whitespace errors (`tryRepair`, `update/execute.ts`).
 
+At a rebase stop a repair can also be asked to keep one agent session for the
+PR (`repair.session: resume`: the executor makes one id per rebase, and
+`agentRepair` maps it to the id the agent names), or to finish the rebase
+itself (`on_rebase_conflict: handoff`). A handed-over rebase is judged by its
+history alone, in `update/handoff.ts`: `planHandoff` reads what git was about to
+replay before the agent starts, and `checkHandoff` replays each commit with
+`git merge-tree` afterwards. A session that is not resumed is kept off disk
+where the agent allows it (`session: { persist: false }`).
+
 git's rerere is used only in a managed clone, where pr-update owns
 `rr-cache/`, and only within one run. In `--apply` there, unless
 `pr_update.rerere` is false, the rebase, the merge and their `--continue`,
