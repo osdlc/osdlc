@@ -288,6 +288,16 @@ export function gitDirProblem(
 }
 
 /**
+ * A remote's URL as `host[:port]/owner/repo`, to show. The URL itself can hold a credential, so a
+ * message never repeats it.
+ */
+function shownRemote(url: string): string {
+  const at = parseRemoteUrl(url)
+  if (at === null) return '(not a repository URL)'
+  return `${at.host}${at.port === null ? '' : `:${at.port}`}/${at.owner}/${at.repo}`
+}
+
+/**
  * Why the checkout at `path`, whose `origin` the locator matched to `target` without a port, is
  * not of the port `target` names, or null. An `http(s)` origin carries its port (none, or the
  * scheme's own, is no port), which must be `target`'s. An ssh origin's port, if any, is the ssh
@@ -306,13 +316,13 @@ function portProblem(
   if (web === undefined) {
     return want === null
       ? null
-      : `its origin ${origin} does not say which port it serves, and --repo names ${target.host}:${want}`
+      : `its origin ${shownRemote(origin)} does not say which port it serves, and --repo names ${target.host}:${want}`
   }
   const read = parseRemoteUrl(origin)?.port ?? null
   const port = read === (web === 'https' ? 443 : 80) ? null : read
   if (port === want) return null
   const named = want === null ? target.host : `${target.host}:${want}`
-  return `its origin ${origin} is on ${port === null ? 'no port' : `port ${port}`}, and --repo names ${named}`
+  return `its origin ${shownRemote(origin)} is on ${port === null ? 'no port' : `port ${port}`}, and --repo names ${named}`
 }
 
 /**

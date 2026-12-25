@@ -1,6 +1,6 @@
 {
   "pack": "intent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Principles, standards, decisions, drivers, products, capabilities, terms and references.",
   "requires": {
     "document": "^0.1.0"

@@ -93,20 +93,23 @@
  * `${basename(root)}-${sha256(root).slice(0, 16)}`, and a repository's
  * `${name}-${sha256('host/owner/name').slice(0, 16)}`: the same rule, with the
  * key in place of the root. In the name each character outside
- * `A-Za-z0-9._-` becomes `-`, and the filesystem root, which has no basename,
- * is `root`. The hash tells apart
+ * `A-Za-z0-9._-` becomes `-`, at most 220 characters are kept, and the
+ * filesystem root, which has no basename, is `root`. The hash tells apart
  * repositories with the same name. The basename keeps an `ls` of the store
  * readable. The file contains the resolved absolute path and a newline. mise
  * uses a symlink to the path instead, which breaks once the repository is
  * deleted. A plain file keeps {@link TrustStore.list} exact and readable by
  * eye. The write is atomic, so a partial write is never read as a grant. A
+ * file counts only when it holds the root it is named after, so a blank,
+ * damaged, renamed or copied marker is no grant. A
  * repository's marker holds its key the same way, so an older release lists
  * it as a root named `host/owner/name` and never reads it as a grant on a
  * folder.
  *
  * A grant for one scope lives in `<marker>.scopes/`, in a file named
  * `${slug(scope)}-${sha256(scope).slice(0, 16)}` that holds the root and the
- * scope on two lines. Whole-repository markers keep the name and content they
+ * scope on two lines. That folder's name keeps up to 231 characters of the
+ * basename, not 220. Whole-repository markers keep the name and content they
  * have always had, so a store written by an older release reads as it is.
  *
  * The store directory is mode 0700 and each marker 0600, because the list of
@@ -422,10 +425,25 @@ const DIR_MODE = 0o700
 /** The suffix of the folder that holds a root's per-scope grants. */
 const SCOPES_SUFFIX = '.scopes'
 
+/**
+ * The most characters of a folder's name a marker's name takes. With the 17 of
+ * `-<digest>` and the 18 a temp file adds, it is the 255 a file name can have.
+ * A shorter limit would rename markers {@link TrustStore.trust} has written,
+ * and so lose their grants.
+ */
+const MAX_SLUG = 220
+/** {@link MAX_SLUG} for a folder of per-scope grants: 255 less the 17 and the 7 of `.scopes`. */
+const MAX_SCOPES_SLUG = 231
+
 /** The marker filename for an already-resolved root. */
-function markerName(resolved: string): string {
+function markerName(resolved: string, max = MAX_SLUG): string {
   const raw = basename(resolved)
-  return `${slug(raw === '' ? 'root' : raw)}-${digest(resolved)}`
+  return `${slug(raw === '' ? 'root' : raw).slice(0, max)}-${digest(resolved)}`
+}
+
+/** The name of the folder of per-scope grants for an already-resolved root. */
+function scopesName(resolved: string): string {
+  return `${markerName(resolved, MAX_SCOPES_SLUG)}${SCOPES_SUFFIX}`
 }
 
 /** The form of every name {@link markerName} and {@link scopeFileName} make. */
@@ -438,16 +456,64 @@ function scopeFileName(scope: string): string {
   return `${slug(scope)}-${digest(scope)}`
 }
 
-/** A marker's root and scope, or null when the text is not a grant. */
-function parseMarker(text: string): { root: string; scope: string } | null {
+/** `key` as a UTF-8 file gives it back: half a surrogate pair becomes U+FFFD. */
+function asStored(key: string): string {
+  return Buffer.from(key).toString()
+}
+
+/**
+ * The root that the marker `name`, holding `text`, is a whole-repository grant
+ * for: the one it holds and is named after. Null for a blank or damaged
+ * marker, and for one that was renamed or copied.
+ *
+ * A root can hold a line break, so the whole text but its last newline is
+ * tried first. Then, for a marker edited by hand, its first line, as it is and
+ * without a carriage return.
+ */
+function wholeGrantRoot(name: string, text: string): string | null {
+  const first = text.split('\n', 1)[0] ?? ''
+  const held = [text.replace(/\n$/, ''), first, first.replace(/\r$/, '')]
+  return held.find((root) => root.trim() !== '' && markerName(root) === name) ?? null
+}
+
+/**
+ * The root and scope that the marker `name` in `folder`, holding `text`, is a
+ * per-scope grant for, or null. Its file name must be the one its scope maps
+ * to. A marker written for `'just '` without trimming holds a scope that reads
+ * as `just` but sits under another name, so it is no grant. Its folder must be
+ * its root's, too.
+ *
+ * A root can hold a line break and a scope cannot, so the text is first cut at
+ * its last line. Then, for a marker edited by hand, its first two lines are
+ * read.
+ */
+function scopeGrant(
+  folder: string,
+  name: string,
+  text: string,
+): { root: string; scope: string } | null {
+  const body = text.replace(/\n$/, '')
+  const cut = body.lastIndexOf('\n')
+  if (cut === -1) return null
   const [first = '', second = ''] = text.split('\n')
-  // Only the line ending is stripped: a root is a real path, and one that
-  // ends in whitespace must still match the marker name built from it. A
-  // blank line is still no grant.
-  const root = first.replace(/\r$/, '')
-  if (root.trim() === '') return null
-  const scope = second.trim()
-  return { root, scope: scope === '' ? WHOLE_REPO_SCOPE : scope }
+  const held: [string, string][] = [
+    [body.slice(0, cut), body.slice(cut + 1)],
+    [first, second],
+    [first.replace(/\r$/, ''), second],
+  ]
+  for (const [root, line] of held) {
+    const scope = line.trim()
+    if (
+      root.trim() !== '' &&
+      scope !== '' &&
+      scope !== WHOLE_REPO_SCOPE &&
+      name === scopeFileName(scope) &&
+      folder === scopesName(root)
+    ) {
+      return { root, scope }
+    }
+  }
+  return null
 }
 
 /** The text of a marker for `root` and `scope`. */
@@ -595,7 +661,8 @@ export interface TrustStore {
   markerPath(key: TrustKey, scope?: string): Promise<string>
   /**
    * Whether `scope` is trusted for `key`: it has a whole-repository grant or
-   * a grant for `scope`. An empty or blank marker is not a grant.
+   * a grant for `scope`. A marker is a grant only when it holds the key and
+   * scope it is named after, so an empty, blank or damaged one is not.
    * {@link list} and {@link listGrants} skip such markers too, so they agree.
    */
   isTrusted(key: TrustKey, scope?: string): Promise<boolean>
@@ -682,8 +749,7 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
   checkOptions(opts)
 
   const dir = (): string => locateStore(opts)
-  const scopesDir = (resolved: string): string =>
-    join(dir(), `${markerName(resolved)}${SCOPES_SUFFIX}`)
+  const scopesDir = (resolved: string): string => join(dir(), scopesName(resolved))
   /** `scope` must already be normalized. */
   const markerPath = (resolved: string, scope: string): string => {
     return scope === WHOLE_REPO_SCOPE
@@ -691,15 +757,22 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
       : join(scopesDir(resolved), scopeFileName(scope))
   }
 
-  const readGrant = async (path: string): Promise<{ root: string; scope: string } | null> => {
+  /** A marker's text; empty, which is no grant, when it cannot be read. */
+  const readMarker = async (path: string): Promise<string> => {
     try {
-      return parseMarker(await readFile(path, 'utf-8'))
+      return await readFile(path, 'utf-8')
     } catch {
-      return null
+      return ''
     }
   }
-  const hasGrant = async (resolved: string, scope: string): Promise<boolean> =>
-    (await readGrant(markerPath(resolved, scope))) !== null
+  const hasGrant = async (resolved: string, scope: string): Promise<boolean> => {
+    const text = await readMarker(markerPath(resolved, scope))
+    const root =
+      scope === WHOLE_REPO_SCOPE
+        ? wholeGrantRoot(markerName(resolved), text)
+        : scopeGrant(scopesName(resolved), scopeFileName(scope), text)?.root
+    return root === asStored(resolved)
+  }
 
   const tighten = async (): Promise<string[]> => {
     // Resolve first, so a store that cannot be placed throws on Windows too.
@@ -748,35 +821,18 @@ export function trustStore(opts: TrustStoreOptions): TrustStore {
       if (name.endsWith(SCOPES_SUFFIX)) {
         for (const inner of await entries(path)) {
           if (inner.endsWith('.tmp')) continue
-          const grant = await readGrant(join(path, inner))
-          // A per-scope marker must name its scope, and its file name must be
-          // the one that scope maps to. A marker written for `'just '`
-          // without trimming reads as `just` but sits under another name, so
-          // `isTrusted` never finds it; it is not listed either. Its folder
-          // must be its root's, too: a marker for one root filed in another
-          // root's folder is never what `isTrusted` reads.
-          if (
-            grant !== null &&
-            grant.scope !== WHOLE_REPO_SCOPE &&
-            inner === scopeFileName(grant.scope) &&
-            name === `${markerName(grant.root)}${SCOPES_SUFFIX}`
-          ) {
+          const grant = scopeGrant(name, inner, await readMarker(join(path, inner)))
+          if (grant !== null) {
             grants.push({ ...grant, kind: kindOf(grant.root), marker: join(path, inner) })
           }
         }
         continue
       }
-      const grant = await readGrant(path)
-      // Likewise a whole-repository marker must sit under its root's marker
-      // name. A stray or renamed file (`old-repo`, an editor's `repo~`) is
-      // never what `isTrusted` reads, nor what `untrustAll` removes.
-      if (grant !== null && name === markerName(grant.root)) {
-        grants.push({
-          root: grant.root,
-          kind: kindOf(grant.root),
-          scope: WHOLE_REPO_SCOPE,
-          marker: path,
-        })
+      // A stray or renamed file (`old-repo`, an editor's `repo~`) is never what
+      // `isTrusted` reads, nor what `untrustAll` removes.
+      const root = wholeGrantRoot(name, await readMarker(path))
+      if (root !== null) {
+        grants.push({ root, kind: kindOf(root), scope: WHOLE_REPO_SCOPE, marker: path })
       }
     }
     // Roots before repositories, then code-unit order, as `Array.prototype.sort`

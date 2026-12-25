@@ -6,8 +6,7 @@
  *
  * Roots are self roots because a candidate may be the whole folder: `~/.npm`'s
  * root is `~/.npm` itself, so `delete` checks the folder again. A folder the
- * checks refuse is still listed, unmeasured and refused `outside-roots`. The
- * prune protest is D12; pointing the command at the checked folder is D13.
+ * checks refuse is still listed, unmeasured and refused `outside-roots`.
  * The variables a folder or lock uses on this OS (tier 2, {@link resolveVars})
  * are resolved once per survey, in detect.
  *
@@ -76,6 +75,7 @@ import {
 } from './schema.ts'
 import {
   VAR_COMMAND_LIMIT_MS,
+  commandOutput,
   fillTemplate,
   forOs,
   resolveVars,
@@ -83,8 +83,20 @@ import {
   type Vars,
 } from './vars.ts'
 
-/** The protest on a prune whose program is not on PATH; `--allow no-prune-tool` removes the folder instead. */
+/** The protest on a prune whose program is not on PATH, or does not report a version of at least its `minVersion`; `--allow no-prune-tool` removes the folder instead. */
 export const NO_PRUNE_TOOL = 'no-prune-tool'
+
+/** The first `x.y.z` in `text`, such as a program's `--version` output, as numbers; null when it has none. */
+function versionIn(text: string): [number, number, number] | null {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(text)
+  return m === null ? null : [Number(m[1]), Number(m[2]), Number(m[3])]
+}
+
+/** Whether version `v` is `min` or later. */
+const atLeast = (v: readonly number[], min: readonly number[]): boolean => {
+  for (let i = 0; i < 3; i++) if (v[i] !== min[i]) return v[i]! > min[i]!
+  return true
+}
 
 /** The refusal while an `inUse` process runs or lock exists. */
 export const IN_USE = 'in-use'
@@ -156,8 +168,12 @@ const ENGINE_LEGEND: Legend = {
   [NO_PRUNE_TOOL]: {
     title: 'Prune tool missing',
     means:
-      'This folder is pruned by a program that removes only what nothing uses, and that program is not on PATH. Allowing it removes the whole folder instead, for every folder in the plan with this code.',
-    todo: [{ text: 'Install the program named, so only unused parts are removed' }],
+      'This folder is pruned by a program that removes only part of it, and that program is not on PATH, is too old to have the prune, or did not report its version. Allowing it removes the whole folder instead, for every folder in the plan with this code.',
+    todo: [
+      {
+        text: 'Install, upgrade or repair the program named (check that its --version works), so only part of the folder is removed',
+      },
+    ],
   },
   [DUPLICATE_ENTRY]: {
     title: 'Two entries give one folder',
@@ -703,6 +719,10 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
   // made, so it refuses every candidate.
   let unknownLocks: Array<{ reason: string; variable: string }> = []
   let filledFor: string | undefined
+  // Why each entry with a `minVersion` can't run its command this survey: its
+  // program is older, says no version, or its --version failed. Absent while
+  // the program will do.
+  let unusable = new Map<DescriptorCandidate, string>()
   // Why the last survey left folders or locks out; undefined when it left none out.
   let leftOut: string | undefined
   // The first variable with no value that left a folder out.
@@ -751,8 +771,43 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     unknownLocks = unknown.map((reason, i) => ({ reason, variable: unknownVars[i]! }))
     leftOut = why.length === 0 ? undefined : why.join('; ')
     leftOutVar = missingVars[0]
+    unusable = await versionsShort(home, ctx.signal)
     filledFor = home
     return vars
+  }
+
+  /** Each entry whose program, on PATH, is older than its `minVersion`, says no version or fails its `--version`, and why. */
+  const versionsShort = async (
+    home: string,
+    signal: AbortSignal,
+  ): Promise<Map<DescriptorCandidate, string>> => {
+    const out = new Map<DescriptorCandidate, string>()
+    // What each program's --version printed, or why it printed nothing.
+    const said = new Map<string, Promise<{ stdout: string } | { failed: string }>>()
+    const versionOf = (program: string): Promise<{ stdout: string } | { failed: string }> => {
+      let p = said.get(program)
+      if (p === undefined) {
+        p = commandOutput([program, '--version'], { home, kit, signal }, VAR_COMMAND_LIMIT_MS)
+        said.set(program, p)
+      }
+      return p
+    }
+    for (const entry of d.candidates) {
+      const program = entry.command?.[0]
+      if (entry.minVersion === undefined || program === undefined || !kit.onPath(program)) continue
+      const min = versionIn(entry.minVersion)!
+      const answer = await versionOf(program)
+      const v = 'stdout' in answer ? versionIn(answer.stdout) : null
+      if ('failed' in answer) out.set(entry, `${program} --version failed (${answer.failed})`)
+      else if (v === null) out.set(entry, `${program} --version says no version`)
+      else if (!atLeast(v, min)) {
+        out.set(
+          entry,
+          `${program} ${v.join('.')} is older than ${entry.minVersion}, the first with this prune`,
+        )
+      }
+    }
+    return out
   }
 
   /** Resolves the variables if no survey has yet for the run's home. */
@@ -813,7 +868,9 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     Math.max(...builds.map((p) => thresholdOf(p.entry)))
 
   const actionOf = (entry: DescriptorCandidate): Action =>
-    entry.command !== undefined && kit.onPath(entry.command[0]!) ? 'command' : 'remove'
+    entry.command !== undefined && kit.onPath(entry.command[0]!) && !unusable.has(entry)
+      ? 'command'
+      : 'remove'
 
   /**
    * `path`'s idle time, or why it cannot be read while it is there: it may hide
@@ -853,13 +910,14 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     path: string,
     action: Action,
   ): Row | null => {
-    const prune = entry.command !== undefined && entry.removes === 'unused'
+    const prune = entry.command !== undefined && entry.removes !== 'all'
     const objections: Row['objections'] = []
     if (prune && action === 'remove') {
+      const why = unusable.get(entry) ?? `${entry.command![0]} is not on PATH`
       objections.push({
         level: 'protest',
         code: NO_PRUNE_TOOL,
-        reason: `${entry.command![0]} is not on PATH to prune it; --allow ${NO_PRUNE_TOOL} removes the whole folder instead`,
+        reason: `${why} to prune it; --allow ${NO_PRUNE_TOOL} removes the whole folder instead`,
       })
     }
     const evidence: Evidence = { path, candidate: index, action }
@@ -871,14 +929,16 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       ...(entry.held === true ? { held: true } : {}),
     }
     if (prune && action === 'command') {
-      // A prune removes only what nothing uses: no idle check.
+      // A prune removes only part of the folder: no idle check.
       const bytes = kit.size(path)
+      const part =
+        entry.removes === 'old' ? 'what is older than its age limit' : 'what nothing uses'
       return {
         objections,
         candidate: heldAs(
           kit.candidate({
             ...base,
-            why: `${entry.command!.join(' ')} removes only what nothing uses`,
+            why: `${entry.command!.join(' ')} removes only ${part}`,
             ...(bytes === null ? {} : { bytes }),
           }),
           'held:entry',
@@ -1319,8 +1379,8 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
         }
       }
       if (actionOf(entry) !== ev.action) return 'how it would be deleted changed since the plan'
-      // A prune removes only what nothing uses: no idle check.
-      const prune = entry.removes === 'unused' && ev.action === 'command'
+      // A prune removes only part of the folder: no idle check.
+      const prune = entry.removes !== 'all' && ev.action === 'command'
       if (!prune && ev.rest === undefined) {
         idle = notIdle(c, paths[0]!, thresholdOf(entry), entry.held === true)
       }
@@ -1418,11 +1478,13 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     )
   }
 
-  // detect's limit covers every variable's commands and file reads as if they
-  // ran one at a time, each to its limit.
-  const slowSources = Object.values(d.vars ?? {})
-    .flat()
-    .filter((s) => 'command' in s || 'file' in s).length
+  // detect's limit covers every variable's commands and file reads, and each
+  // `minVersion` program's --version, as if they ran one at a time, each to its limit.
+  const slowSources =
+    Object.values(d.vars ?? {})
+      .flat()
+      .filter((s) => 'command' in s || 'file' in s).length +
+    new Set(d.candidates.filter((c) => c.minVersion !== undefined).map((c) => c.command![0])).size
 
   return {
     name,

@@ -8,31 +8,38 @@
 //! ├── agents/<slug>.md
 //! ├── scripts/<slug>.{sh,py,js}
 //! ├── hooks.json
-//! └── config.json        (MCP config, Claude-Code-compatible shape)
+//! └── config.json        (MCP config, in Claude Code's shape)
 //! ```
 //!
+//! User scope is `~/.config/opencode/` for skills, agents and commands
+//! (<https://opencode.ai/docs/skills/>, <https://opencode.ai/docs/agents/>
+//! and <https://opencode.ai/docs/commands/>, read 2026-12-24).
+//!
 //! OpenCode uses kebab-case field naming and lowercase tool names
-//! (`read`, `edit`, `task`). Its MCP config format mirrors Claude Code's
-//! JSON shape, so we render it with `render_claude_json`.
+//! (`read`, `edit`, `task`).
+//!
+//! # What OpenCode does not read
+//!
+//! The MCP config is written with `render_claude_json`, and OpenCode does not
+//! read it: it takes its servers from the `mcp` key of `opencode.json`, in a
+//! shape of its own (see this crate's `docs/harness-survey.md`). It reads no
+//! `hooks.json` either.
 //!
 //! # Frontmatter
 //!
-//! Omits [`crate::AGENT_SKILLS_EXTENSION_FIELDS`]. Mirroring Claude Code's
-//! MCP shape is a deliberate choice this adapter makes; inheriting Claude
-//! Code's non-spec frontmatter keys was not — OpenCode documents none of
-//! them, and they are outside [`crate::AGENT_SKILLS_FIELDS`].
+//! Omits [`crate::AGENT_SKILLS_EXTENSION_FIELDS`]. They are outside
+//! [`crate::AGENT_SKILLS_FIELDS`], and none was in OpenCode's documentation
+//! when this adapter was written.
 //!
 //! # Commands
 //!
 //! Markdown with a frontmatter block, the same shape as a skill's, at
 //! `.opencode/commands/<slug>.md` (project scope; global scope is
-//! `~/.config/opencode/commands/`, a different subtree from the skill
-//! layout above, per
-//! <https://opencode.ai/docs/commands/> retrieved 2026-09-06: "Global:
-//! `~/.config/opencode/commands/`", "Per-project: `.opencode/commands/`" —
-//! renders are laid out at [`crate::Scope::Project`], and commands have no
-//! install helper that moves them to user scope, so that asymmetry does not
-//! surface yet).
+//! `~/.config/opencode/commands/`, per <https://opencode.ai/docs/commands/>
+//! retrieved 2026-09-06: "Global: `~/.config/opencode/commands/`",
+//! "Per-project: `.opencode/commands/`" — renders are laid out at
+//! [`crate::Scope::Project`], and commands have no install helper that moves
+//! them to user scope).
 //! Frontmatter fields are `description`, `agent`, `model`, `subtask` (same
 //! source, "Options"); this crate models `description` and `model` on
 //! [`crate::Command`] and has no field for `agent` or `subtask`, so neither
@@ -74,13 +81,22 @@ pub struct OpenCode;
 fn paths() -> &'static RuntimePaths {
     static PATHS: OnceLock<RuntimePaths> = OnceLock::new();
     PATHS.get_or_init(|| RuntimePaths {
-        skills_dir: ScopedRelative::same(".opencode/skills"),
-        agents_dir: ScopedRelative::same(".opencode/agents"),
-        commands_dir: Some(ScopedRelative::same(".opencode/commands")),
+        skills_dir: scoped("skills"),
+        agents_dir: scoped("agents"),
+        commands_dir: Some(scoped("commands")),
         scripts_dir: ScopedRelative::same(".opencode/scripts"),
         hooks_file: Some(ScopedRelative::same(".opencode/hooks.json")),
         mcp_config_file: Some(ScopedRelative::same(".opencode/config.json")),
     })
+}
+
+/// A directory of OpenCode's, which it keeps under `~/.config/opencode/`
+/// rather than `~/.opencode/` at user scope.
+fn scoped(dir: &str) -> ScopedRelative {
+    ScopedRelative {
+        project: format!(".opencode/{dir}").into(),
+        user: format!(".config/opencode/{dir}").into(),
+    }
 }
 
 fn dialect() -> &'static FrontmatterDialect {
@@ -188,17 +204,22 @@ impl DeclaresCapabilities for OpenCode {
     }
 }
 
-/// The derived asset claims plus the caveat the derivation cannot know: this
-/// crate renders a hooks file OpenCode does not read.
+/// The derived asset claims plus the caveats the derivation cannot know: this
+/// crate renders a hooks file and an MCP config OpenCode does not read.
 fn assets() -> BTreeMap<AssetKind, Claim> {
     let mut assets = capabilities::derived_assets(RuntimeId::OpenCode);
-    let hook = assets
-        .get_mut(&AssetKind::Hook)
-        .expect("derived_assets answers every asset kind");
-    hook.note = Some(
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::Hook,
         "this crate writes `.opencode/hooks.json`; OpenCode takes hooks as plugin functions and documents no such file",
+        PLUGINS,
     );
-    hook.evidence = Some(PLUGINS);
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::McpServer,
+        "this crate writes `mcpServers` in `.opencode/config.json`; OpenCode reads the `mcp` key of `opencode.json`",
+        capabilities::HARNESS_SURVEY,
+    );
     assets
 }
 
@@ -275,6 +296,26 @@ mod tests {
             files[0].path,
             PathBuf::from(".opencode/skills/my-skill/SKILL.md")
         );
+    }
+
+    /// `~/.opencode/skills` is not a directory OpenCode documents.
+    #[test]
+    fn user_scope_is_under_dot_config_opencode() {
+        let paths = OpenCode.paths();
+        for (dir, name) in [
+            (&paths.skills_dir, "skills"),
+            (&paths.agents_dir, "agents"),
+            (paths.commands_dir.as_ref().unwrap(), "commands"),
+        ] {
+            assert_eq!(
+                dir.for_scope(crate::Scope::User),
+                &PathBuf::from(format!(".config/opencode/{name}"))
+            );
+            assert_eq!(
+                dir.for_scope(crate::Scope::Project),
+                &PathBuf::from(format!(".opencode/{name}"))
+            );
+        }
     }
 
     #[test]

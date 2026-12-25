@@ -1,7 +1,7 @@
 ---
 id: T-06
 type: task
-state: open
+state: done
 created: 2026-10-20
 ---
 
@@ -13,7 +13,10 @@ The shared parity fixture pins the 0.3.0 behaviour that
 [D-06](../decisions/D-06-api-makes-the-filesystem-visible.md) sets. Both
 twins run it.
 
-## Today
+## Before
+
+Done in [#390](https://github.com/osdlc/osdlc/pull/390). This section says how
+the fixture was before it.
 
 The fixture is `packages/rust/path-guard/tests/fixtures/parity.json`. Its
 sections are `validate_relative`, `resolve`, `contains`, `lexical_absolute`,
@@ -94,5 +97,6 @@ No case covers a spent call budget. The fixture has no `is_under` or
       reserved names and alternate streams, with the expected warnings.
 - [x] The fixture has `absolute`, `is_under` and `real_path` sections, and a
       spent-budget case.
-- [ ] `tests/parity.rs` and `tests/parity.test.ts` read every section and
-      pass against it.
+- [x] `tests/parity.rs` and `tests/parity.test.ts` read every section and
+      pass against it. Both are named `conformance` now, and read
+      `packages/conformance/path-guard/suite.json`.

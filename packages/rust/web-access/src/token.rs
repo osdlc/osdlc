@@ -204,8 +204,6 @@ fn persist(dir: &Path, file_name: &str, token: &Token) -> io::Result<()> {
     // Write to a unique temp file (`create_new`, so none is reused) and rename
     // over the target, so a crash never leaves a truncated token.
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = dir.join(format!("{file_name}.tmp.{}.{seq}", std::process::id()));
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -214,7 +212,15 @@ fn persist(dir: &Path, file_name: &str, token: &Token) -> io::Result<()> {
         // Created 0600, so the secret is never briefly world-readable.
         opts.mode(0o600);
     }
-    let mut f = opts.open(&tmp)?;
+    let (tmp, mut f) = loop {
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = dir.join(format!("{file_name}.tmp.{}.{seq}", std::process::id()));
+        match opts.open(&tmp) {
+            // Left by a process that had this id and was killed as it wrote.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            opened => break (tmp, opened?),
+        }
+    };
     let written = writeln!(f, "{token}").and_then(|()| f.sync_all());
     drop(f);
     if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, &path)) {
@@ -444,6 +450,30 @@ mod tests {
         let b = load_or_mint(dir.path()).unwrap();
         assert_eq!(a, b);
         assert!(is_token_shaped(a.as_str()));
+    }
+
+    /// A process killed while it wrote a token leaves its temp file. A later
+    /// process can have the same id (in a container it usually does) and must
+    /// still mint.
+    #[test]
+    fn a_leftover_temp_file_does_not_stop_a_mint() {
+        let dir = tempfile::tempdir().unwrap();
+        // Other tests in this process move the sequence number on.
+        let left: Vec<PathBuf> = (0..1000)
+            .map(|seq| {
+                let name = format!("{TOKEN_FILE}.tmp.{}.{seq}", std::process::id());
+                dir.path().join(name)
+            })
+            .collect();
+        for p in &left {
+            std::fs::write(p, "left").unwrap();
+        }
+        let minted = load_or_mint(dir.path()).unwrap();
+        assert_eq!(load_or_mint(dir.path()).unwrap(), minted);
+        // Another process's file is never reused.
+        for p in &left {
+            assert_eq!(std::fs::read_to_string(p).unwrap(), "left");
+        }
     }
 
     #[cfg(unix)]

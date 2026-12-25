@@ -35,13 +35,13 @@
 //! accepts a list, which is a leniency of that one reader and not a
 //! licence to emit one.
 //!
-//! # The six keys that are Claude Code's, not the specification's
+//! # The six keys that are not the specification's
 //!
 //! `argument-hint`, `arguments`, `model`, `context`, `user-invocable`, and
 //! `disable-model-invocation` — [`crate::AGENT_SKILLS_EXTENSION_FIELDS`] —
 //! are **not** spec fields. They are emitted only by a dialect that
-//! declines to omit them, which today means Claude Code alone. (Claude
-//! Code's own documentation prints `argument-hint` inside the hard-error
+//! declines to omit them: Claude Code's keeps all six, and Cursor's and Pi's
+//! keep `disable-model-invocation`. (Claude Code's own documentation prints `argument-hint` inside the hard-error
 //! message a validating client produces.) Rendering the same skill to
 //! [`crate::runtimes::Portable`] is how a caller gets an upload-clean
 //! copy of it.
@@ -137,7 +137,7 @@ pub(crate) fn render_skill_md_reporting(
     dialect: &FrontmatterDialect,
     registry: &ToolRegistry,
 ) -> Result<(String, Vec<String>)> {
-    // Non-empty by construction, so `b.scalar("name", ..)` below cannot
+    // Non-empty by construction, so `b.text("name", ..)` below cannot
     // drop the required key.
     let slug = slugify_skill_name(&skill.name)?;
 
@@ -148,19 +148,19 @@ pub(crate) fn render_skill_md_reporting(
         .collect();
 
     let mut b = FrontmatterBuilder::new(dialect);
-    b.scalar("name", &slug);
-    b.scalar("description", &skill.description);
+    b.text("name", &slug);
+    b.text("description", &skill.description);
     // The spec's own order for its own keys, and no dialect omits them.
     if let Some(license) = skill.license.as_deref() {
-        b.scalar("license", license);
+        b.text("license", license);
     }
     if let Some(compatibility) = skill.compatibility.as_deref() {
-        b.scalar("compatibility", compatibility);
+        b.text("compatibility", compatibility);
     }
     // A space-separated string, not a sequence: that is the type the spec
     // gives `allowed-tools`. An empty list emits no key at all, because
-    // `scalar` skips empty values.
-    b.scalar("allowed_tools", &translated_tools.join(" "));
+    // `text` skips empty values.
+    b.text("allowed_tools", &translated_tools.join(" "));
 
     if let Some(hint) = skill.argument_hint.as_deref() {
         b.scalar_quoted("argument_hint", hint);
@@ -171,7 +171,7 @@ pub(crate) fn render_skill_md_reporting(
     }
 
     if let Some(model) = skill.model_override.as_deref() {
-        b.scalar("model", model);
+        b.text("model", model);
     }
 
     // `fork` is the only value Claude Code recognizes; anything else is
@@ -212,9 +212,9 @@ pub(crate) fn render_skill_md_reporting(
     let body =
         append_arguments_section(&skill.body, &skill.arguments, runtime, ArgumentSite::Skill);
     let mut out = format!("{frontmatter}\n{body}");
-    // Exactly one trailing newline. Appending unconditionally grew the
-    // file by a byte on every parse-and-re-render pass, so a publish that
-    // changed nothing still reported a changed file.
+    // A trailing newline, added only where there is none. Appending
+    // unconditionally grew the file by a byte on every parse-and-re-render
+    // pass, so a publish that changed nothing still reported a changed file.
     if !out.ends_with('\n') {
         out.push('\n');
     }
@@ -778,5 +778,26 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, second);
+    }
+
+    /// A slug can spell a null, a number or a date, and `name` is a string.
+    #[test]
+    fn a_text_field_that_looks_typed_stays_a_string() {
+        for name in ["null", "404", "2026-10-01"] {
+            let mut s = minimal_skill();
+            s.name = name.into();
+            s.description = "true".into();
+            s.metadata.insert("updated".into(), "2026-10-01".into());
+            let out = render_skill_md(
+                &s,
+                RuntimeId::Portable,
+                &kebab_dialect(),
+                &ToolRegistry::default(),
+            )
+            .unwrap();
+            assert!(out.contains(&format!("\nname: \"{name}\"\n")), "{out}");
+            assert!(out.contains("\ndescription: \"true\"\n"), "{out}");
+            assert!(out.contains("\n  updated: \"2026-10-01\"\n"), "{out}");
+        }
     }
 }

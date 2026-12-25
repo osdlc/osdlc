@@ -2,7 +2,8 @@
 
 Path-pattern overlap engine: do two globs share a common matching path?
 A pure core (segment automaton + synchronized product) that produces a
-witness path for every overlap, plus an optional filesystem layer.
+witness path for an overlap, plus an optional filesystem layer (the `fs`
+feature, on by default).
 
 This is the Rust peer of [`@osdlc/intersect`](../../ts/intersect). Both are
 checked against one conformance suite,

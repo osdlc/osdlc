@@ -54,8 +54,9 @@ validates rather than loads (`agentskills validate`, claude.ai upload, the
 Skills API). What this crate renders beyond it is the
 `AGENT_SKILLS_EXTENSION_FIELDS` constant in `src/runtime.rs`.
 
-`ClaudeCode` is the only target that emits the second list; every other dialect
-names it in `FrontmatterDialect::omit_fields`. `Portable` renders the standard
+`ClaudeCode` is the only target that emits the whole second list. `Cursor` and
+`Pi` keep `disable-model-invocation` from it, and every other dialect names all
+of it in `FrontmatterDialect::omit_fields`. `Portable` renders the standard
 itself — the `.agents/skills/` convention, spec fields only, canonical tool
 names — so one skill can be published full-fidelity to Claude Code *and*
 conformant everywhere else.

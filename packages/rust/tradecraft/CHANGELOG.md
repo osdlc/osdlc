@@ -7,13 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/osdlc/osdlc/compare/tradecraft/v0.4.1...tradecraft/v0.4.2) - 2026-12-25
+
+### Other
+
+- fix the README's pointer to the rename list and date the 0.4.0 release
+
 ## [0.4.1](https://github.com/osdlc/osdlc/compare/tradecraft/v0.4.0...tradecraft/v0.4.1) - 2026-10-31
 
 ### Other
 
 - Remove the skillwright code that moved to osdlc/skillwright ([#556](https://github.com/osdlc/osdlc/pull/556))
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-10-29
 
 ### Changed
 

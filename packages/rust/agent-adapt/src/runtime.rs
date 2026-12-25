@@ -1,6 +1,6 @@
 //! Runtime trait hierarchy: [`CodingAgentRuntime`] as the base, and one
 //! peer sub-trait per capability ([`SkillCapability`], [`AgentCapability`],
-//! [`HookCapability`], [`ScriptCapability`]).
+//! [`CommandCapability`], [`HookCapability`], [`ScriptCapability`]).
 //!
 //! MCP support is another peer capability in [`crate::mcp::McpCapability`]
 //! with the same shape, deliberately not privileged in this module.
@@ -31,7 +31,7 @@ pub enum RuntimeId {
     OpenCode,
     /// Sourcegraph's Amp.
     Amp,
-    /// Cursor. Skill-only in this crate today — see
+    /// Cursor. Skills and hooks in this crate today — see
     /// [`crate::runtimes::cursor`] for what it deliberately does not render.
     Cursor,
     /// GitHub Copilot's prompt files (`.github/prompts/`). Command-only in
@@ -213,9 +213,10 @@ pub struct RuntimePaths {
     /// Directory where [`crate::Command`]s are installed, if this runtime has
     /// slash commands at all.
     ///
-    /// `Option` because command support is genuinely uneven: Claude Code and
-    /// Cursor read markdown under `commands/`, and the rest define nothing
-    /// (Antigravity converts commands to skills). A runtime that cannot say
+    /// `Option` because command support is genuinely uneven: Claude Code,
+    /// Codex CLI, OpenCode and GitHub Copilot each have a directory this
+    /// crate renders into, and the rest have none here (Antigravity converts
+    /// commands to skills). A runtime that cannot say
     /// where a command goes says `None` rather than being given a plausible path — a
     /// guessed directory is a file the harness never loads and the author
     /// never finds.
@@ -297,9 +298,9 @@ pub enum FieldNaming {
 ///
 /// `omit_fields` is how a target says "this key is not part of my
 /// contract". It is the whole mechanism behind the portable projection:
-/// every dialect but Claude Code's lists
-/// [`AGENT_SKILLS_EXTENSION_FIELDS`] there, so the superset reaches the one
-/// runtime that documents it and no other.
+/// every dialect but Claude Code's lists [`AGENT_SKILLS_EXTENSION_FIELDS`]
+/// there: all of them, or all but `disable_model_invocation` for Cursor and
+/// Pi.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrontmatterDialect {
     /// Whether field names are kebab-case or snake_case.

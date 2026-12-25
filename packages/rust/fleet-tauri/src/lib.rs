@@ -4,8 +4,9 @@
 //! product tier lives here.
 //!
 //! The `tauri` feature, off by default, has all that names a Tauri type: `AppDirs`,
-//! `FleetTauriError` and `assert_vendor`. It needs Rust 1.92 and, on Linux, the
-//! GTK and WebKitGTK libraries, as Tauri 2 does.
+//! `FleetTauriError` and `assert_vendor`. It needs the Rust version that the Tauri
+//! release in use needs (1.92 for Tauri 2.13) and, on Linux, the GTK and
+//! WebKitGTK libraries.
 //!
 //! Given a Tauri `App` handle and a vendor, `AppDirs` resolves fleet's vendor
 //! and suite directories and the per-product directory (`AppDirs::product`),

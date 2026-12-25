@@ -4,7 +4,9 @@
 //! not tell".
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -181,10 +183,19 @@ fn candidate_pids(with_env: &str) -> Vec<u32> {
 }
 
 fn scan_proc(proc_dir: &Path) -> Option<Vec<TaggedProcess>> {
+    let names = fs::read_dir(proc_dir).ok()?;
+    scan_entries(proc_dir, names.map(|entry| entry.map(|e| e.file_name())))
+}
+
+/// [`scan_proc`] over the names in `proc_dir`. `None` when a name could not
+/// be read: the names after it are lost, and with them any session they hold.
+fn scan_entries(
+    proc_dir: &Path,
+    names: impl Iterator<Item = io::Result<OsString>>,
+) -> Option<Vec<TaggedProcess>> {
     let mut found = Vec::new();
-    for entry in fs::read_dir(proc_dir).ok()? {
-        let Ok(entry) = entry else { continue };
-        let name = entry.file_name();
+    for name in names {
+        let name = name.ok()?;
         let Some(name) = name.to_str() else { continue };
         if name.is_empty() || !name.bytes().all(|b| b.is_ascii_digit()) {
             continue;
@@ -300,4 +311,21 @@ pub fn live_session_ids() -> Option<HashSet<String>> {
     };
     let found = scan_tagged_processes(&runner, &ScanOptions::default())?;
     Some(found.into_iter().map(|p| p.session_id).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_cannot_be_read_makes_the_scan_untold() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("7")).unwrap();
+        fs::write(dir.path().join("7/environ"), "OBSERVE_SESSION=s-7\0").unwrap();
+        let name = || Ok(OsString::from("7"));
+        let found = scan_entries(dir.path(), [name()].into_iter()).unwrap();
+        assert_eq!(found[0].session_id, "s-7");
+        let names = [name(), Err(io::Error::other("readdir failed"))];
+        assert_eq!(scan_entries(dir.path(), names.into_iter()), None);
+    }
 }

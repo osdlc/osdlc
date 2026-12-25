@@ -64,7 +64,7 @@ function order(spec: ToolSpec): string {
   const first = `Resolution order, first hit wins: \$${homeVar(spec)}`
   const cwd = `a checkout above the
 cwd (\$${cwdDevVar(spec)}=0 turns that off)`
-  if (spec.packageName !== undefined && spec.projectLayer !== false) {
+  if (spec.packageName !== undefined && spec.projectLayer === true) {
     const rest = `the linked checkout, a copy in
 the project's node_modules (\$${projectVar(spec)}=0 turns that off), the local
 install.`
@@ -263,8 +263,8 @@ function renderStatus(spec: ToolSpec, s: ReturnType<typeof status>): string {
     `  ${s.env.var}: ${s.env.value ?? '(unset)'}\n` +
     // A spec without the cwd layer never looks there, so the line is left out.
     (spec.cwdLayer === true ? `  cwd:      ${cwdLine}\n` : '') +
-    // A spec without `packageName` has no project layer, so the line is left out.
-    (spec.packageName !== undefined
+    // The same for a spec without the project layer.
+    (spec.packageName !== undefined && spec.projectLayer === true
       ? `  project:  ${s.project.install ?? '(no copy in node_modules above cwd)'}${s.project.suppressed ? ' (suppressed)' : ''}\n`
       : '') +
     `  link:     ${s.link.path} = ${linkLine}\n` +

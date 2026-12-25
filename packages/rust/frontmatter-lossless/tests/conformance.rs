@@ -13,7 +13,8 @@
 //! On top of the stored values it checks the properties the values cannot say
 //! on their own: a strict split composes back to its source byte for byte,
 //! the offsets index the source, and composed text splits back to what went
-//! in. The tests after it are hand-written cases the suite has no field for.
+//! in. The tests after it are hand-written: cases like the suite's, spelled out
+//! field by field.
 
 use frontmatter_lossless::{compose, split};
 use serde_json::Value;
@@ -162,14 +163,16 @@ fn crlf_fences_survive_a_value_swap() {
 }
 
 #[test]
-fn an_unterminated_or_empty_block_yields_body() {
+fn an_unterminated_block_or_an_empty_file_yields_body() {
     // Unterminated: the whole thing is body, no yaml.
     let unterminated = split("---\ntitle: hi\nstill going\n");
+    assert!(unterminated.unterminated);
     assert_eq!(unterminated.yaml, None);
     assert_eq!(unterminated.body, "---\ntitle: hi\nstill going\n");
 
     // Empty file: no yaml, empty body, round-trips.
     let empty = split("");
+    assert!(!empty.unterminated);
     assert_eq!(empty.yaml, None);
     assert_eq!(empty.body, "");
     assert_eq!(compose(empty.yaml, empty.body, empty.shape), "");

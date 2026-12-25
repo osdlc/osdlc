@@ -755,6 +755,24 @@ fn binding_vectors() {
     });
 }
 
+/// Not a suite case: the TypeScript returns `binding-invalid` for a binding that is not an
+/// object, and here it does not deserialize. A list never fills the fields by position.
+#[test]
+fn a_binding_that_is_not_an_object_does_not_deserialize() {
+    for value in [
+        json!(["small"]),
+        json!([null, "claude"]),
+        json!([]),
+        json!("small"),
+        json!(null),
+    ] {
+        assert!(
+            serde_json::from_value::<Binding>(value.clone()).is_err(),
+            "{value}"
+        );
+    }
+}
+
 fn rules_of(v: &Value) -> Vec<RoutingRule> {
     parse_routing(v, &RoutingVocabulary::new()).expect("the fixture rules parse")
 }

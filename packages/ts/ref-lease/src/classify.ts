@@ -55,12 +55,22 @@ const NOT_FOUND_MARKERS: readonly string[] = [
 /**
  * git's messages when another process in the same ref store got to a local
  * ref first: it holds the ref's lock file (`cannot lock ref '<ref>': Unable to
- * create '<path>.lock': File exists.`), or it moved the ref between this
- * fetch reading it and writing it (`cannot lock ref '<ref>': is at <B> but
- * expected <A>`). Both clear on a retry. Other `cannot lock ref` failures,
- * such as a directory/file ref clash, are permanent and not retried.
+ * create '<path>.lock': File exists.`), or it moved or deleted the ref between
+ * this fetch reading it and writing it (for a move, `cannot lock ref '<ref>': is
+ * at <B> but expected <A>`). All of them clear on a retry. The first two, and the one
+ * {@link refDeleted} looks for, are `cannot lock ref` failures, the only form
+ * before git 2.51. Since then git also writes `fetching ref <ref> failed:
+ * <reason>`, where `reference already exists` can mean a held lock file. Other
+ * failures to update a local ref, such as a directory/file ref clash, are
+ * permanent and not retried.
  */
-const LOCAL_LOCK_MARKERS: readonly string[] = [".lock': file exists", 'but expected']
+const LOCAL_LOCK_MARKERS: readonly string[] = [
+  ".lock': file exists",
+  'but expected',
+  'failed: incorrect old value provided',
+  'failed: reference does not exist',
+  'failed: reference already exists',
+]
 
 const has = (text: string, markers: readonly string[]) => {
   const low = text.toLowerCase()
@@ -68,12 +78,23 @@ const has = (text: string, markers: readonly string[]) => {
 }
 
 /**
+ * Whether git found a local ref gone when it came to lock it:
+ * `cannot lock ref '<ref>': unable to resolve reference '<ref>'`. With a reason
+ * after the last quote (`: reference broken`), the ref cannot be read, which a
+ * retry does not fix.
+ */
+const refDeleted = (text: string) =>
+  text
+    .split('\n')
+    .some((line) => line.includes("unable to resolve reference '") && /'\r*$/.test(line))
+
+/**
  * Classify the stderr of a failed fetch, run in the C locale. `lock-contention`
- * is a local ref lock held by another process, which clears in milliseconds;
- * the fetch is retried.
+ * is another process that got to a local ref first (it holds the ref's lock, or
+ * moved or deleted the ref), which clears in milliseconds; the fetch is retried.
  */
 export function fetchFailure(stderr: string): FetchFailure {
   if (has(stderr, NOT_FOUND_MARKERS)) return 'ref-not-found'
-  if (has(stderr, LOCAL_LOCK_MARKERS)) return 'lock-contention'
+  if (has(stderr, LOCAL_LOCK_MARKERS) || refDeleted(stderr)) return 'lock-contention'
   return 'git-failed'
 }

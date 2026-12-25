@@ -16,7 +16,7 @@ use crate::group::ProcessGroups;
 use crate::observe::{OutputStream, RunObserver};
 use crate::runner::{
     DEFAULT_OUTPUT_CAP, Drained, Killed, MAX_POLL, MIN_POLL, PIPE_GRACE, READ_CHUNK, RunOptions,
-    stop,
+    stop, unread_input,
 };
 
 /// One captured output pipe.
@@ -324,13 +324,4 @@ fn poll_ready(
         Err(_) => std::thread::sleep(timeout.saturating_sub(started.elapsed())),
     }
     Some(ready)
-}
-
-/// The error `input_failed` gets when the child ended before it read all
-/// its input.
-fn unread_input() -> std::io::Error {
-    std::io::Error::new(
-        ErrorKind::BrokenPipe,
-        "the child ended before it read all of its input",
-    )
 }

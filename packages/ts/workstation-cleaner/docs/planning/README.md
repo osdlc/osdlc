@@ -35,3 +35,5 @@ How the package is built today is in [how-it-works.md](../guide/how-it-works.md)
   cleaning, profiles and the claude-code plugin
 - [B-0002](backlog/B-0002-root-only-stores.md): Clean stores that only root
   can clean
+- [B-0003](backlog/B-0003-version-aware-cache-pruning.md): Prune package
+  caches by version, keeping what lockfiles use

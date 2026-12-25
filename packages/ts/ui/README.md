@@ -91,6 +91,16 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
 
 Use `useDsConfirm().confirm(...)` in place of `window.confirm`.
 
+### Command palette
+
+`DsCommandPalette` is the search-and-run launcher: a field over grouped rows, in a modal. It is a styled skin over [`@osdlc/command-palette`](https://www.npmjs.com/package/@osdlc/command-palette), whose `useCommandPalette` you can use directly for a palette with other markup.
+
+- `v-model` opens it. `groups` are the rows, and `select` carries the chosen key and the modifier keys held.
+- Arrow keys skip disabled rows.
+- `scopes` with `v-model:scope` adds chips. The palette does not filter by them: supply the `groups` that fit the active one.
+- `filter="none"` shows `groups` as given, for rows that a server ranked.
+- A page adds its own rows, sources, placeholder and token with `contributePaletteIn(key, source)`. The app that mounts the palette reads them with `usePaletteContributionFor(key)`.
+
 ### Capture bar
 
 `DsCaptureBar` is a free-text field for a short sentence that your app interprets. It never reads the text. Every key it claims leaves as an event, so your app decides what the sentence meant.

@@ -48,7 +48,9 @@ pub use tiered_dirs::Error as FleetError;
 pub const ENV_VARS: EnvVars = tiered_dirs::env_vars!("FLEET");
 
 /// `FLEET_ROOT`: moves every base directory that its own variable does not,
-/// into the [`BaseDirs::rooted`] layout.
+/// into the [`BaseDirs::rooted`] layout. Runtime follows durable: when
+/// `FLEET_DURABLE_DIR` is set too, and `FLEET_RUNTIME_DIR` is not, runtime is
+/// `$FLEET_DURABLE_DIR/run`.
 pub const ROOT_VAR: &str = ENV_VARS.root;
 
 /// Every variable that moves a base directory: [`ROOT_VAR`], then the
@@ -259,12 +261,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn runtime_follows_a_moved_durable_out_of_the_root() {
+        let fleet = Fleet::from_env_with(VENDOR, |name| match name {
+            "FLEET_ROOT" => Some(abs("r").into_os_string()),
+            "FLEET_DURABLE_DIR" => Some(abs("d").into_os_string()),
+            _ => None,
+        })
+        .unwrap();
+        let base = fleet.base_dirs();
+        assert_eq!(base.get(Home::Runtime), abs("d").join("run"));
+        assert_eq!(base.get(Home::Cache), abs("r").join("cache"));
+    }
+
     /// This binary runs under cargo, so `Fleet::new` and `Fleet::cli` resolve
     /// under [`test_root`], never a real home.
     #[test]
     fn new_resolves_under_the_test_root() {
-        if std::env::var_os(ROOT_VAR).is_some_and(|v| !v.is_empty()) {
-            return; // An explicit root wins; nothing to prove here.
+        if ENV_VARS.is_overridden(|name| std::env::var_os(name)) {
+            return; // An explicit override wins; nothing to prove here.
         }
         let root = test_root().expect("cargo runs this test binary");
         let fleet = Fleet::new(VENDOR).unwrap();
