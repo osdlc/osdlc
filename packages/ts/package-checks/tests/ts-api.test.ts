@@ -177,6 +177,28 @@ test('a type a method takes gains no required property, unless the caller implem
       'export declare function open(): Promise<H>\nexport declare function close(h: H): void\n',
   )
   assert.deepEqual(breaks(h0!, h1!), required)
+  // The same however H reaches the caller.
+  for (const out of [
+    'export interface S { conn: H }\nexport declare function open(): S',
+    'export type R = H | null\nexport declare function open(): R',
+    'export declare class C { conn: H }',
+    'export declare class C { get conn(): H }',
+    'export declare const conn: H',
+  ]) {
+    const [r0, r1] = input(
+      `export interface H { write(o: O): void }\n${out}\nexport declare function close(h: H): void\n`,
+    )
+    assert.deepEqual(breaks(r0!, r1!), required, out)
+  }
+  // A method that takes its own type does not make the type the caller's.
+  const [x0, x1] = input('export interface Tx { run(o: O): void; join(other: Tx): void }\n')
+  assert.deepEqual(breaks(x0!, x1!), required)
+  // A function that returns what it was given hands out nothing of its own.
+  const [d0, d1] = input(
+    'export interface L { on(o: O): void }\nexport interface Config { listener: L }\n' +
+      'export declare function define(c: Config): Config\n',
+  )
+  assert.deepEqual(breaks(d0!, d1!), [])
   // Type aliases, of a function and of an object type.
   const [a0, a1] = input('export type F = (o: O) => void\n')
   assert.deepEqual(breaks(a0!, a1!), required)
