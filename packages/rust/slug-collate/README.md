@@ -14,18 +14,28 @@ off their letters and drops only the ones that are optional decoration, so
 whole accented letter and collapse `Ärzte` and `Rzte` to one slug, a filename
 collision in a folder a person reads. The dropped marks are the Latin, Greek
 and Cyrillic diacritics, Hebrew niqqud and cantillation, and Arabic harakat.
-Every other mark stays in the word with its letter, because it tells words
-apart: kana voicing marks (`ガイド` is not `カイト`), Indic viramas and vowel
-signs (`नमस्ते` stays one word), Thai tone and vowel marks. A mark never
+Every other visible mark stays in the word with its letter, because it tells
+words apart: kana voicing marks (`ガイド` is not `カイト`), Indic viramas and
+vowel signs (`नमस्ते` stays one word), Thai tone and vowel marks. A mark never
 splits a word or becomes a separator, a length cap never cuts a letter off its
 marks, and each word comes out in NFC, so Hangul stays in precomposed
-syllables.
+syllables. Characters that draw nothing never reach the slug. Those that
+belong inside a word, such as the variation selector in `™️`, a soft hyphen or
+a zero-width joiner, are dropped. Others, such as a zero-width space, separate
+words.
+
+A slug holds only letters, digits, their marks and the separator, so none of
+the characters that file systems forbid. Three things are still yours to
+check. A title with no letter or digit gives an empty slug. `CON` gives `con`,
+one of the names Windows reserves. And `max_len` counts characters, where most
+file systems limit a name to 255 bytes.
 
 `compare` is a substitute for JavaScript's `localeCompare`.
 `localeCompare` depends on ICU data and the host locale, so two machines can
 disagree about order, and that order sometimes ends up hashed or rendered.
 `compare` is case-insensitive and accent-folded, with ties broken by the raw
-bytes, so the order is total and the same everywhere.
+bytes, so the order is total and the same everywhere. Case folds letter by
+letter, so `ß` does not equal `SS`.
 
 It is for programs that generate filenames and ids from titles and need the
 resulting order to be stable across machines: static-site generators, note and
@@ -76,8 +86,9 @@ exactly `compare_paths`' order.
 - You need the Unicode Collation Algorithm. `compare` is a simpler fold, not
   the UCA.
 - You want a slug library with transliteration tables (`Ж` to `zh`, emoji to
-  words). This crate keeps non-Latin letters as they are. It does not romanise
-  them.
+  words). This crate keeps every script as it is and does not romanise it. It
+  still folds Cyrillic and Greek diacritics, so `й` becomes `и`. A Latin letter
+  that is not a plain letter with an accent stays too: `ß`, `ø` and `ł`.
 
 ## Compared with other crates
 
@@ -114,8 +125,9 @@ Coming from 0.1.2, nothing changes.) In 0.1.1 a mark such as the kana voicing
 mark, the Devanagari virama, a Thai tone mark or Hebrew cantillation became a
 separator, so `ガイド` slugged to `カ-イト` and `नमस्ते` to `नमस-ते`. Hangul came
 out as decomposed jamo. Hebrew niqqud and Arabic harakat were kept, where 0.2
-drops them. Latin and ASCII titles slug as before, and `compare`,
-`compare_paths` and `path_sort_key` order exactly as before.
+drops them. In 0.2.0, Latin and ASCII titles slug as before, and `compare`,
+`compare_paths` and `path_sort_key` order exactly as before. The
+[changelog](CHANGELOG.md) lists the few titles that later releases changed.
 
 If you store slugs (as filenames, ids or URLs), keep the stored ones as they
 are rather than regenerating them from titles, or a non-Latin title's file,

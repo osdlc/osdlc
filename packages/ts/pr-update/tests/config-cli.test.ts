@@ -474,6 +474,83 @@ describe('config set/unset --dry-run, get on an unset key, unknown subcommands',
     expect((await run(dir, env, 'config', 'get', 'repair.agent')).out).toBe('"claude"\n')
   })
 
+  test('unset removes a key the schema does not know, and names it in full', async () => {
+    const { dir, env } = project()
+    const file = join(dir, PR_UPDATE_CONFIG_FILE_NAME)
+    const text = 'other: kept\npr_update:\n  # why\n  strategy: merge\n  strategee: merge\n'
+    writeFileSync(file, text)
+    expect((await run(dir, env, 'config', 'get', 'strategy')).code).toBe(CONFIG_INVALID_EXIT)
+    const dry = await run(dir, env, 'config', 'unset', 'strategee', '--dry-run')
+    expect(dry.out).toBe(`${file}: would remove pr_update.strategee\n`)
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    const r = await run(dir, env, 'config', 'unset', 'strategee')
+    expect(r).toMatchObject({
+      code: EXIT.ok,
+      out: `${file}: removed pr_update.strategee\n`,
+      err: '',
+    })
+    expect(readFileSync(file, 'utf8')).toBe('other: kept\npr_update:\n  # why\n  strategy: merge\n')
+    expect((await run(dir, env, 'config', 'get', 'strategy')).out).toBe('"merge"\n')
+    // Gone now, so it is a typo again.
+    const again = await run(dir, env, 'config', 'unset', 'strategee')
+    expect(again.code).toBe(EXIT.usage)
+    expect(again.err).toContain(
+      "unknown key 'pr_update.strategee'; did you mean: pr_update.strategy?",
+    )
+    expect((await run(dir, env, 'config', 'unset', 'a..b')).code).toBe(EXIT.usage)
+  })
+
+  test('unset repairs a config with several unknown keys one at a time', async () => {
+    const { dir, env } = project()
+    const file = join(dir, PR_UPDATE_CONFIG_FILE_NAME)
+    const local = join(dir, 'pr-update.local.yaml')
+    writeFileSync(
+      file,
+      'pr_update:\n  strategee: merge\n  guards:\n    reviewd: merge\ncode_host:\n  nope: 1\n',
+    )
+    writeFileSync(local, 'pr_update:\n  strategee: rebase\n  strategy: merge\n')
+    const first = await run(dir, env, 'config', 'unset', 'strategee')
+    expect(first.code).toBe(EXIT.ok)
+    expect(first.err).toContain('warning: the config is not valid:\n')
+    expect(first.err).toContain('strategee')
+    expect(first.err).toContain('reviewd')
+    expect((await run(dir, env, 'config', 'unset', 'guards.reviewd')).code).toBe(EXIT.ok)
+    expect((await run(dir, env, 'config', 'unset', 'code_host.nope')).code).toBe(EXIT.ok)
+    expect(await run(dir, env, 'config', 'unset', 'strategee', '--local')).toMatchObject({
+      code: EXIT.ok,
+      err: '',
+    })
+    expect((await run(dir, env, 'config', 'get', 'strategy')).out).toBe('"merge"\n')
+  })
+
+  test("unset does not reach another tool's block", async () => {
+    const { dir, env } = project()
+    const file = join(dir, PR_UPDATE_CONFIG_FILE_NAME)
+    const text = 'other:\n  a: 1\nconstructor:\n  a: 1\npr_update:\n  strategy: merge\n'
+    writeFileSync(file, text)
+    for (const key of ['other', 'other.a', 'constructor', 'constructor.a', 'strategy.a']) {
+      expect((await run(dir, env, 'config', 'unset', key)).code, key).toBe(EXIT.usage)
+    }
+    expect(readFileSync(file, 'utf8')).toBe(text)
+  })
+
+  test('unset does not make a valid config invalid', async () => {
+    const { dir, env } = project()
+    const file = join(dir, PR_UPDATE_CONFIG_FILE_NAME)
+    writeFileSync(file, 'pr_update:\n  repair:\n    command: fix-it\n')
+    const local = join(dir, 'pr-update.local.yaml')
+    // The loader reads `.inf` as text, so the second config is valid too.
+    for (const author of ['', '  author: .inf\n']) {
+      const text = `pr_update:\n${author}  repair:\n    agent: claude\n    command: null\n`
+      writeFileSync(local, text)
+      expect((await run(dir, env, 'config', 'get', 'repair.agent')).code).toBe(EXIT.ok)
+      const r = await run(dir, env, 'config', 'unset', 'repair.command', '--local')
+      expect(r.code).toBe(EXIT.usage)
+      expect(r.err).toContain('the change would leave')
+      expect(readFileSync(local, 'utf8')).toBe(text)
+    }
+  })
+
   test('a layer file that is not YAML exits 14 for set', async () => {
     const { dir, env } = project()
     writeFileSync(join(dir, PR_UPDATE_CONFIG_FILE_NAME), 'pr_update: [unclosed\n')

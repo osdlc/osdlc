@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A root whose real path is too long for the system to name is refused with
+  `TrustError::Resolve`. Such an untrusted folder could count as trusted when a
+  folder beside it was.
+
+## [0.6.3](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.2...trust-repo/v0.6.3) - 2026-12-24
+
+### Other
+
+- updated the following local packages: etag-write
+
 ## [0.6.2](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.1...trust-repo/v0.6.2) - 2026-12-13
 
 ### Other

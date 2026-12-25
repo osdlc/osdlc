@@ -93,6 +93,12 @@ describe('IntersectError', () => {
     expect(thrown(() => compile(['ok', '+(a|b)'])).code).toBe('UNSUPPORTED_SYNTAX')
   })
 
+  test('an unsupported syntax message names the whole pattern', () => {
+    for (const p of ['src/{1..3}/x', 'src/+(a|b)/x', 'src/+(a/b)', 'src/{a/b}', 'src/[a/b]']) {
+      expect(thrown(() => compile(['ok/**', p])).message).toContain(`unsupported syntax in '${p}':`)
+    }
+  })
+
   test('a wrong argument type throws INVALID_ARGUMENT, not a TypeError', () => {
     const bad: unknown[] = [undefined, null, 123, {}, [1], ['a', 2], hole]
     for (const value of bad) {

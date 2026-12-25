@@ -194,7 +194,8 @@ async function withTree<T>(
 function runFs(section: string, input: Record<string, unknown>): Promise<string[]> {
   return withTree(input, async (root) => {
     const sub = input['cwd'] as string | undefined
-    const abs = sub === undefined ? root : join(root, sub)
+    // Not `join`, which would resolve a `..` before the package sees it.
+    const abs = sub === undefined ? root : `${root}/${sub}`
     const cwd = input['cwdRelative'] === true ? relative(process.cwd(), abs) : abs
     const opts: fs.FsOptions = { ...(input['opts'] as fs.FsOptions | undefined), cwd }
     const got =

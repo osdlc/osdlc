@@ -1,6 +1,7 @@
 /**
  * The project layer: a copy of the tool's package installed in a project's
- * `node_modules` above the cwd runs instead of this one, as `npx` would.
+ * `node_modules` above the cwd runs instead of this one, as `npx` would, when
+ * the spec sets `projectLayer: true`.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -17,7 +18,7 @@ import { writeActive } from '../../src/devlink/state.ts'
 import { SPEC, sandbox, seedCheckout, type Sandbox } from './support.ts'
 
 const PKG = '@acme/tooly'
-const PSPEC: ToolSpec = { ...SPEC, packageName: PKG }
+const PSPEC: ToolSpec = { ...SPEC, packageName: PKG, projectLayer: true }
 
 let sb: Sandbox
 beforeEach(() => {
@@ -138,14 +139,18 @@ describe('resolve: the project layer', () => {
     expect(resolve(PSPEC, opts({ cwd: inner })).source).toBe('cwd')
   })
 
-  test('off with projectLayer: false, <NAME>_PROJECT=0, a suppressor, or no packageName', () => {
+  test('off by default, and when on with <NAME>_PROJECT=0, a suppressor or no packageName', () => {
     const p = project()
     const local = (spec: ToolSpec, env: Record<string, string> = {}) =>
       resolve(spec, opts({ cwd: p.root, env })).source
+    const { projectLayer: _on, ...unset } = PSPEC
+    expect(local(unset)).toBe('local')
+    // The variable only turns the layer off, never on.
+    expect(local(unset, { TOOLY_PROJECT: '1' })).toBe('local')
     expect(local({ ...PSPEC, projectLayer: false })).toBe('local')
     expect(local(PSPEC, { TOOLY_PROJECT: '0' })).toBe('local')
     expect(local(PSPEC, { TOOLY_HARNESS: '1' })).toBe('local')
-    expect(local(SPEC)).toBe('local')
+    expect(local({ ...SPEC, projectLayer: true })).toBe('local')
     expect(local(PSPEC, { TOOLY_PROJECT: '1' })).toBe('project')
   })
 
@@ -278,7 +283,7 @@ describe('devlinkHook: the project layer', () => {
     expect(hook.describe?.()).toMatchObject({ layer: 'self' })
   })
 
-  test('a project that declares the package but has not installed it gets one hint, unless quiet', () => {
+  test('a project that declares the package but has not installed it gets one hint, unless quiet or the layer is off', () => {
     const root = join(sb.root, 'fresh')
     mkdirSync(root, { recursive: true })
     writeFileSync(join(root, 'package.json'), JSON.stringify({ devDependencies: { [PKG]: '^2' } }))
@@ -292,11 +297,17 @@ describe('devlinkHook: the project layer', () => {
     const quiet = captureIo()
     expect(hook([], ctx(root, { TOOLY_QUIET: '1' }, quiet))).toBeNull()
     expect(quiet.err).toBe('')
+    // With the layer off the installed copy is the one to run, so there is nothing to say.
+    const { projectLayer: _on, ...unset } = PSPEC
+    const off = captureIo()
+    const offHook = devlinkHook(unset, { script: join(sb.root, 'elsewhere', 'tooly.js') })
+    expect(offHook([], ctx(root, {}, off))).toBeNull()
+    expect(off.err).toBe('')
   })
 
   // `dev` is not available on Windows.
   test.skipIf(process.platform === 'win32')(
-    'dev subcommands never hand off to the project copy',
+    'dev status never hands off, and shows the project copy only when the layer is on',
     () => {
       const p = project()
       const io = captureIo()
@@ -304,6 +315,20 @@ describe('devlinkHook: the project layer', () => {
       const code = hook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, io))
       expect(code).toBe(0)
       expect(io.out).toContain(`project:  ${p.install}`)
+
+      // With the layer off, `status` leaves the copy out: it can never run.
+      const { projectLayer: _on, ...unset } = PSPEC
+      const off = captureIo()
+      const offHook = devlinkHook(unset, { script: join(sb.root, 'elsewhere', 'tooly.js') })
+      expect(offHook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, off))).toBe(0)
+      expect(off.out).not.toContain('project:')
+      const json = captureIo()
+      expect(offHook(['dev', 'status', '--json'], ctx(p.root, { HOME: sb.home }, json))).toBe(0)
+      expect(JSON.parse(json.out).project).toEqual({
+        var: 'TOOLY_PROJECT',
+        install: null,
+        suppressed: true,
+      })
     },
   )
 })

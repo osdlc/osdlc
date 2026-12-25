@@ -21,4 +21,8 @@ describe('DEVLINK_SPEC', () => {
     const launcher = fileURLToPath(new URL(`../${DEVLINK_SPEC.launcher}`, import.meta.url))
     expect(statSync(launcher).mode & 0o111).not.toBe(0)
   })
+
+  test('the installed command runs, not a copy that a project has in its node_modules', () => {
+    expect(DEVLINK_SPEC.projectLayer ?? false).toBe(false)
+  })
 })

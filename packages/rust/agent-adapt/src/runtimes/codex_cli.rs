@@ -14,6 +14,9 @@
 //!     └── prompts/<slug>.md       (custom prompts — see below)
 //! ```
 //!
+//! Codex reads its subagents from `.codex/agents/*.toml` (see this crate's
+//! `docs/harness-survey.md`), not from the Markdown agents written here.
+//!
 //! Codex CLI splits its asset layout: skills live under `.agents/`
 //! following the shared Anthropic Agent Skills convention, while MCP
 //! servers and hooks are in the Codex-specific `.codex/` directory.
@@ -66,7 +69,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use crate::capabilities::{
-    self, Claim, DeclaresCapabilities, Evidence, RuntimeCapabilities, Support,
+    self, AssetKind, Claim, DeclaresCapabilities, Evidence, RuntimeCapabilities, Support,
 };
 use crate::mcp::{McpCapability, McpServer, render::render_codex_toml};
 use crate::render::CommandFields;
@@ -196,7 +199,7 @@ impl DeclaresCapabilities for CodexCli {
     fn capabilities(&self) -> RuntimeCapabilities {
         RuntimeCapabilities {
             runtime: RuntimeId::CodexCli,
-            assets: capabilities::derived_assets(RuntimeId::CodexCli),
+            assets: assets(),
             fields: capabilities::derived_fields(dialect()),
             tools: capabilities::derived_tools(standard::registry(), RuntimeId::CodexCli),
             permissions: permissions(),
@@ -212,6 +215,19 @@ impl DeclaresCapabilities for CodexCli {
             ),
         }
     }
+}
+
+/// The derived asset claims plus the caveat the derivation cannot know: this
+/// crate renders agents Codex does not read.
+fn assets() -> BTreeMap<AssetKind, Claim> {
+    let mut assets = capabilities::derived_assets(RuntimeId::CodexCli);
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::Agent,
+        "this crate writes `.agents/agents/<slug>.md`; Codex reads subagents from `.codex/agents/*.toml`",
+        capabilities::HARNESS_SURVEY,
+    );
+    assets
 }
 
 fn permissions() -> BTreeMap<String, Claim> {

@@ -75,8 +75,8 @@
 //! # Directory listings, not a walker
 //!
 //! [`Vfs::read_dir`] lists one directory. Recursion lives above the seam (in
-//! `markdown-vault-fs`, for a vault), so the traversal rules are the same on
-//! every host rather than something each bridge reimplements.
+//! `vfs-walk`, and in `markdown-vault-fs` for a vault), so the traversal rules
+//! are the same on every host rather than something each bridge reimplements.
 //!
 //! # Time
 //!

@@ -64,7 +64,8 @@ making `way` run code the user did not choose to run are in scope.
   same way, on one line.
 - **The installed `way` runs its own code.** It hands off to a checkout only
   when `WAY_HOME` (an absolute path) or `way dev link` names one, and only when
-  that checkout's `package.json` is named `@osdlc/wayfinder`. `bun` is looked
+  that checkout's `package.json` is named `@osdlc/wayfinder`. A copy in the
+  `node_modules` of the repository you stand in is never run. `bun` is looked
   up on the absolute `PATH` entries only, like git. The checkout runs
   under Bun with `--no-env-file` and an empty config, so the `.env` and
   `bunfig.toml` of the directory you stand in are not read. A relative `HOME`,

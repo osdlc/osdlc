@@ -9,7 +9,7 @@ use serde_json::Number;
 
 use crate::Error;
 use crate::model::{Fact, Finding, Level, Options, Report};
-use crate::path::Locator;
+use crate::path::{Locator, drive_prefix};
 
 /// The rule given to a result that names none.
 const DEFAULT_RULE: &str = "sarif";
@@ -29,11 +29,14 @@ struct Run {
 
 #[derive(Deserialize)]
 struct Tool {
-    driver: Option<Driver>,
+    driver: Option<Component>,
+    extensions: Option<Vec<Component>>,
 }
 
-#[derive(Deserialize)]
-struct Driver {
+/// The tool's driver or one of its extensions, such as a rule pack.
+#[derive(Default, Deserialize)]
+struct Component {
+    guid: Option<String>,
     rules: Option<Vec<Rule>>,
 }
 
@@ -58,6 +61,7 @@ struct SarifResult {
     /// document its findings.
     rule_index: Option<Number>,
     rule: Option<RuleRef>,
+    kind: Option<String>,
     level: Option<String>,
     message: Option<Message>,
     locations: Option<Vec<Location>>,
@@ -66,10 +70,20 @@ struct SarifResult {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RuleRef {
     id: Option<String>,
     /// Read like `ruleIndex`.
     index: Option<Number>,
+    tool_component: Option<ComponentRef>,
+}
+
+/// Which component's rules a result's index counts in.
+#[derive(Deserialize)]
+struct ComponentRef {
+    /// A position in `tool.extensions`, read like `ruleIndex`.
+    index: Option<Number>,
+    guid: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -107,54 +121,95 @@ struct Region {
     end_line: Option<Number>,
 }
 
-/// A run's rule definitions, found by position or by id.
+/// One component's rule definitions, found by position or by id.
 struct Rules<'a> {
+    guid: Option<&'a str>,
     list: &'a [Rule],
     /// The first definition of each id.
     by_id: HashMap<&'a str, &'a Rule>,
 }
 
 impl<'a> Rules<'a> {
-    fn new(list: &'a [Rule]) -> Self {
+    fn new(component: &'a Component) -> Self {
+        let list = component.rules.as_deref().unwrap_or_default();
         let mut by_id = HashMap::new();
         for rule in list {
             if let Some(id) = rule.id.as_deref() {
                 by_id.entry(id).or_insert(rule);
             }
         }
-        Self { list, by_id }
+        Self {
+            guid: component.guid.as_deref(),
+            list,
+            by_id,
+        }
     }
+}
 
-    /// The definition at the first of `indexes` that has one, else the one
-    /// named `id`.
+/// A run's rule definitions: the driver's, then each extension's.
+struct Components<'a> {
+    driver: Rules<'a>,
+    extensions: Vec<Rules<'a>>,
+}
+
+impl<'a> Components<'a> {
+    /// The definition at the first of `indexes` that has one in the component
+    /// `of` refers to, else the one named `id`: that component's, else the
+    /// first in the driver and the extensions.
     ///
     /// An index that names no definition is the same as an absent one: the
     /// next index is tried, then the id.
-    fn find(&self, indexes: [Option<usize>; 2], id: Option<&str>) -> Option<&'a Rule> {
+    fn find(
+        &self,
+        of: Option<&ComponentRef>,
+        indexes: [Option<usize>; 2],
+        id: Option<&str>,
+    ) -> Option<&'a Rule> {
+        let component = self.component(of);
         indexes
             .into_iter()
             .flatten()
-            .find_map(|i| self.list.get(i))
-            .or_else(|| self.by_id.get(id?).copied())
+            .find_map(|i| component?.list.get(i))
+            .or_else(|| {
+                let id = id?;
+                component
+                    .into_iter()
+                    .chain(self.all())
+                    .find_map(|rules| rules.by_id.get(id).copied())
+            })
+    }
+
+    /// The component `of` refers to: the extension at its position, else the
+    /// component with its guid; the driver when `of` gives neither.
+    fn component(&self, of: Option<&ComponentRef>) -> Option<&Rules<'a>> {
+        let index = of.and_then(|of| index_of(of.index.as_ref()));
+        let guid = of.and_then(|of| of.guid.as_deref());
+        if index.is_none() && guid.is_none() {
+            return Some(&self.driver);
+        }
+        index
+            .and_then(|index| self.extensions.get(index))
+            .or_else(|| guid.and_then(|guid| self.all().find(|rules| rules.guid == Some(guid))))
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Rules<'a>> {
+        std::iter::once(&self.driver).chain(&self.extensions)
     }
 }
 
 pub(crate) fn read_sarif(input: &str, options: &Options) -> Result<Report, Error> {
-    let doc: Document = serde_json::from_str(input).map_err(|e| Error::Sarif {
-        line: e.line(),
-        column: e.column(),
-        message: e.to_string(),
-    })?;
+    let doc: Document = serde_json::from_str(input).map_err(|e| malformed(input, &e))?;
 
     let locator = Locator::new(options.paths_from.as_deref());
     let mut report = Report::default();
     for run in doc.runs.unwrap_or_default() {
-        let rules = run
-            .tool
-            .and_then(|t| t.driver)
-            .and_then(|d| d.rules)
-            .unwrap_or_default();
-        let rules = Rules::new(&rules);
+        let (driver, extensions) = run.tool.map_or((None, None), |t| (t.driver, t.extensions));
+        let driver = driver.unwrap_or_default();
+        let extensions = extensions.unwrap_or_default();
+        let rules = Components {
+            driver: Rules::new(&driver),
+            extensions: extensions.iter().map(Rules::new).collect(),
+        };
         for result in run.results.unwrap_or_default() {
             report.findings.push(finding_of(result, &rules, &locator));
         }
@@ -174,8 +229,31 @@ pub(crate) fn read_sarif(input: &str, options: &Options) -> Result<Report, Error
     Ok(report)
 }
 
-fn finding_of(result: SarifResult, rules: &Rules<'_>, locator: &Locator) -> Finding {
-    let (ref_id, ref_index) = result.rule.map_or((None, None), |r| (r.id, r.index));
+/// The JSON reader's error. It counts columns in bytes, from 0 on an empty line,
+/// and repeats the position in its message.
+fn malformed(input: &str, error: &serde_json::Error) -> Error {
+    let (line, column) = (error.line(), error.column());
+    let text = input.split('\n').nth(line.saturating_sub(1));
+    let message = error.to_string();
+    let position = format!(" at line {line} column {column}");
+    Error::Sarif {
+        line,
+        column: text
+            .map_or(column, |text| {
+                text.char_indices().take_while(|&(i, _)| i < column).count()
+            })
+            .max(1),
+        message: message
+            .strip_suffix(&position)
+            .unwrap_or(&message)
+            .to_owned(),
+    }
+}
+
+fn finding_of(result: SarifResult, rules: &Components<'_>, locator: &Locator) -> Finding {
+    let (ref_id, ref_index, component) = result
+        .rule
+        .map_or((None, None, None), |r| (r.id, r.index, r.tool_component));
     // `ruleId` and `rule.id` name the same rule; either is the result's id.
     let id = result.rule_id.or(ref_id);
 
@@ -184,16 +262,21 @@ fn finding_of(result: SarifResult, rules: &Rules<'_>, locator: &Locator) -> Find
     let definition = if result.level.is_none() || id.is_none() {
         // `ruleIndex` and `rule.index` name the same position; either finds it.
         let indexes = [result.rule_index, ref_index].map(|n| index_of(n.as_ref()));
-        rules.find(indexes, id.as_deref())
+        rules.find(component.as_ref(), indexes, id.as_deref())
     } else {
         None
     };
 
-    // SARIF 3.27.10: an absent level is the rule's default, else "warning".
+    // SARIF 3.27.10: an absent level is "none" for a result that is no failure
+    // (a `kind` such as "pass"), else the rule's default, else "warning".
     // "none" means no severity, which the model's lowest level stands for.
     let level = result
         .level
         .as_deref()
+        .or(match result.kind.as_deref() {
+            None | Some("fail") => None,
+            Some(_) => Some("none"),
+        })
         .or_else(|| {
             definition
                 .and_then(|r| r.default_configuration.as_ref())
@@ -226,7 +309,7 @@ fn finding_of(result: SarifResult, rules: &Rules<'_>, locator: &Locator) -> Find
             .message
             .and_then(|m| m.text.or(m.markdown))
             .unwrap_or_default(),
-        path: locator.path(uri.map(|uri| uri.strip_prefix("file://").unwrap_or(uri))),
+        path: locator.path(uri.map(path_of)),
         line: line_of(region.and_then(|r| r.start_line.as_ref())),
         col: col_of(region.and_then(|r| r.start_column.as_ref())),
         end_line: line_of(region.and_then(|r| r.end_line.as_ref())),
@@ -237,8 +320,29 @@ fn finding_of(result: SarifResult, rules: &Rules<'_>, locator: &Locator) -> Find
     }
 }
 
-/// A position in a run's rules: none unless the number is written as a
-/// non-negative integer, with no fraction or exponent, and fits.
+/// The path in a `file:` URI: what follows the scheme and an empty or
+/// `localhost` host, less the `/` in front of a Windows drive. Any other URI is
+/// given back whole.
+fn path_of(uri: &str) -> &str {
+    let rest = match uri.split_once(':') {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") && rest.starts_with('/') => {
+            rest
+        }
+        _ => return uri,
+    };
+    let path = rest.strip_prefix("//").unwrap_or(rest);
+    let path = path
+        .strip_prefix("localhost")
+        .filter(|p| p.starts_with('/'))
+        .unwrap_or(path);
+    path.strip_prefix('/')
+        .filter(|p| drive_prefix(p).is_some() && matches!(p.as_bytes().get(2), None | Some(b'/')))
+        .unwrap_or(path)
+}
+
+/// A position in a component's rules or in a tool's extensions: none unless the
+/// number is written as a non-negative integer, with no fraction or exponent,
+/// and fits.
 fn index_of(index: Option<&Number>) -> Option<usize> {
     usize::try_from(index?.as_u64()?).ok()
 }

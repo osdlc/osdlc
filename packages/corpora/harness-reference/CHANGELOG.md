@@ -1,5 +1,14 @@
 # harness-reference
 
+## [Unreleased]
+
+## [0.0.5] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/corpus-schema@0.10.0
+
 ## 0.0.4
 
 ### Patch Changes

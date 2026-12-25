@@ -11,7 +11,8 @@ pub struct InterfaceAddr {
     pub name: String,
     /// One address on it.
     pub ip: IpAddr,
-    /// Whether this is a loopback interface.
+    /// Whether `ip` is a loopback address. Another address on a loopback
+    /// interface, such as macOS's `fe80::1` on `lo0`, is not one.
     pub is_loopback: bool,
 }
 

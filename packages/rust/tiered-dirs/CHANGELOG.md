@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.11](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.10...tiered-dirs/v0.3.11) - 2026-12-25
+
+### Other
+
+- an empty or relative TMPDIR no longer puts scratch in the working directory
+
+### Fixed
+
+- An empty or relative `TMPDIR` no longer puts `scratch()` in the working
+  directory. Scratch is then `/tmp`, as in the TypeScript package.
+- `test_root()` is absolute under such a `TMPDIR` too. `from_env` in a cargo
+  test failed with "`<P>_ROOT` must be an absolute path", though no such
+  variable was set.
+- The `layout` example runs on a machine with no home directory, and under a
+  relative `TMPDIR`. It ended with an error.
+
 ## [0.3.10](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.9...tiered-dirs/v0.3.10) - 2026-12-13
 
 ### Other

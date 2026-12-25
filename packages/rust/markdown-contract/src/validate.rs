@@ -59,7 +59,7 @@ pub fn sort_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
 /// rules, deterministic sort.
 pub fn validate_tree(tree: &DocTree, contract: &Contract, path: &str) -> Vec<Finding> {
     let registry = Registry::default();
-    let ctx = Ctx::new(path, &registry);
+    let ctx = Ctx::new(path, &registry).with_source(&tree.source);
 
     // Contract-independent outline check: a sub-heading that skips a level (H2→H4)
     // warns, whether or not the grammar declares those sections.

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use clap::{ArgAction, Command};
+use clap::{Arg, ArgAction, Command};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -157,14 +157,20 @@ impl CommandDocs {
 }
 
 /// The JSON Schema of `T` as a command's payload, derived by schemars 1.x in
-/// the draft 2020-12 dialect: an `Option` field also takes `null`, since serde
-/// writes `None` as `null` unless the field is skipped; its definitions are
-/// under `$defs`, and a tuple's items are under `prefixItems`.
+/// the draft 2020-12 dialect. It describes what serde writes, not what it
+/// reads: a field it may leave out (`skip_serializing_if`) is optional and any
+/// other is required, a `rename(serialize = "...")` name is the one listed, and
+/// an `Option` field also takes `null`, since `None` is written as `null`
+/// unless the field is left out. Definitions are under `$defs`, and a tuple's
+/// items are under `prefixItems`.
 ///
 /// **Experimental.**
 pub fn payload_schema<T: JsonSchema>() -> Value {
-    // schemars' default settings are draft 2020-12's.
-    schemars::schema_for!(T).to_value()
+    schemars::generate::SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator()
+        .into_root_schema_for::<T>()
+        .to_value()
 }
 
 fn is_failure_exit(code: i32) -> bool {
@@ -221,10 +227,11 @@ fn error_entry(app: &str) -> SchemaEntry {
 }
 
 /// The JSON Schema of a command line: one property per argument, keyed by its
-/// clap id, with a flag's spelling under `x-cli` (`flag`, `short`) and a
-/// positional's index in `x-cli.positional`. clap's `--help` and `--version`
-/// are left out. `cmd` is a node of a built tree ([`Command::build`]), so the
-/// global flags it inherits are among its arguments.
+/// clap id. `x-cli` says how it is typed: a flag's spelling (`flag`, `short`),
+/// a positional's index (`positional`), or `rest` for one read only after
+/// `--`. clap's `--help` and `--version` are left out. `cmd` is a node of a
+/// built tree ([`Command::build`]), so the global flags it inherits are among
+/// its arguments.
 ///
 /// **Experimental.**
 pub fn input_schema(cmd: &Command) -> Value {
@@ -245,25 +252,21 @@ pub fn input_schema(cmd: &Command) -> Value {
         let defaults = default_value(arg, kind);
         match kind {
             FlagKind::Boolean => {
-                let on = matches!(arg.get_action(), ArgAction::SetFalse);
+                let unset = matches!(arg.get_action(), ArgAction::SetFalse);
+                let on = declared_default(arg).unwrap_or(unset);
                 schema.insert("type".into(), "boolean".into());
                 schema.insert("default".into(), on.into());
             }
             FlagKind::Count => {
                 schema.insert("type".into(), "integer".into());
                 schema.insert("minimum".into(), 0.into());
-                schema.insert("default".into(), 0.into());
+                let count: u64 = declared_default(arg).unwrap_or(0);
+                schema.insert("default".into(), count.into());
             }
-            FlagKind::Enum => {
-                schema.insert("type".into(), "string".into());
-                schema.insert("enum".into(), choices(arg).into());
-            }
-            FlagKind::String => {
-                schema.insert("type".into(), "string".into());
-            }
+            FlagKind::Enum | FlagKind::String => schema.extend(value_schema(arg)),
             FlagKind::List => {
                 schema.insert("type".into(), "array".into());
-                schema.insert("items".into(), json!({ "type": "string" }));
+                schema.insert("items".into(), value_schema(arg).into());
             }
         }
         if let Some(default) = defaults {
@@ -279,16 +282,24 @@ pub fn input_schema(cmd: &Command) -> Value {
         let mut schema = Map::new();
         if variadic {
             schema.insert("type".into(), "array".into());
-            schema.insert("items".into(), json!({ "type": "string" }));
-        } else {
+            schema.insert("items".into(), value_schema(arg).into());
+        } else if arg.get_value_delimiter().is_some() {
+            // clap splits the word, so `a,b` is good where `a` and `b` are: an
+            // `enum` of the values would refuse it.
             schema.insert("type".into(), "string".into());
+        } else {
+            schema.extend(value_schema(arg));
         }
         let help = arg_help(arg);
         if !help.is_empty() {
             schema.insert("description".into(), help.into());
         }
         let mut cli = Map::new();
-        cli.insert("positional".into(), index.into());
+        if arg.is_last_set() {
+            cli.insert("rest".into(), true.into());
+        } else {
+            cli.insert("positional".into(), index.into());
+        }
         if variadic {
             cli.insert("variadic".into(), true.into());
         }
@@ -307,6 +318,23 @@ pub fn input_schema(cmd: &Command) -> Value {
     }
     schema.insert("additionalProperties".into(), false.into());
     schema.into()
+}
+
+/// The schema of one value of `arg`: a string, one of a fixed set where clap
+/// takes only those.
+fn value_schema(arg: &Arg) -> Map<String, Value> {
+    let mut schema = Map::new();
+    schema.insert("type".into(), "string".into());
+    let values = choices(arg);
+    if !values.is_empty() {
+        schema.insert("enum".into(), values.into());
+    }
+    schema
+}
+
+/// The default clap holds for a boolean or count flag, when it reads as `T`.
+fn declared_default<T: std::str::FromStr>(arg: &Arg) -> Option<T> {
+    arg.get_default_values().first()?.to_str()?.parse().ok()
 }
 
 /// The JSON Schema of the document `doc`'s command prints under `--json`: its
@@ -369,6 +397,7 @@ fn enveloped(
         Some(Value::Object(own)) => own,
         _ => Map::new(),
     };
+    define_root(&mut schema, &mut own);
     let mut envelope = Map::new();
     envelope.insert("schemaVersion".into(), json!({ "const": schema_version }));
     envelope.insert("kind".into(), json!({ "const": kind }));
@@ -383,9 +412,10 @@ fn enveloped(
             required.extend(own.iter().cloned());
         }
         schema.insert("required".into(), required.into());
+        admit_envelope(&mut schema, &own, &mut Vec::new());
         schema
     } else {
-        admit_envelope(&mut schema, &mut own);
+        admit_envelope(&mut schema, &own, &mut Vec::new());
         let mut wrapped = Map::new();
         if let Some(title) = schema.remove("title") {
             wrapped.insert("title".into(), title);
@@ -420,46 +450,221 @@ fn enveloped(
     Ok(schema)
 }
 
-/// Let the envelope's two properties through each schema at the top of an
-/// `allOf`-wrapped payload that refuses unknown properties, which would
-/// otherwise refuse every document: the root and each `oneOf` or `anyOf`
-/// member, a `$ref` followed once into `defs`.
-fn admit_envelope(root: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
-    admit_one(root, defs);
-    for key in ["oneOf", "anyOf"] {
-        if let Some(Value::Array(members)) = root.get_mut(key) {
-            for member in members {
-                if let Value::Object(member) = member {
-                    admit_one(member, defs);
-                }
+/// Give a payload that refers to itself a definition of its own. schemars
+/// writes such a reference as `#`, the root, which in the document's schema is
+/// the payload with its envelope; a nested payload has none.
+fn define_root(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
+    let mut root = Value::Object(schema.clone());
+    if !refers_to_root(&root) && !defs.values().any(refers_to_root) {
+        return;
+    }
+    let title = schema.get("title").and_then(Value::as_str);
+    let base: String = title
+        .unwrap_or("Payload")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let mut name = base.clone();
+    let mut n = 2;
+    while defs.contains_key(&name) {
+        name = format!("{base}{n}");
+        n += 1;
+    }
+    let reference = format!("#/$defs/{name}");
+    point_root_refs(&mut root, &reference);
+    for def in defs.values_mut() {
+        point_root_refs(def, &reference);
+    }
+    if let Value::Object(root) = &mut root {
+        *schema = root.clone();
+        // As schemars writes a definition: only the root has its name as a title.
+        root.remove("title");
+    }
+    defs.insert(name, root);
+}
+
+/// Whether a `$ref` in `schema` names the root.
+fn refers_to_root(schema: &Value) -> bool {
+    match schema {
+        Value::Object(map) => {
+            map.get("$ref").is_some_and(|to| to == "#") || map.values().any(refers_to_root)
+        }
+        Value::Array(items) => items.iter().any(refers_to_root),
+        _ => false,
+    }
+}
+
+/// Make each `$ref` in `schema` that names the root name `reference`.
+fn point_root_refs(schema: &mut Value, reference: &str) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(to) = map.get_mut("$ref").filter(|to| **to == "#") {
+                *to = reference.into();
             }
+            for value in map.values_mut() {
+                point_root_refs(value, reference);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                point_root_refs(item, reference);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Let the envelope's two properties through `schema`, which the whole
+/// document is checked against, and through each `allOf`, `anyOf` or `oneOf`
+/// member of it. A schema that limits the properties it does not name would
+/// otherwise refuse every document. A definition is changed in a copy put in
+/// place of its `$ref`, since the payload may also use it further in, where
+/// there is no envelope.
+///
+/// `within` holds the definitions being copied. Returns whether `schema` only
+/// leads back to one of them. An `anyOf` member that does adds nothing, and a
+/// validator would follow it without end, so it goes. A use of the same type
+/// inside the payload keeps schemars' definition, with that member.
+fn admit_envelope(
+    schema: &mut Map<String, Value>,
+    defs: &Map<String, Value>,
+    within: &mut Vec<String>,
+) -> bool {
+    if schema.get("type").is_some_and(|kind| kind == "null") {
+        // serde writes a unit or a `None` payload as no fields at all.
+        schema.insert("type".into(), "object".into());
+        schema.insert("additionalProperties".into(), false.into());
+    }
+    name_unit_variants(schema);
+    let limits = |key: &str| {
+        schema
+            .get(key)
+            .is_some_and(|rest| *rest != Value::Bool(true))
+    };
+    if limits("additionalProperties") || limits("unevaluatedProperties") {
+        let props = schema
+            .entry("properties")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Value::Object(props) = props {
+            for name in ["schemaVersion", "kind"] {
+                props.entry(name).or_insert(Value::Bool(true));
+            }
+        }
+    }
+    for key in ["allOf", "oneOf"] {
+        if let Some(Value::Array(members)) = schema.get_mut(key) {
+            for member in members.iter_mut().filter_map(Value::as_object_mut) {
+                admit_envelope(member, defs, within);
+            }
+        }
+    }
+    if let Some(Value::Array(members)) = schema.get_mut("anyOf") {
+        members.retain_mut(|member| match member {
+            Value::Object(member) => !admit_envelope(member, defs, within),
+            _ => true,
+        });
+        if members.is_empty() {
+            return true;
+        }
+    }
+    // Last: the copy it puts here has been through this function already.
+    admit_reference(schema, defs, within)
+}
+
+/// Write the unit variants of an enum payload as the document has them: a
+/// field of the variant's name that holds `null`. Their schema is of a string,
+/// which is how serde writes them anywhere but at the top of a document.
+fn name_unit_variants(schema: &mut Map<String, Value>) {
+    if schema.get("type").is_none_or(|kind| kind != "string") {
+        return;
+    }
+    let names = match (schema.get("const"), schema.get("enum")) {
+        (Some(name), _) => vec![name.clone()],
+        (None, Some(Value::Array(names))) => names.clone(),
+        _ => return,
+    };
+    let mut variants: Vec<Value> = names
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|name| {
+            let mut fields = Map::new();
+            fields.insert(name.into(), json!({ "type": "null" }));
+            json!({
+                "type": "object",
+                "properties": fields,
+                "required": [name],
+                "additionalProperties": false
+            })
+        })
+        .collect();
+    for key in ["type", "const", "enum"] {
+        schema.remove(key);
+    }
+    match (variants.len(), variants.pop()) {
+        (1, Some(Value::Object(only))) => schema.extend(only),
+        (_, last) => {
+            variants.extend(last);
+            schema.insert("oneOf".into(), variants.into());
         }
     }
 }
 
-/// [`admit_envelope`] for one schema, or for the definition its `$ref` names.
-fn admit_one(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
-    let target = match schema.get("$ref").and_then(Value::as_str) {
-        Some(reference) => match reference
-            .strip_prefix("#/$defs/")
-            .and_then(|name| defs.get_mut(name))
-        {
-            Some(Value::Object(def)) => def,
-            _ => return,
-        },
-        None => schema,
+/// [`admit_envelope`] for the definition the `$ref` of `schema` names.
+fn admit_reference(
+    schema: &mut Map<String, Value>,
+    defs: &Map<String, Value>,
+    within: &mut Vec<String>,
+) -> bool {
+    let Some(reference) = schema.get("$ref").and_then(Value::as_str) else {
+        return false;
     };
-    if target.get("additionalProperties") != Some(&Value::Bool(false)) {
-        return;
+    let Some((name, Value::Object(def))) = defs
+        .iter()
+        .find(|(name, _)| reference_to(name) == reference)
+    else {
+        return false;
+    };
+    if within.contains(name) {
+        return true;
     }
-    if let Value::Object(props) = target
-        .entry("properties")
-        .or_insert_with(|| Value::Object(Map::new()))
-    {
-        for name in ["schemaVersion", "kind"] {
-            props.entry(name).or_insert(Value::Bool(true));
+    let mut admitted = def.clone();
+    within.push(name.clone());
+    let leads_back = admit_envelope(&mut admitted, defs, within);
+    within.pop();
+    if leads_back || admitted == *def {
+        return leads_back;
+    }
+    schema.remove("$ref");
+    if admitted.keys().any(|key| schema.contains_key(key)) {
+        let all = schema.entry("allOf").or_insert_with(|| json!([]));
+        if let Value::Array(all) = all {
+            all.push(admitted.into());
+        }
+    } else {
+        schema.extend(admitted);
+    }
+    false
+}
+
+/// The `$ref` schemars writes to the definition `name`: a JSON Pointer in a
+/// URL fragment.
+fn reference_to(name: &str) -> String {
+    use std::fmt::Write as _;
+    let mut reference = "#/$defs/".to_owned();
+    for byte in name.bytes() {
+        match byte {
+            b'~' => reference.push_str("~0"),
+            b'/' => reference.push_str("~1"),
+            b'!' | b'$' | b'&'..=b';' | b'=' | b'?'..=b'Z' | b'_' | b'a'..=b'z' => {
+                reference.push(char::from(byte));
+            }
+            _ => {
+                // Writing to a `String` cannot fail.
+                let _ = write!(reference, "%{byte:02X}");
+            }
         }
     }
+    reference
 }
 
 /// One entry of the `schema` document: a command and its input and output schemas.
@@ -825,6 +1030,390 @@ mod tests {
         let mut extra = printed.clone();
         extra["z"] = 1.into();
         assert!(!validates(&schema, &extra));
+    }
+
+    /// The problems of `payload`'s printed document with the schema published for it.
+    fn refusals<T: Serialize + JsonSchema>(payload: &T) -> Vec<String> {
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<T>());
+        let schema = document_schema(&doc).unwrap();
+        let printed = crate::envelope_json(1, "x", payload).unwrap();
+        let printed: Value = serde_json::from_str(&printed).unwrap();
+        jsonschema::validator_for(&schema)
+            .unwrap()
+            .iter_errors(&printed)
+            .map(|error| format!("{error}: {printed} against {schema}"))
+            .collect()
+    }
+
+    const NONE: [String; 0] = [];
+
+    #[test]
+    fn a_payload_schema_is_of_what_serde_writes() {
+        #[derive(Serialize, JsonSchema)]
+        struct Written {
+            #[serde(skip_serializing_if = "Vec::is_empty")]
+            warnings: Vec<String>,
+            #[serde(skip_serializing)]
+            #[expect(dead_code, reason = "never written, which the test is about")]
+            token: String,
+            #[serde(rename(serialize = "total"))]
+            count: u32,
+            note: Option<String>,
+        }
+        let written = |warnings| Written {
+            warnings,
+            token: "made-up".into(),
+            count: 2,
+            note: None,
+        };
+        assert_eq!(refusals(&written(vec![])), NONE);
+        assert_eq!(refusals(&written(vec!["old".into()])), NONE);
+        let schema = payload_schema::<Written>();
+        assert!(schema["properties"].get("token").is_none(), "{schema:#}");
+        assert_eq!(schema["required"], json!(["total", "note"]), "{schema:#}");
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    struct Tree {
+        name: String,
+        children: Vec<Tree>,
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    struct Forest {
+        trees: Vec<Tree>,
+    }
+
+    fn tree() -> Tree {
+        Tree {
+            name: "a".into(),
+            children: vec![Tree {
+                name: "b".into(),
+                children: vec![],
+            }],
+        }
+    }
+
+    #[test]
+    fn a_payload_that_holds_its_own_type_needs_the_envelope_only_once() {
+        assert_eq!(refusals(&tree()), NONE);
+        assert_eq!(
+            refusals(&Forest {
+                trees: vec![tree()]
+            }),
+            NONE
+        );
+
+        // The same type inside another payload is the same definition.
+        let doc = CommandDoc::new(&["tree"], "tree", 1, payload_schema::<Tree>())
+            .alternate("forest", payload_schema::<Forest>());
+        let schema = document_schema(&doc).unwrap();
+        let mut printed = json!({ "schemaVersion": 1, "kind": "forest", "trees": [tree()] });
+        assert!(validates(&schema, &printed), "{schema:#}");
+        printed["trees"][0]["children"][0]["name"] = 1.into();
+        assert!(!validates(&schema, &printed));
+    }
+
+    #[test]
+    fn a_payload_that_refers_to_itself_from_a_definition_is_defined_too() {
+        #[derive(Serialize, JsonSchema)]
+        struct Folder {
+            entries: Vec<FolderEntry>,
+        }
+        #[derive(Serialize, JsonSchema)]
+        struct FolderEntry {
+            folder: Option<Folder>,
+        }
+        let inner = Folder { entries: vec![] };
+        assert_eq!(
+            refusals(&Folder {
+                entries: vec![FolderEntry {
+                    folder: Some(inner)
+                }]
+            }),
+            NONE
+        );
+    }
+
+    #[test]
+    fn a_map_payload_takes_the_envelope() {
+        #[derive(Serialize, JsonSchema)]
+        struct Settings(BTreeMap<String, String>);
+        let map = || BTreeMap::from([("editor".to_owned(), "vi".to_owned())]);
+        assert_eq!(refusals(&map()), NONE);
+        assert_eq!(refusals(&Settings(map())), NONE);
+        assert_eq!(refusals(&BTreeMap::from([(7_u32, "seven")])), NONE);
+
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Settings>());
+        let schema = document_schema(&doc).unwrap();
+        let wrong = json!({ "schemaVersion": 1, "kind": "x", "editor": 1 });
+        assert!(!validates(&schema, &wrong));
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    #[serde(deny_unknown_fields)]
+    struct Strict {
+        a: u32,
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    enum Named {
+        Strict(Strict),
+        Other { x: u32 },
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    #[serde(untagged)]
+    enum Any {
+        Strict(Strict),
+        Named(Named),
+    }
+
+    #[test]
+    fn a_payload_enum_inside_another_takes_the_envelope() {
+        assert_eq!(refusals(&Any::Strict(Strict { a: 1 })), NONE);
+        assert_eq!(refusals(&Any::Named(Named::Strict(Strict { a: 1 }))), NONE);
+        assert_eq!(refusals(&Any::Named(Named::Other { x: 1 })), NONE);
+
+        // Only the document has an envelope, not a value inside it.
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Any>());
+        let schema = document_schema(&doc).unwrap();
+        let inside = json!({
+            "schemaVersion": 1, "kind": "x", "Strict": { "a": 1, "kind": "x" }
+        });
+        assert!(!validates(&schema, &inside), "{schema:#}");
+    }
+
+    #[test]
+    fn a_union_that_is_a_member_of_itself_takes_the_envelope() {
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Expr {
+            Literal(Strict),
+            Group(Box<Expr>),
+        }
+        let literal = || Expr::Literal(Strict { a: 1 });
+        assert_eq!(refusals(&literal()), NONE);
+        assert_eq!(refusals(&Expr::Group(Box::new(literal()))), NONE);
+
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Maybe {
+            Value { v: u32 },
+            Nested(Option<Box<Maybe>>),
+        }
+        let nested = Maybe::Nested(Some(Box::new(Maybe::Value { v: 1 })));
+        assert_eq!(refusals(&nested), NONE);
+        assert_eq!(refusals(&Maybe::Nested(None)), NONE);
+
+        // Two that hold each other.
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Left {
+            Right(Box<Right>),
+            Strict(Strict),
+        }
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Right {
+            Left(Box<Left>),
+            Value { v: u32 },
+        }
+        let value = Left::Right(Box::new(Right::Value { v: 1 }));
+        assert_eq!(refusals(&value), NONE);
+        let strict = Right::Left(Box::new(Left::Strict(Strict { a: 1 })));
+        assert_eq!(refusals(&Left::Right(Box::new(strict))), NONE);
+
+        // One that holds itself through a type of its own.
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Sum {
+            Literal(Strict),
+            Group(Parens),
+        }
+        #[derive(Serialize, JsonSchema)]
+        struct Parens(Box<Sum>);
+        let sum = Parens(Box::new(Sum::Literal(Strict { a: 1 })));
+        assert_eq!(refusals(&Sum::Group(sum)), NONE);
+
+        // One whose every variant leads back to where it is used.
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum One {
+            Only(Box<Two>),
+        }
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        enum Two {
+            Literal(Strict),
+            One(One),
+        }
+        let two = || Box::new(Two::Literal(Strict { a: 1 }));
+        assert_eq!(refusals(&One::Only(two())), NONE);
+        assert_eq!(refusals(&Two::One(One::Only(two()))), NONE);
+
+        // Still not everything, and a validator comes to an end on it.
+        for output in [payload_schema::<Sum>(), payload_schema::<Parens>()] {
+            let schema = document_schema(&CommandDoc::new(&["x"], "x", 1, output)).unwrap();
+            let wrong = json!({ "schemaVersion": 1, "kind": "x", "b": 1 });
+            assert!(!validates(&schema, &wrong), "{schema:#}");
+        }
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Left>());
+        let schema = document_schema(&doc).unwrap();
+        let wrong = json!({ "schemaVersion": 1, "kind": "x", "b": 1 });
+        assert!(!validates(&schema, &wrong));
+    }
+
+    #[test]
+    fn a_strict_type_two_payloads_use_is_one_definition() {
+        #[derive(Serialize, JsonSchema)]
+        struct Several {
+            items: Vec<Strict>,
+        }
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Any>())
+            .alternate("several", payload_schema::<Several>());
+        let schema = document_schema(&doc).unwrap();
+        for printed in [
+            json!({ "schemaVersion": 1, "kind": "x", "a": 1 }),
+            json!({ "schemaVersion": 1, "kind": "several", "items": [{ "a": 1 }] }),
+        ] {
+            assert!(validates(&schema, &printed), "{printed}");
+        }
+    }
+
+    #[test]
+    fn a_unit_variant_is_a_field_that_holds_null() {
+        #[derive(Serialize, JsonSchema)]
+        enum Status {
+            Ready,
+            Busy,
+        }
+        #[derive(Serialize, JsonSchema)]
+        enum Step {
+            /// Nothing left to do.
+            Done,
+            Next {
+                /// How the last one ended.
+                last: Status,
+            },
+        }
+        assert_eq!(refusals(&Status::Ready), NONE);
+        assert_eq!(refusals(&Status::Busy), NONE);
+        assert_eq!(refusals(&Step::Done), NONE);
+        // Inside the payload it is a string, as ever.
+        let last = Status::Ready;
+        assert_eq!(refusals(&Step::Next { last }), NONE);
+
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Status>());
+        let schema = document_schema(&doc).unwrap();
+        for wrong in [
+            json!({ "schemaVersion": 1, "kind": "x" }),
+            json!({ "schemaVersion": 1, "kind": "x", "Gone": null }),
+            json!({ "schemaVersion": 1, "kind": "x", "Ready": null, "Busy": null }),
+            json!({ "schemaVersion": 1, "kind": "x", "Ready": 1 }),
+            json!({ "schemaVersion": 1, "kind": "x", "Ready": null, "extra": 1 }),
+        ] {
+            assert!(!validates(&schema, &wrong), "{wrong}");
+        }
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Step>());
+        let schema = document_schema(&doc).unwrap();
+        for wrong in [
+            json!({ "schemaVersion": 1, "kind": "x" }),
+            json!({ "schemaVersion": 1, "kind": "x", "Done": 1 }),
+        ] {
+            assert!(!validates(&schema, &wrong), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_payload_with_no_fields_is_the_envelope_alone() {
+        #[derive(Serialize, JsonSchema)]
+        struct Done;
+        assert_eq!(refusals(&Done), NONE);
+        assert_eq!(refusals(&None::<Strict>), NONE);
+        assert_eq!(refusals(&Some(Strict { a: 1 })), NONE);
+        let doc = CommandDoc::new(&["x"], "x", 1, payload_schema::<Done>());
+        let schema = document_schema(&doc).unwrap();
+        let more = json!({ "schemaVersion": 1, "kind": "x", "a": 1 });
+        assert!(!validates(&schema, &more));
+    }
+
+    #[test]
+    fn a_type_name_a_pointer_escapes_is_still_found() {
+        #[derive(Serialize, JsonSchema)]
+        #[schemars(rename = "a/b ~é")]
+        #[serde(deny_unknown_fields)]
+        struct Odd {
+            a: u32,
+        }
+        #[derive(Serialize, JsonSchema)]
+        #[serde(untagged)]
+        #[expect(dead_code, reason = "the second variant only makes an `anyOf`")]
+        enum Either {
+            Odd(Odd),
+            Text { text: String },
+        }
+        assert_eq!(refusals(&Either::Odd(Odd { a: 1 })), NONE);
+    }
+
+    #[test]
+    fn input_schema_gives_the_values_and_defaults_clap_does() {
+        let mut cmd = Command::new("run")
+            .arg(
+                Arg::new("yes")
+                    .long("yes")
+                    .action(ArgAction::SetTrue)
+                    .default_value("true"),
+            )
+            .arg(Arg::new("off").long("off").action(ArgAction::SetFalse))
+            .arg(
+                Arg::new("level")
+                    .short('v')
+                    .action(ArgAction::Count)
+                    .default_value("2"),
+            )
+            .arg(
+                Arg::new("tag")
+                    .long("tag")
+                    .action(ArgAction::Append)
+                    .value_parser(["a", "b"]),
+            )
+            .arg(Arg::new("size").long("size").num_args(2))
+            .arg(Arg::new("shape").value_parser(["round", "flat"]))
+            .arg(
+                Arg::new("sides")
+                    .value_delimiter(',')
+                    .value_parser(["left", "right"]),
+            )
+            .arg(Arg::new("rest").last(true).num_args(0..));
+        cmd.build();
+        let schema = input_schema(&cmd);
+        let of = |name: &str, key: &str| schema["properties"][name][key].clone();
+        assert_eq!(of("yes", "default"), true);
+        assert_eq!(of("off", "default"), true);
+        assert_eq!(of("level", "default"), 2);
+        assert_eq!(
+            of("tag", "items"),
+            json!({ "type": "string", "enum": ["a", "b"] })
+        );
+        assert_eq!(of("size", "type"), "array");
+        assert_eq!(of("shape", "enum"), json!(["round", "flat"]));
+        assert_eq!(of("shape", "x-cli"), json!({ "positional": 0 }));
+        let both = cmd
+            .clone()
+            .try_get_matches_from(["run", "flat", "left,right"]);
+        let both = both.unwrap();
+        let sides: Vec<&String> = both.get_many("sides").unwrap().collect();
+        assert_eq!(sides, ["left", "right"]);
+        assert_eq!(of("sides", "type"), "string");
+        assert_eq!(of("sides", "enum"), Value::Null);
+        assert_eq!(
+            of("rest", "x-cli"),
+            json!({ "rest": true, "variadic": true })
+        );
+        let matches = cmd.try_get_matches_from(["run"]).unwrap();
+        assert!(matches.get_flag("yes"));
+        assert_eq!(matches.get_count("level"), 2);
     }
 
     #[test]

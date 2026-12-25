@@ -265,7 +265,8 @@ pub fn skip_reason_text(reason: ProfileSkipReason, detail: Option<&str>) -> Stri
 }
 
 /// What [`choose_from_profile`] decided. Every kind carries the `skipped`
-/// entries, a `trace` with a line per entry considered, and a one-line `summary`.
+/// entries, a `trace` that says why each entry reached was taken or skipped,
+/// and a one-line `summary`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Choice {
@@ -277,11 +278,11 @@ pub enum Choice {
         #[serde(rename = "allCooling", skip_serializing_if = "std::ops::Not::not")]
         all_cooling: bool,
         /// The catalogue's warnings about the chosen entry: an unknown or deprecated
-        /// model, an effort moved one step, a context it cannot check.
+        /// model, an effort moved one step, an effort or a context it cannot check.
         warnings: Vec<String>,
         /// The entries passed over, and why.
         skipped: Vec<ProfileSkip>,
-        /// A line per entry considered.
+        /// What preparing the entries found, then why each entry reached was taken or skipped.
         trace: Vec<String>,
         /// The decision in one line.
         summary: String,
@@ -290,7 +291,7 @@ pub enum Choice {
     None {
         /// The entries passed over, and why.
         skipped: Vec<ProfileSkip>,
-        /// A line per entry considered.
+        /// What preparing the entries found, then why each entry reached was taken or skipped.
         trace: Vec<String>,
         /// The decision in one line.
         summary: String,
@@ -299,9 +300,9 @@ pub enum Choice {
     Invalid {
         /// Why each refused entry cannot be used.
         errors: Vec<ProfileEntryError>,
-        /// The entries passed over, and why.
+        /// The wildcards and candidates passed over while preparing, and why; nothing is walked.
         skipped: Vec<ProfileSkip>,
-        /// A line per entry considered.
+        /// What preparing the entries found, a refused entry's error included.
         trace: Vec<String>,
         /// The decision in one line.
         summary: String,
@@ -517,11 +518,11 @@ pub fn ref_profile(r: Ref) -> Profile {
     }
 }
 
-/// The walk's running record: one trace line per entry considered, the
-/// structured skips, and for each skip the position of the prepared entry it
-/// belongs to (`owners`, `None` for a wildcard's own skips). Two entries can
-/// share a text (a duplicate, or a wildcard candidate and a plain entry), so a
-/// skip is matched to its entry by position, never by text.
+/// The walk's running record: the trace lines, the structured skips, and for
+/// each skip the position of the prepared entry it belongs to (`owners`, `None`
+/// for a wildcard's own skips). Two entries can share a text (a duplicate, or a
+/// wildcard candidate and a plain entry), so a skip is matched to its entry by
+/// position, never by text.
 #[derive(Default)]
 struct Walk {
     trace: Vec<String>,
@@ -588,7 +589,8 @@ fn warnings_of(r: &Resolved) -> Vec<String> {
 /// - An error makes the outcome `invalid`, and nothing is chosen: an unknown
 ///   tool, a reference the catalogue knows is impossible, a `[ctx=]` larger
 ///   than the model offers anywhere.
-/// - A warning is traced, and the entry stays.
+/// - A warning is traced, and the entry stays: an unknown or deprecated model,
+///   an effort or a context that could not be checked.
 /// - A skip is traced, and the walk passes over the entry: a withdrawn model, a
 ///   context the model cannot reach on this tool, a tier entry's missing trait,
 ///   a wildcard that expands to nothing.
@@ -597,9 +599,13 @@ fn warnings_of(r: &Resolved) -> Vec<String> {
 /// were only cooling down, the first of those is taken and flagged
 /// `all_cooling`. `none` means nothing was available or cooling.
 ///
-/// The trace has one line per entry considered, and `summary` holds the closing
-/// statement. `skipped` lists every entry passed over, with its reason. It never
-/// holds the chosen entry's own skip; another entry's skip with the same text stays.
+/// The trace starts with what preparing the entries found: wildcard expansions
+/// and candidates passed over, pins, warnings and moved efforts. A line for each
+/// entry the walk reaches follows, with why it was taken or skipped; an entry
+/// that was cooling down and is taken after all has two. `summary` holds the
+/// closing statement. `skipped` lists every entry passed over, with its reason.
+/// It never holds the chosen entry's own skip; another entry's skip with the
+/// same text stays.
 pub fn choose_from_profile(profile: &Profile, ctx: &ChooseContext) -> Choice {
     let prepared = prepare_entries(profile, &ctx.resolve);
     let owners = vec![None; prepared.skipped.len()];

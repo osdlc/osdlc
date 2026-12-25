@@ -1,7 +1,7 @@
 {
   "family": "config-layers",
   "reference": "ts",
-  "referenceVersion": "0.13.2",
+  "referenceVersion": "0.13.3",
   "sections": {
     "value_is_set": {
       "description": "Whether a value counts as set. `input.value` is the value; `input.missing: true` passes no value at all (Rust `None`, TypeScript `undefined`). `expect.set` is the answer.",
@@ -1434,7 +1434,7 @@
             "project_file_exists": false
           },
           "expect": {
-            "message": "this command needs `authority`, and it is not set. The remote server the tool talks to. Set it in an mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
+            "message": "this command needs `authority`, and it is not set. The remote server the tool talks to. Set it in a new mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
           },
           "platforms": [
             "unix"
@@ -1539,7 +1539,7 @@
             "project_file_exists": false
           },
           "expect": {
-            "message": "this command needs `layout`, and it is not set. Where a checkout lands. Set it in the machine config (/cfg/mytool/config.yaml) or an mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
+            "message": "this command needs `layout`, and it is not set. Where a checkout lands. Set it in the machine config (/cfg/mytool/config.yaml) or a new mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
           },
           "platforms": [
             "unix"
@@ -1685,7 +1685,7 @@
             "project_file_exists": false
           },
           "expect": {
-            "message": "this command needs `authority`, and it is not set (or pass --authority). The remote server the tool talks to. Set it in an mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
+            "message": "this command needs `authority`, and it is not set (or pass --authority). The remote server the tool talks to. Set it in a new mytool.yaml at the project root (none above {project_root}); `mytool config scaffold` shows the full shape."
           },
           "platforms": [
             "unix"
@@ -1791,7 +1791,7 @@
             "project_file_exists": false
           },
           "expect": {
-            "message": "`mytool push` needs `other`, and it is not set. Set it in an mytool.yaml at the project root (none above {project_root})."
+            "message": "`mytool push` needs `other`, and it is not set. Set it in a new mytool.yaml at the project root (none above {project_root})."
           },
           "platforms": [
             "unix"

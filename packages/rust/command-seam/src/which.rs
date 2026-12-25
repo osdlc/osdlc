@@ -14,7 +14,11 @@ const DEFAULT_PATH: &str = "/usr/bin:/bin";
 /// `PATH` entry in order: `path` when given, else the parent's `PATH`, else
 /// `/usr/bin:/bin`. An empty or relative entry is resolved against `cwd`, so
 /// `~` is a folder named `~` there, as `execvp` reads it. `None` when nothing
-/// matches, or `binary` is empty or ends in a separator.
+/// matches, or `binary` is empty or ends in a separator (or one and a `.`).
+///
+/// The path found is absolute: a relative `cwd` is taken from the current
+/// directory, as a spawn takes it. When the current directory is gone, only
+/// what needs it is not found.
 ///
 /// The executable test is the [`which`](::which) crate's: on unix a regular
 /// file that `access(X_OK)` allows; on Windows it also tries each `PATHEXT`.
@@ -24,19 +28,28 @@ pub fn which(
     path: Option<&OsStr>,
 ) -> Option<PathBuf> {
     let binary = binary.as_ref();
-    // A name that ends in a separator names a folder, which nothing runs. The
-    // crate would drop the separator and test the file before it.
-    if binary.is_empty() || binary.to_string_lossy().ends_with(std::path::is_separator) {
+    if binary.is_empty() || names_a_folder(binary) {
         return None;
     }
-    let cwd = match cwd {
-        Some(c) => c.to_path_buf(),
-        None => env::current_dir().ok()?,
+    // `None` when the current directory is needed but gone.
+    let base = match cwd {
+        Some(c) if c.is_absolute() => Some(c.to_path_buf()),
+        _ => env::current_dir()
+            .ok()
+            .map(|dir| cwd.map_or(dir.clone(), |c| dir.join(c))),
     };
-    // The crate gets one path at a time, which it resolves against `cwd`. A
+    // The crate gets one path at a time, which it resolves against `base`. A
     // list it would resolve against the process's directory, expanding `~`,
     // and a list cannot hold an entry containing the list separator.
-    let found = |name: PathBuf| ::which::which_in(name, None::<&OsStr>, &cwd).ok();
+    let found = |name: PathBuf| {
+        let base = match &base {
+            Some(base) => base.as_path(),
+            // An absolute path is not resolved, so any base does.
+            None if name.is_absolute() => Path::new(""),
+            None => return None,
+        };
+        ::which::which_in(name, None::<&OsStr>, base).ok()
+    };
     if binary.to_string_lossy().contains(std::path::is_separator) {
         return found(binary.into());
     }
@@ -56,16 +69,16 @@ pub fn which(
 /// the one found. The executable test is the one [`which()`] does.
 ///
 /// A name with a path separator is a path, found as [`which()`] finds it.
-/// `None` when nothing matches, or `binary` is empty or ends in a separator.
+/// `None` when nothing matches, or `binary` is empty or ends in a separator (or
+/// one and a `.`).
 ///
 /// The `absolutePathOnly` option of the TypeScript twin's `which`.
 pub fn which_absolute(binary: impl AsRef<OsStr>, path: Option<&OsStr>) -> Option<PathBuf> {
     let binary = binary.as_ref();
-    let text = binary.to_string_lossy();
-    if binary.is_empty() || text.ends_with(std::path::is_separator) {
+    if binary.is_empty() {
         return None;
     }
-    if text.contains(std::path::is_separator) {
+    if binary.to_string_lossy().contains(std::path::is_separator) {
         return which(binary, None, path);
     }
     let path: OsString = match path {
@@ -75,6 +88,16 @@ pub fn which_absolute(binary: impl AsRef<OsStr>, path: Option<&OsStr>) -> Option
     env::split_paths(&path)
         .filter(|dir| dir.is_absolute())
         .find_map(|dir| ::which::which_in(dir.join(binary), None::<&OsStr>, &dir).ok())
+}
+
+/// Whether `binary` ends in a separator, or in one and a `.`: it names a folder,
+/// which nothing runs. The crate would drop that end of a relative path and test
+/// the file before it.
+fn names_a_folder(binary: &OsStr) -> bool {
+    let text = binary.to_string_lossy();
+    text.strip_suffix('.')
+        .unwrap_or(&text)
+        .ends_with(std::path::is_separator)
 }
 
 #[cfg(all(test, unix))]
@@ -245,11 +268,30 @@ mod tests {
     }
 
     #[test]
+    fn a_relative_cwd_is_taken_from_the_current_directory() {
+        let f = Fixture::new();
+        // The way from the current directory to the fixture, up to `/` and down.
+        let here = env::current_dir().unwrap();
+        let mut relative: PathBuf = here.components().skip(1).map(|_| "..").collect();
+        relative.push(f.root.path().strip_prefix("/").unwrap());
+        let want = f.p("a/tool").canonicalize().unwrap();
+        for found in [
+            which("tool", Some(&relative), Some(OsStr::new("a"))),
+            which("a/tool", Some(&relative), None),
+        ] {
+            let found = found.unwrap();
+            assert!(found.is_absolute(), "{found:?}");
+            assert_eq!(found.canonicalize().unwrap(), want);
+        }
+    }
+
+    #[test]
     fn a_name_that_ends_in_a_separator_is_not_found() {
         let f = Fixture::new();
         f.file("bin/tool", 0o755);
         let root = f.root.path();
         assert_eq!(which("bin/tool/", Some(root), None), None);
+        assert_eq!(which("bin/tool/.", Some(root), None), None);
         assert_eq!(
             which("tool/", Some(root), Some(f.p("bin").as_os_str())),
             None

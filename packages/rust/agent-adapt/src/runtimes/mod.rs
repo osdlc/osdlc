@@ -13,10 +13,10 @@
 //!   live in the runtime's on-disk layout (e.g. `.claude/skills/` for
 //!   Claude Code, `.agents/skills/` for Antigravity).
 //! * **Frontmatter dialect** — whether field names are kebab or snake
-//!   case, which fields to omit, etc. Every adapter but
-//!   [`claude_code`] omits [`crate::AGENT_SKILLS_EXTENSION_FIELDS`]: those
-//!   six keys are Claude Code extensions, and a client that validates
-//!   rather than loads rejects them. Each adapter's module doc says so in
+//!   case, which fields to omit, etc. Every adapter but [`claude_code`]
+//!   omits [`crate::AGENT_SKILLS_EXTENSION_FIELDS`], and [`cursor`] and
+//!   [`pi`] keep one of them: those six keys are not in the specification,
+//!   and a client that validates rather than loads rejects them. Each adapter's module doc says so in
 //!   its own words, because `omit_fields: &[]` reads as "nothing to omit"
 //!   when it in fact meant "nobody wired this yet".
 //! * **Capability opt-in** — a runtime that doesn't support an asset type
@@ -32,9 +32,10 @@
 //! [`hook_renderer_for`], [`mcp_renderer_for`], [`script_renderer_for`] — to
 //! get one back typed to the capability a caller actually needs. There are
 //! six rather than one because the six disagree: [`copilot`] implements
-//! [`crate::CommandCapability`] alone, [`portable`], [`cursor`] and [`pi`]
-//! implement [`crate::SkillCapability`] alone, and [`npm_package`] renders skills,
-//! agents and scripts but has no hooks and no MCP config.
+//! [`crate::CommandCapability`] alone, [`portable`] and [`pi`] implement
+//! [`crate::SkillCapability`] alone, [`cursor`] renders skills and hooks,
+//! [`antigravity`] skills and MCP config, and [`npm_package`] skills, agents
+//! and scripts but no hooks and no MCP config.
 //!
 //! Together they are the whole "which runtime renders what" answer, and
 //! `capabilities::derived_assets` reads all six rather than
@@ -99,9 +100,8 @@ pub fn all() -> Vec<Box<dyn CodingAgentRuntime>> {
     ]
 }
 
-/// Look up a runtime by [`RuntimeId`]. Returns `None` only if a new
-/// variant is added to the enum and this function isn't updated in the
-/// same commit (enforced by the exhaustive match).
+/// Look up a runtime by [`RuntimeId`]. `Some` for every variant: the match
+/// is exhaustive, so a new one does not compile until it has an arm here.
 pub fn for_id(id: RuntimeId) -> Option<Box<dyn CodingAgentRuntime>> {
     Some(match id {
         RuntimeId::ClaudeCode => Box::new(ClaudeCode),
@@ -179,11 +179,11 @@ pub fn redundant_skill_overrides(
 /// `Some` for every runtime whose command format this crate has verified
 /// against its current docs and rendered: Claude Code, Codex CLI,
 /// OpenCode, and GitHub Copilot. `None` for Antigravity (commands become
-/// skills; no command format exists), Amp (no command format
-/// documented), the packaging targets (`NpmPackage`, `Portable` — neither
-/// names a consuming harness to have a command convention), and any future
-/// variant this function isn't updated for in the same commit — a runtime
-/// whose layout is unknown gets `None` rather than a guessed path. See
+/// skills; no command format exists), Amp (no command format documented),
+/// Cursor and Pi (this crate renders no command for either), and the
+/// packaging targets (`NpmPackage`, `Portable` — neither names a consuming
+/// harness to have a command convention). A runtime whose layout is unknown
+/// gets `None` rather than a guessed path. See
 /// [`crate::RuntimePaths::commands_dir`].
 pub fn command_renderer_for(id: RuntimeId) -> Option<Box<dyn CommandCapability>> {
     match id {
@@ -203,8 +203,9 @@ pub fn command_renderer_for(id: RuntimeId) -> Option<Box<dyn CommandCapability>>
 /// Look up a runtime by [`RuntimeId`] as a boxed [`AgentCapability`], the
 /// peer of [`skill_renderer_for`].
 ///
-/// `None` for [`RuntimeId::Antigravity`], whose subagent file format is
-/// undocumented, and for [`RuntimeId::Portable`], a full-stack built-in with no
+/// `None` for [`RuntimeId::Antigravity`], whose subagent file format was
+/// undocumented when its pages were read, for [`RuntimeId::Cursor`] and
+/// [`RuntimeId::Pi`], whose agents this crate does not render, and for [`RuntimeId::Portable`], a full-stack built-in with no
 /// agent layout: the portable Agent Skills shape defines `skills/` and
 /// `AGENTS.md` and has no per-agent file to write. Also `None` for
 /// [`RuntimeId::GithubCopilot`] — see [`crate::runtimes::copilot`]'s module
@@ -255,9 +256,10 @@ pub fn skill_renderer_for(id: RuntimeId) -> Option<Box<dyn SkillCapability>> {
 /// `None` for the rest, where there is nowhere to put a hook.
 ///
 /// Whether the harness on the far side *reads* the file this renders is a
-/// separate question, and the one [`crate::capabilities`]'s hook-event rows
+/// separate question, and the one the hook claims in [`crate::capabilities`]
 /// answer with a source: OpenCode and Amp both take hooks as plugin code
-/// rather than as a config file.
+/// rather than as a config file, and Claude Code reads them from a settings
+/// file or a plugin.
 pub fn hook_renderer_for(id: RuntimeId) -> Option<Box<dyn HookCapability>> {
     match id {
         RuntimeId::ClaudeCode => Some(Box::new(ClaudeCode)),
@@ -295,12 +297,12 @@ pub fn mcp_renderer_for(id: RuntimeId) -> Option<Box<dyn McpCapability>> {
 /// Look up a runtime by [`RuntimeId`] as a boxed [`ScriptCapability`].
 ///
 /// `Some` for every runtime that carries peer scripts beside its assets:
-/// the four hook-capable ones plus [`RuntimeId::NpmPackage`], whose
-/// `scripts/` directory is part of the package layout. `None` for
-/// [`RuntimeId::Portable`] — the Agent Skills shape puts scripts *inside* a
-/// skill folder, not in a target-level directory — and for
-/// [`RuntimeId::GithubCopilot`], which this crate renders commands for and
-/// nothing else.
+/// Claude Code, Codex CLI, OpenCode and Amp, plus [`RuntimeId::NpmPackage`],
+/// whose `scripts/` directory is part of the package layout. `None` for
+/// [`RuntimeId::Portable`], [`RuntimeId::Cursor`], [`RuntimeId::Pi`] and
+/// [`RuntimeId::Antigravity`], where scripts go *inside* a skill folder, not
+/// in a target-level directory, and for [`RuntimeId::GithubCopilot`], which
+/// this crate renders commands for and nothing else.
 pub fn script_renderer_for(id: RuntimeId) -> Option<Box<dyn ScriptCapability>> {
     match id {
         RuntimeId::ClaudeCode => Some(Box::new(ClaudeCode)),
@@ -403,7 +405,7 @@ mod tests {
             RuntimeId::OpenCode,
             RuntimeId::GithubCopilot,
         ] {
-            let renderer = command_renderer_for(id).expect("{id:?} renders commands");
+            let renderer = command_renderer_for(id).expect("renders commands");
             assert_eq!(renderer.id(), id);
         }
         for id in [

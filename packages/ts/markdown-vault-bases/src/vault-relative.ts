@@ -11,9 +11,7 @@ export function vaultRelativePath(vault: string, file: string): string | undefin
   const root = resolve(vault)
   const abs = resolve(file)
   const rel = relative(root, abs)
-  if (leaves(rel) || leaves(relative(nodeGuard.realPath(root), nodeGuard.realPath(abs)))) {
-    return undefined
-  }
+  if (leaves(rel) || !nodeGuard.contains(root, abs)) return undefined
   return rel.split(sep).join('/')
 }
 

@@ -55,9 +55,8 @@ export const realOr = (path: string): string => {
 /**
  * `path`'s real path, or, where it does not resolve, that of the nearest folder
  * above it that does with the rest of `path` after it: what is gone still
- * compares through the links above it. By `realpathSync.native`, not
- * `nodeGuard.realPath`, which keeps the case `path` is written in where the
- * filesystem ignores case: the editors' paths are compared in the disk's (see {@link realOr}).
+ * compares through the links above it. By `realpathSync.native`, which gives the
+ * case each name has on disk where the filesystem ignores case: the editors' paths are compared in the disk's (see {@link realOr}).
  */
 export function realAbove(path: string): string {
   let rest = ''

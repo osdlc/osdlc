@@ -10,7 +10,9 @@
 
 use std::path::Path;
 
-use harness_knowledge::{Accept, KNOWLEDGE_JSON, LookupQuery, SCHEMA_JSON, load_knowledge, lookup};
+use harness_knowledge::{
+    Accept, KNOWLEDGE_JSON, LookupQuery, SCHEMA_JSON, Versioning, load_knowledge, lookup,
+};
 use serde_json::Value;
 
 const TS_DATA: &str = concat!(
@@ -18,7 +20,7 @@ const TS_DATA: &str = concat!(
     "/../../ts/harness-knowledge/data"
 );
 
-const REFRESH: &str = "Refresh the crate's copy: run `pnpm --filter '@osdlc/harness-knowledge' run build` \
+const REFRESH: &str = "Refresh the crate's copy: run `pnpm --filter '@osdlc/harness-knowledge...' run build` \
      from the repository root, which compiles the corpus and copies the file into \
      packages/rust/harness-knowledge/data/ when its values changed, then commit it.";
 
@@ -105,15 +107,35 @@ fn every_value_names_a_known_harness_and_subject() {
 }
 
 #[test]
-fn every_value_in_the_file_is_found_by_lookup_without_error() {
+fn every_value_in_the_file_is_found_by_a_lookup_at_its_own_scope() {
     let k = load_knowledge();
-    let query = LookupQuery::default().with_accept(Accept {
-        weak: true,
-        disputed: true,
-    });
     for v in &k.values {
-        lookup(k, &v.harness, &v.subject, &query)
-            .unwrap_or_else(|e| panic!("{} {}: {e}", v.harness, v.subject));
+        // Any version below `until` will do for a value that has no `since`.
+        let oldest = match k.harnesses[&v.harness].versioning {
+            Versioning::Date => "1970-01-01",
+            _ => "0.0.0-0",
+        };
+        let version = match (&v.scope.since, &v.scope.until) {
+            (Some(since), _) => Some(since.clone()),
+            (None, Some(_)) => Some(oldest.to_owned()),
+            (None, None) => None,
+        };
+        let query = LookupQuery {
+            version,
+            platform: v.scope.platform.first().cloned(),
+            model: v.scope.model.clone(),
+            accept: Accept {
+                weak: true,
+                disputed: true,
+            },
+        };
+        let found = lookup(k, &v.harness, &v.subject, &query)
+            .unwrap_or_else(|e| panic!("{} {}: {e}", v.harness, v.subject))
+            .unwrap_or_else(|| panic!("not found: {}", v.basis));
+        // An undisputed value of the same scope wins over a disputed one.
+        if !v.disputed {
+            assert_eq!(found.basis, v.basis);
+        }
     }
 }
 

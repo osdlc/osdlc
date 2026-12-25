@@ -4,13 +4,13 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { spawnRunner } from '@osdlc/command-seam'
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   deriveMachineId,
@@ -155,6 +155,60 @@ describe('resolveMachineId', () => {
       derived('u'),
     )
   })
+})
+
+describe('a platform probe that fails', () => {
+  test('gives the hostname id for that process only', () => {
+    // Regression: the hostname id was cached, so one `ioreg` that timed out
+    // changed the machine's id for good.
+    const dir = mkdtempSync(join(tmpdir(), 'machine-id-'))
+    try {
+      const path = join(dir, 'machine-id')
+      let out: string | null = null
+      const mac = probe({ platform: 'darwin', run: () => out })
+      expect(resolveMachineId(mac, path)).toBe(deriveMachineId(probe({})))
+      expect(existsSync(path)).toBe(false)
+      out = '"IOPlatformUUID" = "AAAA-BBBB"'
+      expect(resolveMachineId(mac, path)).toBe(derived('AAAA-BBBB'))
+      out = null
+      expect(resolveMachineId(mac, path)).toBe(derived('AAAA-BBBB'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test.skipIf(process.platform === 'win32')(
+    'does not fail because the working directory is gone',
+    async () => {
+      // Regression: `process.cwd()` throws there, and so did `machineId()`.
+      const dir = mkdtempSync(join(tmpdir(), 'machine-id-'))
+      const cwd = vi.spyOn(process, 'cwd').mockImplementation(() => {
+        throw new Error('ENOENT: uv_cwd')
+      })
+      try {
+        writeFileSync(join(dir, 'ioreg'), '#!/bin/sh\necho \'"IOPlatformUUID" = "FAKE-UUID"\'\n', {
+          mode: 0o755,
+        })
+        vi.stubEnv('PATH', `${dir}:/usr/bin:/bin`)
+        vi.stubEnv('XDG_CACHE_HOME', dir)
+        vi.stubEnv('OBSERVE_MACHINE_ID', undefined)
+        vi.stubEnv('SDLC_MACHINE_ID', undefined)
+        vi.doMock('node:os', async (original) => ({
+          ...(await original<typeof import('node:os')>()),
+          platform: () => 'darwin',
+        }))
+        vi.resetModules()
+        const mac = await import('../src/machine.ts')
+        expect(mac.machineId()).toBe(derived('FAKE-UUID'))
+      } finally {
+        cwd.mockRestore()
+        vi.doUnmock('node:os')
+        vi.resetModules()
+        vi.unstubAllEnvs()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
 })
 
 describe('machineIdCachePath', () => {

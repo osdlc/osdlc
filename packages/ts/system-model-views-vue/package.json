@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/system-model-views-vue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Vue 3 components for the system-model views: a graph, an entity detail panel, an overview page and a module treemap, plus a custom element and a treemap SVG renderer.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

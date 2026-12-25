@@ -156,7 +156,8 @@ pub trait Vfs {
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError>;
     /// Creates a directory and its parents.
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError>;
-    /// Whether the path exists.
+    /// Whether the path exists. A link is followed, so a dangling one does
+    /// not; [`Vfs::metadata`] and [`Vfs::is_symlink`] see the link itself.
     fn exists(&self, path: &Path) -> bool;
     /// The size and modification time of a file or directory, without
     /// following a symlink. A path that is not there is a `NotFound` error.
@@ -170,10 +171,11 @@ pub trait Vfs {
     /// `to`.
     ///
     /// The contract is deliberately narrower than `std::fs::rename`: `from`
-    /// must exist, `to` must **not**, and `to`'s parent directory must. POSIX
-    /// rename silently replaces an existing file where Windows refuses to, so
-    /// a seam that passed the platform's answer through would make the same
-    /// swap succeed on one host and fail on another. Refusing an occupied
+    /// must exist, `to` must **not**, and `to`'s parent directory must. The
+    /// platforms replace a file at `to` silently, and differ on what they do
+    /// with a directory there, so a seam that passed the platform's answer
+    /// through would lose a file on every host and make the same swap succeed
+    /// on one host and fail on another. Refusing an occupied
     /// destination everywhere keeps the one calling pattern — rename the old
     /// aside, rename the new in — portable, and that pattern is the whole
     /// reason the method exists: it is the temp-and-rename the marketplace's
@@ -187,6 +189,9 @@ pub trait Vfs {
     /// — know exactly what they expect to remove, and a silent pass on a
     /// missing path would hide the moment they are wrong about it. A caller
     /// that genuinely does not care asks [`Vfs::exists`] first.
+    ///
+    /// The implementations here refuse the root, the current directory and one
+    /// above it (`..`), for [`Vfs::rename`] too.
     fn remove(&self, path: &Path) -> Result<(), VfsError>;
 
     /// Writes `bytes` at `path` only if what is there matches `expect`: the
@@ -318,7 +323,9 @@ impl Vfs for NativeVfs {
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
         let entries = std::fs::read_dir(path).map_err(|e| VfsError::io(path, e))?;
         let mut out = Vec::new();
-        for entry in entries.flatten() {
+        for entry in entries {
+            // A listing that breaks off is an error, never a shorter listing.
+            let entry = entry.map_err(|e| VfsError::io(path, e))?;
             // `DirEntry::file_type` reads the link itself, not its target, so a
             // symlink to a directory is reported as a non-directory and the
             // walk above never follows it.
@@ -348,6 +355,9 @@ impl Vfs for NativeVfs {
     /// Read, check, then [`NativeVfs::write_file`]'s temp file and rename,
     /// with the temp file and the directory flushed to the drive, so the new
     /// bytes survive a power cut.
+    ///
+    /// The check reads through a symlink at `path`, and the write replaces the
+    /// link. So a dangling link counts as absent, for [`Expect::Absent`] too.
     fn write_if(
         &self,
         path: &Path,
@@ -411,9 +421,15 @@ impl Vfs for NativeVfs {
     }
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
+        if always_there(&normalize(from)) {
+            return Err(stays(from));
+        }
+        // Asked first, so a missing source is reported as the source, and a
+        // `NotFound` from the rename below can only be `to`'s parent.
+        std::fs::symlink_metadata(from).map_err(|e| VfsError::io(from, e))?;
         // The occupied-destination refusal is the contract's, not the
-        // platform's: POSIX would replace a file here and Windows would error,
-        // and the seam has to give one answer on both. `symlink_metadata`, so
+        // platform's: `std::fs::rename` would replace a file here.
+        // `symlink_metadata`, so
         // a destination that is a link counts as occupied — the link, not its
         // target, is what a rename onto it would clobber.
         if let Ok(meta) = std::fs::symlink_metadata(to) {
@@ -424,10 +440,17 @@ impl Vfs for NativeVfs {
             };
             return Err(in_the_way(to, what));
         }
-        std::fs::rename(from, to).map_err(|e| VfsError::io(from, e))
+        std::fs::rename(from, to).map_err(|e| {
+            let missing_parent = e.kind() == io::ErrorKind::NotFound;
+            VfsError::io(if missing_parent { to } else { from }, e)
+        })
     }
 
     fn remove(&self, path: &Path) -> Result<(), VfsError> {
+        if always_there(&normalize(path)) {
+            // `remove_dir_all` would empty the directory and then fail.
+            return Err(stays(path));
+        }
         // `symlink_metadata`, so a link is removed as itself: it reports as
         // not-a-directory, `remove_file` unlinks it, and whatever it pointed
         // at is untouched. Following it first would delete the target.
@@ -471,6 +494,8 @@ impl Vfs for NativeVfs {
 /// Faithful to `std::fs` where it matters — writing into a directory that was
 /// never created fails, and rewriting a file keeps its execute bit — so a test
 /// that passes here is not passing on leniency the native path does not have.
+/// The root and the current directory (`.`, which a bare name is written into)
+/// are always there, as on a disk.
 ///
 /// It has no symlinks, so it keeps the trait's lexical [`Vfs::canonicalize`]:
 /// there is nothing here for a resolver to see through, and inventing one would
@@ -480,7 +505,8 @@ impl Vfs for NativeVfs {
 ///
 /// Every write stamps the file with the next tick of a counter that starts at
 /// 1 ms and goes up by 1 ms per write, so a rewrite always reads as changed,
-/// even at the same size, and in whole milliseconds too.
+/// even at the same size, and in whole milliseconds too. A tick that a test
+/// already gave the file by hand is skipped.
 /// [`MemVfs::set_modified_ns`] sets a file's time outright, to the
 /// nanosecond, for a test that wants a particular one. Directories report no
 /// time.
@@ -507,6 +533,12 @@ struct MemFile {
     bytes: Vec<u8>,
     executable: bool,
     modified_ns: Option<i64>,
+}
+
+impl Tree {
+    fn is_dir(&self, path: &Path) -> bool {
+        always_there(path) || self.dirs.contains(path)
+    }
 }
 
 impl MemVfs {
@@ -556,17 +588,24 @@ impl MemVfs {
     /// [`Vfs::write_file`] on a tree already locked, so
     /// [`Vfs::write_if`] can check and write under one lock.
     fn write_locked(&self, inner: &mut Tree, path: PathBuf, bytes: &[u8]) -> Result<(), VfsError> {
-        if inner.dirs.contains(&path) {
-            return Err(in_the_way(&path, "a directory"));
+        if inner.is_dir(&path) {
+            return Err(is_a_directory(&path));
         }
         match path.parent() {
-            Some(parent) if inner.dirs.contains(parent) => {}
+            Some(parent) if inner.is_dir(parent) => {}
             _ => return Err(missing(&path)),
         }
         // Rewriting a file keeps its mode, as an `fs::write` over an existing
         // file does.
-        let executable = inner.files.get(&path).is_some_and(|f| f.executable);
-        let modified_ns = Some(self.next_tick());
+        let old = inner.files.get(&path);
+        let executable = old.is_some_and(|f| f.executable);
+        let old_ms = old.and_then(|f| f.modified_ns).map(ns_to_ms);
+        let mut tick = self.next_tick();
+        if old_ms == Some(ns_to_ms(tick)) {
+            // `set_modified_ns` put the file at this very time.
+            tick = self.next_tick();
+        }
+        let modified_ns = Some(tick);
         inner.files.insert(
             path,
             MemFile {
@@ -591,7 +630,7 @@ impl Vfs for MemVfs {
         let inner = self.tree();
         match inner.files.get(&path) {
             Some(file) => Ok(Metadata::file_ns(file.bytes.len() as u64, file.modified_ns)),
-            None if inner.dirs.contains(&path) => Ok(Metadata::dir_ns(None)),
+            None if inner.is_dir(&path) => Ok(Metadata::dir_ns(None)),
             None => Err(missing(&path)),
         }
     }
@@ -601,7 +640,7 @@ impl Vfs for MemVfs {
         let inner = self.tree();
         match inner.files.get(&path) {
             Some(file) => Ok(file.bytes.clone()),
-            None if inner.dirs.contains(&path) => Err(in_the_way(&path, "a directory")),
+            None if inner.is_dir(&path) => Err(is_a_directory(&path)),
             None => Err(missing(&path)),
         }
     }
@@ -609,7 +648,10 @@ impl Vfs for MemVfs {
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
         let dir = normalize(path);
         let inner = self.tree();
-        if !inner.dirs.contains(&dir) {
+        if inner.files.contains_key(&dir) {
+            return Err(not_a_directory(&dir));
+        }
+        if !inner.is_dir(&dir) {
             return Err(missing(&dir));
         }
         let children = |name: &PathBuf| name.parent() == Some(dir.as_path());
@@ -648,8 +690,8 @@ impl Vfs for MemVfs {
     ) -> Result<WriteOutcome, VfsError> {
         let path = normalize(path);
         let mut inner = self.tree();
-        if inner.dirs.contains(&path) {
-            return Err(in_the_way(&path, "a directory"));
+        if inner.is_dir(&path) {
+            return Err(is_a_directory(&path));
         }
         let current = inner.files.get(&path).map(|f| f.bytes.as_slice());
         match check(current, bytes, expect) {
@@ -671,7 +713,7 @@ impl Vfs for MemVfs {
         let mut ancestors: Vec<&Path> = path.ancestors().collect();
         ancestors.reverse();
         for ancestor in ancestors {
-            if ancestor.as_os_str().is_empty() {
+            if always_there(ancestor) {
                 continue;
             }
             if inner.files.contains_key(ancestor) {
@@ -685,7 +727,7 @@ impl Vfs for MemVfs {
     fn exists(&self, path: &Path) -> bool {
         let path = normalize(path);
         let inner = self.tree();
-        inner.dirs.contains(&path) || inner.files.contains_key(&path)
+        inner.is_dir(&path) || inner.files.contains_key(&path)
     }
 
     fn is_executable(&self, path: &Path) -> bool {
@@ -708,20 +750,23 @@ impl Vfs for MemVfs {
     fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
         let from = normalize(from);
         let to = normalize(to);
+        if always_there(&from) {
+            return Err(stays(&from));
+        }
         let mut inner = self.tree();
 
         let moving_file = inner.files.contains_key(&from);
-        if !moving_file && !inner.dirs.contains(&from) {
+        if !moving_file && !inner.is_dir(&from) {
             return Err(missing(&from));
         }
         if inner.files.contains_key(&to) {
             return Err(in_the_way(&to, "a file"));
         }
-        if inner.dirs.contains(&to) {
+        if inner.is_dir(&to) {
             return Err(in_the_way(&to, "a directory"));
         }
         match to.parent() {
-            Some(parent) if inner.dirs.contains(parent) => {}
+            Some(parent) if inner.is_dir(parent) => {}
             _ => return Err(missing(&to)),
         }
 
@@ -763,11 +808,14 @@ impl Vfs for MemVfs {
 
     fn remove(&self, path: &Path) -> Result<(), VfsError> {
         let path = normalize(path);
+        if always_there(&path) {
+            return Err(stays(&path));
+        }
         let mut inner = self.tree();
         if inner.files.remove(&path).is_some() {
             return Ok(());
         }
-        if !inner.dirs.contains(&path) {
+        if !inner.is_dir(&path) {
             return Err(missing(&path));
         }
         inner.dirs.retain(|d| !d.starts_with(&path));
@@ -799,11 +847,15 @@ impl Vfs for MemVfs {
 /// permissions, a read-only mount, or a full disk. A preview can report
 /// `written` where a real run fails with `io`.
 ///
+/// Nor does it see through links to its own changes. The overlay knows a path
+/// by its [`normalize`]d text, so a write to `link/a.md` is not seen at
+/// `real/a.md`, and `link/../a.md` is read as `a.md`. A relative link that
+/// was renamed is still followed from its old place.
+///
 /// # The captured bytes
 ///
 /// [`PreviewVfs::into_writes`] hands back exactly what would have landed, per
-/// path. Nothing in the publish path consumes it today — a
-/// a caller may only want the plan.
+/// path. A caller that only wants the plan leaves it alone.
 pub struct PreviewVfs<'a> {
     under: &'a dyn Vfs,
     overlay: RefCell<Overlay>,
@@ -854,13 +906,18 @@ pub enum PlannedOp {
 
 #[derive(Debug, Default)]
 struct Overlay {
+    /// Directories the run created. One that was already there is not here:
+    /// it is still the one underneath, with its time, and may be a link.
     dirs: BTreeSet<PathBuf>,
     files: BTreeMap<PathBuf, PreviewWrite>,
-    /// Bytes a rename relocated, at their post-rename paths. A separate map
-    /// from `files` so [`PreviewVfs::into_writes`] stays what its name says:
-    /// a renamed file was moved by the run, not written by it, and reporting
-    /// it as a write would double-count what `ops` already carries.
+    /// Bytes the run wrote and then renamed, at their post-rename paths. A
+    /// separate map from `files` so [`PreviewVfs::into_writes`] stays what its
+    /// name says: `ops` already carries the rename, and reporting the file as
+    /// a write at its new path would count it twice.
     moved: BTreeMap<PathBuf, PreviewWrite>,
+    /// Where a rename moved something that is underneath: the new path, and
+    /// the path underneath that still answers for it and for all below it.
+    relocated: BTreeMap<PathBuf, PathBuf>,
     /// Execute-bit changes to files this overlay did *not* write. The
     /// chmod-only path is a real publish outcome, and a later read has to see
     /// it without the file underneath being touched.
@@ -868,7 +925,8 @@ struct Overlay {
     /// Roots a remove — or the outbound half of a rename — took away.
     /// Tombstones over the tree underneath: a path at or below one is gone
     /// from the merged view unless an overlay map re-created it afterwards,
-    /// which is why every consultation checks the maps before this set.
+    /// which is why every consultation checks the maps before this set. A
+    /// relocation at the same path or nearer outranks it.
     removed: BTreeSet<PathBuf>,
     /// Every rename and remove, in call order — the half of the plan that is
     /// operations rather than bytes.
@@ -876,21 +934,95 @@ struct Overlay {
 }
 
 impl Overlay {
-    /// Is this path at or below a tombstoned root? `true` means "gone
-    /// *underneath*", not "gone" — the overlay maps outrank it, and callers
-    /// consult them first.
-    fn suppressed(&self, path: &Path) -> bool {
-        path.ancestors().any(|a| self.removed.contains(a))
+    /// The path underneath that answers for `path` where `files`, `moved` and
+    /// `dirs` do not, or `None` when the run took it away. The overlay maps
+    /// outrank this, and callers consult them first.
+    fn source(&self, path: &Path) -> Option<PathBuf> {
+        for ancestor in path.ancestors() {
+            if let Some(source) = self.relocated.get(ancestor) {
+                return Some(rebase(path, ancestor, source));
+            }
+            if self.removed.contains(ancestor) {
+                return None;
+            }
+        }
+        // `normalize` folds `.` to the empty path, which no filesystem opens.
+        Some(if path.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            path.to_path_buf()
+        })
     }
 
-    /// Drops every overlay entry at or under `root` — what both mutations do
-    /// to the space they vacate, so a stale capture cannot shadow the
-    /// tombstone that replaces it.
+    /// What the run itself wrote at `path`, renamed since or not.
+    fn written(&self, path: &Path) -> Option<&PreviewWrite> {
+        self.files.get(path).or_else(|| self.moved.get(path))
+    }
+
+    /// Takes `root` out of the merged view: every overlay entry at or under
+    /// it, so a stale capture cannot shadow the tombstone that replaces it.
     fn vacate(&mut self, root: &Path) {
         self.files.retain(|p, _| !p.starts_with(root));
         self.moved.retain(|p, _| !p.starts_with(root));
+        self.relocated.retain(|p, _| !p.starts_with(root));
         self.modes.retain(|p, _| !p.starts_with(root));
         self.dirs.retain(|p| !p.starts_with(root));
+        self.removed.retain(|p| !p.starts_with(root));
+        self.removed.insert(root.to_path_buf());
+    }
+
+    /// Moves the overlay's entries at and under `from` to `to`, and leaves
+    /// `from` vacated. `source` is the path underneath that answered for
+    /// `from`, when there is one.
+    fn relocate(&mut self, from: &Path, to: &Path, source: Option<PathBuf>) {
+        // Nothing was at `to`, so a tombstone below it is about a tree that is
+        // no longer in the merged view. One at `to` itself still counts.
+        self.removed.retain(|p| p == to || !p.starts_with(to));
+        for (path, write) in under(&self.moved, from) {
+            self.moved.insert(rebase(&path, from, to), write);
+        }
+        for (path, write) in under(&self.files, from) {
+            self.moved.insert(rebase(&path, from, to), write);
+        }
+        for (path, yes) in under(&self.modes, from) {
+            self.modes.insert(rebase(&path, from, to), yes);
+        }
+        for (path, source) in under(&self.relocated, from) {
+            self.relocated.insert(rebase(&path, from, to), source);
+        }
+        let below = |set: &BTreeSet<PathBuf>| -> Vec<PathBuf> {
+            set.iter()
+                .filter(|p| p.starts_with(from))
+                .cloned()
+                .collect()
+        };
+        for path in below(&self.dirs) {
+            self.dirs.insert(rebase(&path, from, to));
+        }
+        for path in below(&self.removed) {
+            self.removed.insert(rebase(&path, from, to));
+        }
+        self.vacate(from);
+        if let Some(source) = source {
+            self.relocated.insert(to.to_path_buf(), source);
+        }
+    }
+}
+
+/// The entries of `map` at or under `root`.
+fn under<T: Clone>(map: &BTreeMap<PathBuf, T>, root: &Path) -> Vec<(PathBuf, T)> {
+    map.iter()
+        .filter(|(p, _)| p.starts_with(root))
+        .map(|(p, value)| (p.clone(), value.clone()))
+        .collect()
+}
+
+/// `path`, which is at or under `from`, with `from` replaced by `to`.
+fn rebase(path: &Path, from: &Path, to: &Path) -> PathBuf {
+    match path.strip_prefix(from) {
+        // Joining an empty rest would leave a trailing separator.
+        Ok(rest) if !rest.as_os_str().is_empty() => to.join(rest),
+        _ => to.to_path_buf(),
     }
 }
 
@@ -908,9 +1040,9 @@ impl<'a> PreviewVfs<'a> {
     ///
     /// Only genuine writes: a file the run left alone is absent, one it merely
     /// chmod'd is absent, and so is content a rename merely relocated — the
-    /// renames and removals are [`PreviewVfs::operations`]' to report, and a
-    /// write the run itself later renamed away or removed reports where the
-    /// merged view says it ended up, not where it briefly was.
+    /// renames and removals are [`PreviewVfs::operations`]' to report. A
+    /// write the run itself later renamed or removed is absent too, at both
+    /// paths; [`Vfs::read_file`] on the preview still gives the renamed bytes.
     pub fn into_writes(self) -> BTreeMap<PathBuf, PreviewWrite> {
         self.overlay.into_inner().files
     }
@@ -925,141 +1057,108 @@ impl<'a> PreviewVfs<'a> {
         self.overlay.borrow().ops.clone()
     }
 
-    /// Is this a directory in the merged view?
-    ///
-    /// [`Vfs`] has no `is_dir`, so a successful listing stands in for one —
-    /// which is exactly the question a write has to answer about its parent.
+    /// Is this a directory in the merged view, or a link to one? What a write
+    /// has to ask about its parent.
     fn is_dir(&self, path: &Path) -> bool {
-        {
+        let source = {
             let overlay = self.overlay.borrow();
             if overlay.dirs.contains(path) {
                 return true;
             }
-            if overlay.suppressed(path) {
+            if overlay.written(path).is_some() {
                 return false;
             }
+            overlay.source(path)
+        };
+        let Some(source) = source else {
+            return false;
+        };
+        match self.under.metadata(&source) {
+            Ok(meta) if !meta.is_symlink => meta.is_dir,
+            // Through the link. A host that cannot resolve one may still list
+            // what it points at.
+            _ => {
+                self.under
+                    .canonicalize(&source)
+                    .and_then(|target| self.under.metadata(&target))
+                    .is_ok_and(|meta| meta.is_dir)
+                    || self.under.read_dir(&source).is_ok()
+            }
         }
-        self.under.read_dir(path).is_ok()
     }
 
-    /// Is this a file in the merged view? A path that exists and cannot be
-    /// listed.
-    fn is_file(&self, path: &Path) -> bool {
-        {
-            let overlay = self.overlay.borrow();
-            if overlay.files.contains_key(path) || overlay.moved.contains_key(path) {
-                return true;
-            }
-            if overlay.suppressed(path) {
-                return false;
-            }
-        }
-        self.under.exists(path) && self.under.read_dir(path).is_err()
+    /// Is anything at `path` in the merged view, a dangling link included?
+    /// What a rename and a removal ask, where [`Vfs::exists`] follows links.
+    fn is_occupied(&self, path: &Path) -> bool {
+        self.metadata(path).is_ok() || self.exists(path)
     }
 
-    /// Reads a subtree out of the merged view — every directory, and every
-    /// file's bytes and bit, relative to `root`. What a rename has to take
-    /// with it, gathered *before* the tombstone lands and makes these paths
-    /// unreadable.
-    fn collect(
-        &self,
-        root: &Path,
-        relative: &Path,
-        dirs: &mut Vec<PathBuf>,
-        files: &mut Vec<(PathBuf, PreviewWrite)>,
-    ) -> Result<(), VfsError> {
-        for entry in self.read_dir(&root.join(relative))? {
-            let rel = relative.join(&entry.name);
-            if entry.is_dir {
-                dirs.push(rel.clone());
-                self.collect(root, &rel, dirs, files)?;
-            } else {
-                let path = root.join(&rel);
-                files.push((
-                    rel,
-                    PreviewWrite {
-                        bytes: self.read_file(&path)?,
-                        executable: self.is_executable(&path),
-                    },
-                ));
-            }
-        }
-        Ok(())
+    /// Is `path` itself a directory in the merged view, and not a link to one?
+    fn is_real_dir(&self, path: &Path) -> bool {
+        self.is_dir(path) && !self.metadata(path).is_ok_and(|meta| meta.is_symlink)
     }
 }
 
+/// An error from a relocated path, named by the path that was asked for.
+fn named(path: &Path, e: VfsError) -> VfsError {
+    VfsError::io(path, e.into_io_error())
+}
+
 impl Vfs for PreviewVfs<'_> {
-    /// What the overlay wrote or moved reports its captured size and no
-    /// time: it was never written anywhere that keeps one.
+    /// What the run wrote or created reports its captured size and no time:
+    /// it was never written anywhere that keeps one. What it only renamed
+    /// reports what the tree underneath does, as a rename keeps the time.
     fn metadata(&self, path: &Path) -> Result<Metadata, VfsError> {
         let path = normalize(path);
-        {
-            let overlay = self.overlay.borrow();
-            if let Some(file) = overlay
-                .files
-                .get(&path)
-                .or_else(|| overlay.moved.get(&path))
-            {
-                return Ok(Metadata::file_ns(file.bytes.len() as u64, None));
-            }
-            if overlay.dirs.contains(&path) {
-                return Ok(Metadata::dir_ns(None));
-            }
-            if overlay.suppressed(&path) {
-                return Err(missing(&path));
-            }
+        let overlay = self.overlay.borrow();
+        if let Some(file) = overlay.written(&path) {
+            return Ok(Metadata::file_ns(file.bytes.len() as u64, None));
         }
-        self.under.metadata(&path)
+        if overlay.dirs.contains(&path) {
+            return Ok(Metadata::dir_ns(None));
+        }
+        let source = overlay.source(&path).ok_or_else(|| missing(&path))?;
+        self.under.metadata(&source).map_err(|e| named(&path, e))
     }
 
     fn read_file(&self, path: &Path) -> Result<Vec<u8>, VfsError> {
         let path = normalize(path);
-        {
-            let overlay = self.overlay.borrow();
-            if let Some(file) = overlay
-                .files
-                .get(&path)
-                .or_else(|| overlay.moved.get(&path))
-            {
-                return Ok(file.bytes.clone());
-            }
-            if overlay.suppressed(&path) {
-                return Err(missing(&path));
-            }
+        let overlay = self.overlay.borrow();
+        if let Some(file) = overlay.written(&path) {
+            return Ok(file.bytes.clone());
         }
-        self.under.read_file(&path)
+        if overlay.dirs.contains(&path) {
+            return Err(is_a_directory(&path));
+        }
+        let source = overlay.source(&path).ok_or_else(|| missing(&path))?;
+        self.under.read_file(&source).map_err(|e| named(&path, e))
     }
 
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
         let dir = normalize(path);
         let overlay = self.overlay.borrow();
+        if overlay.written(&dir).is_some() {
+            return Err(not_a_directory(&dir));
+        }
         // A name written here shadows the same name underneath, which is what
         // makes the merged listing agree with the merged reads.
         let mut names: BTreeMap<String, bool> = BTreeMap::new();
-        if overlay.suppressed(&dir) {
-            // Gone underneath: it lists only if the overlay re-created it,
-            // and then it lists only what the overlay holds.
-            if !overlay.dirs.contains(&dir) {
-                return Err(missing(&dir));
-            }
-        } else {
-            match self.under.read_dir(&dir) {
-                Ok(entries) => {
-                    for entry in entries {
-                        // A tombstoned child is out of the merged view; one
-                        // the run re-created comes back in the overlay passes.
-                        if !overlay.suppressed(&dir.join(&entry.name)) {
-                            names.insert(entry.name, entry.is_dir);
-                        }
-                    }
+        // A directory the run created holds only what the overlay holds.
+        if !overlay.dirs.contains(&dir) {
+            let source = overlay.source(&dir).ok_or_else(|| missing(&dir))?;
+            for entry in self.under.read_dir(&source).map_err(|e| named(&dir, e))? {
+                // A tombstoned child is out of the merged view; one the run
+                // re-created comes back in the overlay passes.
+                if overlay.source(&dir.join(&entry.name)).is_some() {
+                    names.insert(entry.name, entry.is_dir);
                 }
-                // Unreadable underneath is only an error if this overlay has
-                // not created the directory itself.
-                Err(e) if !overlay.dirs.contains(&dir) => return Err(e),
-                Err(_) => {}
             }
         }
         let child_of = |p: &&PathBuf| p.parent() == Some(dir.as_path());
+        for (moved, source) in overlay.relocated.iter().filter(|(p, _)| child_of(p)) {
+            let is_dir = self.under.metadata(source).is_ok_and(|meta| meta.is_dir);
+            names.insert(leaf(moved), is_dir);
+        }
         for created in overlay.dirs.iter().filter(child_of) {
             names.insert(leaf(created), true);
         }
@@ -1079,17 +1178,25 @@ impl Vfs for PreviewVfs<'_> {
 
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
         let path = normalize(path);
-        if self.is_dir(&path) {
-            return Err(in_the_way(&path, "a directory"));
+        // A link to a directory is replaced, as `NativeVfs` replaces it.
+        if self.is_real_dir(&path) {
+            return Err(is_a_directory(&path));
         }
         match path.parent() {
             Some(parent) if self.is_dir(parent) => {}
             _ => return Err(missing(&path)),
         }
         // A rewrite preserves the mode, as `fs::write` over an existing file
-        // does — including when the file it is rewriting is underneath.
-        let executable = self.is_executable(&path);
-        self.overlay.borrow_mut().files.insert(
+        // does — including when the file it is rewriting is underneath. The
+        // bits of a directory behind a link are not a file's.
+        let executable = !self.is_dir(&path) && self.is_executable(&path);
+        let replaces_link = self.is_symlink(&path);
+        let mut overlay = self.overlay.borrow_mut();
+        if replaces_link {
+            // What was reached through the link is not below the new file.
+            overlay.vacate(&path);
+        }
+        overlay.files.insert(
             path,
             PreviewWrite {
                 bytes: bytes.to_vec(),
@@ -1123,10 +1230,11 @@ impl Vfs for PreviewVfs<'_> {
         let mut ancestors: Vec<&Path> = path.ancestors().collect();
         ancestors.reverse();
         for ancestor in ancestors {
-            if ancestor.as_os_str().is_empty() {
+            // One that is there stays what it is, a link to a directory too.
+            if always_there(ancestor) || self.is_dir(ancestor) {
                 continue;
             }
-            if self.is_file(ancestor) {
+            if self.is_occupied(ancestor) {
                 return Err(in_the_way(ancestor, "a file"));
             }
             self.overlay
@@ -1139,45 +1247,40 @@ impl Vfs for PreviewVfs<'_> {
 
     fn exists(&self, path: &Path) -> bool {
         let path = normalize(path);
-        {
-            let overlay = self.overlay.borrow();
-            if overlay.files.contains_key(&path)
-                || overlay.moved.contains_key(&path)
-                || overlay.dirs.contains(&path)
-            {
-                return true;
-            }
-            if overlay.suppressed(&path) {
-                return false;
-            }
-        }
-        self.under.exists(&path)
+        let overlay = self.overlay.borrow();
+        overlay.written(&path).is_some()
+            || overlay.dirs.contains(&path)
+            || overlay
+                .source(&path)
+                .is_some_and(|source| self.under.exists(&source))
     }
 
     fn is_executable(&self, path: &Path) -> bool {
         let path = normalize(path);
-        let here = {
-            let overlay = self.overlay.borrow();
-            match overlay
-                .files
+        let overlay = self.overlay.borrow();
+        if let Some(file) = overlay.written(&path) {
+            return file.executable;
+        }
+        // Gone is not executable — asking underneath would answer for a file
+        // the merged view no longer has.
+        overlay.source(&path).is_some_and(|source| {
+            overlay
+                .modes
                 .get(&path)
-                .or_else(|| overlay.moved.get(&path))
-            {
-                Some(file) => Some(file.executable),
-                // Gone is not executable — asking underneath would answer for
-                // a file the merged view no longer has.
-                None if overlay.suppressed(&path) => Some(false),
-                None => overlay.modes.get(&path).copied(),
-            }
-        };
-        here.unwrap_or_else(|| self.under.is_executable(&path))
+                .copied()
+                .unwrap_or_else(|| self.under.is_executable(&source))
+        })
     }
 
     fn set_executable(&self, path: &Path, yes: bool) -> Result<(), VfsError> {
         let path = normalize(path);
         // Asked before the mutable borrow, because the filesystem underneath
-        // must not be consulted while this overlay is held open.
-        let exists_underneath = self.under.exists(&path);
+        // must not be consulted while this overlay is held open to change.
+        let exists_underneath = self
+            .overlay
+            .borrow()
+            .source(&path)
+            .is_some_and(|source| self.under.exists(&source));
         let mut overlay = self.overlay.borrow_mut();
         if let Some(file) = overlay.files.get_mut(&path) {
             file.executable = yes;
@@ -1189,7 +1292,7 @@ impl Vfs for PreviewVfs<'_> {
         }
         // Nothing to chmod: never created here, and gone or absent underneath
         // — the same refusal `MemVfs` and `NativeVfs` give.
-        if overlay.suppressed(&path) || !exists_underneath {
+        if !exists_underneath {
             return Err(missing(&path));
         }
         overlay.modes.insert(path, yes);
@@ -1199,15 +1302,19 @@ impl Vfs for PreviewVfs<'_> {
     /// Captured, not performed: the merged view moves, the plan records it,
     /// and the tree underneath never learns. The preconditions are the same
     /// ones the real implementations enforce, asked of the merged view, so a
-    /// dry run refuses exactly where a real run would.
+    /// dry run refuses exactly where a real run would. A link moves as the
+    /// link it is.
     fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
         let from = normalize(from);
         let to = normalize(to);
-        if !self.exists(&from) {
+        if always_there(&from) {
+            return Err(stays(&from));
+        }
+        if !self.is_occupied(&from) {
             return Err(missing(&from));
         }
-        if self.exists(&to) {
-            let what = if self.is_dir(&to) {
+        if self.is_occupied(&to) {
+            let what = if self.is_real_dir(&to) {
                 "a directory"
             } else {
                 "a file"
@@ -1218,38 +1325,20 @@ impl Vfs for PreviewVfs<'_> {
             Some(parent) if self.is_dir(parent) => {}
             _ => return Err(missing(&to)),
         }
-
-        if self.is_dir(&from) {
-            if to.starts_with(&from) {
-                return Err(into_itself(&from));
-            }
-            // Materialised out of the merged view before the overlay changes:
-            // once the tombstone lands, these paths read as gone.
-            let mut dirs = Vec::new();
-            let mut files = Vec::new();
-            self.collect(&from, Path::new(""), &mut dirs, &mut files)?;
-            let mut overlay = self.overlay.borrow_mut();
-            overlay.vacate(&from);
-            overlay.removed.insert(from.clone());
-            overlay.dirs.insert(to.clone());
-            for rel in dirs {
-                overlay.dirs.insert(to.join(rel));
-            }
-            for (rel, write) in files {
-                overlay.moved.insert(to.join(rel), write);
-            }
-            overlay.ops.push(PlannedOp::Rename { from, to });
-        } else {
-            let write = PreviewWrite {
-                bytes: self.read_file(&from)?,
-                executable: self.is_executable(&from),
-            };
-            let mut overlay = self.overlay.borrow_mut();
-            overlay.vacate(&from);
-            overlay.removed.insert(from.clone());
-            overlay.moved.insert(to.clone(), write);
-            overlay.ops.push(PlannedOp::Rename { from, to });
+        if to.starts_with(&from) && self.is_real_dir(&from) {
+            return Err(into_itself(&from));
         }
+
+        let mut overlay = self.overlay.borrow_mut();
+        // What the run wrote or created moves with the overlay's own entries;
+        // anything else is still underneath, and is not read to be moved.
+        let source = if overlay.written(&from).is_some() || overlay.dirs.contains(&from) {
+            None
+        } else {
+            overlay.source(&from)
+        };
+        overlay.relocate(&from, &to, source);
+        overlay.ops.push(PlannedOp::Rename { from, to });
         Ok(())
     }
 
@@ -1257,42 +1346,43 @@ impl Vfs for PreviewVfs<'_> {
     /// in the plan.
     fn remove(&self, path: &Path) -> Result<(), VfsError> {
         let path = normalize(path);
-        if !self.exists(&path) {
+        if always_there(&path) {
+            return Err(stays(&path));
+        }
+        if !self.is_occupied(&path) {
             return Err(missing(&path));
         }
         let mut overlay = self.overlay.borrow_mut();
         overlay.vacate(&path);
-        overlay.removed.insert(path.clone());
         overlay.ops.push(PlannedOp::Remove { path });
         Ok(())
     }
 
     /// Answered like [`PreviewVfs::canonicalize`] — from the tree underneath,
     /// with the path as written — except where the overlay has spoken: what a
-    /// preview writes or moves is bytes, never a link, and what it tombstoned
-    /// has nothing left to be one. The overlay is keyed by normalised spelling.
+    /// preview writes is bytes, never a link, what it renamed is what it was
+    /// at its old path, and what it tombstoned has nothing left to be one. The
+    /// overlay is keyed by normalised spelling.
     fn is_symlink(&self, path: &Path) -> bool {
-        {
-            let key = normalize(path);
-            let overlay = self.overlay.borrow();
-            if overlay.files.contains_key(&key)
-                || overlay.moved.contains_key(&key)
-                || overlay.dirs.contains(&key)
-                || overlay.suppressed(&key)
-            {
-                return false;
-            }
+        let key = normalize(path);
+        let overlay = self.overlay.borrow();
+        if overlay.written(&key).is_some() || overlay.dirs.contains(&key) {
+            return false;
         }
-        self.under.is_symlink(path)
+        match overlay.source(&key) {
+            None => false,
+            Some(source) if source == key => self.under.is_symlink(path),
+            Some(source) => self.under.is_symlink(&source),
+        }
     }
 
     /// Asked of the tree underneath, always.
     ///
     /// The overlay holds bytes, not links, and nothing it invents is on disk to
-    /// resolve — so a directory this preview created answers "not there", and
-    /// the caller walks up to an ancestor that is. That is what makes a dry
-    /// run's containment check the same check a real run performs: both are
-    /// asking the one filesystem that has links in it.
+    /// resolve — so a directory this preview created or renamed answers "not
+    /// there", and the caller walks up to an ancestor that is. That is what
+    /// makes a dry run's containment check the same check a real run performs:
+    /// both are asking the one filesystem that has links in it.
     fn canonicalize(&self, path: &Path) -> Result<PathBuf, VfsError> {
         self.under.canonicalize(path)
     }
@@ -1302,9 +1392,24 @@ impl Vfs for PreviewVfs<'_> {
         self.under.sees_links()
     }
 
-    /// Asked of the tree underneath, like [`PreviewVfs::canonicalize`].
+    /// Answered like [`PreviewVfs::is_symlink`]. A link the run renamed is
+    /// read at its old path, because its text did not change, and one it
+    /// removed or wrote over is there no more.
     fn read_link(&self, path: &Path) -> Result<PathBuf, VfsError> {
-        self.under.read_link(path)
+        let key = normalize(path);
+        let overlay = self.overlay.borrow();
+        if overlay.written(&key).is_some() || overlay.dirs.contains(&key) {
+            return Err(VfsError::new(
+                path,
+                io::ErrorKind::InvalidInput,
+                "not a link",
+            ));
+        }
+        match overlay.source(&key) {
+            None => Err(missing(path)),
+            Some(source) if source == key => self.under.read_link(path),
+            Some(source) => self.under.read_link(&source).map_err(|e| named(path, e)),
+        }
     }
 }
 
@@ -1314,14 +1419,22 @@ impl Vfs for PreviewVfs<'_> {
 /// is also why it is the default [`Vfs::canonicalize`] rather than an answer a
 /// host can rely on to see through a link. Public so a host that overrides
 /// `canonicalize` only some of the time can fall back to the same answer.
+///
+/// A `..` that nothing in front of it can take stays (`../a` is `../a`), and
+/// one at the root is the root. The current directory is the empty path, which
+/// joins and compares as nothing.
 pub fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
             Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                _ if out.has_root() => {}
+                _ => out.push(".."),
+            },
             other => out.push(other.as_os_str()),
         }
     }
@@ -1337,6 +1450,12 @@ fn system_time_ns(t: std::time::SystemTime) -> Option<i64> {
         Ok(d) => i64::try_from(d.as_nanos()).ok(),
         Err(e) => i64::try_from(e.duration().as_nanos()).ok().map(|ns| -ns),
     }
+}
+
+/// Whether a normalised path names a directory no filesystem is without: the
+/// root, the current directory (the empty path) or one above it (`..`).
+fn always_there(path: &Path) -> bool {
+    !path.components().any(|c| matches!(c, Component::Normal(_)))
 }
 
 fn leaf(path: &Path) -> String {
@@ -1360,6 +1479,22 @@ fn in_the_way(path: &Path, what: &str) -> VfsError {
             format!("{what} is already there"),
         ),
     )
+}
+
+fn stays(path: &Path) -> VfsError {
+    VfsError::new(
+        path,
+        io::ErrorKind::InvalidInput,
+        "cannot move or remove the root, the current directory or one above it",
+    )
+}
+
+fn is_a_directory(path: &Path) -> VfsError {
+    VfsError::new(path, io::ErrorKind::IsADirectory, "is a directory")
+}
+
+fn not_a_directory(path: &Path) -> VfsError {
+    VfsError::new(path, io::ErrorKind::NotADirectory, "not a directory")
 }
 
 fn into_itself(path: &Path) -> VfsError {
@@ -1471,6 +1606,18 @@ mod time_tests {
 #[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
+
+    /// The names in a directory, sorted.
+    fn names(vfs: &dyn Vfs, dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = vfs
+            .read_dir(dir)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        names.sort();
+        names
+    }
 
     /// The behaviour both implementations owe callers, run against each so the
     /// in-memory one cannot drift into being more forgiving than the real one.
@@ -2275,5 +2422,479 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"target");
         assert!(!NativeVfs.is_symlink(&link));
         assert_eq!(std::fs::read(&link).unwrap(), b"replaced");
+    }
+
+    #[test]
+    fn a_bare_name_is_a_file_in_the_current_directory() {
+        // As on a disk, where `.` is always there to write into.
+        let mem = MemVfs::new();
+        mem.insert("a.md", "alpha").unwrap();
+        mem.write_file(Path::new("./b.md"), b"bravo").unwrap();
+        mem.rename(Path::new("b.md"), Path::new("c.md")).unwrap();
+        assert!(mem.exists(Path::new(".")));
+        assert!(mem.metadata(Path::new(".")).unwrap().is_dir);
+        assert_eq!(names(&mem, Path::new(".")), ["a.md", "c.md"]);
+        // So is the root.
+        mem.write_file(Path::new("/r.md"), b"r").unwrap();
+        assert_eq!(names(&mem, Path::new("/")), ["r.md"]);
+        // Anything else has to be created first.
+        assert!(mem.write_file(Path::new("d/x.md"), b"x").is_err());
+
+        let preview = PreviewVfs::over(&mem);
+        preview.write_file(Path::new("d.md"), b"delta").unwrap();
+        assert_eq!(names(&preview, Path::new(".")), ["a.md", "c.md", "d.md"]);
+    }
+
+    #[test]
+    fn the_root_and_the_current_directory_are_not_moved_or_removed() {
+        fn check(vfs: &dyn Vfs) {
+            for path in [".", "a/..", "..", "/"].map(Path::new) {
+                let e = vfs.remove(path).unwrap_err();
+                assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{e}");
+                let e = vfs.rename(path, Path::new("/new")).unwrap_err();
+                assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{e}");
+            }
+            // Nothing went with them.
+            assert!(vfs.exists(Path::new("/v/a.md")) && vfs.exists(Path::new("b.md")));
+        }
+        let mem = MemVfs::new();
+        mem.insert("/v/a.md", "a").unwrap();
+        mem.insert("b.md", "b").unwrap();
+        check(&mem);
+        let preview = PreviewVfs::over(&mem);
+        preview.write_file(Path::new("/v/c.md"), b"c").unwrap();
+        check(&preview);
+        assert!(preview.operations().is_empty());
+        assert_eq!(preview.into_writes().len(), 1);
+
+        // On disk with paths that are harmless if this ever breaks: a rename
+        // of `.` fails, and a directory that is not there has no `..`.
+        #[cfg(unix)]
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let e = NativeVfs.rename(Path::new("."), &tmp.path().join("x"));
+            assert_eq!(e.unwrap_err().kind(), io::ErrorKind::InvalidInput);
+            let e = NativeVfs.remove(Path::new("no-such-directory/.."));
+            assert_eq!(e.unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn a_preview_of_the_real_current_directory_takes_a_bare_name() {
+        // `cargo test` runs in the crate's directory.
+        let preview = PreviewVfs::over(&NativeVfs);
+        assert!(preview.exists(Path::new(".")));
+        assert!(names(&preview, Path::new(".")).contains(&"Cargo.toml".to_owned()));
+        let new = Path::new("no-such-file-here.md");
+        preview.write_file(new, b"x").unwrap();
+        assert_eq!(preview.read_file(new).unwrap(), b"x");
+        assert!(!new.exists());
+    }
+
+    #[test]
+    fn normalize_keeps_a_parent_segment_that_has_nothing_to_take() {
+        for (path, want) in [
+            ("../a", "../a"),
+            ("../../a", "../../a"),
+            ("a/../../b", "../b"),
+            ("./../a/..", ".."),
+            ("a/..", ""),
+            ("/../a", "/a"),
+            ("/a/../../b", "/b"),
+        ] {
+            assert_eq!(normalize(Path::new(path)), Path::new(want), "{path}");
+        }
+
+        // So a preview reads the file that was asked for, not its namesake in
+        // the current directory.
+        let mem = MemVfs::new();
+        mem.insert("a.md", "here").unwrap();
+        mem.insert("../a.md", "above").unwrap();
+        let preview = PreviewVfs::over(&mem);
+        assert_eq!(preview.read_file(Path::new("../a.md")).unwrap(), b"above");
+        assert_eq!(names(&mem, Path::new(".")), ["a.md"]);
+    }
+
+    #[test]
+    fn a_file_where_a_directory_belongs_is_not_a_missing_path() {
+        // The kinds `std::fs` gives on every Unix, from all three.
+        fn check(vfs: &dyn Vfs, base: &Path) {
+            let (dir, file) = (base.join("dir"), base.join("dir/file"));
+            vfs.create_dir_all(&dir).unwrap();
+            vfs.write_file(&file, b"x").unwrap();
+            let kind = |r: Result<(), VfsError>| r.unwrap_err().kind();
+            assert_eq!(
+                kind(vfs.read_dir(&file).map(drop)),
+                io::ErrorKind::NotADirectory
+            );
+            assert_eq!(
+                kind(vfs.read_file(&dir).map(drop)),
+                io::ErrorKind::IsADirectory
+            );
+            assert_eq!(
+                kind(vfs.write_file(&dir, b"x")),
+                io::ErrorKind::IsADirectory
+            );
+            for expect in [Expect::Any, Expect::Absent, Expect::Etag("stale")] {
+                assert_eq!(
+                    kind(vfs.write_if(&dir, b"x", expect).map(drop)),
+                    io::ErrorKind::IsADirectory
+                );
+            }
+        }
+        check(&MemVfs::new(), Path::new("/w"));
+        check(&PreviewVfs::over(&MemVfs::new()), Path::new("/w"));
+        #[cfg(unix)]
+        check(&NativeVfs, tempfile::tempdir().unwrap().path());
+    }
+
+    #[test]
+    fn a_mem_vfs_rewrite_moves_a_time_that_was_set_by_hand() {
+        let vfs = MemVfs::new();
+        let note = Path::new("/v/a.md");
+        vfs.insert(note, "alpha").unwrap();
+        // Where the next write's tick would land.
+        vfs.set_modified_ns(note, Some(2_000_001)).unwrap();
+        let before = vfs.metadata(note).unwrap();
+        vfs.write_file(note, b"omega").unwrap();
+        let after = vfs.metadata(note).unwrap();
+        assert_ne!(after.modified_ms(), before.modified_ms());
+    }
+
+    #[test]
+    fn native_rename_names_the_path_that_is_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, gone) = (tmp.path().join("a.md"), tmp.path().join("gone.md"));
+        NativeVfs.write_file(&a, b"a").unwrap();
+        let no_parent = tmp.path().join("absent/a.md");
+        let e = NativeVfs.rename(&a, &no_parent).unwrap_err();
+        assert!(e.is_not_found());
+        assert_eq!(e.path(), no_parent);
+        let e = NativeVfs.rename(&gone, &a).unwrap_err();
+        assert!(e.is_not_found());
+        assert_eq!(e.path(), gone);
+    }
+
+    /// A process that ended and was not waited for has a `/proc/<pid>/net`
+    /// that opens and then fails to list.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn native_read_dir_reports_a_listing_that_breaks_off() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let proc = PathBuf::from(format!("/proc/{}", child.id()));
+        // `Z` in the third field: ended, not waited for.
+        let ended = || std::fs::read_to_string(proc.join("stat")).is_ok_and(|s| s.contains(") Z "));
+        for _ in 0..1_000 {
+            if ended() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let net = proc.join("net");
+        // Without `/proc`, or where ended children are cleaned up at once,
+        // there is nothing to list. Not every kernel fails this way either.
+        if ended()
+            && let Ok(mut entries) = std::fs::read_dir(&net)
+            && entries.any(|e| e.is_err())
+        {
+            assert_eq!(NativeVfs.read_dir(&net).unwrap_err().path(), net);
+        }
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn preview_create_dir_all_leaves_what_is_already_there_as_it_is() {
+        let mem = MemVfs::new();
+        mem.insert("/v/a.md", "a").unwrap();
+        let preview = PreviewVfs::over(&mem);
+        preview.create_dir_all(Path::new("/v/new/deep")).unwrap();
+        assert_eq!(names(&preview, Path::new("/v")), ["a.md", "new"]);
+
+        #[cfg(unix)]
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let link = tmp.path().join("link");
+            std::fs::create_dir(tmp.path().join("real")).unwrap();
+            std::os::unix::fs::symlink(tmp.path().join("real"), &link).unwrap();
+            let before = NativeVfs.metadata(tmp.path()).unwrap();
+
+            let preview = PreviewVfs::over(&NativeVfs);
+            preview.create_dir_all(&link.join("new")).unwrap();
+            // Still a link, so a walk still does not descend into it.
+            assert!(preview.is_symlink(&link));
+            assert!(preview.metadata(&link).unwrap().is_symlink);
+            let listing = preview.read_dir(tmp.path()).unwrap();
+            assert!(listing.iter().any(|e| e.name == "link" && !e.is_dir));
+            assert_eq!(names(&preview, &link), ["new"]);
+            // And a directory that was there keeps its time.
+            assert_eq!(preview.metadata(tmp.path()).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn a_preview_rename_keeps_the_time_and_what_the_run_did_below() {
+        let mem = MemVfs::new();
+        for name in ["a", "b", "c"] {
+            mem.insert(format!("/v/old/{name}.md"), name).unwrap();
+        }
+        mem.insert("/v/new/stale.md", "stale").unwrap();
+        let time = mem.metadata(Path::new("/v/old/a.md")).unwrap();
+
+        let preview = PreviewVfs::over(&mem);
+        preview.remove(Path::new("/v/new/stale.md")).unwrap();
+        preview.remove(Path::new("/v/new")).unwrap();
+        preview.remove(Path::new("/v/old/b.md")).unwrap();
+        preview
+            .write_file(Path::new("/v/old/c.md"), b"changed")
+            .unwrap();
+        preview
+            .set_executable(Path::new("/v/old/a.md"), true)
+            .unwrap();
+        preview
+            .rename(Path::new("/v/old"), Path::new("/v/new"))
+            .unwrap();
+
+        assert_eq!(names(&preview, Path::new("/v")), ["new"]);
+        assert_eq!(names(&preview, Path::new("/v/new")), ["a.md", "c.md"]);
+        let a = Path::new("/v/new/a.md");
+        assert_eq!(preview.metadata(a).unwrap(), time);
+        assert!(preview.is_executable(a));
+        assert_eq!(
+            preview.read_file(Path::new("/v/new/c.md")).unwrap(),
+            b"changed"
+        );
+        // Out of the moved tree again, and back to the first name.
+        preview.rename(a, Path::new("/v/old")).unwrap();
+        assert_eq!(preview.read_file(Path::new("/v/old")).unwrap(), b"a");
+        assert_eq!(names(&preview, Path::new("/v/new")), ["c.md"]);
+        // An error names the path asked for, not the one underneath.
+        let gone = Path::new("/v/new/gone.md");
+        assert_eq!(preview.read_file(gone).unwrap_err().path(), gone);
+        assert!(preview.into_writes().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_preview_treats_a_link_as_the_real_run_does() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("tree")).unwrap();
+        std::fs::create_dir_all(root.join("real")).unwrap();
+        std::fs::write(root.join("real/a.md"), "a").unwrap();
+        symlink(root.join("real"), root.join("tree/dir")).unwrap();
+        symlink("missing.md", root.join("tree/dangling")).unwrap();
+
+        // A tree with links moves whole, links and all.
+        let preview = PreviewVfs::over(&NativeVfs);
+        let moved = root.join("moved");
+        preview.rename(&root.join("tree"), &moved).unwrap();
+        assert_eq!(names(&preview, &moved), ["dangling", "dir"]);
+        assert!(preview.is_symlink(&moved.join("dir")));
+        assert!(preview.is_symlink(&moved.join("dangling")));
+        assert_eq!(
+            preview.read_link(&moved.join("dangling")).unwrap(),
+            Path::new("missing.md")
+        );
+        assert_eq!(preview.read_file(&moved.join("dir/a.md")).unwrap(), b"a");
+
+        // A dangling link is in the way of a rename, and can be removed.
+        let preview = PreviewVfs::over(&NativeVfs);
+        let dangling = root.join("tree/dangling");
+        let e = preview.rename(&root.join("real"), &dangling).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert!(preview.create_dir_all(&dangling).is_err());
+        preview.remove(&dangling).unwrap();
+        assert_eq!(names(&preview, &root.join("tree")), ["dir"]);
+        assert!(preview.read_link(&dangling).unwrap_err().is_not_found());
+
+        // A link renamed by itself is read at its new path only, also where
+        // another link was before.
+        let dir = root.join("tree/dir");
+        preview.rename(&dir, &dangling).unwrap();
+        assert!(preview.read_link(&dir).unwrap_err().is_not_found());
+        assert_eq!(preview.read_link(&dangling).unwrap(), root.join("real"));
+
+        // A write replaces a link to a directory, with a plain file's mode.
+        let preview = PreviewVfs::over(&NativeVfs);
+        preview.write_file(&dir, b"file").unwrap();
+        assert_eq!(preview.read_file(&dir).unwrap(), b"file");
+        assert!(!preview.is_symlink(&dir));
+        assert!(!preview.is_executable(&dir));
+        let e = preview.read_link(&dir).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::InvalidInput);
+        assert!(!preview.exists(&dir.join("a.md")));
+        assert_eq!(std::fs::read(root.join("real/a.md")).unwrap(), b"a");
+    }
+
+    /// A tree with one directory that may be entered and not listed, and one
+    /// file that may not be read. Not made with `chmod`, which a test run as
+    /// root would not notice.
+    #[test]
+    fn a_preview_needs_no_more_access_than_the_real_run() {
+        struct Closed(MemVfs);
+        impl Closed {
+            fn open(&self, path: &Path) -> Result<(), VfsError> {
+                if path.ends_with("closed") || path.ends_with("closed.md") {
+                    let denied = io::ErrorKind::PermissionDenied;
+                    return Err(VfsError::new(path, denied, "denied"));
+                }
+                Ok(())
+            }
+        }
+        impl Vfs for Closed {
+            fn read_file(&self, path: &Path) -> Result<Vec<u8>, VfsError> {
+                self.open(path)?;
+                self.0.read_file(path)
+            }
+            fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
+                self.open(path)?;
+                self.0.read_dir(path)
+            }
+            fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
+                self.0.write_file(path, bytes)
+            }
+            fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
+                self.0.create_dir_all(path)
+            }
+            fn exists(&self, path: &Path) -> bool {
+                self.0.exists(path)
+            }
+            fn metadata(&self, path: &Path) -> Result<Metadata, VfsError> {
+                self.0.metadata(path)
+            }
+            fn is_executable(&self, path: &Path) -> bool {
+                self.0.is_executable(path)
+            }
+            fn set_executable(&self, path: &Path, yes: bool) -> Result<(), VfsError> {
+                self.0.set_executable(path, yes)
+            }
+            fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
+                self.0.rename(from, to)
+            }
+            fn remove(&self, path: &Path) -> Result<(), VfsError> {
+                self.0.remove(path)
+            }
+            fn write_if(
+                &self,
+                path: &Path,
+                bytes: &[u8],
+                expect: Expect<'_>,
+            ) -> Result<WriteOutcome, VfsError> {
+                write_if_by_check(self, path, bytes, expect)
+            }
+            fn write_if_guarantee(&self) -> WriteIfGuarantee {
+                WriteIfGuarantee::CheckThenWrite
+            }
+        }
+
+        let tree = Closed(MemVfs::new());
+        tree.0.insert("/v/closed/a.md", "a").unwrap();
+        tree.0.insert("/v/b/closed.md", "secret").unwrap();
+        let preview = PreviewVfs::over(&tree);
+        // A directory that cannot be listed is still a directory.
+        preview.create_dir_all(Path::new("/v/closed/new")).unwrap();
+        preview
+            .write_file(Path::new("/v/closed/new/c.md"), b"c")
+            .unwrap();
+        // Moving a file reads none of it.
+        preview
+            .rename(Path::new("/v/b"), Path::new("/v/d"))
+            .unwrap();
+        assert_eq!(names(&preview, Path::new("/v/d")), ["closed.md"]);
+        assert_eq!(
+            preview
+                .read_file(Path::new("/v/d/closed.md"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+
+    /// What a caller can see of the tree at `root`: every path three deep.
+    fn seen(vfs: &dyn Vfs, root: &Path) -> Vec<String> {
+        let mut paths = vec![root.to_path_buf()];
+        let mut level = paths.clone();
+        for _ in 0..3 {
+            level = level
+                .iter()
+                .flat_map(|dir| ["a", "b", "c"].map(|name| dir.join(name)))
+                .collect();
+            paths.extend(level.iter().cloned());
+        }
+        paths
+            .iter()
+            .map(|path| {
+                let listing = vfs.read_dir(path).ok().map(|mut entries| {
+                    entries.sort_by(|x, y| x.name.cmp(&y.name));
+                    entries
+                });
+                let meta = vfs.metadata(path).ok().map(|m| (m.len, m.is_dir));
+                format!(
+                    "{} {} {:?} {:?} {listing:?} {meta:?}",
+                    path.display(),
+                    vfs.exists(path),
+                    vfs.read_file(path).ok(),
+                    listing.is_none() && vfs.is_executable(path),
+                )
+            })
+            .collect()
+    }
+
+    /// Random runs, each against a tree and against a preview of its twin:
+    /// every call answers alike, the two look the same after it, and the tree
+    /// under the preview never changes.
+    #[test]
+    fn a_preview_answers_as_the_real_run_does() {
+        // A fixed xorshift sequence.
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 20) as usize % n
+        };
+        let root = Path::new("/t");
+        for round in 0..200 {
+            let (real, under) = (MemVfs::new(), MemVfs::new());
+            let preview = PreviewVfs::over(&under);
+            let mut before = Vec::new();
+            for step in 0..14 {
+                let mut path = || {
+                    (0..=next(3)).fold(root.to_path_buf(), |p, _| p.join(["a", "b", "c"][next(3)]))
+                };
+                let (one, two) = (path(), path());
+                let bytes = vec![b'x'; next(9)];
+                let call = next(10);
+                let run = |vfs: &dyn Vfs| -> Result<Option<WriteOutcome>, io::ErrorKind> {
+                    let done = match call {
+                        0..=2 => vfs.write_file(&one, &bytes),
+                        3 | 4 => vfs.create_dir_all(&one),
+                        5 | 6 => vfs.rename(&one, &two),
+                        7 => vfs.remove(&one),
+                        // Of a file: the two differ on a directory's bits.
+                        8 if vfs.read_file(&one).is_err() => Ok(()),
+                        8 => vfs.set_executable(&one, bytes.len() % 2 == 0),
+                        _ => {
+                            return vfs
+                                .write_if(&one, &bytes, Expect::Absent)
+                                .map(Some)
+                                .map_err(|e| e.kind());
+                        }
+                    };
+                    done.map(|()| None).map_err(|e| e.kind())
+                };
+                if step < 6 {
+                    // The tree both runs start from.
+                    let _ = (run(&real), run(&under));
+                    before = seen(&under, root);
+                    continue;
+                }
+                let at = format!("round {round}, step {step}: {call} {one:?} {two:?}");
+                assert_eq!(run(&preview), run(&real), "{at}");
+                assert_eq!(seen(&preview, root), seen(&real, root), "{at}");
+            }
+            assert_eq!(seen(&under, root), before);
+        }
     }
 }

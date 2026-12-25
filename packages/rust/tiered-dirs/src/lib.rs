@@ -76,10 +76,10 @@
 //!
 //! # `scratch` is not a home
 //!
-//! [`TieredDirs::scratch`] returns the platform temp directory. It wraps
-//! `std::env::temp_dir()` and adds nothing to it. It exists so that "no direct
-//! OS path call outside this crate" can be checked with a search, with no
-//! exception.
+//! [`TieredDirs::scratch`] returns the platform temp directory:
+//! `std::env::temp_dir()`, or `/tmp` when an empty or relative `TMPDIR` makes
+//! that relative. It exists so that "no direct OS path call outside this
+//! crate" can be checked with a search, with no exception.
 //!
 //! It has no tier, and it is not [`Home::Runtime`]. Scratch holds state that
 //! does not outlive a single call, such as a temp file a command writes and
@@ -439,10 +439,15 @@ pub enum Error {
 /// folders on Windows, for one), so a tier named after one would land on that
 /// home's root. Windows and macOS paths ignore case, so `State` is refused too.
 ///
+/// Two names that Windows treats specially are accepted: a device name such as
+/// `con`, and a name that ends in `.`, which Windows drops. So `state.` names
+/// the `state` folder there.
+///
 /// Matches the TypeScript package's `isValidSegment`.
-/// [`TieredDirs::with_base_dirs`], [`TieredDirs::suite`], [`Dir::scoped`] and
-/// [`Dir::app`] apply it themselves. This function is for callers that want
-/// the check without building a path.
+/// [`TieredDirs::with_base_dirs`], [`TieredDirs::suite`],
+/// [`TieredDirs::standalone`], [`Dir::scoped`] and [`Dir::app`] apply it
+/// themselves. This function is for callers that want the check without
+/// building a path.
 ///
 /// **Stability:** stable in 0.x.
 pub fn is_valid_segment(key: &str) -> bool {
@@ -696,7 +701,9 @@ impl BaseDirs {
     ///
     /// The `XDG_*` variables are read through the same environment as the
     /// override variables. A relative `XDG_*` value is ignored, as the XDG
-    /// spec says. The macOS Native and Windows cells come from `dirs`.
+    /// spec says. `~` is [`home_dir`]. The Windows cells come from `dirs`. Off
+    /// Windows, scratch is `/tmp` when an empty or relative `TMPDIR` makes
+    /// `std::env::temp_dir()` relative.
     ///
     /// Runtime follows durable: when the runtime variable is unset but durable
     /// is moved by step 1 or 2, runtime is `<durable>/run`, never the OS
@@ -766,8 +773,8 @@ impl BaseDirs {
 
     /// [`BaseDirs::from_env`] with every variable read through `var`
     /// instead of the process environment: the override variables, the
-    /// convention variable and `XDG_*`. The home directory and the macOS
-    /// Native and Windows cells still come from the platform. A test uses this
+    /// convention variable and `XDG_*`. The home directory, the temp directory
+    /// and the Windows cells still come from the platform. A test uses this
     /// to try every precedence case without changing the process env. It
     /// applies neither test rule, so [`ResolveOptions::test_root`] has no
     /// effect here.
@@ -825,7 +832,7 @@ impl BaseDirs {
         };
         let scratch = read(vars.scratch)?
             .or_else(|| from_root(|r| &r.scratch))
-            .or_else(|| Some(std::env::temp_dir()));
+            .or_else(|| Some(temp_dir()));
         Self::from_parts(durable, config, cache, state, logs, runtime, scratch)
     }
 
@@ -890,8 +897,8 @@ impl BaseDirs {
     }
 
     /// The XDG layout under `home`, with the `XDG_*` variables read through
-    /// `var`: the [`Convention::Xdg`] table, on any OS. Scratch is
-    /// `std::env::temp_dir()`.
+    /// `var`: the [`Convention::Xdg`] table, on any OS. Scratch is the
+    /// platform temp directory, as in [`BaseDirs::from_env`].
     ///
     /// Each home is its `XDG_*` variable when that holds an absolute path,
     /// else its default under `home`. A relative value is ignored, as the XDG
@@ -911,7 +918,7 @@ impl BaseDirs {
             runtime: xdg_var(&var, "XDG_RUNTIME_DIR")
                 .unwrap_or_else(|| durable.join(RUNTIME_FALLBACK_SEGMENT)),
             durable,
-            scratch: std::env::temp_dir(),
+            scratch: temp_dir(),
         }
     }
 
@@ -961,6 +968,22 @@ fn xdg_var(var: impl Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf
         .filter(|path| path.is_absolute())
 }
 
+/// `std::env::temp_dir()`, made absolute by [`absolute_temp`].
+fn temp_dir() -> PathBuf {
+    absolute_temp(std::env::temp_dir())
+}
+
+/// `temp`, or `/tmp` when it is relative. On Unix `std::env::temp_dir()` is
+/// `TMPDIR` as given, so an empty or relative one would put scratch in the
+/// working directory. The TypeScript package also falls back to `/tmp`.
+fn absolute_temp(temp: PathBuf) -> PathBuf {
+    if cfg!(unix) && temp.is_relative() {
+        PathBuf::from("/tmp")
+    } else {
+        temp
+    }
+}
+
 /// The OS defaults for one convention, before any override. A `None` is a
 /// base directory this machine lacks; for runtime it means `<durable>/run`.
 struct OsDefaults {
@@ -986,10 +1009,11 @@ impl From<BaseDirs> for OsDefaults {
 }
 
 /// The user's home directory, or `None` when `dirs` finds none or reports a
-/// relative one. A relative `HOME` counts as unset: every path built on it
-/// would land in the working directory. An empty `HOME` is already unset in
-/// `dirs`. Unlike the TypeScript package, this does not then ask the OS
-/// account for its home, because that lookup needs `unsafe` code.
+/// relative one. With `HOME` unset or empty, `dirs` asks the OS account for its
+/// home on Linux and macOS. With a relative `HOME` this returns `None`, because
+/// every path built on it would land in the working directory. The TypeScript
+/// package uses the account's home there too. This crate does not, because
+/// `dirs` offers no way to ask for it and the lookup needs `unsafe` code.
 ///
 /// The counterpart of `homeDir` in `@osdlc/tiered-dirs`. On Windows `dirs`
 /// reads the profile folder from the OS, not `USERPROFILE`.
@@ -1071,7 +1095,8 @@ fn os_defaults(convention: Convention, var: impl Fn(&str) -> Option<OsString>) -
 /// to `%LOCALAPPDATA%\state`. It is machine-local, so it need not roam. That
 /// puts it beside each tier's cache folder under the same root, never the same
 /// folder. [`is_valid_segment`] refuses `state`, `logs` and `run` as segments,
-/// so no tier folder can be another home's root.
+/// so no tier folder is another home's root, except through a trailing `.`,
+/// which it accepts and Windows drops.
 #[cfg(windows)]
 #[allow(
     clippy::disallowed_methods,
@@ -1103,8 +1128,9 @@ fn os_defaults(_convention: Convention, var: impl Fn(&str) -> Option<OsString>) 
 /// in a rustdoc temp dir and gets no default. [`EnvVars::require_override`]
 /// catches it when a test runner sets that variable.
 ///
-/// The start time stops a later process with the same pid from using this
-/// one's leftover files. Callers that read the environment themselves, such as a
+/// `<temp>` is the platform temp directory, as in [`BaseDirs::from_env`]. The
+/// start time stops a later process with the same pid from using this one's
+/// leftover files. Callers that read the environment themselves, such as a
 /// product-tier layer, use this to apply the same default.
 ///
 /// **Stability:** stable in 0.x.
@@ -1118,9 +1144,8 @@ pub fn test_root() -> Option<&'static Path> {
         let started = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        (under_runner && in_deps).then(|| {
-            std::env::temp_dir().join(format!("tiered-dirs-test-{}-{started}", std::process::id()))
-        })
+        (under_runner && in_deps)
+            .then(|| temp_dir().join(format!("tiered-dirs-test-{}-{started}", std::process::id())))
     })
     .as_deref()
 }
@@ -2023,7 +2048,7 @@ mod tests {
             os.state,
             os.logs,
             os.runtime,
-            Some(std::env::temp_dir()),
+            Some(temp_dir()),
         ) else {
             return;
         };
@@ -2032,11 +2057,11 @@ mod tests {
         assert_eq!(from_vars(&[("EXAMPLE_ROOT", "")]).unwrap(), os);
     }
 
-    /// A relative home (`HOME=.`) counts as unset. An empty one is unset in
-    /// `dirs` already.
+    /// A relative home (`HOME=.`) is no home. For an empty `HOME`, `dirs`
+    /// gives the OS account's home.
     #[cfg(not(windows))]
     #[test]
-    fn a_relative_home_counts_as_unset() {
+    fn a_relative_home_is_no_home() {
         for relative in [".", "home", "../h", "./h"] {
             assert_eq!(absolute_home(Some(PathBuf::from(relative))), None);
         }
@@ -2047,7 +2072,18 @@ mod tests {
         );
     }
 
-    /// The Native table off Linux comes from `dirs` and Apple's places.
+    /// An empty or relative `TMPDIR` reaches this crate as a relative path.
+    /// `tests/temp_dir.rs` sets the variable for real.
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_temp_dir_falls_back_to_tmp() {
+        for relative in ["", ".", "tmp", "../t"] {
+            assert_eq!(absolute_temp(PathBuf::from(relative)), Path::new("/tmp"));
+        }
+        assert_eq!(absolute_temp(PathBuf::from("/t")), Path::new("/t"));
+    }
+
+    /// The Native table on macOS is Apple's places under the home directory.
     #[cfg(target_os = "macos")]
     #[test]
     #[allow(

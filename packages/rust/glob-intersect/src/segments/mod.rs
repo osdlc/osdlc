@@ -94,8 +94,9 @@ pub fn matches<P: AsRef<str>, Q: AsRef<str>>(
 ///
 /// A segment of the witness may be the empty string — legal here, since this
 /// layer answers in segment vectors. The path API's [`crate::witness`]
-/// stringifies, and skips a vector whose LAST segment is empty: [`crate::parse`]
-/// normalizes a trailing separator back off, so no path string spells it.
+/// joins the segments into a string, and skips a vector of two or more whose
+/// LAST segment is empty: [`crate::parse`] drops one trailing separator, so the
+/// joined string would read back as a shorter path.
 ///
 /// Turns "these overlap" into "these overlap at X". The witness is free — it is
 /// the path the engine already walked to prove [`intersects`].

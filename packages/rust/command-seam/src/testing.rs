@@ -126,7 +126,10 @@ pub fn fake_never_exited(reason: StopReason) -> CommandResult {
         StopReason::Signal => (Some(15), None),
         StopReason::Output => (Some(9), Some("fake: output")),
     };
-    CommandResult::stopped(reason).stop_details(signal, error.map(str::to_string))
+    let mut result = CommandResult::stopped(reason).stop_details(signal, error.map(str::to_string));
+    // As the real runner marks a run it stopped.
+    result.output_incomplete = matches!(reason, StopReason::Timeout | StopReason::Output);
+    result
 }
 
 #[cfg(test)]
@@ -202,9 +205,12 @@ mod tests {
         let r = fake_never_exited(StopReason::Timeout);
         assert_eq!(r.signal(), Some(9));
         assert_eq!(r.stop().unwrap().error.as_deref(), Some("fake: timeout"));
+        assert!(r.output_incomplete);
+        assert!(fake_never_exited(StopReason::Output).output_incomplete);
         let r = fake_never_exited(StopReason::Signal);
         assert_eq!(r.signal(), Some(15));
         assert_eq!(r.stop().unwrap().error, None);
+        assert!(!r.output_incomplete);
         assert!(matches!(
             fake_never_exited(StopReason::Abort).outcome,
             Outcome::Stopped(_)

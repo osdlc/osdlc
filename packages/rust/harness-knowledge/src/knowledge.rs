@@ -8,8 +8,9 @@ use serde_json::{Map, Value};
 
 use crate::versions::Versioning;
 
-/// The compiled knowledge file this crate ships, as text: the same file
-/// `@osdlc/harness-knowledge` ships as `data/harness-knowledge.json`.
+/// The compiled knowledge file this crate ships, as text: the same values
+/// `@osdlc/harness-knowledge` ships as `data/harness-knowledge.json`. The
+/// commit its links name can be another one.
 ///
 /// The crate keeps its own copy under `data/`, because a published crate
 /// cannot read outside its folder. A test checks that the copy holds what
@@ -33,15 +34,18 @@ pub struct Scope {
     pub model: Option<String>,
 }
 
-/// How strongly the corpus states a value.
+/// How strongly the corpus states a value. It follows the best evidence for the
+/// value, and can be lower, as when other evidence disputes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Strength {
-    /// Stated by the vendor's code or documentation and confirmed.
+    /// Rests on a run, the source or help text.
     Strong,
-    /// Stated, not confirmed.
+    /// Rests on documentation or a changelog, or on stronger evidence taken a
+    /// step down.
     Moderate,
-    /// Inferred or thinly sourced. [`crate::lookup`] skips it unless accepted.
+    /// Rests on an issue, a third-party page or an inference, or on better
+    /// evidence taken down. [`crate::lookup`] skips it unless accepted.
     Weak,
 }
 
@@ -149,6 +153,9 @@ pub struct Knowledge {
 
 impl Knowledge {
     /// Parses a knowledge file, such as one a caller compiled from the corpus.
+    ///
+    /// Only the shape is checked: keys it does not know are ignored, and a
+    /// `schema` other than `1` is accepted. [`SCHEMA_JSON`] is stricter.
     ///
     /// # Errors
     ///
