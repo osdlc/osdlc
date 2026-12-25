@@ -151,7 +151,8 @@ export function syncCorpus(root: string): SyncReport {
 
 /**
  * The real paths of the corpora the corpus at `root` names in `extends` or `references` that
- * resolve, those referenced in place left out. Reads only the root file, to order a `sync` of several corpora: a parent is checked as
+ * resolve, those referenced in place left out.
+ * Reads only the root file, to order a `sync` of several corpora: a parent is checked as
  * the corpus loads, so its copy must be fresh too.
  */
 export function namedRoots(root: string): string[] {

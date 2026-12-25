@@ -258,28 +258,30 @@ export interface Corpus {
   warnings: ValidationProblem[]
 }
 
-/** A corpus whose sources are being loaded. */
+/** A corpus being loaded, or loaded and waiting for its cycle. */
 interface Frame {
   corpus: Corpus
-  /** Whether the corpus below it on the stack names it in place. */
-  inPlace: boolean
-  /** The lowest place on the stack that this corpus reaches. */
+  /** Its number in the order the corpora were met. */
+  index: number
+  /** The lowest number among the corpora, of those not yet finished, that it is known to reach. */
   low: number
 }
 
 /**
  * The corpora loaded while validating one corpus. Corpora that name each other in place form a
- * cycle, and none of them can be checked before all are loaded. So one that reaches a corpus still
- * on the stack waits, and is finished with the lowest corpus of its cycle: Tarjan's algorithm for
+ * cycle, and none of them can be checked before all are loaded. So one that reaches a corpus met
+ * before it waits, and is finished with the first corpus of its cycle: Tarjan's algorithm for
  * strongly connected components.
  */
 export interface Loader {
+  /** How many corpora were met. */
+  met: number
   /** The corpora loaded and checked, by real path. */
   done: Map<string, Corpus>
   /** The chain being loaded. */
   stack: Frame[]
-  /** The corpora loaded whose cycle is not, each with the lowest place on the stack it reaches. */
-  waiting: { corpus: Corpus; low: number }[]
+  /** The corpora loaded that wait for one on the stack. */
+  waiting: Frame[]
 }
 
 /** What `validateCorpus` found in one corpus. */
@@ -638,12 +640,11 @@ export function chain(type: Type): Type[] {
 /**
  * Read the root file, the corpora it names, the types and their records, checking everything but
  * links. Each corpus named in `extends` or `references` is loaded and checked in full, once per
- * `loader`. `inPlace` says that the corpus on top of the stack names this one in place.
+ * `loader`.
  */
 export function load(
   root: string,
-  loader: Loader = { done: new Map(), stack: [], waiting: [] },
-  inPlace = false,
+  loader: Loader = { met: 0, done: new Map(), stack: [], waiting: [] },
 ): Corpus {
   const pkg = rootPackage(root)
   const { files, dirs, nested, nestedFiles, symlinks, problems } = walk(root)
@@ -688,9 +689,9 @@ export function load(
   }
   c.extensions = top.extensions
   c.rootFile = top.file
-  const place = loader.stack.length
   const before = loader.waiting.length
-  const frame: Frame = { corpus: c, inPlace, low: place }
+  const index = loader.met++
+  const frame: Frame = { corpus: c, index, low: index }
   loader.stack.push(frame)
   readSources(c, top.file, top.data, 'extends', loader)
   readSources(c, top.file, top.data, 'references', loader)
@@ -713,9 +714,9 @@ export function load(
   readRecords(c, files, dirs, top.extensions, schemaFiles)
 
   const below = loader.stack.at(-1)
-  if (frame.low < place && below !== undefined) {
+  if (frame.low < index && below !== undefined) {
     below.low = Math.min(below.low, frame.low)
-    loader.waiting.push({ corpus: c, low: frame.low })
+    loader.waiting.push(frame)
     return c
   }
   // Every corpus of the cycle is loaded. The caller checks `c` itself.
@@ -891,35 +892,29 @@ function readSources(
       fail(c, 'source_unresolved', rootFile, at, r.problem)
       continue
     }
-    const cycle = (names: string[]): void =>
-      fail(c, 'source_cycle', rootFile, at, `${source} closes a cycle: ${names.join(' → ')}`)
-    // A corpus on the stack, or one waiting for a corpus on it, reaches this one. The cycle is
-    // allowed only when every step of it is in place.
-    const frame = loader.stack.at(-1) as Frame
-    const onStack = loader.stack.findIndex((f) => f.corpus.real === r.dir)
-    const waiting = loader.waiting.find((w) => w.corpus.real === r.dir)
-    const low = onStack >= 0 ? onStack : waiting?.low
-    if (low !== undefined) {
-      const steps = loader.stack.slice(low)
-      const named = (waiting?.corpus ?? steps[0]?.corpus) as Corpus
-      if (!inPlace || named === c || steps.slice(1).some((f) => !f.inPlace)) {
-        const names = steps.map((f) => f.corpus.name)
-        cycle([...names, ...(waiting === undefined ? [] : [named.name]), names[0] as string])
-        continue
-      }
-      frame.low = Math.min(frame.low, low)
-      into.set(prefix, named)
-      c.inPlace.add(prefix)
-      continue
+    // A corpus not finished reaches this one, so naming it closes a cycle.
+    const unfinished = (): Frame | undefined =>
+      [...loader.stack, ...loader.waiting].find((f) => f.corpus.real === r.dir)
+    const met = unfinished()
+    let named = met?.corpus ?? loader.done.get(r.dir)
+    if (met !== undefined) {
+      const frame = loader.stack.at(-1) as Frame
+      frame.low = Math.min(frame.low, met.index)
     }
-    let named = loader.done.get(r.dir)
     if (named === undefined) {
-      const loaded = load(r.dir, loader, inPlace)
-      named = loaded
-      if (!loader.waiting.some((w) => w.corpus === loaded)) {
-        check(loaded)
-        loader.done.set(r.dir, loaded)
+      named = load(r.dir, loader)
+      if (unfinished() === undefined) {
+        check(named)
+        loader.done.set(r.dir, named)
       }
+    }
+    // Each step of a cycle that is not in place is an error at the corpus that takes it, so the
+    // errors of a corpus do not depend on where loading started.
+    if (named === c || (!inPlace && unfinished() !== undefined)) {
+      const names = pathBetween(named, c, loader.stack).map((k) => k.name)
+      const cycle = [c.name, ...names].join(' → ')
+      fail(c, 'source_cycle', rootFile, at, `${source} closes a cycle: ${cycle}`)
+      continue
     }
     // A corpus in place is a corpus of its own beside this one, checked by itself, and its errors
     // may come from this one. It only has to be a corpus.
@@ -937,6 +932,25 @@ function readSources(
     into.set(prefix, named)
     if (inPlace) c.inPlace.add(prefix)
   }
+}
+
+/** The shortest chain of named corpora from `from` to `to`, by those loaded and those on `stack`. */
+function pathBetween(from: Corpus, to: Corpus, stack: Frame[]): Corpus[] {
+  const queue: Corpus[][] = [[from]]
+  const seen = new Set<Corpus>([from])
+  for (const path of queue) {
+    const last = path.at(-1) as Corpus
+    if (last === to) return path
+    const at = stack.findIndex((f) => f.corpus === last)
+    const loading = at < 0 ? undefined : stack[at + 1]?.corpus
+    for (const next of [loading, ...last.parents.values(), ...last.references.values()])
+      if (next !== undefined && !seen.has(next)) {
+        seen.add(next)
+        queue.push([...path, next])
+      }
+  }
+  // The way there goes through a step already cut as an error.
+  return [from, to]
 }
 
 /** A type `uses` names, under the local name it gives the type's folder. */

@@ -1144,7 +1144,8 @@ journal/
   named by prefix, such as `x-ref: item-101/results`, and references by id and wikilink reach it.
 - There is no copy. `sync` writes none, and `_references/item-101/` or a link into it is an error.
 - Corpora may name each other, two or more in a circle, when every reference in the circle is in
-  place. A circle with `extends` or a plain reference in it is an error.
+  place. In any other circle, each `extends` entry or plain reference in it is an error at the
+  corpus that holds it.
 - The source is a `./` or `../` path. A package name is an error.
 - Each corpus is still validated by itself. An error inside `item-101` is reported when `item-101`
   is validated, not again in every item that cites it. `validate journal/` checks them all.

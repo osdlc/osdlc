@@ -692,7 +692,8 @@ references:
   error, and so is a link into it. In everything else it is a corpus the corpus references
   directly: its types are named `<prefix>/<type>`, and references by id and by wikilink reach it.
 - A cycle whose every step is a reference in place is allowed, and each corpus in it is loaded
-  once. A cycle with any other step is an error.
+  once. In a cycle with other steps, each step that is not in place is an error at the corpus that
+  takes it.
 - Errors of a corpus referenced in place are its own, not errors of the corpus that names it. A
   root file that cannot be used, such as one of another version, is an error at the reference.
 - The copy of a corpus holds its files as they are. So a corpus that is copied or published SHOULD

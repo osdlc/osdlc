@@ -90,8 +90,10 @@ describe('extends', () => {
     root('b', { extends: { a: '../a' } })
     const e = errors('a')
     assert.equal(e.length, 1)
-    assert.match(e[0] as string, /^a\.corpus-schema\.yaml: extends\.b: \.\.\/b has 1 error\(s\)/)
-    assert.match(e[0] as string, /closes a cycle: a → b → a$/)
+    assert.match(
+      e[0] as string,
+      /^a\.corpus-schema\.yaml: extends\.b: \.\.\/b closes a cycle: a → b → a$/,
+    )
     root('c', { extends: { me: './' } })
     assert.deepEqual(errors(), ['c.corpus-schema.yaml: extends.me: ./ closes a cycle: c → c'])
   })

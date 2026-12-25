@@ -93,25 +93,32 @@ describe('references in place', () => {
     assert.match(errors('a').join('\n'), /references\.b: \.\.\/b has 1 error\(s\)/)
   })
 
-  test('a cycle with a plain reference or extends in it is an error', () => {
-    const cycles = (c: string): string[] =>
-      report(c)
-        .problems.filter((p) => p.code === 'source_cycle')
-        .map((p) => p.message)
-    item('a', ['b'])
-    item('b', [], '  a: ../a\n')
-    assert.deepEqual(cycles('b'), [])
-    assert.ok(errors('b').some((e) => e.includes('closes a cycle: b → a → b')))
-    assert.deepEqual(cycles('a'), [])
-    // b's plain reference to a is dropped as the cycle, and reported in b.
-    assert.ok(loadCorpus(at('a')).corpora['b']?.errors.some((e) => e.includes('closes a cycle')))
-  })
+  /** The prefixes `c` names that close a cycle, as a run on `c` reports them. */
+  const cycles = (c: string): unknown[] =>
+    report(c)
+      .problems.filter((p) => p.code === 'source_cycle')
+      .map((p) => p.path[1])
 
-  test('a plain reference beside an in-place cycle is found through a corpus that waits', () => {
-    // a -> b -> a in place, and a -> b again as a copy.
+  test('each step of a cycle that is not in place is an error at the corpus that takes it', () => {
+    item('a', ['b'])
+    item('b', ['c'])
+    put('c/c.corpus-schema.yaml', 'corpus-schema: 0\nlevel: 2\nextends: { up: ../a }\n')
+    assert.deepEqual([cycles('a'), cycles('b'), cycles('c')], [[], [], ['up']])
+    assert.match(errors('c')[0] ?? '', /closes a cycle: c → a → b → c$/)
+    item('b', [], '  c: ../c\n')
+    assert.deepEqual([cycles('a'), cycles('b'), cycles('c')], [[], ['c'], ['up']])
+    // The same corpus again as a copy, beside the reference in place.
     item('a', ['b'], '  copy: ../b\n')
     item('b', ['a'])
-    assert.match(errors('a').join('\n'), /references\.copy: \.\.\/b closes a cycle: a → b → a/)
+    assert.deepEqual([cycles('a'), cycles('b')], [['copy'], []])
+  })
+
+  test('a cycle through a corpus that already waits is found', () => {
+    item('b', ['c'], '  d: ../d\n')
+    item('c', ['w', 'b'])
+    item('w', ['c'])
+    item('d', ['w'])
+    assert.deepEqual(['b', 'c', 'w', 'd'].map(cycles), [['d'], [], [], []])
   })
 
   test('a corpus outside the cycle may extend or copy one in it', () => {
