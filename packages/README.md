@@ -189,7 +189,8 @@ Developed here, in this repository:
   a project and reads what each has configured; not on crates.io yet)
 - `packages/rust/etag-write` (`etag-write` on crates.io)
 - `packages/rust/finding-formats` (`finding-formats` on crates.io: reads line-oriented text,
-  SARIF, JUnit XML and lcov into one small findings and facts model)
+  SARIF, JUnit XML and lcov into one small findings and facts model, and writes
+  findings as SARIF or JUnit XML)
 - `packages/rust/frontmatter-lossless` (`frontmatter-lossless` on crates.io)
 - `packages/rust/gfm-pipe-table` (`gfm-pipe-table`, the Rust implementation of
   `@osdlc/gfm-table`: GFM pipe tables as strings and byte offsets; not on

@@ -1,7 +1,8 @@
 # finding-formats
 
 Turns what a tool printed into `Finding`s (a SARIF subset) and `Facts` (named
-values). Text in, `Report` out; no I/O, no knowledge of whatever runs the tool.
+values), and writes `Finding`s as SARIF or JUnit XML. Text in, `Report` out, and
+back; no I/O, no knowledge of whatever runs the tool.
 
 ## Install
 
@@ -77,7 +78,51 @@ assert_eq!(coverage.files[0].lines.hit, 1);
 `read(Format::Lcov, ..)` gives the overall facts; `read_lcov` also gives the
 per-file totals.
 
+## Writing
+
+`write_sarif` and `write_junit` turn the same `Finding`s into a report, for a
+tool that reports its own findings or passes on another's.
+
+```rust
+use finding_formats::{read, write_junit, write_sarif, Format, Options, Tool};
+
+let report = read(Format::Lines, "src/a.rs:3: unused import\n", &Options::default())?;
+let tool = Tool::new("my-lint").with_version("1.2.0");
+
+let sarif = write_sarif(&report.findings, &tool);
+assert_eq!(read(Format::Sarif, &sarif, &Options::default())?.findings, report.findings);
+
+let junit = write_junit(&report.findings, &tool);
+assert!(junit.contains(r#"<testcase name="lines" classname="src/a.rs:3" file="src/a.rs" line="3">"#));
+# Ok::<(), finding_formats::Error>(())
+```
+
+| finding field | SARIF | JUnit |
+|---------------|-------|-------|
+| `rule` | `ruleId`, `ruleIndex` and one entry in `driver.rules`; none of them when empty | the test case's `name` |
+| `level` | `level` | the failure's `type`; every finding is a failed test case |
+| `message` | `message.text` | the failure's `message`, and its text after the place |
+| `path` | a percent-encoded `uri`: under `%SRCROOT%` when relative, `file:` when absolute | `file` and `classname` |
+| `line` | `region.startLine` | `line` and `classname` |
+| `col` | `region.startColumn`, beside a line | `classname` |
+| `end_line` | `region.endLine`, unless it is before the line | not written |
+| `fingerprint` | `partialFingerprints`, named `<tool>/v1` | not written |
+
+- Use SARIF to keep findings and read them again. JUnit loses the level, and its
+  `classname` becomes part of the `rule` when it is read.
+- `read` does not decode percent-encoding, so a path with a space in it comes
+  back from SARIF as `a%20b.rs`.
+- Relative paths should start at the repository root. That is what code scanning
+  tools take `%SRCROOT%` to be.
+- GitHub code scanning needs a location on every result, so give each finding a
+  path before you upload it there.
+- `write_junit` fails a test case for a note or a warning too. Leave out the
+  findings that should not fail the build. A character XML does not allow becomes
+  U+FFFD.
+
 ## Mapping
+
+What the readers take from each format:
 
 | format | input | finding field | facts |
 |--------|-------|---------------|-------|
@@ -131,8 +176,8 @@ none; `1,234.5`, as older Maven Surefire writes 1234.5, is one.
 
 ## Dependencies
 
-No format crate is used. SARIF is `serde` structs, JUnit is `quick-xml`, lcov
-is a line parser and `lines` is `regex`.
+No format crate is used. SARIF is `serde` structs, JUnit is read with
+`quick-xml` and written as text, lcov is a line parser and `lines` is `regex`.
 
 | Crate | Why not |
 |-------|---------|

@@ -8,10 +8,14 @@ mod lines;
 mod model;
 mod path;
 mod sarif;
+mod write_junit;
+mod write_sarif;
 
 pub use error::Error;
 pub use lcov::{FileCoverage, LcovReport, Totals, read_lcov};
-pub use model::{Fact, Facts, Finding, Format, Level, Options, Report};
+pub use model::{Fact, Facts, Finding, Format, Level, Options, Report, Tool};
+pub use write_junit::write_junit;
+pub use write_sarif::write_sarif;
 
 /// Reads `input` in `format`, using `options` where the format honours them.
 ///
