@@ -5,7 +5,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { openStory, preparePage } from '@osdlc/story-harness/playwright'
 import { startDevServer, type DevServer } from './devServer.ts'
-import { expectBufferToContain, focusTerminal } from './helpers.ts'
+import { expectBufferToContain, expectPrompt, focusTerminal } from './helpers.ts'
 
 let server: DevServer
 test.beforeAll(async () => {
@@ -28,7 +28,7 @@ async function openMain(context: BrowserContext, page: Page, baseURL: string | u
   await openStory(page, baseURL!, 'terminal-detach--main', 'light', { settleMs: 0 })
   await page.keyboard.press('Control+Backquote')
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
-  await expectBufferToContain(page, '$ ')
+  await expectPrompt(page)
   await run(page, 'echo mark-$((40 + 2))')
   await expectBufferToContain(page, 'mark-42')
 }
@@ -51,10 +51,15 @@ async function detachTab(page: Page): Promise<Page> {
 /** Press the detached window's own button; the window closes. */
 async function moveBack(popup: Page) {
   const closed = popup.waitForEvent('close')
-  await popup.getByRole('button', { name: 'Move Back to Main Window' }).click()
-  await closed
+  const click = popup.getByRole('button', { name: 'Move Back to Main Window' }).click()
+  // The window can close before Playwright has finished the click.
+  await Promise.all([closed, click.catch(() => {})])
 }
 
+const panelVisible = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __module: { panelVisible(): boolean } }).__module.panelVisible(),
+  )
 const sessions = () => server.call<{ id: string }[]>('list')
 
 test('Move Back returns the last tab, with the output of both windows', async ({
@@ -95,25 +100,26 @@ test('Move Back opens a panel region that was collapsed meanwhile', async ({
   await page.getByTestId('terminal-tab-0').click()
   const popup = await detachTab(page)
   await page.getByRole('button', { name: 'Collapse panel' }).click()
-  await expect(page.locator('.xterm-screen')).toBeHidden()
+  await expect.poll(() => panelVisible(page)).toBe(false)
   await moveBack(popup)
-  await expect(page.locator('.xterm-screen').filter({ visible: true })).toHaveCount(1)
+  await expect.poll(() => panelVisible(page)).toBe(true)
   await expectBufferToContain(page, 'mark-42')
 })
 
-test('Move Back returns what was opened in the window after the main window reloaded', async ({
+test('a window whose last message is lost still gives the terminal back', async ({
   context,
   page,
   baseURL,
 }) => {
   await openMain(context, page, baseURL)
   const popup = await detachTab(page)
-  await page.reload()
-  await expect(page.locator('.xterm-screen')).toHaveCount(1)
-  await popup.getByTestId('terminal-split-right').click()
-  await expect(popup.locator('.xterm-screen')).toHaveCount(2)
+  // As when the browser tears the page down before the message has left it.
+  await popup.evaluate(() => {
+    BroadcastChannel.prototype.postMessage = () => {}
+  })
   await moveBack(popup)
-  await expect(page.locator('.xterm-screen').filter({ visible: true })).toHaveCount(2)
+  await expect(page.locator('.xterm-screen')).toBeVisible()
+  await expectBufferToContain(page, 'mark-42')
 })
 
 test('exit closes one pane of a split, then the tab, and the host forgets both', async ({
@@ -126,7 +132,7 @@ test('exit closes one pane of a split, then the tab, and the host forgets both',
   await page.getByTestId('terminal-split-right').click()
   await expect(page.locator('.xterm-screen')).toHaveCount(2)
   await expect(page.locator('.xterm-helper-textarea').nth(1)).toBeFocused()
-  await expectBufferToContain(page, '$ ')
+  await expectPrompt(page)
   await run(page, 'exit')
   await expect(page.locator('.xterm-screen')).toHaveCount(1)
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
