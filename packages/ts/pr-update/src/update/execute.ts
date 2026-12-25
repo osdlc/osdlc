@@ -43,8 +43,8 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import {
   absolutePathEntries,
@@ -748,7 +748,7 @@ async function rebaseThroughRungs(
           // here, or git would not continue. The conflicted files it gets stay unmerged.
           const stale = syncSubmodulesToIndex(git, worktree, settings)
           if (stale !== null) return failed(stale, true)
-          git.add(['.', ...needsHuman.map((c) => `:(exclude,literal)${c.path}`)])
+          stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
           const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.handoff)
           if (!done.ok) {
             const left = stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
@@ -1448,6 +1448,19 @@ function dirtyFiles(git: Git, worktree: string): Map<string, string> {
   return out
 }
 
+/**
+ * `git add .` without `left`, each file by name. An exclude pathspec does not do it for a file in
+ * conflict: a recent git (2.56, not 2.43) stages it all the same, conflict markers included. The
+ * names go in batches, since Windows limits the length of a command line.
+ */
+function stageAllBut(git: Git, left: ReadonlySet<string>): void {
+  const paths = git
+    .statusEntries()
+    .filter((e) => e.y !== ' ' && !left.has(e.path))
+    .map((e) => `:(literal)${e.path}`)
+  for (let i = 0; i < paths.length; i += 100) git.add(paths.slice(i, i + 100))
+}
+
 /** Paths whose content differs between two {@link dirtyFiles} snapshots. */
 function touchedSince(before: Map<string, string>, after: Map<string, string>): string[] {
   const touched = [...after].filter(([path, hash]) => before.get(path) !== hash).map(([p]) => p)
@@ -1534,6 +1547,14 @@ async function handOver(
   const plan = planHandoff(git, req.worktree, scratchBranch(req.worktree))
   if ('problem' in plan) {
     return { ok: false, reason: `the rebase cannot be handed over: ${plan.problem}` }
+  }
+  // git wrote this stop's message before the session's `commit.cleanup` applied, so its list of
+  // conflicts has no scissors line above it, and a recent git (2.56, not 2.43) would keep the list
+  // in the commit. The message is put back to the commit's own, in the file `rebase --continue`
+  // reads and the one `git commit` does. Later stops are the session's.
+  const message = git.log({ rev: 'REBASE_HEAD', maxCount: 1, format: 'format:%B' })
+  for (const file of ['rebase-merge/message', 'MERGE_MSG']) {
+    writeFileSync(resolve(req.worktree, git.gitPath(file)), message)
   }
   let res: RepairResult
   try {

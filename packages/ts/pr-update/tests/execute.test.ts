@@ -1260,10 +1260,14 @@ describe('the executor against real git', () => {
           'a.txt': 'main a\n',
           'b.txt': 'main b\n',
         })
+        const unmerged: string[] = []
         const { out, calls } = await handOverPr(
           'mixed',
           oid,
-          obedient(),
+          (tree, req) => {
+            unmerged.push(...tree.lsFilesUnmerged().map((f) => f.path))
+            obedient()(tree, req)
+          },
           { resolvers: [{ paths: ['b.txt'], run: 'gen' }] },
           // It writes a file beside the one that conflicted, too.
           (_verb, cwd) => {
@@ -1274,6 +1278,7 @@ describe('the executor against real git', () => {
           },
         )
         expect(calls[0]!.paths).toEqual(['a.txt'])
+        expect(new Set(unmerged)).toEqual(new Set(['a.txt']))
         expect(out, describeOutcome(out)).toMatchObject({
           status: 'updated',
           // Nor is a file the resolver wrote named as the session's.
