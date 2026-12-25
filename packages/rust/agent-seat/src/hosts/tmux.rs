@@ -483,7 +483,12 @@ fn id_rows(stdout: &str) -> Vec<(&str, &str)> {
 }
 
 /// Those of `rows` opened for `session_id`: see [`TmuxHost::listed_name`].
+/// None for an empty id, which would otherwise match every session that stores
+/// none, the person's own among them.
 fn rows_of<'a>(rows: &[(&'a str, &'a str)], session_id: &str) -> Vec<&'a str> {
+    if session_id.is_empty() {
+        return Vec::new();
+    }
     let stored = encode_session_id(session_id);
     let suffix = format!("-{}", session_id_slug(session_id, 8));
     let names = |keep: &dyn Fn(&str, &str) -> bool| -> Vec<&'a str> {
@@ -615,12 +620,7 @@ impl TmuxHost {
         let wanted = requested_name(req);
         let named = caller_name(req.name.as_deref()).is_some();
         let is_run = req.wait.as_ref().is_some_and(|w| w.run_id.is_some());
-        // An empty id is stored on no session, so it would match every session
-        // without one.
-        let one_of_id = req
-            .session_id
-            .as_ref()
-            .filter(|id| !id.is_empty() && (named || !is_run));
+        let one_of_id = req.session_id.as_ref().filter(|_| named || !is_run);
         let mut n = 1;
         loop {
             let name = match n {

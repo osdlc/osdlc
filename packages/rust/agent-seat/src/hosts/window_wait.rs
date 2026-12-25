@@ -441,7 +441,7 @@ mod tests {
         let quoted = shell_quote(&ended.to_string_lossy());
         started(
             &dir,
-            &format!("sh -c \"trap 'sleep 0.5; echo x > {quoted}; exit 3' HUP; sleep 1 & wait\""),
+            &format!("sh -c \"trap 'sleep 0.5; echo x > {quoted}; exit 3' HUP; sleep 20 & wait\""),
         );
         let reads = AtomicU32::new(0);
         // The clock runs past the time for the hangup before the table is read.

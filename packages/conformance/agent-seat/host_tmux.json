@@ -4904,9 +4904,18 @@
           ]
         },
         {
-          "name": "an empty session id is not looked for",
+          "name": "an empty session id is not the one of a session that stores none",
           "input": {
             "script": [
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "notes\t\n"
+              },
               {
                 "argv": [
                   "new-session",
@@ -4926,6 +4935,15 @@
                   "@agent-seat-session",
                   ""
                 ]
+              },
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd--e3b0c442"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd--e3b0c442"
               }
             ],
             "steps": [
@@ -4939,6 +4957,28 @@
                   "title": "t",
                   "sessionId": ""
                 }
+              },
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": ""
+                }
+              },
+              {
+                "part": "interrupt",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": ""
+                }
+              },
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "",
+                  "title": "step 2"
+                }
               }
             ]
           },
@@ -4946,9 +4986,29 @@
             "steps": [
               {
                 "value": 0
+              },
+              {
+                "value": false
+              },
+              {
+                "value": false
+              },
+              {
+                "value": false
               }
             ],
             "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
               {
                 "bin": "tmux",
                 "argv": [
@@ -4971,6 +5031,69 @@
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 60000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd--e3b0c442"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd--e3b0c442"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd--e3b0c442"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
               }
             ],
             "files": {}

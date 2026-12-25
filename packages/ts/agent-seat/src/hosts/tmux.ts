@@ -533,8 +533,12 @@ export function makeTmuxHost(opts: {
       })
       .filter((r) => r.name !== '')
 
-  /** Those of `rows` opened for `sessionId`: see {@link listedName}. */
+  /**
+   * Those of `rows` opened for `sessionId`: see {@link listedName}. None for an empty id, which
+   * would otherwise match every session that stores none, the person's own among them.
+   */
   const rowsOf = (rows: { name: string; id: string }[], sessionId: string): string[] => {
+    if (sessionId === '') return []
     const stored = encodeSessionId(sessionId)
     const suffix = `-${tmuxIdSessionName(sessionId).slice('sd-'.length)}`
     const found = rows.filter((r) => r.id === stored)
@@ -671,8 +675,7 @@ export function makeTmuxHost(opts: {
     const oneOfId = named || req.wait?.runId === undefined
     for (let n = 1; ; n++) {
       const name = n === 1 ? wanted : `${wanted}-${n}`
-      // An empty id is stored on no session, so it would match every session without one.
-      if (oneOfId && req.sessionId) refuseOpen(req.sessionId, name, req.cwd)
+      if (oneOfId && req.sessionId !== undefined) refuseOpen(req.sessionId, name, req.cwd)
       const res = runner().run(createArgv(req, name), { cwd: req.cwd, timeoutMs: 60_000 })
       if (ran(res)) return name
       if (!named || n >= MAX_NAME_TRIES || !/duplicate session: /.test(res.stderr)) {
