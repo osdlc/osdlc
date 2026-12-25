@@ -626,7 +626,7 @@ pr-update update --restack --branch --apply     # the stack under the branch you
 | `true` | whole stacks | the named PRs and their stack ancestors |
 | `false` | one level | only the named PRs |
 
-A named PR whose parent is behind is left `blocked`, unless the run restacks.
+A named PR that is `blocked` stays so, unless the run restacks.
 
 At one level per run, a stack of N levels takes N runs: each updates the lowest
 PR that is behind and leaves the PRs above it `blocked`. In a restack:

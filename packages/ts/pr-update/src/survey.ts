@@ -39,8 +39,8 @@
  * once, since the stack graph, and so the blocked-parent check, comes from the
  * whole listing.
  *
- * Scope defaults come from `PrUpdateConfig`, and every key there has a
- * default, so the command works with no config. Flags override config, and
+ * Scope defaults come from `PrUpdateConfig`, and every key there is
+ * optional, so the command works with no config. Flags override config, and
  * config overrides the built-in defaults.
  */
 

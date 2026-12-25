@@ -98,7 +98,7 @@ the work is not redone.
 - **Opt-in for named PRs** because `--branch` and `--pr` would take on
   ancestors, and may force-push them, that nobody named. A caller asks for
   that. The rule is the same for a run that names a parent and its child: the
-  child waits, unless the run passes `--restack`.
+  child waits, unless the run restacks.
 
 ## Options considered
 
