@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Changed
+
+- **Breaking:** `ServeOptions` has a new public field, `tls`. A struct literal
+  that names every field needs `tls: None`, or `..Default::default()`.
+
 ### Added
 
 - The guard limits wrong tokens per peer address. After ten in a minute it
@@ -24,8 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- `Tokens::with_label`, which was experimental. Nothing read the label. To name
-  a device, pair it with `SharingRuntime::pair_device`.
+- **Breaking:** `Tokens::with_label`, which was experimental. Nothing read the
+  label. To name a device, pair it with `SharingRuntime::pair_device`.
 
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 

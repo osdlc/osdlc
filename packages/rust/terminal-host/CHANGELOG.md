@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Changed
+
+- **Breaking:** the `http` feature takes `AccessContext` and `Grant` from
+  `web-access` 0.7. An app that uses both crates moves to 0.7 with this version.
+
 ### Fixed
 
 - A spawn whose folder is not a directory starts in the host's default folder,
