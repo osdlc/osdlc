@@ -38,6 +38,8 @@ import {
   OUTSIDE_ROOTS,
   PERSONAL_FOLDERS,
   clean,
+  HOOK_LIMIT_MS,
+  VAR_COMMAND_LIMIT_MS,
   descriptorPlugin,
   globMatches,
   inspect,
@@ -56,7 +58,7 @@ import {
   type Plugin,
   type RunCtx,
 } from '../src/index.ts'
-import { atLeast, descriptorLegend, versionIn } from '../src/descriptor/engine.ts'
+import { descriptorLegend } from '../src/descriptor/engine.ts'
 import { SHIPPED_DESCRIPTORS } from '../src/descriptor/load.ts'
 import { decisions, relabelled } from './decisions.ts'
 import { effectiveSettings, resolveSettings, settingsIssues } from '../src/settings.ts'
@@ -2585,24 +2587,34 @@ candidates:
 })
 
 describe('a minVersion', () => {
-  test.each([
-    ['1.5.0\n', [1, 5, 0]],
-    ['bun 1.4.4-canary.1+9749a871a', [1, 4, 4]],
-    ['uv 0.9.12 (Homebrew)', [0, 9, 12]],
-    ['1.4', null],
-    ['', null],
-  ])('versionIn(%j) is %j', (text, v) => {
-    expect(versionIn(text)).toEqual(v)
-  })
+  /** A descriptor of `n` folders, each pruned by its own program, with `minVersion` when `versioned`. */
+  const pruned = (n: number, versioned: boolean): Descriptor => {
+    const ids = Array.from({ length: n }, (_, i) => i)
+    const paths = ids.map((i) => `  c${i}: { all: ~/c${i} }`).join('\n')
+    const candidates = ids
+      .map(
+        (i) =>
+          `  - { path: c${i}, costDescription: re-download, command: [tool${i}, prune, '{path}'], removes: old${versioned ? ', minVersion: 1.0.0' : ''} }`,
+      )
+      .join('\n')
+    return parseDescriptor(
+      `descriptor: 1\npaths:\n${paths}\ncandidates:\n${candidates}\n`,
+      'x.yaml',
+    )
+  }
+  const detectLimit = (d: Descriptor): number | undefined => {
+    const h = tempHome()
+    cleanups.push(h.cleanup)
+    const kit = pluginKit('x', { env: h.env, ...processes() })
+    return descriptorPlugin('x', d, { os: OS, ownDirs: [] }).create({
+      settings: { idleHours: 0 },
+      env: h.env,
+      kit,
+    }).limits?.detect
+  }
 
-  test.each([
-    [[1, 4, 4], true],
-    [[1, 5, 0], true],
-    [[2, 0, 0], true],
-    [[1, 4, 3], false],
-    [[1, 3, 14], false],
-    [[0, 9, 9], false],
-  ] as const)('%j is at least 1.4.4: %s', (v, ok) => {
-    expect(atLeast(v, [1, 4, 4])).toBe(ok)
+  test("detect's limit has room for each program's --version", () => {
+    expect(detectLimit(pruned(7, false))).toBe(HOOK_LIMIT_MS)
+    expect(detectLimit(pruned(7, true))).toBe(8 * VAR_COMMAND_LIMIT_MS)
   })
 })

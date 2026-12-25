@@ -87,13 +87,13 @@ import {
 export const NO_PRUNE_TOOL = 'no-prune-tool'
 
 /** The first `x.y.z` in `text`, such as a program's `--version` output, as numbers; null when it has none. */
-export function versionIn(text: string): [number, number, number] | null {
+function versionIn(text: string): [number, number, number] | null {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(text)
   return m === null ? null : [Number(m[1]), Number(m[2]), Number(m[3])]
 }
 
 /** Whether version `v` is `min` or later. */
-export const atLeast = (v: readonly number[], min: readonly number[]): boolean => {
+const atLeast = (v: readonly number[], min: readonly number[]): boolean => {
   for (let i = 0; i < 3; i++) if (v[i] !== min[i]) return v[i]! > min[i]!
   return true
 }
@@ -772,14 +772,21 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     signal: AbortSignal,
   ): Promise<Map<DescriptorCandidate, string>> => {
     const out = new Map<DescriptorCandidate, string>()
-    const said = new Map<string, Promise<string | null>>()
-    const versionOf = (program: string): Promise<string | null> => {
+    // What each program's --version printed, or why it printed nothing.
+    const said = new Map<string, Promise<{ text: string } | { failed: string }>>()
+    const versionOf = (program: string): Promise<{ text: string } | { failed: string }> => {
       let p = said.get(program)
       if (p === undefined) {
-        p = kit
-          .run([program, '--version'], { signal, cwd: home, timeoutMs: VAR_COMMAND_LIMIT_MS })
-          .then((r) => (r.ok ? r.stdout.trim() : null))
-          .catch(() => null)
+        const limit = VAR_COMMAND_LIMIT_MS
+        p = kit.run([program, '--version'], { signal, cwd: home, timeoutMs: limit }).then(
+          (r) => {
+            if (r.ok) return { text: r.stdout }
+            if (r.reason === 'timeout') return { failed: `timed out after ${limit / 1000} s` }
+            const { how, said } = runFailure(r)
+            return { failed: said === '' ? how : `${how}: ${said}` }
+          },
+          (err: unknown) => ({ failed: `did not run: ${errorText(err)}` }),
+        )
         said.set(program, p)
       }
       return p
@@ -788,9 +795,10 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       const program = entry.command?.[0]
       if (entry.minVersion === undefined || program === undefined || !kit.onPath(program)) continue
       const min = versionIn(entry.minVersion)!
-      const text = await versionOf(program)
-      const v = text === null ? null : versionIn(text)
-      if (v === null) out.set(entry, `${program} --version says no version`)
+      const answer = await versionOf(program)
+      const v = 'text' in answer ? versionIn(answer.text) : null
+      if ('failed' in answer) out.set(entry, `${program} --version failed (${answer.failed})`)
+      else if (v === null) out.set(entry, `${program} --version says no version`)
       else if (!atLeast(v, min)) {
         out.set(
           entry,

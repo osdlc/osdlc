@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { captureContext } from '@osdlc/cli-tool'
+import type { CommandResult } from '@osdlc/command-seam'
 import type { ProcessHolder } from '@osdlc/repo-cleaner'
 
 import { main } from '../../src/cli.ts'
@@ -74,9 +75,17 @@ type Store = (typeof STORES)[number]
 const TOOLS: Partial<Record<Store, string>> = { bun: 'bun', go: 'go', pnpm: 'pnpm', uv: 'uv' }
 
 /** `program` on PATH, answering `--version` as `version` and anything else with nothing. */
-const tool = (program: string, version = '1.5.0'): Programs => ({
-  [program]: (argv) => (argv[0] === '--version' ? { stdout: `${version}\n` } : {}),
+const tool = (program: string, version: Answer = '1.5.0'): Programs => ({
+  [program]: (argv) =>
+    argv[0] !== '--version'
+      ? {}
+      : typeof version === 'string'
+        ? { stdout: `${version}\n` }
+        : version,
 })
+
+/** One answer of a fake program: what it prints, or the whole result. */
+type Answer = string | Partial<CommandResult>
 
 const OSES_TESTED = ['macos', 'linux'] as const
 
@@ -419,24 +428,46 @@ describe.each(OSES_TESTED)('on %s', (os) => {
       expect(receipt.steps.map((st) => st.result)).toEqual(['ok'])
     })
 
-    test.each([
+    test.each(['1.4.4', 'bun 1.4.4-canary.3+9749a871a', '2.0.0'])(
+      'bun %j on PATH prunes',
+      async (version) => {
+        const b = build('bun', os, { programs: tool('bun', version) })
+        const { receipt } = await surveyAndClean(b.plugin)
+        expect(receipt.steps.map((st) => st.result)).toEqual(['ok'])
+        expect(actions(b).map((a) => a.slice(0, 4))).toEqual([['bun', 'pm', 'cache', 'prune']])
+      },
+    )
+
+    test.each<[Answer, string]>([
       ['1.4.2', 'bun 1.4.2 is older than 1.4.4, the first with this prune'],
+      ['1.3.14', 'bun 1.3.14 is older than 1.4.4, the first with this prune'],
       ['', 'bun --version says no version'],
-    ])('bun %j on PATH is left alone, with a no-prune-tool protest', async (version, why) => {
-      const b = build('bun', os, { programs: tool('bun', version) })
-      age(b.folder('cache'), 48)
-      const { survey: s, receipt } = await surveyAndClean(b.plugin)
-      expect(s.objections.map((o) => [o.candidate, o.code, o.reason])).toEqual([
-        [
-          `bun:${b.folder('cache')}`,
-          NO_PRUNE_TOOL,
-          `${why} to prune it; --allow ${NO_PRUNE_TOOL} removes the whole folder instead`,
-        ],
-      ])
-      expect(receipt.steps).toEqual([])
-      expect(actions(b)).toEqual([])
-      expect(existsSync(join(b.folder('cache'), 'blob'))).toBe(true)
-    })
+      [
+        { exitCode: 1, stderr: 'shim: no bun here' },
+        'bun --version failed (exit 1: shim: no bun here)',
+      ],
+      [
+        { exitCode: 1, neverExited: true, reason: 'timeout' },
+        'bun --version failed (timed out after 5 s)',
+      ],
+    ])(
+      'bun answering %j to --version is left alone, with a no-prune-tool protest',
+      async (version, why) => {
+        const b = build('bun', os, { programs: tool('bun', version) })
+        age(b.folder('cache'), 48)
+        const { survey: s, receipt } = await surveyAndClean(b.plugin)
+        expect(s.objections.map((o) => [o.candidate, o.code, o.reason])).toEqual([
+          [
+            `bun:${b.folder('cache')}`,
+            NO_PRUNE_TOOL,
+            `${why} to prune it; --allow ${NO_PRUNE_TOOL} removes the whole folder instead`,
+          ],
+        ])
+        expect(receipt.steps).toEqual([])
+        expect(actions(b)).toEqual([])
+        expect(existsSync(join(b.folder('cache'), 'blob'))).toBe(true)
+      },
+    )
 
     test('without bun on PATH the cache is left alone, with a no-prune-tool protest', async () => {
       const b = build('bun', os)
