@@ -54,16 +54,17 @@ Then see which bump the changeset needs:
 pnpm --filter @osdlc/pack-system run check:release
 ```
 
-It needs the network and a built `pack-schema`. It downloads the latest version from npm and compares
-its `pack.json` with `src/generated/pack.json` through
+It needs Linux or macOS, the network and a built `pack-schema`. It downloads a published version from
+npm and compares its `pack.json` with `src/generated/pack.json` through
 [`pack-schema diff`](https://github.com/osdlc/osdlc/tree/main/packages/ts/pack-schema#comparing-two-versions).
 It lists each change and the smallest version that fits. While the version in `package.json` is on
-npm, it only reports, so pick the bump from its output.
+npm, it compares with that version and only reports, so pick the bump from its output. Otherwise it
+compares with the latest version.
 
 CI runs it too, as `check:extra`. It fails once the version is new and too small a bump, first on the
 Version Packages pull request. Then add a changeset with the larger bump to `main`, which updates that
-pull request. If the version is already on `main`, no package in the repository is released until it
-is fixed. Open a pull request that adds the changeset, builds the workspace and runs
+pull request. If the version is already on `main`, no npm package in the repository is released until
+it is fixed. Open a pull request that adds the changeset, builds the workspace and runs
 `pnpm run version-packages`. That versions every package with a pending changeset, as the Version
 Packages pull request does.
 

@@ -1,7 +1,8 @@
 // Fails a release whose version is too small a bump for what changed in the schema. It compares
 // src/generated/pack.json with the one in the latest version on npm, through `pack-schema diff`.
 // The release workflow publishes a version that is not on npm yet. So while this version is on
-// npm, there is no release to fail: the script lists what changed since, and exits 0.
+// npm, there is no release to fail: the script lists what changed since that version, and exits 0.
+// It compares with that version, not the latest, because a branch can be behind the last release.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,7 +22,8 @@ function run(command, ...args) {
 try {
   // npm prints a list, or a bare string when there is one version.
   const onNpm = [JSON.parse(run('npm', 'view', name, 'versions', '--json'))].flat()
-  run('npm', 'pack', `${name}@latest`, '--prefer-online')
+  const released = onNpm.includes(version)
+  run('npm', 'pack', `${name}@${released ? version : 'latest'}`, '--prefer-online')
   run(
     'tar',
     '-xzf',
@@ -37,7 +39,7 @@ try {
   process.stdout.write(diff.stdout)
   // A crash exits 1 too, and 2 is files that cannot be compared: both fail whatever the version.
   const tooSmall = diff.status === 1 && diff.stdout.endsWith(' is too small\n')
-  if (tooSmall && onNpm.includes(version)) {
+  if (tooSmall && released) {
     // oxlint-disable-next-line no-console
     console.log(
       `${version} is on npm already, so this is not a release. The next one needs that bump.`,
