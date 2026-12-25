@@ -5,6 +5,7 @@ import {
   type Usage,
 } from '../conversation.js'
 import { isBelowLow } from '../models.js'
+import { refuseLocked } from '../locked.js'
 import { note, type CapabilityNote, type PlannedCall } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import {
@@ -45,6 +46,7 @@ export function antigravityAdapter(options: AntigravityAdapterOptions = {}): Age
     binary,
     command,
     plan(spec) {
+      refuseLocked('antigravity', spec)
       return planAntigravity(command, spec)
     },
     parseResult(planned, raw) {

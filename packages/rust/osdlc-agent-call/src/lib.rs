@@ -54,6 +54,7 @@ mod failure;
 mod interactive;
 mod js;
 mod keys;
+mod locked;
 mod model_args;
 pub mod models;
 mod parse;

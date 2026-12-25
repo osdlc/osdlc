@@ -664,11 +664,28 @@ describe('capability map: the other rows', () => {
     expect(tableRow('extraArgs')['claude']).toContain('appended verbatim')
   })
 
+  test('permissions.locked is native on claude and refused everywhere else', () => {
+    const permissions = { mode: 'read-only', locked: true } as const
+    const cells = tableRow('permissions.locked')
+    for (const agent of AGENTS) {
+      const plan = () => planCall(adapterFor(agent), { prompt: 'x', permissions })
+      if (agent === 'claude') {
+        expect(plan().argv).toContain('--restricted')
+        expect(plan().notes.map((n) => n.support)).toEqual(['native', 'native', 'native'])
+        expect(cells[agent]).toContain('--restricted')
+      } else {
+        expect(plan).toThrow(`${agent}: permissions.locked is not supported`)
+        expect(cells[agent]).toBe('refused')
+      }
+    }
+  })
+
   test('every README row is covered by a test above', () => {
     const covered = new Set([
       ...ROWS.map((r) => r.label),
       'prompt',
       'effort',
+      'permissions.locked',
       'output.format',
       'timeoutMs',
       'maxOutputBytes',

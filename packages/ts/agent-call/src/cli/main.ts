@@ -114,7 +114,13 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
   const { spec, unsupported } = resolveCall(file, root, inputs)
   const adapter = adapterFor(agentId as AgentName)
-  const planned = planCall(adapter, spec)
+  let planned
+  try {
+    planned = planCall(adapter, spec)
+  } catch (err) {
+    // A locked spec that this agent, or another field, cannot hold to.
+    throw new UsageError((err as Error).message)
+  }
 
   if (values.explain === true || values['dry-run'] === true) {
     io.stderr(explainText(planned, unsupported))

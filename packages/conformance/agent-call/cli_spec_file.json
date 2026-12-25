@@ -623,6 +623,68 @@
             ],
             "context": []
           }
+        },
+        {
+          "name": "locked true",
+          "input": {
+            "text": "run:\n  permissions: {mode: read-only, locked: true}\n  prompt: [{text: hi}]\n",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "hi"
+              }
+            ],
+            "context": [],
+            "permissions": {
+              "mode": "read-only",
+              "locked": true
+            }
+          }
+        },
+        {
+          "name": "locked false",
+          "input": {
+            "text": "run:\n  permissions: {mode: read-only, locked: false}\n  prompt: [{text: hi}]\n",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "hi"
+              }
+            ],
+            "context": [],
+            "permissions": {
+              "mode": "read-only",
+              "locked": false
+            }
+          }
+        },
+        {
+          "name": "locked not a boolean",
+          "input": {
+            "text": "run:\n  permissions: {mode: read-only, locked: \"yes\"}\n  prompt: [{text: hi}]\n",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.locked must be true or false"
+          }
+        },
+        {
+          "name": "locked null",
+          "input": {
+            "text": "run:\n  permissions: {mode: read-only, locked: null}\n  prompt: [{text: hi}]\n",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.locked must be true or false"
+          }
         }
       ]
     }

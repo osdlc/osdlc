@@ -20,7 +20,13 @@ export interface RunFile {
   maxTurns?: number | undefined
   strict: boolean
   permissions?:
-    | { mode?: PermissionMode; allowTools?: string[]; denyTools?: string[]; tools?: string[] }
+    | {
+        mode?: PermissionMode
+        allowTools?: string[]
+        denyTools?: string[]
+        tools?: string[]
+        locked?: boolean
+      }
     | undefined
   prompt: PromptPart[]
   context: ContextPart[]
@@ -96,7 +102,7 @@ export function parseSpecText(text: string, ext: string): RunFile {
     const p = run.permissions
     if (!isRecord(p)) throw new UsageError('run.permissions must be a mapping')
     for (const key of Object.keys(p)) {
-      if (!['mode', 'allowTools', 'denyTools', 'tools'].includes(key)) {
+      if (!['mode', 'allowTools', 'denyTools', 'tools', 'locked'].includes(key)) {
         throw new UsageError(`unknown run.permissions.${key}`)
       }
     }
@@ -115,6 +121,12 @@ export function parseSpecText(text: string, ext: string): RunFile {
     }
     if (p.tools !== undefined) {
       out.permissions.tools = stringList(p.tools, 'run.permissions.tools')
+    }
+    if (p.locked !== undefined) {
+      if (typeof p.locked !== 'boolean') {
+        throw new UsageError('run.permissions.locked must be true or false')
+      }
+      out.permissions.locked = p.locked
     }
   }
   out.prompt = parts(run.prompt, 'run.prompt', ['file', 'text', 'input']) as PromptPart[]

@@ -1,0 +1,60 @@
+import type { PlannedCall } from './plan.js'
+import type { AgentCallSpec } from './spec.js'
+
+/** The only built-in tools a locked call may have: claude's tools that read files. */
+export const LOCKED_TOOLS: readonly string[] = Object.freeze(['Read', 'Grep', 'Glob'])
+
+const FIELD = 'permissions.locked'
+
+/** Whether the spec asks for the locked posture. An untyped value that is not `false` counts as asking. */
+export function isLocked(spec: AgentCallSpec): boolean {
+  const locked: unknown = spec.permissions?.locked
+  return locked !== undefined && locked !== null && locked !== false
+}
+
+/**
+ * Why a spec cannot be locked, or `null` when it can: it is not read-only, or
+ * it sets a field that would give the agent back something the lock takes away.
+ */
+function lockedConflict(spec: AgentCallSpec): string | null {
+  const { mode, tools = [], allowTools = [] } = spec.permissions ?? {}
+  if (mode !== 'read-only') return "needs permissions.mode 'read-only'"
+  const extra = tools.find((tool) => !LOCKED_TOOLS.includes(tool))
+  if (extra !== undefined) {
+    return `allows only the tools ${LOCKED_TOOLS.join(', ')}, not ${JSON.stringify(extra)}`
+  }
+  const loosening: [string, boolean][] = [
+    ['permissions.allowTools', allowTools.length > 0],
+    ['mcp.servers', Object.keys(spec.mcp?.servers ?? {}).length > 0],
+    ['plugins', (spec.plugins?.dirs.length ?? 0) + (spec.plugins?.disable.length ?? 0) > 0],
+    ['session.resume', spec.session?.resume !== undefined],
+    ['session.continueLast', spec.session?.continueLast === true],
+    ['extraArgs', (spec.extraArgs ?? []).length > 0],
+  ]
+  const field = loosening.find(([, set]) => set)?.[0]
+  return field === undefined ? null : `cannot be combined with ${field}`
+}
+
+/** Refuse a locked spec that sets a field the lock cannot hold with. For an adapter that can lock. */
+export function checkLocked(agent: string, spec: AgentCallSpec): void {
+  const conflict = isLocked(spec) ? lockedConflict(spec) : null
+  if (conflict !== null) throw new Error(`${agent}: ${FIELD} ${conflict}`)
+}
+
+/** Refuse a locked spec outright. For an adapter whose CLI cannot express the posture. */
+export function refuseLocked(agent: string, spec: AgentCallSpec): void {
+  if (isLocked(spec)) {
+    throw new Error(`${agent}: ${FIELD} is not supported by this agent; only claude can hold to it`)
+  }
+}
+
+/**
+ * The plan, unless its spec is locked and the adapter did not say it applied
+ * the lock: an adapter written elsewhere may not know the field.
+ */
+export function heldLock(planned: PlannedCall, spec: AgentCallSpec): PlannedCall {
+  if (!planned.notes.some((n) => n.field === FIELD && n.support === 'native')) {
+    refuseLocked(planned.agent, spec)
+  }
+  return planned
+}

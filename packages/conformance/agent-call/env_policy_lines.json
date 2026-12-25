@@ -147,6 +147,25 @@
             }
           },
           "expect": []
+        },
+        {
+          "name": "prefixes",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "LC_*"
+              ],
+              "unsetEnv": [
+                "AWS_*"
+              ]
+            }
+          },
+          "expect": [
+            "inheritEnv: only LC_*, PATH",
+            "unsetEnv: AWS_*"
+          ]
         }
       ]
     }

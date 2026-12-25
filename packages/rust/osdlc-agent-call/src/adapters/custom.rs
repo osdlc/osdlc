@@ -10,6 +10,7 @@ use crate::adapters::{
     AgentAdapter, BoxError, ParseError, ParsedOutput, PlanError, RawProcessOutput,
 };
 use crate::js;
+use crate::locked::refuse_locked;
 use crate::plan::{PlannedCall, Support, note};
 use crate::spec::{AgentCallSpec, OutputFormat};
 
@@ -106,7 +107,7 @@ impl fmt::Debug for CustomAdapter {
 /// An adapter for agents this crate has no built-in adapter for: aider,
 /// goose, anything with a one-shot CLI. Context, system prompts and schema
 /// are folded into the prompt, and `permissions.mode` and `permissions.tools`
-/// are noted as dropped. The `args` builder handles any other spec field, and
+/// are noted as dropped. `permissions.locked` is refused. The `args` builder handles any other spec field, and
 /// a field it leaves out is not noted. [`PlannedCall::argv`] starts with `command` (or
 /// `[binary]`), and the adapter's [`command`](AgentAdapter::command) is set
 /// to it, so [`detect_agents`](crate::detect_agents) runs the whole prefix.
@@ -134,6 +135,7 @@ impl CustomAdapter {
         spec: &AgentCallSpec,
         args: impl FnOnce(&str) -> Result<Vec<String>, PlanError>,
     ) -> Result<PlannedCall, PlanError> {
+        refuse_locked(&self.name, spec)?;
         let format = spec.format().unwrap_or(OutputFormat::Text);
         let mut planned = PlannedCall::new(&self.name, spec, format);
         let notes = &mut planned.notes;

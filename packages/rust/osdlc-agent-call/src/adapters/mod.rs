@@ -185,6 +185,15 @@ pub enum PlanError {
         /// Why.
         refusal: String,
     },
+    /// The spec sets [`PermissionSpec::locked`](crate::PermissionSpec::locked),
+    /// and the agent cannot hold to it or another field would loosen it.
+    #[error("{name}: permissions.locked {refusal}")]
+    LockedRefused {
+        /// The adapter's name.
+        name: String,
+        /// Why.
+        refusal: String,
+    },
     /// A [`custom_adapter`](crate::custom_adapter)'s `args` failed.
     #[error("{0}")]
     Args(BoxError),

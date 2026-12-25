@@ -7,6 +7,7 @@ import {
   type Part,
   type Usage,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat, PermissionMode } from '../spec.js'
 import {
@@ -65,6 +66,7 @@ export function deepseekAdapter(options: DeepseekAdapterOptions = {}): AgentAdap
     binary,
     command,
     plan(spec) {
+      refuseLocked('deepseek', spec)
       return planDeepseek(command, spec)
     },
     parseResult(planned, raw) {

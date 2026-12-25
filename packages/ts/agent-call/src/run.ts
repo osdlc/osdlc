@@ -6,6 +6,7 @@ import type { AgentAdapter, ParsedOutput, RawProcessOutput } from './adapters/ty
 import type { Conversation } from './conversation.js'
 import { buildChildEnv, missingPathReason } from './env.js'
 import type { FailureCause } from './failure.js'
+import { heldLock } from './locked.js'
 import { TMP_TOKEN, type PlannedCall } from './plan.js'
 import { applyProjectFile } from './project-files.js'
 import { spawnCollect } from './spawn.js'
@@ -95,9 +96,11 @@ export interface CallOptions {
  *
  * @throws Whatever the adapter's `plan` throws. See `templateAdapter`'s
  * `@throws`. `customAdapter` passes on whatever its `args` function throws.
+ * @throws {Error} When `spec.permissions.locked` is set and the adapter cannot
+ * hold to it, or another field of the spec would loosen it.
  */
 export function planCall(adapter: AgentAdapter, spec: AgentCallSpec): PlannedCall {
-  return adapter.plan(spec)
+  return heldLock(adapter.plan(spec), spec)
 }
 
 /**
@@ -136,7 +139,7 @@ export async function callAgent(
   options: CallOptions = {},
 ): Promise<AgentResult> {
   const maxOutputBytes = outputCap(spec.maxOutputBytes)
-  const planned = adapter.plan(spec)
+  const planned = planCall(adapter, spec)
   const raw = await execute(planned, spec, maxOutputBytes, options)
   return assembleResult(adapter, planned, raw, {
     timeoutMs: spec.timeoutMs,
