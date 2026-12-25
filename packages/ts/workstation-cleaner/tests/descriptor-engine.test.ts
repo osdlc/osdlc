@@ -38,6 +38,8 @@ import {
   OUTSIDE_ROOTS,
   PERSONAL_FOLDERS,
   clean,
+  HOOK_LIMIT_MS,
+  VAR_COMMAND_LIMIT_MS,
   descriptorPlugin,
   globMatches,
   inspect,
@@ -2581,5 +2583,38 @@ candidates:
     expect(await b.plugin.detect(fakeContext())).toMatchObject({
       explain: { title: descriptorLegend('sys')['note:system']!.title, why: skipReason(b.d) },
     })
+  })
+})
+
+describe('a minVersion', () => {
+  /** A descriptor of `n` folders, each pruned by its own program, with `minVersion` when `versioned`. */
+  const pruned = (n: number, versioned: boolean): Descriptor => {
+    const ids = Array.from({ length: n }, (_, i) => i)
+    const paths = ids.map((i) => `  c${i}: { all: ~/c${i} }`).join('\n')
+    const candidates = ids
+      .map(
+        (i) =>
+          `  - { path: c${i}, costDescription: re-download, command: [tool${i}, prune, '{path}'], removes: old${versioned ? ', minVersion: 1.0.0' : ''} }`,
+      )
+      .join('\n')
+    return parseDescriptor(
+      `descriptor: 1\npaths:\n${paths}\ncandidates:\n${candidates}\n`,
+      'x.yaml',
+    )
+  }
+  const detectLimit = (d: Descriptor): number | undefined => {
+    const h = tempHome()
+    cleanups.push(h.cleanup)
+    const kit = pluginKit('x', { env: h.env, ...processes() })
+    return descriptorPlugin('x', d, { os: OS, ownDirs: [] }).create({
+      settings: { idleHours: 0 },
+      env: h.env,
+      kit,
+    }).limits?.detect
+  }
+
+  test("detect's limit has room for each program's --version", () => {
+    expect(detectLimit(pruned(7, false))).toBe(HOOK_LIMIT_MS)
+    expect(detectLimit(pruned(7, true))).toBe(8 * VAR_COMMAND_LIMIT_MS)
   })
 })
