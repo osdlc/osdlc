@@ -811,11 +811,67 @@ describe('settings changed in another window', () => {
     expect(calls).toEqual([])
   })
 
+  test('focus shows a new link and error, and keeps a change that is not applied yet', async () => {
+    const { el } = await stale(ON, { ...ON, running: false, error: 'port in use' })
+    const port = q(el, 'wa-port') as HTMLInputElement
+    port.value = '80'
+    port.dispatchEvent(new Event('input'))
+    await focus()
+    expect(port.value).toBe('80')
+    expect(q(el, 'wa-status').textContent).toContain('port in use')
+  })
+
+  test.each<[string, WebAccessStatus, WebAccessStatus]>([
+    ['wa-toggle', ON, { ...ON, enabled: false, running: false }],
+    ['wa-admin-toggle', ON, { ...ON, admin: false }],
+    [
+      'wa-iface-192.168.1.5',
+      { ...ON, listen: { interfaces: ['127.0.0.1', '192.168.1.5'] } },
+      { ...ON, listen: { interfaces: ['127.0.0.1'] } },
+    ],
+    // The new settings moved this switch under the click.
+    ['wa-admin-toggle', { ...ON, admin: false }, { ...ON, admin: false, listen: 'allInterfaces' }],
+  ])('the click that gives focus does not turn %s on', async (id, shown, now) => {
+    const { el, calls } = await stale(shown, now)
+    await focus()
+    set(el, id, true)
+    await settle()
+    expect(calls).toEqual([])
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
+
+    const time = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1500)
+    set(el, id, true)
+    await settle()
+    time.mockRestore()
+    expect(calls).toHaveLength(1)
+  })
+
+  test('the click that gives focus does not widen what the server listens on', async () => {
+    const { el, calls } = await stale(status(), ON)
+    await focus()
+    const listen = q(el, 'wa-listen') as HTMLSelectElement
+    listen.value = 'all'
+    listen.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([])
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
+  })
+
+  test('listening can be set to this device only right after focus', async () => {
+    const { el, calls } = await stale(status(), { ...ON, listen: 'allInterfaces' })
+    await focus()
+    const listen = q(el, 'wa-listen') as HTMLSelectElement
+    listen.value = 'loopback'
+    listen.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([{ enabled: true, listen: 'loopback', port: 7421, admin: true }])
+  })
+
   test('a slow read on focus does not replace a newer result', async () => {
     const { client } = fakeClient(status())
     const el = await mount(client)
     const read = client.status
-    let answer = (_: WebAccessStatus) => {}
+    let answer: (value: WebAccessStatus) => void = () => {}
     client.status = () => new Promise((resolve) => (answer = resolve))
     window.dispatchEvent(new Event('focus'))
     client.status = read

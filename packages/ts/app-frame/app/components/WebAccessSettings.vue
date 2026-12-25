@@ -56,6 +56,10 @@ const qr = ref<Record<string, string>>({})
 let qrRun = 0
 // Counts the statuses adopted, so a slow refresh does not replace a newer one.
 let adopted = 0
+// When a read on focus last changed the form.
+let changedAt = -Infinity
+const NOT_APPLIED =
+  'The settings were changed in another window, so your change here was not applied. Check them and try again.'
 
 const { can } = useAccess()
 const canManage = computed(() => can('manageSharing') && !props.client.readOnly)
@@ -179,20 +183,35 @@ async function load(): Promise<void> {
  */
 async function refresh(): Promise<void> {
   if (!status.value || loading.value || busy.value) return
-  const before = adopted
+  const seen = adopted
   try {
     const next = await props.client.status()
-    if (adopted !== before || loading.value || busy.value) return
+    if (adopted !== seen || loading.value || busy.value) return
     const drafted = Object.keys(changes()).length > 0
-    if (drafted && sameSettings(next, status.value)) return
+    if (drafted && sameSettings(next, status.value)) {
+      adopted++
+      status.value = next
+      return
+    }
+    if (!sameSettings(next, status.value)) changedAt = performance.now()
     adopt(next)
     if (drafted) {
-      actionError.value =
-        'The settings were changed in another window, so your change here was not applied. Check them and try again.'
+      actionError.value = NOT_APPLIED
     }
   } catch {
     /* the next change reads it again */
   }
+}
+
+/**
+ * The click that gives the window focus can land after `refresh()` changed the form. Meant to turn
+ * its switch off, or for another one, it would then turn something on. So for a moment nothing can
+ * be turned on, and the server cannot be set to listen on more than this device.
+ */
+function refused(on: boolean): boolean {
+  if (!on || performance.now() - changedAt > 1000) return false
+  actionError.value = NOT_APPLIED
+  return true
 }
 
 /**
@@ -315,21 +334,25 @@ async function apply(): Promise<void> {
 }
 
 function setEnabled(value: boolean): void {
+  if (refused(value)) return
   enabled.value = value
   void apply()
 }
 
 function setAdmin(value: boolean): void {
+  if (refused(value)) return
   admin.value = value
   void apply()
 }
 
 function setMode(value: unknown): void {
+  if (refused(value !== 'loopback')) return
   mode.value = value as ListenMode
   void apply()
 }
 
 function toggleInterface(ip: string, on: boolean): void {
+  if (refused(on)) return
   selected.value = on ? [...selected.value, ip] : selected.value.filter((x) => x !== ip)
   void apply()
 }
