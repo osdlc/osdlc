@@ -35,9 +35,8 @@
 //!
 //! So every link is **resolved to an identity, looked up in the path map, and
 //! re-expressed** — never matched as text. The internal path map is the
-//! single source of truth for where things went; v1 puts exactly one entry in
-//! it, and every type below is shaped so a multi-entry map (a folder move, a
-//! bulk restructure) needs no reshaping to arrive.
+//! single source of truth for where things went: one entry for a single note,
+//! one per file for a bundle.
 //!
 //! # Span-preserving: only the target changes
 //!
@@ -66,17 +65,20 @@
 //!
 //! # Scope
 //!
-//! Two shapes: [`plan()`]/[`execute`] move one note, and [`bundle::plan_bundle`]/
-//! [`bundle::execute_bundle`] move a **bundle** — a component folder shaped
-//! `<name>/<name>.md` plus whatever peer files (a script, an image, a second
-//! doc) live beside it — as one unit: the directory, its entry note, and
-//! every peer. Not a multi-file restructure beyond that one directory, and
-//! not deletes. The one delete-shaped plan is [`plan_redirect`]: the
-//! edits that point a doomed note's or attachment's inbound links at a copy
-//! that stays, which the caller splices before it removes the file. The wire shapes anticipate more (a `PathMap` is a map,
-//! the edit set is per-file, `expect` is a list), so the single-file planner
-//! and the bundle planner are the SAME rewrite machinery over a bigger
-//! `PathMap`, not two implementations that happen to agree.
+//! Two shapes: [`plan()`]/[`execute`] move one note, and
+//! [`bundle::plan_bundle`]/[`bundle::execute_bundle`] move a **bundle** — a
+//! component folder shaped `<name>/<name>.md` plus whatever peer files (a
+//! script, an image, a second doc) live beside it — as one unit: the directory,
+//! its entry note, and every peer. Not a multi-file restructure beyond that one
+//! directory, and not deletes. Only links **to** what moves are rewritten: a
+//! link from the moved note to another file stays as written, and so does a
+//! bare link to another note whose name the moved one now shares. The
+//! one delete-shaped plan is [`plan_redirect`]: the edits that point a doomed
+//! note's or attachment's inbound links at a copy that stays, which the caller
+//! splices before it removes the file. The wire shapes anticipate more (a
+//! `PathMap` is a map, the edit set is per-file, `expect` is a list), so the
+//! single-file planner and the bundle planner are the SAME rewrite machinery
+//! over a bigger `PathMap`, not two implementations that happen to agree.
 //!
 //! Journaled crash recovery is out of scope;
 //! what this crate offers instead is that a partial application is
@@ -107,10 +109,9 @@ pub use vfs_seam;
 
 /// One file's byte edits, with the etag they were computed against.
 ///
-/// Present even when `edits` is empty for the renamed note itself, because its
-/// etag is still part of the compare-and-swap set: the plan asserts "the note
-/// I am about to move is the one you previewed" whether or not it contains a
-/// link to itself.
+/// Present for every note that links to what moves, with `edits` empty when
+/// each of its links stays as written. The renamed note is here only when it
+/// links to itself; its etag is always in [`RenamePlan::expect`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEdits {
     /// Vault-relative path of the note to edit.
@@ -157,10 +158,10 @@ pub struct FileEtag {
     pub etag: String,
 }
 
-/// One peer file carried along by a bundle rename — everything under the
-/// bundle's directory besides the entry note itself (a script, an image, a
-/// second doc). Peers have no etag: they are moved, never edited on their own
-/// account, so there is nothing to compare-and-swap. Listed in
+/// One peer file carried along by a bundle rename — every file
+/// [`bundle::bundle_members`] lists besides the entry note itself (a script, an
+/// image, a second doc). Peers have no etag: they are moved, never edited on
+/// their own account, so there is nothing to compare-and-swap. Listed in
 /// [`RenamePlan::peers`] for the user's consent before the move and in
 /// [`RenameResult::peers_moved`] for what actually moved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,22 +179,26 @@ pub struct BundlePeer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DiagnosticCode {
-    /// A bare name stopped being unique after the move, so the rewrite
-    /// qualified it with the shortest path that is.
+    /// The bare name is not unique after the move, so the rewrite qualified it
+    /// with the shortest path that is, or with a `../` path from the linking
+    /// note where every vault path would open another file from there. Also
+    /// reported, in other words, when no link from that note opens the file.
     AmbiguousLink,
-    /// A link that names the renamed note but does not resolve to it — broken
-    /// before the rename, and left exactly as broken. The transform refuses to
-    /// destroy evidence of a problem it did not cause.
+    /// A link that spells the renamed note's name but resolves to another file,
+    /// or to nothing, before the rename. Left exactly as written: the
+    /// transform refuses to destroy evidence of a problem it did not cause.
+    /// Not reported by [`plan_redirect`].
     PreBrokenLink,
     /// The renamed note links to itself. Rewritten by the same rule as any
     /// other inbound link; reported because "the note edited itself" is
     /// surprising in a preview that is otherwise about *other* notes.
     SelfLink,
-    /// A link-shaped value in some note's frontmatter names the renamed note.
-    /// Frontmatter is not rewritten (see [`plan()`]'s scope note) — this is the
-    /// diagnostic that says so rather than ignoring it.
+    /// A link-shaped value in some note's frontmatter names the renamed note,
+    /// or any file of a moved bundle. Frontmatter is not rewritten (see
+    /// [`plan()`]'s scope note) — this is the diagnostic that says so rather
+    /// than ignoring it.
     FrontmatterLinkUntouched,
-    /// `from` and `to` differ only by letter case.
+    /// `from` and `to` differ only by letter case. Reported by [`plan()`] only.
     CaseOnlyRename,
     /// A link the scanner found but whose target span could not be located
     /// inside its own syntax. Never rewritten — a splice at a guessed offset is
@@ -261,12 +266,13 @@ pub struct RenamePlan {
     /// How many notes the planner looked at.
     pub files_scanned: u64,
     /// The compare-and-swap set: every file whose bytes this plan depends on,
-    /// **including the renamed note**.
+    /// **including the renamed note**. A [`plan_redirect`] plan moves nothing,
+    /// so it lists `from` only when that note links to itself.
     pub expect: Vec<FileEtag>,
-    /// Set for a bundle rename ([`bundle::plan_bundle`]): every file under the
-    /// bundle's directory besides the entry note, source path to destination
-    /// path — the directory-move mapping a user has to see to consent to it.
-    /// Empty for a single-file rename.
+    /// Set for a bundle rename ([`bundle::plan_bundle`]): every file
+    /// [`bundle::bundle_members`] lists besides the entry note, source path to
+    /// destination path — the directory-move mapping a user has to see to
+    /// consent to it. Empty for a single-file rename.
     pub peers: Vec<BundlePeer>,
 }
 

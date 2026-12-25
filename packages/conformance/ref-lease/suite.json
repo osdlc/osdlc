@@ -1,7 +1,7 @@
 {
   "family": "ref-lease",
   "reference": "ts",
-  "referenceVersion": "0.4.3",
+  "referenceVersion": "0.4.4",
   "sections": {
     "push_outcome": {
       "description": "What a compare-and-swap push's per-ref result means. `input.flag` is git push --porcelain's status character for the ref; `input.rejection` is the reason kind read from git's reason text (null unless flag is `!`), as @osdlc/typed-git reads it: that reading is typed-git's and is tested there; `input.keepsSha` is true when the write expected the sha it pushes. `expect.outcome` is `ok`, `cas-failed` or `git-failed`.",
@@ -255,6 +255,69 @@
           }
         },
         {
+          "name": "local ref deleted by a concurrent prune",
+          "input": {
+            "stderr": "error: cannot lock ref 'refs/locks/x': unable to resolve reference 'refs/locks/x'"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "local ref deleted by a concurrent prune, before other output",
+          "input": {
+            "stderr": "error: cannot lock ref 'refs/locks/x': unable to resolve reference 'refs/locks/x'\r\nFrom /tmp/authority\r\n"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "local ref that cannot be read (permanent, not retried)",
+          "input": {
+            "stderr": "error: cannot lock ref 'refs/locks/x': unable to resolve reference 'refs/locks/x': reference broken"
+          },
+          "expect": {
+            "failure": "git-failed"
+          }
+        },
+        {
+          "name": "newer git: local ref moved by a concurrent fetch",
+          "input": {
+            "stderr": "error: fetching ref refs/locks/x failed: incorrect old value provided"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "newer git: local ref deleted by a concurrent prune",
+          "input": {
+            "stderr": "error: fetching ref refs/locks/x failed: reference does not exist"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "newer git: local ref lock held by another process",
+          "input": {
+            "stderr": "error: fetching ref refs/locks/x failed: reference already exists"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "hint for a local directory/file ref clash (permanent, not retried)",
+          "input": {
+            "stderr": "error: some local refs could not be updated; try running\n 'git remote prune origin' to remove any old, conflicting branches"
+          },
+          "expect": {
+            "failure": "git-failed"
+          }
+        },
+        {
           "name": "authority unreachable",
           "input": {
             "stderr": "fatal: '/tmp/nowhere' does not appear to be a git repository\nfatal: Could not read from remote repository."
@@ -455,6 +518,21 @@
           },
           "expect": {
             "json": "[702598671665523.2,80497518425576.62]"
+          }
+        },
+        {
+          "name": "powers of two whose closest shortest form reads back as another number",
+          "input": {
+            "value": [
+              5.684341886080802e-14,
+              5.960464477539063e-8,
+              6.189700196426902e+26,
+              7.120236347223045e-307,
+              -5.316911983139664e+36
+            ]
+          },
+          "expect": {
+            "json": "[5.684341886080802e-14,5.960464477539063e-8,6.189700196426902e+26,7.120236347223045e-307,-5.316911983139664e+36]"
           }
         }
       ]

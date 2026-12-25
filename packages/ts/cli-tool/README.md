@@ -291,7 +291,8 @@ terminal's, or 80) and the epilogues print as written, as before.
 `wrapText(text, width)` reflows any text. Lines of prose are joined and filled
 again, and a line ending in `:` ends its paragraph. These are kept as written:
 an indented line, a list item (`- a`, `1. a`), a shell example (`$ cmd`), a
-table row (`| a |`), a heading (`# a`), a quote line (`> a`) and a fenced block (``` or ~~~, indented or not). So prose
+table row (`| a |`), a heading (`# a`), a quote line (`> a`) and a fenced block (``` or ~~~, indented or not,
+through a fence of the same character that is at least as long). So prose
 with names interpolated into it never comes out ragged. Widths are terminal
 columns: a wide character counts 2 and an escape sequence nothing, through
 `@osdlc/ux`'s `displayWidth`. `helpWidth(columns)` picks the width for a
@@ -481,8 +482,7 @@ tool: 0.21.0 to 0.27.1 may change commands and flags; read those sections of the
 ### Running from a checkout, or a project's pinned copy
 
 Pass `devlinkHook(spec)` as `devlink` and the tool can run from a development
-checkout in place of its installed copy, as `way` and `sdlc` do, and a project
-that installs the tool runs its own copy:
+checkout in place of its installed copy, as `way` and `sdlc` do:
 
 ```ts
 // src/bin.ts: built to dist/bin.js; bin/tool.js is `import '../dist/bin.js'`
@@ -516,9 +516,13 @@ saying to run `bun install` there. A tool whose source runs under node sets
 Node 22.18 or later, which strips the types itself; `tool dev link` refuses a
 checkout whose entry that node cannot run.
 
-Outside a link, a project with `@acme/tool` in its `node_modules` runs that
-copy's bin under node, as `npx tool` would, so the project's pinned version
-answers. `TOOL_PROJECT=0` or `projectLayer: false` in the spec turns this off.
+Outside a link, the copy you installed runs, whatever the project you stand in
+has in its `node_modules`. To run the version a project pins, use
+`npx --no-install tool` or `pnpm exec tool` there. A spec with
+`projectLayer: true` does that by itself: the installed command then runs the
+project's copy, and `TOOL_PROJECT=0` turns it off for a shell. A cloned
+repository can then choose the code that runs, so turn it on only for a tool
+that people run in projects they trust.
 The order is:
 
 | Order | Layer | Runs |
@@ -526,7 +530,7 @@ The order is:
 | 1 | `TOOL_HOME` | that checkout |
 | 2 | cwd (only with `cwdLayer: true`) | the checkout you stand in |
 | 3 | `tool dev link` | the linked checkout (with `onDeadLink: 'newest-surviving'`, the newest earlier one left when it is gone) |
-| 4 | project | the copy in the project's `node_modules` |
+| 4 | project (only with `projectLayer: true`) | the copy in the project's `node_modules` |
 | 5 | local | this copy |
 
 See [devlink](./devlink/README.md) for the details and the verbs, and
@@ -842,7 +846,8 @@ Each store method receives the command context, so it can read `ctx.cwd`,
   `get` then exits 1 for both. `get` of a key below a listed setting reads it out of that
   setting's value. Every answer names the key as `resolveKey` gives it, so a
   store with a shorthand (`strategy` for `pr_update.strategy`) shows the full
-  key.
+  key. `unset` names the `key` in the store's answer instead when it has one,
+  so a store can give the full key for one that `resolveKey` does not know.
 - `dryRun: true` on the store adds `--dry-run` to `set` and `unset`. The store
   then gets `{ dryRun: true }` as their last argument, checks the change and
   writes nothing. The answer has `dryRun: true`, and the text says `would set`

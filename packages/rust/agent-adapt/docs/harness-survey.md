@@ -9,7 +9,8 @@ it. Later updates are dated where they appear.
 
 ## The finding: the market converged on one artifact
 
-Three standards now carry most of the field, and they are what `agent-adapt` renders:
+Three standards now carry most of the field. `agent-adapt` renders the first, for some
+targets into the directories of the third:
 
 | Standard | What | Adoption |
 |---|---|---|
@@ -142,8 +143,8 @@ everything is checked-in files with a published JSON schema, and it reads the ne
 Claude fallbacks. Rendered by `agent-adapt`.
 
 **Amp** — skills are tractable (native repos, reads shared dirs); the rest of the config plane is
-account-side SaaS and plugin code rather than declarative files. Rendered by `agent-adapt`, skills
-only.
+account-side SaaS and plugin code rather than declarative files. Rendered by `agent-adapt`, though
+Amp reads only the skills of what it writes.
 
 **Goose** — Linux Foundation-hosted, skills and `AGENTS.md` native. No project-level config file
 at all — context files, skills, and recipe YAMLs are the only publishable surface.

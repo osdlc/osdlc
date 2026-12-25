@@ -194,9 +194,11 @@ function joinStripped(
   values: readonly (string | number)[],
   options: StripControlsOptions,
 ): string {
-  let out = strings[0] ?? ''
+  // An invalid escape, such as the `\u` of `C:\users`, has only its raw text.
+  const text = (i: number): string => strings[i] ?? strings.raw[i] ?? ''
+  let out = text(0)
   values.forEach((value, i) => {
-    out += stripControls(String(value), options) + (strings[i + 1] ?? '')
+    out += stripControls(String(value), options) + text(i + 1)
   })
   return out
 }

@@ -251,6 +251,31 @@ fn resolve_sends_no_warning_for_a_path_it_refuses() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
+/// Only `resolve` checks the names: `contains` and `real_path` neither refuse
+/// one on Windows nor warn elsewhere.
+#[test]
+fn contains_and_real_path_do_not_check_windows_names() {
+    struct Nothing;
+    impl Resolver for Nothing {
+        fn canonicalize(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        }
+        fn read_link(&self, _: &Path) -> io::Result<PathBuf> {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        }
+    }
+    let seen = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&seen);
+    let guard = Guard::new(Nothing).with_warning_handler(move |_| *count.lock().unwrap() += 1);
+    let root = cwd_root().join("v");
+    for name in ["NUL", "ab:c"] {
+        let path = root.join("d").join(name);
+        assert_eq!(guard.contains(&root, &path), Ok(true), "{name}");
+        assert_eq!(guard.real_path(&path), Ok(path), "{name}");
+    }
+    assert_eq!(*seen.lock().unwrap(), 0);
+}
+
 /// The crate never writes to the console, handler or not.
 #[test]
 fn the_crate_prints_nothing() {
@@ -429,6 +454,19 @@ fn resolve_follows_max_link_hops_links_and_refuses_one_more() {
         disk().resolve(over.path(), "l0"),
         Err(PathError::Unresolvable(_))
     ));
+}
+
+/// `here` resolves, so it is not one of the `MAX_LINK_HOPS` that `l0` needs.
+#[test]
+fn a_link_that_resolves_does_not_count_as_a_hop() {
+    let vault = tempfile::tempdir().unwrap();
+    std::fs::create_dir(vault.path().join("real")).unwrap();
+    symlink("real", vault.path().join("here"));
+    link_chain(&vault.path().join("real"), MAX_LINK_HOPS);
+    assert_eq!(
+        disk().resolve(vault.path(), "here/l0").unwrap(),
+        vault.path().join("here/l0")
+    );
 }
 
 #[test]
@@ -746,10 +784,11 @@ fn a_root_whose_real_path_is_not_absolute_holds_nothing() {
         guard.resolve(&root, "out/passwd"),
         Err(PathError::Escapes(..))
     ));
-    assert!(matches!(
+    // The error holds the real root, empty because it is not trusted.
+    assert_eq!(
         guard.resolve(&root, "new.md"),
-        Err(PathError::Escapes(..))
-    ));
+        Err(PathError::Escapes("new.md".into(), PathBuf::new()))
+    );
     assert_eq!(guard.contains(&root, &root.join("out/passwd")), Ok(false));
     // The answer is always absolute: a real path that is not falls back to
     // the text fold.
@@ -954,12 +993,13 @@ fn a_dangling_link_through_dotdot_pairs_costs_calls_in_proportion_to_its_target(
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("root");
     std::fs::create_dir(&root).unwrap();
-    let pairs = "zz/../".repeat(160);
+    // Short enough that the joined path fits in macOS's `PATH_MAX`, 1024, under its long temp folder.
+    let pairs = "zz/../".repeat(100);
     symlink(format!("{pairs}new.md"), root.join("d"));
     let fs = Counting::new();
     let got = Guard::new(&fs).resolve(&root, "d");
     assert!(got.is_ok(), "{got:?}");
-    assert!(fs.0.get() < 2 * 160 + 64, "{} resolver calls", fs.0.get());
+    assert!(fs.0.get() < 2 * 100 + 64, "{} resolver calls", fs.0.get());
 }
 
 /// The root of the current directory: `/` on Unix, the drive root, such as
@@ -1060,4 +1100,97 @@ fn a_new_path_under_a_drive_root_is_inside_it() {
     assert!(contains(&root, &missing.join("x")));
     let name = missing.file_name().unwrap().to_str().unwrap();
     assert!(disk().resolve(&root, &format!("{name}/x.md")).is_ok());
+}
+
+/// Makes `good`, and an untrusted `bad` whose folders go deeper than `PATH_MAX`. The kernel opens
+/// `bad/evil` as a folder inside `bad`, though its links read as text name `good`, and
+/// `bad/s/s/s/out` as `good`. Returns the real path of the folder that holds both.
+#[cfg(target_os = "linux")]
+fn folders_deeper_than_path_max(dir: &Path) -> PathBuf {
+    let base = std::fs::canonicalize(dir).unwrap();
+    std::fs::create_dir(base.join("good")).unwrap();
+    std::fs::create_dir(base.join("bad")).unwrap();
+    let script = r#"set -e; top=$PWD; d=$(printf 'd%.0s' $(seq 200)); up=$(printf '../%.0s' $(seq 26))
+for i in 1 2 3; do mkdir -p $d/$d/$d/$d/$d/$d/$d/$d; ln -s $d/$d/$d/$d/$d/$d/$d/$d s; cd -P s; done
+ln -s "$top/../good" out; mkdir -p in/x/y; ln -s in/x/y hop
+cd "$top"; mkdir $d/good; ln -s s/s/s/hop/"$up"good evil"#;
+    let made = std::process::Command::new("bash")
+        .args(["-c", script])
+        .current_dir(base.join("bad"))
+        .status();
+    assert!(made.unwrap().success());
+    let id = |path: &str| {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(base.join(path)).unwrap().ino()
+    };
+    assert_eq!(id("bad/evil"), id(&format!("bad/{}/good", "d".repeat(200))));
+    assert_eq!(id("bad/s/s/s/out"), id("good"));
+    base
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_path_through_folders_deeper_than_path_max_proves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = folders_deeper_than_path_max(dir.path());
+    let (good, bad) = (base.join("good"), base.join("bad"));
+    let guard = Guard::std();
+    for path in ["evil", "s/s/s/out", "s/s/s/out/new.txt", "s/s/s/hop"] {
+        let full = bad.join(path);
+        assert_eq!(guard.contains(&good, &full), Ok(false), "{path}");
+        assert_eq!(guard.contains(&bad, &full), Ok(false), "{path}");
+        assert!(
+            matches!(guard.resolve(&bad, path), Err(PathError::Unresolvable(_))),
+            "{path}"
+        );
+        assert!(
+            matches!(guard.real_path(&full), Err(PathError::Unresolvable(_))),
+            "{path}"
+        );
+    }
+    assert_eq!(guard.contains(&bad, &bad.join("s/s")), Ok(true));
+}
+
+/// A filesystem of `/` and `/v` in which every other path fails with the two error kinds: that of
+/// `canonicalize`, then that of `read_link`.
+#[cfg(unix)]
+struct Fails(io::ErrorKind, io::ErrorKind);
+
+#[cfg(unix)]
+impl Resolver for Fails {
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        if ["/", "/v"].map(Path::new).contains(&p) {
+            return Ok(p.to_path_buf());
+        }
+        Err(self.0.into())
+    }
+
+    fn read_link(&self, _: &Path) -> io::Result<PathBuf> {
+        Err(self.1.into())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_resolver_that_says_a_path_is_too_long_ends_the_check() {
+    use io::ErrorKind::{InvalidFilename, InvalidInput, NotFound};
+    let (v, x) = (Path::new("/v"), Path::new("/v/x"));
+    let missing = Guard::new(Fails(NotFound, InvalidInput));
+    assert_eq!(missing.resolve(v, "x"), Ok(x.to_path_buf()));
+    assert_eq!(missing.contains(v, x), Ok(true));
+    for fails in [
+        Fails(InvalidFilename, InvalidInput),
+        Fails(NotFound, InvalidFilename),
+    ] {
+        let guard = Guard::new(fails);
+        assert!(matches!(
+            guard.resolve(v, "x"),
+            Err(PathError::Unresolvable(_))
+        ));
+        assert_eq!(guard.contains(v, x), Ok(false));
+        assert!(matches!(
+            guard.real_path(x),
+            Err(PathError::Unresolvable(_))
+        ));
+    }
 }

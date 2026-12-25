@@ -7,8 +7,8 @@
 //! run: a case is `{ name, input, expect }` and the Rust result must equal
 //! `expect`.
 //!
-//! Not mirrored: the author rule, the `config` subpath and the models.dev fetch; see the
-//! README.
+//! Not mirrored: the author rule, the `config` subpath, the models.dev mapping, the built-in
+//! catalogue, the zod schemas and a few helpers; see the README.
 //!
 //! The tier and trait sets are the single enums [`Tier`] and [`Trait`]. Adding one
 //! touches several places in step; the README's "Adding a trait or tier" lists them.

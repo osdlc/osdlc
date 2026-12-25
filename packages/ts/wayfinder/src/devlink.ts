@@ -27,5 +27,7 @@ export const WAYFINDER_SPEC: ToolSpec = validateSpec({
   entry: MARKER,
   launcher: 'bin/way.js',
   aliases: [APP],
+  // A repository's own node_modules never answers either: `way` runs before trust is checked.
+  projectLayer: false,
   vendorDirs: { vendor: APP, envVars: DIR_ENV_VARS },
 })

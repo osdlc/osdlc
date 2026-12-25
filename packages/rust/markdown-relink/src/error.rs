@@ -17,7 +17,8 @@ pub enum TransformError {
     #[error("io error: {0}")]
     Io(String),
 
-    /// Bad input the path guard does not cover.
+    /// Bad input the path guard does not cover. No function in this crate
+    /// returns it today: a refused request is a `conflict` in the result.
     #[error("invalid request: {0}")]
     Invalid(String),
 }

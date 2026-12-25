@@ -70,7 +70,7 @@ Step-by-step pages with worked examples, in [`docs/guide/`](./docs/guide/):
 ## Screenshot baselines: `story-shots`
 
 ```sh
-story-shots <package dir> [--update | --a11y | --walk] [--include p1,p2] [--exclude p3] [--settle-ms N]
+story-shots <package dir> [--update | --a11y | --walk] [--with-a11y] [--include p1,p2] [--exclude p3] [--settle-ms N]
 ```
 
 `<package dir>` holds the built `storybook-static/` (build it first) and the
@@ -108,6 +108,13 @@ A story id that ends in `-narrow` is shot at the narrow viewport only.
 | `SHOT_WORKERS` | Playwright workers in the container. Default 6. |
 | `STORY_SHOTS_PLATFORM` | The container platform. Default `linux/amd64`, as on CI runners; on Apple silicon Docker emulates it. |
 | `WALK_MAX` | Stops per story in `--walk`. Default 40. |
+| `STORY_SHOTS_LOCK` | The lock file that keeps runs apart. Default `story-shots.lock` in the system's temp folder. `off` takes no lock, for a CI runner that runs one job. |
+
+One run at a time per machine: a second `story-shots`, in any mode and from any
+repository, prints `story-shots: waiting for <dir> (pid <n>) to finish` and
+starts when the first ends, since two at once overload the Docker engine. It
+waits with no time limit; Ctrl-C stops the wait. The lock of a killed run does
+not block the next one. Ctrl-C on a run stops its container too.
 
 The command needs a running Docker engine and bash. It mounts the build and
 the runner read-only, and writes only the baselines and the results folders,
@@ -146,6 +153,20 @@ fail. Four whole-page rules are off, since a story is not a page:
 `A11Y_OPTIONS`) with no Node imports, so a preview can pass `A11Y_OPTIONS` as
 the addon's `options` and the panel runs the same rules. axe-core 4.14.1 is
 pinned in `story-shots.sh`; keep it on the version your addon resolves to.
+
+### Shots and scan in one run: `--with-a11y`
+
+A package that gates on both checks can run them in one visit per story:
+
+```json
+"storybook:check": "story-shots . --with-a11y"
+```
+
+Each story is opened once, shot, then scanned. The scan, its parameters and its
+report are those of `--a11y`, and the shots are those of the plain check. The
+run fails if either check does. It works with `--update` too, but not with
+`--a11y` or `--walk`. A story that errors, or whose shot differs, is still
+scanned.
 
 ## Keyboard walk: `story-shots --walk`
 

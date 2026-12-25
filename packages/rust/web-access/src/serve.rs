@@ -264,8 +264,10 @@ pub struct ServeOptions {
 /// # Errors
 ///
 /// [`ServeError::Disabled`] for a disabled config, [`ServeError::TokenRequired`] for a config
-/// that listens beyond loopback with no tokens, and [`ServeError::Bind`] when an address cannot
-/// be bound.
+/// that listens beyond loopback with no tokens, [`ServeError::NoAddress`] for a listen setting
+/// that names no address, [`ServeError::BadPublicHost`] and
+/// [`ServeError::AdminPublicOnlyWithoutPublicHosts`] for public-host options that cannot work, and
+/// [`ServeError::Bind`] when an address cannot be bound.
 pub async fn serve_opts(
     router: Router,
     cfg: &WebAccessConfig,
@@ -458,8 +460,8 @@ mod tests {
     use crate::context::Grant;
     use crate::guard::{ConnectionCut, Denial};
     use crate::test_support::{
-        STAYS_OPEN, closes_within, echoes, long_lived_router, open_stream, open_upgrade, raw_get,
-        raw_request, switching_protocols,
+        STAYS_OPEN, closes_within, echoes, exchange, long_lived_router, open_stream, open_upgrade,
+        raw_get, raw_request, switching_protocols,
     };
 
     const TOK: &str = "tok-0123456789abcdefghijklmnopqrstu";
@@ -732,6 +734,43 @@ mod tests {
         s.write_all(second.as_bytes()).await.unwrap();
         let n = s.read(&mut buf).await.unwrap();
         assert!(String::from_utf8_lossy(&buf[..n]).contains("HTTP/1.1 200"));
+
+        handle.replace_tokens(Tokens::full_only(tok(TOK)));
+        assert!(!closes_within(&mut s, STAYS_OPEN).await);
+        // Closed first, so stop need not wait out its grace period.
+        drop(s);
+        handle.stop().await;
+    }
+
+    /// On one keep-alive connection, a token request and then a request that an
+    /// open loopback lets in without a token: withdrawing the token leaves the
+    /// second one alone.
+    #[tokio::test]
+    async fn a_request_let_in_without_a_token_clears_the_connections_tag() {
+        let opts = ServeOptions {
+            policy: Some(GuardPolicy {
+                loopback_open: true,
+            }),
+            public_hosts: vec!["app.example.com".to_owned()],
+            ..ServeOptions::default()
+        };
+        let handle = serve_opts(
+            long_lived_router(),
+            &cfg(Listen::Loopback),
+            full_and_admin(),
+            opts,
+        )
+        .await
+        .unwrap();
+        let addr = handle.addrs()[0];
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        // A public name needs a token even on an open loopback.
+        let first = format!(
+            "GET / HTTP/1.1\r\nHost: app.example.com\r\nx-web-access-token: {ADMIN}\r\n\r\n"
+        );
+        exchange(&mut s, &first, "ok").await;
+        let second = format!("GET /stream HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+        exchange(&mut s, &second, "tick").await;
 
         handle.replace_tokens(Tokens::full_only(tok(TOK)));
         assert!(!closes_within(&mut s, STAYS_OPEN).await);
