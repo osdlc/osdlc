@@ -1,7 +1,7 @@
 //! Show what installing each harness would do on this machine, without
 //! running anything: the lines `agent-install <harness> --dry-run` prints.
 //!
-//! Run with `cargo run --example plan`.
+//! Run with `cargo run --example install_plan`.
 
 use agent_install::{HARNESSES, InstallOptions, describe_step, plan_install};
 

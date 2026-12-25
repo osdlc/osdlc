@@ -22,11 +22,11 @@ include = [
 name = "frontmatter_lossless"
 
 # The conformance suite's generator: `cargo run -p frontmatter-lossless
-# --example conformance-write` rewrites the expected values in
+# --example frontmatter-lossless-conformance-write` rewrites the expected values in
 # packages/conformance/frontmatter-lossless/suite.json. It lives under tests/,
 # beside the runner it shares code with, so it is not published.
 [[example]]
-name = "conformance-write"
+name = "frontmatter-lossless-conformance-write"
 path = "tests/conformance/write.rs"
 
 # tests/conformance.rs and the generator only: they read and write the

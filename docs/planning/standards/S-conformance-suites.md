@@ -91,7 +91,10 @@ to the same behaviour by the same data.
 - The generator is committed in the reference implementation's `tests/`. It
   runs with one command, recorded in `families.json`:
   `pnpm --filter <package> conformance:write` for a TypeScript reference,
-  `cargo run -p <crate> --example conformance-write` for a Rust one.
+  `cargo run -p <crate> --example <crate>-conformance-write` for a Rust one.
+  The crate's name is in the example's because Cargo builds every example of
+  the workspace to one directory: two of the same name overwrite each other,
+  and on Windows the link can fail.
 - Running the generator twice writes the same bytes.
 
 ### Imported suites

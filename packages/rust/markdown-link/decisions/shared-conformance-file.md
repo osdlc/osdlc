@@ -6,7 +6,7 @@ The parsing rules live in one language-neutral conformance suite,
 `packages/conformance/markdown-link/suite.json`, which S-conformance-suites
 describes. This crate's tests and the TypeScript port's tests both run that
 same file. There is one copy, not two. This crate is the reference: its
-generator, `cargo run -p markdown-link --example conformance-write`, writes
+generator, `cargo run -p markdown-link --example markdown-link-conformance-write`, writes
 every expected value.
 
 ## Why
