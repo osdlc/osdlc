@@ -163,6 +163,37 @@ describe('CodeSurface keeps the file line break', () => {
     expect(emitted).toEqual(['ab\r\nc\r\n', file])
   })
 
+  test('several changes in one edit each keep to their place in a mixed file, undo and redo too', () => {
+    const file = 'a\r\nb\rc\nd\r\ne'
+    const { view, emitted } = writable(file)
+    view.dispatch({
+      changes: [
+        { from: 0, to: 1, insert: 'AA' },
+        { from: 2, to: 3, insert: 'B\nB' },
+        { from: 5, to: 7, insert: 'D' },
+        { from: 9, insert: '!' },
+      ],
+      userEvent: 'input.replace.all',
+    })
+    const after = 'AA\r\nB\r\nB\rcD\r\ne!'
+    expect(emitted).toEqual([after])
+    undo(view)
+    // The undo puts back the `\n` it took out as the file's first kind.
+    expect(emitted.at(-1)).toBe('a\r\nb\rc\r\nd\r\ne')
+    redo(view)
+    expect(emitted.at(-1)).toBe(after)
+  })
+
+  test("a new path with the same text drops the last file's line break", async () => {
+    const { view, emitted } = writable('a\r\nb')
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length } })
+    expect(emitted).toEqual([''])
+    await wrapper!.setProps({ content: '', path: 'b.txt' })
+    expect(emitted).toHaveLength(1)
+    view.dispatch({ changes: { from: 0, insert: '\n' } })
+    expect(emitted[1]).toBe('\n')
+  })
+
   test('a host listener that edits in answer to an edit does not garble a mixed file', async () => {
     const { view, emitted } = writable('ab\r\ncd\nef')
     const answer = EditorView.updateListener.of((update) => {

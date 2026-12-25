@@ -53,14 +53,15 @@ function edited({ source, crlf }: MixedText, first: string, tr: Transaction): Mi
   const before = tr.startState.doc
   // CodeMirror counts a CRLF as one character.
   const offset = (pos: number): number => pos + crlf[before.lineAt(pos).number - 1]!
-  const edits: { from: number; to: number; insert: string }[] = []
+  // One pass, since a replace-all is one transaction with a change for each match.
+  const parts: string[] = []
+  let done = 0
   tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    edits.push({ from: offset(fromA), to: offset(toA), insert: joined(inserted, first) })
+    parts.push(source.slice(done, offset(fromA)), joined(inserted, first))
+    done = offset(toA)
   })
-  // From the last change back, so the offsets before it still hold.
-  const next = mixedText(
-    edits.reduceRight((text, e) => text.slice(0, e.from) + e.insert + text.slice(e.to), source),
-  )
+  parts.push(source.slice(done))
+  const next = mixedText(parts.join(''))
   // A `\r` and a `\n` that met and became one break leave `source` a line short.
   return next.crlf.length === tr.newDoc.lines ? next : mixedText(joined(tr.newDoc, first))
 }

@@ -220,14 +220,15 @@ function resetHistory(): void {
 // itself would reset the selection on every keystroke.
 watch([() => props.content, () => props.path], ([next, path], [, lastPath]) => {
   if (!view) return
-  if (next !== fileTextOf(view.state)) {
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: next },
-      annotations: codeContentSyncAnnotation.of(next),
-      // A host's transaction filter is for edits, and must not change the file it opens.
-      filter: false,
-    })
-  } else if (path === lastPath) return
+  const changed = next !== fileTextOf(view.state)
+  if (!changed && path === lastPath) return
+  view.dispatch({
+    changes: changed ? { from: 0, to: view.state.doc.length, insert: next } : [],
+    // Sent for the same text too, so that the last file's kind of line break goes.
+    annotations: codeContentSyncAnnotation.of(next),
+    // A host's transaction filter is for edits, and must not change the file it opens.
+    filter: false,
+  })
   resetHistory()
 })
 
