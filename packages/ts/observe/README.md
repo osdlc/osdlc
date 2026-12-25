@@ -469,7 +469,8 @@ see each other's sessions must agree on them.
   unions: a new value is a breaking change (a minor version while 0.x).
 - **Redaction markers.** A redacted span reads `[REDACTED:<rule>]`. The rule ids
   are the ids of the secret rules in `src/secret-rules.json`, most of them
-  betterleaks' ids (`github-pat`, `aws-access-token`); the built-in rules `private-key`, `jwt`, `provider-key`,
+  betterleaks' ids (`github-pat`, `aws-access-token`); the built-in rules
+  `private-key`, `jwt`, `provider-key`,
   `connection-password`, `auth-scheme`, `auth-digest`, `cookie`, `bearer`,
   `assigned-secret` and `high-entropy`; `env:<NAME>`; `custom:<id>`; and
   `redactor-error`.

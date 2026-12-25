@@ -17,7 +17,8 @@ export type Redacted = string & { readonly __brand: 'Redacted' }
 
 /**
  * How many matches each rule replaced, by rule id: a secret rule's id (most
- * are betterleaks' ids), a built-in rule id (the README lists them), `env:<NAME>` for an environment value, `custom:<id>` for
+ * are betterleaks' ids), a built-in rule id (the README lists them),
+ * `env:<NAME>` for an environment value, `custom:<id>` for
  * an extra pattern, or `redactor-error` when a pass failed and the whole text
  * was replaced.
  */

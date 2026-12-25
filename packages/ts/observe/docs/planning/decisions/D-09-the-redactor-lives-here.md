@@ -106,8 +106,9 @@ wrap is not matched; an extra pattern runs unbounded.
 - Logs of agent work hold prompts, tool output and error messages, and those
   hold tokens. A logging library with no redactor leaves every caller to write
   one, and a caller who forgets writes secrets to disk.
-- `appendJsonl` stays synchronous and takes any value. loading the
-  secret rules is asynchronous, so redaction is a second writer, not an option on the first.
+- `appendJsonl` stays synchronous and takes any value. Loading the
+  secret rules is asynchronous, so redaction is a second writer, not an option
+  on the first.
 - The envelope's keys are ids and structure. `redactJson` blanks a string under
   `session`, which in a free-form value is often a cookie or token, so the
   writer must keep the envelope's `session` id out of that pass.

@@ -243,6 +243,8 @@ A cast (`rawOutput as Redacted`) still gets past it, so treat a cast to
   a megabyte of JSON, load with the first text.
 - A secret rule runs only on a text that holds one of its keywords, and is
   compiled the first time that happens, so most lines run few of them.
+- The cost grows with the keywords a text holds. An ordinary log line takes about
+  50 µs, and 100 KiB of markdown about 50 ms.
 - No built-in rule nests an unbounded quantifier, and a line is read a
   bounded number of times to find where its quoted values end. Each has a test that feeds
   it 100 KiB of input built to make it backtrack and requires it to finish

@@ -17,8 +17,8 @@ use serde::Deserialize;
 
 use super::redactor::{RedactionRange, SecretRules, SecretRulesError, shannon_entropy};
 
-/// The most memory a compiled rule may take. The largest are the ones with a
-/// long run of context around the secret; `every_rule_compiles` checks them.
+/// The most memory a compiled rule may take. `every_rule_compiles` checks that
+/// each shipped rule fits.
 const SIZE_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

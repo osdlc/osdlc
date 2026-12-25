@@ -70,6 +70,11 @@ export function dropReason(rule: UpstreamRule): string | null {
 const PROGRAM_FILTERS: Record<string, SecretRuleTest[]> = {
   // Left out: a look at the words before the match for `client`.
   'box-api-access-token': [{ entropyBelow: 3.5 }],
+  // Left out: any password that starts with `test`, `pass` or another such word. A variable is kept.
+  'curl-auth-user': [
+    { entropyAtMost: 2 },
+    { of: 'secret', matches: [String.raw`^[^:]+:["']?\$(?:[0-9A-Z_a-z]+|\{[^}]*\})["']?$`] },
+  ],
   // Left out: the keys Google's own examples use.
   'gcp-api-key': [{ entropyAtMost: 4 }],
   // Left out: placeholder passwords and example hosts.
@@ -113,6 +118,9 @@ function stringList(source: string): string[] {
   )
 }
 
+/** A filter's pattern. It reads a match that was already found, so it has no context to limit. */
+const testPattern = (pattern: string): string => portablePattern(pattern, true)
+
 const CLAUSE = new RegExp(
   [
     String.raw`entropy\(finding\["secret"\]\)\s*(?<op><=?)\s*(?<least>[\d.]+)`,
@@ -141,13 +149,13 @@ export function filterTests(id: string, filter: string): SecretRuleTest[] {
       out.push(g['op'] === '<' ? { entropyBelow: value } : { entropyAtMost: value })
     } else if (g['patterns'] !== undefined && !g['path']) {
       const of = g['of'] as 'secret' | 'match'
-      const patterns = stringList(g['patterns']).map(portablePattern)
+      const patterns = stringList(g['patterns']).map(testPattern)
       out.push(g['not'] ? { of, matchesNone: patterns } : { of, matches: patterns })
     } else if (g['texts'] !== undefined) {
-      const patterns = stringList(g['texts']).map((t) => portablePattern(literal(t)))
+      const patterns = stringList(g['texts']).map((t) => testPattern(literal(t)))
       out.push({ of: 'secret', matches: patterns })
     } else if (g['ending'] !== undefined) {
-      out.push({ of: 'secret', matches: [portablePattern(`(?i)${literal(g['ending'])}$`)] })
+      out.push({ of: 'secret', matches: [testPattern(`(?i)${literal(g['ending'])}$`)] })
     }
     // `tokenRatio` counts tokens of an OpenAI vocabulary, and a path test needs a file. Both
     // only discard matches, so without them the redactor redacts a little more.
@@ -182,7 +190,7 @@ export function convertRule(rule: UpstreamRule): SecretRule {
 function placeholders(filter: string): string[] {
   const list = /matchesAny\(finding\["secret"\], \[([\s\S]*?)\n\]\)/.exec(filter)
   if (!list) throw new Error('the global filter is not the one this knows')
-  return stringList(list[1]!).map(portablePattern)
+  return stringList(list[1]!).map(testPattern)
 }
 
 /** The rule file, one rule on a line so that a diff reads rule by rule. */
@@ -195,6 +203,7 @@ export function serialize(file: SecretRuleFile): string {
 function main(checkout: string): void {
   const git = new Git(checkout)
   const commit = git.revParse('HEAD')
+  if (!commit) throw new Error(`no commit is checked out in ${checkout}`)
   const tag = git.raw(['describe', '--tags', '--exact-match', 'HEAD']).stdout.trim()
   const config = parse(
     readFileSync(join(checkout, 'config/betterleaks.toml'), 'utf8'),

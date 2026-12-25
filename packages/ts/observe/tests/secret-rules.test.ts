@@ -147,6 +147,14 @@ describe('what secretlint found is still found', () => {
   })
 })
 
+test('a curl password is redacted whatever word it starts with, and a variable is kept', async () => {
+  const password = `test${run(ALNUM, 12)}`
+  const out = (await redactor.redact(`curl -u admin:${password} https://host.com`)).text
+  expect(leaks(out, password)).toBe(false)
+  const variable = 'curl -u admin:$PASSWORD https://host.com'
+  expect((await redactor.redact(variable)).text).toBe(variable)
+})
+
 describe('what is no secret stays', () => {
   test.each([
     'commit 4f3a9c2e11b4d8e70a5b6c7d8e9f0a1b2c3d4e5f on main',
