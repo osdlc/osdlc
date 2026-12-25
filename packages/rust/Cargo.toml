@@ -145,17 +145,17 @@ walkdir = "2.5"
 # crates.io. release-plz publishes a crate before the crates that depend on it.
 agent-adapt = { path = "agent-adapt", version = "0.19.7" }
 command-seam = { path = "command-seam", version = "0.16.4" }
-config-layers = { path = "config-layers", version = "0.8.6" }
+config-layers = { path = "config-layers", version = "0.8.7" }
 detect-harness = { path = "detect-harness", version = "0.9.0" }
 etag-write = { path = "etag-write", version = "0.3.3" }
-frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.5" }
+frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.6" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
 harness-knowledge = { path = "harness-knowledge", version = "0.4.0" }
 idle-guard = { path = "idle-guard", version = "0.1.1" }
-markdown-contract = { path = "markdown-contract", version = "0.10.3", default-features = false }
-markdown-corpus = { path = "markdown-corpus", version = "0.7.5" }
-markdown-link = { path = "markdown-link", version = "0.12.2" }
-markdown-relink = { path = "markdown-relink", version = "0.6.5" }
+markdown-contract = { path = "markdown-contract", version = "0.10.4", default-features = false }
+markdown-corpus = { path = "markdown-corpus", version = "0.7.6" }
+markdown-link = { path = "markdown-link", version = "0.12.3" }
+markdown-relink = { path = "markdown-relink", version = "0.6.6" }
 markdown-vault-fs = { path = "markdown-vault-fs", version = "0.9.4", default-features = false }
 osdlc-agent-call = { path = "osdlc-agent-call", version = "0.19.0", default-features = false }
 osdlc-cli-tool = { path = "osdlc-cli-tool", version = "0.27.1" }
@@ -174,4 +174,4 @@ typed-git = { path = "typed-git", version = "0.25" }
 vfs-seam = { path = "vfs-seam", version = "0.3.2", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.2" }
 web-access = { path = "web-access", version = "0.6.3" }
-yaml-splice = { path = "yaml-splice", version = "0.5.2" }
+yaml-splice = { path = "yaml-splice", version = "0.5.3" }

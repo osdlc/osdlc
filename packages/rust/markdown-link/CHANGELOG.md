@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.3](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.2...markdown-link/v0.12.3) - 2026-12-25
+
+### Fixed
+
+- give each Rust example its own name
+
 ### Fixed
 
 - Code in list items, for `strip_code`, `code_ranges` and every scan. Links
