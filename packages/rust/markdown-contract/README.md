@@ -252,9 +252,11 @@ methods. Lines are 1-based and count lines of `DocTree::source`.
 - `blocks_of_kind(kind, recursive)`: the blocks whose `kind_name()` is
   `kind`, with the subsections' after them when `recursive` is set.
   `block_by_id(id)` gives the block bound to a `^id`.
-- `table_row_lines()` and `DocTree::code_block_lines()`: the lines of every
-  table's header and data rows, and of every code block, nested ones
-  included, for a scan of the raw lines.
+- `table_row_lines()` and `DocTree::code_block_lines()`, for a scan of the raw
+  lines. The first gives the header and data row lines of the tables directly
+  under a heading, in the section and those below it, but not of a table in a
+  list or block quote. The second gives the lines of every code block, nested
+  ones included.
 - `BlockNode::raw_table_rows(source, pad)` and `raw_table_row(source, i)`:
   a table's cells split from its source lines again, so inline markup such
   as backticks stays. `\|` stays in its cell. `TablePad` pads short rows.
@@ -378,6 +380,10 @@ there is a host, but not whether the host and port are valid.
   takes a name or a list of names and optional options. `select`'s ranges
   are byte offsets, where the TypeScript ones are UTF-16 offsets. With no
   `read`, `ContractError` is a value a caller builds from the findings.
+- comrak and the TypeScript package's parser read a few unusual inputs
+  differently, and the tree and its read helpers follow the parser. For example,
+  an ordered list that does not start at 1, right after indented code, is a
+  list here and a paragraph there.
 - No block for a link reference definition (`[x]: https://example.com`).
   comrak resolves the definition while it parses and keeps no node for it,
   so the TypeScript package's `definition` block has no counterpart. Nothing

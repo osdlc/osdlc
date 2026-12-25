@@ -326,6 +326,28 @@ fn input<T: DeserializeOwned>(case: &Case) -> T {
         .unwrap_or_else(|err| panic!("{}: an input this test does not know: {err}", case.name))
 }
 
+/// Fails unless the case's input has only the keys and types its section takes.
+fn check_input(section: &str, case: &Case) {
+    match section {
+        "validate" => drop(input::<ValidateInput>(case)),
+        "find_section" => drop(input::<FindSectionInput>(case)),
+        "sections_at" => drop(input::<SectionsAtInput>(case)),
+        "section_for_line" => drop(input::<SectionForLineInput>(case)),
+        "section_spans" => drop(input::<SectionSpansInput>(case)),
+        "blocks_of_kind" => drop(input::<BlocksOfKindInput>(case)),
+        "block_by_id" => drop(input::<BlockByIdInput>(case)),
+        "code_block_lines" | "table_row_lines" => drop(input::<SourceInput>(case)),
+        "raw_table_rows" => drop(input::<RawTableRowsInput>(case)),
+        "format_finding" => drop(input::<FormatFindingInput>(case)),
+        "filter_findings" => drop(input::<FilterFindingsInput>(case)),
+        "count_findings" => drop(input::<CountFindingsInput>(case)),
+        "atx_heading" => drop(input::<AtxHeadingInput>(case)),
+        "select_fragment" => drop(input::<SelectFragmentInput>(case)),
+        "select_heading_path" => drop(input::<SelectHeadingPathInput>(case)),
+        other => panic!("{other}: a section this test does not know"),
+    }
+}
+
 /// The `expect` a case's input gives here.
 fn run(section: &str, case: &Case) -> Value {
     match section {
@@ -542,6 +564,7 @@ fn every_case_gives_what_the_suite_expects() {
         assert!(!section.cases.is_empty(), "{name}: no cases");
         let mut run_count = 0usize;
         for case in &section.cases {
+            check_input(name, case);
             if let Some(reason) = case.skip.get("rust") {
                 assert!(!reason.is_empty(), "{}: a skip needs a reason", case.name);
                 continue;

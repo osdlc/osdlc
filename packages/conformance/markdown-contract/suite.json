@@ -4355,6 +4355,139 @@
               3
             ]
           }
+        },
+        {
+          "name": "code_block_lines: indented code with an indented blank line at the end",
+          "input": {
+            "source": "    a\n    "
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with an indented blank line before a heading",
+          "input": {
+            "source": "## A\n\n    a\n    \n## B\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a list item with indented blank lines after it",
+          "input": {
+            "source": "- a\n\n      b\n\n      \n   \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a task item with an indented blank line after it",
+          "input": {
+            "source": "- [ ] a\n\n      b\n      \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a block quote with blank quote lines after it",
+          "input": {
+            "source": ">     a\n>     \n> \nb"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a footnote with an indented blank line after it",
+          "input": {
+            "source": "[^f]: a\n\n        b\n    \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a block quote before a list item",
+          "input": {
+            "source": "> ```\n- a"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a block quote with a blank quote line at its end",
+          "input": {
+            "source": "> ```\n> a\n> \n\nb"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a nested block quote before a list item in the outer one",
+          "input": {
+            "source": "> > ```\n> - a"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a footnote definition",
+          "input": {
+            "source": "1. ```\n[^f]: n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a link reference definition",
+          "input": {
+            "source": "1. ```\n[f]: n"
+          },
+          "expect": {
+            "lines": [
+              1
+            ]
+          }
         }
       ]
     },
