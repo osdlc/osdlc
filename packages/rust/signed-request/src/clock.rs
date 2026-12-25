@@ -7,12 +7,14 @@ use std::sync::atomic::{AtomicI64, Ordering};
 /// [`Signer`](crate::Signer) and [`Verifier`](crate::Verifier) take one so a test can move time by
 /// hand ([`ManualClock`]) and production uses [`SystemClock`].
 pub trait Clock: Send + Sync {
-    /// Seconds since 1970-01-01T00:00:00Z.
+    /// Seconds since 1970-01-01T00:00:00Z. A verifier calls this while its replay cache is locked,
+    /// so an implementation must not block or call that verifier.
     fn now_unix(&self) -> i64;
 }
 
-/// The wall clock. A system clock set before 1970 reads as 0, which makes every request stale
-/// (the verifier fails closed); one past `i64::MAX` seconds reads as `i64::MAX`.
+/// The wall clock. A system clock set before 1970 reads as 0, so a verifier refuses every request
+/// signed by a correct clock as stale (it fails closed); one past `i64::MAX` seconds reads as
+/// `i64::MAX`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemClock;
 

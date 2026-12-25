@@ -15,6 +15,17 @@ never matched as text. A move that keeps the basename leaves `[[Alpha]]`
 exactly as written, and an alias, heading anchor, block reference or embed `!`
 is carried over byte for byte. Only the target span of a link changes.
 
+A new link is written so that it opens the moved file from the note it is in,
+with no fewer folders than its author wrote. In `Deep/`, where `[[Alpha]]`
+means `Deep/Alpha.md`, a link to the `Alpha.md` at the root becomes
+`[[../Alpha]]`. A `#`, `|`, `[`, `]` or backtick in a file name is
+percent-encoded in a wikilink, as `[[C%23 Notes]]`, because a wikilink cannot
+hold it as written.
+
+A few names no link can reach: one that differs from another file's only by
+case, or, for a Markdown link, one such as `x.md.md`. The plan reports such a
+link as `ambiguous_link`.
+
 ## Install
 
 ```sh
@@ -51,8 +62,20 @@ together with the files beside its entry note.
 ## Scope
 
 - Only `.md` notes are scanned for links, and a single-file move accepts only
-  a `.md` note as its source and destination. Links in other file types are
-  not found and not rewritten.
+  a `.md` note (in any case) as its source and destination. Links in other file
+  types are not found and not rewritten.
+- Only links to what moves are rewritten. A link from the moved note to
+  another file stays as written. When the note changes folders, a relative one
+  can break, and a bare one can mean another file of that name, because a name
+  that several files share means the one in the note's own folder. A bare
+  `[[Alpha]]` that means another note stays as written too, and can mean the
+  moved note once that is also called `Alpha`.
+- A Markdown link that has to change becomes a path from the vault root, also
+  when it was written relative to its note: `[a](../img/a.md)` becomes
+  `[a](img/b.md)`. This crate and Obsidian read that as a vault path. A
+  renderer that knows no vault, such as GitHub's, reads it from the note's own
+  folder. (Where the vault path would open another file, the link becomes a
+  `../` path from its note.)
 - Only note bodies are rewritten. A link-shaped value in frontmatter is
   reported as a `frontmatter_link_untouched` diagnostic and never changed.
 - Attachments (images, scripts and other non-note files) are link targets
@@ -64,7 +87,12 @@ together with the files beside its entry note.
 - A bundle is a folder that holds one note named after the folder, such as
   `review/review.md`, plus its other files and sub-folders. It moves as one
   unit. The path you pass names the entry note, and the destination must
-  follow the same `<name>/<name>.md` shape.
+  follow the same `<name>/<name>.md` shape. A bundle cannot move into itself,
+  nor take the name `<name>.md` when something directly inside it has that
+  name, in any case.
+- `RenamePlan::peers` lists the other files that move with a bundle, hidden
+  ones such as `.env` included. Anything named `.git` moves too but is not
+  listed.
 - A bundle move runs in three steps: rewrite the linking notes, move the
   folder, then rename the entry file if its name changes. The last step can
   fail after the folder has already moved, and nothing rolls the folder move

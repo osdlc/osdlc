@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+
+### Fixed
+
+- 4d97782: how MCP servers reach codex, and the usage text.
+
+  - A server whose name has anything but ASCII letters, digits, `-` and `_`, such as `my.docs`, is skipped and named in the `mcp.servers` note, which is `dropped` when no server is left. codex splits the name at each `.` and starts no server with such a name, so the call used to pass it a broken setting.
+  - A key of a table in a server's entry, such as an `env` name, is quoted when it has a dot, a space or another character that a bare TOML key cannot have. codex used to read the table as something else.
+  - `agent-call --help` says that SIGHUP, such as a closed terminal, also exits 130.
+- 7e0c878: cursor drops an allow entry that names a bare command with no trailing `*`, such as `Bash(git)`, with a note. It used to become `Shell(git)`, which allows every git command.
+- 7e0c878: `agent-call run` refuses three kinds of spec path that it used to accept: a link that leaves `--root` by a `..` after another link in its target, a link that cannot be resolved, and a path whose real path is too long to name or names nothing though the file opens.
+
 ## [0.19.1] - 2026-12-23
 
 ### Changed

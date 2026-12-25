@@ -17,7 +17,7 @@ UTF-16 indices before comparing. Write a new case's `input` by hand, then run
 
 ```sh
 cd packages/rust
-cargo run -p frontmatter-lossless --example conformance-write
+cargo run -p frontmatter-lossless --example frontmatter-lossless-conformance-write
 ```
 
 to write its `expect`. Never write that by hand.

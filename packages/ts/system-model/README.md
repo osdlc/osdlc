@@ -236,7 +236,9 @@ A runner is `parse` or `exec`. A `parse` runner reads files. An `exec` runner,
 such as moon or mise, has to run the repository's own configuration to list
 its tasks, so it is withheld unless `allowExec` is true. A withheld runner
 leaves a report with `skippedForExec: true` and a diagnostic. Pass
-`execWithheldHint` to append your own sentence about how to allow it.
+`execWithheldHint` to append your own sentence about how to allow it. A `parse`
+runner still runs without `allowExec`, but each `ctx.runner(...)` call it makes
+fails as a missing binary would and starts nothing.
 
 Every `Task` carries an executable `argv`, a `display` string, the `source`
 file, `origin` (`declared` or `synthesized`) and where it `executes`. A task's
@@ -408,10 +410,13 @@ runner's result under a directory you choose.
 as soon as every runner has answered, then hashes the files and writes the
 store in the background. `stored` settles when the writes end; await it
 before the process exits.
-Neither stores a runner that was stopped at its probe timeout or had not
-answered when `signal` aborted, because with its tool killed a runner can still
-answer with less. An earlier entry for it stays. Runners that had answered are
-stored.
+Neither stores a runner that was stopped at its probe timeout, had not answered
+when `signal` aborted, or had a tool killed by a timeout or a signal. With its
+tool killed, a runner can still answer with less. The same goes for a runner
+that had not answered when command-seam's `installGroupSignalForwarding` began
+to end the process on a Ctrl-C. A host with its own listener for the signal
+should abort `signal` in it. An earlier entry for such a runner stays. Runners
+that had answered before that are stored.
 `project.runners.readCached(profile, dir)` reads the store back without running
 anything, and says per runner whether the entry is `fresh`, `stale` or a
 `miss`. An entry goes stale when a file it read or matched changes, when its

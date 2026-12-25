@@ -13,7 +13,7 @@ use axum::http::request::Parts;
 use serde::{Deserialize, Serialize};
 
 /// Where a request came from, derived from the canonicalised peer address (so
-/// behind a reverse proxy every request looks local).
+/// behind a reverse proxy on the same machine every request looks local).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -42,7 +42,8 @@ impl AccessContext {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub enum Grant {
-    /// View only: non-safe methods are refused unless a route is listed read-safe.
+    /// View only: non-safe methods and protocol upgrades (a WebSocket) are
+    /// refused unless a route is listed read-safe.
     Read,
     /// Everything the context allows.
     Full,

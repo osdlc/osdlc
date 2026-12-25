@@ -396,6 +396,9 @@ pub const ATTACHMENT_EXTENSIONS: &[&str] = &[
 /// that is a separate decision from adding attachments, and it is not taken
 /// here.
 ///
+/// A scheme is not checked: `https://example.com/a.md` passes too. The body
+/// scan drops a URL with a scheme or a leading `//` itself.
+///
 /// Public for the same reason [`strip_md_ext`] is: a second spelling of "is
 /// this a vault reference" is how two scanners start disagreeing about what
 /// the vault contains.
@@ -487,7 +490,9 @@ pub fn strip_md_ext(s: &str) -> String {
     }
 }
 
-/// Wikilinks hiding in frontmatter values, tagged with their top-level key.
+/// Every wikilink, embed and relative markdown link in the frontmatter's string
+/// values, read as [`body_links`] reads a body and tagged with its top-level
+/// key.
 ///
 /// # Examples
 ///
@@ -589,8 +594,12 @@ fn has_file_extension(s: &str) -> bool {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return false;
     };
-    !stem.is_empty()
-        && (1..=8).contains(&ext.len())
+    !stem.is_empty() && is_file_extension(ext)
+}
+
+/// One to eight ASCII letters or digits, at least one a letter.
+fn is_file_extension(ext: &str) -> bool {
+    (1..=8).contains(&ext.len())
         && ext.bytes().all(|b| b.is_ascii_alphanumeric())
         && ext.bytes().any(|b| b.is_ascii_alphabetic())
 }
@@ -609,10 +618,20 @@ fn has_file_extension(s: &str) -> bool {
 /// assert!(!may_hold_frontmatter_paths("title: Hello world"));
 /// ```
 pub fn may_hold_frontmatter_paths(yaml: &str) -> bool {
-    yaml.split([
-        '\n', '\r', ' ', '\t', ':', '[', ']', '{', '}', ',', '"', '\'', '#',
-    ])
-    .any(has_file_extension)
+    // An escape in a double-quoted string can spell any part of a path.
+    yaml.contains('\\')
+        || yaml
+            .split(|c: char| {
+                c.is_whitespace()
+                    || matches!(c, ':' | '[' | ']' | '{' | '}' | ',' | '"' | '\'' | '#')
+            })
+            // A path may hold any of these before its extension, as
+            // `photo[1].png` does, so a token need not have a stem.
+            .any(|token| {
+                token
+                    .rsplit_once('.')
+                    .is_some_and(|(_, ext)| is_file_extension(ext))
+            })
 }
 
 /// Replace each wikilink and embed with what a reader sees for it, for
@@ -767,8 +786,9 @@ fn take_link(chars: &[char], start: usize) -> Option<(String, usize)> {
     None
 }
 
-/// Percent-decode a markdown link URL. Public for the same reason
-/// [`strip_md_ext`] is.
+/// Percent-decode a markdown link URL. A `%` with no two hex digits after it
+/// stays as written, and so does the whole string when the result is not UTF-8.
+/// Public for the same reason [`strip_md_ext`] is.
 ///
 /// # Examples
 ///
@@ -851,9 +871,8 @@ pub struct LinkIndex {
     ///
     /// Nearly every key has exactly one candidate, and paying a `Vec` for every
     /// suffix of every path in a large vault is not free. `by_key` holds the
-    /// source-independent winner, which is all [`LinkIndex::resolve`] needs;
-    /// this holds the whole field, and only a resolution that knows where the
-    /// link was written ever looks at it.
+    /// shortest candidate, the only one for nearly every key; this holds the
+    /// whole field of a contested one.
     ///
     /// Shortest-first, like the build order that fills it.
     ambiguous: HashMap<String, Vec<String>>,
@@ -864,8 +883,8 @@ pub struct LinkIndex {
 
 /// Pick the winner from a shortest-first candidate field, as written in `from`.
 ///
-/// **The one place the ambiguity rule lives.** [`LinkIndex`] keeps a single
-/// winner per key and reaches for this only when a name is contested. A tool
+/// **The one place the ambiguity rule lives.** [`LinkIndex`] keeps a candidate
+/// field only for a contested name, and picks from it with this. A tool
 /// that keeps whole candidate fields of its own, such as a rename planner that
 /// must answer "is this bare name still unambiguous after the move", can call
 /// it too. Two shapes of storage, and exactly one rule deciding which file a
@@ -957,9 +976,10 @@ fn source_folder(from: &str) -> String {
 
 /// Normalise a link target to an index key.
 ///
-/// This is the crate's **only** place a `.md` extension is stripped, running
-/// on both path suffixes at build time and queries at resolve time. Stripping
-/// elsewhere strips a second `.md` extension, doubling it.
+/// This is the **only** place [`LinkIndex`] strips a `.md` extension, running
+/// on both path suffixes at build time and queries at resolve time. A caller
+/// that strips one first loses a second one here: `note.md.md` would answer to
+/// `note`.
 ///
 /// # Examples
 ///
@@ -1068,19 +1088,21 @@ impl LinkIndex {
 
     /// Resolve one target as it was written in `from`, a vault-relative path.
     ///
-    /// Differs from [`LinkIndex::resolve`] in two cases, the only ones where
-    /// where the link sits can change the answer. A `./` or `../` target names
+    /// Differs from [`LinkIndex::resolve`] in two cases, the only ones in which
+    /// the linking note can change the answer. A `./` or `../` target names
     /// the file at that path from the linking note's folder (see
     /// [`join_relative`]). An AMBIGUOUS name — several files answer to it —
     /// takes two observed behaviours, in order: a candidate inside the linking
     /// note's own folder beats one outside it, and otherwise the shorter full
     /// path wins.
     ///
-    /// The folder test is a plain string prefix, not a segment-aligned one,
-    /// which is what the application does: a note in `notes/` also prefers a
-    /// candidate under `notes-archive/`. Small, real, and deliberately
-    /// matched — a reader seeing one file while a rename rewrites a different
-    /// one is worse than either rule alone.
+    /// The folder test matches whole folder names, subfolders included: a note
+    /// in `notes/` prefers a candidate under `notes/` or `notes/old/`, never
+    /// one under `notes-archive/`. See [`prefer_in_folder`].
+    ///
+    /// The folder test also comes before a candidate whose whole path is the
+    /// target: `[[a]]` written in `notes/` is `notes/a.md` though `a.md` exists.
+    /// [`LinkIndex::resolve_strict`] takes `a.md` there.
     ///
     /// # Examples
     ///
@@ -1204,6 +1226,8 @@ impl LinkIndex {
         }
         let folder = source_folder(from);
         if !folder.is_empty() {
+            // Percent-decoded, since `normalize_target` decodes the candidates.
+            let folder = percent_decode(&folder).to_lowercase();
             let joined = format!("{folder}/{key}");
             if let Some(hit) = field.iter().find(|p| normalize_target(p) == joined) {
                 return Ok(hit);
@@ -1256,12 +1280,11 @@ impl LinkIndex {
 /// `a/b/c` -> `["c", "b/c", "a/b/c"]`.
 ///
 /// Public for the same reason [`strip_md_ext`] and [`percent_decode`] are, and
-/// for one specific kind of caller: one that needs the *candidate set* behind
-/// a link target, which [`LinkIndex`] deliberately does not keep (it stores
-/// one winner per key, which is all resolution needs and all a whole-vault
-/// cache should pay for). A rename planner, for example, can build its own
-/// key → candidates multimap to answer "is this bare name still unambiguous
-/// after the move". It must key that map **exactly** the way
+/// for one specific kind of caller: one that needs its own map from each key to
+/// its candidates. [`LinkIndex::candidates`] gives the candidates of one link
+/// target, but not a map to query or change. A rename planner, for example,
+/// asks "is this bare name still unambiguous after the move". It must key that
+/// map **exactly** the way
 /// `LinkIndex::build` does or the two would disagree about what a link points
 /// at. Sharing this function and [`normalize_target`] makes that impossible.
 ///
@@ -1427,6 +1450,20 @@ mod tests {
         assert!(may_hold_frontmatter_paths("cover: img/a.png  # hero\n"));
         assert!(may_hold_frontmatter_paths("m: {cover: a.png, n: 1}\n"));
         assert!(!may_hold_frontmatter_paths("title: Hello\nn: 3\nv: 1.2\n"));
+        // Whatever the parse keeps, the pre-test must not rule out.
+        for yaml in [
+            "cover: photo[1].png",
+            "cover: 'issue #.png'",
+            "cover: 'a,b/{x}.png'",
+            "cover: \"img/a\\u002epng\"",
+            "cover: \"img/a.\\\n  png\"",
+            "cover: a.png\u{a0}",
+            "cover: \u{3000}a.png\u{3000}\nn: 1",
+        ] {
+            let fm = yaml_splice::parse::parse_mapping(yaml).unwrap();
+            assert_eq!(frontmatter_paths(&fm).len(), 1, "{yaml:?}");
+            assert!(may_hold_frontmatter_paths(yaml), "{yaml:?}");
+        }
     }
 
     #[test]
@@ -1545,6 +1582,22 @@ mod tests {
             strict_index().resolve_strict("../y/b", "z/n.md"),
             Ok("y/b.md")
         );
+    }
+
+    #[test]
+    fn resolve_strict_reads_the_linking_folder_as_it_reads_a_candidate() {
+        // `%20` in a folder's own name is decoded on both sides, as in a key.
+        let index = LinkIndex::build(&[
+            "My%20Notes/a.md".to_string(),
+            "%C3%89t%C3%A9/a.md".to_string(),
+        ]);
+        for (from, want) in [
+            ("My%20Notes/x.md", "My%20Notes/a.md"),
+            ("%C3%89t%C3%A9/x.md", "%C3%89t%C3%A9/a.md"),
+        ] {
+            assert_eq!(index.resolve_from("a", from), Some(want));
+            assert_eq!(index.resolve_strict("a", from), Ok(want));
+        }
     }
 
     #[test]

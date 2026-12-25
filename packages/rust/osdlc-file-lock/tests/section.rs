@@ -100,6 +100,42 @@ fn a_zero_timeout_tries_once() {
 }
 
 #[test]
+fn a_timeout_too_long_for_the_clock_waits_until_the_lock_is_free() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("x.lock");
+    fs::write(&lock, "{\"token\": \"live\"}").unwrap();
+    let options = LockOptions::new()
+        .timeout(Duration::MAX)
+        .is_stale(|_: &HeldLock| false);
+    std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| with_lock(&lock, &options, || 42));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!waiter.is_finished(), "it did not wait");
+        fs::remove_file(&lock).unwrap();
+        assert_eq!(waiter.join().unwrap().unwrap(), 42);
+    });
+}
+
+/// Such as one left by a lock that is a directory.
+#[cfg(unix)]
+#[test]
+fn a_directory_at_the_path_is_an_io_error_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("x.lock");
+    fs::create_dir(&lock).unwrap();
+    let start = std::time::Instant::now();
+    match with_lock(&lock, &LockOptions::new(), || unreachable!()) {
+        Err(LockError::Io { path, source }) => {
+            assert_eq!(path, lock);
+            assert_eq!(source.kind(), std::io::ErrorKind::InvalidInput);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert_eq!(beside(dir.path()), ["x.lock"]);
+}
+
+#[test]
 fn a_waiter_facing_a_live_reaper_times_out_with_no_holder() {
     let dir = tempfile::tempdir().unwrap();
     let lock = dir.path().join("x.lock");

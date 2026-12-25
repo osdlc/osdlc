@@ -107,6 +107,9 @@ import {
 import { redactUrl } from './util.ts'
 import { VERSION } from './version.generated.ts'
 
+/** Cleans each value on its own, as an error line is cleaned: line feeds and tabs stay. */
+const safeEach = stripEach({ newline: true, tab: true })
+
 const EXIT_NOTHING_TO_SWEEP = 10
 const EXIT_STEP_FAILED = 11
 
@@ -572,7 +575,8 @@ function doSweep(
  */
 function reportUnreadable(ctx: CliContext, name: string, s: Sweep): boolean {
   const failed = s.repos.filter((r) => r.error !== null)
-  for (const r of failed) ctx.io.stderr(renderError(`${r.repo?.root ?? r.path}: ${r.error}`, name))
+  for (const r of failed)
+    ctx.io.stderr(renderError(safeEach`${r.repo?.root ?? r.path}: ${r.error ?? ''}`, name))
   return failed.length > 0
 }
 
@@ -583,7 +587,7 @@ function reportNotes(ctx: CliContext, name: string, s: Sweep): void {
 
 /** Notes as `<name>: <repo>: <note>` lines on stderr. A note quotes git's and the provider's output, so it goes out as an error line does, controls removed. */
 function writeNotes(ctx: CliContext, name: string, notes: readonly RepoNote[]): void {
-  for (const { repo, note } of notes) ctx.io.stderr(renderError(`${repo}: ${note}`, name))
+  for (const { repo, note } of notes) ctx.io.stderr(renderError(safeEach`${repo}: ${note}`, name))
 }
 
 function runStatus(
@@ -726,9 +730,7 @@ function chooseRows(
   const several = plan.repos.length > 1
   const items: ChecklistItem[] = rows.map(({ at, row }) => {
     const reason = why.get(keyOf(at))
-    // The checklist shows a line feed or tab as an escape, so they stay here.
-    const each = stripEach({ newline: true, tab: true })
-    const label = each`${row.id}  ${row.verdict}${reason === undefined ? '' : each`: ${reason}`}${several ? each`  (${at.repo})` : ''}`
+    const label = safeEach`${row.id}  ${row.verdict}${reason === undefined ? '' : safeEach`: ${reason}`}${several ? safeEach`  (${at.repo})` : ''}`
     const runs = runnable(row)
     return {
       label,

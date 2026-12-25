@@ -141,7 +141,8 @@ describe('way trust --untrust', () => {
   test('a removal names the user rule that still trusts, with the directory gone or the project config broken', async () => {
     const s = await setup()
     await userTrust(s.home, { paths: [`${s.key}/**`] })
-    const gone = join(s.key, 'gone')
+    // A root is stored with `/` on Windows too, which `join` would not give.
+    const gone = `${s.key}/gone`
     await mkdir(join(gone, '.git'), { recursive: true })
     await s.run(['trust', '-C', gone])
     await rm(gone, { recursive: true })

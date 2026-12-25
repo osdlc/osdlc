@@ -57,8 +57,8 @@ export interface Redactor {
    * - Under a secret-named key (`password`, `pass`, `token`, `apiKey`,
    *   `cookie`, `authorization`, `auth`...), a non-empty string or an object is
    *   replaced whole. So is a string under `session`.
-   * - A number under a secret-named key is replaced too, unless the key reads
-   *   as a count or limit (`token_count`, `max_retries`) or is a token plural
+   * - A number under a secret-named key is replaced too, unless the key has a
+   *   word for a count or limit (`token_count`, `tokenLimit`) or is a token plural
    *   (`input_tokens`, `tokensUsed`). Booleans are kept.
    * - A `Date` becomes its ISO string, an `Error` its name, message, stack,
    *   own fields, `cause` and (an `AggregateError`) `errors`, a `Map` an
@@ -171,17 +171,33 @@ async function secretlintRanges(text: string): Promise<RedactionRange[]> {
   return (await loadSecretlint())(text)
 }
 
-/** A regex whose last matched capture group is the secret; the rest of the match is kept as context. */
+/** A regex whose one capture group is the secret; the rest of the match is kept as context. */
 interface GroupRule {
   id: string
   re: RegExp
-  /** Extra filter on the captured value. */
-  accept?: (value: string) => boolean
-  /** Extra filter on an unquoted captured value (last capture group only). */
-  acceptBare?: (value: string, match: string) => boolean
-  /** Trailing characters trimmed off an unquoted captured value (last capture group only). */
+  /** Extra filter on the captured value. `before` is the text right before the match, 64 characters at most. */
+  accept?: (value: string, match: string, before: string) => boolean
+  /** Trailing characters trimmed off the captured value. */
   trim?: RegExp
 }
+
+/**
+ * A regex that ends where the secret starts. Its groups `slashes` and `quote` are the
+ * quote that opens the value, with the backslashes in front of it when the text is JSON
+ * inside a string (`\"`); unset when the value has none. A scan finds the end, since a
+ * value may hold quotes of its own.
+ */
+interface ScanRule {
+  id: string
+  re: RegExp
+  /** Where a value that no quote opens ends. */
+  unquotedEnd?: (text: string, start: number) => number
+  /** The shortest value, in characters, that is a secret when a quote closes it. */
+  min: number
+}
+
+/** The shortest value, in characters, that is a secret when no quote closes it. */
+const MIN_OPEN = 6
 
 const GROUP_RULES: GroupRule[] = [
   {
@@ -200,15 +216,8 @@ const GROUP_RULES: GroupRule[] = [
   },
   {
     id: 'auth-scheme',
-    re: /\b(?:proxy-)?authorization["']?\s{0,4}[:=]\s{0,4}["']?(?:basic|bearer|token)\s{1,5}([^\s"']{6,})/dgi,
-  },
-  {
-    id: 'auth-digest',
-    re: /\b(?:proxy-)?authorization["']?\s{0,4}[:=]\s{0,4}["']?digest\s{1,5}([^\r\n]{6,400})/dgi,
-  },
-  {
-    id: 'cookie',
-    re: /\b(?:set-)?cookie["']?\s{0,4}[:=]\s{0,4}["']?([^\r\n"']{6,2000})/dgi,
+    re: /\b(?:proxy-)?authorization(?:\\{0,15}["'])?\s{0,4}[:=]\s{0,4}(?:\\{0,15}["'])?(?:basic|bearer|token)\s{1,5}([^\s"']{6,})/dgi,
+    trim: /\\+$/,
   },
   {
     id: 'bearer',
@@ -219,12 +228,13 @@ const GROUP_RULES: GroupRule[] = [
     // Key name (any prefix), then an identifier tail so SECRET_KEY, client_secret_key
     // and STRIPE_SECRET_KEY match; `auth` takes no tail so `author:` does not, and `pass`
     // stands alone so `bypass` and `pass_through` do not. `tokenizer` is a model setting.
-    re: /(?:(?:password|passwd|pwd|secret|token(?!izer)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}|auth(?![A-Za-z])|(?<![A-Za-z])pass(?:phrase)?(?![A-Za-z0-9_-]))["']?\s{0,8}[:=]\s{0,8}(?:"((?:[^"\\\r\n]|\\.){1,2000})"|'((?:[^'\\\r\n]|\\.){1,2000})'|([^\s"']{6,}))/dgi,
-    trim: /[,;)}\]]+$/,
-    acceptBare: (v, match) =>
+    // A quoted value is the scan rule's.
+    re: /(?:(?:password|passwd|pwd|secret|token(?!izer)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}|auth(?![A-Za-z])|(?<![A-Za-z])pass(?:phrase)?(?![A-Za-z0-9_-]))(?:\\{0,15}["'])?\s{0,8}[:=]\s{0,8}([^\s"']{6,})/dgi,
+    trim: /[,;)}\]\\]+$/,
+    accept: (v, match, before) =>
       !looksLikeCode(v, PASSWORD_LIKE_KEY.test(match)) &&
       !(TOKEN_COUNT_KEY.test(match) && /^\d+$/.test(v)) &&
-      !(PWD_PATH_KEY.test(match) && /^(?:[/~]|[A-Za-z]:[\\/])/.test(v)),
+      !isPwdPath(v, match, before),
   },
   {
     // `password: correct horse battery staple` (YAML, logs) or `password = ...` (.ini): under
@@ -233,15 +243,38 @@ const GROUP_RULES: GroupRule[] = [
     id: 'assigned-secret',
     re: /(?:(?:password|passwd|pwd|secret)[A-Za-z0-9_-]{0,30}|(?<![A-Za-z])pass(?:phrase)?(?![A-Za-z0-9_-]))["']?(?:\s{0,8}:|\s{1,8}=)[ \t]{1,8}([^\s"'][^\r\n]{5,399})/dgi,
     trim: /\s+$/,
-    acceptBare: (v, match) =>
-      !looksLikeCode(v, true) && !(PWD_PATH_KEY.test(match) && /^(?:[/~]|[A-Za-z]:[\\/])/.test(v)),
+    accept: (v, match, before) => !looksLikeCode(v, true) && !isPwdPath(v, match, before),
   },
   {
     // A long high-entropy token right after a key-ish word: git SHAs, UUIDs
     // and base64 in prose have no such word in front of them and survive.
     id: 'high-entropy',
-    re: /(?:key|token|secret|bearer|authorization)[\s:="'([]{1,20}([A-Za-z0-9+/=_-]{20,})/dgi,
+    re: /(?:key|token|secret|bearer|authorization)(?:[\s:="'([]|\\{1,15}["']){1,20}([A-Za-z0-9+/=_-]{20,})/dgi,
     accept: (v) => shannonEntropy(v) >= ENTROPY_MIN,
+  },
+]
+
+const SCAN_RULES: ScanRule[] = [
+  {
+    id: 'auth-digest',
+    re: /\b(?:proxy-)?authorization(?:\\{0,15}["'])?\s{0,4}[:=]\s{0,4}(?:(?<slashes>\\{0,15})(?<quote>["']))?digest\s{1,5}/gi,
+    // The parameters may be written in a way `headerEnd` does not follow, so 400
+    // characters of the line always go, unless a quote opens and closes the value.
+    unquotedEnd: (text, start) =>
+      Math.max(headerEnd(text, start), Math.min(lineEnd(text, start, start + 400), start + 400)),
+    min: MIN_OPEN,
+  },
+  {
+    id: 'cookie',
+    re: /\b(?:set-)?cookie(?:\\{0,15}["'])?\s{0,4}[:=]\s{0,4}(?:(?<slashes>\\{0,15})(?<quote>["']))?/gi,
+    unquotedEnd: headerEnd,
+    min: MIN_OPEN,
+  },
+  {
+    // The quoted values of the first `assigned-secret` rule's keys.
+    id: 'assigned-secret',
+    re: /(?:(?:password|passwd|pwd|secret|token(?!izer)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}|auth(?![A-Za-z])|(?<![A-Za-z])pass(?:phrase)?(?![A-Za-z0-9_-]))(?:\\{0,15}["'])?\s{0,8}[:=]\s{0,8}(?<slashes>\\{0,15})(?<quote>["'])/gi,
+    min: 1,
   },
 ]
 
@@ -251,23 +284,57 @@ const GROUP_RULES: GroupRule[] = [
  */
 const PASSWORD_LIKE_KEY = /^[A-Za-z0-9_-]*(?:pass|pwd|secret)/i
 
-/** The key is exactly `pwd` (the shell's working directory variable), whose path value is no secret. */
-const PWD_PATH_KEY = /^["']?pwd["']?\s*[:=]/i
+const PWD_KEY = /^pwd(?:\\*["'])?\s*[:=]/i
 
-/** A key whose number is a count or a limit, not a secret: `token_count`, `token_limit`. */
-const COUNT_KEY = /count|limit|budget|total|max|min/i
+/**
+ * What may stand right before `pwd` in a shell's own variables: nothing, a flag's dashes, or
+ * `OLD`. Not a `.`, `?`, `&` or `;`, as in `db.pwd=`, `?user=u&pwd=` and `Uid=sa;Pwd=`. In JSON,
+ * `\n`, `\r` or `\t` may stand there for a line break or a tab.
+ */
+const PWD_BEFORE = /(?:^|[^A-Za-z0-9_.?&;-]|\\[nrt])-*(?:[oO][lL][dD])?$/
+
+/**
+ * An unquoted path under `PWD` or `OLDPWD`, the shell's directories, is no secret. The match
+ * starts at `pwd`, so only `before` tells `PWD` from `DB_PWD`.
+ */
+const isPwdPath = (v: string, match: string, before: string): boolean =>
+  PWD_KEY.test(match) && PWD_BEFORE.test(before) && /^(?:\/|~(?:\/|$)|[A-Za-z]:[\\/])/.test(v)
+
+/** The words of a key whose number is a count or a limit, not a secret: `token_count`, `tokenLimit`. */
+const COUNT_WORD =
+  /^(?:counts?|limits?|budgets?|totals?|max|maximum|min|minimum|(?:max|min|total)tokens?|tokens?(?:count|limit|budget|total|max|min))$/
+
+/** The words of `key`, split at case changes and at anything that is not a letter or a digit, in lower case. */
+const keyWords = (key: string): string[] =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .map((word) => word.toLowerCase())
+
+/** Whether a number under `key` is a count or a limit. Whole words only: `adminPassword` holds `min`. */
+const isCountKey = (key: string): boolean => keyWords(key).some((word) => COUNT_WORD.test(word))
 
 /** A key that counts tokens (`input_tokens`, `cache_read_tokens`), whose number is not a secret. */
-const TOKEN_COUNT_KEY = /^[A-Za-z0-9_-]*tokens["']?\s*[:=]/i
+const TOKEN_COUNT_KEY = /^[A-Za-z0-9_-]*tokens(?:\\*["'])?\s*[:=]/i
 
 /**
  * Object keys whose value is a secret (`auth` only exactly: `author` is not one; `pass` only as
  * a whole segment: `db_pass`, not `bypass`). `pwd` is left out: as a key it is usually a
- * directory. `token` does not match a plural, which is a count (`input_tokens`, `tokensUsed`,
- * `completion_tokens_details`), or `tokenizer`.
+ * directory. {@link TOKEN_KEY} adds `token`.
  */
 const SECRET_KEY =
-  /password|passwd|passphrase|(?:^|[_-])pass$|secret|token(?!s|izer)|api[_-]?key|access[_-]?key|private[_-]?key|credential|cookie|authorization|^auth$/i
+  /password|passwd|passphrase|(?:^|[_-])pass$|secret|api[_-]?key|access[_-]?key|private[_-]?key|credential|cookie|authorization|^auth$/i
+
+/**
+ * `token` in a key, but not in `tokenizer` or a plural, which is a count (`input_tokens`,
+ * `tokensUsed`, `completion_tokens_details`). A plural's `s` ends a word, so `tokenString`,
+ * `tokenSource` and `tokenstore` are no plurals.
+ */
+const TOKEN_KEY =
+  /[Tt][Oo][Kk][Ee](?:n(?!s(?![a-z]))|N(?!S(?![A-Za-z])|s(?![a-z])))(?![Ii][Zz][Ee][Rr])/
+
+const isSecretKey = (key: string): boolean => SECRET_KEY.test(key) || TOKEN_KEY.test(key)
 
 /**
  * A key whose STRING value is a secret but whose object value is structure (`session: {id}`).
@@ -349,27 +416,131 @@ function groupRanges(text: string, rule: GroupRule): RedactionRange[] {
   for (const m of text.matchAll(rule.re)) {
     const indices = (m as RegExpMatchArray & { indices?: ([number, number] | undefined)[] }).indices
     if (!indices) continue
-    let found = 0
-    for (let g = 1; g < indices.length; g++) if (indices[g]) found = g
-    const span = indices[found]
-    if (found === 0 || !span) continue
-    let [start, end] = span
-    // Only an unquoted value (the last group) can carry trailing punctuation that is not its own.
-    if (rule.trim && found === indices.length - 1) {
-      const trimmed = text.slice(start, end).replace(rule.trim, '')
-      end = start + trimmed.length
-    }
+    const span = indices[1]
+    if (!span) continue
+    const [start] = span
+    let [, end] = span
+    if (rule.trim) end = start + text.slice(start, end).replace(rule.trim, '').length
     if (end <= start) continue
-    if (
-      rule.acceptBare &&
-      found === indices.length - 1 &&
-      !rule.acceptBare(text.slice(start, end), m[0])
-    )
-      continue
-    if (rule.accept && !rule.accept(text.slice(start, end))) continue
+    const before = text.slice(Math.max(0, m.index - 64), m.index)
+    if (rule.accept && !rule.accept(text.slice(start, end), m[0], before)) continue
     out.push([start, end, rule.id])
   }
   return out
+}
+
+function scanRanges(text: string, { id, re, unquotedEnd, min }: ScanRule): RedactionRange[] {
+  const out: RedactionRange[] = []
+  re.lastIndex = 0
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const start = re.lastIndex
+    const { slashes = '', quote } = m.groups ?? {}
+    let end: number
+    let length: number
+    let shortest = MIN_OPEN
+    let next: number | undefined
+    if (quote !== undefined) {
+      const close = quoteClose(text, start, quote, slashes.length)
+      end = close.end
+      if (close.after !== null) shortest = min
+      if (!unquotedEnd) {
+        // The quote closes a string that ends in the key: `msg="invalid token:" id=1`,
+        // `log("token:", token)`, `{"stdout":"Password:","exit":1}`.
+        const own = close.after !== null && !close.outer
+        const after = own ? /^\s*,\s*$/ : /^[\s,;:.+>)\]}]/
+        if (after.test(text.slice(start, end))) continue
+      }
+      // A header printed with its quotes not escaped: `"cookie": "theme="dark"; sid=..."`.
+      if (unquotedEnd) {
+        const closed = AFTER_VALUE.test(text[close.after ?? text.length] ?? '')
+        end = Math.max(end, (closed ? headerEnd : unquotedEnd)(text, start))
+      }
+      // A key inside the value may have a value that runs past this one's end. When only
+      // `headerEnd` got here, the line would be read again for every header in it.
+      if (end === close.end) next = start
+      length = end - start
+    } else {
+      end = unquotedEnd?.(text, start) ?? start
+      // Up to four spaces in front count: `Cookie: a=bcd` is long enough.
+      length = end - start + (/\s{0,4}$/.exec(text.slice(start - 4, start))?.[0].length ?? 0)
+    }
+    if (length < shortest || end <= start) continue
+    out.push([start, end, id])
+    re.lastIndex = next ?? end
+  }
+  return out
+}
+
+/** The end of the line that holds `from`, or `limit` when the line runs past it. */
+function lineEnd(text: string, from: number, limit = text.length): number {
+  let i = from
+  while (i < limit && i < text.length && text[i] !== '\n' && text[i] !== '\r') i++
+  return i
+}
+
+/**
+ * Where the value from `start`, opened by `quote` behind `slashes` backslashes, ends. JSON
+ * inside a string escapes its quotes once for each string around it: an opening `\"` is closed
+ * by a `\"`, while `\\\"` is a quote of the value's own. A quote behind fewer backslashes closes
+ * a string around the value, and so the value too. `after` is the index past the closing quote,
+ * and `null` when the line ends first.
+ */
+function quoteClose(
+  text: string,
+  start: number,
+  quote: string,
+  slashes: number,
+): { end: number; after: number | null; outer: boolean } {
+  let run = 0
+  let i = start
+  for (; i < text.length && text[i] !== '\n' && text[i] !== '\r'; i++) {
+    if (text[i] === quote) {
+      const outer = run < slashes
+      if (outer || run % (2 * (slashes + 1)) === slashes) {
+        return { end: i - (outer ? run : slashes), after: i + 1, outer }
+      }
+    }
+    run = text[i] === '\\' ? run + 1 : 0
+  }
+  return { end: i, after: null, outer: false }
+}
+
+/** The most backslashes in front of a quote that JSON inside strings is followed through. */
+const MAX_SLASHES = 15
+
+/** What follows a quoted value inside a header's value. */
+const AFTER_QUOTED = /^[;,\s"'\\]?$/
+
+/** What follows the quote that closes a whole header value. After anything else it is a quote inside it. */
+const AFTER_VALUE = /^[;,:\s"'\\)}\]]?$/
+
+/**
+ * Where a header value from `start`, with no quote of its own around it, ends: the end of the
+ * line, or a quote that closes a string around the header (`-H "Cookie: a=b"`). A quoted value
+ * inside it (`theme="dark"; sid=...`) is part of it: its quote stands after a `=`, and a `;`, a
+ * `,`, a space, a quote, a backslash or the end follows it. Its quote has {@link MAX_SLASHES}
+ * backslashes at most, so that few quotes on a line are looked for in vain.
+ */
+function headerEnd(text: string, start: number): number {
+  let run = 0
+  let i = start
+  while (i < text.length && text[i] !== '\n' && text[i] !== '\r') {
+    const c = text[i]!
+    if (c === '"' || c === "'") {
+      const open = i - run
+      if (open === start || text[open - 1] !== '=' || run > MAX_SLASHES) return open
+      const close = quoteClose(text, i + 1, c, run)
+      if (close.after === null) return open
+      if (close.outer) return close.end
+      if (!AFTER_QUOTED.test(text[close.after] ?? '')) return open
+      i = close.after
+      run = 0
+      continue
+    }
+    run = c === '\\' ? run + 1 : 0
+    i++
+  }
+  return i
 }
 
 /** PEM private keys by `indexOf` scan: linear, however many headers appear. */
@@ -393,8 +564,18 @@ function pemRanges(text: string): RedactionRange[] {
 }
 
 function builtinRanges(text: string): RedactionRange[] {
-  return [...pemRanges(text), ...GROUP_RULES.flatMap((r) => groupRanges(text, r))]
+  const ranges = [
+    ...pemRanges(text),
+    ...GROUP_RULES.flatMap((r) => groupRanges(text, r)),
+    ...SCAN_RULES.flatMap((r) => scanRanges(text, r)),
+  ]
+  // A range that ends at a length limit may end between the halves of a surrogate pair.
+  return ranges.map(([start, end, rule]) => [start, splitsPair(text, end) ? end + 1 : end, rule])
 }
+
+/** Whether `at` is between the two halves of a surrogate pair. */
+const splitsPair = (text: string, at: number): boolean =>
+  /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1))
 
 function isSecretEnvName(name: string): boolean {
   const upper = name.toUpperCase()
@@ -494,6 +675,23 @@ function errorEntries(e: Error): [string, unknown][] {
   ]
 }
 
+/** The primitive in a boxed one (`new String('x')`); any other value as it is. */
+function unbox(v: unknown): unknown {
+  return v instanceof String || v instanceof Number || v instanceof Boolean || v instanceof BigInt
+    ? v.valueOf()
+    : v
+}
+
+/**
+ * Whether `toJSON` is the one every `Date` has, or one that a polyfill gave every `Map`, `Set`
+ * or array. Those hide nothing, and the walk writes these types better.
+ */
+function isBuiltinToJSON(v: object, toJSON: unknown): boolean {
+  return [Date, Map, Set, Array].some(
+    (type) => v instanceof type && (type.prototype as { toJSON?: unknown }).toJSON === toJSON,
+  )
+}
+
 /** Add `n` replacements by `rule` to `into`. */
 function count(into: Redactions, rule: string, n = 1): void {
   into[rule] = (into[rule] ?? 0) + n
@@ -558,30 +756,27 @@ export function createRedactor(opts: RedactorOptions = {}): Redactor {
       if (typeof v === 'function' || typeof v === 'symbol') return undefined
       if (v === null || typeof v !== 'object') return v
       // A boxed primitive (`new String(secret)`) would otherwise be walked one character per key.
-      if (
-        v instanceof String ||
-        v instanceof Number ||
-        v instanceof Boolean ||
-        v instanceof BigInt
-      ) {
-        return walk(v.valueOf(), depth)
-      }
+      const plain = unbox(v)
+      if (plain !== v) return walk(plain, depth)
       if (depth >= MAX_JSON_DEPTH) return '[MaxDepth]'
       if (ancestors.has(v)) return '[Circular]'
-      if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Invalid Date' : v.toISOString()
       ancestors.add(v)
       try {
+        // What JSON.stringify would write (URL, Buffer, a class with its own toJSON), redacted.
+        // Called here, before the walk, so nothing runs after redaction. It comes first: an
+        // array or a Set whose `toJSON` hides its items must not be written item by item.
+        const toJSON: unknown = (v as { toJSON?: unknown }).toJSON
+        if (typeof toJSON === 'function' && !isBuiltinToJSON(v, toJSON)) {
+          const json: unknown = toJSON.call(v, '')
+          // One that returns the value itself says to write it as it is.
+          if (json !== v) return await walk(json, depth + 1)
+        }
+        if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Invalid Date' : v.toISOString()
         if (Array.isArray(v) || v instanceof Set) {
           const out: unknown[] = []
           // An array slot keeps its place: a dropped function becomes null, as in JSON.
           for (const item of v) out.push((await walk(item, depth + 1)) ?? null)
           return out
-        }
-        // What JSON.stringify would write (URL, Buffer, a class with its own toJSON), redacted.
-        // Called here, before the walk, so nothing runs after redaction.
-        const toJSON: unknown = (v as { toJSON?: unknown }).toJSON
-        if (!(v instanceof Map) && typeof toJSON === 'function') {
-          return await walk(toJSON.call(v, ''), depth + 1)
         }
         const entries: [string, unknown][] =
           v instanceof Map
@@ -590,15 +785,16 @@ export function createRedactor(opts: RedactorOptions = {}): Redactor {
               ? errorEntries(v)
               : Object.entries(v)
         const out: Record<string, unknown> = {}
-        for (const [k, item] of entries) {
+        for (const [k, boxed] of entries) {
+          const item = unbox(boxed)
           if (typeof item === 'function' || typeof item === 'symbol' || item === undefined) continue
           const key = uniqueKey(out, await str(k))
           // A per-string pass cannot see that `{ "password": "hunter22" }` is a secret.
           const blank =
-            (SECRET_KEY.test(k) &&
+            (isSecretKey(k) &&
               ((typeof item === 'string' && item.length > 0) ||
                 (item !== null && typeof item === 'object') ||
-                (typeof item === 'number' && !COUNT_KEY.test(k)))) ||
+                ((typeof item === 'number' || typeof item === 'bigint') && !isCountKey(k)))) ||
             (SECRET_STRING_KEY.test(k) && typeof item === 'string' && item.length > 0)
           if (blank) count(redactions, 'assigned-secret')
           const value = blank ? '[REDACTED:assigned-secret]' : await walk(item, depth + 1)

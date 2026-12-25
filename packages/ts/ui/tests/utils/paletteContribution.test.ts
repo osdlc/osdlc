@@ -191,6 +191,26 @@ describe('async sources, newest request wins', () => {
     expect(newer?.rows.groups[0]!.items.map((i) => i.label)).toEqual(['b-row'])
   })
 
+  test('rows may be class instances', async () => {
+    const ran: string[] = []
+    class Row {
+      constructor(readonly key: string) {}
+      get label() {
+        return `Row ${this.key}`
+      }
+      run() {
+        ran.push('ran')
+      }
+    }
+    const out = await createPaletteSourceRunner().run(
+      [{ id: 's', search: async () => [new Row('a')] }],
+      'x',
+    )
+    expect(out?.rows.groups[0]!.items[0]!.label).toBe('Row a')
+    await out!.rows.runners.get(sourceItemKey('s', 'a'))!()
+    expect(ran).toEqual(['ran'])
+  })
+
   test('cancel aborts the run in flight and drops its rows', async () => {
     const gate = deferred<PaletteItem[]>()
     let signal!: AbortSignal
@@ -224,7 +244,7 @@ describe('async sources, newest request wins', () => {
     expect(asked.splice(0)).toEqual(['any', 'long'])
   })
 
-  test('a failing source marks the run failed and the others still answer; an abort is not a failure', async () => {
+  test('a failing source marks the run failed and the others still answer', async () => {
     const bad: PaletteSource = {
       id: 'bad',
       search: async () => {
@@ -241,8 +261,9 @@ describe('async sources, newest request wins', () => {
     const out = await createPaletteSourceRunner().run([bad, good], 'q')
     expect(out?.failed).toBe(true)
     expect(out?.rows.groups.map((g) => g.items.length)).toEqual([1])
-    const quiet = await createPaletteSourceRunner().run([aborted, good], 'q')
-    expect(quiet?.failed).toBe(false)
+    // Not replaced by a newer run, so the source stopped itself, such as on its own timeout.
+    const timedOut = await createPaletteSourceRunner().run([aborted, good], 'q')
+    expect(timedOut?.failed).toBe(true)
   })
 })
 

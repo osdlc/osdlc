@@ -5,11 +5,15 @@
 //! ([`ConfigStore`]) and its router; nothing here knows Tauri. The host's
 //! interfaces, for a listen picker, are [`crate::interfaces`].
 
+use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{PoisonError, RwLock};
+use std::pin::Pin;
+use std::sync::{Arc, PoisonError, RwLock};
+use std::task::{Context, Poll};
 
 use axum::Router;
 use serde::Serialize;
+use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
 use crate::config::{Listen, WebAccessConfig};
@@ -213,10 +217,13 @@ struct Snapshot {
 /// Owns the config store, the token files, the router factory and the running
 /// server. `set`, `rotate` and `start_from_store` hold one lock from loading or
 /// saving the config to finishing the apply, so the store and the server cannot
-/// diverge. `status` never takes it: it reads the config from the store and the
-/// rest from what the last apply left, so it does not wait out a rebind.
+/// diverge. If the caller drops one partway on a Tokio runtime, the rest runs in
+/// a task of its own. A handler of the shared app may call them: when that closes its own
+/// connection, the change still happens. `status` never takes the lock: it reads
+/// the config from the store and the rest from what the last apply left, so it
+/// does not wait out a rebind.
 pub struct SharingRuntime {
-    store: Box<dyn ConfigStore>,
+    store: Arc<dyn ConfigStore>,
     /// Holds the full token file (`web-access-token` unless renamed),
     /// `web-access-read-token` and, while admin is on, `web-access-admin-token`.
     token_dir: PathBuf,
@@ -226,10 +233,10 @@ pub struct SharingRuntime {
     /// Shortest `full_token_override` accepted on a bind beyond loopback.
     min_override_len: usize,
     /// Called once per start: a rebind builds a fresh router.
-    build_router: Box<dyn Fn() -> Router + Send + Sync>,
+    build_router: Arc<dyn Fn() -> Router + Send + Sync>,
     options: ServeOptions,
-    live: Mutex<Live>,
-    snapshot: RwLock<Snapshot>,
+    live: Arc<Mutex<Live>>,
+    snapshot: Arc<RwLock<Snapshot>>,
 }
 
 impl SharingRuntime {
@@ -242,15 +249,15 @@ impl SharingRuntime {
         build_router: impl Fn() -> Router + Send + Sync + 'static,
     ) -> Self {
         Self {
-            store: Box::new(store),
+            store: Arc::new(store),
             token_dir,
             full_token_file: token::TOKEN_FILE.to_owned(),
             full_token_override: None,
             min_override_len: 0,
-            build_router: Box::new(build_router),
+            build_router: Arc::new(build_router),
             options: ServeOptions::default(),
-            live: Mutex::new(Live::default()),
-            snapshot: RwLock::new(Snapshot::default()),
+            live: Arc::default(),
+            snapshot: Arc::default(),
         }
     }
 
@@ -295,10 +302,14 @@ impl SharingRuntime {
     /// [`RuntimeError::Config`] when the stored config cannot be read. A server that fails to
     /// start is reported in the status, not as an error.
     pub async fn start_from_store(&self) -> Result<WebAccessStatus, RuntimeError> {
-        let mut live = self.live.lock().await;
-        let cfg = self.load()?;
-        self.apply(&mut live, &cfg).await;
-        Ok(self.status_of(&cfg))
+        let this = self.share();
+        to_the_end(async move {
+            let mut live = this.live.lock().await;
+            let cfg = this.load()?;
+            this.apply(&mut live, &cfg).await;
+            Ok(this.status_of(&cfg))
+        })
+        .await
     }
 
     /// The stored config and the last apply's outcome. Never waits for an
@@ -325,10 +336,14 @@ impl SharingRuntime {
     /// [`RuntimeError::Save`] when the config cannot be stored. A server that fails to start is
     /// reported in the status, not as an error.
     pub async fn set(&self, cfg: WebAccessConfig) -> Result<WebAccessStatus, RuntimeError> {
-        let mut live = self.live.lock().await;
-        self.store.save(&cfg).map_err(RuntimeError::Save)?;
-        self.apply(&mut live, &cfg).await;
-        Ok(self.status_of(&cfg))
+        let this = self.share();
+        to_the_end(async move {
+            let mut live = this.live.lock().await;
+            this.store.save(&cfg).map_err(RuntimeError::Save)?;
+            this.apply(&mut live, &cfg).await;
+            Ok(this.status_of(&cfg))
+        })
+        .await
     }
 
     /// Mint a new token for `grant` and hand it to the running server. The old
@@ -347,20 +362,40 @@ impl SharingRuntime {
         if grant == Grant::Full && self.full_token_override.is_some() {
             return Err(RuntimeError::TokenPinned);
         }
-        let mut live = self.live.lock().await;
-        let cfg = self.load()?;
-        if grant == Grant::Admin && !cfg.admin {
-            return Err(RuntimeError::AdminOff);
+        let this = self.share();
+        to_the_end(async move {
+            let mut live = this.live.lock().await;
+            let cfg = this.load()?;
+            if grant == Grant::Admin && !cfg.admin {
+                return Err(RuntimeError::AdminOff);
+            }
+            if cfg.enabled {
+                match grant {
+                    Grant::Full => token::rotate_named(&this.token_dir, &this.full_token_file)?,
+                    Grant::Read => token::rotate_read(&this.token_dir)?,
+                    Grant::Admin => token::rotate_admin(&this.token_dir)?,
+                };
+                this.apply(&mut live, &cfg).await;
+            }
+            Ok(this.status_of(&cfg))
+        })
+        .await
+    }
+
+    /// This runtime again, for [`to_the_end`]: the store, the router factory
+    /// and the server are shared, the settings copied.
+    fn share(&self) -> Self {
+        Self {
+            store: self.store.clone(),
+            token_dir: self.token_dir.clone(),
+            full_token_file: self.full_token_file.clone(),
+            full_token_override: self.full_token_override.clone(),
+            min_override_len: self.min_override_len,
+            build_router: self.build_router.clone(),
+            options: self.options.clone(),
+            live: self.live.clone(),
+            snapshot: self.snapshot.clone(),
         }
-        if cfg.enabled {
-            match grant {
-                Grant::Full => token::rotate_named(&self.token_dir, &self.full_token_file)?,
-                Grant::Read => token::rotate_read(&self.token_dir)?,
-                Grant::Admin => token::rotate_admin(&self.token_dir)?,
-            };
-            self.apply(&mut live, &cfg).await;
-        }
-        Ok(self.status_of(&cfg))
     }
 
     fn load(&self) -> Result<WebAccessConfig, RuntimeError> {
@@ -509,6 +544,38 @@ impl SharingRuntime {
         status.share_urls = snap.share_urls.clone();
         status.error = snap.error.clone();
         status
+    }
+}
+
+/// `work`, run in place by whoever awaits it. If the caller drops it partway,
+/// the rest runs in a task of its own. Stopping a server cuts its connections,
+/// and hyper then drops the handler that asked for the stop.
+struct ToTheEnd<T: Send + 'static>(Option<Pin<Box<dyn Future<Output = T> + Send>>>);
+
+fn to_the_end<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> ToTheEnd<T> {
+    ToTheEnd(Some(Box::pin(work)))
+}
+
+impl<T: Send + 'static> Future for ToTheEnd<T> {
+    type Output = T;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
+        // Taken out while it is polled, so work that panics is not run on.
+        let mut work = self.0.take().expect("polled after it finished");
+        let polled = work.as_mut().poll(cx);
+        if polled.is_pending() {
+            self.0 = Some(work);
+        }
+        polled
+    }
+}
+
+impl<T: Send + 'static> Drop for ToTheEnd<T> {
+    fn drop(&mut self) {
+        // Outside a Tokio runtime nothing can be spawned, and the work ends here.
+        if let (Some(work), Ok(rt)) = (self.0.take(), Handle::try_current()) {
+            rt.spawn(work);
+        }
     }
 }
 
@@ -934,6 +1001,116 @@ mod tests {
         );
         assert!(closes_within(&mut stream, Duration::from_millis(100)).await);
         rt.set(cfg(false)).await.unwrap();
+    }
+
+    /// `/set` hands the runtime the config in `next`, as a settings page that
+    /// the shared server itself serves would.
+    fn runtime_with_settings_page(
+        dir: &tempfile::TempDir,
+        store: MemStore,
+        next: WebAccessConfig,
+    ) -> Arc<SharingRuntime> {
+        Arc::new_cyclic(|rt: &std::sync::Weak<SharingRuntime>| {
+            let rt = rt.clone();
+            SharingRuntime::new(store, dir.path().to_path_buf(), move || {
+                let (rt, next) = (rt.clone(), next.clone());
+                let set = move || async move {
+                    let _ = rt.upgrade().unwrap().set(next).await;
+                };
+                long_lived_router().route("/set", axum::routing::post(set))
+            })
+        })
+    }
+
+    async fn post_set(urls: &[String]) -> TcpStream {
+        use tokio::io::AsyncWriteExt as _;
+        let (addr, token) = link(&urls[0]);
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let req = format!(
+            "POST /set HTTP/1.1\r\nHost: {addr}\r\nx-web-access-token: {token}\r\n\
+             Content-Length: 0\r\n\r\n"
+        );
+        s.write_all(req.as_bytes()).await.unwrap();
+        s
+    }
+
+    /// Turning sharing off, or moving the server, from a page the server
+    /// itself serves cuts that request's own connection, which drops the
+    /// handler and its `set` call. The apply still finishes.
+    #[tokio::test]
+    async fn a_set_whose_caller_is_dropped_still_finishes() {
+        let moved = WebAccessConfig {
+            listen: Listen::Interfaces(vec!["127.0.0.1".parse().unwrap()]),
+            ..cfg(true)
+        };
+        for next in [cfg(false), moved] {
+            let dir = tempfile::tempdir().unwrap();
+            let rt = runtime_with_settings_page(&dir, MemStore::default(), next.clone());
+            let up = rt.set(cfg(true)).await.unwrap();
+            let mut s = post_set(&up.share_urls.full).await;
+            assert!(closes_within(&mut s, Duration::from_secs(1)).await);
+
+            // The status comes to match the stored config: no links, or links
+            // of a new server that answers.
+            let settled = async {
+                loop {
+                    let now = rt.status().unwrap();
+                    assert_eq!(now.enabled, next.enabled);
+                    if now.running == next.enabled && now.share_urls != up.share_urls {
+                        return now;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            let now = tokio::time::timeout(Duration::from_secs(2), settled)
+                .await
+                .unwrap_or_else(|_| panic!("never settled: {:?}", rt.status()));
+            if now.running {
+                open_both(&now.share_urls.full).await;
+            }
+            rt.set(cfg(false)).await.unwrap();
+        }
+    }
+
+    /// The work runs where it is awaited, so an executor that never runs a
+    /// second task still finishes it, and work that panics is not started again.
+    #[test]
+    fn to_the_end_runs_in_place_and_hands_over_only_unfinished_work() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _in = rt.enter();
+        let mut ready = to_the_end(async { 7 });
+        assert_eq!(Pin::new(&mut ready).poll(&mut cx), Poll::Ready(7));
+        drop(ready);
+
+        let steps = Arc::new(AtomicUsize::new(0));
+        let n = steps.clone();
+        let mut panics = to_the_end(async move {
+            n.fetch_add(1, Ordering::SeqCst);
+            panic!("in the work");
+        });
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Poll<()> = Pin::new(&mut panics).poll(&mut cx);
+        }));
+        assert!(caught.is_err());
+        drop(panics);
+
+        let n = steps.clone();
+        let mut dropped = to_the_end(async move {
+            tokio::task::yield_now().await;
+            n.fetch_add(10, Ordering::SeqCst);
+        });
+        assert!(Pin::new(&mut dropped).poll(&mut cx).is_pending());
+        drop(dropped);
+        rt.block_on(async {
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        });
+        assert_eq!(steps.load(Ordering::SeqCst), 11);
     }
 
     #[tokio::test]

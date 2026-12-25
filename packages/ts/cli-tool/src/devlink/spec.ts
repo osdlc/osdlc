@@ -48,9 +48,11 @@ export interface ToolSpec {
   /**
    * The project layer: a copy of this package installed in a project's
    * `node_modules` above the working directory runs instead of this one, so
-   * a project can pin the version it uses, as `npx` would run it. On by
-   * default when {@link packageName} is set, and only then: it names the
-   * package to look for. Set false to turn it off for this tool.
+   * a project can pin the version it uses, as `npx` would run it. Off by
+   * default. When on, standing in a cloned repository runs the copy that
+   * repository holds, before the tool has done anything, so turn it on only
+   * for a tool that people run in projects they trust. It needs
+   * {@link packageName}, which names the package to look for.
    */
   projectLayer?: boolean
   /**
@@ -174,7 +176,8 @@ export function cwdLayerActive(
 }
 
 /**
- * Set to `0` to turn the project layer off for a shell.
+ * Set to `0` to turn the project layer off for a shell. It has no effect
+ * unless the spec sets `projectLayer: true`.
  *
  * @experimental
  */
@@ -183,8 +186,8 @@ export function projectVar(spec: ToolSpec): string {
 }
 
 /**
- * Whether the project layer is on: the spec sets `packageName` and does not
- * set `projectLayer: false`, no suppressor is set (`isSuppressed`), and
+ * Whether the project layer is on: the spec sets `packageName` and
+ * `projectLayer: true`, no suppressor is set (`isSuppressed`), and
  * `<NAME>_PROJECT` is not `0`. `resolve` and `status` both ask this.
  * @internal
  */
@@ -195,7 +198,7 @@ export function projectLayerActive(
 ): boolean {
   return (
     spec.packageName !== undefined &&
-    spec.projectLayer !== false &&
+    spec.projectLayer === true &&
     !isSuppressed &&
     env[projectVar(spec)] !== '0'
   )

@@ -67,8 +67,9 @@
 //! `~/.cursor/cli-config.json` — `Shell(…)`, `Read(…)`, `Write(…)`,
 //! `WebFetch(…)`, `Mcp(…)`
 //! (<https://cursor.com/docs/cli/reference/permissions> retrieved
-//! 2026-09-20). Four of those five are already this crate's canonical
-//! spelling, so the registry carries one Cursor entry: `Bash` → `Shell`.
+//! 2026-09-20). Three of those five are already this crate's canonical
+//! spelling and `Mcp` has no canonical tool, so the registry carries one
+//! Cursor entry: `Bash` → `Shell`.
 //! Every other tool passes through unchanged — and that is an asserted
 //! sameness, not an unexamined one. Cursor documents no name for the
 //! remaining canonical tools, so inventing one would be worse than leaving

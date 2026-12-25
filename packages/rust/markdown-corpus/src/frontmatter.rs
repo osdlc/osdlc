@@ -5,8 +5,10 @@
 //! folders, no excluded files), reads each note through [`read_note`](crate::read_note) and
 //! keeps the parse. It follows [`crate::links`]'s rules: `(size, mtime)`
 //! freshness, a TTL from the caller's [`Clock`], reads with no lock held, and
-//! a sweep from before a corpus switch, an apply, an invalidate or a clear is
-//! not installed.
+//! a sweep from before a corpus switch, an apply, an invalidate, a clear or
+//! another sweep already installed is not installed. One that an apply or an
+//! invalidate overtook walks again, and an apply that a sweep overtook reads
+//! again, a few times at most.
 //!
 //! A malformed note is kept with an empty mapping and
 //! [`IndexedNote::parse_error`] set: a projection never dies on one bad note
@@ -44,7 +46,8 @@ use vfs_seam::{Clock, Vfs, VfsError};
 use yaml_splice::Mapping;
 
 use crate::links::{
-    REFRESH_TTL_MS, Unread, WATCHED_TTL_MS, apply_met, join_rel, read_error, stamp_listed, stamp_of,
+    MAX_TRIES, REFRESH_TTL_MS, Unread, WATCHED_TTL_MS, apply_met, join_rel, read_error,
+    stamp_listed, stamp_of,
 };
 use crate::note::{SplitMode, note_title, read_note_with};
 
@@ -53,7 +56,7 @@ use crate::note::{SplitMode, note_title, read_note_with};
 pub struct IndexedNote {
     /// Corpus-relative path.
     pub path: String,
-    /// The file name without `.md`.
+    /// The file name without `.md` ([`note_title`]).
     pub title: String,
     /// The parsed frontmatter. Empty for a note with none, and for one whose
     /// frontmatter does not parse.
@@ -101,10 +104,22 @@ struct IndexState {
     entries: Arc<NoteMap>,
     for_vault: Option<PathBuf>,
     walked_at: Option<i64>,
+    /// `walked_at` no longer counts as fresh, whatever the clock says, but
+    /// the index still takes applies.
+    spent: bool,
+    /// Bumped by a corpus switch and a clear; a walk from before one is
+    /// discarded.
     generation: u64,
+    /// Bumped by an apply and an invalidate; what a walk from before one
+    /// found is not installed.
     applied: u64,
     stale_marks: u64,
-    /// What the walk behind `entries` and the applies since could not read.
+    /// How many walks have started. Each takes the new count as its number.
+    started: u64,
+    /// The number of the walk behind `entries`. A walk with a lower number
+    /// started earlier, and is discarded.
+    installed: u64,
+    /// What the last walk could not read.
     unreadable: Arc<Vec<Arc<VfsError>>>,
 }
 
@@ -215,15 +230,13 @@ impl FrontmatterIndex {
         mark_stale_locked(&mut self.state.lock().unwrap());
     }
 
-    /// After a failed walk at `now`: the last good walk stays, and keeps
-    /// taking applies, but no longer counts as fresh, so the next refresh
-    /// walks again rather than hide the failure.
-    fn spend_ttl(&self, vault_dir: &Path, now: i64) {
+    /// After a walk that failed, or that applies kept overtaking: the last
+    /// good walk stays, and keeps taking applies, but no longer counts as
+    /// fresh, so the next refresh walks again.
+    fn spend_ttl(&self, vault_dir: &Path) {
         let mut state = self.state.lock().unwrap();
-        if state.for_vault.as_deref() == Some(vault_dir)
-            && let Some(done) = state.walked_at.as_mut()
-        {
-            *done = (*done).min(now - self.ttl());
+        if state.for_vault.as_deref() == Some(vault_dir) {
+            state.spent = true;
         }
     }
 
@@ -242,25 +255,40 @@ impl FrontmatterIndex {
         vault_dir: &Path,
         honor_ttl: bool,
     ) -> Result<RefreshStats, WalkError> {
-        self.walk_and_swap(vfs, now, vault_dir, honor_ttl)
-            .inspect_err(|_| self.spend_ttl(vault_dir, now))
+        let mut walks = 1;
+        loop {
+            let (stats, overtaken) = self
+                .walk_and_swap(vfs, now, vault_dir, honor_ttl)
+                .inspect_err(|_| self.spend_ttl(vault_dir))?;
+            if !overtaken {
+                return Ok(stats);
+            }
+            if walks == MAX_TRIES {
+                self.spend_ttl(vault_dir);
+                return Ok(stats);
+            }
+            walks += 1;
+        }
     }
 
+    /// One walk, and whether an apply or an invalidate that landed during it
+    /// kept its result from being installed.
     fn walk_and_swap(
         &self,
         vfs: &dyn Vfs,
         now: i64,
         vault_dir: &Path,
         honor_ttl: bool,
-    ) -> Result<RefreshStats, WalkError> {
-        let (generation, applied, stale_marks, cache) = {
+    ) -> Result<(RefreshStats, bool), WalkError> {
+        let (generation, applied, stale_marks, number, installed, cache) = {
             let mut state = self.state.lock().unwrap();
             if state.for_vault.as_deref() == Some(vault_dir) {
                 if honor_ttl
+                    && !state.spent
                     && let Some(done) = state.walked_at
                     && (0..self.ttl()).contains(&(now - done))
                 {
-                    return Ok(unchanged(&state));
+                    return Ok((unchanged(&state), false));
                 }
             } else {
                 // Emptying the index is a change, even if the walk below then
@@ -274,10 +302,13 @@ impl FrontmatterIndex {
                 state.walked_at = None;
                 state.generation += 1;
             }
+            state.started += 1;
             (
                 state.generation,
                 state.applied,
                 state.stale_marks,
+                state.started,
+                state.installed,
                 Arc::clone(&state.entries),
             )
         };
@@ -335,17 +366,26 @@ impl FrontmatterIndex {
         crate::links::hooks::run_mid_sweep();
 
         let mut state = self.state.lock().unwrap();
-        if state.generation == generation && state.applied == applied {
-            state.entries = Arc::new(seen);
-            state.unreadable = Arc::new(unread.into_errors());
-            if state.stale_marks == stale_marks {
-                state.walked_at = Some(now);
-            }
-            if !stats.is_empty() {
-                self.changes.fetch_add(1, Ordering::SeqCst);
-            }
+        if state.generation != generation || state.installed > number {
+            return Ok((stats, false));
         }
-        Ok(stats)
+        if state.applied != applied {
+            return Ok((stats, true));
+        }
+        // Clean against the older entries says nothing about ones another
+        // walk installed meanwhile.
+        let moved = !stats.is_empty() || state.installed != installed;
+        state.installed = number;
+        state.entries = Arc::new(seen);
+        state.unreadable = Arc::new(unread.into_errors());
+        if state.stale_marks == stale_marks {
+            state.walked_at = Some(now);
+            state.spent = false;
+        }
+        if moved {
+            self.changes.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok((stats, false))
     }
 
     /// One note's cached parse. Does not refresh.
@@ -386,7 +426,8 @@ impl FrontmatterIndex {
     ///
     /// Each path is the corpus folder joined with the corpus-relative path.
     /// An entry for a note [`Self::get`] has is one the index could not stat
-    /// or read; any other entry is a folder. See
+    /// or read; any other entry is a folder, or a file that is not a note
+    /// when the walk lists those too. See
     /// [`LinkGraph::unreadable`](crate::LinkGraph::unreadable).
     pub fn unreadable(&self) -> Vec<Arc<VfsError>> {
         (*self.state.lock().unwrap().unreadable).clone()
@@ -410,9 +451,10 @@ impl FrontmatterIndex {
     /// note the walk would no longer list (gone, too small, a refused
     /// symlink) is removed. So is a note its folder lists under another
     /// spelling ([`Admission::Respelled`]), which also marks the index stale,
-    /// so the next refresh walks and finds the note by the spelling on disk. With
-    /// no fresh walk to edit it only marks the index, so a walk that read
-    /// the note before the change is not stamped fresh.
+    /// so the next refresh walks and finds the note by the spelling on disk.
+    /// Before the first walk is in, or after a stale mark, it only marks the
+    /// index, so a walk that read the note before the change is not stamped
+    /// fresh. A walk whose TTL ran out still takes applies.
     ///
     /// A change to the excluded-files list the walk reads
     /// ([`WalkOptions::reads_rules_from`]) marks the index stale, so the next
@@ -424,21 +466,35 @@ impl FrontmatterIndex {
     /// [`Self::apply_change`] for each of `rels`, reading the excluded files
     /// once ([`WalkOptions::admissions`]).
     pub(crate) fn apply_changes(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
-        let notes: Vec<String> = rels.iter().filter(|rel| is_note(rel)).cloned().collect();
+        let mut notes: Vec<String> = rels.iter().filter(|rel| is_note(rel)).cloned().collect();
         // The admissions read the file system, so they are taken under the
         // apply lock: an apply that read a note before another apply must
         // not install after it.
         let _apply = self.apply_lock.lock().unwrap();
-        // Another corpus: nothing below applies, so skip the listings.
-        if self.state.lock().unwrap().for_vault.as_deref() != Some(vault_dir) {
-            return;
-        }
         let mut respelled = false;
-        if !notes.is_empty() {
+        let mut attempt = 1;
+        loop {
+            let installed = {
+                let state = self.state.lock().unwrap();
+                // Another corpus: nothing below applies, so skip the listings.
+                if state.for_vault.as_deref() != Some(vault_dir) {
+                    return;
+                }
+                state.installed
+            };
+            if notes.is_empty() {
+                break;
+            }
+            let last = attempt == MAX_TRIES;
+            let mut overtaken = Vec::new();
             for (rel, admission) in self.walk.admissions(vfs, vault_dir, &notes) {
                 respelled |= admission == Admission::Respelled;
-                self.apply_admitted(vfs, vault_dir, rel, admission);
+                if !self.apply_admitted(vfs, vault_dir, rel, admission, installed, last) {
+                    overtaken.push(rel.clone());
+                }
             }
+            notes = overtaken;
+            attempt += 1;
         }
         // A respelled note is there by the disk's spelling, which only a walk
         // finds, and the excluded files can move any note. Marked after the
@@ -452,20 +508,31 @@ impl FrontmatterIndex {
     }
 
     /// [`Self::apply_change`] for a note, given what the walk makes of it.
-    /// The caller holds the apply lock.
-    fn apply_admitted(&self, vfs: &dyn Vfs, vault_dir: &Path, rel: &str, admission: Admission) {
+    /// The caller holds the apply lock. `false`, with nothing done, when
+    /// the walk behind the index is no longer number `installed`: the new one
+    /// may have read the note later than this did. On the `last` try the index takes
+    /// the note all the same, and is marked stale.
+    fn apply_admitted(
+        &self,
+        vfs: &dyn Vfs,
+        vault_dir: &Path,
+        rel: &str,
+        admission: Admission,
+        installed: u64,
+        last: bool,
+    ) -> bool {
         if admission == Admission::Outside {
-            return;
+            return true;
         }
         {
             let mut state = self.state.lock().unwrap();
             // A sweep may have claimed another corpus during the admissions.
             if state.for_vault.as_deref() != Some(vault_dir) {
-                return;
+                return true;
             }
             if state.walked_at.is_none() {
                 state.stale_marks += 1;
-                return;
+                return true;
             }
         }
         let abs = join_rel(vault_dir, rel);
@@ -498,7 +565,13 @@ impl FrontmatterIndex {
 
         let mut state = self.state.lock().unwrap();
         if state.for_vault.as_deref() != Some(vault_dir) {
-            return;
+            return true;
+        }
+        if state.installed != installed {
+            if !last {
+                return false;
+            }
+            stale = true;
         }
         state.applied += 1;
         // A note the report names may read differently now; only a sweep
@@ -519,6 +592,7 @@ impl FrontmatterIndex {
         // Counted even when the re-parse is identical: over-counting costs a
         // derived cache one rebuild, under-counting would leave it stale.
         self.changes.fetch_add(1, Ordering::SeqCst);
+        true
     }
 
     /// Forgets one note, so the next refresh re-parses it, and drops the
@@ -533,7 +607,8 @@ impl FrontmatterIndex {
         state.applied += 1;
     }
 
-    /// Forgets everything. Emptying the entries moves [`Self::changes`].
+    /// Forgets everything. Emptying the entries moves [`Self::changes`]. A
+    /// walk under way does not bring them back; the next refresh does.
     pub fn clear(&self) {
         let mut state = self.state.lock().unwrap();
         if !state.entries.is_empty() {
@@ -542,7 +617,7 @@ impl FrontmatterIndex {
         state.entries = Arc::default();
         state.unreadable = Arc::default();
         state.walked_at = None;
-        state.applied += 1;
+        state.generation += 1;
     }
 }
 

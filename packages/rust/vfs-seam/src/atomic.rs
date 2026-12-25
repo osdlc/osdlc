@@ -1,12 +1,12 @@
 //! Replacing a file whole on disk: a temp file in the same directory, then a
 //! rename over the target, so no reader ever sees a torn file.
 //!
-//! The same procedure as `etag-write`'s `write_atomic`, which moves onto this
-//! one. [`replace`] with `durable` also flushes the temp file before the
-//! rename and the directory after it, so the new bytes and the new name both
-//! survive a power cut. On macOS that flush is `F_FULLFSYNC`, a full flush of
-//! the drive's cache, and costs milliseconds, which is why
-//! [`crate::Vfs::write_file`] does without it.
+//! The same procedure as `etag-write`'s `write_atomic`, which has its own copy
+//! and also creates the parent directories. [`replace`] with `durable` also
+//! flushes the temp file before the rename and the directory after it, so the
+//! new bytes and the new name both survive a power cut. On macOS that flush is
+//! `F_FULLFSYNC`, a full flush of the drive's cache, and costs milliseconds,
+//! which is why [`crate::Vfs::write_file`] does without it.
 
 use std::fs;
 use std::io::{self, Write};

@@ -244,16 +244,17 @@ it from schemars 0.8 does not meet the bound of `payload_schema`. The schemas ar
 in the draft 2020-12 dialect.
 
 A `CommandDoc` gives a command's `kind` and `schemaVersion`, the JSON Schema of
-its payload (`payload_schema::<T>()`, derived with schemars), its own exit codes
-and examples (written without the tool's name), whether it changes nothing
-under any flag (`read_only`), and the other documents a flag makes it print
-(`alternate(kind, schema)`). `document_schema` adds the envelope's
-`schemaVersion` and `kind` to the payload schema, as a `oneOf` when there are
-alternates; two of a command's payloads that define one `$defs` name
-differently are an error, so rename one of the types. A command's input
-schema comes from its clap arguments (`input_schema`). The functions under
-both, `help_entry`, `render_help` and `schema_entries`, are public for a tool
-that serves the same data another way.
+its payload as serde writes it (`payload_schema::<T>()`, derived with schemars),
+its own exit codes and examples (written without the tool's name), whether it
+changes nothing under any flag (`read_only`), and the other documents a flag
+makes it print (`alternate(kind, schema)`). `document_schema` adds the
+envelope's `schemaVersion` and `kind` to the payload schema, as a `oneOf` when
+there are alternates; two of a command's payloads that define one `$defs` name
+differently are an error, so rename one of the types. A command's input schema
+comes from its clap arguments (`input_schema`): each one's `x-cli` says how it
+is typed, with `flag` and `short`, `positional` (its index), or `rest` for words
+read only after `--`. The functions under both, `help_entry`, `render_help` and
+`schema_entries`, are public for a tool that serves the same data another way.
 
 `help --full` lists a command's exit codes: the universal ones, then its own,
 each replacing the universal row of its code. A tool that returns only some
@@ -266,9 +267,9 @@ unless the tool has a top-level command or alias of that name. Its schema comes
 from `ErrorDocument` (`error_schema()`). Each command's `output` stays its
 success document's, and the help of `--json` points at `schema error`.
 
-`help` text is wrapped to 80 columns, and `schema` prints the same JSON with or
-without `--json`. `--depth` takes a number or `all`; anything else is a usage
-error (exit 2).
+`help` text is wrapped to 80 columns, each character counted as one, and
+`schema` prints the same JSON with or without `--json`. `--depth` takes a
+number or `all`; anything else is a usage error (exit 2).
 
 ## Testing
 
