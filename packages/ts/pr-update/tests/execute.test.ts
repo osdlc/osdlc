@@ -21,6 +21,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,6 +45,7 @@ import { claimProcessLock } from '../src/process-lock.ts'
 import { takeRerere } from '../src/update/rerere.ts'
 import { targetGitEnv } from '../src/update/execute.ts'
 import { commandRepair } from '../src/defaults.ts'
+import { planHandoff } from '../src/update/handoff.ts'
 import { ownedUnder, removeWorktree } from '../src/update/registrations.ts'
 import {
   WORK_BRANCH,
@@ -1124,6 +1126,218 @@ describe('the executor against real git', () => {
         const { out, calls } = await handoff('dryho', finish, {}, false)
         expect(out.status).toBe('conflict')
         expect(calls).toEqual([])
+      })
+
+      /** A PR of `commits` on `main`, which then changes `main`. Returns its pushed head. */
+      function makePr(
+        branch: string,
+        commits: [message: string, files: Record<string, string>][],
+        main: Record<string, string>,
+      ): string {
+        const { git } = fx.worker
+        git.checkout('main', { branch })
+        for (const [message, files] of commits) {
+          for (const [name, text] of Object.entries(files)) {
+            writeFileSync(join(fx.worker.dir, name), text)
+          }
+          git.add(['.'])
+          git.commit({
+            message,
+            noVerify: true,
+            env: {
+              GIT_CONFIG_COUNT: '1',
+              GIT_CONFIG_KEY_0: 'commit.cleanup',
+              GIT_CONFIG_VALUE_0: 'verbatim',
+            },
+          })
+        }
+        git.push('origin', branch)
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        fx.worker.commit('main moves', main)
+        git.push('origin', 'main')
+        git.fetch('origin')
+        return oid
+      }
+
+      /** Resolve only the conflicted files, stage only those, and continue: what the prompt asks. */
+      const obedient =
+        (text = 'both\n', beside: Session = () => {}): Session =>
+        (tree, req) => {
+          for (let i = 0; i < 10 && tree.repoState().rebasing; i += 1) {
+            const paths = [...new Set(tree.lsFilesUnmerged().map((u) => u.path))]
+            for (const path of paths) writeFileSync(join(req.worktree, path), text)
+            beside(tree, req)
+            tree.add(paths)
+            tree.rebaseContinue({ env: req.handoff!.env })
+          }
+        }
+
+      async function handOverPr(
+        branch: string,
+        oid: string,
+        session: Session,
+        extra: Partial<UpdateSettings> = {},
+        runVerb: RunVerb = recorder(),
+      ) {
+        const calls: RepairRequest[] = []
+        const repair: Repair = async (req) => {
+          calls.push(req)
+          session(fx.worker.git.at(req.worktree), req)
+          return { ok: true, note: 'done' }
+        }
+        const out = await inWorktree((wt) =>
+          updateOne(
+            wt,
+            target({ head: branch, headOid: oid, strategy: 'rebase' }),
+            settings({ onRebaseConflict: 'handoff', repairOn: ['conflict'], repair, ...extra }),
+            runVerb,
+            { apply: true, worktree: wtRoot },
+          ),
+        )
+        fx.worker.git.fetch('origin')
+        return { out, calls }
+      }
+      const why = (out: UpdateOutcome): string => {
+        if (out.status !== 'conflict') throw new Error(`got ${describeOutcome(out)}`)
+        return out.needsHuman[0]!.why
+      }
+
+      test('an untracked .gitattributes does not turn a clean replay into a conflict', async () => {
+        const lines = (first: string, last: string) =>
+          [first, ...Array.from({ length: 20 }, (_, i) => `line ${i}`), last, ''].join('\n')
+        fx.worker.commit('long file', { 'long.txt': lines('top', 'end') })
+        fx.worker.git.push('origin', 'main')
+        const oid = makePr(
+          'attrs',
+          [
+            ['one', { 'a.txt': 'branch a\n' }],
+            ['two', { 'long.txt': lines('top', 'branch end') }],
+          ],
+          { 'a.txt': 'main a\n', 'long.txt': lines('main top', 'end') },
+        )
+        const { out } = await handOverPr('attrs', oid, (tree, req) => {
+          writeFileSync(join(req.worktree, '.gitignore'), '.gitignore\n.gitattributes\n')
+          writeFileSync(join(req.worktree, '.gitattributes'), '* -merge\n')
+          obedient(lines('main top', 'my end'))(tree, req)
+        })
+        expect(why(out)).toContain('("two"), which had no conflict')
+      })
+
+      test('what a session changes outside the conflicted files is checked, and named', async () => {
+        const commits: [string, Record<string, string>][] = [
+          ['one', { 'a.txt': 'branch a\n', 'k.txt': 'k\n' }],
+        ]
+        const oid = makePr('named', commits, { 'a.txt': 'main a\n' })
+        const write =
+          (name: string, text: string): Session =>
+          (tree, req) => {
+            writeFileSync(join(req.worktree, name), text)
+            tree.add([name])
+          }
+        const marked = await handOverPr(
+          'named',
+          oid,
+          obedient('both\n', write('new.sh', '<<<<<<< x\n')),
+        )
+        expect(why(marked.out)).toContain('left conflict markers in new.sh')
+        const spaces = await handOverPr('named', oid, obedient('both\n', write('new.sh', 'x  \n')))
+        expect(why(spaces.out)).toContain('`git diff --check` errors')
+        const fine = await handOverPr('named', oid, obedient('both\n', write('k.txt', 'other\n')))
+        expect(fine.out).toMatchObject({
+          status: 'updated',
+          repaired: [
+            {
+              note: 'done; also changed in the conflicted commits, outside their conflicts: k.txt',
+              stops: 1,
+            },
+          ],
+        })
+      })
+
+      test('a file a resolver claims is staged for the session, which stages only its own', async () => {
+        const oid = makePr('mixed', [['one', { 'a.txt': 'branch a\n', 'b.txt': 'branch b\n' }]], {
+          'a.txt': 'main a\n',
+          'b.txt': 'main b\n',
+        })
+        const { out, calls } = await handOverPr(
+          'mixed',
+          oid,
+          obedient(),
+          { resolvers: [{ paths: ['b.txt'], run: 'gen' }] },
+          // It writes a file beside the one that conflicted, too.
+          (_verb, cwd) => {
+            writeFileSync(join(cwd, 'b.txt'), 'generated\n')
+            writeFileSync(join(cwd, 'gen.txt'), 'generated\n')
+            return ok
+          },
+        )
+        expect(calls[0]!.paths).toEqual(['a.txt'])
+        expect(out, describeOutcome(out)).toMatchObject({
+          status: 'updated',
+          repaired: [{ mode: 'handoff', stops: 1 }],
+        })
+      })
+
+      test('a commit git drops because the base has it is not missed', async () => {
+        const oid = makePr(
+          'held',
+          [
+            ['one', { 'a.txt': 'branch a\n' }],
+            ['two', { 'two.txt': 'two\n' }],
+            ['three', { 'three.txt': 'three\n' }],
+          ],
+          // Not patch-identical to `two`, so git finds out only when it replays it.
+          { 'a.txt': 'main a\n', 'two.txt': 'two\n' },
+        )
+        const { out } = await handOverPr('held', oid, obedient())
+        expect(out.status, describeOutcome(out)).toBe('updated')
+        expect(fx.worker.git.logLines({ range: 'origin/main..origin/held', format: '%s' })).toEqual(
+          ['three', 'one'],
+        )
+      })
+
+      test('lines of a message that start with # survive a stop', async () => {
+        const message = '#42 change a\n\n# Why\nbecause\n'
+        const oid = makePr('hash', [[message, { 'a.txt': 'branch a\n' }]], { 'a.txt': 'main a\n' })
+        const { out } = await handOverPr('hash', oid, obedient())
+        expect(out.status, describeOutcome(out)).toBe('updated')
+        expect(
+          fx.worker.git.log({ rev: 'origin/hash', maxCount: 1, format: 'format:%B' }).trim(),
+        ).toBe(message.trim())
+      })
+
+      test('scratch branches another run makes meanwhile are not the session’s', async () => {
+        const { out } = await handoff(
+          'sibling',
+          rewrite((tree) => {
+            tree.rawChecked(['branch', scratchBranch(join(wtRoot, '..', 'work-999.1')), 'HEAD'])
+          }),
+        )
+        expect(out.status, describeOutcome(out)).toBe('updated')
+      })
+
+      test('a rebase with a step that is not a pick is not handed over', async () => {
+        const oid = makeLongPr('steps')
+        const { out, calls } = await handOverPr('steps', oid, finish, {}, recorder())
+        expect(out.status).toBe('updated')
+        expect(calls).toHaveLength(1)
+        const plan = await inWorktree(async (wt) => {
+          wt.checkout(oid, { branch: 'steps-plan', force: true })
+          wt.rebase('origin/main', { autostash: false })
+          const list = join(wt.cwd, wt.gitPath('rebase-merge/git-rebase-todo'))
+          const at = existsSync(list) ? list : wt.gitPath('rebase-merge/git-rebase-todo')
+          const before = planHandoff(wt, wt.cwd, 'steps-plan')
+          writeFileSync(at, `exec true\n${readFileSync(at, 'utf8')}`)
+          const exec = planHandoff(wt, wt.cwd, 'steps-plan')
+          unlinkSync(at)
+          return [before, exec, planHandoff(wt, wt.cwd, 'steps-plan')]
+        })
+        expect(plan).toEqual([
+          expect.objectContaining({ commits: expect.arrayContaining([oid]) }),
+          { problem: 'the rebase has a step that is not a pick: exec true' },
+          { problem: 'git does not say which commits are left to replay' },
+        ])
       })
 
       test('a command repair can finish it, with git set up in its environment', async () => {

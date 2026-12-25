@@ -60,7 +60,7 @@ export function repairPrompt(req: RepairRequest): string {
         ]
       : [
           '- Run no git command that changes anything other than those three. Do not skip, abort, commit, amend, push, stash, switch branches, or create any branch, tag or other ref.',
-          '- Keep every commit, in order, with its author and message. A commit that ends up empty counts as dropped.',
+          '- Keep every commit, in order, with its author and message. A commit you leave empty counts as dropped.',
           '- Change only commits that stop on a conflict, and in them only what the conflict needs. Stage only the files you resolved.',
         ]),
     '- Leave no conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) in any file.',

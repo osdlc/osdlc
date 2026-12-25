@@ -48,8 +48,9 @@ are in scope.
   compares the finished history with what git was about to replay, and pushes
   only when every commit is there, in order, with its author and message, and
   only commits that conflicted differ from what git makes. What the agent wrote
-  to resolve a conflict is checked for markers and by `verify`, as with any
-  repair.
+  in a commit that conflicted is checked for markers and by `verify`, as with
+  any repair, and the files it changed there outside the conflict are named in
+  the report.
 - **A resumed session stays on disk.** With `repair.session: resume`, the
   agent's log of the session, which holds the PR's code, stays on your disk.
 - **Recorded resolutions are replayed, in managed clones only, within one

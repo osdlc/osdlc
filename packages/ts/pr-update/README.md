@@ -787,19 +787,21 @@ is recorded as `new`.
 
 **`handoff`.** At the first stop the resolvers cannot clear, one session resolves the files, runs
 `git add` and `git rebase --continue`, and goes on until the rebase is over.
-`repair.timeout_seconds` bounds the whole session. The resolvers do not run at the stops it
-handles. `update` then checks the result, and pushes nothing unless all of this holds:
+`repair.timeout_seconds` bounds the whole session. At that first stop the resolvers still
+rebuild the files they claim; at the later ones they do not run. `update` then checks the result, and pushes nothing unless all of this holds:
 
 - the rebase is finished, on the branch it started on, and no other ref was created, moved or
-  deleted;
+  deleted, by the session or by a fetch meanwhile (another run's scratch branches aside);
 - the commits already replayed are untouched, and every commit that was left is there, in order,
-  with its author and message. One that ended up empty counts as dropped;
+  with its author and message. One the base already holds, which git drops itself, may be gone; one
+  whose conflict was resolved to nothing counts as dropped;
 - a commit that replays without a conflict has exactly the content git gives it;
-- at most `repair.max_rebase_stops` commits met a conflict, and those hold no conflict markers and
-  no `git diff --check` errors.
+- at most `repair.max_rebase_stops` commits met a conflict, and those hold no new conflict
+  markers and no `git diff --check` errors. A file changed in one of them outside its conflicts is
+  allowed, and named in the `repaired` entry's `note`.
 
 Otherwise the branch is put back and the PR is reported as a conflict. `verify` and the push
-follow as usual. It needs git 2.40, and a rebase of plain picks. It works with `repair.agent:
+follow as usual. It needs git 2.41, and a rebase of plain picks. It works with `repair.agent:
 claude`, which is allowed those git commands and no others that change anything; with any agent in
 `interactive` or `terminal` mode, where you approve what it runs; and with `repair.command`, which
 gets hooks off and no editor in its git environment, and the cap in `PR_UPDATE_MAX_STOPS`. A

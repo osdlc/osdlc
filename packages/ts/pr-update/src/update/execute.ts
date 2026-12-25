@@ -744,6 +744,11 @@ async function rebaseThroughRungs(
           sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
         )
         if (limits.handoff) {
+          // The session stages only what it is asked to resolve, so what `rebuild` wrote is staged
+          // here, or git would not continue. The conflicted files it gets stay unmerged.
+          const stale = syncSubmodulesToIndex(git, worktree, settings)
+          if (stale !== null) return failed(stale, true)
+          git.add(['.', ...needsHuman.map((c) => `:(exclude,literal)${c.path}`)])
           const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.env)
           if (!done.ok) {
             const left = stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
@@ -1185,21 +1190,27 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
  *   content in the worktree, so the run can tell which paths were replayed (`replayedPaths`),
  *   report them, and still rebuild a path a resolver claims. `add .` stages the rest.
  *
+ * Either way:
+ * - `commit.cleanup=scissors`: a stopped commit keeps the lines of its message that start with
+ *   `#`, which git takes for comments at `--continue` by default.
+ * - `rebase.backend=merge`: the one whose state the run reads (`REBASE_HEAD`, the todo list).
+ *
  * Off, the `rerere.enabled=false` of `targetGitEnv`: in the project root and a located checkout,
  * the person's own `rr-cache/` and rerere config are never used, and no `rr-cache/` is made
  * there. A rehearsal records nothing, so it is off everywhere, and may report a conflict that an
  * `--apply` run in a clone clears with a resolution recorded earlier in that run.
  */
 function integrationEnv(rerere: boolean): Record<string, string> {
-  return targetGitEnv(
-    process.env,
-    rerere
-      ? [
+  return targetGitEnv(process.env, [
+    ['commit.cleanup', 'scissors'],
+    ['rebase.backend', 'merge'],
+    ...(rerere
+      ? ([
           ['rerere.enabled', 'true'],
           ['rerere.autoUpdate', 'false'],
-        ]
-      : [],
-  )
+        ] as const)
+      : []),
+  ])
 }
 
 /**
@@ -1517,6 +1528,11 @@ async function handOver(
   if (!res.ok) return { ok: false, reason: `handoff gave up${said}` }
   let check: ReturnType<typeof checkHandoff>
   try {
+    // What will be pushed is what is checked and verified, not what the session left beside it.
+    if (!git.repoState().rebasing) {
+      git.resetHard('HEAD')
+      git.clean({ directories: true, nested: true })
+    }
     check = checkHandoff(git, plan, maxStops, (rev, paths) => {
       const sizes = markerSizes(git, paths)
       return paths.filter((p) => {
@@ -1528,10 +1544,15 @@ async function handOver(
     return { ok: false, reason: `handoff could not be checked: ${errorLine(e)}` }
   }
   if (!check.ok) return { ok: false, reason: `handoff ${check.why}${said}` }
-  // Verify what will be pushed, not what the session left beside it.
-  git.resetHard('HEAD')
-  git.clean({ directories: true, nested: true })
-  return { ok: true, note: res.note, stops: check.stops }
+  const beside =
+    check.beside.length === 0
+      ? ''
+      : `also changed in the conflicted commits, outside their conflicts: ${check.beside.join(', ')}`
+  return {
+    ok: true,
+    note: [res.note, beside].filter((s) => s !== '').join('; '),
+    stops: check.stops,
+  }
 }
 
 /**
