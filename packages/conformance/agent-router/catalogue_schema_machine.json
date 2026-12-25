@@ -1448,6 +1448,135 @@
           "expect": {
             "accepted": false
           }
+        },
+        {
+          "name": "reject-document-as-a-list",
+          "input": {
+            "document": [
+              1,
+              "2026-10-20",
+              []
+            ]
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-layer-as-a-list",
+          "input": {
+            "document": {
+              "version": 1,
+              "refreshed_at": "2026-10-20",
+              "layers": [
+                [
+                  "models.dev",
+                  "2026-10-20"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-layer-tool-as-a-list",
+          "input": {
+            "document": {
+              "version": 1,
+              "refreshed_at": "2026-10-20",
+              "layers": [
+                {
+                  "source": "probe:cursor",
+                  "observed_at": "2026-10-20",
+                  "tools": {
+                    "cursor": [
+                      []
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-layer-model-as-a-list",
+          "input": {
+            "document": {
+              "version": 1,
+              "refreshed_at": "2026-10-20",
+              "layers": [
+                {
+                  "source": "probe:cursor",
+                  "observed_at": "2026-10-20",
+                  "models": {
+                    "anthropic/m-1": []
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-layer-model-cost-as-a-list",
+          "input": {
+            "document": {
+              "version": 1,
+              "refreshed_at": "2026-10-20",
+              "layers": [
+                {
+                  "source": "probe:cursor",
+                  "observed_at": "2026-10-20",
+                  "models": {
+                    "anthropic/m-1": {
+                      "cost": [
+                        5,
+                        25
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-layer-offer-as-a-list",
+          "input": {
+            "document": {
+              "version": 1,
+              "refreshed_at": "2026-10-20",
+              "layers": [
+                {
+                  "source": "probe:cursor",
+                  "observed_at": "2026-10-20",
+                  "tools": {
+                    "cursor": {
+                      "offers": [
+                        [
+                          "anthropic/m-1",
+                          "m-1"
+                        ]
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
         }
       ]
     }

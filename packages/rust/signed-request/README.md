@@ -70,6 +70,10 @@ Both are off by default and independent of each other. `reqwest::Client` is part
 of the client's public API, so a move to another reqwest major is a minor version
 bump of this crate.
 
+The `reqwest` feature turns on no TLS backend. To build the client, depend on
+`reqwest` 0.12 yourself (`cargo add reqwest@0.12`): its default features include
+one, and without one an `https` URL fails.
+
 ## Quick start
 
 Sign on one side, verify on the other. Both read the time from a `Clock`;
@@ -153,7 +157,8 @@ goes to an optional reject hook for logging. See `examples/protect_router.rs`.
 
 `SignedClient` signs the URL it sends, so what is signed is the target the
 server sees. Build the reqwest client with redirects off: reqwest would
-otherwise forward the key id and epoch headers to wherever a redirect points.
+otherwise forward the signature to wherever a redirect points, and it may still
+be good for one request (see [Residual risks](#residual-risks)).
 
 ```rust,ignore
 let http = reqwest::Client::builder()
@@ -164,7 +169,9 @@ let response = client.post_json("/orders", br#"{"qty":2}"#).await?;
 ```
 
 Paths given to the client must start with `/`; any other path is refused and
-nothing is sent. See `examples/signed_client.rs`.
+nothing is sent. So is a path with a part that a URL parser would drop: a `#`, a
+tab, a line break, or a space or control character at the end. Percent-encode
+those. See `examples/signed_client.rs`.
 
 ## Wire format
 
@@ -214,10 +221,11 @@ rather than getting past it.
 ## Replay and clock limits
 
 - **Per process.** The nonce cache is in memory. After a restart it is empty, so a
-  request captured within the last window (60 seconds by default) can be replayed
-  once. With several replicas each has its own cache, so one request can be
-  accepted once per replica. Do not send non-idempotent requests through a window
-  you cannot defend, or keep nonces in shared storage.
+  captured request whose timestamp is still inside the window (60 seconds either
+  way by default) can be replayed once. With several replicas each has its own
+  cache, so one request can be accepted once per replica. Do not send
+  non-idempotent requests through a window you cannot defend, or keep nonces in
+  shared storage.
 - **Bounded, and it fails closed.** The cache holds at most 10 000 nonces and
   1 250 per key id by default. When a key id is at its quota the request is
   refused (`429` in the middleware), and when the whole cache is full of live
@@ -244,22 +252,29 @@ Known limits you should design around:
   default) per request before the signature fails. Unknown key ids are refused
   earlier. Rate-limit callers at the edge, and lower `Guard::with_max_body` if
   your bodies are small.
+- **Key ids can be guessed and checked.** A streamed body over the limit gets `413`
+  with a known key id and `401` with an unknown one. Do not treat a key id as a
+  secret.
 - **Secrets are plain bytes.** `VerifyKey::secret` and the `Signer`'s secret are
   ordinary `Vec<u8>`s: cloneable and not wiped from memory on drop. `Debug` output
   hides them. There is no minimum key length; an empty secret signs and verifies.
   Use at least 32 random bytes.
-- **Redirects leak the identity headers.** reqwest follows redirects by default
-  and forwards the `x-signed-id` and `x-signed-epoch` headers. Build the client with
-  `redirect::Policy::none()`. The signature itself is for one target and is useless
-  at another.
+- **Redirects can leak a usable signature.** reqwest follows redirects by default
+  and forwards all five `x-signed-*` headers, whatever the status and wherever it
+  points. Its `Referer` header names the first URL, and a `307` or `308` forwards
+  the body too. The host is not signed, so the new host can send the request it was
+  signed for to the real server, once, while its timestamp is in the window and if
+  that server has not accepted it yet. Build the client with
+  `redirect::Policy::none()`.
 - **Replay protection is per process and the clock can be stepped back.** See above.
 - **Headers are not signed.** See above.
 - **Path handling.** The client builds its URL by joining the base and the path.
   It refuses a path that does not start with `/` and a target whose origin
   differs from the base's, since either could carry a valid signature to another
   host. In the middleware, a router protected with `protect` must
-  not be `nest`ed under a prefix (the prefix is stripped before the check and every
-  request is refused): nest first, then protect the result. Routes added to the
+  not be `nest`ed under a prefix. The prefix is stripped before the check, so a
+  request signed for its real target is refused, and one signed for the target
+  without the prefix is accepted. Nest first, then protect the result. Routes added to the
   router after `protect` are not covered.
 - **The crate has not been independently audited.**
 

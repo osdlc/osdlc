@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -555,6 +556,204 @@ describe('a worktree git cannot read', () => {
     },
   )
 
+  describe.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'a folder in it that cannot be read',
+    () => {
+      /** Each folder, by its path from the worktree, its mode, and the blocker it gives. */
+      const FOLDERS: [string, string, number, string, ((fx: Fixture) => void)?][] = [
+        ['untracked', 'priv', 0, 'worktree-unreadable'],
+        ['untracked, and may be listed but not entered', 'priv', 0o444, 'worktree-unreadable'],
+        ['untracked, and may be entered but not listed', 'priv', 0o311, 'worktree-unreadable'],
+        ['untracked, further down', 'new/deep/priv', 0, 'worktree-unreadable'],
+        ['untracked, with a name git reads as a pattern', ':!new/[p]*', 0, 'worktree-unreadable'],
+        [
+          'beside an ignored file',
+          'new/priv',
+          0,
+          'worktree-unreadable',
+          (fx) => {
+            exclude(fx, '*.log')
+            writeFileSync(join(fx.worktree, 'new', 'a.log'), 'x\n')
+          },
+        ],
+        ['ignored', 'cache', 0, 'worktree-unreadable', (fx) => exclude(fx, 'cache/')],
+        [
+          'not ignored, in one whose other content is',
+          'build/keep/priv',
+          0,
+          'worktree-unreadable',
+          (fx) => exclude(fx, 'build/*\n!build/keep/'),
+        ],
+        [
+          'with tracked files',
+          'lib',
+          0,
+          'worktree-unreadable',
+          (fx) => {
+            sh(fx.worktree, ['add', 'lib'])
+            sh(fx.worktree, ['commit', '-q', '-m', 'lib'])
+            writeFileSync(join(fx.worktree, 'lib', 'x.txt'), 'changed\n')
+          },
+        ],
+        ['in a submodule', 'sub/priv', 0, 'submodule-unreadable'],
+        [
+          'in one whose .git leads nowhere',
+          'u/x/priv',
+          0,
+          'nested-repository',
+          (fx) => writeFileSync(join(fx.worktree, 'u', 'x', '.git'), 'gitdir: ../nowhere\n'),
+        ],
+      ]
+      const exclude = (fx: Fixture, pattern: string): void =>
+        writeFileSync(join(fx.root, '.git', 'info', 'exclude'), `${pattern}\n`)
+
+      /** Run `act` with the folder `path` of the worktree closed. */
+      function closed(fx: Fixture, path: string, mode: number, act: () => void): void {
+        chmodSync(join(fx.worktree, path), mode)
+        try {
+          act()
+        } finally {
+          chmodSync(join(fx.worktree, path), 0o700)
+        }
+      }
+
+      test.each(FOLDERS)('%s', (_what, path, mode, blocker, prepare) => {
+        const fx = buildFixture()
+        mkdirSync(join(fx.worktree, path), { recursive: true })
+        writeFileSync(join(fx.worktree, path, 'x.txt'), 'only here\n')
+        prepare?.(fx)
+        closed(fx, path, mode, () => {
+          // One that may be listed is shown, as any untracked folder is.
+          const shown = mode === 0o444 ? '?? priv/' : ''
+          expect(sh(fx.worktree, ['status', '--porcelain'])).toBe(shown)
+          const row = worktreeRow(fx)
+          expect(row).toMatchObject({ verdict: 'blocked', action: null, blockers: [blocker] })
+          expect(row.notes.join()).toContain(
+            blocker === 'nested-repository'
+              ? '(u/x/)'
+              : `its directory ${path.replace('sub/', '')}/ cannot`,
+          )
+        })
+      })
+
+      test.skipIf(process.platform === 'darwin')('with a name that is not UTF-8', () => {
+        const fx = buildFixture()
+        const odd = Buffer.concat([Buffer.from(join(fx.worktree, 'caf')), Buffer.from([0xe9])])
+        mkdirSync(odd)
+        mkdirSync(Buffer.concat([odd, Buffer.from('/in')]))
+        expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', blockers: [] })
+        // Neither a file nor a link whose name reads the same stands for it.
+        const beside = (byte: number) =>
+          Buffer.concat([Buffer.from(join(fx.worktree, 'caf')), Buffer.from([byte])])
+        writeFileSync(beside(0xe8), 'x\n')
+        symlinkSync('nowhere', beside(0xe7))
+        expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', blockers: [] })
+        chmodSync(odd, 0)
+        try {
+          expect(worktreeRow(fx).blockers).toEqual(['worktree-unreadable'])
+        } finally {
+          chmodSync(odd, 0o700)
+        }
+        mkdirSync(Buffer.concat([odd, Buffer.from('/.git')]))
+        expect(worktreeRow(fx).blockers).toEqual(['nested-repository'])
+      })
+
+      test('the worktree’s own directory, when it may be entered', () => {
+        const fx = buildFixture()
+        writeFileSync(join(fx.worktree, 'x.txt'), 'only here\n')
+        closed(fx, '.', 0o311, () => {
+          expect(worktreeRow(fx).blockers).toEqual(['worktree-unreadable'])
+        })
+      })
+
+      test('the submodule’s own directory, when it may be listed', () => {
+        const fx = buildFixture()
+        closed(fx, 'sub', 0o444, () => {
+          expect(worktreeRow(fx).blockers).toEqual(['submodule-unreadable'])
+        })
+      })
+
+      test('the one named is the outermost', () => {
+        const fx = buildFixture()
+        mkdirSync(join(fx.worktree, 'lib', 'in'), { recursive: true })
+        writeFileSync(join(fx.worktree, 'lib', 'in', 'x.txt'), 'x\n')
+        sh(fx.worktree, ['add', 'lib'])
+        closed(fx, 'lib', 0, () => {
+          expect(worktreeRow(fx).notes.join()).toContain('its directory lib/ cannot be read')
+        })
+      })
+
+      test('closed right before the remove, the remove is refused', () => {
+        const fx = buildFixture()
+        const { plan } = planOf(fx)
+        const priv = join(fx.worktree, 'priv')
+        try {
+          const receipt = run(fx, plan, {
+            onStep: () => {
+              mkdirSync(priv, 0)
+            },
+          })
+          expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'failed' })
+          expect(receipt.steps[0]!.error).toMatch(/^refused: could not read the worktree \(its dir/)
+          expect(existsSync(join(fx.worktree, 'sub', '.git'))).toBe(true)
+        } finally {
+          if (existsSync(priv)) chmodSync(priv, 0o700)
+        }
+      })
+
+      test('in a folder that took the place of a tracked file', () => {
+        const fx = buildFixture()
+        writeFileSync(join(fx.worktree, 'a'), 'x\n')
+        sh(fx.worktree, ['add', 'a'])
+        sh(fx.worktree, ['commit', '-q', '-m', 'a'])
+        rmSync(join(fx.worktree, 'a'))
+        mkdirSync(join(fx.worktree, 'a', 'priv'), { recursive: true })
+        expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', blockers: [] })
+        closed(fx, 'a/priv', 0, () => {
+          expect(worktreeRow(fx).blockers).toEqual(['worktree-unreadable'])
+        })
+      })
+
+      test('further down in an ignored one, it is not looked for', () => {
+        const fx = buildFixture()
+        exclude(fx, 'cache/')
+        mkdirSync(join(fx.worktree, 'cache', 'deep'), { recursive: true })
+        closed(fx, 'cache/deep', 0, () => {
+          expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', blockers: [] })
+        })
+      })
+    },
+  )
+
+  test.each([
+    ['a file', (at: string) => writeFileSync(at, 'x\n')],
+    [
+      'a link',
+      (at: string) => {
+        mkdirSync(join(at, '..', '..', 'elsewhere', 'f'), { recursive: true })
+        symlinkSync(join('..', 'elsewhere'), at)
+      },
+    ],
+  ])('%s in the place of a tracked folder is a change like any other', (_what, replace) => {
+    const fx = buildFixture()
+    mkdirSync(join(fx.worktree, 'd'))
+    writeFileSync(join(fx.worktree, 'd', 'f'), 'x\n')
+    sh(fx.worktree, ['add', 'd'])
+    sh(fx.worktree, ['commit', '-q', '-m', 'd'])
+    rmSync(join(fx.worktree, 'd'), { recursive: true })
+    replace(join(fx.worktree, 'd'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', blockers: [] })
+  })
+
+  test('folders that can be read change nothing, empty or ignored ones either', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.root, '.git', 'info', 'exclude'), 'cache/\n')
+    mkdirSync(join(fx.worktree, 'empty', 'deep'), { recursive: true })
+    mkdirSync(join(fx.worktree, 'cache', 'deep'), { recursive: true })
+    symlinkSync('nowhere', join(fx.worktree, 'cache', 'link'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', risks: [], blockers: [] })
+  })
+
   test('a lock on it is still reported', () => {
     const { fx } = twoWorktrees()
     sh(fx.root, ['worktree', 'lock', '--reason', 'mine', fx.worktree])
@@ -581,6 +780,168 @@ describe('a worktree git cannot read', () => {
     expect(receipt.steps).toMatchObject([{ action: 'remove-worktree', result: 'failed' }])
     expect(receipt.steps[0]!.error).toMatch(/^refused: could not read /)
     expect(existsSync(join(fx.worktree, 'sub'))).toBe(true)
+  })
+})
+
+describe('a gone worktree whose submodule git dir is damaged', () => {
+  const subGitDir = (fx: Fixture): string => join(fx.gitDir, 'modules', 'sub')
+
+  /** The worktree is gone; `sub` had a commit on `mine`, a stash, and HEAD detached elsewhere. */
+  function goneFixture(): Fixture {
+    const fx = buildFixture()
+    const sub = join(fx.worktree, 'sub')
+    sh(sub, ['checkout', '-q', '-b', 'mine'])
+    writeFileSync(join(sub, 'mine.txt'), 'mine\n')
+    sh(sub, ['add', 'mine.txt'])
+    sh(sub, ['commit', '-q', '-m', 'only here'])
+    writeFileSync(join(sub, 'mine.txt'), 'later\n')
+    sh(sub, ['stash', 'push', '-q'])
+    sh(sub, ['checkout', '-q', '--detach', 'origin/main'])
+    rmSync(fx.worktree, { recursive: true, force: true })
+    return fx
+  }
+
+  const DAMAGES: [string, (gitDir: string) => void][] = [
+    ['its HEAD is gone', (dir) => rmSync(join(dir, 'HEAD'))],
+    ['its HEAD is empty', (dir) => writeFileSync(join(dir, 'HEAD'), '')],
+    ['its objects are gone', (dir) => rmSync(join(dir, 'objects'), { recursive: true })],
+    ['its refs are gone', (dir) => rmSync(join(dir, 'refs'), { recursive: true })],
+    ['a branch is gone', (dir) => rmSync(join(dir, 'refs', 'heads', 'mine'))],
+    ['a branch is empty', (dir) => writeFileSync(join(dir, 'refs', 'heads', 'mine'), '')],
+    ['its stash is gone', (dir) => rmSync(join(dir, 'refs', 'stash'))],
+    ['its stash is empty', (dir) => writeFileSync(join(dir, 'refs', 'stash'), '')],
+    [
+      'only a file of it is left',
+      (dir) => {
+        rmSync(dir, { recursive: true })
+        mkdirSync(join(dir, 'objects', 'ab'), { recursive: true })
+        writeFileSync(join(dir, 'objects', 'ab', 'cd'), 'x')
+      },
+    ],
+  ]
+
+  test.each(DAMAGES)('is blocked, whatever is allowed: %s', (_what, damage) => {
+    const fx = goneFixture()
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', risks: ['abandon-unmerged'] })
+    const { plan } = planOf(fx)
+    damage(subGitDir(fx))
+    expect(worktreeRow(fx)).toMatchObject({
+      verdict: 'blocked',
+      action: null,
+      commands: [],
+      blockers: ['submodule-unreadable'],
+    })
+    const receipt = run(fx, plan, {}, ['abandon-unmerged', 'discard-changes'])
+    expect(receipt.dropped).toMatchObject([{ row: wtId(fx) }])
+    expect(existsSync(subGitDir(fx))).toBe(true)
+  })
+
+  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32').each([
+    ['modules', '..'],
+    ['the git dir', '.'],
+    ['its branches', 'refs/heads'],
+  ])('is blocked when it may not be read: %s', (_what, path) => {
+    const fx = goneFixture()
+    const dir = join(subGitDir(fx), path)
+    chmodSync(dir, 0)
+    try {
+      expect(worktreeRow(fx).blockers).toEqual(['submodule-unreadable'])
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+  })
+
+  test('a lost branch is noticed beside one that differs in case', () => {
+    const fx = goneFixture()
+    const heads = join(subGitDir(fx), 'refs', 'heads')
+    const log = join(subGitDir(fx), 'logs', 'refs', 'heads')
+    renameSync(join(heads, 'mine'), join(heads, 'Mine'))
+    // Where the file system ignores case, the two are one branch, and none is lost.
+    const ignoresCase = existsSync(join(log, 'Mine'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: ignoresCase ? 'review' : 'blocked' })
+    // As such a file system has it: the log answers to the name of the ref.
+    if (!ignoresCase) linkSync(join(log, 'mine'), join(log, 'Mine'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', risks: ['abandon-unmerged'] })
+  })
+
+  test('a stash whose reflog is gone still counts', () => {
+    const fx = goneFixture()
+    rmSync(join(subGitDir(fx), 'logs', 'refs', 'stash'))
+    const report = inspectSubmodules(new Git(fx.root), fx.worktree, { gitDir: fx.gitDir })
+    expect(report.unpushed).toMatchObject([{ path: 'sub', stashes: 1, unpushedCommits: 1 }])
+  })
+
+  test('a deleted branch and a dropped stash are no damage', () => {
+    const fx = buildFixture()
+    const sub = join(fx.worktree, 'sub')
+    sh(sub, ['checkout', '-q', '-b', 'team/Mine'])
+    writeFileSync(join(sub, 'new.txt'), 'wip\n')
+    sh(sub, ['stash', 'push', '-q', '--include-untracked'])
+    sh(sub, ['stash', 'drop', '-q'])
+    sh(sub, ['checkout', '-q', '--detach'])
+    sh(sub, ['branch', '-q', '-D', 'team/Mine'])
+    sh(sub, ['pack-refs', '--all'])
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', blockers: [] })
+    rmSync(fx.worktree, { recursive: true, force: true })
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', action: 'prune', risks: [] })
+  })
+
+  test('a HEAD that names no commit stands for the one it was last at', () => {
+    const fx = goneFixture()
+    const gitDir = subGitDir(fx)
+    const at = [`--git-dir=${gitDir}`, `--work-tree=${gitDir}`]
+    const read = () => {
+      const [sub] = inspectSubmodules(new Git(fx.root), fx.worktree, {
+        gitDir: fx.gitDir,
+      }).submodules
+      return { unpushedCommits: sub!.unpushedCommits, error: sub!.error }
+    }
+    // As `git checkout --orphan` leaves it: last at a pushed commit.
+    writeFileSync(join(gitDir, 'HEAD'), 'ref: refs/heads/fresh\n')
+    expect(read()).toEqual({ unpushedCommits: 1, error: null })
+    // Its branch is lost with its reflog, and HEAD's own still names the commit.
+    const mine = sh(fx.root, [...at, 'rev-parse', 'mine'])
+    rmSync(join(gitDir, 'refs', 'heads', 'mine'))
+    rmSync(join(gitDir, 'logs', 'refs', 'heads', 'mine'))
+    expect(read()).toEqual({ unpushedCommits: 0, error: null })
+    const zero = '0'.repeat(40)
+    writeFileSync(join(gitDir, 'logs', 'HEAD'), `${zero} ${mine} a <a@b> 1 +0000\tcommit: x\n`)
+    expect(read()).toEqual({ unpushedCommits: 1, error: null })
+    writeFileSync(join(gitDir, 'logs', 'HEAD'), 'junk\n')
+    expect(read().error).toBe('its HEAD names no commit, and its reflog is damaged')
+  })
+
+  test('a submodule in the reftable format has no files of branches to look for', () => {
+    const fx = goneFixture()
+    const gitDir = subGitDir(fx)
+    const at = [`--git-dir=${gitDir}`, `--work-tree=${gitDir}`]
+    sh(fx.root, [...at, 'pack-refs', '--all'])
+    rmSync(join(gitDir, 'refs', 'heads'), { recursive: true })
+    writeFileSync(join(gitDir, 'refs', 'heads'), 'this repository uses the reftable format\n')
+    mkdirSync(join(gitDir, 'reftable'))
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', risks: ['abandon-unmerged'] })
+  })
+
+  test('a file Finder leaves beside the git dirs is no damage', () => {
+    const fx = buildFixture()
+    writeFileSync(join(fx.gitDir, 'modules', '.DS_Store'), 'x')
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', blockers: [] })
+    writeFileSync(join(fx.gitDir, 'modules', 'stray'), 'x')
+    expect(worktreeRow(fx).blockers).toEqual(['submodule-unreadable'])
+  })
+
+  test('empty directories where a git dir was hold nothing', () => {
+    const fx = goneFixture()
+    rmSync(subGitDir(fx), { recursive: true })
+    mkdirSync(join(subGitDir(fx), 'objects'), { recursive: true })
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', action: 'prune', blockers: [] })
+  })
+
+  test('without its own git dir, a gone worktree counts as unreadable', () => {
+    const fx = goneFixture()
+    expect(inspectSubmodules(new Git(fx.root), fx.worktree).error).toBe(
+      'its directory is gone, and its git dir was not found',
+    )
   })
 })
 

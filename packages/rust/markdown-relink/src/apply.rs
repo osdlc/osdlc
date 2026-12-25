@@ -19,13 +19,16 @@
 //!
 //! It looks backwards — the links are made to point at a path nothing occupies
 //! yet — and it is what keeps the **crash** case recoverable. Both orders leave
-//! the same class of mess when the process dies mid-loop (some links right, some
-//! wrong); only this one leaves the subject still at `from`, so the same rename
-//! re-plans cleanly and picks up exactly the files that did not land. The
-//! already-rewritten ones no longer resolve to `from` and so are not in the new
-//! plan at all. Under the other order the subject is at `to`, `from` is gone,
-//! and a re-run has nothing to plan against — which is the state that
-//! would need a write-ahead journal, which this crate deliberately does not have.
+//! the same class of mess when the process dies mid-loop (some links right,
+//! some wrong); only this one leaves the subject still at `from`, so the same
+//! rename can be planned again and picks up exactly the files that did not
+//! land. One thing is in its way: the empty file that reserves the destination
+//! (below) outlives a killed process, and a plan refuses a `to` that exists, so
+//! that file has to be deleted first. The already-rewritten ones no longer
+//! resolve to `from` and so are not in the new plan at all. Under the other
+//! order the subject is at `to`, `from` is gone, and a re-run has nothing to
+//! plan against — which is the state that would need a write-ahead journal,
+//! which this crate deliberately does not have.
 //!
 //! # What a partial application leaves, and who repairs it
 //!
@@ -45,11 +48,13 @@
 //!
 //! # The destination is reserved, not merely checked
 //!
-//! The rename itself is the last thing that can fail, and the two ways it can
-//! are a missing parent and an occupied destination. The parent is created
-//! before the first byte is written. The destination is **claimed**: an empty
-//! file created with `create_new` before the edit loop starts, held across it,
-//! and renamed over at the end.
+//! The rename itself is the last thing that can fail, and the two causes that
+//! can be cleared beforehand are a missing parent and an occupied destination.
+//! (Missing permissions are not checked: the rename then fails with an error
+//! after the links are rewritten.) The parent is created before the first byte
+//! is written. The destination is **claimed**: an empty file created with
+//! `create_new` before the edit loop starts, held across it, and renamed over
+//! at the end.
 //!
 //! Checking that the destination is free and then writing forty notes before
 //! taking it leaves a window the whole width of the edit loop, and the vault is
@@ -79,7 +84,8 @@ use crate::{ByteEdit, FileEtag, RenameResult, Skip};
 /// # Errors
 ///
 /// Returns [`TransformError::Path`] when `from`, `to` or `vault_dir` fails the
-/// path guard, and [`TransformError::Io`] when a filesystem step fails. A
+/// path guard, and [`TransformError::Io`] when a filesystem step fails. When
+/// that step is the final rename, the linking notes are already rewritten. A
 /// refused rename is not an error: it comes back as `Ok` with
 /// [`RenameResult::conflict`] set.
 pub fn execute(
@@ -125,8 +131,8 @@ pub fn execute(
         )));
     }
 
-    // Everything that can make the final `fs::rename` fail, cleared before the
-    // first byte of any note is written.
+    // The missing parent, one of the two causes of a failed `fs::rename` that
+    // are cleared before the first byte of any note is written.
     if let Some(parent) = to_abs.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| TransformError::Io(format!("creating the folder for {to}: {e}")))?;
@@ -178,8 +184,11 @@ pub fn execute(
             });
             continue;
         };
-        let abs = markdown_vault_fs::Guard::std().resolve(vault_dir, &file.path)?;
-        let Ok(bytes) = std::fs::read(&abs) else {
+        let abs = markdown_vault_fs::Guard::std().resolve(vault_dir, &file.path);
+        let Some((abs, bytes)) = abs.ok().and_then(|abs| {
+            let bytes = std::fs::read(&abs).ok()?;
+            Some((abs, bytes))
+        }) else {
             result.skipped.push(Skip {
                 path: file.path.clone(),
                 reason: "unreadable".to_string(),

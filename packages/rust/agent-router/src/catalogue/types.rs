@@ -473,8 +473,10 @@ pub enum ProblemTable {
     Offerings,
 }
 
-/// A merged row that lacks a required field (it is left out), or a reference
-/// to a tool, provider or model the catalogue lacks (the row stays).
+/// A merged row that lacks a required field or whose values do not fit the row
+/// type, or a model row whose key is not `provider/id` or names another provider
+/// (the row is left out); or a reference to a tool, provider or model the
+/// catalogue lacks (the row stays).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogueProblem {
     /// The table the row is in.

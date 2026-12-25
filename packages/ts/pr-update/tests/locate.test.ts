@@ -221,6 +221,15 @@ describe('standaloneLocate', () => {
         )
       }
     })
+
+    test('the note shows the origin without the credential in its URL', () => {
+      writeRoots(`roots:\n  - ${home}\n`)
+      const path = checkout('api', 'https://me:made-up@ghe.example:3000/acme/api.git')
+      expect(locateIn().target('ghe.example', 'acme', 'api', 4000)).toBeNull()
+      expect(notes[0]).toBe(
+        `ghe.example/acme/api: ${path} is not used: its origin ghe.example:3000/acme/api is on port 3000, and --repo names ghe.example:4000`,
+      )
+    })
   })
 
   test('scans the roots once per run, and resolves each target once', () => {

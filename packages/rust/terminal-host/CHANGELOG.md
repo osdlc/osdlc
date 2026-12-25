@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A spawn whose folder is not a directory starts in the host's default folder,
+  when the spawn policy allows that one too, and is refused otherwise. It used
+  to start in the child's `HOME`, which the request can set, without a check.
+- `CwdAllowlist` refuses a folder that cannot be resolved, such as one whose
+  real path is too long to name.
+
+## [0.3.5](https://github.com/osdlc/osdlc/compare/terminal-host/v0.3.4...terminal-host/v0.3.5) - 2026-12-24
+
+### Other
+
+- Merge pull request #1553: fix/terminal-host-screen-and-session-bugs
+- views reattach to the right screen, and a blocked write no longer stalls a session
+
 ## [0.3.4](https://github.com/osdlc/osdlc/compare/terminal-host/v0.3.3...terminal-host/v0.3.4) - 2026-12-24
 
 ### Other

@@ -79,8 +79,7 @@ pub(crate) fn redact_line(line: &Value, redactor: &Redactor) -> (Value, Redactio
     }
     let r = redactor.redact_json(&Value::Object(rest));
     merge_redactions(&mut redactions, &r.redactions);
-    // A failed pass returns the fail-closed string, not an object: the line
-    // then keeps the envelope alone.
+    // An object redacts to an object: a failed pass replaces one string in it.
     if let Value::Object(redacted) = r.value {
         for (key, value) in redacted {
             envelope.insert(key, value);

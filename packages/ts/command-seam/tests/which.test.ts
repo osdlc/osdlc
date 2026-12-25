@@ -53,6 +53,14 @@ describe.skipIf(process.platform === 'win32')('which', () => {
     expect(which('dir-tool', { env: { PATH } })).toBeUndefined()
   })
 
+  test('a name that ends in a separator, or in one and a dot, names a folder', () => {
+    for (const end of ['/', '/.']) {
+      expect(which(`a/tool${end}`, { cwd: root })).toBeUndefined()
+      expect(which(`${first}${end}`, { absolutePathOnly: true })).toBeUndefined()
+    }
+    expect(which('a/./tool', { cwd: root })).toBe(first)
+  })
+
   test('a missing binary, an empty name and a missing PATH folder are undefined', () => {
     expect(which('definitely-not-a-real-binary-which', { env: { PATH } })).toBeUndefined()
     expect(which('', { env: { PATH } })).toBeUndefined()

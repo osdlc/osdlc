@@ -20,7 +20,9 @@ const ROLE_DIALECT: FrontmatterDialect = FrontmatterDialect {
     emit_user_invocable_default: false,
 };
 
-/// Where a role lands in an exported tree.
+/// Where a role lands in an exported tree. The slug is joined as it is: a
+/// composition refuses one that would leave `roles/`, and a caller that uses
+/// this path alone has to check it, as [`crate::paths::join_within`] does.
 pub fn role_path(role: &Role) -> PathBuf {
     PathBuf::from(format!("roles/{}.md", role.slug))
 }
@@ -29,12 +31,12 @@ pub fn role_path(role: &Role) -> PathBuf {
 /// `tags`) followed by its system-prompt body.
 pub fn render_role_md(role: &Role) -> String {
     let mut b = FrontmatterBuilder::new(&ROLE_DIALECT);
-    b.scalar("name", &role.name);
-    b.scalar("slug", &role.slug);
+    b.text("name", &role.name);
+    b.text("slug", &role.slug);
     if let Some(description) = role.description.as_deref()
         && !description.is_empty()
     {
-        b.scalar("description", description);
+        b.text("description", description);
     }
     if !role.tags.is_empty() {
         b.list("tags", &role.tags);
@@ -75,5 +77,19 @@ mod tests {
             role_path(&role()).to_string_lossy(),
             "roles/expert-reviewer.md"
         );
+    }
+
+    #[test]
+    fn text_that_looks_typed_is_quoted() {
+        let mut role = role();
+        role.name = "Yes".into();
+        role.slug = "1".into();
+        role.tags = vec!["2026".into()];
+        let out = render_role_md(&role);
+        assert!(
+            out.starts_with("---\nname: \"Yes\"\nslug: \"1\"\n"),
+            "{out}"
+        );
+        assert!(out.contains("\n  - \"2026\"\n"), "{out}");
     }
 }

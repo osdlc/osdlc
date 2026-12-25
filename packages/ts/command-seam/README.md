@@ -486,6 +486,7 @@ Windows rules on any OS. `absolutePathOnly` limits the search to absolute
 | Empty entry       | means `cwd`, as for Node's spawn          | skipped; `cwd` is searched only when `PATH` names it            |
 | `PATH` unset      | `/usr/bin:/bin`                           | nothing is searched                                             |
 | Extensions        | none                                      | a name ending in a `PATHEXT` extension is tried as given; any other name with each one appended, in order. Default `.COM;.EXE;.BAT;.CMD`. Any case. |
+| A folder name     | one that ends in `/` or `/.` is never found | the same, with `\` too                                        |
 | A match           | an executable file                        | a file                                                          |
 
 Bun's spawn skips empty `PATH` entries, so under Bun `which` can find a

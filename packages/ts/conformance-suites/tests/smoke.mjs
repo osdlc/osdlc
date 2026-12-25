@@ -32,7 +32,7 @@ try {
     JSON.stringify({
       dirs: {
         reference: 'rust',
-        generator: 'cargo run -p dirs --example conformance-write',
+        generator: 'cargo run -p dirs --example dirs-conformance-write',
         implementations: [{ language: 'rust', dir: 'packages/rust/dirs', name: 'dirs' }],
       },
     }),

@@ -2,7 +2,7 @@
 # built, deployed and operated. Kinds are graph nodes: each extends Node, the envelope every
 # instance node carries, and declares the props its producers emit.
 pack: system
-version: 0.1.1
+version: 0.1.2
 description: >-
   The system model's kinds and relations, by concern and layer, aligned to the standards they
   borrow from, with the props today's producers emit.

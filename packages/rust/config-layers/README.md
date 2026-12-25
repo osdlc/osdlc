@@ -186,13 +186,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   folder. `remove` of a key, a parent or a file that is not there writes
   nothing, and so does a `set` to the value already there. Keys match
   exactly, as `load` reads them, and a `.` always splits the key.
+- **`load` reads back what `set` wrote.** A string that `load` would read as
+  something else without quotes, such as `1_000` or `0b11`, is written in
+  quotes. A whole float is written without its `.0`: `1.0` as `1`.
 - **A linked file is edited where it lives.** When the file is a symbolic
   link, such as one into a dotfiles repository, `set` and `remove` edit the
-  file it points to, and the link stays a link.
+  file it points to, and the link stays a link. `set` makes that file when it
+  is missing.
 - **A file `set` cannot edit is left as it is.** A file that is not a YAML
-  mapping, an alias or a merge key on the key's path, several documents, or
-  a scalar where the key needs a mapping is `FileProblem::Malformed`, and the
-  file is not rewritten. So is a key that is empty or has an empty segment.
+  mapping or holds only `null` or `{}`, a new or a nested key in a file that is
+  one `{…}` mapping, an alias or a merge key on the key's path, a value that an
+  alias elsewhere repeats, several documents, or a scalar where the key needs
+  a mapping is `FileProblem::Malformed`, and the file is not rewritten. So is
+  a key that is empty or has an empty segment, and one that the file writes
+  as a number or a boolean: `ports.8080` with `8080: web` in the file. Quote
+  it there (`'8080': web`) and it can be edited.
 - **A change on disk during a write is kept.** The write is atomic and checks
   the file's etag ([`etag-write`](https://crates.io/crates/etag-write)): when
   the file changed after it was read, `set` and `remove` read and edit it
@@ -211,20 +219,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   an empty list and an empty mapping are unset. `false` and `0` are set.
 - **Only `true` and `false` are booleans.** `yes`, `no`, `on` and `off` read as
   strings. A scalar key such as `1` reads as the string `"1"`. A list or
-  mapping as a key is an error. YAML tags are dropped and the value kept.
+  mapping as a key is an error. A core YAML tag is applied (`!!str 5` reads
+  as `"5"`, and `!!binary` text is decoded). A tag of an application's own,
+  such as `!custom`, is dropped and the value kept.
 - **Errors carry their cause.** `FileProblem` has a `source`. For
   `Unreadable` it is an `std::io::Error`. For `Malformed` it is the YAML
   error, a plain message for a top level that is not a mapping, or a
   `serde_json::Error` when `read_strict` reads an empty file into a `T` with
   a field that has no default. From `set` and `remove` it is the
-  `yaml_splice::EditError`, or a plain message for a bad key. For
+  `yaml_splice::EditError`, or a plain message for a bad key, a key the file
+  writes as a number or a boolean, and a value `load` would not read back. For
   `Unwritable` it is the `etag_write::WriteError`. The `Display` text names
   the file only, so a reporter that walks the chain prints the cause once.
-  No file contents are quoted in an error. Downcast the source to
+  An error quotes no line of the file. Its source can name a key, or the text
+  that an enum of yours does not know. Downcast the source to
   `std::io::Error`, `serde_saphyr::Error`, `serde_json::Error`,
   `yaml_splice::EditError` or `etag_write::WriteError` to look closer. Each
-  of the last four makes your crate depend on that crate. The not-a-mapping
-  case and a bad key carry only a message.
+  of the last four makes your crate depend on that crate. The plain messages
+  have no public type.
 - **Numbers and keys.** An integer beyond `u64` reads as a lossy float, with
   no error. A null key (`~: x`) is an error.
 - **Non-finite numbers and merge keys.** `.inf`, `-.inf`, `.nan` and numbers
@@ -252,17 +264,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | The machine file lives under the standalone config home, and a non-blank env var overrides it | `lives_under_the_standalone_config_home_and_a_non_blank_override_wins`, `the_env_var_relocates_the_file` |
 | `load` gives defaults for a missing file and for every bad document | `missing_file_returns_defaults`, `an_invalid_document_degrades_to_defaults_rather_than_throwing` |
 | `load` is memoised per path until `clear_cache` | `the_text_is_remembered_per_path_until_clear_cache`, `a_valid_file_is_read_and_re_read_when_the_path_changes` |
-| `read_strict` reports what `load` hides | `read_strict_reports_what_load_hides` |
+| `read_strict` reports what `load` hides, a directory and a path it cannot reach included | `read_strict_reports_what_load_hides`, `read_strict_reports_a_path_it_cannot_read`, `read_strict_tells_an_unreachable_file_from_a_missing_one` |
 | An invalid tool name is an error | `an_invalid_tool_name_is_an_error` |
 | The machine's `paths:` entry wins per name, and every name is absolute | `the_machine_entry_wins_per_name_and_every_value_is_absolute` |
 | `~` and relative paths resolve without touching the file system; URLs and bare words pass through | `expands_tilde_and_resolves_a_relative_path_against_the_base`, `leaves_alone_what_is_not_a_path_a_url_a_bare_word`, `normalizes_dot_dot_without_touching_the_filesystem` |
 | An unknown `{name}` is an error naming the setting, the fix and what exists | `an_unknown_name_is_an_error_naming_the_setting_the_fix_and_what_exists`, `omits_the_parenthetical_when_no_names_are_known`, `the_tool_names_its_own_files_in_the_hint` |
 | What counts as set | `missing_null_empty_string_empty_list_and_empty_map_are_unset` (includes a whitespace-only string), `a_non_empty_string_list_or_map_is_set`, `false_and_zero_are_set` |
 | Project over machine, one level deep. The machine fills only missing or unset keys | `project_wins_on_an_overlapping_key`, `a_set_project_value_is_kept_even_when_falsy`, `every_unset_project_value_falls_back_to_machine`, `a_project_null_falls_back_to_machine`, `nested_mappings_are_not_merged`, `a_machine_only_key_is_added` |
-| Only `true` and `false` are booleans, and tags are dropped | `only_true_and_false_are_booleans`, `a_tag_is_dropped_and_its_value_kept`, `scalar_keys_read_as_strings_and_a_collection_key_is_malformed` |
+| Only `true` and `false` are booleans, and an application's own tag is dropped | `only_true_and_false_are_booleans`, `a_tag_is_dropped_and_its_value_kept`, `scalar_keys_read_as_strings_and_a_collection_key_is_malformed` |
 | Non-finite numbers read as strings, and `<<` is an ordinary key | `a_non_finite_float_reads_as_a_string_and_the_file_loads`, `a_merge_key_stays_an_ordinary_key` |
 | A problem carries its source | `the_problem_carries_its_source_for_a_caller_to_downcast`, `read_strict_carries_its_source` |
-| An error quotes no file contents and does not repeat its source | `an_error_does_not_quote_the_files_lines`, `display_does_not_repeat_the_source` |
+| An error quotes no line of the file and does not repeat its source | `an_error_does_not_quote_the_files_lines`, `display_does_not_repeat_the_source` |
 | An empty file is an empty mapping, and the machine file gives the serde field defaults | `an_empty_file_is_an_empty_mapping`, `an_empty_or_comment_only_file_gives_the_field_defaults`, `an_empty_file_gives_defaults_for_a_type_with_required_fields` |
 | The need message names the command, key, purpose, flag and file | `names_the_command_the_key_its_purpose_the_stand_in_and_the_project_file`, `a_camel_case_stand_in_renders_as_a_kebab_case_flag_no_command_is_this_command`, `a_key_both_files_carry_the_file_you_stand_in_leads_the_other_follows` |
 | Every case of the shared conformance suite gives what the TypeScript package gives | `every_case_in_the_suite_matches` |
@@ -270,8 +282,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `load` after `set` reads the change, with no `clear_cache` | `a_load_after_set_reads_the_change` |
 | `set` and `remove` keep comments and the other keys, and match keys exactly | `set_keeps_a_comment_and_other_keys`, `remove_keeps_the_rest_of_the_file`, `keys_match_exactly` |
 | `set` makes a missing file; an edit that changes nothing writes nothing | `set_makes_a_missing_file`, `set_with_no_change_writes_nothing`, `remove_of_a_missing_parent_writes_nothing` |
-| A file `set` cannot edit, and a bad key, are `Malformed` and the file is left as it is | `set_refuses_a_list`, `set_refuses_an_alias`, `set_refuses_several_documents`, `a_key_with_an_empty_segment_is_malformed` |
-| A linked file is edited through the link, and the link stays | `set_writes_through_a_link` |
+| A file `set` cannot edit, and a bad key, are `Malformed` and the file is left as it is | `set_refuses_a_list`, `set_refuses_an_alias`, `set_refuses_several_documents`, `a_key_with_an_empty_segment_is_malformed`, `a_key_written_as_a_number_is_refused_until_it_is_quoted` |
+| `load` reads back what `set` wrote | `a_string_load_reads_as_something_else_is_quoted`, `a_whole_float_is_written_and_reads_as_the_same_number`, `a_value_that_would_not_read_back_is_refused` |
+| A linked file is edited through the link, or made when it is missing, and the link stays | `set_writes_through_a_link`, `set_makes_the_missing_file_a_link_points_to`, `a_link_to_a_missing_file_is_followed_part_by_part` |
+| `find_up` goes on above the working directory from a relative path, and any entry of that name stops it | `a_relative_start_goes_on_above_the_working_directory`, `a_directory_of_that_name_stops_the_walk`, `a_link_to_a_missing_file_stops_the_walk` |
 | A change on disk between the read and the write is read again; a second is `Unwritable` | `a_change_between_read_and_write_is_read_again`, `a_file_that_appears_after_the_read_is_read_again`, `a_second_change_is_unwritable` |
 
 Coverage is not measured.

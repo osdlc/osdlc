@@ -190,6 +190,9 @@ byte span.
   `1:` and `'1':`. Keys here are strings, so such a mapping cannot be held
   without losing an entry. A `Set` that would add such a key (`"1"` beside
   `1:`) is `InvalidResult`.
+- A document whose collections nest more than 255 levels deep, the copy an
+  alias stands for included (`MalformedYaml`), or an edit that would write one
+  (`InvalidResult`). Reading one could overflow the stack.
 - A key that matches more than one existing key ignoring case
   (`AmbiguousKey`), a `Rename`
   whose source is missing (`MissingKey`) or whose destination exists
@@ -278,6 +281,7 @@ possible diff, or output that matches JavaScript's `yaml`.
 | A trailing comment moves to the header of a new block value | `splice::tests::a_trailing_comment_moves_to_the_header_of_a_new_block_value` |
 | A comment on the key's own line stays | family `edit` `setting_a_collection_keeps_the_comment_on_its_key`, `setting_a_block_scalar_keeps_its_header_comment` |
 | A key that a merge key may hold is not removed or renamed | family `edit_path` `remove_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused`, `rename_an_absent_key_of_a_flow_mapping_with_a_merge_key_is_refused` |
+| Deep nesting is refused, and does not overflow the stack | family `edit` `block_collections_nested_to_the_limit`, `collections_nested_far_past_the_limit_are_malformed`, `parse::tests::nesting_to_the_limit_fits_a_small_stack` |
 | Hostile input does not panic | `family::no_panic_on_hostile_input`, `fuzz_chars::mutated_documents_never_panic` |
 | Keys and values of hard characters are written and read back | `fuzz_chars::every_sample_is_written_and_read_back`, `random_mixes_are_written_and_read_back` |
 | A U+FEFF never ends up at byte zero | family `edit` `a_key_starting_with_u_feff_is_quoted_so_it_is_not_read_as_a_bom`, `a_remove_that_would_leave_u_feff_at_byte_zero_is_refused` |
@@ -293,7 +297,7 @@ hold the edit cases, and its `load_accept` and `load_value` sections are
 imported from the [YAML test suite](https://github.com/yaml/yaml-test-suite).
 Its [SPEC.md](../../conformance/yaml-splice/SPEC.md) says how the family reads
 YAML. Regenerate the sections' expected values with
-`cargo run -p yaml-splice --example conformance-write`. Coverage is not
+`cargo run -p yaml-splice --example yaml-splice-conformance-write`. Coverage is not
 measured.
 
 ## Platforms

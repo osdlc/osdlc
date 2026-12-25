@@ -670,7 +670,7 @@ fn lcov_field_counts_and_untaken_branches() {
     for bad in [
         "SF:a\nDA:1\n",
         "SF:a\nBRDA:1,0,0\n",
-        "SF:a\nBRDA:1,0,0,1,9\n",
+        "SF:a\nBRDA:1,0,f(a, b)\n",
         "SF:a\nBRDA:1,0,0,x\n",
         "SF:a\nFNDA:x,f\n",
         "SF:a\nFNH:x\n",
@@ -683,6 +683,339 @@ fn lcov_field_counts_and_untaken_branches() {
         err.to_string(),
         "lcov: line 3: `DA` before any `SF`",
         "unknown records are skipped; the missing file is reported before the bad field"
+    );
+}
+
+#[test]
+fn lcov_branch_expression_may_hold_commas() {
+    let report = read_lcov(
+        "SF:a\nBRDA:1,0,f(a, b),3\nBRDA:1,0,!f(a, b),0\nBRDA:1,e0,g(a,b,c),-\nBRDA:2,0,0,1\n",
+    )
+    .unwrap();
+    let branches = report.files[0].branches;
+    assert_eq!(branches.map(|t| (t.found, t.hit)), Some((4, 2)));
+}
+
+#[test]
+fn lcov_unsigned_counts_and_huge_summaries() {
+    // llvm-cov writes unsigned 64-bit counts, and one that wrapped below zero
+    // is near the top of the range.
+    let max = u64::MAX;
+    let report = read_lcov(&format!(
+        "SF:a\nDA:1,{max}\nDA:2,-1\nBRDA:1,0,0,{max}\nFN:1,f\nFNDA:{max},f\n"
+    ))
+    .unwrap();
+    let a = &report.files[0];
+    assert_eq!((a.lines.found, a.lines.hit), (2, 1));
+    assert_eq!(a.branches.map(|t| t.hit), Some(1));
+    assert_eq!(a.functions.map(|t| t.hit), Some(1));
+
+    let huge = format!("SF:a\nLF:{max}\nLH:{max}\nend_of_record\n").repeat(3);
+    let r = read(Format::Lcov, &huge, &Options::default()).unwrap();
+    assert_eq!(int(&r, "lines_found"), i64::MAX);
+    assert_eq!(int(&r, "lines_hit"), i64::MAX);
+
+    for (summary, problem) in [
+        ("-1", "`LF` is negative"),
+        ("18446744073709551616", "`LF` is too large"),
+    ] {
+        let err = read_lcov(&format!("SF:a\nLF:{summary}\n")).unwrap_err();
+        assert_eq!(err.to_string(), format!("lcov: line 2: {problem}"));
+    }
+}
+
+#[test]
+fn a_leading_byte_order_mark_is_skipped() {
+    let bom = "\u{feff}";
+    let options = Options::default();
+    for (format, input) in [
+        (Format::Lines, "a.rs:3: m"),
+        (Format::Sarif, r#"{"runs":[{"results":[{"ruleId":"R"}]}]}"#),
+        (
+            Format::Junit,
+            r#"<testsuite><testcase name="t"><failure/></testcase></testsuite>"#,
+        ),
+        (Format::Lcov, "SF:a.rs\nDA:1,1\n"),
+    ] {
+        let with = format!("{bom}{input}");
+        let expected = read(format, input, &options).unwrap();
+        assert_eq!(read(format, &with, &options).unwrap(), expected);
+        assert_eq!(
+            read_bytes(format, with.as_bytes(), &options).unwrap(),
+            expected
+        );
+    }
+    let coverage = read_lcov(&format!("{bom}SF:a.rs\nDA:1,1\n")).unwrap();
+    assert_eq!(coverage.files[0].path, "a.rs");
+
+    // The position was three bytes off, here in the middle of a character.
+    for boms in [bom.to_owned(), bom.repeat(2)] {
+        for doc in ["<t xé >", "<t>𝄞"] {
+            let err = read(Format::Junit, &format!("{boms}{doc}"), &options).unwrap_err();
+            let column = if doc == "<t>𝄞" { 5 } else { 1 };
+            assert!(
+                matches!(err, Error::Junit { line: 1, column: c, .. } if c == column),
+                "{doc}: {err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sarif_a_result_that_is_no_failure_is_a_note() {
+    let r = read(
+        Format::Sarif,
+        r#"{"runs":[{
+            "tool":{"driver":{"rules":[{"id":"A","defaultConfiguration":{"level":"error"}}]}},
+            "results":[
+                {"ruleId":"A","kind":"pass"},
+                {"ruleId":"other","kind":"notApplicable"},
+                {"ruleId":"A","kind":"fail"},
+                {"ruleId":"A","kind":null},
+                {"ruleId":"A","kind":"review","level":"warning"}
+            ]
+        }]}"#,
+        &Options::default(),
+    )
+    .unwrap();
+    let levels: Vec<_> = r.findings.iter().map(|f| f.level).collect();
+    assert_eq!(
+        levels,
+        [
+            Level::Note,
+            Level::Note,
+            Level::Error,
+            Level::Error,
+            Level::Warning
+        ]
+    );
+}
+
+#[test]
+fn sarif_rule_in_a_tool_extension() {
+    let results = [
+        // By the extension's position, with the rule's index or its id.
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"index":1}}}"#,
+            ("Y0", Level::Note),
+        ),
+        (
+            r#"{"ruleIndex":1,"rule":{"toolComponent":{"index":0}}}"#,
+            ("X1", Level::Error),
+        ),
+        (
+            r#"{"rule":{"id":"same","toolComponent":{"index":1}}}"#,
+            ("same", Level::Error),
+        ),
+        // By guid, the driver's included; a position wins over a guid.
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"guid":"g-y"}}}"#,
+            ("Y0", Level::Note),
+        ),
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"guid":"g-d"}}}"#,
+            ("D0", Level::Warning),
+        ),
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"index":0,"guid":"g-y"}}}"#,
+            ("X0", Level::Warning),
+        ),
+        // A position past the last extension leaves the guid.
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"index":9,"guid":"g-y"}}}"#,
+            ("Y0", Level::Note),
+        ),
+        // -1 is no position, so this is the driver.
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"index":-1}}}"#,
+            ("D0", Level::Warning),
+        ),
+        // A component that is not there has no positions, but the id still counts.
+        (
+            r#"{"rule":{"index":0,"toolComponent":{"index":9}}}"#,
+            ("sarif", Level::Warning),
+        ),
+        (
+            r#"{"ruleId":"X1","rule":{"index":0,"toolComponent":{"guid":"none"}}}"#,
+            ("X1", Level::Error),
+        ),
+        // Only an id: the driver first, then the extensions.
+        (r#"{"ruleId":"X1"}"#, ("X1", Level::Error)),
+        (r#"{"ruleId":"same"}"#, ("same", Level::Note)),
+    ];
+    for (result, expected) in results {
+        let doc = format!(
+            r#"{{"runs":[{{
+                "tool":{{
+                    "driver":{{"guid":"g-d","rules":[
+                        {{"id":"D0","defaultConfiguration":{{"level":"warning"}}}},
+                        {{"id":"same","defaultConfiguration":{{"level":"note"}}}}
+                    ]}},
+                    "extensions":[
+                        {{"rules":[{{"id":"X0"}},{{"id":"X1","defaultConfiguration":{{"level":"error"}}}}]}},
+                        {{"guid":"g-y","rules":[
+                            {{"id":"Y0","defaultConfiguration":{{"level":"note"}}}},
+                            {{"id":"same","defaultConfiguration":{{"level":"error"}}}}
+                        ]}}
+                    ]
+                }},
+                "results":[{result}]
+            }}]}}"#
+        );
+        let r = read(Format::Sarif, &doc, &Options::default()).unwrap();
+        let f = &r.findings[0];
+        assert_eq!((f.rule.as_str(), f.level), expected, "{result}");
+    }
+}
+
+#[test]
+fn sarif_file_uris() {
+    let options = Options {
+        paths_from: Some("pkg".to_owned()),
+        ..Options::default()
+    };
+    for (uri, path) in [
+        ("file:///repo/a.rs", "/repo/a.rs"),
+        ("file:/repo/a.rs", "/repo/a.rs"),
+        ("file://localhost/repo/a.rs", "/repo/a.rs"),
+        ("file:///C:/src/a.rs", "C:/src/a.rs"),
+        ("file:/C:/src/a.rs", "C:/src/a.rs"),
+        ("file://localhost/C:/src/a.rs", "C:/src/a.rs"),
+        ("file://C:/src/a.rs", "C:/src/a.rs"),
+        ("file:///C:", "C:"),
+        ("file:///", "/"),
+        ("FILE:///C:/src/a.rs", "C:/src/a.rs"),
+        // No drive, and no `file:` URI.
+        ("file:///a:b/c.rs", "/a:b/c.rs"),
+        ("file://src/a.rs", "pkg/src/a.rs"),
+        ("file://localhostx/a.rs", "pkg/localhostx/a.rs"),
+        ("localhost/a.rs", "pkg/localhost/a.rs"),
+        ("file:a.rs", "pkg/file:a.rs"),
+        (".", "pkg"),
+        ("..", "."),
+    ] {
+        let doc = format!(
+            r#"{{"runs":[{{"results":[{{"locations":[
+                {{"physicalLocation":{{"artifactLocation":{{"uri":"{uri}"}}}}}}]}}]}}]}}"#
+        );
+        let r = read(Format::Sarif, &doc, &options).unwrap();
+        assert_eq!(r.findings[0].path.as_deref(), Some(path), "{uri}");
+    }
+}
+
+#[test]
+fn sarif_error_positions_are_characters_from_one() {
+    for (doc, expected) in [
+        ("", "sarif: line 1, column 1: EOF while parsing a value"),
+        (
+            "{\n",
+            "sarif: line 2, column 1: EOF while parsing an object",
+        ),
+        ("{\"é\":x}", "sarif: line 1, column 6: expected value"),
+        ("{\n\"é\": é}", "sarif: line 2, column 6: expected value"),
+    ] {
+        let err = read(Format::Sarif, doc, &Options::default()).unwrap_err();
+        assert_eq!(err.to_string(), expected, "{doc:?}");
+    }
+}
+
+#[test]
+fn junit_error_positions_are_where_the_markup_starts() {
+    for (doc, at) in [
+        // An attribute with no quotes, in a tag over several lines.
+        (
+            "<testsuite>\n  <testcase\n   name=\"a\"\n   time=1\n  />\n</testsuite>",
+            (2, 3),
+        ),
+        // Markup that never ends.
+        ("<testsuite>\n<testcase name=\"é\n\n\n", (2, 1)),
+        ("<testsuite>\né<!-- \n\n", (2, 2)),
+        // A wrong end tag, and a character no document may hold.
+        ("<testsuite>\n<testcase>\n</testsuite>\n", (3, 1)),
+        (
+            "<testsuite><testcase><failure>\nx &#0;\n</failure></testcase></testsuite>",
+            (2, 3),
+        ),
+        // The end of the document.
+        ("<testsuite>\n<testcase>\n\n", (4, 1)),
+        ("text", (1, 5)),
+    ] {
+        match read(Format::Junit, doc, &Options::default()) {
+            Err(Error::Junit { line, column, .. }) => assert_eq!((line, column), at, "{doc:?}"),
+            other => panic!("{doc:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn junit_times_that_are_no_plain_number() {
+    let time = |times: &[&str]| {
+        let cases: String = times
+            .iter()
+            .map(|time| format!(r#"<testcase time="{time}"/>"#))
+            .collect();
+        let doc = format!(r#"<testsuite time="7">{cases}</testsuite>"#);
+        let r = read(Format::Junit, &doc, &Options::default()).unwrap();
+        r.facts.get("time").cloned()
+    };
+    let float = |n| Some(Fact::Float(n));
+    for bad in ["NaN", "inf", "-infinity", "1e999", "", "1s"] {
+        assert_eq!(time(&[bad, "1.5"]), float(1.5), "{bad:?}");
+        assert_eq!(time(&[bad]), float(7.0), "the root's: {bad:?}");
+    }
+    assert_eq!(time(&["1e308", "1e308"]), None, "the sum is infinite");
+
+    // Surefire's grouping; anything that may be a decimal comma is no number.
+    assert_eq!(time(&["1,234.5", "1"]), float(1235.5));
+    assert_eq!(time(&["12,345,678.25"]), float(12_345_678.25));
+    for bad in [
+        "1,234",
+        "0,123",
+        "0,123.5",
+        "1,23.5",
+        "1234,567.5",
+        ",123.5",
+        "1,234.5,6",
+        "1.234,5",
+        "1,234.5e3",
+        "1,234.e5",
+    ] {
+        assert_eq!(time(&[bad, "1"]), float(1.0), "{bad:?}");
+    }
+
+    let r = read(
+        Format::Junit,
+        r#"<testsuite time="NaN"/>"#,
+        &Options::default(),
+    )
+    .unwrap();
+    assert_eq!(r.facts.get("time"), None);
+}
+
+#[test]
+fn junit_class_without_a_name_and_a_blank_type() {
+    let r = read(
+        Format::Junit,
+        r#"<testsuite>
+            <testcase classname="app.Io" name=""><error type=" "/></testcase>
+            <testcase classname="app.Io"><failure/></testcase>
+            <testcase><failure/></testcase>
+        </testsuite>"#,
+        &Options::default(),
+    )
+    .unwrap();
+    let got: Vec<_> = r
+        .findings
+        .iter()
+        .map(|f| (f.rule.as_str(), f.message.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("app.Io", "test errored"),
+            ("app.Io", "test failed"),
+            ("", "test failed")
+        ]
     );
 }
 

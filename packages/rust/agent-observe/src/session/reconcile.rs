@@ -360,7 +360,10 @@ pub trait ReconcileProbes<R> {
     /// When asking the host failed.
     fn host_open(&self, record: &R) -> Result<Option<bool>, ProbeError>;
     /// The instant (ms since the epoch) of the newest sign of life for
-    /// `record`, never before its start.
+    /// `record`, never before its start. A value after 30 December 9999
+    /// counts as unknown, never as gone (the TypeScript twin's dates end in
+    /// 275760). So does one too small for a date, such as `i64::MIN`, when the
+    /// start does not parse.
     fn last_evidence(&self, record: &R) -> i64;
     /// The record as it is now (a fresh read), or `None`.
     fn reread(&self, id: &str) -> Option<R>;
@@ -449,9 +452,17 @@ pub enum ReconcileError {
         /// The probe's error.
         source: ProbeError,
     },
-    /// The end instant is outside the range a date can hold.
+    /// The end instant is outside the dates this crate writes, 2 January -9999
+    /// to 30 December 9999. A record like that is reported as unknown, so this
+    /// takes a fresh read whose start no longer parses.
     #[error("the end instant {0} ms is out of range")]
     Instant(i64),
+}
+
+/// The instant (ms) a lost record ended: its last evidence, never before its
+/// start. A `startedAt` that does not parse is no bound.
+fn end_instant(evidence_at: i64, started_at: &str) -> i64 {
+    js::parse_instant_ms(started_at).map_or(evidence_at, |start| evidence_at.max(start))
 }
 
 fn backfill_of<R: Reconcilable>(
@@ -476,8 +487,8 @@ fn backfill_of<R: Reconcilable>(
 /// history). Each non-ended record is probed. When the table says `lost`, the
 /// record is ended at the time of the last evidence, never before its start,
 /// so durations and cost windows stay correct. A record ended by this run is
-/// always digested. With `backfill`, an already-ended record without a digest
-/// marker is digested too. Experimental.
+/// digested when its harness has an adapter and it has no digest marker yet.
+/// With `backfill`, so is a record that had already ended. Experimental.
 ///
 /// # Errors
 ///
@@ -529,7 +540,7 @@ pub fn reconcile_sessions<R: Reconcilable>(
         }
 
         let evidence_at = probes.last_evidence(record);
-        let decision = decide_reconcile(&ReconcileEvidence {
+        let mut decision = decide_reconcile(&ReconcileEvidence {
             process: live.as_ref().map(|l| l.contains(record.id())),
             host_open: probes
                 .host_open(record)
@@ -537,6 +548,17 @@ pub fn reconcile_sessions<R: Reconcilable>(
             quiet_ms: opts.now_ms.saturating_sub(evidence_at),
             grace_ms: opts.grace_ms,
         });
+        // Only these two verdicts rest on how long it has been quiet.
+        if matches!(
+            decision.verdict,
+            ReconcileVerdict::Quiet | ReconcileVerdict::Lost
+        ) && js::iso_ms(end_instant(evidence_at, record.started_at())).is_none()
+        {
+            decision = ReconcileDecision {
+                verdict: ReconcileVerdict::Unknown,
+                reason: "how long it has been quiet could not be told".to_string(),
+            };
+        }
         if decision.verdict != ReconcileVerdict::Lost {
             rows.push(row(
                 decision.verdict.into(),
@@ -569,11 +591,7 @@ pub fn reconcile_sessions<R: Reconcilable>(
                 continue;
             }
         };
-        // Never end before the start. A `startedAt` that does not parse is no bound.
-        let at = match js::parse_instant_ms(fresh.started_at()) {
-            Some(started) => evidence_at.max(started),
-            None => evidence_at,
-        };
+        let at = end_instant(evidence_at, fresh.started_at());
         let ts = js::iso_ms(at).ok_or(ReconcileError::Instant(at))?;
         probes
             .end(&fresh, &ts, &reconcile_cause(&decision.reason))

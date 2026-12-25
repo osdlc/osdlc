@@ -93,9 +93,9 @@ export const MAX_BRACE_DEPTH = 64
 const NUMBER_RANGE = /^-?\d+\.\.-?\d+(\.\.-?\d+)?$/
 
 /**
- * What earlier segments of one pattern left open: a `{` or `[` that found no
- * closer in its own segment. A later segment that holds a stray closer then
- * shows a group or class that spans a `/`.
+ * What earlier segments of one pattern left open: a `{`, a `[` or an extglob's
+ * `(` that found no closer in its own segment. A later segment that holds the
+ * closer then shows a group, class or extglob that spans a `/`.
  */
 export class SyntaxState {
   /** The whole pattern, for error messages. */
@@ -105,29 +105,35 @@ export class SyntaxState {
   }
   openBrace = false
   openBracket = false
+  /** The character before the `(`, such as `+`. */
+  openExtglob: string | null = null
 }
 
-function unsupported(what: string, glob: string): IntersectError {
-  return new IntersectError('UNSUPPORTED_SYNTAX', `unsupported syntax in '${glob}': ${what}`)
+function isAnExtglob(ch: string): string {
+  return `'${ch}(...)' is an extglob; escape the "(" to match it literally`
 }
 
 /**
  * Parse a glob segment into tokens. An unclosed `[` or `{` is read as a literal,
  * except where that would hide unsupported syntax: a `{a..b}` number range, an
  * extglob such as `+(a|b)`, and (checked across the segments of one pattern via
- * `state`) a `{...}` group or `[...]` class that holds a `/`.
+ * `state`) a `{...}` group, `[...]` class or extglob that holds a `/`.
  */
 function tokenize(glob: string, state: SyntaxState): Token[] {
-  const sc = new Scan(glob)
+  const sc = new Scan(glob, state.pattern || glob)
   const [tokens] = parseSeq(sc, 0, false, 0)
   if (sc.strayBrace && state.openBrace) {
-    throw unsupported('a {...} group cannot contain "/"', state.pattern || glob)
+    throw sc.unsupported('a {...} group cannot contain "/"')
   }
   if (sc.strayBracket && state.openBracket) {
-    throw unsupported('a [...] class cannot contain "/"', state.pattern || glob)
+    throw sc.unsupported('a [...] class cannot contain "/"')
+  }
+  if (state.openExtglob !== null && hasCloseParen(glob, 0)) {
+    throw sc.unsupported(isAnExtglob(state.openExtglob))
   }
   state.openBrace ||= sc.openBrace
   state.openBracket ||= sc.openBracket
+  state.openExtglob ??= sc.openExtglob
   return tokens
 }
 
@@ -139,17 +145,33 @@ function tokenize(glob: string, state: SyntaxState): Token[] {
  */
 class Scan {
   readonly s: string
+  /** The whole pattern, for error messages. */
+  readonly pattern: string
   readonly lastClose: number
   readonly alts = new Map<number, { token: Token; next: number } | null>()
   /** A `{` or `[` fell back to a literal. */
   openBrace = false
   openBracket = false
+  /**
+   * An extglob's `(` found no `)` in this segment and was read as text. Holds
+   * the character before it.
+   */
+  openExtglob: string | null = null
   /** A `}` outside any group, or a `]` closing no class, was read as a literal. */
   strayBrace = false
   strayBracket = false
-  constructor(s: string) {
+  constructor(s: string, pattern: string) {
     this.s = s
+    this.pattern = pattern
     this.lastClose = s.lastIndexOf(']')
+  }
+
+  /** The error for unsupported syntax in this pattern. */
+  unsupported(what: string): IntersectError {
+    return new IntersectError(
+      'UNSUPPORTED_SYNTAX',
+      `unsupported syntax in '${this.pattern}': ${what}`,
+    )
   }
 }
 
@@ -184,8 +206,9 @@ function parseSeq(sc: Scan, start: number, insideBrace: boolean, depth: number):
   while (i < s.length) {
     const ch = charAt(s, i)
     if (insideBrace && (ch === ',' || ch === '}')) break
-    if ('?*+@!'.includes(ch) && s[i + 1] === '(' && hasCloseParen(s, i + 2)) {
-      throw unsupported(`'${ch}(...)' is an extglob; escape the "(" to match it literally`, s)
+    if ('?*+@!'.includes(ch) && s[i + 1] === '(') {
+      if (hasCloseParen(s, i + 2)) throw sc.unsupported(isAnExtglob(ch))
+      sc.openExtglob ??= ch
     }
     if (ch === '*') {
       tokens.push({ t: 'star' })
@@ -299,7 +322,7 @@ function parseAltUncached(
     }
     // s[next] === "}"
     if (alts.length === 1 && NUMBER_RANGE.test(s.slice(i + 1, next))) {
-      throw unsupported('a {a..b} number range is not expanded', s)
+      throw sc.unsupported('a {a..b} number range is not expanded')
     }
     return { token: { t: 'alt', alts }, next: next + 1 }
   }
@@ -413,7 +436,7 @@ function buildToken(b: NfaBuilder, tok: Token, atStart: boolean, dot: boolean): 
 /**
  * Compile one glob segment (e.g. `"*.vue"`, `"handler.ts"`, `"[!a-z]"`) into a
  * matcher. Pass the same `state` for the segments of one pattern, in order, so
- * a `{` or `[` group that spans a `/` is caught.
+ * a `{` group, `[` class or extglob that spans a `/` is caught.
  *
  * @throws {@link IntersectError} `PATTERN_TOO_DEEP` or `UNSUPPORTED_SYNTAX`.
  */
@@ -532,8 +555,8 @@ function firstOwnChar(pred: CharPred, ok: (c: string) => boolean): string | null
  * This matters because the function runs for every pair of edges.
  *
  * If none is accepted, the characters just outside each class range are tried
- * ({@link boundaryChars}). That finds a common character for negated classes
- * that exclude the whole fallback alphabet.
+ * ({@link boundaryChars}). That finds a common character for classes that share
+ * no endpoint and nothing in the fallback alphabet.
  */
 function commonChar(p1: CharPred, p2: CharPred, ci: boolean, disallowDot: boolean): string | null {
   const ok = (c: string): boolean =>
@@ -545,10 +568,14 @@ function commonChar(p1: CharPred, p2: CharPred, ci: boolean, disallowDot: boolea
   for (const c of FALLBACK) {
     if (ok(c)) return c
   }
-  for (const c of boundaryChars(p1, p2)) {
+  for (const c of boundaryChars(p1, p2, ci)) {
     if (ok(c)) return c
   }
   return null
+}
+
+function isSurrogate(cp: number): boolean {
+  return cp >= 0xd800 && cp <= 0xdfff
 }
 
 /** Characters that cannot appear in a returned segment, or would be read back as glob syntax. */
@@ -559,23 +586,31 @@ const GLOB_SPECIAL = new Set(['/', '*', '?', '[', ']', '{', '}', ',', '\\'])
  * A set of intervals that has a common point has one at such a boundary or at
  * an endpoint, so these decide the cases the fixed alphabet cannot. Plain
  * characters come first, so a witness avoids glob syntax when it can.
+ *
+ * Under `ci`, a range that covers `A` to `Z` covers `a` to `z` too, so a gap can
+ * open at `{` with no range that ends beside it, as in `[!\0-`]`. No other edge
+ * of the two alphabets needs this: the gaps there hold a digit or `_`, from the
+ * fallback alphabet, or end beside a range as written.
  */
-function boundaryChars(p1: CharPred, p2: CharPred): string[] {
+function boundaryChars(p1: CharPred, p2: CharPred, ci: boolean): string[] {
   const plain: string[] = []
   const special: string[] = []
   const add = (cp: number): void => {
-    // Skip out-of-range code points and lone surrogates.
-    if (cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return
+    if (cp < 0 || cp > 0x10ffff) return
     const c = String.fromCodePoint(cp)
     ;(GLOB_SPECIAL.has(c) ? special : plain).push(c)
   }
   for (const p of [p1, p2]) {
     if (p.kind !== 'class') continue
     for (const r of p.ranges) {
-      add(r.hi.codePointAt(0)! + 1)
-      add(r.lo.codePointAt(0)! - 1)
+      const above = r.hi.codePointAt(0)! + 1
+      const below = r.lo.codePointAt(0)! - 1
+      // Step over the surrogates: U+E000 is next after U+D7FF.
+      add(isSurrogate(above) ? 0xe000 : above)
+      add(isSurrogate(below) ? 0xd7ff : below)
     }
   }
+  if (ci) add('{'.codePointAt(0)!)
   return [...plain, ...special.filter((c) => c !== '/')]
 }
 
@@ -604,9 +639,8 @@ function epsClosure(m: SegmentMatcher, from: number): Set<number> {
  * match nothing (`*` and `*`) both accept `""`, but a path segment is
  * normally not empty. An empty last segment in a witness is also dropped by `parse`,
  * which would give a path that matches neither side. So `""` is kept as a
- * fallback and returned only when the two share nothing else. A segment that
- * can only be empty, such as `{,x}` or the empty segment of `a//b`, still
- * needs it.
+ * fallback and returned only when the two share nothing else, such as `{,x}`
+ * and `{,y}`, or `*` and the empty segment of `a//b`.
  */
 export function commonSegment(
   m1: SegmentMatcher,
