@@ -28,9 +28,11 @@ another's?
 Every tool is a plugin, `git` among them. The core calls the plugins in
 fixed phases:
 
-scope, discover, object, decide, re-check, prepare, delete, deleted.
+detect, scope, discover, roots, object, decide, re-check, prepare, delete,
+deleted.
 
-- A plugin adds roots to look in (scope), proposes **candidates** it owns
+- A plugin says whether it applies to this machine (detect), adds places to
+  look in (scope), proposes **candidates** it owns
   (discover), and **objects** to any candidate, its own or another's
   (object). It does not see other plugins' objections.
 - Objections only add up. `refuse` blocks a candidate, `protest` lets it run
