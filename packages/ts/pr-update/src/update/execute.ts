@@ -1540,8 +1540,8 @@ export function describeOutcome(o: UpdateOutcome): string {
  * (`ManagedClones.provide`).
  * - `added` lets the lock go once the run worktree is recorded in the clone, so the lock covers
  *   the survey's fetch, the removal of a killed run's worktree and `worktree add`. With no
- *   targets, or when the worktree cannot be set up, there is no worktree, and it is called at
- *   once.
+ *   targets, after a signal, or when the worktree cannot be set up, there is no worktree, and it
+ *   is called at once.
  * - `keeping` takes it back to keep a failed PR's run worktree, `worktree`, where it is and add
  *   the run a new one (`ManagedClones.keeping`); false, with nothing done, when it cannot be had.
  * - `removing` takes it back to remove the run worktree `worktree` and its scratch branch, and

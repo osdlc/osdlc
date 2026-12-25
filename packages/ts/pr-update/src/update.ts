@@ -475,7 +475,7 @@ export const output = z.object({
     .literal(true)
     .optional()
     .describe(
-      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
+      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. A repository that a signal kept from starting sets it too, with no worktree made. The CLI's pruning after the run reads it.",
     ),
   repos: z
     .array(repoEntry)
@@ -840,7 +840,8 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     // `<run>` last: a later run reads the pid of a killed one from it.
     const worktreeRoot = join(at.worktrees, runId)
     // `updateAll` makes it, or tries to, for any PR left, before it asks for a lease, so even a
-    // run whose every lease is refused wrote there.
+    // run whose every lease is refused wrote there. After a signal it makes none, but then nothing
+    // reads the flag: the CLI skips its prune.
     if (writes && group.length > 0) madeTargetWorktree = true
     const verifyVerbs =
       verify === 'detect'

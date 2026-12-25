@@ -1457,7 +1457,7 @@ change it). With a single repository the failure is thrown.
 | `23` | The code host refused the caller or answered unusably: not signed in, no `FORGEJO_TOKEN` or a refused one, no such repository, an HTTP error |
 | `24` | There is no repository to work on: no readable git remote, one that names no repository, or not a git checkout (pass `--remote` or `--repo`) |
 | `25` | The code host could not be reached, timed out or rate-limited the caller; try again later |
-| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). What is under way gets up to 5 seconds to clean up; a second signal does not shorten that. A run cut off there can leave a worktree, which the next run clears, and a verify or push still running, unless the signal reached it too, as Ctrl-C in a terminal does. It runs no end-of-run prune |
+| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). What is under way gets up to 5 seconds to clean up; a second signal while the agent is still being killed does not shorten that, and a later one ends pr-update at once. A run cut off there can leave a worktree, which the next run clears, and a verify or push still running, unless the signal reached it too, as Ctrl-C in a terminal does. It runs no end-of-run prune |
 
 A `survey` whose PR listing failed exits with that failure's code, such as
 `23`. With several repositories it reports the others first, and the first

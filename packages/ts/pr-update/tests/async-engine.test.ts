@@ -176,6 +176,18 @@ function meeting(count: number) {
   return { seen, runVerb }
 }
 
+/** `gitAsync`, and how many run worktrees it was asked to add. */
+function countingAdds() {
+  const runner: AsyncCommandRunner = {
+    run: (argv, opts) => {
+      if (argv.includes('worktree') && argv.includes('add')) adds.count += 1
+      return gitAsync.run(argv, opts)
+    },
+  }
+  const adds = { count: 0, runner }
+  return adds
+}
+
 const outcomes = (out: Awaited<ReturnType<typeof runUpdate>>) =>
   out.results.map((r) => [r.repo, r.status, r.pushed])
 
@@ -410,13 +422,7 @@ describe('jobs', () => {
     secondPr('acme/api')
     secondPr('acme/web')
     const { seen, runVerb } = meeting(2)
-    let adds = 0
-    const counting: AsyncCommandRunner = {
-      run: (argv, opts) => {
-        if (argv.includes('worktree') && argv.includes('add')) adds += 1
-        return gitAsync.run(argv, opts)
-      },
-    }
+    const adds = countingAdds()
     const out = await update(
       { repo: [...both.repo, 'acme/ops'], jobs: 2 },
       {
@@ -428,10 +434,10 @@ describe('jobs', () => {
           return res
         },
       },
-      { gitAsync: counting },
+      { gitAsync: adds.runner },
     )
     // None for acme/ops, whose turn had not come.
-    expect(adds).toBe(2)
+    expect(adds.count).toBe(2)
     expect([...seen.order].sort()).toEqual(both.repo)
     expect(out.results.map((r) => [r.repo, r.number, r.status])).toEqual([
       ['acme/api', 1, 'updated'],
@@ -480,6 +486,7 @@ describe('jobs', () => {
   test('an error elsewhere keeps the next repository of the same checkout from starting', async () => {
     repos['me/api'] = repos['acme/api']!
     const { seen, runVerb } = meeting(2)
+    const adds = countingAdds()
     const run = update(
       { repo: ['acme/api', 'me/api', 'acme/web'], jobs: 2, apply: false },
       {
@@ -490,9 +497,12 @@ describe('jobs', () => {
           return OK
         },
       },
+      { gitAsync: adds.runner },
     )
     await expect(run).rejects.toThrow('host broke')
     expect([...seen.order].sort()).toEqual(['acme/api', 'acme/web'])
+    // None for me/api.
+    expect(adds.count).toBe(2)
   })
 
   test('a config built without the schema, so without jobs, updates one at a time', async () => {
