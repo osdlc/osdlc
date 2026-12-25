@@ -169,35 +169,3 @@ pub struct Options {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paths_from: Option<String>,
 }
-
-/// The tool a written report is from.
-///
-/// ```
-/// let tool = finding_formats::Tool::new("no-todo").with_version("1.2.0");
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Tool {
-    /// The tool's name.
-    pub name: String,
-    /// The tool's version, if the report should say it.
-    pub version: Option<String>,
-}
-
-impl Tool {
-    /// A tool with a name and no version.
-    #[must_use]
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: None,
-        }
-    }
-
-    /// The same tool with a version.
-    #[must_use]
-    pub fn with_version(mut self, version: impl Into<String>) -> Self {
-        self.version = Some(version.into());
-        self
-    }
-}
