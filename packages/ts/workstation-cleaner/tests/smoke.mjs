@@ -89,7 +89,7 @@ assert.deepEqual(
 // The shipped descriptors are in the package, where the loader looks for them.
 assert.deepEqual(
   loadDescriptors({}, []).map((d) => d.name),
-  ['go', 'gradle', 'huggingface-hub', 'maven', 'npm', 'pip', 'pnpm', 'uv', 'yarn'],
+  ['bun', 'go', 'gradle', 'huggingface-hub', 'maven', 'npm', 'pip', 'pnpm', 'uv', 'yarn'],
 )
 const schemaFile = fileURLToPath(
   import.meta.resolve('@osdlc/workstation-cleaner/schemas/descriptor-1.json'),
