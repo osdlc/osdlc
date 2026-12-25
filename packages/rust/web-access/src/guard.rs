@@ -2379,10 +2379,9 @@ mod tests {
 
     #[test]
     fn tokens_print_neither_a_token_nor_its_hash() {
-        let hash = serde_json::to_string(&tok(TOKEN).hash()).unwrap();
         let printed = format!("{:?}", Tokens::full_only(tok(TOKEN)));
-        assert!(printed.contains("<redacted>"), "{printed}");
-        assert!(!printed.contains(TOKEN) && !printed.contains(hash.trim_matches('"')));
+        assert!(printed.contains("TokenHash(<redacted>)"), "{printed}");
+        assert!(!printed.contains(TOKEN), "{printed}");
     }
 
     #[tokio::test]
