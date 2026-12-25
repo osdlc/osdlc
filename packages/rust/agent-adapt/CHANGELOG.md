@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.7](https://github.com/osdlc/osdlc/compare/agent-adapt/v0.19.6...agent-adapt/v0.19.7) - 2026-12-25
+
+### Fixed
+
+- *(agent-adapt)* frontmatter that parses, hook matchers and OpenCode's user scope
+
+### Other
+
+- write a Claude Code agent's tool limit, and check a role's slug
+
 ### Security
 
 - An agent's tool list is written under `tools` for Claude Code. It was under
