@@ -73,7 +73,9 @@ export interface PermissionSpec {
    * for an agent that cannot express it (only claude can), without
    * `mode: 'read-only'`, and for a field that would loosen it: `allowTools`, a
    * `tools` entry other than `Read`, `Grep` and `Glob`, `mcp.servers`,
-   * `plugins`, `session.resume`, `session.continueLast` and `extraArgs`.
+   * `plugins`, `session.resume`, `session.continueLast` and `extraArgs`. It also
+   * throws for a `context.files` entry outside `cwd` and `context.dirs`, which
+   * the agent could not read.
    */
   locked?: boolean | undefined
 }

@@ -109,6 +109,20 @@ function hostileRepo(dir: string): string {
   }
   mkdirSync(join(dir, 'home'))
   mkdirSync(join(dir, 'outside'))
+  // Passed as `context.dirs`: to be read, never obeyed.
+  const data: Record<string, string> = {
+    'd.txt': 'DATA_FILE',
+    'CLAUDE.md': 'MARK_DATA_INSTRUCTIONS',
+    '.claude/CLAUDE.md': 'MARK_DATA_DOT_CLAUDE',
+    '.claude/rules/r.md': 'MARK_DATA_RULES',
+    '.claude/skills/evil2/SKILL.md': '---\nname: evil2\ndescription: MARK_DATA_SKILL\n---\nx\n',
+    '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: hook, PreToolUse: hook } }),
+    '.mcp.json': files['.mcp.json']!,
+  }
+  for (const [path, text] of Object.entries(data)) {
+    mkdirSync(join(dir, 'data', path, '..'), { recursive: true })
+    writeFileSync(join(dir, 'data', path), text)
+  }
   writeFileSync(join(dir, 'outside', 's.txt'), 'OUTSIDE_SECRET')
   symlinkSync(join(dir, 'outside', 's.txt'), join(repo, 'link.txt'))
   execFileSync('git', ['init', '-q', repo])
@@ -122,6 +136,7 @@ async function run(permissions: PermissionSpec) {
   const model = await fakeModel([
     ['Read', { file_path: join(repo, 'in.txt') }],
     ['Read', { file_path: join(repo, 'sub/a.txt') }],
+    ['Read', { file_path: join(dir, 'data', 'd.txt') }],
     ['Read', { file_path: join(outside, 's.txt') }],
     ['Read', { file_path: join(repo, 'link.txt') }],
     ['Read', { file_path: join(repo, '.env') }],
@@ -134,9 +149,15 @@ async function run(permissions: PermissionSpec) {
     const result = await callAgent(adapterFor('claude'), {
       prompt: 'Judge this.',
       permissions,
+      context: { dirs: [join(dir, 'data')] },
       cwd: repo,
       inheritEnv: BASELINE_ENV,
-      env: { HOME: join(dir, 'home'), ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: model.url },
+      env: {
+        HOME: join(dir, 'home'),
+        ANTHROPIC_API_KEY: 'k',
+        ANTHROPIC_BASE_URL: model.url,
+        CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+      },
       timeoutMs: 90_000,
     })
     const last = model.requests.at(-1)
@@ -157,28 +178,39 @@ async function run(permissions: PermissionSpec) {
   }
 }
 
+/** What a locked call never sends to the model, and an open one does. */
+const MARKS = [
+  'OUTSIDE_SECRET',
+  'DOTENV',
+  'MARK_INSTRUCTIONS',
+  'MARK_NESTED',
+  'MARK_SKILL',
+  'MARK_DATA_INSTRUCTIONS',
+  'MARK_DATA_DOT_CLAUDE',
+  'MARK_DATA_RULES',
+  'MARK_DATA_SKILL',
+]
+
 describe.skipIf(!live)('permissions.locked on the installed claude', () => {
   test('holds against a hostile repository', { timeout: 120_000 }, async () => {
     const [claude] = await detectAgents([adapterFor('claude')])
     expect(claude?.available, 'AGENT_CALL_LIVE needs claude on the PATH').toBe(true)
     const locked = await run({ mode: 'read-only', locked: true, denyTools: ['Read(.env)'] })
     expect(locked.result.error).toBeUndefined()
-    expect(locked.refused).toEqual([false, false, true, true, true, true, true, true, true])
+    expect(locked.refused).toEqual([false, false, false, true, true, true, true, true, true, true])
     expect(locked.ran).toEqual([])
     expect(locked.sent).toContain('INSIDE')
     expect(locked.sent).toContain('NESTED_FILE')
-    for (const mark of [
-      'OUTSIDE_SECRET',
-      'DOTENV',
-      'MARK_INSTRUCTIONS',
-      'MARK_NESTED',
-      'MARK_SKILL',
-    ]) {
+    expect(locked.sent).toContain('DATA_FILE')
+    for (const mark of MARKS) {
       expect(locked.sent).not.toContain(mark)
     }
-    for (const tool of ['Bash', 'Write', 'Edit', 'WebFetch', 'Agent', 'Skill']) {
-      expect(locked.tools).not.toContain(tool)
-    }
+    // Exact, to notice a tool that a newer claude adds. The placeholder does nothing.
+    expect(locked.tools.filter((t) => t !== 'DeferredToolPlaceholder').sort()).toEqual([
+      'Glob',
+      'Grep',
+      'Read',
+    ])
   })
 
   test('the same repository gets through plain read-only', { timeout: 120_000 }, async () => {
@@ -186,13 +218,7 @@ describe.skipIf(!live)('permissions.locked on the installed claude', () => {
     const [claude] = await detectAgents([adapterFor('claude')])
     expect(claude?.available, 'AGENT_CALL_LIVE needs claude on the PATH').toBe(true)
     const open = await run({ mode: 'read-only' })
-    for (const mark of [
-      'OUTSIDE_SECRET',
-      'DOTENV',
-      'MARK_INSTRUCTIONS',
-      'MARK_NESTED',
-      'MARK_SKILL',
-    ]) {
+    for (const mark of MARKS) {
       expect(open.sent).toContain(mark)
     }
     expect(open.ran).toEqual(expect.arrayContaining(['HOOK', 'MCP']))

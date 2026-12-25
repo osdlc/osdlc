@@ -1,8 +1,20 @@
+import { resolve } from 'node:path'
+
+import { isOutside } from './paths.js'
 import type { PlannedCall } from './plan.js'
 import type { AgentCallSpec } from './spec.js'
 
 /** The only built-in tools a locked call may have: claude's tools that read files. */
 export const LOCKED_TOOLS: readonly string[] = Object.freeze(['Read', 'Grep', 'Glob'])
+
+/**
+ * Variables a locked claude always gets, over whatever the host or `spec.env`
+ * sets. Set to 1, this one makes claude load the `CLAUDE.md` and rules of every
+ * `context.dirs` entry as instructions.
+ */
+export const LOCKED_ENV: Readonly<Record<string, string>> = Object.freeze({
+  CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '0',
+})
 
 const FIELD = 'permissions.locked'
 
@@ -13,8 +25,9 @@ export function isLocked(spec: AgentCallSpec): boolean {
 }
 
 /**
- * Why a spec cannot be locked, or `null` when it can: it is not read-only, or
- * it sets a field that would give the agent back something the lock takes away.
+ * Why a spec cannot be locked, or `null` when it can: it is not read-only, it
+ * sets a field that would give the agent back something the lock takes away, or
+ * it names a context file that the lock keeps the agent from reading.
  */
 function lockedConflict(spec: AgentCallSpec): string | null {
   const { mode, tools = [], allowTools = [] } = spec.permissions ?? {}
@@ -32,10 +45,22 @@ function lockedConflict(spec: AgentCallSpec): string | null {
     ['extraArgs', (spec.extraArgs ?? []).length > 0],
   ]
   const field = loosening.find(([, set]) => set)?.[0]
-  return field === undefined ? null : `cannot be combined with ${field}`
+  if (field !== undefined) return `cannot be combined with ${field}`
+  const file = unreadableFile(spec)
+  if (file === undefined) return null
+  return `cannot read the context.files entry ${JSON.stringify(file)}: it is outside cwd and context.dirs`
 }
 
-/** Refuse a locked spec that sets a field the lock cannot hold with. For an adapter that can lock. */
+/** The first of `context.files` that a locked agent is refused: it is named in the prompt, and read with a tool. */
+function unreadableFile(spec: AgentCallSpec): string | undefined {
+  const cwd = resolve(spec.cwd ?? '.')
+  const readable = [cwd, ...(spec.context?.dirs ?? []).map((dir) => resolve(cwd, dir))]
+  return spec.context?.files?.find((file) =>
+    readable.every((dir) => isOutside(dir, resolve(cwd, file))),
+  )
+}
+
+/** Refuse a locked spec that the lock cannot hold with. For an adapter that can lock. */
 export function checkLocked(agent: string, spec: AgentCallSpec): void {
   const conflict = isLocked(spec) ? lockedConflict(spec) : null
   if (conflict !== null) throw new Error(`${agent}: ${FIELD} ${conflict}`)

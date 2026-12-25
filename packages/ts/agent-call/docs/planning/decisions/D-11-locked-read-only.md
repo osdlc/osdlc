@@ -19,6 +19,11 @@ created: 2026-12-25
 - `planCall` and `callAgent` also check that the plan has a `native` note for
   `permissions.locked`. An adapter written elsewhere that does not know the
   field is refused.
+- A `context.files` entry outside the working directory and `context.dirs` is
+  an error too: the agent is refused the read, and would answer without it.
+- The environment is the host's, with one exception: a locked plan sets
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` to `0` over any other value.
+  Set to 1, it makes claude load `CLAUDE.md` and rules from `context.dirs`.
 - It needs `mode: 'read-only'`. Any other mode is refused.
 - `inheritEnv` and `unsetEnv` take a prefix, written with a trailing `*`.
 

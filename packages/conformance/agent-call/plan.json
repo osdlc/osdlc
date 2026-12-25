@@ -59462,7 +59462,9 @@
               "Read,Grep,Glob"
             ],
             "stdin": "Judge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [],
             "notes": [
@@ -59679,7 +59681,9 @@
               "Read"
             ],
             "stdin": "Judge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [],
             "notes": [
@@ -59744,7 +59748,9 @@
               ""
             ],
             "stdin": "Judge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [],
             "notes": [
@@ -59854,7 +59860,9 @@
               "3"
             ],
             "stdin": "<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- a.ts\n\nJudge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [],
             "notes": [
@@ -59995,7 +60003,9 @@
               "Read,Grep,Glob"
             ],
             "stdin": "Judge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [
               {
@@ -60079,7 +60089,9 @@
               "Read,Grep,Glob"
             ],
             "stdin": "Judge this.",
-            "env": {},
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
             "outputFormat": "json",
             "tempFiles": [],
             "notes": [
@@ -60403,6 +60415,278 @@
           "error": {
             "kind": "locked_refused",
             "message": "claude: permissions.locked cannot be combined with extraArgs"
+          }
+        },
+        {
+          "name": "claude: locked pins the variable that loads instruction files from context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "A": "1",
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob",
+              "--add-dir",
+              "/data"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "A": "1",
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              },
+              {
+                "field": "context.dirs",
+                "support": "native",
+                "detail": "--add-dir"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "A": "1",
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: not locked leaves that variable alone",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json"
+            ],
+            "stdin": "p",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked reads context files in cwd and context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "../data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/repo/b.ts",
+                  "/data/c.ts",
+                  "..x/d.ts"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob",
+              "--add-dir",
+              "../data"
+            ],
+            "stdin": "Relevant files (read them before answering):\n- a.ts\n- /repo/b.ts\n- /data/c.ts\n- ..x/d.ts\n\nJudge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "cwd": "/repo",
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              },
+              {
+                "field": "context.dirs",
+                "support": "native",
+                "detail": "--add-dir"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "../data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/repo/b.ts",
+                  "/data/c.ts",
+                  "..x/d.ts"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked refuses a context file outside cwd and context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "/data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/database/c.ts"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot read the context.files entry \"/database/c.ts\": it is outside cwd and context.dirs"
+          }
+        },
+        {
+          "name": "claude: locked refuses a context file that climbs out of cwd",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "context": {
+                "files": [
+                  "sub/../../x.ts"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot read the context.files entry \"sub/../../x.ts\": it is outside cwd and context.dirs"
           }
         }
       ]

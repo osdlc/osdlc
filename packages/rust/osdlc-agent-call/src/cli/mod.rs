@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::env::env_policy_lines;
 use crate::js;
+use crate::paths::resolve;
 use crate::plan::{CapabilityNote, PlannedCall, Support, plan_call};
 use crate::registry::{BUILTIN_AGENTS, adapter_for};
 use crate::run::{CallOptions, call_agent};
@@ -233,8 +234,8 @@ fn run(args: &[String], io: &mut CliIo<'_>) -> Result<i32, Failure> {
     }
     let spec_path = &positionals[1];
 
-    let root = contain::resolve(&io.cwd, Path::new(parsed.root.as_deref().unwrap_or(".")));
-    let file = load_spec_file(&contain::resolve(&io.cwd, Path::new(spec_path)))?;
+    let root = resolve(&io.cwd, Path::new(parsed.root.as_deref().unwrap_or(".")));
+    let file = load_spec_file(&resolve(&io.cwd, Path::new(spec_path)))?;
     let inputs = parse_inputs(&parsed.input, &io.cwd)?;
     let Some(agent_id) = parsed
         .agent

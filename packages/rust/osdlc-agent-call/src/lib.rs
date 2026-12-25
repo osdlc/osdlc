@@ -58,6 +58,7 @@ mod locked;
 mod model_args;
 pub mod models;
 mod parse;
+mod paths;
 mod plan;
 mod project_files;
 mod registry;

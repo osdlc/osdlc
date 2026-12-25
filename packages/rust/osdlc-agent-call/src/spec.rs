@@ -160,6 +160,8 @@ pub struct PermissionSpec {
     /// `read-only`, and for a field that would loosen it: `allow_tools`, a
     /// `tools` entry other than `Read`, `Grep` and `Glob`, `mcp.servers`,
     /// `plugins`, `session.resume`, `session.continue_last` and `extra_args`.
+    /// It also fails for a `context.files` entry outside `cwd` and
+    /// `context.dirs`, which the agent could not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<bool>,
 }

@@ -1,7 +1,7 @@
 import { classifyClaude, failureClassifier } from './failure.js'
 import type { Conversation } from '../conversation.js'
 import { isBelowLow } from '../models.js'
-import { checkLocked, isLocked, LOCKED_TOOLS } from '../locked.js'
+import { checkLocked, isLocked, LOCKED_ENV, LOCKED_TOOLS } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat, PluginSpec } from '../spec.js'
 import { claudeStyleConversation, parseClaudeStyle } from './claude-style.js'
@@ -248,7 +248,7 @@ function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCal
     agent: 'claude',
     argv,
     stdin,
-    env: { ...spec.env },
+    env: { ...spec.env, ...(locked ? LOCKED_ENV : {}) },
     cwd: spec.cwd,
     outputFormat: format,
     tempFiles,

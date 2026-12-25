@@ -257,7 +257,9 @@ It is a security boundary, so it is refused, never approximated. `planCall`
 throws and `callAgent` rejects when the agent cannot hold to it (only claude
 can), when `mode` is not `read-only`, and when the spec sets a field that would
 loosen it: `allowTools`, another tool in `tools`, `mcp.servers`, `plugins`,
-`session.resume`, `session.continueLast` or `extraArgs`.
+`session.resume`, `session.continueLast` or `extraArgs`. A `context.files` entry
+outside the working directory and `context.dirs` is refused too, because the
+agent could not read it.
 
 ```ts
 const judge: AgentCallSpec = {
@@ -273,7 +275,9 @@ const judge: AgentCallSpec = {
 
 The agent can read, and quote, every file in the working directory. Name the
 ones it must not with `denyTools`, as above. The lock does not check
-the environment, inherited or set in `env` (trim it with `inheritEnv`, and mind
+the environment, inherited or set in `env`, except that it turns off
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, which loads instruction files
+from `context.dirs` (trim the rest with `inheritEnv`, and mind
 `CLAUDE_*` and `ANTHROPIC_*` names), or arguments in the adapter's `command`.
 An adapter from elsewhere is held to it by `planCall` and `callAgent`, not by
 its own `plan`.
@@ -394,7 +398,7 @@ run:
     - text: "Answer the request about pull request {{pr}}."
     - input: request
   context:
-    - input: pr-context # needs --input pr-context=@path
+    - input: pr-context # needs --input pr-context=@path, a file in the working directory for a locked call
 ```
 
 ```sh
@@ -407,7 +411,8 @@ agent-call run spec.yml [--agent <id>] [--root <dir>] \
   can read the spec and prompts from a trusted checkout while the agent runs
   in another one. The agent's working directory is the current directory.
 - `permissions` takes `mode`, `allowTools`, `denyTools`, `tools` and `locked`. A
-  locked spec that the agent cannot hold to is a spec error, exit 2.
+  locked spec that the agent cannot hold to is a spec error, exit 2, and so is a
+  context file outside the working directory, where a locked agent cannot read it.
 - `{{name}}` in a `text:` part is replaced by the input's value. An unknown
   placeholder, or an `input:` part with no matching `--input`, is an error.
 - `--input name=@path` reads the file for prompt parts. A `context` `input:`
