@@ -33837,14 +33837,14 @@
         {
           "name": "a small number",
           "input": {
-            "value": 1e-07
+            "value": 1e-7
           },
           "expect": "1e-7"
         },
         {
           "name": "a small float",
           "input": {
-            "value": 1.5e-07
+            "value": 1.5e-7
           },
           "expect": "1.5e-7"
         },

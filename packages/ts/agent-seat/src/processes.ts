@@ -94,9 +94,9 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
    * installed as `agent`. Such a process is listed when its command line names Cursor's install
    * folder, and is otherwise left out. With this, **the program it was started from is run** as
    * `<program> --help`, for at most 3 seconds, once per program until its file changes (one that
-   * failed or took too long is tried again after a minute). That is
-   * any program called `agent`, a harness or not, whose process shows you its environment: your
-   * own, and as root anyone's. Default false: nothing is run.
+   * failed or took too long is tried again after a minute). That is any program called `agent`, a
+   * harness or not, whose process shows you its environment: your own, and as root anyone's.
+   * Default false: nothing is run.
    */
   allowExec?: boolean | undefined
   /** Runs a program for `allowExec`. */
