@@ -308,6 +308,16 @@ describe('config', () => {
     expect(again.err).toContain('unknown setting: discovry; did you mean discovery?')
   })
 
+  test('config unset names the key the store says it removed', async () => {
+    const app = appWith({
+      ...memoryStore(),
+      resolveKey: () => undefined,
+      unset: async (_ctx, _layer, key) => ({ file: '/f', removed: true, key: `tool.${key}` }),
+    })
+    const r = await runApp(app, ['config', 'unset', 'old', '--json'])
+    expect(r.json()).toMatchObject({ key: 'tool.old', file: '/f' })
+  })
+
   test('a key resolveKey cannot resolve is a usage error for get and unset', async () => {
     const store = memoryStore()
     const app = appWith({
@@ -773,7 +783,7 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     defaultLayer: 'project',
     dryRun: true,
     async list() {
-      return { settings: [{ key: `a${END}`, value: '\x9d', source: `project${END}` }] }
+      return { settings: [{ key: `a${END}`, value: ['\x9d', 'b'], source: `project${END}` }] }
     },
     async locations() {
       return [{ layer: 'project', path: `/r/t.json${END}`, exists: false, envVar: `T_FILE${END}` }]
@@ -784,7 +794,8 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     async unset(_ctx, _layer, key) {
       return { file: `/r/t.json${END}`, removed: !key.startsWith('none') }
     },
-    async explain() {
+    async explain(_ctx, key) {
+      if (key.startsWith('none')) return { layers: [{ layer: 'project', set: false }] }
       return {
         layers: [
           { layer: `default${END}`, set: true, value: 1 },
@@ -828,6 +839,33 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
     )
     expect(out).toContain('\n  default  1  wins\n')
     expect(out).toContain('\n  project  2  ignored: user only\n')
+    const unset = await run('explain', `none${END}`)
+    expect(unset.exit).toBe(1)
+    expect(unset.out).toContain('none = undefined  (no layer sets it)\n')
+  })
+
+  test('config get prints JSON that parses to the value', async () => {
+    const { out } = await text('get', `a${END}`)
+    expect(out).toBe('["\\u009d","b"]\n')
+    expect(JSON.parse(out)).toEqual(['\x9d', 'b'])
+  })
+
+  test('an unknown key keeps its suggestion', async () => {
+    const app = defineApp({
+      name: 't',
+      version: '0.1.0',
+      summary: 'a tool',
+      commands: {
+        config: configCommands({
+          ...store,
+          keys: ['workspace.color'],
+          resolveKey: (key) => (key === 'workspace.color' ? key : undefined),
+        }),
+      },
+    })
+    const r = await runApp(app, ['config', 'get', `workspace.color${END}`])
+    expect(r.exit).toBe(2)
+    expect(r.err).toContain('unknown setting: workspace.color; did you mean workspace.color?')
   })
 
   test('config explain of a merged object', async () => {
@@ -860,7 +898,7 @@ describe('a value that ends in an unfinished escape sequence hides nothing after
 
   test('config list and config path', async () => {
     const listed = await text('list')
-    expect(listed.out).toBe('a  "  (project)\n')
+    expect(listed.out).toBe('a  ["\\u009d","b"]  (project)\n')
     expect(listed.err).toBe(LOCATION)
     expect((await text('path')).out).toBe(LOCATION)
   })

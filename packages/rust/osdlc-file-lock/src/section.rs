@@ -62,7 +62,8 @@ impl LockOptions {
     }
 
     /// Give up with [`LockError::Timeout`] after waiting this long. Zero
-    /// tries once.
+    /// tries once. One too long for the clock, such as [`Duration::MAX`],
+    /// never gives up.
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -90,11 +91,15 @@ pub enum LockError {
     Timeout {
         /// The lock that stayed held.
         path: PathBuf,
-        /// The holder seen last, or `None` when the lock kept changing.
+        /// The holder the last attempt found, or `None` when that attempt
+        /// could not settle the lock: it kept changing, or it is stale and
+        /// another claimant's takeover is still in progress.
         holder: Option<Box<HeldLock>>,
     },
-    /// Writing the claim file or linking it failed, for a reason other than
-    /// "already held": a missing directory, a read-only file system.
+    /// The claim failed for a reason other than "already held", as
+    /// [`claim_lock`](crate::claim_lock) says: a missing directory, a
+    /// read-only file system, a stale lock this process may not delete, or
+    /// something other than a regular file at the path.
     #[error("cannot take lock {}: {source}", path.display())]
     Io {
         /// The lock.
@@ -146,7 +151,8 @@ pub fn with_lock<T>(
             &age_rule
         }
     };
-    let deadline = Instant::now() + options.timeout;
+    // None: a timeout the clock cannot hold, so there is no deadline.
+    let deadline = Instant::now().checked_add(options.timeout);
     // The temp file is written once; each retry only tries the link again.
     let prepared = PreparedClaim::new(
         path,
@@ -159,14 +165,14 @@ pub fn with_lock<T>(
         match prepared.attempt(is_stale).map_err(io_error)? {
             LockClaim::Claimed { token } => break token,
             LockClaim::Held { holder } => {
-                let now = Instant::now();
-                if now >= deadline {
+                let left = deadline.map(|at| at.saturating_duration_since(Instant::now()));
+                if left == Some(Duration::ZERO) {
                     return Err(LockError::Timeout {
                         path: path.to_path_buf(),
                         holder: holder.map(Box::new),
                     });
                 }
-                std::thread::sleep(options.retry.min(deadline - now));
+                std::thread::sleep(left.map_or(options.retry, |left| options.retry.min(left)));
             }
         }
     };

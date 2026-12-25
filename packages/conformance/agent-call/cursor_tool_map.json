@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.19.1",
+  "referenceVersion": "0.19.2",
   "sections": {
     "cursor_tool_map": {
       "description": "How one allowTools or denyTools entry maps to a Cursor permission rule.",
@@ -242,6 +242,29 @@
             "rule": "Shell(git)",
             "support": "approximated",
             "detail": "Bash(git:*) -> Shell(git) (command name only)"
+          }
+        },
+        {
+          "name": "allow 'Bash(git)'",
+          "input": {
+            "entry": "Bash(git)",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(git)\" dropped: cursor matches the command name only; Shell(git) would allow more than Bash(git)"
+          }
+        },
+        {
+          "name": "deny 'Bash(git)'",
+          "input": {
+            "entry": "Bash(git)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(git)",
+            "support": "approximated",
+            "detail": "Bash(git) -> Shell(git) (command name only)"
           }
         },
         {

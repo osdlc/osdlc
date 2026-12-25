@@ -129,6 +129,40 @@ describe('parseYaml', () => {
     }
   })
 
+  test('collections nest at most 255 levels deep, and deeper ones are refused by kind', () => {
+    const deep = (open: string, n: number, close = '') => `${open.repeat(n)}x${close.repeat(n)}`
+    const refused = expect.objectContaining({ kind: 'invalid_yaml' })
+    for (const [open, close, levels] of [
+      ['- ', '', 1],
+      ['[', ']', 1],
+      ['{k: ', '}', 1],
+      ['[k: ', ']', 2],
+    ] as const) {
+      const most = Math.floor(255 / levels)
+      expect(() => parseYaml(deep(open, most, close))).not.toThrow()
+      expect(() => parseYaml(deep(open, most + 1, close))).toThrow(refused)
+      // `yaml` overflowed the stack at a few thousand.
+      expect(() => parseYaml(deep(open, 50_000, close))).toThrow(
+        expect.objectContaining({ message: expect.stringContaining('255 levels') }),
+      )
+    }
+    // A pair whose key is only an anchor is a level too.
+    const pair = (n: number) => `${'['.repeat(n)}[? &a ]${']'.repeat(n)}`
+    expect(() => parseYaml(pair(253))).not.toThrow()
+    expect(() => parseYaml(pair(254))).toThrow(refused)
+    const alias = (n: number) => `- &a ${deep('[', 100, ']')}\n- ${'- '.repeat(n)}*a\n`
+    expect(() => parseYaml(alias(154))).not.toThrow()
+    expect(() => parseYaml(alias(155))).toThrow(refused)
+    // Parsing the 50,000 levels takes seconds on a slow machine.
+  }, 30_000)
+
+  test('a SetPath whose path is past the nesting limit is InvalidResult', () => {
+    const path = Array<string>(100_000).fill('k')
+    expect(() => editYaml(enc('a: 1\n'), [{ SetPath: { path, value: 1 } }])).toThrow(
+      expect.objectContaining({ code: 'InvalidResult' }),
+    )
+  })
+
   test('an empty document is null', () => {
     expect(parseYaml('# nothing\n')).toBeNull()
   })

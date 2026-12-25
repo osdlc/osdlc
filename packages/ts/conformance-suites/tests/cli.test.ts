@@ -27,7 +27,7 @@ function runStamping(args: string[], edit: (put: Put) => void = () => {}): Ran {
       const family = {
         ...FAMILY,
         reference: 'rust',
-        generator: 'cargo run -p dirs --example conformance-write',
+        generator: 'cargo run -p dirs --example dirs-conformance-write',
       }
       put('packages/conformance/families.json', JSON.stringify({ dirs: family }))
       put('packages/conformance/dirs/suite.json', JSON.stringify({ ...SUITE, reference: 'rust' }))
@@ -67,10 +67,12 @@ test('check passes a conforming repository and runs no generator', () => {
 test('--regenerate fails on a suite its generator changed, naming the generator', () => {
   const res = runStamping(['check', '--regenerate'])
   assert.equal(res.status, 1)
-  assert.deepEqual(res.calls, ['/packages/rust: cargo run -p dirs --example conformance-write'])
+  assert.deepEqual(res.calls, [
+    '/packages/rust: cargo run -p dirs --example dirs-conformance-write',
+  ])
   assert.match(
     res.out,
-    /packages\/conformance\/dirs\/suite\.json: its generator changed it; run `cargo run -p dirs --example conformance-write` and commit the result/,
+    /packages\/conformance\/dirs\/suite\.json: its generator changed it; run `cargo run -p dirs --example dirs-conformance-write` and commit the result/,
   )
 })
 
@@ -79,7 +81,7 @@ test('a Rust generator runs in the libraries.rust folder config.json names', () 
     put('packages/conformance/config.json', JSON.stringify({ libraries: { rust: 'libs/rust/' } }))
   })
   assert.equal(res.status, 0, res.out)
-  assert.deepEqual(res.calls, ['/libs/rust: cargo run -p dirs --example conformance-write'])
+  assert.deepEqual(res.calls, ['/libs/rust: cargo run -p dirs --example dirs-conformance-write'])
 })
 
 test('--regenerate --reference ts runs no Rust generator', () => {

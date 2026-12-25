@@ -305,9 +305,11 @@ const writing = new Map<string, Promise<void>>()
  * and `stored` settles when they are. A failed write never fails the
  * collection.
  *
- * A runner stopped at its probe timeout, or that had not answered when
- * `options.signal` aborted, is not stored, because its report can be partial or
- * an error. An earlier entry for it stays.
+ * A runner's report is not stored when it can be partial, and an earlier entry
+ * for it stays. That is a runner stopped at its probe timeout, one that had not
+ * answered when `options.signal` aborted or command-seam's signal forwarding
+ * began to end the process, and one with a tool that its own timeout or a
+ * signal killed.
  */
 export async function collectAndStore(
   registry: Registry,

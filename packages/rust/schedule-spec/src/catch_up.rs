@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Most occurrences listed when looking for missed ones; a longer outage plans from its newest.
+/// Most occurrences `skip` and `once` list and count; a longer outage plans from its newest.
 pub const MISSED_SCAN_CAP: usize = 1_000;
 /// Most runs the `all` catch-up policy creates.
 pub const CATCH_UP_ALL_CAP: usize = 10;
@@ -13,9 +13,10 @@ pub const CATCH_UP_ALL_CAP: usize = 10;
 pub enum CatchUp {
     /// Run an on-time occurrence; otherwise record one `missed` run.
     Skip,
-    /// Run once now when the newest missed time is within the grace period, else `missed`.
+    /// Run once now when the newest time is on time or within the grace period; otherwise record
+    /// one `missed` run.
     Once,
-    /// Run each missed time, the newest [`CATCH_UP_ALL_CAP`] at most.
+    /// Run each time, the newest [`CATCH_UP_ALL_CAP`] at most, however late.
     All,
 }
 

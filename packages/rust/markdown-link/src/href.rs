@@ -14,6 +14,8 @@ use std::fmt::Write;
 /// each segment is encoded with [`encode_uri_component`]. A file linking
 /// itself gets its own name. The fragment is encoded with
 /// [`encode_uri_fragment`], so a `#` inside it cannot start a second one.
+/// Both keep parentheses, except when those of the whole URL do not balance:
+/// then each is percent-encoded, since a `)` would end the link early.
 ///
 /// # Examples
 ///
@@ -23,6 +25,8 @@ use std::fmt::Write;
 /// assert_eq!(relative_link("a/b.md", "a/c d.md", None), "c%20d.md");
 /// assert_eq!(relative_link("a/b/x.md", "c/y.md", Some("Part 1")), "../../c/y.md#Part%201");
 /// assert_eq!(relative_link("a/x.md", "a/x.md", Some("H#2")), "x.md#H%232");
+/// assert_eq!(relative_link("x.md", "a (b).md", None), "a%20(b).md");
+/// assert_eq!(relative_link("x.md", "1) a.md", None), "1%29%20a.md");
 /// ```
 pub fn relative_link(from: &str, to: &str, fragment: Option<&str>) -> String {
     let from_dir = from.rfind('/').map_or("", |at| &from[..at]);
@@ -41,10 +45,29 @@ pub fn relative_link(from: &str, to: &str, fragment: Option<&str>) -> String {
             }
         })
         .collect();
-    match fragment {
+    let url = match fragment {
         Some(fragment) => format!("{}#{}", encoded.join("/"), encode_uri_fragment(fragment)),
         None => encoded.join("/"),
+    };
+    if parentheses_balance(&url) {
+        url
+    } else {
+        url.replace('(', "%28").replace(')', "%29")
     }
+}
+
+/// Whether each `)` closes a `(` before it, and each `(` is closed.
+fn parentheses_balance(url: &str) -> bool {
+    let mut depth = 0usize;
+    for byte in url.bytes() {
+        match byte {
+            b'(' => depth += 1,
+            b')' if depth == 0 => return false,
+            b')' => depth -= 1,
+            _ => {}
+        }
+    }
+    depth == 0
 }
 
 /// `path.posix.relative` for `/`-separated paths: up out of `from_dir`'s
@@ -168,6 +191,28 @@ mod tests {
             relative_link("a/x.md", "My Notes/(draft) é.md", None),
             "../My%20Notes/(draft)%20%C3%A9.md"
         );
+    }
+
+    #[test]
+    fn a_link_to_any_name_reads_back() {
+        let options = crate::ScanOptions {
+            all_markdown_links: true,
+            ..Default::default()
+        };
+        for (to, fragment, url) in [
+            ("smile :).md", None, "smile%20%3A%29.md"),
+            ("a(b.md", None, "a%28b.md"),
+            (")(.md", None, "%29%28.md"),
+            ("a.md", Some("1) First"), "a.md#1%29%20First"),
+            ("a(b.md", Some("c)"), "a(b.md#c)"),
+            ("a (b).md", None, "a%20(b).md"),
+        ] {
+            assert_eq!(relative_link("x.md", to, fragment), url);
+            let body = format!("[t]({url}) end");
+            let links = crate::body_links_spanned_with(&body, &options);
+            assert_eq!(links.len(), 1, "{body}");
+            assert_eq!(links[0].raw, url);
+        }
     }
 
     #[test]

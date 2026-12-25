@@ -5,7 +5,8 @@ import { afterAll, describe, expect, test } from 'vitest'
 
 import { builtins } from '../src/builtins.ts'
 import { createProject } from '../src/project.ts'
-import type { Package, ProjectProfile } from '../src/tool.ts'
+import type { ProviderContext } from '../src/contract.ts'
+import type { Package, ProjectProfile, ToolDef } from '../src/tool.ts'
 import { fakeRunners, fakeWhich, fixtureRoot, moonProjectsJson, removeRoot } from './support.ts'
 
 const roots: string[] = []
@@ -568,6 +569,53 @@ describe('detect', () => {
       expect(pkg(profile, '.').languages).toEqual(['javascript', 'rust'])
       expect(profile.ecosystems).toEqual(['node', 'rust'])
     })
+  })
+})
+
+describe('a detect or describe function that asks its tool', () => {
+  // It asks without a look at `ctx.allowExec`: the runner it is given must refuse.
+  const errors: Array<string | undefined> = []
+  const ask = async (ctx: ProviderContext): Promise<[]> => {
+    errors.push((await ctx.runner('asking').run(['info'], { cwd: ctx.root })).error)
+    return []
+  }
+  const asking = (probe?: { timeoutMs: number }): ToolDef => ({
+    id: 'asking',
+    markers: [{ files: 'asking.txt', tier: 'files' }],
+    detect: ask,
+    describe: ask,
+    roles: {
+      runner: {
+        kind: 'parse',
+        probe,
+        collect: async () => ({ status: 'absent', tasks: [], diagnostics: [] }),
+      },
+    },
+  })
+
+  test.each([
+    ['allowExec false', { allowExec: false }],
+    ['allowExec unset', {}],
+  ])('starts nothing with %s, with or without a probe timeout', async (_name, exec) => {
+    const dir = await root({ 'asking.txt': '' })
+    for (const tool of [asking(), asking({ timeoutMs: 4_000 })]) {
+      const fake = fakeRunners([])
+      const options = { discovery: 'walk' as const, makeRunner: fake.make, ...exec }
+      errors.length = 0
+      await createProject({ tools: [tool] }).detect(dir, options)
+      expect(fake.calls).toEqual([])
+      // Both were called, and both were refused.
+      const refused = 'asking was not run: execution is not allowed for this repository'
+      expect(errors).toEqual([refused, refused])
+    }
+  })
+
+  test('runs it for a describe with allowExec, under the probe timeout', async () => {
+    const dir = await root({ 'asking.txt': '' })
+    const fake = fakeRunners([])
+    const options = { discovery: 'walk' as const, makeRunner: fake.make, allowExec: true }
+    await createProject({ tools: [asking({ timeoutMs: 4_000 })] }).detect(dir, options)
+    expect(fake.calls.at(-1)?.opts.timeoutMs).toBe(4_000)
   })
 })
 

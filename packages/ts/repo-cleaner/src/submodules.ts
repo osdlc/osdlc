@@ -20,7 +20,16 @@
  * before each remove and refuses if anything changed.
  */
 
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  opendirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 import type { Git, GitSyncCallOptions } from '@osdlc/typed-git'
@@ -116,6 +125,9 @@ export interface SubmoduleReport {
  * nowhere, and a repository in the place of a tracked file, which git shows as
  * a change of that file, not always the same one. A path the index has as a
  * submodule is not one of these. For a worktree and each submodule alike.
+ *
+ * Throws when a directory cannot be read ({@link assertReadable}): git leaves
+ * out what is in it, with a warning at most.
  */
 export function readIndexHazards(
   at: Git,
@@ -123,14 +135,25 @@ export function readIndexHazards(
 ): { hiddenIndexPaths: string[]; nestedRepositories: string[] } {
   const tagged = at.lsFilesTagged()
   const submodules = new Set(at.submodules().map((s) => s.path))
+  const tracked = trackedDirectories(tagged.map((row) => row.path))
+  const others = at.lsFiles({ others: true, directory: true })
+  const modified = at
+    .rawChecked(['ls-files', '-z', '--modified'])
+    .stdout.split('\0')
+    .filter((path) => path !== '' && !submodules.has(path))
+    .map((path) => `${path}/`)
+  // Sorted: a directory before those in it.
+  for (const path of ['', ...tracked].sort()) assertReadable(dir, path)
+  const stoppedAt = assertUntrackedReadable(at, dir, [
+    ...others.filter((path) => path.endsWith('/')),
+    // A directory in the place of a tracked file: git lists only the file.
+    ...modified.filter((path) => isOwnDirectory(dir, path)),
+  ])
   const listed = new Set([
-    ...trackedDirectories(tagged.map((row) => row.path)),
-    ...at
-      .rawChecked(['ls-files', '-z', '--modified'])
-      .stdout.split('\0')
-      .filter((path) => path !== '' && !submodules.has(path))
-      .map((path) => `${path}/`),
-    ...at.lsFiles({ others: true, directory: true }),
+    ...tracked,
+    ...modified,
+    ...others,
+    ...stoppedAt,
     // git does not go into a repository, and lists it as a directory.
     ...at.lsFiles({ others: true, excludeStandard: true }),
     // Each ignored directory by its own name, also inside an untracked one.
@@ -143,9 +166,99 @@ export function readIndexHazards(
       .filter((row) => row.tag === 'S' || row.tag !== row.tag.toUpperCase())
       .map((row) => row.path),
     nestedRepositories: [...listed].filter(
-      (p) => p.endsWith('/') && existsSync(join(dir, p, '.git')) && !throughLink(dir, p),
+      (p) => p.endsWith('/') && holdsDotGit(dir, p) && !throughLink(dir, p),
     ),
   }
+}
+
+/** Whether `path` (a `dir/`) under `root` is a directory there, and not reached through a link. */
+function isOwnDirectory(root: string, path: string): boolean {
+  try {
+    return (
+      namedOnDisk(root, path.slice(0, -1)).some((dir) => lstatSync(dir).isDirectory()) &&
+      !throughLink(root, path)
+    )
+  } catch {
+    // Not there, or a file has taken the place of a directory above it.
+    return false
+  }
+}
+
+/**
+ * Throws when the directory `path` (a `dir/`, or `''`) under `root` is there
+ * and may not be listed or entered. One reached through a link is not `root`'s.
+ */
+function assertReadable(root: string, path: string): void {
+  try {
+    for (const dir of namedOnDisk(root, path)) {
+      opendirSync(dir).closeSync()
+      accessSync(dir, constants.X_OK)
+    }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? String(err)
+    if (code === 'ENOENT' || code === 'ENOTDIR' || throughLink(root, path)) return
+    throw new Error(`its directory ${path === '' ? './' : path} cannot be read: ${code}`)
+  }
+}
+
+/**
+ * The directory `path` names under `root`, as its bytes on disk.
+ * A name that is not valid UTF-8 has U+FFFD in it by now, which names nothing on
+ * disk: every directory whose name reads the same stands for it, links left out.
+ */
+function namedOnDisk(root: string, path: string): Buffer[] {
+  if (!path.includes('\uFFFD')) return [Buffer.from(join(root, path))]
+  return path
+    .split('/')
+    .filter((part) => part !== '')
+    .reduce(
+      (dirs, part) =>
+        dirs.flatMap((dir) =>
+          readdirSync(dir, { encoding: 'buffer', withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && entry.name.toString() === part)
+            .map((entry) => Buffer.concat([dir, Buffer.from('/'), entry.name])),
+        ),
+      [Buffer.from(root)],
+    )
+}
+
+/** Whether the directory `path` (a `dir/`) under `root` has a `.git` in it. */
+function holdsDotGit(root: string, path: string): boolean {
+  if (!path.includes('\uFFFD')) return existsSync(join(root, path, '.git'))
+  return namedOnDisk(root, path).some((dir) =>
+    existsSync(Buffer.concat([dir, Buffer.from('/.git')])),
+  )
+}
+
+/**
+ * {@link assertReadable} for each directory `tops` of the checkout at `root`,
+ * the untracked ones, and for each under it. Of an ignored one only the top is looked at,
+ * as {@link readIndexHazards} does, and nothing in one that has a `.git`: those
+ * are returned, since git lists one only when it takes it for a repository.
+ */
+function assertUntrackedReadable(at: Git, root: string, tops: readonly string[]): string[] {
+  const stoppedAt: string[] = []
+  let level = tops
+  while (level.length > 0) {
+    for (const path of level) assertReadable(root, path)
+    // `./`: a name that starts with `:` would be read as a pattern. No `/` at
+    // the end: with one, git takes a folder whose content `dir/*` ignores for
+    // ignored itself, though a `!dir/keep/` may follow.
+    const asked = (path: string): string => `./${path.slice(0, -1)}`
+    const ignored = at.checkIgnore(level.map(asked))
+    const open = level.filter((path) => !ignored.has(asked(path)))
+    stoppedAt.push(...open.filter((path) => holdsDotGit(root, path)))
+    level = open
+      .filter((path) => !stoppedAt.includes(path))
+      .flatMap((path) =>
+        namedOnDisk(root, path).flatMap((dir) =>
+          readdirSync(dir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => `${path}${entry.name}/`),
+        ),
+      )
+  }
+  return stoppedAt
 }
 
 /** Whether `path`, a `dir/` under `root`, is reached through a symbolic link: what is there stays when `root` goes. */
@@ -204,21 +317,44 @@ export function worktreeGitDirs(commonDir: string): Map<string, string> {
 const isGitDir = (dir: string): boolean =>
   existsSync(join(dir, 'HEAD')) && isDir(join(dir, 'objects'))
 
-/** Every git dir under `modules`, a nested submodule's (`<name>/modules/<name>`) included. */
-function moduleGitDirs(modules: string, prefix = ''): { name: string; dir: string }[] {
+/** What macOS's Finder leaves in a folder someone opened. */
+const FINDER_FILE = '.DS_Store'
+
+/** What {@link moduleGitDirs} found: a git dir, or with `error`, something it cannot take for one. */
+interface ModuleGitDir {
+  name: string
+  dir: string
+  error: string | null
+}
+
+/**
+ * Every git dir under `modules`, a nested submodule's (`<name>/modules/<name>`)
+ * included. What is neither one nor a directory on the way to one has an
+ * `error`: a git dir that lost its `HEAD` or `objects` may still hold work, and
+ * so may a directory that cannot be read. An empty directory holds nothing.
+ */
+function moduleGitDirs(modules: string, prefix = ''): ModuleGitDir[] {
+  const unreadable = (error: string): ModuleGitDir[] => [
+    { name: prefix === '' ? 'modules' : prefix, dir: modules, error },
+  ]
   let entries: string[]
   try {
     entries = readdirSync(modules)
-  } catch {
-    return []
+      .filter((entry) => entry !== FINDER_FILE)
+      .sort()
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException
+    return code === 'ENOENT' ? [] : unreadable(readErrorText(err))
   }
-  const out: { name: string; dir: string }[] = []
-  for (const entry of entries.sort()) {
+  if (entries.some((entry) => !isDir(join(modules, entry)))) {
+    return unreadable(`${modules} holds files, but is no git repository`)
+  }
+  const out: ModuleGitDir[] = []
+  for (const entry of entries) {
     const dir = join(modules, entry)
-    if (!isDir(dir)) continue
     const name = prefix === '' ? entry : `${prefix}/${entry}`
     if (isGitDir(dir)) {
-      out.push({ name, dir }, ...moduleGitDirs(join(dir, 'modules'), name))
+      out.push({ name, dir, error: null }, ...moduleGitDirs(join(dir, 'modules'), name))
     } else {
       // A submodule name may hold slashes: `modules/vendor/lib`.
       out.push(...moduleGitDirs(dir, name))
@@ -227,28 +363,114 @@ function moduleGitDirs(modules: string, prefix = ''): { name: string; dir: strin
   return out
 }
 
+/** Every file under `dir`, by its `/`-separated path from it; none when `dir` is not there. */
+function filesUnder(dir: string): string[] {
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  return entries
+    .filter((entry) => entry.name !== FINDER_FILE)
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? filesUnder(join(dir, entry.name)).map((path) => `${entry.name}/${path}`)
+        : [entry.name],
+    )
+}
+
+/** Whether `a` and `b` are one file on disk. */
+function isSameFile(a: string, b: string): boolean {
+  try {
+    const [x, y] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })]
+    return x.ino === y.ino && x.dev === y.dev
+  } catch {
+    return false
+  }
+}
+
+/** Whether the file at `path` holds anything; true when that cannot be told. */
+function holdsText(path: string): boolean {
+  try {
+    return statSync(path).size > 0
+  } catch {
+    return mayExist(path)
+  }
+}
+
+/**
+ * Throws when the git dir `gitDir` lost a ref that work may hang on, which git
+ * passes over without a word: a local branch or the stash whose reflog is still
+ * there (git deletes the two together), or a directory of branches that cannot
+ * be read. `refs` are the branches and the stash that git lists. The reftable
+ * format has no such files, and git reads its one table or fails.
+ */
+function assertRefsWhole(gitDir: string, refs: readonly string[]): void {
+  if (existsSync(join(gitDir, 'reftable'))) return
+  const logs = join(gitDir, 'logs')
+  // Where the file system ignores case, or how an accent is spelled, a reflog may
+  // have its name in another form than the ref: it is then the ref's own file too.
+  const plain = (ref: string): string => ref.normalize('NFC').toLowerCase()
+  const listed = (ref: string): boolean =>
+    refs.includes(ref) ||
+    refs.some((r) => plain(r) === plain(ref) && isSameFile(join(logs, r), join(logs, ref)))
+  // For its throw: git may list no branches where it cannot read their folder.
+  filesUnder(join(gitDir, 'refs', 'heads'))
+  const logged = filesUnder(join(logs, 'refs', 'heads')).map((path) => `refs/heads/${path}`)
+  for (const ref of [...logged, 'refs/stash']) {
+    if (listed(ref)) continue
+    if (holdsText(join(logs, ref)) || (ref === 'refs/stash' && mayExist(join(gitDir, ref)))) {
+      throw new Error(`its ${ref} is lost or damaged`)
+    }
+  }
+}
+
+/**
+ * The commit HEAD was last at, by the reflog of the git dir `gitDir`; null when
+ * there is none. For a HEAD that names no commit: one that lost its branch, or
+ * that `git checkout --orphan` took off one.
+ */
+function lastHead(gitDir: string): string | null {
+  const log = join(gitDir, 'logs', 'HEAD')
+  if (!holdsText(log)) return null
+  const last = readFileSync(log, 'utf-8').trimEnd().split('\n').at(-1)!
+  const sha = /^[0-9a-f]{40,64} ([0-9a-f]{40,64}) /.exec(last)?.[1]
+  if (sha === undefined) throw new Error('its HEAD names no commit, and its reflog is damaged')
+  return /^0+$/.test(sha) ? null : sha
+}
+
 /**
  * Commits on HEAD or a local branch that no remote-tracking ref has, and the
- * stash's entries. `call` goes with each git command: for a git dir with no
- * checkout, `GIT_DIR` and `GIT_WORK_TREE`, as `--git-dir` and `--work-tree`
- * set them. `hasHead` is asked of git when the caller does not know it already.
+ * stash's entries, in the git dir `gitDir`. `call` goes with each git command:
+ * for a git dir with no checkout, `GIT_DIR` and `GIT_WORK_TREE`, as `--git-dir`
+ * and `--work-tree` set them. `hasHead` is asked of git when the caller does
+ * not know it already. Throws when a ref is lost ({@link assertRefsWhole}).
  */
 function unsharedWork(
   git: Git,
+  gitDir: string,
   call: GitSyncCallOptions = {},
   hasHead = git.soft.hasHistory(call),
 ): { unpushedCommits: number; stashes: number } {
+  const refs = git.forEachRef(['refs/heads/', 'refs/stash'], { ...call, format: '%(refname)' })
+  assertRefsWhole(gitDir, refs)
   // `rev-list --count [HEAD] --branches --not --remotes --`. An unborn HEAD (a git dir
-  // whose clone never finished) has no commits of its own, so it is left out.
+  // whose clone never finished) has no commits of its own, so it is left out;
+  // one that was born stands for the commit it was last at.
   const unpushedCommits = git.revListCount({
     ...call,
-    rev: hasHead ? 'HEAD' : undefined,
+    rev: hasHead ? 'HEAD' : (lastHead(gitDir) ?? undefined),
     refSets: { branches: true },
     notRefSets: { remotes: true },
   })
-  // Entries in `refs/stash`'s reflog, one per `git stash list` line; `soft`:
-  // with no stash the ref does not exist and git fails.
-  return { unpushedCommits, stashes: git.soft.reflog('refs/stash', call).length }
+  // Entries in `refs/stash`'s reflog, one per `git stash list` line. The ref
+  // itself holds the newest, also when the reflog is gone.
+  const stashes = refs.includes('refs/stash')
+    ? Math.max(1, git.soft.reflog('refs/stash', call).length)
+    : 0
+  return { unpushedCommits, stashes }
 }
 
 function blank(path: string, recorded: string | null): Submodule {
@@ -289,7 +511,8 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
     assertOwnRepository(at, dir)
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
-    const work = unsharedWork(at, {}, entry.head !== null)
+    if (entry.gitDir === null) throw new Error('its git dir was not found')
+    const work = unsharedWork(at, entry.gitDir, {}, entry.head !== null)
     entry.unpushedCommits = work.unpushedCommits
     entry.stashes = work.stashes
     Object.assign(entry, readIndexHazards(at, dir))
@@ -338,7 +561,7 @@ function readSubmodule(
 ): { path: string; entry: Submodule } {
   const dir = submoduleDir(parentDir, path)
   const entry = blank(label, recorded)
-  if (!existsSync(join(dir, '.git'))) {
+  if (!mayExist(join(dir, '.git'))) {
     try {
       if (!throughLink(parentDir, path)) Object.assign(entry, strayContent(dir))
     } catch (err) {
@@ -357,10 +580,9 @@ function readSubmodule(
  * every submodule git dir its private git dir keeps that no checkout uses.
  *
  * `gitDir` is the worktree's private git dir. Without it, it is asked of git
- * when the directory is there, and nothing beyond the checkouts is read when
- * it is not. A worktree whose directory is gone has no checkouts to read, but
- * its git dir may still hold submodule history: find it with
- * {@link worktreeGitDirs}.
+ * when the directory is there. A worktree whose directory is gone has no
+ * checkouts to read, but its git dir may still hold submodule history: find it
+ * with {@link worktreeGitDirs}. Without it, such a worktree counts as unreadable.
  *
  * Never throws for a submodule it cannot read: that submodule comes back with
  * `error` set, and in `unreadable`. Nor for the worktree itself: the report's
@@ -390,6 +612,8 @@ export function inspectSubmodules(
     } catch (err) {
       error = readErrorText(err)
     }
+  } else if (gitDir === null) {
+    error = 'its directory is gone, and its git dir was not found'
   }
 
   // A git dir under `modules/` that no checkout above uses: a deinit leaves
@@ -397,17 +621,19 @@ export function inspectSubmodules(
   // with the worktree's git dir all the same.
   const modules = gitDir === null ? null : join(gitDir, 'modules')
   const used = new Set(out.flatMap((s) => (s.gitDir === null ? [] : [resolve(s.gitDir)])))
-  const hasModules = modules !== null && isDir(modules)
-  if (hasModules) {
-    for (const { name, dir } of moduleGitDirs(modules)) {
+  if (modules !== null) {
+    for (const { name, dir, error: why } of moduleGitDirs(modules)) {
       if (used.has(resolve(dir))) continue
+      // Said already by the checkout that uses it.
+      if (why !== null && out.some((s) => s.error !== null && s.path === name)) continue
       const entry = blank(name, null)
       entry.gitDir = dir
       try {
+        if (why !== null) throw new Error(why)
         // `--work-tree`: the git dir's `core.worktree` may name a directory
         // that is gone, and git would fail to enter it. These reads never
         // touch a working tree, so the git dir itself stands in.
-        const work = unsharedWork(git, { env: { GIT_DIR: dir, GIT_WORK_TREE: dir } })
+        const work = unsharedWork(git, dir, { env: { GIT_DIR: dir, GIT_WORK_TREE: dir } })
         entry.unpushedCommits = work.unpushedCommits
         entry.stashes = work.stashes
       } catch (err) {
@@ -422,7 +648,10 @@ export function inspectSubmodules(
     worktreeDirtyFiles: top.dirtyFiles,
     worktreeDirtyLines: top.lines,
     missing: withNested(top.missing, children),
-    forceRequired: out.some((s) => s.populated) || hasModules || top.missing.length > 0,
+    forceRequired:
+      out.some((s) => s.populated) ||
+      (modules !== null && isDir(modules)) ||
+      top.missing.length > 0,
     dirty: out.filter((s) => s.dirtyFiles > 0),
     unpushed: out.filter((s) => s.unpushedCommits > 0 || s.stashes > 0),
     unreadable: out.filter((s) => s.error !== null),

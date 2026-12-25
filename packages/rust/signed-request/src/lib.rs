@@ -2,9 +2,10 @@
 //!
 //! # Headers are not covered
 //!
-//! The signature covers the method, the target, the body and the five signing headers, and
-//! nothing else. No other HTTP header (`Content-Type`, `Host`, an idempotency key, ...) is
-//! protected: a value that matters must be sent in the body or the query.
+//! Of the HTTP request, the signature covers the method, the target, the body and the values of
+//! the other signing headers (key id, epoch, timestamp, nonce). No other header (`Content-Type`,
+//! `Host`, an idempotency key, ...) is protected: a value that matters must be sent in the body or
+//! the query.
 //!
 //! # Order of the checks
 //!

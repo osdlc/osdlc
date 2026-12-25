@@ -14,7 +14,9 @@ them in step.
 
 The Rust crate is the reference. A case's inputs are written by hand, and its
 expected values are written by the crate's generator
-(`cargo run -p markdown-tags --example conformance-write`), never by hand.
+(`cargo run -p markdown-tags --example markdown-tags-conformance-write`), not by
+hand. Only the `renderer_only` section's are written by hand, as neither library
+can produce them.
 
 ## What it covers
 

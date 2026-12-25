@@ -52,7 +52,7 @@ pnpm run format:check
 `tests/conformance.test.ts` and by the Rust crate's `tests/conformance.rs`.
 A new case goes into that file, so both suites cover it. Write the case's
 `input` by hand, then run
-`cargo run -p markdown-tags --example conformance-write` from `packages/rust`
+`cargo run -p markdown-tags --example markdown-tags-conformance-write` from `packages/rust`
 to write its `expect`; never write that by hand. The exception is the
 `renderer_only` section, which neither library runs: its `expect` is a
 renderer's answer, written by hand. A change to tag behaviour

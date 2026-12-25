@@ -16,8 +16,6 @@ fleet-tauri = { version = "0.1", features = ["tauri"] }
 ```
 
 ```rust
-use tauri::Manager;
-
 tauri::Builder::default().setup(fleet_tauri::exit_on_setup_error(
     |err| eprintln!("my-app: failed to start: {err}"),
     |app: &mut tauri::App| {
@@ -37,15 +35,17 @@ bundle identifier: a debug build panics when it does not start with the vendor.
 
 When `FLEET_ROOT` or `FLEET_DURABLE_DIR` moves fleet's durable home, the
 product directory is `<durable>/<bundle identifier>`, since Tauri's
-`app_data_dir()` ignores those variables. `AppDirs::resolve` applies
-`Fleet::new`'s test rules. `AppDirs::resolve_with` reads the variables through
-a caller's lookup and applies neither.
+`app_data_dir()` ignores those variables. `AppDirs::resolve` applies the two
+test rules of `Fleet::new`: the scratch root in a cargo test binary, and
+`FLEET_REQUIRE_OVERRIDE`. `AppDirs::resolve_with` reads the variables through a
+caller's lookup and applies neither.
 
 Deliberately thin: no single-instance, window-state, deep-link or notification
 helpers.
 
-With the `tauri` feature the crate needs Rust 1.92 and, on Linux, the system GTK
-and WebKitGTK libraries (`libwebkit2gtk-4.1-dev` on Ubuntu).
+The crate needs Rust 1.89. The `tauri` feature also needs the Rust version of
+your Tauri release: 1.90 for Tauri 2.12, 1.92 for 2.13. On Linux it needs the
+system GTK and WebKitGTK libraries too (`libwebkit2gtk-4.1-dev` on Ubuntu).
 
 To run the tests that use Tauri's mock app:
 

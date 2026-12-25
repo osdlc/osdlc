@@ -29,7 +29,9 @@ real path. A dangling symlink is followed. A missing path is not an error.
 
 When the walk gives up, after more than `MAX_LINK_HOPS` links or a spent
 call budget, `realPath` returns the path with `..` folded as text. The answer
-never holds a `..`. The argument must be absolute; its only error is
-`not_absolute`.
+never holds a `..`. The argument must be absolute, or the error is
+`not_absolute`. A path that is or leads to one too long for the operating
+system is `unresolvable`: the system may open it, and folded as text it could
+name another place.
 
 [Path containment](TM-03-path-containment.md) compares real paths.

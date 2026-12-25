@@ -64,8 +64,7 @@ pub fn render_codex_toml(server: &McpServer) -> Result<String> {
     let mut root = toml::map::Map::new();
     root.insert("mcp_servers".into(), toml::Value::Table(servers_table));
 
-    toml::to_string_pretty(&toml::Value::Table(root))
-        .map_err(|e| Error::Serialization(e.to_string()))
+    toml::to_string_pretty(&toml::Value::Table(root)).map_err(Error::from)
 }
 
 /// Render an MCP server as the full contents of Antigravity's

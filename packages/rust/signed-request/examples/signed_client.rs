@@ -53,8 +53,8 @@ async fn run() {
     let base = format!("http://{}", listener.local_addr().expect("addr"));
     let server = tokio::spawn(async move { axum::serve(listener, app).await });
 
-    // The client side. Redirects are off: reqwest would otherwise forward the key id and epoch
-    // headers to wherever a redirect points.
+    // The client side. Redirects are off: reqwest would otherwise forward the signature to wherever
+    // a redirect points.
     let http = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()

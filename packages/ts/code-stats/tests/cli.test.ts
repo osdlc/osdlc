@@ -237,4 +237,8 @@ describe('the installed command', () => {
     // Windows has no executable bit.
     if (process.platform !== 'win32') expect(statSync(bin).mode & 0o111).not.toBe(0)
   })
+
+  test('the installed command runs, not a copy that a project has in its node_modules', () => {
+    expect(DEVLINK_SPEC.projectLayer ?? false).toBe(false)
+  })
 })

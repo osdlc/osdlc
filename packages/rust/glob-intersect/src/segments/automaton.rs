@@ -21,8 +21,8 @@
 //! keep insertion order, the epsilon closure is the same stack walk the
 //! TypeScript peer runs, and the candidate-character pool is built in the same
 //! sequence (this side's literals, then the other side's, then the fallback
-//! alphabet). Two tiers agree on `intersects` for free; they agree on `witness`
-//! only because of this.
+//! alphabet, then the characters just outside each class range). Two tiers agree
+//! on `intersects` for free; they agree on `witness` only because of this.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -122,14 +122,16 @@ enum Token {
 /// The deepest `{` nesting the tokenizer accepts. One more is `PATTERN_TOO_DEEP`.
 const MAX_BRACE_DEPTH: usize = 64;
 
-/// What earlier segments of one pattern left open: a `{` or `[` that found no
-/// closer in its own segment. A later segment that holds a stray closer then
-/// shows a group or class that spans a `/`.
+/// What earlier segments of one pattern left open: a `{`, a `[` or an extglob's
+/// `(` that found no closer in its own segment. A later segment that holds the
+/// closer then shows a group, class or extglob that spans a `/`.
 pub(crate) struct SyntaxState {
     /// The whole pattern, for error messages.
     pattern: String,
     open_brace: bool,
     open_bracket: bool,
+    /// The character before the `(`, such as `+`.
+    open_extglob: Option<char>,
 }
 
 impl SyntaxState {
@@ -138,39 +140,42 @@ impl SyntaxState {
             pattern,
             open_brace: false,
             open_bracket: false,
+            open_extglob: None,
         }
     }
 }
 
-fn unsupported(what: &str, pattern: &str) -> Error {
-    Error::UnsupportedSyntax {
-        pattern: pattern.to_string(),
-        what: what.to_string(),
-    }
+fn is_an_extglob(ch: char) -> String {
+    format!("'{ch}(...)' is an extglob; escape the \"(\" to match it literally")
 }
 
 /// Parse a glob segment into tokens. Unterminated `[`/`{` degrade to literals,
 /// except where that hides unsupported syntax: a `{a..b}` number range, an
 /// extglob such as `+(a|b)`, and (checked across the segments of one pattern via
-/// `state`) a `{...}` group or `[...]` class that holds a `/`.
+/// `state`) a `{...}` group, `[...]` class or extglob that holds a `/`.
 fn tokenize(glob: &[char], state: &mut SyntaxState) -> Result<Vec<Token>, Error> {
-    let mut sc = Scan::new(glob);
+    let mut sc = Scan::new(glob, &state.pattern);
     let (tokens, _) = parse_seq(&mut sc, 0, false, 0)?;
-    let named = || {
-        if state.pattern.is_empty() {
-            glob.iter().collect::<String>()
-        } else {
-            state.pattern.clone()
-        }
-    };
     if sc.stray_brace && state.open_brace {
-        return Err(unsupported("a {...} group cannot contain \"/\"", &named()));
+        return Err(sc.unsupported("a {...} group cannot contain \"/\""));
     }
     if sc.stray_bracket && state.open_bracket {
-        return Err(unsupported("a [...] class cannot contain \"/\"", &named()));
+        return Err(sc.unsupported("a [...] class cannot contain \"/\""));
     }
-    state.open_brace |= sc.open_brace;
-    state.open_bracket |= sc.open_bracket;
+    if let Some(ch) = state.open_extglob
+        && has_close_paren(glob, 0)
+    {
+        return Err(sc.unsupported(&is_an_extglob(ch)));
+    }
+    let Scan {
+        open_brace,
+        open_bracket,
+        open_extglob,
+        ..
+    } = sc;
+    state.open_brace |= open_brace;
+    state.open_bracket |= open_bracket;
+    state.open_extglob = state.open_extglob.or(open_extglob);
     Ok(tokens)
 }
 
@@ -179,26 +184,41 @@ fn tokenize(glob: &[char], state: &mut SyntaxState) -> Result<Vec<Token>, Error>
 /// exponentially. `last_close` lets an unclosed `[` fail without a scan.
 struct Scan<'a> {
     s: &'a [char],
+    /// The whole pattern, for error messages.
+    pattern: &'a str,
     last_close: Option<usize>,
     alts: HashMap<usize, Option<(Token, usize)>>,
     /// A `{` or `[` fell back to a literal.
     open_brace: bool,
     open_bracket: bool,
+    /// An extglob's `(` found no `)` in this segment and was read as text. Holds
+    /// the character before it.
+    open_extglob: Option<char>,
     /// A `}` outside any group, or a `]` closing no class, was read as a literal.
     stray_brace: bool,
     stray_bracket: bool,
 }
 
 impl<'a> Scan<'a> {
-    fn new(s: &'a [char]) -> Self {
+    fn new(s: &'a [char], pattern: &'a str) -> Self {
         Scan {
             s,
+            pattern,
             last_close: s.iter().rposition(|&c| c == ']'),
             alts: HashMap::new(),
             open_brace: false,
             open_bracket: false,
+            open_extglob: None,
             stray_brace: false,
             stray_bracket: false,
+        }
+    }
+
+    /// The error for unsupported syntax in this pattern.
+    fn unsupported(&self, what: &str) -> Error {
+        Error::UnsupportedSyntax {
+            pattern: self.pattern.to_string(),
+            what: what.to_string(),
         }
     }
 }
@@ -235,14 +255,11 @@ fn parse_seq(
         if inside_brace && (ch == ',' || ch == '}') {
             break;
         }
-        if matches!(ch, '?' | '*' | '+' | '@' | '!')
-            && s.get(i + 1) == Some(&'(')
-            && has_close_paren(s, i + 2)
-        {
-            return Err(unsupported(
-                &format!("'{ch}(...)' is an extglob; escape the \"(\" to match it literally"),
-                &s.iter().collect::<String>(),
-            ));
+        if matches!(ch, '?' | '*' | '+' | '@' | '!') && s.get(i + 1) == Some(&'(') {
+            if has_close_paren(s, i + 2) {
+                return Err(sc.unsupported(&is_an_extglob(ch)));
+            }
+            sc.open_extglob.get_or_insert(ch);
         }
         match ch {
             '*' => {
@@ -379,10 +396,7 @@ fn parse_alt_uncached(
         }
         // s[next] == '}'
         if alts.len() == 1 && is_number_range(&s[i + 1..next].iter().collect::<String>()) {
-            return Err(unsupported(
-                "a {a..b} number range is not expanded",
-                &s.iter().collect::<String>(),
-            ));
+            return Err(sc.unsupported("a {a..b} number range is not expanded"));
         }
         return Ok(Some((Token::Alt(alts), next + 1)));
     }
@@ -537,7 +551,7 @@ fn build_token(b: &mut NfaBuilder, tok: &Token, at_start: bool, dot: bool) -> Fr
 
 /// Compile one glob segment (e.g. `"*.vue"`, `"handler.ts"`, `"[!a-z]"`) into a
 /// matcher. Pass the same `state` for the segments of one pattern, in order, so
-/// a `{` or `[` group that spans a `/` is caught.
+/// a `{` group, `[` class or extglob that spans a `/` is caught.
 ///
 /// # Errors
 ///
@@ -658,8 +672,8 @@ fn collect_candidates(pred: &CharPred, into: &mut Vec<char>, seen: &mut HashSet<
 /// non-dot common character is still found when one exists.
 ///
 /// If none is accepted, the characters just outside each class range are tried
-/// ([`boundary_chars`]). That finds a common character for negated classes that
-/// exclude the whole fallback alphabet.
+/// ([`boundary_chars`]). That finds a common character for classes that share no
+/// endpoint and nothing in the fallback alphabet.
 fn common_char(p1: &CharPred, p2: &CharPred, ci: bool, disallow_dot: bool) -> Option<char> {
     let mut cands: Vec<char> = Vec::new();
     let mut seen: HashSet<char> = HashSet::new();
@@ -674,7 +688,7 @@ fn common_char(p1: &CharPred, p2: &CharPred, ci: bool, disallow_dot: bool) -> Op
     cands
         .into_iter()
         .find(|&c| ok(c))
-        .or_else(|| boundary_chars(p1, p2).into_iter().find(|&c| ok(c)))
+        .or_else(|| boundary_chars(p1, p2, ci).into_iter().find(|&c| ok(c)))
 }
 
 /// Characters that cannot appear in a returned segment, or would be read back as
@@ -685,12 +699,16 @@ const GLOB_SPECIAL: &[char] = &['/', '*', '?', '[', ']', '{', '}', ',', '\\'];
 /// set of intervals that has a common point has one at such a boundary or at an
 /// endpoint, so these decide the cases the fixed alphabet cannot. Plain
 /// characters come first, so a witness avoids glob syntax when it can.
-fn boundary_chars(p1: &CharPred, p2: &CharPred) -> Vec<char> {
+///
+/// Under `ci`, a range that covers `A` to `Z` covers `a` to `z` too, so a gap can
+/// open at `{` with no range that ends beside it, as in `[!\0-`]`. No other edge
+/// of the two alphabets needs this: the gaps there hold a digit or `_`, from the
+/// fallback alphabet, or end beside a range as written.
+fn boundary_chars(p1: &CharPred, p2: &CharPred, ci: bool) -> Vec<char> {
     let mut plain = Vec::new();
     let mut special = Vec::new();
-    let mut add = |cp: Option<u32>| {
-        // `from_u32` rejects out-of-range code points and lone surrogates.
-        if let Some(c) = cp.and_then(char::from_u32) {
+    let mut add = |c: Option<char>| {
+        if let Some(c) = c {
             if GLOB_SPECIAL.contains(&c) {
                 special.push(c);
             } else {
@@ -701,10 +719,15 @@ fn boundary_chars(p1: &CharPred, p2: &CharPred) -> Vec<char> {
     for p in [p1, p2] {
         if let CharPred::Class { ranges, .. } = p {
             for r in ranges {
-                add((r.hi as u32).checked_add(1));
-                add((r.lo as u32).checked_sub(1));
+                // A `char` range steps over the surrogates: U+E000 is next
+                // after U+D7FF.
+                add((r.hi..=char::MAX).nth(1));
+                add(('\0'..=r.lo).nth_back(1));
             }
         }
+    }
+    if ci {
+        add(Some('{'));
     }
     plain.extend(special.into_iter().filter(|&c| c != '/'));
     plain
@@ -736,10 +759,9 @@ impl SegmentMatcher {
     ///
     /// The answer [`common_segment`] gives against a literal matcher for `seg`,
     /// found by running the NFA over `seg` directly: a set of live states
-    /// advanced one character at a time, so the cost is bounded by
-    /// `seg.len()` times the matcher's size, with no backtracking. The
-    /// leading-dot rule is the one `common_segment` applies at position 0: a
-    /// `.` there needs an edge with `dot_at_start`.
+    /// advanced one character at a time, so the cost is linear in `seg.len()`,
+    /// with no backtracking. The leading-dot rule is the one `common_segment`
+    /// applies at position 0: a `.` there needs an edge with `dot_at_start`.
     pub(crate) fn accepts(&self, seg: &str, opts: &Options) -> bool {
         let ci = opts.case_insensitive;
         match &self.shape {
@@ -794,8 +816,7 @@ impl SegmentMatcher {
 /// segment is empty, and an empty FINAL witness segment round-trips through
 /// [`crate::parse`] and vanishes — yielding a path that matches neither side. So
 /// `""` is held back as a fallback and returned only when the two share nothing
-/// else (which a pattern segment that can only be empty, such as `{,x}` or the
-/// empty segment of `a//b`, still needs).
+/// else (such as `{,x}` and `{,y}`, or `*` and the empty segment of `a//b`).
 pub(crate) fn common_segment(
     m1: &SegmentMatcher,
     m2: &SegmentMatcher,

@@ -13,7 +13,8 @@ story-shots <package dir> --a11y [--include p1,p2] [--exclude p3] [--settle-ms N
 story-shots <package dir> --walk [--include p1,p2] [--exclude p3] [--settle-ms N]
 ```
 
-Pass one of `--update`, `--a11y` and `--walk`. `--include`, `--exclude` and `--settle-ms` work as
+Pass one of `--update`, `--a11y` and `--walk`. To scan in the same run as the screenshot check, see
+[Shots and scan in one run](#shots-and-scan-in-one-run). `--include`, `--exclude` and `--settle-ms` work as
 they do for the screenshot check, and a story with `parameters.screenshot.skip` is left out of
 both modes.
 
@@ -80,6 +81,29 @@ set to `todo` is reported there and does not fail the run.
 
 Keep the pinned axe-core on the version your `@storybook/addon-a11y` resolves to. If the two
 differ, a rule can fire in one and not in the other.
+
+### Shots and scan in one run
+
+Opening a story and letting it settle takes most of the time of either check. A package that gates
+on both can pay for it once:
+
+```sh
+story-shots <package dir> --with-a11y
+story-shots <package dir> --update --with-a11y
+```
+
+Each story is opened once, shot, then scanned, so axe-core cannot touch the shot. A story with
+`parameters.screenshot.narrow` is opened once more for its narrow shot, which is not scanned, as
+under `--a11y`.
+
+The scan follows the same parameters and writes the same report as `--a11y`, to the same place;
+the shots go where the screenshot check puts them. The run fails if a shot differs or a story set to `error` has a violation. A story that
+errors, or whose shot differs, is still scanned, so one run reports both. With `--update`, a
+violation fails the run after the baselines are written, and like any failed update it deletes no
+baselines.
+
+To move from two runs to one, add `--with-a11y` to the check script and drop the separate `--a11y`
+run. A cached check task then has `test-results/story-a11y/` among its outputs as well.
 
 ## The keyboard walk
 

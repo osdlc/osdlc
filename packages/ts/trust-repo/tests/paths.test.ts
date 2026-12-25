@@ -4,7 +4,8 @@
  */
 
 import { afterEach, describe, expect, test } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -13,7 +14,10 @@ import {
   expandTrustPath,
   normalizeTrustPath,
   pathGlobToRegExp,
+  policyDecision,
+  resolveExecGate,
   resolveTrustRoot,
+  trustStore,
 } from '../src/index.ts'
 
 const dirs: string[] = []
@@ -172,5 +176,60 @@ describe.skipIf(process.platform === 'win32')('a `..` after a symlink', () => {
     const base = linked()
     expect(await expandTrustPath(`${base}/link/../app/**`, base)).toBe(`${base}/other/app/**`)
     expect(await expandTrustPath(`~/link/../app`, base)).toBe(`${base}/other/app`)
+  })
+})
+
+/**
+ * Makes `good`, and an untrusted `bad` whose folders go deeper than `PATH_MAX`. The kernel opens
+ * `bad/evil` as a folder inside `bad`, though its links read as text name `good`, and
+ * `bad/s/s/s/out` as `good`.
+ */
+function foldersDeeperThanPathMax(base: string): void {
+  mkdirSync(join(base, 'good'))
+  mkdirSync(join(base, 'bad'))
+  const script = String.raw`set -e; top=$PWD; d=$(printf 'd%.0s' $(seq 200)); up=$(printf '../%.0s' $(seq 26))
+for i in 1 2 3; do mkdir -p $d/$d/$d/$d/$d/$d/$d/$d; ln -s $d/$d/$d/$d/$d/$d/$d/$d s; cd -P s; done
+ln -s "$top/../good" out; mkdir -p in/x/y; ln -s in/x/y hop
+cd "$top"; mkdir $d/good; ln -s s/s/s/hop/"$up"good evil`
+  execFileSync('bash', ['-c', script], { cwd: join(base, 'bad') })
+  const id = (path: string) => statSync(join(base, path)).ino
+  expect(id('bad/evil')).toBe(id(`bad/${'d'.repeat(200)}/good`))
+  expect(id('bad/s/s/s/out')).toBe(id('good'))
+}
+
+describe.runIf(process.platform === 'linux')('folders deeper than PATH_MAX', () => {
+  test('a root whose real path is too long is refused', async () => {
+    const base = realpathSync(tmp())
+    try {
+      foldersDeeperThanPathMax(base)
+      const store = trustStore({ tool: 'tooly', dir: join(base, 'store') })
+      await store.trust(join(base, 'good'))
+      const typed = `bad/s/s/s/hop/${'../'.repeat(26)}good`
+      for (const root of ['bad/evil', typed, 'bad/s/s/s'].map((path) => `${base}/${path}`)) {
+        expect(statSync(root).isDirectory()).toBe(true)
+        const refused = { name: 'PathError', kind: 'unresolvable' }
+        await expect(store.isTrusted(root)).rejects.toMatchObject(refused)
+        await expect(store.trust(root)).rejects.toMatchObject(refused)
+        await expect(store.untrust(root)).rejects.toMatchObject(refused)
+        await expect(resolveExecGate(store, { root, configured: true })).rejects.toMatchObject(
+          refused,
+        )
+      }
+      expect(await store.isTrusted(join(base, 'good'))).toBe(true)
+      expect(await store.isTrusted(join(base, 'bad'))).toBe(false)
+      // One pattern that leads there, or a name no folder can have, matches nothing.
+      const paths = [`${base}/bad/evil`, `${base}/${'n'.repeat(300)}/**`, `${base}/other/*`]
+      const decide = (root: string) =>
+        policyDecision(
+          join(base, root),
+          { paths, owners: [] },
+          { expandPath: (p) => expandTrustPath(p, base) },
+        )
+      expect(await decide('good')).toEqual({ trusted: false, by: null })
+      expect(await decide('other/app')).toMatchObject({ trusted: true, rule: `${base}/other/*` })
+    } finally {
+      // `rmSync` cannot remove folders this deep.
+      execFileSync('rm', ['-rf', join(base, 'bad')])
+    }
   })
 })

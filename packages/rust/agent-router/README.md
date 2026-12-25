@@ -23,7 +23,12 @@ Rust host resolves the same references and profiles as a TypeScript one. Interna
 | `binding` | `binding.ts` | `resolve_binding`: a named profile, an inline profile list or one reference |
 | `routing` | `routing.ts` | `parse_routing`, `match_rule`, `shadowed_rules`, `format_when` |
 
-Not mirrored: the author rule, the `config` subpath and the models.dev fetch (see below).
+Not mirrored: the author rule and the models.dev mapping (see below), the `config` subpath, the
+built-in catalogue (`SNAPSHOT_LAYER`, `BUILTIN_CATALOGUE`, `BUILTIN_QUERY`: a host passes every
+layer in), the catalogue diff (`diffCatalogues`, `tierTable`, `unclassifiedFamilies`), the launch
+mode (`launchMode`, `viaArgs`), the `router:` config block (`RouterConfigSchema`, `configLayer`,
+`mappingPolicy`), the detection report schemas, and the other zod schemas and patterns the package
+exports.
 
 ## How it stays true to the TypeScript
 
@@ -80,11 +85,10 @@ entry drops a tier's image models without a trace row, and a pinned image model 
   accept and reject cases.
 - `layer_catalogue` reports a row whose values do not fit the row type as a `problems` entry; the
   TypeScript passes it through.
-- Numbers: sizes are `u64`, so `ctx=9007199254740993k` or `ctx=99999999999999999999k` (which the
-  TypeScript rounds to a float) is not a size here. Schema integers (`context.default`/`max`,
-  `version`) must be JSON integers: `200000.0` and `1e6` pass zod's `.int()` but not serde's `u64`,
-  while Rust accepts a `u64` above 2^53 that zod rejects as unsafe. The suite comparison treats
-  numbers by value, so int-vs-float output and precision above 2^53 are not pinned.
+- Numbers: schema integers (`context.default`/`max`, `version`) must be JSON integers: `200000.0`
+  and `1e6` pass zod's `.int()` but not serde's `u64`, while Rust accepts a `u64` above 2^53 that
+  zod rejects as unsafe. The suite comparison treats numbers by value, so int-vs-float output and
+  precision above 2^53 are not pinned.
 - Regexes: JavaScript's `\d` is ASCII, the `regex` crate's is Unicode. The crate writes `[0-9]` so
   both match the same digits; write `[0-9]` in any regex added here.
 - Key order: a table keeps insertion order (`IndexMap`); JavaScript puts integer-like keys first.
@@ -97,16 +101,23 @@ entry drops a tier's image models without a trace row, and a pinned image model 
   value with `reference::model_problem` before passing pins in. `query_catalogue` takes them
   as given; the TypeScript rejects them in `RouterConfigSchema`.
 - A malformed merged row (for example an unknown `status` such as `beta`) is dropped with a
-  `problems` entry, where the TypeScript keeps it as current. Snapshot and machine layers are
+  `problems` entry, where the TypeScript keeps it as written. Snapshot and machine layers are
   guarded by `parse`, so this only bites a caller that skips it.
+- A `Binding` that is not an object does not deserialize; the TypeScript returns
+  `binding-invalid`.
+- Serde fills a derived struct from a JSON list by position. `SnapshotLayer::parse`,
+  `MachineCatalogue::parse` and `Binding` refuse a list in place of an object, as the TypeScript
+  does, and `layer_catalogue` reports one in a tool or model row as a `problems` entry. The other
+  types a host deserializes itself, such as `CatalogueLayer` with its offering rows,
+  `MappingPolicy` and `RouteRequest`, are plain serde, which can take one.
 - `layer_catalogue` does not require validated layers by type; pass layers through
   `SnapshotLayer::parse` / `MachineCatalogue::parse` first.
 - `CatalogueQuery` holds the catalogue and the routing policy (pins, chain order, classify rules)
   together, as `query.ts` does; later modules read policy from the query, not the catalogue.
 - The suite is the only spec, so a new Rust function needs a case in
   `packages/conformance/agent-router/` or it is not covered.
-- `RouterConfigSchema` (the `router:` config block) is not mirrored; it belongs to the config
-  subpath, which is out of scope.
+- `RouterConfigSchema` (the `router:` config block) is not mirrored: reading config is out of
+  scope here.
 - The author rule is not mirrored (only PR review uses it): no `authorRule`, `author` or
   `authorUnknown`, no `wait` or `person` outcome, no `step`, `authorStep`, `sameToolAsAuthor` or
   `modelMayMatchAuthor`. `ProfileSkipReason::AuthorTool` stays so the reason set equals the
@@ -123,9 +134,9 @@ entry drops a tier's image models without a trace row, and a pinned image model 
 - Shape errors report the first issue only; zod's `ProfilesConfigSchema` joins every issue, and
   `routing[i]: not a valid rule` does not say which field failed. Both are this crate's own text.
 - `RoutingWhen` (and `RouteRequest`, an alias of it) is `deny_unknown_fields`: an extra request
-  attribute is a deserialize error here and ignored by the TypeScript's structural types. An
-  explicit `null` is unset here (`Option`), while the TypeScript treats `profile: null` as a value
-  and reports `invalid-profile`. Rule parsing is unaffected (it checks keys by hand).
+  attribute is a deserialize error here and ignored by the TypeScript's structural types. A
+  request attribute that is `null` is unset, so it matches as it does in the TypeScript. Rule
+  parsing is unaffected (it checks keys by hand).
 - Profile order is the section's order, which needs `serde_json`'s `preserve_order` (declared in
   this crate's `Cargo.toml`; a vector with non-alphabetical names pins it). JavaScript puts
   integer-like profile names first (`{ "2": .., "1": .. }`); `IndexMap` does not, so which bad

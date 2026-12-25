@@ -119,7 +119,8 @@ replaced:
 2. **Rules for what logs hold that files seldom do.**
    - `Authorization` and `Cookie` headers, and `Bearer ...` tokens.
    - A value assigned to a secret-sounding name: `DB_PASSWORD=...`,
-     `DB_PASS=...`, `"api_key": "..."`, `client_secret: ...`. Under a
+     `DB_PASS=...`, `"api_key": "..."`, `client_secret: ...`, also when the
+     JSON is itself inside a string (`\"api_key\":\"...\"`). Under a
      password-like name, `password: correct horse battery staple` is redacted
      to the end of the line, spaces and all.
    - JWTs, provider API keys, PEM and PGP private key blocks, passwords inside
@@ -218,7 +219,8 @@ A cast (`rawOutput as Redacted`) still gets past it, so treat a cast to
   first time a text could hold a secret.
 - Text with no run of 16 or more non-space characters, no `://` and no `-----`
   skips secretlint, which is most of a chat transcript.
-- No built-in rule nests an unbounded quantifier. Each has a test that feeds
+- No built-in rule nests an unbounded quantifier, and a line is read a
+  bounded number of times to find where its quoted values end. Each has a test that feeds
   it 100 KiB of input built to make it backtrack and requires it to finish
   quickly.
 
