@@ -3540,6 +3540,9 @@ importers:
       '@osdlc/color':
         specifier: workspace:^
         version: link:../color
+      '@osdlc/command-palette':
+        specifier: workspace:^
+        version: link:../command-palette
       '@osdlc/gfm-table':
         specifier: workspace:^
         version: link:../gfm-table
