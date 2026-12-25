@@ -437,7 +437,8 @@ impl SharingRuntime {
     /// [`RuntimeError::Config`] when the stored config cannot be read, and
     /// [`RuntimeError::Devices`] when the device file cannot be read or
     /// written. If only writing failed, the running server refuses the device,
-    /// but the file still lists it, so it is accepted again after a restart.
+    /// but the file still lists it, so it is accepted again after a restart
+    /// unless a later call writes the file. Call this again to retry.
     pub async fn revoke_device(&self, id: &str) -> Result<bool, RuntimeError> {
         let this = self.share();
         let id = id.to_owned();

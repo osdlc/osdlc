@@ -6,7 +6,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -120,6 +120,8 @@ pub(crate) fn unix_now() -> u64 {
 pub(crate) struct Devices {
     dir: PathBuf,
     list: Mutex<Vec<Paired>>,
+    /// The file still lists a forgotten device, because writing it failed.
+    unsaved: AtomicBool,
 }
 
 impl Devices {
@@ -152,6 +154,7 @@ impl Devices {
         Ok(Self {
             dir: dir.to_owned(),
             list: Mutex::new(list),
+            unsaved: AtomicBool::new(false),
         })
     }
 
@@ -191,13 +194,14 @@ impl Devices {
 
     /// Forget every device `gone` picks; how many there were. They are
     /// forgotten here even when the file cannot be written, so the running
-    /// server refuses them either way.
+    /// server refuses them either way. The next call writes the file again.
     pub(crate) fn forget(&self, gone: impl Fn(&Device) -> bool) -> Result<usize, DevicesError> {
         let mut list = self.lock();
         let before = list.len();
         list.retain(|p| !gone(&p.device));
         let forgotten = before - list.len();
-        if forgotten > 0 {
+        if forgotten > 0 || self.unsaved.load(Ordering::Relaxed) {
+            self.unsaved.store(true, Ordering::Relaxed);
             self.save(&list)?;
         }
         Ok(forgotten)
@@ -222,7 +226,9 @@ impl Devices {
                 .collect(),
         };
         let text = serde_json::to_string_pretty(&stored)?;
-        token::persist(&self.dir, DEVICES_FILE, &text)
+        token::persist(&self.dir, DEVICES_FILE, &text)?;
+        self.unsaved.store(false, Ordering::Relaxed);
+        Ok(())
     }
 }
 
@@ -268,6 +274,28 @@ mod tests {
         };
         assert_eq!(again.list(), [expected]);
         assert!(again.lock()[0].hash == t1.hash());
+    }
+
+    #[test]
+    fn a_failed_write_is_retried_so_a_forgotten_device_does_not_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(DEVICES_FILE);
+        let devices = Devices::open(dir.path()).unwrap();
+        devices.pair("iPad", Grant::Admin).unwrap();
+        let listed = std::fs::read(&path).unwrap();
+
+        // A folder in the file's place makes the write fail.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(devices.forget(|_| true).is_err());
+        assert!(devices.list().is_empty());
+        assert!(devices.pair("Phone", Grant::Read).is_err());
+        assert!(devices.list().is_empty());
+
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, listed).unwrap();
+        assert_eq!(devices.forget(|_| true).unwrap(), 0);
+        assert!(Devices::open(dir.path()).unwrap().list().is_empty());
     }
 
     #[test]

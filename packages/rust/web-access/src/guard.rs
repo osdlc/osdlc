@@ -32,8 +32,8 @@
 //!    the same name, so opening another share link replaces it. A
 //!    [`Grant::Admin`] token sets its own cookie ([`admin_cookie_name`]), so
 //!    opening a full or read link does not replace it. On a public name, and
-//!    under [`crate::ServeOptions::tls`], the cookie carries `Secure`. [`GuardState::with_cookie_max_age`] gives a
-//!    non-admin cookie a lifetime.
+//!    under [`crate::ServeOptions::tls`], the cookie carries `Secure`.
+//!    [`GuardState::with_cookie_max_age`] gives a non-admin cookie a lifetime.
 //!    A paired device's own token ([`crate::SharingRuntime::pair_device`]) is
 //!    not accepted here, so it is never in a URL. With
 //!    [`GuardState::with_admin_over_public_only`], an admin token's link on a
