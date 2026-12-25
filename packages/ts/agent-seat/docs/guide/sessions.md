@@ -322,8 +322,11 @@ The session is named after the run, so a person can watch it with
 On `window` the person gets a window of their own instead, and your process keeps its terminal while
 it waits. The wait ends when the agent does, also when the person closes the window: the exit code is
 then the one of a hangup, 129, or what the agent chose. At the deadline the agent and what it started
-are stopped, and the window stays. Three things to know:
+are stopped, and the window stays. Four things to know:
 
+- When the system's process table cannot be read at the deadline, the launch throws instead: the agent
+  still runs, `onDeadline` is not called, and the error names the pid of the window's shell. Do not
+  launch again on that error without looking.
 - The window reports through a private folder under the system's temp folder, which is removed when
   the wait ends. It must be on the same machine as your process.
 - Its shell must be a POSIX one, such as zsh or bash. In another shell, fish for example, the line

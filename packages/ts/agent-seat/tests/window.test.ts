@@ -245,6 +245,26 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
     expect(waitDirs()).toEqual([])
   }, 20_000)
 
+  test('a process table that can be read again in time is no error', () => {
+    const path = process.env['PATH']
+    let failing = 0
+    const pause = (ms: number): void => {
+      // The short pauses come once the deadline has passed.
+      process.env['PATH'] = ms === 100 && ++failing >= 3 ? path : root
+      sleepSync(ms)
+    }
+    const host = makeWindowHost({ opener: background, sleep: pause })
+    const req = { cwd: root, argv: ['sleep', '44.7'], title: 't', wait: { timeoutMs: 600 } }
+    try {
+      expect(host.terminal!(req)).toBe(WAIT_TIMEOUT_EXIT)
+    } finally {
+      process.env['PATH'] = path
+    }
+    expect(failing).toBeGreaterThanOrEqual(3)
+    const left = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
+    expect(left.stdout.split('\n')).not.toContain('sleep 44.7')
+  }, 20_000)
+
   test('a command is stopped after something has cleared its folder', async () => {
     const file = join(root, 'cleared.txt')
     let pauses = 0

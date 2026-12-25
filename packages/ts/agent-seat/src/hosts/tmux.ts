@@ -525,10 +525,13 @@ export function makeTmuxHost(opts: {
 
   /** The sessions of a {@link sessionIdsArgv} listing, each with the id it stores, or ''. */
   const idRows = (stdout: string): { name: string; id: string }[] =>
-    stdout.split('\n').map((line) => {
-      const [name = '', id = ''] = line.trim().split('\t')
-      return { name, id }
-    })
+    stdout
+      .split('\n')
+      .map((line) => {
+        const [name = '', id = ''] = line.trim().split('\t')
+        return { name, id }
+      })
+      .filter((r) => r.name !== '')
 
   /** Those of `rows` opened for `sessionId`: see {@link listedName}. */
   const rowsOf = (rows: { name: string; id: string }[], sessionId: string): string[] => {
@@ -668,7 +671,8 @@ export function makeTmuxHost(opts: {
     const oneOfId = named || req.wait?.runId === undefined
     for (let n = 1; ; n++) {
       const name = n === 1 ? wanted : `${wanted}-${n}`
-      if (oneOfId && req.sessionId !== undefined) refuseOpen(req.sessionId, name, req.cwd)
+      // An empty id is stored on no session, so it would match every session without one.
+      if (oneOfId && req.sessionId) refuseOpen(req.sessionId, name, req.cwd)
       const res = runner().run(createArgv(req, name), { cwd: req.cwd, timeoutMs: 60_000 })
       if (ran(res)) return name
       if (!named || n >= MAX_NAME_TRIES || !/duplicate session: /.test(res.stderr)) {

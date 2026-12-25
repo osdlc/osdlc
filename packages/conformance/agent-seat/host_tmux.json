@@ -4904,6 +4904,82 @@
           ]
         },
         {
+          "name": "an empty session id is not looked for",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd--e3b0c442",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "sd--e3b0c442",
+                  "@agent-seat-session",
+                  ""
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "sessionId": ""
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd--e3b0c442",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "sd--e3b0c442",
+                  "@agent-seat-session",
+                  ""
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "an empty name is no name",
           "input": {
             "script": [

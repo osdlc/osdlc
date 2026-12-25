@@ -19,7 +19,9 @@ import { pidAlive } from '../util.ts'
 const POLL_MS = 500
 /** How long the command has to end after a hangup, at the deadline, before it is killed. */
 const HANGUP_GRACE_MS = 3_000
-/** The pause between looks during that time. */
+/** How long a process table that cannot be read is tried again. */
+const TABLE_RETRY_MS = 3_000
+/** The pause between looks during either. */
 const GRACE_POLL_MS = 100
 
 /**
@@ -109,35 +111,46 @@ export interface WaitClock {
 }
 
 /**
+ * {@link descendants} of the window's `shell`, trying again for {@link TABLE_RETRY_MS}; none when
+ * the shell has ended.
+ *
+ * @throws when the table cannot be read and the shell runs on, since what it runs is then unknown.
+ */
+function findCommand(shell: number, clock: WaitClock): number[] {
+  const until = clock.now() + TABLE_RETRY_MS
+  for (;;) {
+    const found = descendants(shell)
+    if (found !== null) return found
+    if (!pidAlive(shell)) return []
+    if (clock.now() >= until) {
+      throw new Error(
+        `the wait reached its deadline, but the process table could not be read, so what runs under the window's shell (pid ${shell}) was not stopped`,
+      )
+    }
+    clock.sleep(GRACE_POLL_MS)
+  }
+}
+
+/**
  * Ends the command of the window reporting to `dir`: a hangup, as closing the window sends, and a
  * kill for what is left after {@link HANGUP_GRACE_MS}. The window itself stays. `known` is the
  * shell that runs the command, or null when it has not reported.
  *
- * @throws when the process table cannot be read, so the command cannot be found. Its shell is left
- * alone then: without it nothing would lead to the command.
+ * @throws when the command cannot be found ({@link findCommand}). Its shell is left alone then:
+ * without it nothing would lead to the command.
  */
 function stopCommand(dir: string, known: number | null, clock: WaitClock): void {
   const shell = known ?? closeWaitDir(dir)
   if (shell === null) return
-  const until = clock.now() + HANGUP_GRACE_MS
-  let running = descendants(shell)
-  while (running === null && clock.now() < until) {
-    clock.sleep(GRACE_POLL_MS)
-    running = descendants(shell)
-  }
-  if (running === null) {
-    if (!pidAlive(shell)) return
-    throw new Error(
-      `the wait reached its deadline, but the process table could not be read, so what runs under the window's shell (pid ${shell}) was not stopped`,
-    )
-  }
+  const running = findCommand(shell, clock)
   signal(running, 'SIGHUP')
+  const until = clock.now() + HANGUP_GRACE_MS
   // The subshell has ended once it has reported; until then it may be about to start the command.
   const open = (): boolean => readNumber(dir, 'exit') === null && pidAlive(shell)
   while ((open() || running.some(pidAlive)) && clock.now() < until) clock.sleep(GRACE_POLL_MS)
-  const left = [...running.filter(pidAlive), ...(descendants(shell) ?? [])]
   // The subshell first, so that it starts nothing more.
-  signal(open() ? [shell, ...left] : left, 'SIGKILL')
+  const left = open() ? [shell, ...findCommand(shell, clock)] : []
+  signal([...left, ...running.filter(pidAlive)], 'SIGKILL')
 }
 
 /**

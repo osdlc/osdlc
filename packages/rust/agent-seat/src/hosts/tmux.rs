@@ -478,6 +478,7 @@ fn id_rows(stdout: &str) -> Vec<(&str, &str)> {
             let name = cells.next().unwrap_or_default();
             (name, cells.next().unwrap_or_default())
         })
+        .filter(|(name, _)| !name.is_empty())
         .collect()
 }
 
@@ -614,7 +615,12 @@ impl TmuxHost {
         let wanted = requested_name(req);
         let named = caller_name(req.name.as_deref()).is_some();
         let is_run = req.wait.as_ref().is_some_and(|w| w.run_id.is_some());
-        let one_of_id = req.session_id.as_ref().filter(|_| named || !is_run);
+        // An empty id is stored on no session, so it would match every session
+        // without one.
+        let one_of_id = req
+            .session_id
+            .as_ref()
+            .filter(|id| !id.is_empty() && (named || !is_run));
         let mut n = 1;
         loop {
             let name = match n {

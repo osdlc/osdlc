@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::fs::DirBuilder;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use command_seam::{ran, shell_quote};
@@ -22,7 +23,9 @@ const POLL_MS: u64 = 500;
 /// How long the command has to end after a hangup, at the deadline, before it
 /// is killed.
 const HANGUP_GRACE_MS: i64 = 3_000;
-/// The pause between looks during that time.
+/// How long a process table that cannot be read is tried again.
+const TABLE_RETRY_MS: i64 = 3_000;
+/// The pause between looks during either.
 const GRACE_POLL_MS: u64 = 100;
 
 /// `shell_command` as a line that reports to `dir`, for a POSIX shell. It runs
@@ -42,7 +45,7 @@ pub fn window_wait_command(shell_command: &str, dir: &Path) -> String {
 }
 
 /// Every process with its parent, or `None` when they cannot be read.
-type ReadTable = fn() -> Option<Vec<(i32, i32)>>;
+type ReadTable = Arc<dyn Fn() -> Option<Vec<(i32, i32)>> + Send + Sync>;
 
 /// The pause, the clock and the process table of a wait; tests replace them.
 #[derive(Default)]
@@ -67,7 +70,10 @@ impl WaitClock {
     /// The processes under `root`, without it; `None` when the table cannot be
     /// read.
     fn descendants(&self, root: i32) -> Option<BTreeSet<i32>> {
-        let rows = self.table.unwrap_or(read_table)()?;
+        let rows = match &self.table {
+            Some(f) => f(),
+            None => read_table(),
+        }?;
         let mut found = BTreeSet::from([root]);
         // A table can list a child before its parent, so go over it until
         // nothing is added.
@@ -82,6 +88,31 @@ impl WaitClock {
         }
         found.remove(&root);
         Some(found)
+    }
+
+    /// [`WaitClock::descendants`] of the window's `shell`, trying again for
+    /// [`TABLE_RETRY_MS`]; none when the shell has ended.
+    ///
+    /// # Errors
+    ///
+    /// When the table cannot be read and the shell runs on, since what it runs
+    /// is then unknown.
+    fn find_command(&self, shell: i32) -> Result<BTreeSet<i32>, HostError> {
+        let until = self.now().saturating_add(TABLE_RETRY_MS);
+        loop {
+            if let Some(found) = self.descendants(shell) {
+                return Ok(found);
+            }
+            if !alive(shell) {
+                return Ok(BTreeSet::new());
+            }
+            if self.now() >= until {
+                return Err(HostError::launch(format!(
+                    "the wait reached its deadline, but the process table could not be read, so what runs under the window's shell (pid {shell}) was not stopped"
+                )));
+            }
+            self.sleep(GRACE_POLL_MS);
+        }
     }
 }
 
@@ -204,40 +235,28 @@ fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) {
 ///
 /// # Errors
 ///
-/// When the process table cannot be read, so the command cannot be found. Its
-/// shell is left alone then: without it nothing would lead to the command.
+/// When the command cannot be found ([`WaitClock::find_command`]). Its shell is
+/// left alone then: without it nothing would lead to the command.
 fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<(), HostError> {
     let Some(shell) = known.or_else(|| dir.close()) else {
         return Ok(());
     };
-    let until = clock.now().saturating_add(HANGUP_GRACE_MS);
-    let mut found = clock.descendants(shell);
-    while found.is_none() && clock.now() < until {
-        clock.sleep(GRACE_POLL_MS);
-        found = clock.descendants(shell);
-    }
-    let Some(running) = found else {
-        if !alive(shell) {
-            return Ok(());
-        }
-        return Err(HostError::launch(format!(
-            "the wait reached its deadline, but the process table could not be read, so what runs under the window's shell (pid {shell}) was not stopped"
-        )));
-    };
+    let running = clock.find_command(shell)?;
     signal(running.iter().copied(), Stop::Hangup);
+    let until = clock.now().saturating_add(HANGUP_GRACE_MS);
     // The subshell has ended once it has reported; until then it may be about
     // to start the command.
     let open = || dir.number("exit").is_none() && alive(shell);
     while (open() || running.iter().any(|p| alive(*p))) && clock.now() < until {
         clock.sleep(GRACE_POLL_MS);
     }
-    let left = running.into_iter().filter(|p| alive(*p));
-    let left: BTreeSet<i32> = left
-        .chain(clock.descendants(shell).unwrap_or_default())
-        .collect();
-    // The subshell first, so that it starts nothing more.
-    signal(open().then_some(shell), Stop::Kill);
-    signal(left, Stop::Kill);
+    if open() {
+        let found = clock.find_command(shell)?;
+        // The subshell first, so that it starts nothing more.
+        signal([shell], Stop::Kill);
+        signal(found, Stop::Kill);
+    }
+    signal(running.into_iter().filter(|p| alive(*p)), Stop::Kill);
     Ok(())
 }
 
@@ -287,7 +306,6 @@ pub(crate) fn wait_for_window(
 #[cfg(all(test, unix))]
 mod tests {
     use std::fs;
-    use std::sync::Arc;
     use std::sync::atomic::AtomicU32;
     use std::time::{Duration, Instant};
 
@@ -405,13 +423,64 @@ mod tests {
         let dir = WaitDir::make().expect("a folder");
         started(&dir, "sleep 5");
         let clock = WaitClock {
-            table: Some(|| None),
+            table: Some(Arc::new(|| None)),
             ..Default::default()
         };
         let err = wait_for_window(&dir, &within(100), &clock).expect_err("not stopped");
         let shell = dir.number("pid").expect("the shell");
         assert!(err.to_string().contains(&format!("(pid {shell})")), "{err}");
         assert!(alive(shell), "the shell still leads to the command");
+        assert!(stop_command(&dir, Some(shell), &WaitClock::default()).is_ok());
+        assert!(!alive(shell));
+    }
+
+    #[test]
+    fn a_table_that_can_be_read_again_leaves_the_command_its_time_to_end() {
+        let dir = WaitDir::make().expect("a folder");
+        let ended = dir.path().join("ended");
+        let quoted = shell_quote(&ended.to_string_lossy());
+        started(
+            &dir,
+            &format!("sh -c \"trap 'sleep 0.5; echo x > {quoted}; exit 3' HUP; sleep 1 & wait\""),
+        );
+        let reads = AtomicU32::new(0);
+        // The clock runs past the time for the hangup before the table is read.
+        let ahead = Arc::new(AtomicU32::new(0));
+        let skip = ahead.clone();
+        let clock = WaitClock {
+            now: Some(Arc::new(move || {
+                now_ms() + i64::from(ahead.load(Ordering::Relaxed))
+            })),
+            table: Some(Arc::new(move || {
+                if reads.fetch_add(1, Ordering::Relaxed) == 0 {
+                    return None;
+                }
+                skip.store(10_000, Ordering::Relaxed);
+                read_table()
+            })),
+            ..Default::default()
+        };
+        let code = wait_for_window(&dir, &within(300), &clock);
+        assert_eq!(code.ok(), Some(WAIT_TIMEOUT_EXIT));
+        assert_eq!(dir.number("exit"), Some(3), "it ended by itself");
+        assert!(ended.exists());
+    }
+
+    #[test]
+    fn a_shell_that_runs_on_is_not_killed_when_the_table_fails_later() {
+        let dir = WaitDir::make().expect("a folder");
+        started(&dir, "sh -c \"trap '' HUP; sleep 9\"");
+        let shell = dir.number("pid").expect("the shell");
+        let reads = AtomicU32::new(0);
+        let clock = WaitClock {
+            table: Some(Arc::new(move || {
+                let first = reads.fetch_add(1, Ordering::Relaxed) == 0;
+                first.then(read_table).flatten()
+            })),
+            ..Default::default()
+        };
+        assert!(wait_for_window(&dir, &within(300), &clock).is_err());
+        assert!(alive(shell));
         assert!(stop_command(&dir, Some(shell), &WaitClock::default()).is_ok());
         assert!(!alive(shell));
     }
