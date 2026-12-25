@@ -351,10 +351,17 @@ export const DescriptorCandidateSchema = z
       .optional()
       .describe("Environment entries for `command`, such as `{ GOMODCACHE: '{path}' }`."),
     removes: z
-      .enum(['unused', 'all'])
+      .enum(['unused', 'old', 'all'])
       .optional()
       .describe(
-        '`unused`: the command removes only what nothing uses (a prune), with no idle check. `all`: it empties the folder (a wipe).',
+        '`unused`: the command removes only what nothing uses (a prune), with no idle check. `old`: it removes only what is older than an age the command sets (a prune by age), with no idle check. `all`: it empties the folder (a wipe).',
+      ),
+    minVersion: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/, 'must be a version such as 1.4.4')
+      .optional()
+      .describe(
+        "The first version of the command's program that has this command, such as `1.4.4`. The program's `--version` is read once per survey; an older one, one that prints no version, or one whose `--version` fails or times out, counts as not on PATH.",
       ),
     held: z.boolean().optional().describe("True: left out of the default, even when it's idle."),
   })
@@ -363,6 +370,7 @@ export const DescriptorCandidateSchema = z
       command: ['removes'],
       removes: ['command'],
       env: ['command'],
+      minVersion: ['command'],
       maxEntries: ['glob'],
     },
     not: { required: ['command', 'glob'] },
@@ -377,7 +385,7 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
   const hasPath = (v: unknown) => typeof v === 'string' && v.includes('{path}')
   if (c['command'] !== undefined) {
     if (c['glob'] !== undefined) at('glob', "can't be combined with command")
-    if (c['removes'] === undefined) at('removes', 'required with command: unused or all')
+    if (c['removes'] === undefined) at('removes', 'required with command: unused, old or all')
     const named =
       !Array.isArray(c['command']) ||
       c['command'].some(hasPath) ||
@@ -435,6 +443,7 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
   } else {
     if (c['removes'] !== undefined) at('removes', 'only with command')
     if (c['env'] !== undefined) at('env', 'only with command')
+    if (c['minVersion'] !== undefined) at('minVersion', 'only with command')
   }
   if (c['maxEntries'] !== undefined && c['glob'] === undefined) at('maxEntries', 'only with glob')
   // A descriptor cannot say its data belongs to something gone, so `none` is a prune's alone.

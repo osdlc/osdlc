@@ -1,0 +1,496 @@
+{
+  "id": "discuss-cache-version-prune",
+  "title": "workstation-cleaner: version-aware pruning of package caches",
+  "summary": "Delete old versions in bun's cache (then npm and yarn) but keep what lockfiles under the targets name and the newest per package. Prior art, options, the rule, safety and seven decisions.",
+  "created": "2026-12-24",
+  "revision": 2,
+  "repo": {
+    "remote": "https://github.com/osdlc/osdlc",
+    "commit": "db8ce6b56"
+  },
+  "blocks": [
+    {
+      "id": "superseded",
+      "type": "prose",
+      "title": "Superseded",
+      "text": "The owner decided on 2026-12-24 not to build the version-aware plugin now. workstation-cleaner ships a `bun` descriptor instead, which runs bun's own `bun pm cache prune --max-age 30` (bun 1.4.4 or later; an older bun is listed with a no-prune-tool protest and left alone). This design is kept as backlog item B-0003, deferred until re-downloads become a real cost."
+    },
+    {
+      "id": "problem",
+      "type": "prose",
+      "title": "The problem",
+      "text": "Package caches keep every version they ever downloaded. On the owner's machine `~/.bun/install/cache` is 6.3 GB and holds 2,555 package versions. 557 packages have more than one version, 1,045 extra versions in all. The owner mostly uses the latest versions, so the old ones are waste, but a version that a project still uses must stay.\n\nworkstation-cleaner can clean a cache today only by age or by the tool's own prune. It cannot tell which versions are still in use, and it has no plugin for bun.\n\nConstraints: the cleaner's model holds (one plan, objections, re-check, receipt). Deleting a cache entry costs a download, never user data. Tests use fixture caches only; nothing reads or deletes under the real `~/.bun` or `~/.npm` except a read-only look at the layout. bun comes first because its cache has one folder per version; npm, pnpm and yarn may follow."
+    },
+    {
+      "id": "today",
+      "type": "prose",
+      "title": "How the cleaner works today",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/descriptors/npm.yaml"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/descriptors/pnpm.yaml"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/descriptors/gradle.yaml"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/descriptor/schema.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/toolchains.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/README.md"
+        }
+      ],
+      "text": "I read `descriptors/*.yaml`, `src/descriptor/schema.ts`, `src/descriptor/engine.ts`, `src/toolchains.ts`, `src/artifacts.ts`, `src/types.ts` and the README at db8ce6b56 (package version 0.10.9).\n\n- A descriptor candidate is one of three things: a whole folder removed once idle (npm, yarn), a tool's prune command with `removes: unused` (pnpm `store prune`, uv `cache prune`), or a `glob` whose matches are candidates of their own, each removed once idle (gradle `*/`, huggingface `models--*/`). Past `maxEntries` (200) the matches are combined into one candidate. So per-entry selection exists, but only by idle time. No descriptor can read a lockfile or compare versions.\n- The `toolchains` code plugin is the closest prior art inside the package. It lists rustup, nvm and Volta versions, reads the pin files (`rust-toolchain`, `.nvmrc`, `package.json` `volta.node`) of every checkout under the targets and their worktrees, and proposes only the versions nothing pins. A pin file it cannot read keeps every version of that tool. With no targets given it proposes nothing.\n- A path candidate has one `path`, an `evidence` record for the re-check, a `name` that `spare` matches, and a `costDescription`.\n\nTwo points in the task brief are out of date: the cleaner does have per-entry candidates (`glob`), and bun has a prune command since 1.4.4 (see prior art). This machine has bun 1.4.2, which does not have it."
+    },
+    {
+      "id": "bun-layout",
+      "type": "prose",
+      "title": "bun's cache layout",
+      "text": "Read from bun's PR #42592 and a read-only listing of the cache root:\n\n- `<name>@<version>@@@<N>`: one folder per version, such as `zod@4.6.7@@@1`. A package from another registry has a registry hash: `<name>@<version>@@<hash>@@@<N>`. Scoped packages sit one level down: `@clack/core@1.6.0@@@1`.\n- `<name>/<version>@@@<N>`: an index folder per package, with one symlink per cached version that points at the version folder.\n- Left alone by any rule: `links/` (the global store of `globalStore = true` installs, live symlink targets), `@T@`, `@G@`, `@GH@` entries (tarball, git and GitHub packages), `*.npm` manifest files, `.bunx-*`, `*.lock` files and the `@t@` transpiler cache.\n- bun never touches an entry when it installs from it. A folder's mtime is its download time. On macOS bun clones files into `node_modules`, so a removed entry frees its full size and breaks no install. On Linux it hard-links them, so a version that a `node_modules` still holds frees less than its size."
+    },
+    {
+      "id": "prior-art",
+      "type": "table",
+      "title": "Prior art",
+      "columns": [
+        {
+          "id": "tool",
+          "title": "Tool"
+        },
+        {
+          "id": "keeps",
+          "title": "What it keeps"
+        },
+        {
+          "id": "signal",
+          "title": "Signal"
+        },
+        {
+          "id": "fit",
+          "title": "What we take from it"
+        }
+      ],
+      "rows": [
+        {
+          "id": "pa-bun",
+          "cells": {
+            "tool": "bun `pm cache prune --max-age <days> --dry-run` (1.4.4+, oven-sh/bun#42592, docs pm.mdx)",
+            "keeps": "entries younger than 30 days; links/, git clones, manifests",
+            "signal": "download time (atime on Linux relatime)",
+            "fit": "The age rule and the list of entries to leave alone. It does not look at lockfiles or keep the newest, so one row for it would still delete versions in use."
+          }
+        },
+        {
+          "id": "pa-bun-issues",
+          "cells": {
+            "tool": "oven-sh/bun#42586 (open), #19792 (closed)",
+            "keeps": "#19792 asked to remove a version no node_modules links to",
+            "signal": "links",
+            "fit": "Users want version-aware cleanup; bun shipped only age."
+          }
+        },
+        {
+          "id": "pa-bun-pack",
+          "cells": {
+            "tool": "bun `pm cache pack` (1.4.x)",
+            "keeps": "the entries a bun.lock needs",
+            "signal": "lockfile",
+            "fit": "bun itself maps a lockfile row to a cache entry; the same mapping keeps entries in use."
+          }
+        },
+        {
+          "id": "pa-pnpm",
+          "cells": {
+            "tool": "pnpm `store prune`",
+            "keeps": "what any project's node_modules links to",
+            "signal": "hard-link counts",
+            "fit": "Reference-based keep. Already a descriptor here."
+          }
+        },
+        {
+          "id": "pa-yarn",
+          "cells": {
+            "tool": "Yarn Classic `yarn-offline-mirror-pruning`",
+            "keeps": "what the project's yarn.lock names",
+            "signal": "lockfile",
+            "fit": "Direct precedent for keeping what lockfiles name. Berry has only `yarn cache clean` (all)."
+          }
+        },
+        {
+          "id": "pa-cargo",
+          "cells": {
+            "tool": "cargo `clean gc` (built in)",
+            "keeps": "entries used within max age",
+            "signal": "a last-use database cargo writes",
+            "fit": "The real fix is a tool that records last use. bun and npm do not."
+          }
+        },
+        {
+          "id": "pa-cargo-cache",
+          "cells": {
+            "tool": "cargo-cache `--keep-duplicate-crates N`; cleanpkgcache crate",
+            "keeps": "the newest N versions of each crate (cleanpkgcache: 2)",
+            "signal": "version order",
+            "fit": "Precedent for keep-newest-N."
+          }
+        },
+        {
+          "id": "pa-cacache",
+          "cells": {
+            "tool": "cacache `verify(cache, { filter })` (npm's cache library)",
+            "keeps": "index entries the filter accepts; GCs content no entry points to",
+            "signal": "index entry key and time",
+            "fit": "The way to do npm later: a filter over `make-fetch-happen:request-cache:<tarball url>` keys, then verify. npm's CLI does not expose the filter."
+          }
+        },
+        {
+          "id": "pa-mole",
+          "cells": {
+            "tool": "Mole (tw93/Mole), Kudu and similar Mac cleaners",
+            "keeps": "nothing: whole folders",
+            "signal": "none",
+            "fit": "No version-aware prior art among general cleaners."
+          }
+        },
+        {
+          "id": "pa-toolchains",
+          "cells": {
+            "tool": "this package's `toolchains` plugin",
+            "keeps": "versions a checkout under the targets pins, the default, and recently used ones",
+            "signal": "pin files, atime",
+            "fit": "The pattern to copy: read the targets' checkouts, keep what they name, refuse all when a pin cannot be read."
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule",
+      "type": "prose",
+      "title": "The selection rule, evaluated",
+      "text": "The proposed rule: keep every version a lockfile under the targets names, keep the newest N versions of each package, and delete the rest that are older than D days. I think it is right, with these details:\n\n1. **Lockfiles.** Read `bun.lock`, `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock` (Classic and Berry) in every checkout under the targets and in their worktrees, found the way `toolchains` finds pin files (git-listed files, the same depth limits). Also read `~/.bun/install/global/bun.lock`, for `bun add -g` packages. Any lockfile counts, not only bun's: a project may switch package manager. Only `name@version` is used; the registry suffix keeps registries apart.\n2. **Newest N.** Newest by semver order, not by folder date. A version that does not parse as semver is kept. Prereleases count as versions.\n3. **Age D.** By folder mtime, or atime where the mount records it (the `toolchains` mount check). Since mtime is download time, D does not say a version is unused. It protects a version a branch installed just now whose lockfile the targets do not hold.\n4. **Unknown means keep.** A lockfile that cannot be read (a binary `bun.lockb`, a parse error) refuses every candidate, as an unread pin does in `toolchains`. With no targets the plugin proposes nothing.\n\nWhat the rule cannot see: lockfiles on branches that are not checked out, and projects outside the targets. For those the cost is one download at the next install, and an `--offline` install fails. That is the `re-download` cost the cleaner already names."
+    },
+    {
+      "id": "safety",
+      "type": "prose",
+      "title": "Safety",
+      "text": "- **In use.** A running `bun` or `bunx` process refuses every candidate (`in-use`), as descriptors do: an install may be cloning from an entry, and bun takes no lock on the cache.\n- **Re-check.** Before each delete the plugin checks again that the folder is there with the same mtime and size, that no lockfile now names it (the lockfiles are read again once per clean, not once per row), and that the newest-N set has not changed.\n- **What is deleted.** Only folders that match `<name>@<version>@@…@@@<N>` inside the cache root, through `kit.remove`, and the one index symlink in `<name>/` that points at the folder. Nothing in the list of entries to leave alone, and no folder that is a symlink.\n- **Cost and size.** `re-download`. On Linux the size shown counts only files that no `node_modules` hard-links (link count 1), so the figure is what is freed.\n- **Dry run.** `survey` lists the rows and `clean` asks first, as for every plugin. The question below is how to show about a thousand rows.\n- **Tests.** Fixture caches built in a temp folder: version folders, index links, scoped and registry-hash names, `@T@` entries, `links/`, lockfiles of each format, a broken lockfile, and a running fake `bun`."
+    },
+    {
+      "id": "shape-tradeoffs",
+      "type": "tradeoffs",
+      "title": "Where the rule lives",
+      "question": "q-shape",
+      "scale": {
+        "min": 1,
+        "max": 5,
+        "better": "higher"
+      },
+      "criteria": [
+        {
+          "id": "c-safe",
+          "title": "Keeps versions in use",
+          "weight": 3
+        },
+        {
+          "id": "c-cost",
+          "title": "Cost to build and keep",
+          "weight": 2
+        },
+        {
+          "id": "c-reach",
+          "title": "Reaches npm and yarn later",
+          "weight": 1
+        },
+        {
+          "id": "c-fit",
+          "title": "Fits the cleaner's model",
+          "weight": 2
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "c-safe",
+          "option": "opt-plugin",
+          "score": 5,
+          "reason": "Reads lockfiles and re-checks per row."
+        },
+        {
+          "criterion": "c-safe",
+          "option": "opt-descriptor-prune",
+          "score": 1,
+          "reason": "Age only."
+        },
+        {
+          "criterion": "c-safe",
+          "option": "opt-descriptor-mode",
+          "score": 4
+        },
+        {
+          "criterion": "c-safe",
+          "option": "opt-upstream",
+          "score": 4
+        },
+        {
+          "criterion": "c-cost",
+          "option": "opt-plugin",
+          "score": 3
+        },
+        {
+          "criterion": "c-cost",
+          "option": "opt-descriptor-prune",
+          "score": 5
+        },
+        {
+          "criterion": "c-cost",
+          "option": "opt-descriptor-mode",
+          "score": 2,
+          "reason": "Schema, engine and docs change."
+        },
+        {
+          "criterion": "c-cost",
+          "option": "opt-upstream",
+          "score": 2,
+          "reason": "Rust in another project, plus a cleaner row."
+        },
+        {
+          "criterion": "c-reach",
+          "option": "opt-plugin",
+          "score": 4,
+          "reason": "Stores share the lockfile reader."
+        },
+        {
+          "criterion": "c-reach",
+          "option": "opt-descriptor-prune",
+          "score": 1
+        },
+        {
+          "criterion": "c-reach",
+          "option": "opt-descriptor-mode",
+          "score": 2,
+          "reason": "Only bun's layout fits a pattern."
+        },
+        {
+          "criterion": "c-reach",
+          "option": "opt-upstream",
+          "score": 1
+        },
+        {
+          "criterion": "c-fit",
+          "option": "opt-plugin",
+          "score": 5,
+          "reason": "Same pattern as toolchains."
+        },
+        {
+          "criterion": "c-fit",
+          "option": "opt-descriptor-prune",
+          "score": 4
+        },
+        {
+          "criterion": "c-fit",
+          "option": "opt-descriptor-mode",
+          "score": 3
+        },
+        {
+          "criterion": "c-fit",
+          "option": "opt-upstream",
+          "score": 3
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "type": "question",
+      "title": "Decisions",
+      "questions": [
+        {
+          "id": "q-shape",
+          "prompt": "Where should the version-aware rule live?",
+          "kind": "single",
+          "priority": "blocking",
+          "options": [
+            {
+              "id": "opt-plugin",
+              "title": "A built-in code plugin, `package-versions`, with bun as its first store",
+              "detail": "New `src/package-versions.ts` beside `toolchains`, reusing its checkout and worktree search (moved to a shared module) and the kit for in-use, sizes and removal. One candidate per version folder. Later stores (npm through cacache's filter, yarn Berry zips) plug into the same lockfile reader. Cost: about 600 to 900 lines with tests, a README section and a new plugin name. Breaks nothing. I suggest this: lockfile parsing and semver order are code, the cleaner already has the code-plugin pattern for exactly this (`toolchains`), and it keeps the descriptor schema stable."
+            },
+            {
+              "id": "opt-descriptor-prune",
+              "title": "A `bun.yaml` descriptor that runs `bun pm cache prune --max-age D`",
+              "detail": "About 30 lines, no new code. But it removes by age alone: versions in use go too, it ignores newest-N, it needs bun 1.4.4+ (this machine has 1.4.2), and `removes: unused` would be a false label. Worth adding later as a fallback for people without targets, not as the answer."
+            },
+            {
+              "id": "opt-descriptor-mode",
+              "title": "A new descriptor candidate mode, such as `versions: { pattern, keepLockfiles, keepNewest }`",
+              "detail": "Lets a YAML file describe any versioned cache. But the engine would have to parse four lockfile formats and order versions, the schema grows a mode only bun's layout fits (npm needs its index, Berry has hashed zip names), and descriptor-1 users get a feature that is mostly code anyway. Larger and less safe than a plugin."
+            },
+            {
+              "id": "opt-upstream",
+              "title": "Extend bun's own prune upstream (`--keep-lockfile`, `--keep-newest`)",
+              "detail": "Best for bun users at large, but slow, not ours to merge, and still needs a cleaner row to run it with the targets' lockfiles. Could follow the plugin, not replace it."
+            }
+          ],
+          "recommended": "opt-plugin",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-rule",
+          "prompt": "Is the selection rule right: keep what any lockfile under the targets names, keep the newest N per package, delete the rest older than D days?",
+          "kind": "single",
+          "priority": "blocking",
+          "options": [
+            {
+              "id": "rule-as-proposed",
+              "title": "Yes, all three parts",
+              "detail": "Lockfiles carry the safety, N a cushion for branches not checked out, D a cushion for fresh downloads."
+            },
+            {
+              "id": "rule-no-age",
+              "title": "Lockfiles and newest N only, no age",
+              "detail": "Deletes more at once. A version a branch installed today and whose lockfile is outside the targets goes, costing one download."
+            },
+            {
+              "id": "rule-no-newest",
+              "title": "Lockfiles and age only, no newest N",
+              "detail": "A package no lockfile names loses every version once old, even its latest."
+            }
+          ],
+          "recommended": "rule-as-proposed",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-n",
+          "prompt": "What default for N, the newest versions kept per package?",
+          "kind": "single",
+          "options": [
+            {
+              "id": "n-1",
+              "title": "1",
+              "detail": "Lockfiles already keep what is in use; the latest stays for a new project. Matches 'I mostly use latest'."
+            },
+            {
+              "id": "n-2",
+              "title": "2",
+              "detail": "As cleanpkgcache does. Keeps the previous version for a rollback; frees less."
+            },
+            {
+              "id": "n-3",
+              "title": "3"
+            }
+          ],
+          "recommended": "n-1",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-d",
+          "prompt": "What default for D, the minimum age in days before a version goes?",
+          "kind": "single",
+          "options": [
+            {
+              "id": "d-7",
+              "title": "7 days",
+              "detail": "Enough for a branch installed this week; mtime is download time, so a longer D keeps a month of superseded downloads."
+            },
+            {
+              "id": "d-30",
+              "title": "30 days",
+              "detail": "bun's own prune default. Keeps much more on a busy machine."
+            },
+            {
+              "id": "d-0",
+              "title": "0 (no age check)",
+              "detail": "Same as dropping the age part."
+            }
+          ],
+          "recommended": "d-7",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-unread",
+          "prompt": "When a lockfile under the targets cannot be read (binary bun.lockb, a parse error), what happens?",
+          "kind": "single",
+          "options": [
+            {
+              "id": "unread-refuse",
+              "title": "Every candidate is refused, with the file named",
+              "detail": "As `toolchains` does with an unread pin. Safe; the person fixes or excludes the file and sweeps again."
+            },
+            {
+              "id": "unread-protest",
+              "title": "Every candidate gets a protest that `--allow lockfile-unread` grants",
+              "detail": "Lets a person go on knowingly."
+            },
+            {
+              "id": "unread-note",
+              "title": "A note only; the file is skipped",
+              "detail": "Could delete versions that project uses (one download each)."
+            }
+          ],
+          "recommended": "unread-refuse",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-rows",
+          "prompt": "How should about a thousand removable versions show in the plan?",
+          "kind": "single",
+          "options": [
+            {
+              "id": "rows-version",
+              "title": "One candidate per version, `name` set to the package",
+              "detail": "Each row is checked and removed on its own, and `spare zod` keeps every zod version. The list is long; `survey` would group them by package in its text (a small change to the view). I suggest this."
+            },
+            {
+              "id": "rows-package",
+              "title": "One candidate per package, holding all its removable versions",
+              "detail": "About 557 rows. Needs a candidate with several paths, which the core's path checks do not have; the descriptor engine's combined candidate is the nearest model."
+            },
+            {
+              "id": "rows-one",
+              "title": "One candidate for the whole cache",
+              "detail": "One row, but no way to spare a package, and one changed entry blocks all."
+            }
+          ],
+          "recommended": "rows-version",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-name",
+          "prompt": "What should the plugin be called?",
+          "kind": "single",
+          "options": [
+            {
+              "id": "name-pv",
+              "title": "`package-versions`, with `stores: [bun]` now and npm and yarn later",
+              "detail": "One plugin, one set of settings (`keepNewest`, `minAgeDays`), kinds such as `bun-version:<path>`."
+            },
+            {
+              "id": "name-bun",
+              "title": "`bun`, and a separate plugin per store later",
+              "detail": "Simpler now; `npm` would clash with the npm descriptor's name."
+            }
+          ],
+          "recommended": "name-pv",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        },
+        {
+          "id": "q-missed",
+          "prompt": "What did I miss, or what else should the first PR cover?",
+          "kind": "text",
+          "status": "closed",
+          "resolution": "Superseded: the owner chose a bun descriptor that runs bun pm cache prune now, and deferred this design to backlog B-0003."
+        }
+      ]
+    }
+  ]
+}
