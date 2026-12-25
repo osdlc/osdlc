@@ -2,7 +2,7 @@
 //! `packages/conformance/yaml-splice/`.
 //!
 //! ```sh
-//! cargo run -p yaml-splice --example conformance-write
+//! cargo run -p yaml-splice --example yaml-splice-conformance-write
 //! ```
 //!
 //! - **Imported sections**, `load_accept.json` and `load_value.json`, come
@@ -70,7 +70,7 @@ fn main() -> ExitCode {
     match write() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("conformance-write: {err}");
+            eprintln!("yaml-splice-conformance-write: {err}");
             ExitCode::FAILURE
         }
     }

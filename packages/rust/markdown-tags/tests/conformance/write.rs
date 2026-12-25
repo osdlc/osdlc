@@ -2,7 +2,7 @@
 //! `packages/conformance/markdown-tags/suite.json`.
 //!
 //! ```sh
-//! cargo run -p markdown-tags --example conformance-write
+//! cargo run -p markdown-tags --example markdown-tags-conformance-write
 //! ```
 //!
 //! Inputs are written by hand in the suite. This rewrites every case's
@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     match write() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("conformance-write: {err}");
+            eprintln!("markdown-tags-conformance-write: {err}");
             ExitCode::FAILURE
         }
     }

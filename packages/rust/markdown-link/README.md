@@ -168,7 +168,7 @@ sits beside the crate, in
 [`packages/ts/markdown-link`](https://github.com/osdlc/osdlc/tree/main/packages/ts/markdown-link).
 Both run the family's conformance suite,
 `packages/conformance/markdown-link/suite.json`, whose expected values this
-crate writes (`cargo run -p markdown-link --example conformance-write`), so
+crate writes (`cargo run -p markdown-link --example markdown-link-conformance-write`), so
 the two agree on every case in it. Its offsets count UTF-16 code units, where the
 crate's count bytes.
 
