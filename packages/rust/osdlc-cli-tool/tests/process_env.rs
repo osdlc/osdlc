@@ -11,10 +11,13 @@ use cli_tool::{CapturedIo, Context};
 const NAME: &str = "CLI_TOOL_TEST_NOT_UTF8";
 const VALUE: &[u8] = b"caf\xe9";
 
-/// Runs only in the process that the test below starts.
+/// The child program of the test below.
 #[test]
-#[ignore = "started by a_real_variable_that_is_not_utf8_reaches_a_child"]
+#[ignore = "the child program of the other test here; does nothing when run by hand"]
 fn child() {
+    if std::env::var_os(NAME).is_none() {
+        return;
+    }
     let mut c = CapturedIo::default();
     let ctx = Context::from_process(&mut c.out, &mut c.err);
     assert_eq!(ctx.env(NAME), None);

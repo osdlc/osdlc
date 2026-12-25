@@ -271,9 +271,11 @@ impl CommandRunner for SpawnRunner {
 /// [`FakeRunner`](crate::testing::FakeRunner) in its place, an answer's key is
 /// the whole command line, program first.
 ///
-/// It is bound to no binary, so [`binary`](CommandRunner::binary) is `None` and
-/// the failures of [`run_checked`] show the program as the first argument. A
-/// call with no arguments starts nothing and is a failed spawn.
+/// It is bound to no binary, so [`binary`](CommandRunner::binary) is `None`. The
+/// text of a [`CommandFailed`] shows the program as the first word of the
+/// command line, and `failure.args[0]` holds it, but
+/// [`CommandFailure::message`] says "The command". A call with no arguments
+/// starts nothing and is a failed spawn.
 ///
 /// ```
 /// use command_seam::{args, CommandRunner, ProgramRunner, RunOptions};

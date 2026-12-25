@@ -171,7 +171,7 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 
 | TypeScript | Rust | Status |
 | --- | --- | --- |
-| `CommandRunner`, `spawnRunner` | `CommandRunner`, `SpawnRunner` | ported |
+| `CommandRunner`, `spawnRunner` | `CommandRunner`, `SpawnRunner` | ported; adds `ProgramRunner`, whose first argument is the program |
 | `CommandRunOptions` (cwd, env, input, timeoutMs, maxOutputBytes) | `RunOptions`, `EnvMode` | ported; env gains an explicit replace mode |
 | `CommandResult`, `neverExited`, `reason`, `signal`, `outputIncomplete` | `CommandResult`, `Outcome`, `Stop`, `StopReason` | ported as enums; adds `duration` |
 | `runChecked`, `CommandFailed` | `run_checked`, `CommandFailed` | ported, and stricter: an exit 0 with `output_incomplete` set fails too. The original returns it as a success, so a checked caller could parse part of an answer as all of it |

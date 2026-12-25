@@ -560,6 +560,11 @@ fn a_program_runners_failure_shows_the_program_once() {
     let err = run_checked(&ProgramRunner, &missing, &RunOptions::default()).unwrap_err();
     assert_eq!(err.failure.kind, CommandFailureKind::NotInstalled);
     assert_eq!(err.failure.binary, None);
+    assert_eq!(err.failure.args, missing);
+    assert_eq!(
+        err.failure.message,
+        "The command is not installed or not on PATH."
+    );
     let first = err.to_string().lines().next().unwrap().to_owned();
     assert_eq!(
         first,
