@@ -277,7 +277,9 @@ export interface HarnessProcess {
   conversationId: string | null
   /**
    * The caller's session id the process was started for: {@link SESSION_ID_ENV} in its
-   * environment, which every host sets on a session opened with an id. Null otherwise.
+   * environment, which every host sets on a session opened with an id. Null otherwise. On macOS
+   * it is read the same way as {@link HarnessProcess.env}, so it can hold the text of the next
+   * variable, a secret included.
    */
   sessionId: string | null
   /**

@@ -45,7 +45,8 @@ created: 2026-12-06
 - `envKeys` returns the variables a caller names, in `env` on each process, from the read that
   gives `sessionId` (#1512). Only named variables are returned: an environment holds secrets.
   On macOS a returned value can still hold the text of the next variable, when that one's name
-  is not letters, digits and `_`: `ps` does not mark where a value ends. The guide says so.
+  is not letters, digits and `_`: `ps` does not mark where a value ends.
+  The same holds for `sessionId`. The guide says so.
   When a process's environment could not be read, `env` is empty and no other process's stands
   in for it.
 - Everything new is experimental.

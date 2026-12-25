@@ -511,7 +511,9 @@ pub struct HarnessProcess {
     /// the process (`/clear`).
     pub conversation_id: Option<String>,
     /// The caller's session id the process was started for:
-    /// [`SESSION_ID_ENV`] in its environment. `None` otherwise.
+    /// [`SESSION_ID_ENV`] in its environment. `None` otherwise. On macOS it
+    /// is read the same way as [`env`](Self::env), so it can hold the text of
+    /// the next variable, a secret included.
     pub session_id: Option<String>,
     /// The variables asked for with
     /// [`env_keys`](crate::ListHarnessProcessesOptions::env_keys) that the

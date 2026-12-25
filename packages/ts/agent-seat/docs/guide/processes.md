@@ -121,6 +121,9 @@ the variables you name are returned, though on macOS a value can hold more than 
     hold another variable's value, a secret included. Do not log or pass on values as if they
     held only what you set.
 
+  `sessionId` is read the same way, whether or not you pass `envKeys`, so both points hold for
+  it too.
+
 ## The conversation id
 
 `conversationId` is the harness's own id for the conversation, the one its resume flag
