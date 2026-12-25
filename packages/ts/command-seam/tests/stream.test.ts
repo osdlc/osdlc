@@ -34,7 +34,12 @@ describe('streamRunner', () => {
       return true
     })
     try {
-      const r = streamRunner('sh').run(['-c', 'sleep 5'], { cwd: CWD, timeoutMs: 250 })
+      // Node, not `sh -c 'sleep 5'`: on Windows the kill leaves `sleep` running, holding the
+      // stdout it inherited from this test worker, and Vitest waits for that to close.
+      const r = streamRunner(process.execPath).run(['-e', 'setTimeout(() => {}, 5_000)'], {
+        cwd: CWD,
+        timeoutMs: 250,
+      })
       expect(r.exitCode).not.toBe(0)
       expect(r.neverExited).toBe(true)
     } finally {

@@ -142,8 +142,8 @@ describe('posix', () => {
 
       test('output captured before the deadline is returned', async () => {
         const r = await runner.exec('echo before; sleep 4', { cwd: CWD, timeoutMs: 500 })
-        expect(r.stdout).toBe('before\n')
-        expect(r.neverExited).toBe(true)
+        // The whole result, so a failure shows how the child ended.
+        expect(r).toMatchObject({ stdout: 'before\n', neverExited: true })
       }, 15_000)
 
       test('a command that finishes inside the cap is untouched', async () => {

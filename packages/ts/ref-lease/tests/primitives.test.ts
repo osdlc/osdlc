@@ -24,7 +24,7 @@ import {
   type MirrorSkip,
 } from '@osdlc/ref-lease'
 
-import { makePair, REF, samplePayload, thrownBy, type Pair } from './_fixture.ts'
+import { failing, makePair, type Pair, REF, samplePayload, thrownBy } from './_fixture.ts'
 
 let env: Pair
 
@@ -519,6 +519,20 @@ describe('fetchRef', () => {
     const race = raceTheFetch(reader, `git --git-dir='${gitDir}' update-ref -d ${REF}`)
     expect(fetchRef(env.authority, REF, race.opts).sha).toBe(s2)
     expect(race.raced()).toBe(true)
+  })
+
+  test('retries when another process has the file of the same object open', () => {
+    // Windows only refuses the write then, so a runner gives git's message once.
+    const sha = commit()
+    casCreate(env.authority, REF, sha, at(env.worker))
+    const reader = env.reader('object')
+    const stderr =
+      'error: unable to write file .git/objects/9a/a09bb4461562a0342bf208cd12ff48f5f8c936: Permission denied\n' +
+      'fatal: failed to write object\nfatal: unpack-objects failed\n'
+    let fetches = 0
+    const runner = failing('fetch', { stderr }, () => ++fetches === 1)
+    expect(fetchRef(env.authority, REF, { cwd: reader, runner }).sha).toBe(sha)
+    expect(fetches).toBe(2)
   })
 
   test('retries while another process holds the local ref lock', async () => {

@@ -309,6 +309,42 @@
           }
         },
         {
+          "name": "Windows: another process has the object's file open",
+          "input": {
+            "stderr": "error: unable to write file .git/objects/9a/a09bb4461562a0342bf208cd12ff48f5f8c936: Permission denied\nfatal: failed to write object\nfatal: unpack-objects failed"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "Windows: another process has the object's file open, CRLF",
+          "input": {
+            "stderr": "error: unable to write file .git/objects/9a/a09bb4461562a0342bf208cd12ff48f5f8c936: Permission denied\r\nfatal: failed to write object\r\n"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "object store this user cannot write (permanent, not retried)",
+          "input": {
+            "stderr": "error: insufficient permission for adding an object to repository database .git/objects\nfatal: failed to write object"
+          },
+          "expect": {
+            "failure": "git-failed"
+          }
+        },
+        {
+          "name": "a file outside the object store that cannot be written (permanent, not retried)",
+          "input": {
+            "stderr": "error: unable to write file .git/shallow: Permission denied"
+          },
+          "expect": {
+            "failure": "git-failed"
+          }
+        },
+        {
           "name": "hint for a local directory/file ref clash (permanent, not retried)",
           "input": {
             "stderr": "error: some local refs could not be updated; try running\n 'git remote prune origin' to remove any old, conflicting branches"
