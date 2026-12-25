@@ -61,7 +61,7 @@ files and the license, and update the release and commit above. To add an edit c
 
 ```sh
 cd packages/rust
-cargo run -p yaml-splice --example conformance-write
+cargo run -p yaml-splice --example yaml-splice-conformance-write
 ```
 
 Never write an `expect` or an `error` by hand: the generator writes them.

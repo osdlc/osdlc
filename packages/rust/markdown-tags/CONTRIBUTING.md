@@ -10,7 +10,7 @@ Pull requests are taken. A good pull request:
 - adds or updates a test, including a case in the conformance suite,
   `packages/conformance/markdown-tags/suite.json`, when tag behaviour changes.
   Write the case's `input` by hand and run
-  `cargo run -p markdown-tags --example conformance-write` from
+  `cargo run -p markdown-tags --example markdown-tags-conformance-write` from
   `packages/rust` to write its `expect`. Only a `renderer_only` case's `expect`
   is written by hand. The TypeScript twin
   `@osdlc/markdown-tags` runs the same suite, so a change to tag behaviour

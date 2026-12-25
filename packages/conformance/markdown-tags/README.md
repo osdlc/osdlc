@@ -17,7 +17,7 @@ not deduplicated. Write a new case's `input` by hand, then run
 
 ```sh
 cd packages/rust
-cargo run -p markdown-tags --example conformance-write
+cargo run -p markdown-tags --example markdown-tags-conformance-write
 ```
 
 to write its `expect`. Never write that by hand, except in `renderer_only`.
