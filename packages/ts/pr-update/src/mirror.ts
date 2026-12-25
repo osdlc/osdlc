@@ -572,6 +572,9 @@ export function checkMirrorDir(
   }
   readAccessAhead([dir, join(dir, MIRROR_MARKER)])
   const why = folderProblem(dir, statSync(dir), owned, cloneFolders)
+  if (why?.readError !== undefined) {
+    throw new MirrorDirError(`the clone directory ${dir} cannot be checked: ${why.problem}`)
+  }
   if (why !== null) {
     throw new MirrorDirError(`the clone directory ${why.problem}${fixSuffix(why)}`)
   }
@@ -587,7 +590,15 @@ export function checkMirrorDir(
   if (!mark.isFile()) {
     throw new MirrorDirError(`${marker} is not a plain file, so ${dir} is not used`)
   }
-  if (!owned(mark, marker)) {
+  let mine: boolean
+  try {
+    mine = owned(mark, marker)
+  } catch (e) {
+    throw new MirrorDirError(
+      `the clone directory ${dir} cannot be checked: ${(e as Error).message}`,
+    )
+  }
+  if (!mine) {
     throw new MirrorDirError(`${marker} belongs to another user, so ${dir} is not used`)
   }
 }

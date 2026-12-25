@@ -60,6 +60,9 @@ const NAMES: ReadonlyMap<string, string> = new Map([
 const WRITE_MASK =
   0x2 | // write data, add a file
   0x4 | // append data, add a folder
+  0x10 | // write extended attributes
+  0x100 | // write attributes, which can also turn an empty folder into a junction
+  0x10000 | // delete it, or move it away
   0x40 | // delete a folder's entries
   0x40000 | // change permissions
   0x80000 | // take ownership
@@ -87,7 +90,10 @@ export function otherWriters(access: Access): string[] {
 export const writerNames = (sids: readonly string[]): string =>
   sids.map((sid) => NAMES.get(sid) ?? `the account ${sid}`).join(', ')
 
-/** The command that takes `sids`' access away. It reads the same in `cmd.exe` and PowerShell. */
+/**
+ * The command that takes `sids`' access away. It reads the same in `cmd.exe` and PowerShell, but
+ * for a path that holds what they expand inside double quotes: `%name%`, or `$name` and a backtick.
+ */
 export const icaclsFix = (path: string, sids: readonly string[]): string =>
   `icacls "${path}" /inheritance:d /remove:g ${sids.map((sid) => `"*${sid}"`).join(' ')}`
 
@@ -115,7 +121,7 @@ const SCRIPT = [
     ` else { $sec = [IO.File]::GetAccessControl($p, 'Owner, Access') };` +
     ` $sd = [Security.AccessControl.RawSecurityDescriptor]::new($sec.GetSecurityDescriptorBinaryForm(), 0);` +
     ` $out.WriteLine('owner' + $t + $sd.Owner);` +
-    ` if ($sd.DiscretionaryAcl -eq $null) { $out.WriteLine('ace' + $t + 'AccessAllowed' + $t + '-1' + $t + '${EVERYONE}') }` +
+    ` if ($null -eq $sd.DiscretionaryAcl) { $out.WriteLine('ace' + $t + 'AccessAllowed' + $t + '-1' + $t + '${EVERYONE}') }` +
     ` else { foreach ($a in $sd.DiscretionaryAcl) { $out.WriteLine('ace' + $t + $a.AceType + $t + $a.AccessMask + $t + $a.SecurityIdentifier) } }` +
     ` } catch { $out.WriteLine('error' + $t + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_.Exception.Message))) } }`,
 ].join('; ')
@@ -159,6 +165,13 @@ function windowsPowerShell(): CommandRunner {
   return spawnRunner(win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'))
 }
 
+/**
+ * `path` as the script is given it. .NET takes one of 260 characters or more (248 for a folder)
+ * only in the `\\?\` form, unless the machine allows long paths.
+ */
+const scriptPath = (path: string): string =>
+  path.length < 248 ? path : win32.toNamespacedPath(path)
+
 /** Reads access lists, several in one call. */
 export interface AccessReader {
   read: ReadAccess
@@ -172,20 +185,22 @@ export interface AccessReader {
 /**
  * An {@link AccessReader} over Windows PowerShell. A list is kept until the file's change time
  * moves, which on NTFS a change of owner or permissions does, so a later check in the same run
- * sees a folder that was opened to others in between. One that could not be read is not kept.
+ * sees a folder that was opened to others in between. A volume that does not move it then (some
+ * SMB servers) keeps its first answer for the life of the process. A list that could not be read
+ * is not kept.
+ *
+ * A symbolic link or junction is an error: .NET would answer for what it points at.
  */
 export function accessReader(powershell: () => CommandRunner = windowsPowerShell): AccessReader {
   const known = new Map<string, { stamp: string; access: Access }>()
   const stampOf = (st: Stats): string => `${st.dev}:${st.ino}:${st.ctimeMs}`
-  // A symbolic link is asked about itself, anything else by its real path.
-  const nameOf = (path: string, st: Stats): string => (st.isSymbolicLink() ? path : realOr(path))
 
   const load = (files: readonly { path: string; st: Stats }[]): AccessRead[] => {
     let reads: AccessRead[]
     try {
       const r = powershell().run(['-NoProfile', '-NonInteractive', '-Command', SCRIPT], {
         cwd: process.env['SystemRoot'] ?? process.cwd(),
-        env: { [PATHS_ENV]: files.map((f) => f.path).join('\n') },
+        env: { [PATHS_ENV]: files.map((f) => scriptPath(f.path)).join('\n') },
         timeoutMs: 60_000,
       })
       if (r.exitCode !== 0) {
@@ -213,7 +228,8 @@ export function accessReader(powershell: () => CommandRunner = windowsPowerShell
 
   return {
     read: (path, st) => {
-      const name = nameOf(path, st)
+      if (st.isSymbolicLink()) return { error: 'it is a symbolic link' }
+      const name = realOr(path)
       return kept(name, st) ?? load([{ path: name, st }])[0] ?? { error: 'no answer' }
     },
     readAhead: (paths) => {

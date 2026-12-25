@@ -398,6 +398,10 @@ Windows lets every signed-in user write there. An exFAT or FAT drive has no
 access lists, so it is refused too. The same check covers a checkout found on
 this machine and the folders that hold run and kept worktrees.
 
+Where AppLocker or App Control for Business limits PowerShell to its
+constrained language mode, the access list cannot be read. pr-update then
+refuses the folder, saying so, and there is no setting to skip the check.
+
 pr-update makes the folders it creates itself (the
 clone directory and its `<host>` and `<owner>` folders, the folders that hold
 run and kept worktrees, its records) with mode `755` at most, whatever the

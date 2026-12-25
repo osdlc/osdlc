@@ -27,13 +27,19 @@ export type OwnedCheck = (st: Stats, path: string) => boolean
 
 /**
  * The owner's uid is this process's. On Windows, which has no uid, the owner its access list
- * names is the person (`accessOwned`); a list that cannot be read is nobody's.
+ * names is the person (`accessOwned`).
+ *
+ * @throws on Windows when the access list cannot be read, so that is never told as another user's.
  */
 export const ownedByMe: OwnedCheck = (st, path) => {
   if (typeof process.getuid === 'function') return st.uid === process.getuid()
   const access = readAccess(path, st)
-  return !('error' in access) && accessOwned(access)
+  if ('error' in access) throw unreadableList(path, access.error)
+  return accessOwned(access)
 }
+
+const unreadableList = (path: string, why: string): Error =>
+  new Error(`the access list of ${path} cannot be read (${why})`)
 
 /**
  * The mode pr-update makes its folders with: never writable by group or others, whatever the
@@ -138,8 +144,8 @@ function windowsProblem(
 ): FolderProblem | null {
   const access = (opts.access ?? readAccess)(dir, st)
   if ('error' in access) {
-    const problem = `the access list of ${dir} cannot be read (${access.error})`
-    return { problem, readError: new Error(problem) }
+    const readError = unreadableList(dir, access.error)
+    return { problem: readError.message, readError }
   }
   if (!owned(st, dir)) return { problem: `${dir} belongs to another user` }
   const others = otherWriters(access)
@@ -183,7 +189,7 @@ export function foldersProblem(
 
 /**
  * What is wrong with the folders between `root` and `path` ({@link foldersProblem}), or with
- * `path` itself, which must be the person's own; null when nothing is. Every walk that removes
+ * `path` itself, which must be the person's own and no symbolic link; null when nothing is. Every walk that removes
  * something asks it first: nothing is removed from a folder someone else could write to.
  *
  * A folder that cannot be read throws, as reading it would.
@@ -210,6 +216,7 @@ export function placeProblem(
   if (folders?.readError !== undefined) throw folders.readError
   if (folders !== null) return `${folders.problem}${fixSuffix(folders)}`
   const st = lstatOrNull(path)
+  if (st?.isSymbolicLink() === true) return `${path} is a symbolic link`
   return st !== null && !owned(st, path) ? `${path} belongs to another user` : null
 }
 

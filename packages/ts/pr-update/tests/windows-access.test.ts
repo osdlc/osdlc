@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, type Stats } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, type Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runChecked, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-import { folderProblem, foldersProblem, ownedByMe } from '../src/folders.ts'
+import { folderProblem, foldersProblem, ownedByMe, placeProblem } from '../src/folders.ts'
 import { realOr } from '../src/real-path.ts'
 import {
   accessOwned,
@@ -67,7 +67,10 @@ describe('the rule', () => {
   test.each([
     ['add a file', 0x2],
     ['add a folder', 0x4],
+    ['write extended attributes', 0x10],
     ['delete entries', 0x40],
+    ['write attributes', 0x100],
+    ['delete it', 0x10000],
     ['change permissions', 0x40000],
     ['take ownership', 0x80000],
     ['generic all', 0x10000000],
@@ -177,6 +180,42 @@ describe('accessReader', () => {
   })
 })
 
+describe('what cannot be read', () => {
+  test('a program that does not start is an error with its reason', () => {
+    const missing = accessReader(() => ({
+      binary: 'powershell.exe',
+      run: () => ({ exitCode: 127, stdout: '', stderr: '', error: 'spawn ENOENT' }),
+    }))
+    expect(missing.read(scratch, statSync(scratch))).toEqual({ error: 'spawn ENOENT' })
+  })
+
+  test('a link is an error, and nothing is asked about what it points at', () => {
+    const link = join(scratch, 'link')
+    symlinkSync(scratch, link, 'junction')
+    const reader = accessReader(() => {
+      throw new Error('not to be asked')
+    })
+    expect(reader.read(link, lstatSync(link))).toEqual({ error: 'it is a symbolic link' })
+  })
+
+  test('a link is refused as a place, before its owner is asked', () => {
+    const link = join(scratch, 'link')
+    symlinkSync(scratch, link, 'junction')
+    const root = realOr(scratch)
+    const at = join(root, 'link')
+    const why = placeProblem(
+      root,
+      at,
+      (st) => {
+        if (st.isSymbolicLink()) throw new Error('asked about the link')
+        return true
+      },
+      { platform: 'linux', uid: 1, gid: 1 },
+    )
+    expect(why).toBe(`${at} is a symbolic link`)
+  })
+})
+
 describe.runIf(process.platform === 'win32')('real access lists', () => {
   const icacls = spawnRunner('icacls')
 
@@ -192,6 +231,12 @@ describe.runIf(process.platform === 'win32')('real access lists', () => {
     expect(found?.fix).toContain(`icacls "${dir}" /inheritance:d /remove:g "*${USERS}"`)
 
     runChecked(icacls, [dir, '/inheritance:d', '/remove:g', `*${USERS}`], { cwd: scratch })
+    expect(foldersProblem(dir, [])).toBeNull()
+  })
+
+  test('a folder whose path is longer than 260 characters is read', () => {
+    const dir = join(realOr(scratch), ...Array.from({ length: 6 }, () => 'd'.repeat(50)))
+    mkdirSync(dir, { recursive: true })
     expect(foldersProblem(dir, [])).toBeNull()
   })
 

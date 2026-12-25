@@ -1180,6 +1180,28 @@ describe('a clone pr-update did not make, or that is not yours, is not used', ()
     )
   })
 
+  test('an owner that cannot be read is told as that, not as another user', () => {
+    const root = join(scratch, 'repos')
+    markMirrorDir(root)
+    const clone = clonePath(root, { host: 'github.com', owner: 'acme', name: 'api' })
+    mkdirSync(clone, { recursive: true })
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    const marker = join(root, MIRROR_MARKER)
+    const fails =
+      (at: string) =>
+      (_: unknown, path: string): boolean => {
+        if (path === at) throw new Error(`the access list of ${path} cannot be read (blocked)`)
+        return true
+      }
+    expect(checkClone(root, clone, fails(clone))).toEqual({
+      foreign: `${clone} cannot be read, so it is not used`,
+      readError: new Error(`the access list of ${clone} cannot be read (blocked)`),
+    })
+    expect(() => checkMirrorDir(root, undefined, fails(marker))).toThrow(
+      `the clone directory ${root} cannot be checked: the access list of ${marker} cannot be read (blocked)`,
+    )
+  })
+
   test('a marker of the clone directory that is a symbolic link is refused', () => {
     const root = join(scratch, 'repos')
     mkdirSync(root, { recursive: true })

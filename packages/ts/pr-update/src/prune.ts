@@ -483,6 +483,22 @@ function keptPlaceOf(
   }
 }
 
+/**
+ * Whether `mirrorDir` holds pr-update's marker, the person's own. False after telling `unreadable`
+ * why, when the marker or its owner cannot be read.
+ */
+function isMarked(mirrorDir: string, owned: OwnedCheck, unreadable: Unreadable): boolean {
+  const path = join(mirrorDir, MIRROR_MARKER)
+  const marker = lstatOr(path, unreadable)
+  if (marker === null || !marker.isFile()) return false
+  try {
+    return owned(marker, path)
+  } catch (e) {
+    unreadable(path, e)
+    return false
+  }
+}
+
 /** The managed clones under a marked `mirrorDir`: `<host>/<owner>/<name>.git`. */
 function clonesIn(
   mirrorDir: string,
@@ -490,9 +506,7 @@ function clonesIn(
   group: GroupOptions = {},
   unreadable: Unreadable = IGNORE,
 ): { path: string; repo: string; state: CloneState }[] {
-  const markerPath = join(mirrorDir, MIRROR_MARKER)
-  const marker = lstatOr(markerPath, unreadable)
-  if (marker === null || !marker.isFile() || !owned(marker, markerPath)) return []
+  if (!isMarked(mirrorDir, owned, unreadable)) return []
   const out: { path: string; repo: string; state: CloneState }[] = []
   for (const host of subdirs(mirrorDir, unreadable)) {
     for (const owner of subdirs(join(mirrorDir, host), unreadable)) {
@@ -726,9 +740,6 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const place = placeProblem(root, m.path, owned, folders)
     if (place !== null) return { skip: 'folder', reason: place }
     const st = lstatOrNull(m.path)
-    if (st?.isSymbolicLink() === true) {
-      return { skip: 'folder', reason: `${m.path} is a symbolic link` }
-    }
     const top = realOr(root)
     let need = constants.R_OK | constants.X_OK
     if (st !== null) need |= constants.W_OK
@@ -915,11 +926,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
 
   // Leftover `.tmp-*` clone folders, under the lock of the clone they were for.
   const cloneUnreadable = unreadable('clone')
-  const marked = (() => {
-    const path = join(at.mirrorDir, MIRROR_MARKER)
-    const m = lstatOr(path, cloneUnreadable)
-    return m !== null && m.isFile() && owned(m, path)
-  })()
+  const marked = isMarked(at.mirrorDir, owned, cloneUnreadable)
   if (marked) {
     for (const host of subdirs(at.mirrorDir, cloneUnreadable)) {
       for (const owner of subdirs(join(at.mirrorDir, host), cloneUnreadable)) {
