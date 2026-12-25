@@ -29,5 +29,5 @@ rules explicit, so a change is a visible edit to the table and its tests.
 
 - A change to resolution must say which table row it changes and how it was
   checked.
-- Those tests need a dev-dependency that is not on crates.io, so they are
-  left out of the published package. The other tests ship.
+- Those tests read the fixture vault, which is not part of the published
+  package, so nothing under `tests/` ships. The unit tests in `src/` do.

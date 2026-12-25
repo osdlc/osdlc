@@ -28,3 +28,5 @@ decision names the one that replaces it.
 - [D-06](decisions/D-06-licence.md): Licence
 - [D-07](decisions/D-07-accessibility-and-walk-modes.md): Accessibility and walk modes
 - [D-08](decisions/D-08-parley-capture-placement.md): Placement of `./parley-capture`
+- [D-09](decisions/D-09-shots-and-axe-in-one-visit.md): Shots and axe in one visit
+- [D-10](decisions/D-10-one-run-per-machine.md): One run per machine

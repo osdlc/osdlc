@@ -2,7 +2,7 @@
 //!
 //! It answers one question: **do two globs share a common matching path?** Pure
 //! pattern algebra over patterns-as-languages — it never touches the filesystem,
-//! except through the opt-in [`fs`] layer.
+//! except through the [`fs`] layer (the `fs` feature, on by default).
 //!
 //! This crate is the Rust peer of `@osdlc/intersect`. Both are held in
 //! agreement by one language-neutral conformance suite
@@ -37,7 +37,7 @@
 //! | the crate root | L1 path API | Friendly surface: parses glob strings, set-aware primitives. |
 //! | [`registry`] | L1 registry | A reverse index over labeled pattern-sets. |
 //! | [`segments`] | L0 core | Pure engine over pre-split segment arrays — no strings, no disk. |
-//! | [`fs`] | L2 filesystem | Resolution against a real on-disk tree (the `fs` feature). |
+//! | [`fs`] | L2 filesystem | Resolution against a real on-disk tree (the `fs` feature, on by default). |
 //!
 //! # Overlap, with a witness
 //!
@@ -62,8 +62,9 @@
 //! A pattern with syntax this crate does not support is refused when it is
 //! compiled, with [`Error::UnsupportedSyntax`]: `{a..b}` number ranges, a
 //! `{...}` group or `[...]` class that holds a `/`, and extglobs such as
-//! `+(a|b)` or `!(b)`. Escape a `(` to match it as text. An unclosed `{` or `[`
-//! is plain text. A pattern with `{` groups nested more than 64 deep is
+//! `+(a|b)`, `!(b)` or `+(a/b)`. Escape a `(` to match it as text. An unclosed
+//! `{` or `[`, and an extglob with no `)` anywhere after it, is plain text. A
+//! pattern with `{` groups nested more than 64 deep is
 //! [`Error::PatternTooDeep`]. So every function that reads a pattern returns
 //! `Result<_, Error>`, and [`Error::code`] gives the same code string as the
 //! TypeScript peer's `IntersectError`.
@@ -79,7 +80,7 @@
 //! # Options
 //!
 //! Every entry point takes [`Options`] by value — it is `Copy`, and
-//! `Options::default()` is the dialect the corpus specifies (case-sensitive,
+//! `Options::default()` is the dialect the suite specifies (case-sensitive,
 //! dotfiles excluded, ASCII-only case folding, a globstar may span zero segments).
 //! The TypeScript peer's
 //! optional-argument form has no clean Rust equivalent, so the argument is
@@ -103,13 +104,14 @@ pub use registry::{Labeled, Registry, index};
 
 /// Matching semantics, shared by the segment core and the path API.
 ///
-/// `Options::default()` is the dialect the shared conformance corpus specifies.
+/// `Options::default()` is the dialect the shared conformance suite specifies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
-    /// Match paths ignoring case. Default `false`.
+    /// Match paths ignoring ASCII case: only `A`-`Z` and `a`-`z` fold; `Ä` and `ä`
+    /// differ. Default `false`.
     pub case_insensitive: bool,
-    /// Let `*`/`**` match a leading-dot segment. Default `false` (dotfiles are
-    /// excluded).
+    /// Let `*`, `?`, `[...]` and `**` match a leading `.`. Default `false`: only a
+    /// literal `.` in the pattern matches one, so dotfiles are excluded.
     pub dot: bool,
     /// A globstar between separators may span zero segments (so `a/**/b` matches
     /// `a/b`). Default `true`.
@@ -145,7 +147,7 @@ pub enum Error {
     /// such as `+(a|b)`.
     #[error("unsupported syntax in '{pattern}': {what}")]
     UnsupportedSyntax {
-        /// The pattern that was refused.
+        /// The whole pattern that was refused, less one trailing `/`.
         pattern: String,
         /// What was not supported.
         what: String,

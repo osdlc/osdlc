@@ -205,6 +205,145 @@ fn apply_change_during_a_cold_sweep_is_not_lost() {
 }
 
 #[test]
+fn a_walk_dropped_for_an_apply_walks_again() {
+    let d = vault();
+    let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+    index.set_watched();
+    index.refresh(&*d, &c, root());
+
+    put(&d, "Notes/mine.md", "---\nstatus: mine\n---\n");
+    let (i, dd) = (Arc::clone(&index), Rc::clone(&d));
+    mid_sweep(move || {
+        put(&dd, "Notes/b.md", "---\nstatus: applied\n---\n");
+        i.apply_change(&*dd, root(), "Notes/b.md");
+    });
+    assert_eq!(index.refresh_now(&*d, &c, root()).added, 1);
+    assert_eq!(status(&index, "Notes/mine.md").as_deref(), Some("mine"));
+    assert_eq!(status(&index, "Notes/b.md").as_deref(), Some("applied"));
+}
+
+#[test]
+fn a_walk_that_loses_every_try_to_an_apply_is_not_fresh() {
+    let d = vault();
+    let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+    index.set_watched();
+    index.refresh(&*d, &c, root());
+
+    put(&d, "Notes/mine.md", "---\nstatus: mine\n---\n");
+    apply_mid_sweep(&index, &d, MAX_TRIES);
+    index.refresh_now(&*d, &c, root());
+    assert_eq!(index.sweeps(), 1 + u64::from(MAX_TRIES));
+    assert!(index.get("Notes/mine.md").is_none());
+    // Inside the TTL, yet the next refresh walks.
+    assert_eq!(index.refresh(&*d, &c, root()).added, 1);
+}
+
+/// Lands an apply in each of the next `times` walks.
+fn apply_mid_sweep(index: &Arc<FrontmatterIndex>, d: &Rc<MemVfs>, times: u32) {
+    if times == 0 {
+        return;
+    }
+    let (index, d) = (Arc::clone(index), Rc::clone(d));
+    mid_sweep(move || {
+        index.apply_change(&*d, root(), "Notes/b.md");
+        apply_mid_sweep(&index, &d, times - 1);
+    });
+}
+
+#[test]
+fn a_walk_does_not_overwrite_one_that_started_after_it() {
+    let d = vault();
+    let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+    index.set_watched();
+    index.refresh(&*d, &c, root());
+
+    let (i, dd) = (Arc::clone(&index), Rc::clone(&d));
+    mid_sweep(move || {
+        // The slow walk has read the note; this one reads it after the edit.
+        put(&dd, "Notes/a.md", "---\nstatus: shipped\n---\n");
+        i.refresh_now(&*dd, &FixedClock::new(1), root());
+    });
+    index.refresh_now(&*d, &c, root());
+    assert_eq!(status(&index, "Notes/a.md").as_deref(), Some("shipped"));
+}
+
+#[test]
+fn a_walk_dropped_for_an_invalidate_or_a_stale_apply_walks_again() {
+    for stale in [false, true] {
+        let d = vault();
+        let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+        index.set_watched();
+        index.refresh(&*d, &c, root());
+
+        put(&d, "Notes/mine.md", "---\nstatus: mine\n---\n");
+        let (i, dd) = (Arc::clone(&index), Rc::clone(&d));
+        mid_sweep(move || {
+            if stale {
+                i.apply_change(&*dd, root(), "Notes/a.md");
+                i.mark_stale();
+            } else {
+                i.invalidate("Notes/a.md");
+            }
+        });
+        index.refresh_now(&*d, &c, root());
+        assert_eq!(status(&index, "Notes/mine.md").as_deref(), Some("mine"));
+        assert_eq!(status(&index, "Notes/a.md").as_deref(), Some("draft"));
+    }
+}
+
+#[test]
+fn an_apply_does_not_overwrite_a_walk_that_started_after_it() {
+    let d = vault();
+    let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+    index.set_watched();
+    index.refresh(&*d, &c, root());
+
+    put(&d, "Notes/a.md", "---\nstatus: applied\n---\n");
+    put(&d, "Notes/b.md", "---\nstatus: applied\n---\n");
+    let (i, dd) = (Arc::clone(&index), Rc::clone(&d));
+    mid_apply(move || {
+        // The apply has read the first note; this walk reads it after
+        // another edit.
+        put(&dd, "Notes/a.md", "---\nstatus: shipped\n---\n");
+        i.refresh_now(&*dd, &FixedClock::new(0), root());
+    });
+    let both = ["Notes/a.md".to_string(), "Notes/b.md".to_string()];
+    index.apply_changes(&*d, root(), &both);
+    assert_eq!(status(&index, "Notes/a.md").as_deref(), Some("shipped"));
+    assert_eq!(status(&index, "Notes/b.md").as_deref(), Some("applied"));
+    // Nothing went stale: a refresh inside the TTL does not walk.
+    let sweeps = index.sweeps();
+    index.refresh(&*d, &c, root());
+    assert_eq!(index.sweeps(), sweeps);
+}
+
+#[test]
+fn an_apply_that_loses_every_try_to_a_walk_lands_and_marks_the_index_stale() {
+    fn sweep_mid_apply(index: &Arc<FrontmatterIndex>, d: &Rc<MemVfs>, times: u32) {
+        if times == 0 {
+            return;
+        }
+        let (index, d) = (Arc::clone(index), Rc::clone(d));
+        mid_apply(move || {
+            index.refresh_now(&*d, &FixedClock::new(0), root());
+            sweep_mid_apply(&index, &d, times - 1);
+        });
+    }
+    let d = vault();
+    let (index, c) = (Arc::new(FrontmatterIndex::new()), FixedClock::new(0));
+    index.set_watched();
+    index.refresh(&*d, &c, root());
+
+    put(&d, "Notes/a.md", "---\nstatus: shipped\n---\n");
+    sweep_mid_apply(&index, &d, MAX_TRIES);
+    index.apply_change(&*d, root(), "Notes/a.md");
+    assert_eq!(status(&index, "Notes/a.md").as_deref(), Some("shipped"));
+    let sweeps = index.sweeps();
+    index.refresh(&*d, &c, root());
+    assert_eq!(index.sweeps(), sweeps + 1, "stale");
+}
+
+#[test]
 fn an_apply_installs_what_it_read() {
     let d = vault();
     let (index, c) = (FrontmatterIndex::new(), FixedClock::new(0));
@@ -553,6 +692,41 @@ fn a_failed_walk_is_reported_as_the_index_stands() {
 }
 
 #[test]
+fn a_failed_walk_is_never_fresh_whatever_the_ttl_and_the_clock_do_next() {
+    // (watched before the failure, watched after it, the next refresh's time)
+    for (before, after, next) in [
+        (false, false, 900),
+        (false, true, 1_000),
+        (true, true, 900),
+        (true, true, 1_000),
+    ] {
+        let d = vault();
+        let index = FrontmatterIndex::new().with_walk(WalkOptions {
+            errors: Errors::Propagate,
+            ..FrontmatterIndex::default_walk()
+        });
+        let c = FixedClock::new(1_000);
+        if before {
+            index.set_watched();
+        }
+        index.try_refresh(&*d, &c, root()).unwrap();
+        let gone = MemVfs::new();
+        assert!(index.try_refresh_now(&gone, &c, root()).is_err());
+        if after {
+            index.set_watched();
+        }
+        let next = FixedClock::new(next);
+        assert!(
+            index.try_refresh(&gone, &next, root()).is_err(),
+            "{before} {after} {next:?}"
+        );
+        // A walk that succeeds is fresh again.
+        index.try_refresh(&*d, &next, root()).unwrap();
+        assert!(index.try_refresh(&gone, &next, root()).is_ok());
+    }
+}
+
+#[test]
 fn a_malformed_note_is_indexed_with_a_diagnostic_rather_than_skipped() {
     let d = vault();
     put(&d, "Notes/broken.md", "---\na: [1, 2\nb: }{\n---\nBODY\n");
@@ -653,6 +827,77 @@ mod native {
         index.apply_change(&NativeVfs, d.path(), "Notes/a.md");
         second.lock().unwrap().take().unwrap().join().unwrap();
         assert_eq!(status(&index, "Notes/a.md").as_deref(), Some("second"));
+    }
+
+    #[test]
+    fn a_later_walk_that_moved_nothing_replaces_an_older_one_installed_meanwhile() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "Notes/a.md", "---\nstatus: draft\n---\nbody\n");
+        let index = Arc::new(FrontmatterIndex::new());
+        index.set_watched();
+        index.refresh_now(&NativeVfs, &SystemClock, d.path());
+
+        // The older walk finds the ghost and stops before it installs.
+        write(d.path(), "Notes/ghost.md", "boo\n");
+        let (walked, has_walked) = mpsc::channel();
+        let (go, may_go) = mpsc::channel::<()>();
+        let (i, root) = (Arc::clone(&index), d.path().to_path_buf());
+        let older = std::thread::spawn(move || {
+            mid_sweep(move || {
+                walked.send(()).unwrap();
+                may_go.recv().unwrap();
+            });
+            i.refresh_now(&NativeVfs, &SystemClock, &root)
+        });
+        has_walked.recv().unwrap();
+
+        // The later one starts when the ghost is gone again, so it finds
+        // nothing moved, and the older one installs just before it.
+        std::fs::remove_file(d.path().join("Notes/ghost.md")).unwrap();
+        mid_sweep(move || {
+            go.send(()).unwrap();
+            assert_eq!(older.join().unwrap().added, 1);
+        });
+        let before = index.changes();
+        index.refresh_now(&NativeVfs, &SystemClock, d.path());
+        assert!(index.get("Notes/ghost.md").is_none());
+        assert_eq!(index.changes(), before + 2, "the ghost came and went");
+    }
+
+    #[test]
+    fn an_apply_does_not_overwrite_a_walk_that_started_before_it_and_read_later() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "Notes/a.md", "a\n");
+        write(d.path(), "Notes/b.md", "b\n");
+        let index = Arc::new(FrontmatterIndex::new());
+        index.set_watched();
+        index.refresh_now(&NativeVfs, &SystemClock, d.path());
+
+        // The walk has started when the apply reads b, and reads it itself
+        // only after another edit.
+        write(d.path(), "Notes/b.md", "---\nstatus: first\n---\n");
+        let held = std::cell::RefCell::new(None);
+        let vfs =
+            crate::links::hooks::StatHook::after(&NativeVfs, d.path().join("Notes/a.md"), || {
+                let (read, has_read) = mpsc::channel();
+                let (go, may_go) = mpsc::channel::<()>();
+                let (i, root) = (Arc::clone(&index), d.path().to_path_buf());
+                let apply = std::thread::spawn(move || {
+                    mid_apply(move || {
+                        read.send(()).unwrap();
+                        may_go.recv().unwrap();
+                    });
+                    i.apply_change(&NativeVfs, &root, "Notes/b.md");
+                });
+                has_read.recv().unwrap();
+                write(d.path(), "Notes/b.md", "---\nstatus: the second\n---\n");
+                *held.borrow_mut() = Some((go, apply));
+            });
+        index.refresh_now(&vfs, &SystemClock, d.path());
+        let (go, apply) = held.borrow_mut().take().unwrap();
+        go.send(()).unwrap();
+        apply.join().unwrap();
+        assert_eq!(status(&index, "Notes/b.md").as_deref(), Some("the second"));
     }
 
     #[cfg(unix)]

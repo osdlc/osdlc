@@ -16,14 +16,15 @@ leaks into the file. Write a new case's `input` by hand, then run
 
 ```sh
 cd packages/rust
-cargo run -p markdown-link --example conformance-write
+cargo run -p markdown-link --example markdown-link-conformance-write
 ```
 
 to write its `expect`. Never write that by hand.
 
 A body case may set `options`: `code_rules` (`commonmark`, `skill-export` or
-`none`), `skip_html_comments` and `self_links`. A key a link does not have
-(`heading`, `block`, `size`) is left out of its `expect`.
+`none`), `skip_html_comments`, `self_links` and `all_markdown_links`. A key a
+link does not have (`heading`, `title`, `block`, `size`) is left out of its
+`expect`.
 
 Resolution against a vault (`LinkIndex`) is not in the suite. The Rust crate
 covers it with its differential test.

@@ -213,10 +213,12 @@ export async function detectProject(
   }
 
   // A describe function gets its runner's probe timeout, the same one collect
-  // uses (moon's `query projects` can be slow on a large workspace).
+  // uses (moon's `query projects` can be slow on a large workspace). Without
+  // execution, the context's own runner stays: it refuses every call.
   const describeCtx = (tool: ToolDef): ProviderContext => {
     const ms = tool.roles.runner?.probe?.timeoutMs
-    return ms === undefined ? ctx : { ...ctx, runner: boundRunners(makeRunner, signal, ms) }
+    if (!allowExec || ms === undefined) return ctx
+    return { ...ctx, runner: boundRunners(makeRunner, signal, ms) }
   }
   await describeTools(registry, describeCtx, builders, all, nearest, addEvidence)
 

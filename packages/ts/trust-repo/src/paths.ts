@@ -77,6 +77,11 @@ function toAbsolute(path: string, platform: TrustPlatform): string {
  * would then get a different key than the one the store hashed. So this
  * resolves the deepest ancestor that exists and appends the missing rest of
  * the path.
+ *
+ * Rejects with `@osdlc/path-guard`'s `PathError`, kind `unresolvable`, when the
+ * root is or leads to a path that is too long for the operating system. Every
+ * store method that takes a root and the gate then reject too, and so does a
+ * policy with `paths` rules.
  * @experimental
  */
 export async function resolveTrustRoot(root: string): Promise<string> {
@@ -109,7 +114,9 @@ export interface ExpandTrustPathOptions {
  * This is the `expandPath` that `policyDecision` and `policyExecGate` take.
  * Without it, a pattern written as a person typed it (`/tmp/…`, which on
  * macOS is really `/private/tmp/…`) never matches the resolved root it is
- * compared with. A relative pattern resolves against the current directory.
+ * compared with. A relative pattern resolves against the current directory. A
+ * static prefix that is or leads to a path too long for the operating system
+ * rejects as {@link resolveTrustRoot} does; the policy reads that as no match.
  * Write patterns as absolute or `~` paths.
  * @experimental
  */

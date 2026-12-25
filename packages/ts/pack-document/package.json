@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/pack-document",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The document pack for @osdlc/pack-schema: the frontmatter base every markdown document carries (OKF v0.2 plus identity and lifecycle), the OKF provenance records, and the date and actor aliases, with TypeScript types and a validator.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -67,7 +67,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
   },
   "peerDependencies": {
-    "@osdlc/pack-schema": "^0.2.0"
+    "@osdlc/pack-schema": "^0.3.0"
   },
   "devDependencies": {
     "@osdlc/pack-schema": "workspace:^",

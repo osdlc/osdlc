@@ -53,8 +53,10 @@ way --where              # ask the running process: its file, and the layer that
 ```
 
 The first match wins, in this order: `WAY_HOME`, the linked checkout, then the
-install. `way` never picks a checkout from the cwd, so a repository you run it
-in cannot choose the code that runs. A checkout must hold `src/cli.ts` and a
+install. `way` never picks a checkout from the cwd, nor the copy in a project's
+`node_modules`, so a repository you run it in cannot choose the code that runs.
+To run the version a project pins, use
+`npx --no-install way` or `pnpm exec way` in it. A checkout must hold `src/cli.ts` and a
 `package.json` named `@osdlc/wayfinder`; anything else is skipped. The shim
 prints which one it chose on stderr, and `WAY_QUIET=1` silences it.
 `way --where` is handed on like any other argument, so the process that

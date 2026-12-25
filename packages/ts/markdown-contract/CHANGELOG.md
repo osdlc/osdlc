@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-25
+
+### Changed
+
+- 28bdd2e: A `text/forbids` finding is on the line its phrase is on in these cases, where it was one or more lines too high:
+
+  - after a hard line break in the same paragraph;
+  - after an image or a footnote reference that starts the paragraph;
+  - after a link with a line break in its parentheses;
+  - in a later paragraph of a list item;
+  - in a list item whose text starts on a line below its marker or its checkbox.
+
+  The same holds for the paragraphs of a quote or a footnote definition. A line break written as `&#10;` no longer moves the finding a line down.
+
+  `ListItem.raw` leaves out the task checkbox when it is on the line after the marker, as it does on the marker's line.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/gfm-table@0.5.3
+
+### Security
+
+- fd7f7a4: the installed command no longer hands off to the copy of this package in the `node_modules` of the repository you stand in, so a repository cannot choose which copy of the tool runs. To run the version a project pins, start the command there with `npx --no-install` or `pnpm exec`. `dev link` works as before.
+
 ## [0.10.3] - 2026-12-23
 
 ### Changed

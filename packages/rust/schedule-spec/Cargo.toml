@@ -1,6 +1,6 @@
 [package]
 name = "schedule-spec"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 description = "Schedule math: a cron in a time zone or a fixed interval, its next occurrence, and what to do about occurrences missed while nothing was running."

@@ -88,7 +88,14 @@ pub(crate) async fn open_upgrade(addr: SocketAddr, path: &str, token: &str) -> T
 }
 
 async fn open(addr: SocketAddr, req: &str, until: &str) -> TcpStream {
-    let mut s = send(addr, req).await;
+    let mut s = TcpStream::connect(addr).await.unwrap();
+    exchange(&mut s, req, until).await;
+    s
+}
+
+/// Send `req` on `s` and read up to `until`. A refusal fails the test.
+pub(crate) async fn exchange(s: &mut TcpStream, req: &str, until: &str) {
+    s.write_all(req.as_bytes()).await.unwrap();
     let mut buf = vec![0u8; 4096];
     let mut seen = String::new();
     while !seen.contains(until) {
@@ -97,7 +104,6 @@ async fn open(addr: SocketAddr, req: &str, until: &str) -> TcpStream {
         seen.push_str(&String::from_utf8_lossy(&buf[..n]));
     }
     assert!(!seen.starts_with("HTTP/1.1 4"), "{seen}");
-    s
 }
 
 /// True when `s` reaches EOF or an error within `within`.

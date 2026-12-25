@@ -10,8 +10,9 @@ created: 2026-10-20
 ## Definition
 
 A path whose [path containment](TM-03-path-containment.md) cannot be proved.
-The walk follows more than `MAX_LINK_HOPS` links, as in a link loop, or
-spends its resolver-call budget. path-guard reports it as a `PathError` of
+The walk follows more than `MAX_LINK_HOPS` links, as in a link loop, spends
+its resolver-call budget, or meets a path that is too long for the operating
+system. path-guard reports it as a `PathError` of
 kind `unresolvable` (Rust: `PathError::Unresolvable`).
 
 ## Contrast
@@ -26,5 +27,6 @@ existing ancestor and can still be proved inside.
 
 `guard.resolve` throws `unresolvable` and `guard.tryResolve` returns null.
 `guard.contains` answers false, which also means "cannot prove".
-`guard.realPath` does not fail: it returns the path with `..` folded as text,
-as [real path](TM-07-real-path.md) says.
+`guard.realPath` returns the path with `..` folded as text, as
+[real path](TM-07-real-path.md) says, but throws `unresolvable` for a path that
+is too long.

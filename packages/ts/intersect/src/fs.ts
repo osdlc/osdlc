@@ -33,10 +33,11 @@ import { compile, IntersectError, type Matcher, type Options, type Patterns } fr
 /** Options for the filesystem entry: the matching options, plus where and what to list. */
 export interface FsOptions extends Options {
   /**
-   * Directory the globs resolve against. Default `process.cwd()`. A directory
-   * that is missing, is not a directory, or cannot be read throws
-   * `IntersectError` with code `IO_ERROR`, and one that is not a string
-   * throws `INVALID_ARGUMENT`.
+   * Directory the globs resolve against. Default `process.cwd()`. It is passed
+   * through `path.resolve`, so `link/..` is the directory that holds `link`,
+   * also when `link` is a symbolic link. A directory that is missing, is not a
+   * directory, or cannot be read throws `IntersectError` with code `IO_ERROR`,
+   * and one that is not a string throws `INVALID_ARGUMENT`.
    */
   cwd?: string
   /**

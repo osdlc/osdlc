@@ -18,7 +18,7 @@ created: 2026-10-17
   `packages/conformance/frontmatter-lossless/suite.json`, in the format of
   [S-conformance-suites](../../../../../../docs/planning/standards/S-conformance-suites.md).
   The crate is the family's reference: its generator,
-  `cargo run -p frontmatter-lossless --example conformance-write`, writes
+  `cargo run -p frontmatter-lossless --example frontmatter-lossless-conformance-write`, writes
   every expected value. Inputs are written by hand.
 - The suite's offsets are UTF-8 bytes. This package's are UTF-16 string
   indices, and its runner, `tests/conformance.ts`, converts them before

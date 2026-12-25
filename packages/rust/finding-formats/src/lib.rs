@@ -23,6 +23,7 @@ pub use model::{Fact, Facts, Finding, Format, Level, Options, Report};
 /// Returns the [`Error`] variant of `format` when the input is malformed, or
 /// [`Error::Lines`] when the `lines` pattern is unusable.
 pub fn read(format: Format, input: &str, options: &Options) -> Result<Report, Error> {
+    let input = without_bom(input);
     match format {
         Format::Lines => lines::read_lines(input, options),
         Format::Sarif => sarif::read_sarif(input, options),
@@ -38,4 +39,11 @@ pub fn read(format: Format, input: &str, options: &Options) -> Result<Report, Er
 /// Returns [`Error::Utf8`] when `input` is not UTF-8, otherwise as [`read`].
 pub fn read_bytes(format: Format, input: &[u8], options: &Options) -> Result<Report, Error> {
     read(format, std::str::from_utf8(input)?, options)
+}
+
+/// `input` without the byte order mark some Windows tools put in front. Every
+/// leading one goes: quick-xml would skip a second by itself, and its positions
+/// would then not be positions in `input`.
+fn without_bom(input: &str) -> &str {
+    input.trim_start_matches('\u{feff}')
 }

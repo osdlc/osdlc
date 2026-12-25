@@ -20,9 +20,12 @@
 //!
 //! # Two translations, and a refusal
 //!
-//! * **Tool names.** Matchers are pipe-delimited canonical names (e.g.
-//!   `"Edit|Write"`). Each half goes through [`ToolRegistry`], so a target
-//!   with its own tool vocabulary sees its own names.
+//! * **Tool names.** The matcher of a tool event (`PreToolUse`,
+//!   `PostToolUse`, …) is pipe-delimited canonical names (e.g.
+//!   `"Edit|Write"`). Each part goes through [`ToolRegistry`], so a target
+//!   with its own tool vocabulary sees its own names. Any other event's
+//!   matcher names something else — a command, an agent type, a file — and
+//!   keeps its names.
 //! * **Event names.** The event goes through
 //!   [`crate::capabilities::hook_event_spelling`], so a target that names an
 //!   event differently receives its own spelling.
@@ -36,17 +39,20 @@
 //! [`crate::capabilities`]'s hook-event rows carry the sourced difference,
 //! and this renderer follows them:
 //!
-//! * Claude Code and Codex CLI read this file and this event vocabulary, from
-//!   a project's own hooks file or from an enabled plugin's
-//!   `hooks/hooks.json` (<https://developers.openai.com/codex/hooks> and
+//! * Claude Code and Codex CLI read this shape and this event vocabulary from
+//!   an enabled plugin's `hooks/hooks.json`. Codex also reads a project's
+//!   `.codex/hooks.json` (<https://developers.openai.com/codex/hooks> and
 //!   <https://developers.openai.com/codex/plugins/build>, read 2026-10-05).
+//!   Claude Code reads a project's hooks from the `hooks` key of
+//!   `.claude/settings.json`, and no hooks file outside a plugin
+//!   (<https://code.claude.com/docs/en/hooks>, read 2026-12-24).
 //! * Cursor reads its own `{ "version": 1, "hooks": {…} }` shape, flat per
 //!   event with the matcher on each entry, from `.cursor/hooks.json` or a
 //!   plugin's hooks file (<https://cursor.com/docs/hooks>,
 //!   <https://cursor.com/docs/reference/plugins>, read 2026-10-05).
 //!   [`render_cursor_hooks_json`] writes it.
-//! * Antigravity documents no hook format at all, so every event refuses
-//!   for it.
+//! * Antigravity documented no hook format when its pages were read
+//!   (2026-10-09), so every event refuses for it.
 //! * OpenCode and Amp take hooks as plugin *code* — `.ts`/`.js` modules
 //!   registering `tool.execute.before` or `amp.on("tool.call", …)` — and
 //!   document no `hooks.json` at all, so every event refuses for them.
@@ -110,7 +116,7 @@ pub fn render_hooks_json(
 /// is not YAML. `matcher` is the one override that reaches the *group*
 /// rather than the hook object, because that is where the shape keeps it —
 /// which is what makes overriding a matcher regroup the hook rather than
-/// write a key the harness ignores.
+/// write a key the harness ignores. A `null` there takes the matcher away.
 ///
 /// # Errors
 ///
@@ -131,7 +137,8 @@ pub(crate) fn render_hooks_json_reporting(
 
         let matcher = match entry.remove("matcher") {
             Some(Value::String(matcher)) if !matcher.is_empty() => Some(matcher),
-            Some(Value::String(_)) | None => None,
+            // An empty matcher, or an override that takes it away.
+            Some(Value::String(_) | Value::Null) | None => None,
             Some(other) => Some(other.to_string()),
         };
 
@@ -194,6 +201,9 @@ pub fn render_cursor_hooks_json(
         let mut entry = hook_entry(hook, runtime, registry);
         entry.remove("type");
         apply_overrides(&mut entry, hook, &mut redundant);
+        if entry.get("matcher").is_some_and(Value::is_null) {
+            entry.remove("matcher");
+        }
         by_event
             .entry(event)
             .or_default()
@@ -266,12 +276,20 @@ fn hook_entry(hook: &Hook, runtime: RuntimeId, registry: &ToolRegistry) -> Map<S
     if let Some(matcher) = hook.matcher.as_deref()
         && !matcher.is_empty()
     {
-        let translated: String = matcher
+        let names_tools = TOOL_EVENTS.contains(&hook.event.as_str());
+        let matcher = matcher
             .split('|')
-            .map(|m| registry.translate_tool_name(m.trim(), runtime))
+            .map(str::trim)
+            .map(|part| {
+                if names_tools {
+                    registry.translate_tool_name(part, runtime)
+                } else {
+                    part.to_owned()
+                }
+            })
             .collect::<Vec<_>>()
             .join("|");
-        entry.insert("matcher".into(), Value::String(translated));
+        entry.insert("matcher".into(), Value::String(matcher));
     }
 
     entry.insert(
@@ -299,9 +317,20 @@ fn hook_entry(hook: &Hook, runtime: RuntimeId, registry: &ToolRegistry) -> Map<S
     entry
 }
 
+/// The events whose matcher is a tool name. Every other event's filters on
+/// something else, or it has none
+/// (<https://code.claude.com/docs/en/hooks>, read 2026-12-24).
+const TOOL_EVENTS: &[&str] = &[
+    "PreToolUse",
+    "PermissionRequest",
+    "PermissionDenied",
+    "PostToolUse",
+    "PostToolUseFailure",
+];
+
 /// Converts [`Hook::timeout_ms`] to whole seconds; see the module docs' "Timeouts are seconds here" for why this rounds up rather than down.
 fn timeout_seconds(hook: &Hook) -> i64 {
-    (hook.timeout_ms + 999) / 1000
+    hook.timeout_ms / 1000 + i64::from(hook.timeout_ms % 1000 > 0)
 }
 
 #[cfg(test)]
@@ -512,5 +541,75 @@ mod tests {
         h.matcher = Some(String::new());
         let v = rendered(&[h], RuntimeId::ClaudeCode);
         assert!(v["hooks"]["PreToolUse"][0]["matcher"].is_null());
+    }
+
+    /// Only a tool event's matcher names a tool. A command called `edit` and
+    /// an agent type called `task` are not Claude Code's `Edit` and `Task`.
+    #[test]
+    fn only_a_tool_events_matcher_is_translated() {
+        for event in TOOL_EVENTS {
+            let mut hook = Hook::command("h", "h", event, "c");
+            hook.matcher = Some("shell | Write".into());
+            let v = rendered(&[hook], RuntimeId::ClaudeCode);
+            assert_eq!(v["hooks"][event][0]["matcher"], "Bash|Write", "{event}");
+        }
+        for (event, matcher) in [
+            ("UserPromptExpansion", "edit"),
+            ("SubagentStart", "task"),
+            ("FileChanged", "read|shell"),
+        ] {
+            let mut hook = Hook::command("h", "h", event, "c");
+            hook.matcher = Some(matcher.into());
+            let v = rendered(&[hook], RuntimeId::ClaudeCode);
+            assert_eq!(v["hooks"][event][0]["matcher"], matcher, "{event}");
+        }
+        // The spaces around a `|` go on every event.
+        let mut hook = Hook::command("h", "h", "SessionStart", "c");
+        hook.matcher = Some("startup | resume".into());
+        let v = rendered(&[hook], RuntimeId::ClaudeCode);
+        assert_eq!(v["hooks"]["SessionStart"][0]["matcher"], "startup|resume");
+
+        let mut hook = Hook::command("h", "h", "SubagentStart", "c");
+        hook.matcher = Some("Bash".into());
+        assert_eq!(
+            cursor(&[hook])["hooks"]["subagentStart"][0]["matcher"],
+            "Bash"
+        );
+    }
+
+    /// Claude Code's own claims say what each event's matcher filters on.
+    #[test]
+    fn the_tool_events_are_the_ones_the_claims_name() {
+        let claims = crate::runtimes::declaration_for(RuntimeId::ClaudeCode).hook_events;
+        let named: Vec<&String> = claims
+            .iter()
+            .filter(|(_, claim)| claim.note == Some("matcher: tool name"))
+            .map(|(event, _)| event)
+            .collect();
+        assert_eq!(named.len(), TOOL_EVENTS.len());
+        assert!(
+            named
+                .iter()
+                .all(|event| TOOL_EVENTS.contains(&event.as_str()))
+        );
+    }
+
+    #[test]
+    fn a_null_matcher_override_takes_the_matcher_away() {
+        let mut hook = sample_hook();
+        hook.overrides.insert("matcher".into(), Value::Null);
+        let v = rendered(&[hook.clone()], RuntimeId::ClaudeCode);
+        assert_eq!(v["hooks"]["PreToolUse"][0].get("matcher"), None, "{v}");
+        let v = cursor(&[hook]);
+        assert_eq!(v["hooks"]["preToolUse"][0].get("matcher"), None, "{v}");
+    }
+
+    #[test]
+    fn the_longest_timeout_does_not_overflow() {
+        let mut hook = sample_hook();
+        for (ms, seconds) in [(i64::MAX, i64::MAX / 1000 + 1), (1000, 1), (1001, 2)] {
+            hook.timeout_ms = ms;
+            assert_eq!(timeout_seconds(&hook), seconds);
+        }
     }
 }

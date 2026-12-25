@@ -14,7 +14,8 @@ pub enum SpawnProblem {
     /// The binary exists but cannot be executed (permission denied, not an
     /// executable).
     NotExecutable,
-    /// The working directory is missing or is not a directory.
+    /// The working directory is missing, is not a directory or cannot be
+    /// entered (no search permission).
     BadCwd,
     /// Any other spawn error, or a failed wait on a started child.
     /// [`Stop::wait_failed`] tells the two apart.

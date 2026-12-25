@@ -1,13 +1,14 @@
 //! Standard capability implementations shared by the built-in runtimes.
 //!
-//! Every Claude-Code-style runtime (all of the ones we ship except
-//! `npm_package` and `portable`, which render fewer asset types) has the
-//! same rendering logic — the only per-runtime variations are:
+//! Every built-in runtime has the same rendering logic for each asset type
+//! it renders — the only per-runtime variations are:
 //!
 //! * where files land (captured in [`crate::RuntimePaths`]),
 //! * the frontmatter dialect (captured in [`crate::FrontmatterDialect`]),
 //! * the MCP config format (handled per-runtime by calling a specific
-//!   [`crate::mcp::render`] function).
+//!   [`crate::mcp::render`] function),
+//! * Cursor's hooks file, which has a shape of its own
+//!   ([`crate::render::render_cursor_hooks_json`]).
 //!
 //! These helpers use a runtime's `paths()` and `frontmatter_dialect()`
 //! to do the common work.
@@ -28,7 +29,7 @@ use crate::render::{
     script_filename,
 };
 use crate::{
-    Agent, CodingAgentRuntime, Command, ExportedFile, ExportedFileType, Hook, Result, Scope,
+    Agent, CodingAgentRuntime, Command, Error, ExportedFile, ExportedFileType, Hook, Result, Scope,
     Script, Skill, ToolRegistry, naming::slugify_skill_name,
 };
 
@@ -62,7 +63,13 @@ pub(crate) fn registry() -> &'static ToolRegistry {
 /// [`SkillResource::relative_path`](crate::SkillResource::relative_path)
 /// would not land strictly inside its root. Both go through
 /// [`join_within`], the crate's single containment rule — see
-/// [`crate::paths`]. The whole render is refused: the returned `Vec` is
+/// [`crate::paths`].
+///
+/// [`Error::Validation`](crate::Error::Validation) if a resource is named
+/// `SKILL.md`, in any casing: written after the rendered file, it would
+/// replace the skill.
+///
+/// In each case the whole render is refused: the returned `Vec` is
 /// all-or-nothing, so a caller that writes only on `Ok` leaves no partial
 /// tree behind.
 pub fn render_skill<R: CodingAgentRuntime + ?Sized>(
@@ -84,6 +91,13 @@ pub fn render_skill<R: CodingAgentRuntime + ?Sized>(
         executable: false,
     }];
     for resource in &skill.resources {
+        // Any casing, because macOS and Windows open the same file for each.
+        if resource.relative_path.eq_ignore_ascii_case("SKILL.md") {
+            return Err(Error::validation(format!(
+                "skill {:?} has a resource named {:?}, which would replace its rendered SKILL.md",
+                skill.name, resource.relative_path
+            )));
+        }
         files.push(ExportedFile {
             // `relative_path` is caller-supplied. A bare `join` lets `..`
             // walk out of the slug dir and lets an absolute path replace

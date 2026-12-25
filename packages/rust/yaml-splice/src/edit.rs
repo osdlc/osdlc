@@ -538,13 +538,21 @@ fn leading_directive(body: &str) -> Option<Range<usize>> {
 
 fn count_documents(body: &str) -> Result<usize, EditError> {
     let mut count = 0usize;
+    let mut depth = 0usize;
     for item in Parser::new_from_str(body) {
         let (event, _span) = item.map_err(|e| EditError::MalformedYaml {
             message: e.to_string(),
             at: None,
         })?;
-        if matches!(event, Event::DocumentStart(_)) {
-            count += 1;
+        match event {
+            Event::DocumentStart(_) => count += 1,
+            Event::SequenceStart(..) | Event::MappingStart(..) => depth += 1,
+            Event::SequenceEnd | Event::MappingEnd => depth -= 1,
+            _ => {}
+        }
+        // Which document it is in does not matter.
+        if depth > parse::MAX_NESTING {
+            return Err(map_parse_error(parse::nests_too_deep(), 0));
         }
     }
     Ok(count)
@@ -576,6 +584,7 @@ fn apply_one(
     bom_len: usize,
 ) -> Result<(String, bool), EditError> {
     let parsed = parse::parse_with_spans(current).map_err(|e| map_parse_error(e, bom_len))?;
+    check_nesting(edit)?;
     let one_segment = single_key_edit(edit);
     let edit = one_segment.as_ref().unwrap_or(edit);
     let (next, changed) = match edit {
@@ -612,6 +621,28 @@ fn apply_one(
         check_result(&parsed.root, as_read(&next, bom_len), edit, opts)?;
     }
     Ok((next, changed))
+}
+
+/// Refuses a `Set` whose value would nest too deep to be read back, before
+/// anything recurses into it: each segment of the path is one level.
+fn check_nesting(edit: &FieldEdit) -> Result<(), EditError> {
+    let (levels, value) = match edit {
+        FieldEdit::Set { value, .. } => (1, value),
+        FieldEdit::SetPath { path, value } => (path.len(), value),
+        _ => return Ok(()),
+    };
+    let too_deep = parse::MAX_NESTING
+        .checked_sub(levels)
+        .is_none_or(|left| parse::nests_deeper_than(value, left));
+    if too_deep {
+        return Err(EditError::InvalidResult {
+            message: format!(
+                "collections would nest more than {} levels deep",
+                parse::MAX_NESTING
+            ),
+        });
+    }
+    Ok(())
 }
 
 /// The top-level edit a one-segment key path stands for, so both forms give

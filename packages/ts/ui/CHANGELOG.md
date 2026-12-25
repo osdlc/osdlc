@@ -7,6 +7,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-25
+
+### Changed
+
+- f0ed16c: Build `DsCommandPalette` and the palette contributions on [`@osdlc/command-palette`](https://www.npmjs.com/package/@osdlc/command-palette), a new dependency of `@osdlc/ui`. Props, slots, events and exports stay the same. What changes:
+
+  - Arrow keys skip disabled rows, and the first row that can be chosen is active. A disabled first row used to be active, and Enter did nothing.
+  - A row becomes active when the pointer moves over it, not when the list scrolls under a resting pointer.
+  - Pressing the mouse on a row or scope chip keeps focus in the field.
+  - Enter uses the rows as they are when it is pressed, also when they changed since the last render.
+  - Holding ⌫ to clear the query no longer resets the scope or removes the token.
+  - Arrows with a modifier held are left alone on the scope chips.
+  - A `scope` that names no chip becomes the first chip's key.
+  - Typing scrolls the new active row into view.
+  - A palette source that stops itself, such as on its own timeout, now counts as failed.
+  - `contributePaletteIn` and `contributeCommandPalette` do nothing while rendering on a server, where nothing would release the claim.
+- 2601877: Match and label keyboard shortcuts with [TanStack Hotkeys](https://tanstack.com/hotkeys), behind the same `matchChord` and `chordHint`. Shortcuts now also work on layouts without Latin letters (Ctrl+K on a Russian keyboard), on layouts that need Shift to type a symbol (`/` on a German one, and digits on a French one, with or without Shift). `mod++` now also matches where typing `+` needs Shift. In `@osdlc/app-frame` keybindings, when one press matches the chords of two commands, the one that names Shift exactly as held is preferred. No shortcut matches while an input method is composing. macOS labels list the modifiers in Apple's order: `⇧⌘P`, not `⌘⇧P`. Windows and Linux labels put Alt before Shift: `Ctrl+Alt+Shift+K`. The markdown toolbar's key chips follow: `mdChordKeys` now takes the OS. `@tanstack/hotkeys` is a new dependency of `@osdlc/ui`.
+- Updated dependencies:
+  - @osdlc/gfm-table@0.5.3
+
 ## [0.14.0] - 2026-12-23
 
 ### Changed

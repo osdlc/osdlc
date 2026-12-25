@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/app-frame-terminal",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A Nuxt layer that mounts @osdlc/terminal-vue in @osdlc/app-frame: the terminal frame module's plugin (host transport, commands, settings, detach), a panel with tabs and splits, its settings section, the Tauri capability, and a mapping of the --terminal-* variables onto the --ds-* tokens.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

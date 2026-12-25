@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.27.0
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/ecosystem@0.2.2
+
 ## [0.1.0] - 2026-12-23
 
 First public release, as `@osdlc/mac-vm`. It was a private package in another repository and was

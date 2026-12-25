@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 import { closestMatches } from '@osdlc/config-layers/did-you-mean'
+import { controlPattern } from '@osdlc/ux'
 
 import {
   CommandError,
@@ -163,7 +164,10 @@ export interface ConfigStore {
    * `key` may be one that {@link resolveKey} does not know, so that a key left
    * by a typo or an older version can be removed. Remove it when the file has
    * it; with `removed: false` the command reports an unknown key. A store
-   * that cannot remove such a key throws {@link ConfigUsageError}.
+   * that cannot remove such a key throws {@link ConfigUsageError}. `key` in
+   * the answer is the key as the store names it, for a store that removes one
+   * under another name than the one typed; the default is {@link resolveKey}'s
+   * answer, or the key as typed.
    * `options.dryRun` is passed only to a store with {@link dryRun}.
    */
   unset(
@@ -171,7 +175,7 @@ export interface ConfigStore {
     layer: string,
     key: string,
     options?: { dryRun?: boolean },
-  ): Promise<{ file: string; removed: boolean }>
+  ): Promise<{ file: string; removed: boolean; key?: string }>
 }
 
 /**
@@ -268,6 +272,18 @@ function safeTable(rows: readonly (readonly string[])[], indent?: string, gap?: 
   )
 }
 
+/**
+ * `value` as JSON that is safe to print and still parses to `value`. JSON
+ * leaves DEL, the C1 controls and the bidirectional controls as they are, and
+ * U+009D in one string would take the strings after it, so they are escaped.
+ */
+function jsonText(value: unknown): string {
+  return (JSON.stringify(value) ?? 'undefined').replace(
+    controlPattern(),
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+}
+
 /** Where each layer's file is, one line each, safe to print. */
 function layerLines(locations: readonly ConfigLocation[]): string {
   return safeTable(
@@ -296,7 +312,8 @@ function layerLines(locations: readonly ConfigLocation[]): string {
  *
  * `explain` is added when the store has an `explain` method, and `--dry-run`
  * on `set` and `unset` when it has `dryRun` (the answer then has
- * `dryRun: true`). A key is shown as the store's `resolveKey` names it. `get`
+ * `dryRun: true`). A key is shown as the store's `resolveKey` names it, or as
+ * the `key` of the store's `unset` answer does. `get`
  * of a key below a listed setting reads it out of that setting's value. An
  * unknown key (one the store's `resolveKey` cannot resolve, or a
  * `ConfigUsageError` from the store) or a value of the wrong type is a usage
@@ -356,7 +373,8 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
   const known = (key: string): string => {
     if (store.resolveKey === undefined) return key
     const resolved = store.resolveKey(key)
-    if (resolved === undefined) throw new UsageError(`unknown setting: ${key}${unknownKey(key)}`)
+    if (resolved === undefined)
+      throw new UsageError(safeEach`unknown setting: ${key}${unknownKey(key)}`)
     return resolved
   }
   /** The exposure of a write of `key`: `cli-only` when it may reach one of `cliOnlyKeys`. */
@@ -388,11 +406,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       // The locations go to stderr so the listing stays greppable.
       ctx.io.stderr(layerLines(output.locations))
       return safeTable(
-        output.settings.map((s) => [
-          s.key,
-          JSON.stringify(s.value) ?? 'undefined',
-          safeEach`(${s.source})`,
-        ]),
+        output.settings.map((s) => [s.key, jsonText(s.value), safeEach`(${s.source})`]),
       )
     },
   })
@@ -410,9 +424,9 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       warnAll(ctx, warnings)
       const found = effective(settings, key)
       if (found !== undefined) return found
-      throw new CommandError(`no value for ${key}${unknownKey(typed)}`)
+      throw new CommandError(safeEach`no value for ${key}${unknownKey(typed)}`)
     },
-    text: (output) => safe(`${JSON.stringify(output.value)}\n`),
+    text: (output) => `${jsonText(output.value)}\n`,
   })
 
   const set = kit.command({
@@ -448,12 +462,12 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
         return { key: canonical(key), value: written.value, layer, file: written.file, ...dry }
       } catch (err) {
         if (err instanceof ConfigUsageError)
-          throw new UsageError(`${err.message}${unknownKey(key)}`)
+          throw new UsageError(safeEach`${err.message}${unknownKey(key)}`)
         throw err
       }
     },
     text: (o) =>
-      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${JSON.stringify(o.value)}\n`,
+      safeEach`${o.file}: ${o.dryRun === true ? 'would set ' : ''}${o.key} = ${jsonText(o.value)}\n`,
   })
 
   const unset = kit.command({
@@ -476,7 +490,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
       const layer = pickLayer(flags)
       const typed = positionals[0]!
       const dry = dryRunOf(flags)
-      let result: { file: string; removed: boolean }
+      let result: Awaited<ReturnType<ConfigStore['unset']>>
       try {
         result =
           store.dryRun === true
@@ -484,13 +498,13 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
             : await store.unset(ctx, layer, typed)
       } catch (err) {
         if (err instanceof ConfigUsageError) {
-          throw new UsageError(`${err.message}${unknownKey(typed)}`)
+          throw new UsageError(safeEach`${err.message}${unknownKey(typed)}`)
         }
         throw err
       }
       // Refused only now: a file can hold a key that names no setting, from a
       // typo or an older version, and this is how to remove it.
-      const key = result.removed ? canonical(typed) : known(typed)
+      const key = result.removed ? (result.key ?? canonical(typed)) : known(typed)
       // An error, not a no-op: the key may still be set in another layer.
       if (!result.removed) throw new CommandError(safeEach`${key} is not set in ${result.file}`)
       return { key, layer, file: result.file, ...dry }
@@ -532,7 +546,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
               found = await explainStore(ctx, key)
             } catch (err) {
               if (err instanceof ConfigUsageError) {
-                throw new UsageError(`${err.message}${unknownKey(key)}`)
+                throw new UsageError(safeEach`${err.message}${unknownKey(key)}`)
               }
               throw err
             }
@@ -549,7 +563,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
             const merged = o.layers.filter((l) => l.won).length > 1
             const rows = o.layers.map((l) => [
               l.layer,
-              l.set ? (JSON.stringify(l.value) ?? 'undefined') : '-',
+              l.set ? jsonText(l.value) : '-',
               l.won
                 ? merged
                   ? 'merged'
@@ -561,7 +575,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
                     : '',
             ])
             const reason = reasonFor(o.layers, o.value, safe)
-            const head = safeEach`${o.key} = ${JSON.stringify(o.value) ?? 'undefined'}  (${reason})\n`
+            const head = safeEach`${o.key} = ${jsonText(o.value)}  (${reason})\n`
             return head + safeTable(rows, '  ')
           },
         })
