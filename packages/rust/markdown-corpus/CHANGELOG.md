@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.6](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.5...markdown-corpus/v0.7.6) - 2026-12-25
+
+### Other
+
+- updated the following local packages: frontmatter-lossless, yaml-splice, markdown-link
+
 ### Fixed
 
 - `LinkGraph` and `FrontmatterIndex` no longer show older content after calls
