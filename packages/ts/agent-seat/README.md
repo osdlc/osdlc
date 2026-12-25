@@ -157,7 +157,8 @@ not the title it was opened with.
 `list` shows a host's panes. A harness a person started in a plain terminal is
 in no host's listing, and a pane can hold a harness the host did not start.
 `listHarnessProcesses` reads the machine's process table and returns every
-harness process: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
+harness process: Claude Code, Codex, Cursor's agent, OpenCode, Pi
+and Grok Build.
 
 ```ts
 const { processes, complete, hosts: listed } = listHarnessProcesses({
@@ -190,6 +191,11 @@ for (const p of tagged.processes) console.log(p.pid, p.env?.['TOOL_WORK_ID'])
 const now = await listHarnessProcessesAsync({ signal: AbortSignal.timeout(5_000) })
 if (!now.complete) console.log('not known: the read failed or was stopped')
 ```
+
+Cursor's CLI and Grok Build can both be installed as `agent`. Such a process is
+listed when its command line names Cursor's install folder, and is left out
+otherwise. With `allowExec: true` the call **runs the program**, as
+`<program> --help`, to learn which one it is. Without it nothing is run.
 
 On macOS, text shaped like `NAME=` after a space inside another value is read as
 a variable of its own, so a tag is a hint there, not proof. Only names made of

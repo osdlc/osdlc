@@ -22,27 +22,31 @@ pub enum BuiltinHarness {
     Pi,
     /// Antigravity, `antigravity`.
     Antigravity,
+    /// Grok Build, `grok`.
+    Grok,
 }
 
 /// The built-in harnesses, in report order.
-pub const BUILTIN_HARNESSES: [BuiltinHarness; 6] = [
+pub const BUILTIN_HARNESSES: [BuiltinHarness; 7] = [
     BuiltinHarness::Claude,
     BuiltinHarness::Codex,
     BuiltinHarness::Cursor,
     BuiltinHarness::Opencode,
     BuiltinHarness::Pi,
     BuiltinHarness::Antigravity,
+    BuiltinHarness::Grok,
 ];
 
 /// Other names for the built-in harnesses: spellings seen in other tools
-/// (`claude-code`, `codex-cli`, `open-code`) and the binary names that differ
+/// (`claude-code`, `codex-cli`, `open-code`, `grok-build`) and the binary names that differ
 /// from the id (`cursor-agent`, `agy`).
-pub const HARNESS_ALIASES: [(&str, BuiltinHarness); 5] = [
+pub const HARNESS_ALIASES: [(&str, BuiltinHarness); 6] = [
     ("claude-code", BuiltinHarness::Claude),
     ("codex-cli", BuiltinHarness::Codex),
     ("cursor-agent", BuiltinHarness::Cursor),
     ("open-code", BuiltinHarness::Opencode),
     ("agy", BuiltinHarness::Antigravity),
+    ("grok-build", BuiltinHarness::Grok),
 ];
 
 impl BuiltinHarness {
@@ -55,6 +59,7 @@ impl BuiltinHarness {
             BuiltinHarness::Opencode => "opencode",
             BuiltinHarness::Pi => "pi",
             BuiltinHarness::Antigravity => "antigravity",
+            BuiltinHarness::Grok => "grok",
         }
     }
 }

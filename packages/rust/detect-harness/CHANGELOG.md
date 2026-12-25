@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+### Added
+
+- **Breaking:** Grok Build is a built-in harness: `BuiltinHarness::Grok`, id
+  `grok`, alias `grok-build`. `detect` returns a report for it, so a catalogue
+  has seven, and `harness_of_command` recognises its process. An exhaustive
+  `match` over `BuiltinHarness` needs an arm for it.
+
 ## [0.9.0] - 2026-12-08
 
 ### Added

@@ -2,9 +2,12 @@
  * `listHarnessProcesses` over a fake process table: which lines are harness sessions, what is
  * read about each, and which pane of which host each one runs in.
  */
-import { describe, expect, test } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { asAsync, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import {
   lsofCwdArgv,
@@ -14,7 +17,11 @@ import {
 } from '@osdlc/process-table'
 
 import type { Host, SessionListing } from '../src/contract.ts'
-import { listHarnessProcesses, type ListHarnessProcessesOptions } from '../src/processes.ts'
+import {
+  listHarnessProcesses,
+  listHarnessProcessesAsync,
+  type ListHarnessProcessesOptions,
+} from '../src/processes.ts'
 
 const ok = (stdout = ''): CommandResult => ({ exitCode: 0, stdout, stderr: '' })
 const ID = '0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f'
@@ -796,5 +803,94 @@ describe('which pane a process runs in', () => {
     expect(hosts['herdr']).toEqual({ sessions: [], complete: false })
     expect(hosts['cmux']).toEqual({ sessions: [], complete: false })
     expect(processes[0]).toMatchObject({ host: 'tmux', handle: 'sd-a' })
+  })
+})
+
+describe('a name that harnesses share, with allowExec', () => {
+  // Cursor's CLI and Grok Build can both be installed as `agent`.
+  let root: string
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'agent-seat-shared-'))
+    writeFileSync(join(root, 'agent'), '', { mode: 0o755 })
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  /** A machine with `procs`, whose `agent` prints `help`. `ran` counts the times it was run. */
+  function machine(procs: Proc[], help = 'Grok Build TUI') {
+    const opts = mac(procs)
+    const ran: string[][] = []
+    const program: CommandRunner = {
+      run(argv) {
+        ran.push(argv)
+        return ok(help)
+      },
+    }
+    return { opts: { ...opts, program }, ran, calls: opts.calls }
+  }
+  /** `opts` for the async call, and what both calls list. */
+  async function both(opts: ReturnType<typeof machine>['opts']) {
+    const all = { ...opts, allowExec: true }
+    const listed = listHarnessProcesses(all).processes
+    const { ps, lsof, program, ...rest } = all
+    const later = await listHarnessProcessesAsync({
+      ...rest,
+      ps: asAsync(ps!),
+      lsof: asAsync(lsof!),
+      program: asAsync(program),
+    })
+    expect(later.processes).toEqual(listed)
+    return listed.map((p) => [p.pid, p.harness, p.cwd])
+  }
+
+  test('the program is asked what it is, by its path or found on the process’s own PATH', async () => {
+    const env = `${HOME} PATH=${root}`
+    const { opts, ran } = machine([
+      { pid: 501, ppid: 1, tty: 'ttys001', command: 'agent', env, cwd: '/work/a' },
+      { pid: 502, ppid: 1, tty: 'ttys002', command: 'claude', env, cwd: '/work/b' },
+      { pid: 503, ppid: 1, tty: 'ttys003', command: `${root}/agent --resume`, env, cwd: '/work/c' },
+      // A subcommand that runs no session.
+      { pid: 504, ppid: 1, tty: 'ttys004', command: 'agent mcp list', env },
+    ])
+    expect(await both(opts)).toEqual([
+      [501, 'grok', '/work/a'],
+      [502, 'claude', '/work/b'],
+      [503, 'grok', '/work/c'],
+    ])
+    // Once for the program, however many processes and listings.
+    expect(ran).toEqual([['--help']])
+  })
+
+  test('without it nothing is run, no more is read, and the process is left out', () => {
+    const { opts, ran, calls } = machine([
+      { pid: 501, ppid: 1, tty: 'ttys001', command: 'agent', env: `${HOME} PATH=${root}` },
+    ])
+    expect(listHarnessProcesses(opts).processes).toEqual([])
+    expect(ran).toEqual([])
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a program that is no harness is left out', async () => {
+    const env = `${HOME} PATH=${root}`
+    const { opts } = machine(
+      [{ pid: 501, ppid: 1, command: 'agent --port 8080', env }],
+      'Monitoring agent 7',
+    )
+    expect(await both(opts)).toEqual([])
+  })
+
+  test('another user’s program is not run', async () => {
+    // `ps` shows no environment for it.
+    const { opts, ran } = machine([{ pid: 501, ppid: 1, command: `${root}/agent` }])
+    expect(await both(opts)).toEqual([])
+    expect(ran).toEqual([])
+  })
+
+  test('Cursor’s install folder on the command line answers, and nothing is run', async () => {
+    const index = '/Users/me/.local/share/cursor-agent/versions/2026.11.22/index.js'
+    const { opts, ran } = machine([
+      { pid: 501, ppid: 1, command: `${root}/agent ${index}`, env: HOME, cwd: '/work/a' },
+    ])
+    expect(await both(opts)).toEqual([[501, 'cursor', '/work/a']])
+    expect(ran).toEqual([])
   })
 })

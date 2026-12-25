@@ -8,6 +8,8 @@ import {
   current,
   harnessId,
   harnessOfCommand,
+  harnessOfProgram,
+  isSharedCommand,
   processRecordPath,
   type BuiltinHarnessId,
   type CurrentHarness,
@@ -17,7 +19,7 @@ describe('ids', () => {
   test('the built-in ids, in report order', () => {
     const first: BuiltinHarnessId = BUILTIN_HARNESSES[0]
     expect(first).toBe('claude')
-    expect(BUILTIN_HARNESSES).toHaveLength(6)
+    expect(BUILTIN_HARNESSES).toHaveLength(7)
   })
 
   test('harnessId takes an id or an alias', () => {
@@ -56,6 +58,15 @@ describe('harnessOfCommand', () => {
     // A helper that carries the name is not a session.
     expect(harnessOfCommand(['codex', 'app-server', '--listen', 'unix://'])).toBeNull()
     expect(harnessOfCommand(['zsh'])).toBeNull()
+  })
+
+  test('a name that Cursor and Grok Build share', () => {
+    const argv: [string, ...string[]] = ['agent', '--resume']
+    if (isSharedCommand(argv[0])) harnessOfProgram('/home/me/.local/bin/agent') // 'grok'
+
+    expect(isSharedCommand('agent')).toBe(true)
+    // Nothing is at that path here, so nothing is run and nothing is known.
+    expect(harnessOfProgram('/home/me/.local/bin/agent')).toBeNull()
   })
 
   test('the file Claude Code keeps for a running process', () => {

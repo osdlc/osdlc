@@ -1,6 +1,6 @@
 [package]
 name = "detect-harness"
-version = "0.9.0"
+version = "0.10.0"
 # Held back from release-plz until its owner publishes the first release from
 # their machine and adds the crate's trusted publisher on crates.io
 # (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
@@ -9,7 +9,7 @@ version = "0.9.0"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
-description = "Find the coding-agent harnesses (Claude Code, Codex, Cursor, opencode, pi, Antigravity) on a machine and in a project, and read what each has configured: plugins, skills, hooks, MCP servers with secrets redacted, permissions, instructions and sign-in evidence. Read-only. The Rust twin of @osdlc/detect-harness."
+description = "Find the coding-agent harnesses (Claude Code, Codex, Cursor, opencode, pi, Antigravity, Grok Build) on a machine and in a project, and read what each has configured: plugins, skills, hooks, MCP servers with secrets redacted, permissions, instructions and sign-in evidence. Read-only. The Rust twin of @osdlc/detect-harness."
 license.workspace = true
 repository.workspace = true
 readme = "README.md"

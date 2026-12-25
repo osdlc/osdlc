@@ -237,10 +237,10 @@ describe('harness processes', () => {
   // A macOS machine with one claude, in a tmux session this package opened for `todo-1`.
   // `ps` answers twice: the whole table, then the terminal, start time and environment of
   // the harness processes.
-  const machine: ListHarnessProcessesOptions = {
+  const machine = {
     platform: 'darwin',
     ps: {
-      run: (argv) =>
+      run: (argv: string[]) =>
         ok(
           argv[0] === '-A'
             ? '  500     1 -zsh\n  501   500 claude\n'
@@ -249,7 +249,7 @@ describe('harness processes', () => {
     },
     lsof: { run: () => ok('p501\nfcwd\nn/work/my-repo\n') },
     readText: () => null,
-  }
+  } satisfies ListHarnessProcessesOptions
 
   test('list them', () => {
     const { processes, complete }: HarnessProcessListing = listHarnessProcesses(machine)
@@ -273,12 +273,18 @@ describe('harness processes', () => {
     const { ps, lsof, ...rest } = machine
     const { processes, complete } = await listHarnessProcessesAsync({
       ...rest,
-      ps: asAsync(ps!),
-      lsof: asAsync(lsof!),
+      ps: asAsync(ps),
+      lsof: asAsync(lsof),
       signal: stop.signal,
     })
     expect(complete).toBe(true)
     expect(processes).toEqual(listHarnessProcesses(machine).processes)
+  })
+
+  test('a program called agent', () => {
+    // The process is claude, so there is no program to ask, and none is run.
+    const { processes } = listHarnessProcesses({ ...machine, allowExec: true })
+    expect(processes.map((p) => p.harness)).toEqual(['claude'])
   })
 
   test('your own variables', () => {

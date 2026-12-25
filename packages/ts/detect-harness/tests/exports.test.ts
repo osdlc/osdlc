@@ -56,6 +56,9 @@ describe('public exports', () => {
         'snakeEvent',
         'which',
         'harnessOfCommand',
+        'harnessOfProgram',
+        'harnessOfProgramAsync',
+        'isSharedCommand',
         'processRecordPath',
         // report schemas
         'ArtifactSchema',

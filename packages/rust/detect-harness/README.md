@@ -1,8 +1,8 @@
 # detect-harness
 
 Find the coding-agent harnesses on a machine and in a project, and read what
-each one has configured, from Rust. It knows six harnesses: Claude Code,
-Codex, Cursor, opencode, pi and Antigravity.
+each one has configured, from Rust. It knows seven harnesses: Claude Code,
+Codex, Cursor, opencode, pi, Antigravity and Grok Build.
 
 It is the Rust twin of
 [`@osdlc/detect-harness`](https://www.npmjs.com/package/@osdlc/detect-harness):

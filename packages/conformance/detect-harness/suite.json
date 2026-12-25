@@ -7,7 +7,7 @@
       "description": "detect() over a virtual tree. `files`, `dirs`, `links` (link path to target) and `executables` are written under a temporary root; `<root>` in a path, a content or an option stands for it. The root has `home`, `project`, `system` and `bin`; by default `detect` reads them as the home folder, the project, the system root and `PATH` (`env` adds to `PATH=<root>/bin`), on `linux`. `providers` are data providers (a fixed `result`, or an `error` to throw), after the built-ins when `builtins` is true. `runner` answers every `--version` run and the expectation lists the `calls`; `whichError` makes the PATH lookup fail with that message. The expectation is the catalog without `generatedAt`, with the root written as `<root>` and parse errors without the parser's words.",
       "cases": [
         {
-          "name": "an empty machine: six absent reports, every field present",
+          "name": "an empty machine: seven absent reports, every field present",
           "input": {},
           "platforms": [
             "unix"
@@ -421,6 +421,48 @@
                   },
                   "diagnostics": [],
                   "skippedForExec": false
+                },
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "absent",
+                  "install": {
+                    "binary": "grok",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.grok",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
                 }
               ]
             }
@@ -683,6 +725,41 @@
                   "status": "absent",
                   "install": {
                     "binary": "agy",
+                    "probed": false,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                },
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "absent",
+                  "install": {
+                    "binary": "grok",
                     "probed": false,
                     "found": false,
                     "path": null,
@@ -2284,6 +2361,48 @@
                     {
                       "name": "config",
                       "path": "<root>/home/.pi/agent",
+                      "envVar": null,
+                      "exists": false
+                    }
+                  ],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
+                },
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "absent",
+                  "install": {
+                    "binary": "grok",
+                    "probed": true,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [
+                    {
+                      "name": "config",
+                      "path": "<root>/home/.grok",
                       "envVar": null,
                       "exists": false
                     }
@@ -13664,6 +13783,41 @@
                   },
                   "diagnostics": [],
                   "skippedForExec": false
+                },
+                {
+                  "harness": "grok",
+                  "label": "Grok Build",
+                  "status": "absent",
+                  "install": {
+                    "binary": "grok",
+                    "probed": false,
+                    "found": false,
+                    "path": null,
+                    "how": null,
+                    "version": null
+                  },
+                  "configDirs": [],
+                  "sources": [],
+                  "plugins": [],
+                  "marketplaces": [],
+                  "skills": [],
+                  "commands": [],
+                  "agents": [],
+                  "hooks": [],
+                  "mcpServers": [],
+                  "permissions": {
+                    "rules": [],
+                    "defaultMode": null,
+                    "defaultModeSource": null
+                  },
+                  "instructions": [],
+                  "auth": {
+                    "signedIn": "unknown",
+                    "evidence": null,
+                    "providers": null
+                  },
+                  "diagnostics": [],
+                  "skippedForExec": false
                 }
               ]
             }
@@ -18292,6 +18446,18 @@
             }
           },
           "expect": null
+        },
+        {
+          "name": "grok sets its session id",
+          "input": {
+            "env": {
+              "GROK_SESSION_ID": "x"
+            }
+          },
+          "expect": {
+            "harness": "grok",
+            "evidence": "GROK_SESSION_ID"
+          }
         }
       ]
     },
@@ -18423,6 +18589,20 @@
             "name": " claude"
           },
           "expect": null
+        },
+        {
+          "name": "grok",
+          "input": {
+            "name": "grok"
+          },
+          "expect": "grok"
+        },
+        {
+          "name": "grok-build",
+          "input": {
+            "name": "grok-build"
+          },
+          "expect": "grok"
         }
       ]
     },
@@ -18438,7 +18618,8 @@
             "cursor",
             "opencode",
             "pi",
-            "antigravity"
+            "antigravity",
+            "grok"
           ]
         },
         {
@@ -18466,7 +18647,8 @@
             "cursor",
             "opencode",
             "pi",
-            "antigravity"
+            "antigravity",
+            "grok"
           ]
         },
         {
@@ -18502,7 +18684,8 @@
             "cursor",
             "opencode",
             "pi",
-            "antigravity"
+            "antigravity",
+            "grok"
           ]
         },
         {
@@ -24478,6 +24661,55 @@
           "input": {
             "argv": [
               "/usr/bin/claude/"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "grok",
+          "input": {
+            "argv": [
+              "grok"
+            ]
+          },
+          "expect": "grok"
+        },
+        {
+          "name": "grok with a folder and a prompt",
+          "input": {
+            "argv": [
+              "/home/me/.grok/bin/grok",
+              "fix the build"
+            ]
+          },
+          "expect": "grok"
+        },
+        {
+          "name": "grok dashboard opens the screen",
+          "input": {
+            "argv": [
+              "grok",
+              "dashboard"
+            ]
+          },
+          "expect": "grok"
+        },
+        {
+          "name": "grok agent serves another client",
+          "input": {
+            "argv": [
+              "grok",
+              "agent",
+              "stdio"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "agent alone is not known",
+          "input": {
+            "argv": [
+              "agent"
             ]
           },
           "expect": null

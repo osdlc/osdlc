@@ -57,6 +57,7 @@ describe('providers', () => {
       'opencode',
       'pi',
       'antigravity',
+      'grok',
     ])
   })
 })

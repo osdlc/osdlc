@@ -1,7 +1,7 @@
 /**
- * `detect()` itself: the six reports and their always-present fields, the
+ * `detect()` itself: the seven reports and their always-present fields, the
  * install probe and `allowExec`, `project` mode, provider selection and error
- * isolation, and the opencode, pi and Antigravity providers.
+ * isolation, and the opencode, pi, Antigravity and Grok Build providers.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -50,7 +50,7 @@ function fakeRunners(
 }
 
 describe('detect', () => {
-  test('an empty machine: six absent reports, every field present and empty, schema-valid', async () => {
+  test('an empty machine: seven absent reports, every field present and empty, schema-valid', async () => {
     const catalog = await f.detect()
     expect(HarnessCatalogSchema.parse(catalog)).toEqual(catalog)
     expect(catalog.reports.map((r) => r.harness)).toEqual([...BUILTIN_HARNESSES])
@@ -147,7 +147,7 @@ describe('detect', () => {
       status: 'error',
       diagnostics: [{ severity: 'error', message: 'boom', source: null }],
     })
-    expect(catalog.reports).toHaveLength(7)
+    expect(catalog.reports).toHaveLength(8)
   })
 
   test('a field a provider gives as undefined takes the empty value', async () => {
@@ -363,7 +363,7 @@ describe('project mode', () => {
   })
 })
 
-describe('opencode, pi and antigravity', () => {
+describe('opencode, pi, antigravity and grok', () => {
   test('opencode: XDG data folder auth.json', async () => {
     const data = join(f.root, 'xdg-data')
     f.write(data, { 'opencode/auth.json': '{}' })
@@ -400,6 +400,13 @@ describe('opencode, pi and antigravity', () => {
     f.binary('agy')
     const r = await f.report('antigravity')
     expect([r.install.found, r.auth.signedIn]).toEqual([true, 'unknown'])
+  })
+
+  test('grok: signed in when auth.json is in its folder', async () => {
+    f.binary('grok')
+    f.write(f.home, { '.grok/auth.json': '{}' })
+    const r = await f.report('grok')
+    expect([r.install.found, r.auth.signedIn]).toEqual([true, true])
   })
 })
 

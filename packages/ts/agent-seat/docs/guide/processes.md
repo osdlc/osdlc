@@ -12,7 +12,8 @@ supervises agents:
   exited, or one that a wrapper script or another harness started.
 
 `listHarnessProcesses` closes both. It reads the machine's process table and returns every
-harness process it recognises: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
+harness process it recognises: Claude Code, Codex, Cursor's agent, OpenCode, Pi
+and Grok Build.
 
 It is experimental: placing a process in a host's pane has been run on macOS only, and for
 Claude Code it reads a file the harness does not document.
@@ -29,7 +30,7 @@ const { processes, complete } = listHarnessProcesses()
 
 | Field | What it is |
 |---|---|
-| `harness` | `claude`, `codex`, `cursor`, `opencode` or `pi` |
+| `harness` | `claude`, `codex`, `cursor`, `opencode`, `pi` or `grok` |
 | `pid`, `ppid` | The process and the one that started it |
 | `cwd` | Its working folder now, or null when that could not be read |
 | `tty` | Its terminal device, or null for a process with none (a headless run) |
@@ -172,10 +173,28 @@ null.
 ## What is recognised
 
 A process is a harness when its command line starts with the harness's command name:
-`claude`, `codex`, `opencode`, `pi`, and `agent` or `cursor-agent` when the command line
+`claude`, `codex`, `opencode`, `pi`, `grok`, and `agent` or `cursor-agent` when the command line
 also names Cursor's install folder. A subcommand that runs no session is left out: Codex's
 background `app-server`, `claude mcp serve`, `opencode serve`, `pi install` and the like.
 The rules live in `@osdlc/detect-harness` (`harnessOfCommand`).
+
+### A program called `agent`
+
+Cursor's CLI and Grok Build can both be installed as `agent`, and so can a program that is no
+harness. A process of that name is left out unless its command line names Cursor's install
+folder. To have the others settled, let the call run the program:
+
+```ts
+const { processes } = listHarnessProcesses({ allowExec: true })
+```
+
+- **It runs the program the process was started from**, as `<program> --help`, for at most 3
+  seconds: the path on the command line, or the name looked up on the process's own `PATH`.
+  That is any running program called `agent`, so turn it on only where that is acceptable.
+- It runs it once, and again only when its file changes.
+- A program whose process hides its environment from you, as another user's does, is not run.
+  Root sees every process's, so as root this can run any user's program.
+- A program that names neither harness, fails, or takes too long is left out.
 
 The process table, and each process's terminal, environment and folder, are read by
 [`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).

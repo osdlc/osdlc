@@ -3,7 +3,7 @@
  * them. A person's own `claude` in a plain terminal is listed beside the sessions a host
  * opened, so a supervisor does not open a second session for work already in hand.
  *
- * It only reads: the process table, each harness process's working folder and environment
+ * It only reads, `allowExec` aside: the process table, each harness process's working folder and environment
  * (`@osdlc/process-table` reads all three), and the file a harness keeps per process. Nothing
  * here can send to, focus or close a process. What is a harness process, where its file is
  * and which flag carries a session id are `@osdlc/detect-harness`'s and `@osdlc/agent-call`'s
@@ -12,12 +12,18 @@
 
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 
 import { sessionIdFromArgv } from '@osdlc/agent-call'
+import type { AsyncCommandRunner, CommandRunner } from '@osdlc/command-seam'
 import {
   LOCATIONS,
   harnessOfCommand,
+  harnessOfProgram,
+  harnessOfProgramAsync,
+  isSharedCommand,
   processRecordPath,
+  which,
   type BuiltinHarnessId,
 } from '@osdlc/detect-harness'
 
@@ -64,7 +70,7 @@ export interface HarnessProcessListing {
 }
 
 /**
- * Options for {@link listHarnessProcesses}. Everything but `hosts`, `envKeys` and
+ * Options for {@link listHarnessProcesses}. Everything but `hosts`, `envKeys`, `allowExec` and
  * `timeoutMs` is for tests.
  *
  * @experimental placing a process in a host's pane has been run on macOS only, and the file
@@ -83,6 +89,17 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
    * Default: none, and no `env` on the processes.
    */
   envKeys?: readonly string[] | undefined
+  /**
+   * Lets the listing run a program to learn what it is. Cursor's CLI and Grok Build can both be
+   * installed as `agent`. Such a process is listed when its command line names Cursor's install
+   * folder, and is otherwise left out. With this, **the program it was started from is run** as
+   * `<program> --help`, for at most 3 seconds, once per program until its file changes. That is
+   * any program called `agent`, a harness or not, whose process shows you its environment: your
+   * own, and as root anyone's. Default false: nothing is run.
+   */
+  allowExec?: boolean | undefined
+  /** Runs a program for `allowExec`. */
+  program?: CommandRunner | undefined
   /**
    * Reads a text file, or null when it cannot be read. Default `readFileSync`. It reads
    * `/proc` on Linux and the file a harness keeps per process.
@@ -103,7 +120,9 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
  * Claude Code keeps per process is not documented.
  */
 export interface AsyncListHarnessProcessesOptions
-  extends Omit<ListHarnessProcessesOptions, 'ps' | 'lsof'>, AsyncProcessTableOptions {
+  extends Omit<ListHarnessProcessesOptions, 'ps' | 'lsof' | 'program'>, AsyncProcessTableOptions {
+  /** Runs a program for `allowExec`. */
+  program?: AsyncCommandRunner | undefined
   /**
    * Stops the reads in progress: a `ps` or `lsof` that is running is stopped. The call then
    * resolves to no processes with `complete` false, and does not reject.
@@ -116,6 +135,12 @@ interface Found {
   row: ProcessRow
   harness: BuiltinHarnessId
   argv: string[]
+}
+
+/** A process whose name more than one harness is installed under, and what is known of it. */
+interface Shared {
+  row: ProcessRow
+  known: ProcessArgv
 }
 
 /** A listed pane a process can be placed in. */
@@ -154,10 +179,17 @@ export function listHarnessProcesses(
   // Null on Windows, and when `ps` failed.
   const table = readProcessTable(opts)
   if (table === null) return unread(asked)
-  const { sure, unsure } = harnessRows(table.rows)
-  const found = withSettled(table.rows, sure, unsure, table.argv(pidsOf(unsure)))
-  const pids = pidsToRead(asked, found, table.rows)
-  return placed(asked, found, table.rows, table.details(pids.details), table.cwds(pids.cwds), opts)
+  const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
+  const { found, shared } = withSettled(table.rows, sure, unsure, table.argv(pidsOf(unsure)))
+  const pids = pidsToRead(asked, [...found, ...shared], table.rows)
+  const details = table.details(pids.details)
+  const cwds = table.cwds(pids.cwds)
+  for (const one of shared) {
+    const path = programPath(one, details)
+    const harness = path === null ? null : harnessOfProgram(path, { runner: opts.program })
+    if (harness !== null) found.push(...sessionOf(one, harness))
+  }
+  return placed(asked, found, table.rows, details, cwds, opts)
 }
 
 /**
@@ -180,10 +212,16 @@ export async function listHarnessProcessesAsync(
   const asked = askHosts(signal?.aborted === true ? [] : (opts.hosts ?? []))
   const table = await readProcessTableAsync(opts)
   if (table === null) return unread(asked)
-  const { sure, unsure } = harnessRows(table.rows)
-  const found = withSettled(table.rows, sure, unsure, await table.argv(pidsOf(unsure)))
-  const pids = pidsToRead(asked, found, table.rows)
+  const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
+  const { found, shared } = withSettled(table.rows, sure, unsure, await table.argv(pidsOf(unsure)))
+  const pids = pidsToRead(asked, [...found, ...shared], table.rows)
   const [details, cwds] = await Promise.all([table.details(pids.details), table.cwds(pids.cwds)])
+  for (const one of shared) {
+    const path = programPath(one, details)
+    const harness =
+      path === null ? null : await harnessOfProgramAsync(path, { runner: opts.program, signal })
+    if (harness !== null) found.push(...sessionOf(one, harness))
+  }
   // An aborted read leaves out what it had not read, which must not pass for "not running".
   if (signal?.aborted === true) return unread(asked)
   return placed(asked, found, table.rows, details, cwds, opts)
@@ -213,6 +251,11 @@ function unread(asked: AskedHosts): HarnessProcessListing {
   return { processes: [], complete: false, hosts: asked.listings }
 }
 
+function inTableOrder(rows: ReadonlyMap<number, ProcessRow>, found: readonly Found[]): Found[] {
+  const byPid = new Map(found.map((f) => [f.row.pid, f]))
+  return [...rows.keys()].flatMap((pid) => byPid.get(pid) ?? [])
+}
+
 function pidsOf(rows: readonly ProcessRow[]): number[] {
   return rows.map((row) => row.pid)
 }
@@ -223,22 +266,23 @@ function pidsOf(rows: readonly ProcessRow[]): number[] {
  */
 function pidsToRead(
   asked: AskedHosts,
-  found: readonly Found[],
+  found: ReadonlyArray<{ row: ProcessRow }>,
   rows: ReadonlyMap<number, ProcessRow>,
 ): { details: number[]; cwds: number[] } {
   const cwds = pidsOf(found.map((f) => f.row))
   return { details: asked.marks.length === 0 ? cwds : withAncestors(cwds, rows), cwds }
 }
 
-/** The listing: each process with what was read about it, placed in the pane it runs in. */
+/** The listing, in table order: each process with what was read about it, placed in its pane. */
 function placed(
   { listings: hosts, marks }: AskedHosts,
-  found: readonly Found[],
+  unordered: readonly Found[],
   rows: ReadonlyMap<number, ProcessRow>,
   details: ReadonlyMap<number, ProcessDetails>,
   cwds: ReadonlyMap<number, string>,
-  opts: Omit<ListHarnessProcessesOptions, 'ps' | 'lsof'>,
+  opts: Omit<ListHarnessProcessesOptions, 'ps' | 'lsof' | 'program'>,
 ): HarnessProcessListing {
+  const found = inTableOrder(rows, unordered)
   const panes = paneIndex(hosts)
   const processes = found.map(({ row, harness, argv }): HarnessProcess => {
     const own = details.get(row.pid)
@@ -310,9 +354,13 @@ function namesHarness(first: string, rest: readonly string[]): boolean {
  * things: where a program path that holds a space ends (`…/Application Support/…/claude`), and
  * whether the word after the program is a subcommand or the start of a prompt
  * (`claude update` and `claude "update the changelog"`). A row either could change is settled
- * by what is known exactly about it ({@link withSettled}).
+ * by what is known exactly about it ({@link withSettled}). So is one with a name that harnesses
+ * share, when `shared` asks for those.
  */
-function harnessRows(rows: ReadonlyMap<number, ProcessRow>): {
+function harnessRows(
+  rows: ReadonlyMap<number, ProcessRow>,
+  shared: boolean,
+): {
   sure: Found[]
   unsure: ProcessRow[]
 } {
@@ -330,29 +378,60 @@ function harnessRows(rows: ReadonlyMap<number, ProcessRow>): {
     }
     const couldBe =
       namesHarness(first, rest) ||
+      (shared && isSharedCommand(first)) ||
       (spaced &&
-        argv
-          .slice(0, MAX_PATH_WORDS)
-          .some((_, n) => n > 0 && namesHarness(argv.slice(0, n + 1).join(' '), argv.slice(n + 1))))
+        argv.slice(0, MAX_PATH_WORDS).some((_, n) => {
+          const path = argv.slice(0, n + 1).join(' ')
+          return (
+            n > 0 && (namesHarness(path, argv.slice(n + 1)) || (shared && isSharedCommand(path)))
+          )
+        }))
     if (couldBe) unsure.push(row)
   }
   return { sure, unsure }
 }
 
-/** The rows of `sure`, and those of `unsure` that `exact` settles as a harness, in table order. */
+/**
+ * The rows of `sure` and those of `unsure` that `exact` settles as a harness, and those it leaves
+ * with a name that harnesses share. In table order.
+ */
 function withSettled(
   rows: ReadonlyMap<number, ProcessRow>,
   sure: readonly Found[],
   unsure: readonly ProcessRow[],
   exact: ReadonlyMap<number, ProcessArgv>,
-): Found[] {
-  const found = new Map(sure.map((f) => [f.row.pid, f]))
+): { found: Found[]; shared: Shared[] } {
+  const found = [...sure]
+  const shared: Shared[] = []
   for (const row of unsure) {
     const known = exact.get(row.pid)
-    const hit = known === undefined ? null : settled(row, known)
-    if (hit !== null) found.set(row.pid, hit)
+    if (known === undefined) continue
+    const hit = settled(row, known)
+    if (hit !== null) found.push(hit)
+    else if (isSharedCommand(known.first)) shared.push({ row, known })
   }
-  return [...rows.keys()].flatMap((pid) => found.get(pid) ?? [])
+  return { found: inTableOrder(rows, found), shared }
+}
+
+/**
+ * The program a process was started from: its first argument, looked up on the process's own
+ * `PATH` when that is a bare name. Null when its environment could not be read: it is another
+ * user's process, and that user's program is not run.
+ */
+function programPath(
+  { row, known }: Shared,
+  details: ReadonlyMap<number, ProcessDetails>,
+): string | null {
+  const env = details.get(row.pid)?.env ?? null
+  return env === null ? null : isAbsolute(known.first) ? known.first : which(known.first, env)
+}
+
+/** The process as a session of `harness`, or nothing when its subcommand runs none. */
+function sessionOf({ row, known }: Shared, harness: BuiltinHarnessId): Found[] {
+  const argv = known.words
+  const helper = LOCATIONS[harness].process?.helperArgs?.includes(argv[1] ?? '') === true
+  const prompt = known.argv === null && readsAsPrompt(argv, known.tty)
+  return helper && !prompt ? [] : [{ row, harness, argv }]
 }
 
 /**

@@ -49,6 +49,20 @@ export function harnessOfCommand(argv: readonly string[]): BuiltinHarnessId | nu
   return null
 }
 
+/** Command names more than one harness is installed under: Cursor's CLI and Grok Build. */
+const SHARED_NAMES: readonly string[] = ['agent']
+
+/**
+ * Whether `program` (`argv[0]`, with or without its folder) is a command name that more than one
+ * harness is installed under, so the name alone does not say which it is, if any. `harnessOfProgram`
+ * can tell, by running it.
+ *
+ * @experimental
+ */
+export function isSharedCommand(program: string): boolean {
+  return SHARED_NAMES.includes(commandName(program))
+}
+
 /**
  * The file `harness` keeps for the running process `pid`, or `null` when it keeps none. `ctx`
  * is the process's own home and environment where they are known: the harness's config

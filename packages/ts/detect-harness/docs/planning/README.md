@@ -23,7 +23,7 @@ They are never reused. Each decision has a `state`: `accepted` or
 - [D-02](decisions/D-02-read-only.md): Read-only, with no program run unless
   asked
 - [D-03](decisions/D-03-secret-redaction.md): Secret redaction
-- [D-04](decisions/D-04-harnesses-and-ids.md): The six harnesses and their ids
+- [D-04](decisions/D-04-harnesses-and-ids.md): The seven harnesses and their ids
 - [D-05](decisions/D-05-report-model-and-experimental-entries.md): The report
   model and the experimental entries
 - [D-06](decisions/D-06-platforms-and-runtimes.md): Platforms and runtimes

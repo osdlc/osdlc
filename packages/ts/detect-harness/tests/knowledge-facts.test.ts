@@ -19,6 +19,7 @@ const HARNESS = {
   opencode: 'opencode',
   pi: 'pi',
   antigravity: 'antigravity',
+  grok: 'grok-build',
 } as const
 type Id = keyof typeof HARNESS
 
