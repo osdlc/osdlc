@@ -316,7 +316,8 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
   from loopback, so a proxy on the same machine is covered too. The share
   cookie on a public name carries `Secure` (and is named `web_access_80` when
   the `Host` has no port), and the request carries `PublicHost` in its
-  extensions. `origin_matches_public_host` is the Origin check for a handler on
+  extensions (`OverTls` when `serve_opts` itself ends TLS).
+  `origin_matches_public_host` is the Origin check for a handler on
   such a request. `serve` refuses to start on a name `normalize_public_host`
   drops, such as `https://app.example.com`.
 - `admin_public_only` (`GuardState::with_admin_over_public_only`): the admin
@@ -378,6 +379,7 @@ experimental and may change in a patch release:
 - `Tls`
 - `TlsError`
 - `ServeOptions::tls`
+- `OverTls`
 
 ## Design decisions
 

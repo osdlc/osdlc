@@ -22,7 +22,7 @@ fn readme_items() -> BTreeSet<String> {
 }
 
 /// The item each marker documents: the name in the next line that is not a doc
-/// comment or an attribute (`pub fn with_label(` gives `with_label`).
+/// comment or an attribute (`pub fn devices(` gives `devices`).
 fn marked_items() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for file in rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {

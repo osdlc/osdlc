@@ -434,11 +434,13 @@ impl SharingRuntime {
     ///
     /// # Errors
     ///
-    /// [`RuntimeError::Config`] when the stored config cannot be read; the
-    /// device is forgotten all the same. [`RuntimeError::Devices`] when the
-    /// device file cannot be read or written. If only writing failed, the running server refuses the device,
-    /// but the file still lists it, so it is accepted again after a restart
-    /// unless a later call writes the file. Call this again to retry.
+    /// [`RuntimeError::Devices`] when the device file cannot be read or written.
+    /// If only writing failed, the running server refuses the device, but the
+    /// file still lists it, so it is accepted again after a restart of the app
+    /// unless the file is written before. Every later change of the config,
+    /// the tokens or the devices tries that, and so does calling this again.
+    /// [`RuntimeError::Config`] when only the stored config cannot be read; the
+    /// device is forgotten all the same.
     pub async fn revoke_device(&self, id: &str) -> Result<bool, RuntimeError> {
         let this = self.share();
         let id = id.to_owned();
@@ -452,8 +454,10 @@ impl SharingRuntime {
             if let Some(cfg) = loaded.as_ref().ok().cloned().or(running) {
                 this.apply(&mut live, &cfg).await;
             }
+            // A device the file still lists matters more than the config.
+            let forgotten = forgotten?;
             loaded?;
-            Ok(forgotten? > 0)
+            Ok(forgotten > 0)
         })
         .await
     }
@@ -591,13 +595,17 @@ impl SharingRuntime {
     /// Admin off forgets the admin token first, whether or not sharing runs,
     /// so turning admin on again (now or after sharing restarts) mints a fresh
     /// one rather than reviving links an earlier session handed out. The admin
-    /// devices go with it, for the same reason.
+    /// devices go with it, for the same reason. A device revoked while its file
+    /// could not be written is taken out of the file here.
     fn tokens_for(&self, cfg: &WebAccessConfig) -> Result<Option<ConfigTokens>, String> {
         if !cfg.admin {
             token::forget_admin(&self.token_dir).map_err(|e| e.to_string())?;
             self.paired()
                 .and_then(Devices::forget_admin)
                 .map_err(|e| e.to_string())?;
+        }
+        if let Some(devices) = self.devices.get() {
+            devices.retry_save();
         }
         if !cfg.enabled {
             return Ok(None);
@@ -881,7 +889,7 @@ mod tests {
     /// revoked device in, or takes the others down.
     #[tokio::test]
     async fn a_revoke_that_fails_still_withdraws_only_that_device() {
-        for unreadable_config in [false, true] {
+        for (unreadable_config, unwritable_file) in [(true, false), (false, true), (true, true)] {
             let dir = tempfile::tempdir().unwrap();
             let store = FlakyStore::default();
             let rt =
@@ -893,23 +901,57 @@ mod tests {
             let mut lost_socket = open_upgrade(addr, "/up", lost_token.as_str()).await;
             let mut kept_socket = open_upgrade(addr, "/up", kept_token.as_str()).await;
 
-            if unreadable_config {
-                store.1.store(true, std::sync::atomic::Ordering::SeqCst);
-                let e = rt.revoke_device(&lost.id).await.unwrap_err();
-                assert!(matches!(e, RuntimeError::Config(_)), "{e}");
-                store.1.store(false, std::sync::atomic::Ordering::SeqCst);
-            } else {
-                let path = dir.path().join(crate::devices::DEVICES_FILE);
+            let path = dir.path().join(crate::devices::DEVICES_FILE);
+            let listed = std::fs::read(&path).unwrap();
+            if unwritable_file {
                 std::fs::remove_file(&path).unwrap();
                 std::fs::create_dir(&path).unwrap();
-                let e = rt.revoke_device(&lost.id).await.unwrap_err();
-                assert!(matches!(e, RuntimeError::Devices(_)), "{e}");
             }
+            store
+                .1
+                .store(unreadable_config, std::sync::atomic::Ordering::SeqCst);
+            let e = rt.revoke_device(&lost.id).await.unwrap_err();
+            // The write failure is the one the caller must hear about.
+            if unwritable_file {
+                assert!(matches!(e, RuntimeError::Devices(_)), "{e}");
+            } else {
+                assert!(matches!(e, RuntimeError::Config(_)), "{e}");
+            }
+            store.1.store(false, std::sync::atomic::Ordering::SeqCst);
             assert!(rt.status().unwrap().running);
             assert!(closes_within(&mut lost_socket, Duration::from_secs(1)).await);
             assert!(echoes(&mut kept_socket).await);
+
+            // Any later change takes the device out of the file.
+            if unwritable_file {
+                std::fs::remove_dir(&path).unwrap();
+                std::fs::write(&path, listed).unwrap();
+            }
             rt.set(cfg(false)).await.unwrap();
+            let left = runtime(&dir, MemStore::default()).devices().unwrap();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].name, "Kept");
         }
+    }
+
+    /// While the file may still list a forgotten admin device, nothing runs.
+    #[tokio::test]
+    async fn turning_admin_off_with_an_unwritable_device_file_stops_the_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::devices::DEVICES_FILE);
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg_admin()).await.unwrap();
+        rt.pair_device("iPad", Grant::Admin).await.unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        for _ in 0..2 {
+            let status = rt.set(cfg(true)).await.unwrap();
+            assert!(!status.running && status.error.is_some());
+        }
+        std::fs::remove_dir(&path).unwrap();
+        assert!(rt.set(cfg(true)).await.unwrap().running);
+        assert!(rt.devices().unwrap().is_empty());
+        rt.set(cfg(false)).await.unwrap();
     }
 
     #[tokio::test]

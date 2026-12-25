@@ -1,4 +1,5 @@
-//! Runs every example, so the suite proves what the examples show.
+//! Runs the examples, so the suite proves what they show. `serve_tls` is only
+//! compiled: it needs a certificate and serves until it is stopped.
 
 #[path = "../examples/guard_and_policy.rs"]
 mod guard_and_policy;

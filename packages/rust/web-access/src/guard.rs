@@ -9,7 +9,7 @@
 //!    current interface IP on the bound port, else 421. This holds for
 //!    loopback peers too: it is what stops a DNS-rebinding page from reading
 //!    the app. A request whose `Host` is a public name carries [`PublicHost`]
-//!    in its extensions.
+//!    in its extensions, and one served over TLS carries [`OverTls`].
 //! 2. A mutating request, or a protocol upgrade such as a WebSocket handshake,
 //!    with an `Origin` header has an allowed Origin, else 403. An upgrade may
 //!    also come from a desktop webview's own origin (`tauri://localhost`,
@@ -766,7 +766,8 @@ fn origin_authority(origin: &str) -> Option<String> {
 /// port-80 default filled in). `null`, an unparseable origin and a differing
 /// authority are false. For a handler that must refuse a cross-origin GET,
 /// which the guard's own Origin check (mutating methods and upgrades) lets
-/// through.
+/// through. On a request that carries [`PublicHost`] or [`OverTls`], use
+/// [`origin_matches_public_host`]: this one does not look at the scheme.
 pub fn origin_matches_host(origin: &str, host: &str) -> bool {
     origin_authority(origin).is_some_and(|o| o == normalize_authority(host, 80))
 }
@@ -776,9 +777,17 @@ pub fn origin_matches_host(origin: &str, host: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PublicHost;
 
-/// [`origin_matches_host`] for a request whose `Host` is a public name, which
-/// the proxy forwards without a port: only an `https://` Origin matches, and a
-/// portless `Host` is on 443. Use it on a request that carries [`PublicHost`].
+/// Set in the request extensions by the guard when [`crate::serve_opts`]
+/// serves the request over TLS ([`crate::ServeOptions::tls`]).
+///
+/// **Experimental.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverTls;
+
+/// [`origin_matches_host`] for a request the browser sent over HTTPS: only an
+/// `https://` Origin matches, and a portless `Host` is on 443. Use it on a
+/// request that carries [`PublicHost`], whose proxy forwards the `Host`
+/// without a port, or [`OverTls`].
 pub fn origin_matches_public_host(origin: &str, host: &str) -> bool {
     parse_origin(origin)
         .is_some_and(|(o, is_https)| is_https && o == normalize_authority(host, 443))
@@ -931,6 +940,9 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     let admin_cookie = admin_cookie_name(port);
     if public {
         req.extensions_mut().insert(PublicHost);
+    }
+    if state.tls {
+        req.extensions_mut().insert(OverTls);
     }
 
     // 2. Origin on mutating methods and protocol upgrades (a WebSocket
@@ -2340,6 +2352,37 @@ mod tests {
         assert_eq!(body(res).await, "public");
         let res = status(app, req_on("GET", "/", HOST, &h)).await;
         assert_eq!(body(res).await, "private");
+    }
+
+    #[tokio::test]
+    async fn the_guard_marks_requests_over_tls_only() {
+        for tls in [false, true] {
+            let state = GuardState::new(
+                Tokens::full_only(tok(TOKEN)),
+                [HOST.to_owned()],
+                GuardPolicy::default(),
+            );
+            let state = if tls { state.with_tls() } else { state };
+            let app = Router::new()
+                .route(
+                    "/",
+                    get(|req: Request<Body>| async move {
+                        req.extensions().get::<OverTls>().is_some().to_string()
+                    }),
+                )
+                .layer(axum::middleware::from_fn_with_state(Arc::new(state), guard));
+            let h = [(TOKEN_HEADER, TOKEN)];
+            let res = status(app, req_on("GET", "/", HOST, &h)).await;
+            assert_eq!(body(res).await, tls.to_string());
+        }
+    }
+
+    #[test]
+    fn tokens_print_neither_a_token_nor_its_hash() {
+        let hash = serde_json::to_string(&tok(TOKEN).hash()).unwrap();
+        let printed = format!("{:?}", Tokens::full_only(tok(TOKEN)));
+        assert!(printed.contains("<redacted>"), "{printed}");
+        assert!(!printed.contains(TOKEN) && !printed.contains(hash.trim_matches('"')));
     }
 
     #[tokio::test]

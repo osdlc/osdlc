@@ -18,7 +18,9 @@ created: 2026-11-07
   webview's own origin: `tauri://localhost`, `http://tauri.localhost` or
   `https://tauri.localhost`.
 - A plain `GET` with a foreign `Origin` is left to the browser's CORS rules.
-  `origin_matches_host` is there for a handler that must refuse one.
+  `origin_matches_host` is there for a handler that must refuse one, and
+  `origin_matches_public_host` for a request that came over HTTPS, which carries
+  `PublicHost` or `OverTls`.
 - An app behind a TLS-terminating proxy on another machine lists its public
   names (`with_public_hosts`). Each is an allowed `Host`. It is an allowed
   `Origin` only as `https://<name>`, and only on a request whose `Host` is a

@@ -22,7 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   always passes. Attempts refused with 429 are not reported to `on_denied`.
 - `ServeOptions::tls` and `Tls::from_pem`, with the new `tls` feature: `serve`
   speaks HTTPS with the app's certificate. Links are then `https://`, the share
-  cookies carry `Secure`, and an `Origin` must be `https://`. Experimental.
+  cookies carry `Secure`, and an `Origin` must be `https://`. Requests carry
+  `OverTls`, on which a handler checks the `Origin` with
+  `origin_matches_public_host`. Experimental.
 - Paired devices, each with a token of its own that can be revoked alone:
   `SharingRuntime::pair_device`, `revoke_device` and `devices`. The file holds
   hashes, not tokens. Experimental.

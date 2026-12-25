@@ -15,8 +15,8 @@
 # that changed none of the above checks none.
 #
 # The jobs read the pick. `core` and `minimal-versions` test the picked
-# crates, and `lint` documents them; `wasm`, `terminal-host` and `gh-releases`
-# run when a crate they build is picked, and so do the feature steps of
+# crates, and `lint` documents them; `wasm`, `terminal-host`, `web-access-tls`
+# and `gh-releases` run when a crate they build is picked, and so do the feature steps of
 # `lint`. The other checks run over the whole workspace when any crate is
 # picked. A crate that is not picked is not built, so a change that breaks it
 # only through the features another crate turns on shows on main, where every
@@ -41,6 +41,8 @@
 #
 # `terminal-host` lints and tests that crate's `http` feature, which the
 # `core` jobs build without. Its `tauri` feature is a step of `lint`.
+# `web-access-tls` tests web-access's `tls` feature on macOS and Windows; on
+# Linux it is a step of `lint` and of `minimal-versions`.
 #
 # The toolchain is the pin in packages/rust/rust-toolchain.toml (with the
 # wasm32 target added in the `wasm` job), except in `core / msrv` and the
@@ -297,6 +299,11 @@ jobs:
           # shellcheck disable=SC2086 # one flag per word
           cargo test $PACKAGES --locked
 
+      # No default feature turns `tls` on, so the step above does not build it.
+      - name: Test web-access with its tls feature
+        if: contains(fromJSON(needs.changes.outputs.crates), 'web-access')
+        run: cargo test -p web-access --features tls --locked
+
   # terminal-host's `http` feature: the axum router and its token, origin and
   # peer checks. No default feature turns it on, so no `core` job builds it.
   # On the pinned toolchain, then on the MSRV with a lockfile resolved fresh
@@ -355,6 +362,30 @@ jobs:
 
       - name: Test on the MSRV
         run: cargo test -p terminal-host --features http --locked --no-fail-fast
+
+  # web-access's `tls` feature, which no `core` job builds, on the systems the
+  # `lint` job does not run on. aws-lc-rs compiles C and assembly on each.
+  web-access-tls:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.crates || '[]'), 'web-access')
+    name: web-access tls (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-toolchain
+
+      - uses: ./.github/actions/rust-build-cache
+
+      - name: Test
+        run: cargo test -p web-access --features tls --locked --no-fail-fast
 
   # typed-gh's calls with gh 2.4.0 to a current release; see the header.
   # typed-gh is picked when its own files change, or the fake's, which
@@ -575,7 +606,7 @@ jobs:
         run: pnpm exec package-checks semver packages/rust/Cargo.toml HEAD^1
 
   rust:
-    needs: [changes, lint, core, minimal-versions, terminal-host, gh-releases, wasm, release-plz, semver-version]
+    needs: [changes, lint, core, minimal-versions, terminal-host, web-access-tls, gh-releases, wasm, release-plz, semver-version]
     if: always()
     runs-on: ubuntu-latest
     defaults:

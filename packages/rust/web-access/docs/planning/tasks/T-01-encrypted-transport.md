@@ -38,6 +38,6 @@ warning.
 - Only HTTP/1.1 is offered, because the guard refuses HTTP/2.
 - Left to the apps: creating and storing a certificate, showing its
   fingerprint, and turning the option on.
-- `origin_matches_host` reads a portless `Host` as port 80. Under TLS on port
-  443, a handler that calls it refuses the app's own page. It fails closed, and
-  affects only port 443.
+- `origin_matches_host` ignores the scheme and reads a portless `Host` as port
+  80. So a request over TLS carries `OverTls`, on which a handler calls
+  `origin_matches_public_host` instead. `terminal-host` does.

@@ -28,8 +28,8 @@ pub use config::{Listen, WebAccessConfig};
 pub use context::{AccessContext, Grant};
 pub use devices::{Device, DevicesError};
 pub use guard::{
-    ConnectionCut, Denial, DenialReason, GuardPolicy, GuardState, PublicHost, Tokens, TokensError,
-    normalize_public_host, origin_matches_host, origin_matches_public_host,
+    ConnectionCut, Denial, DenialReason, GuardPolicy, GuardState, OverTls, PublicHost, Tokens,
+    TokensError, normalize_public_host, origin_matches_host, origin_matches_public_host,
 };
 pub use interfaces::{InterfaceAddr, interfaces};
 pub use origin::{is_local_authority, is_local_origin};

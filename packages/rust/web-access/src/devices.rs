@@ -197,7 +197,7 @@ impl Devices {
 
     /// Forget every device `gone` picks; how many there were. They are
     /// forgotten here even when the file cannot be written, so the running
-    /// server refuses them either way. The next call writes the file again.
+    /// server refuses them either way. [`Self::retry_save`] writes the file again.
     pub(crate) fn forget(&self, gone: impl Fn(&Device) -> bool) -> Result<usize, DevicesError> {
         let mut list = self.lock();
         let before = list.len();
@@ -226,6 +226,15 @@ impl Devices {
             self.forget(admin)?;
         }
         Ok(())
+    }
+
+    /// Write the file again if it still lists a forgotten device. The call that
+    /// forgot the device reported the failure, so one here is not reported.
+    pub(crate) fn retry_save(&self) {
+        let list = self.lock();
+        if self.unsaved.load(Ordering::Relaxed) {
+            let _ = self.save(&list);
+        }
     }
 
     fn save(&self, list: &[Paired]) -> io::Result<()> {
@@ -318,6 +327,31 @@ mod tests {
         std::fs::write(&path, listed).unwrap();
         assert_eq!(devices.forget(|_| true).unwrap(), 0);
         assert!(Devices::open(dir.path()).unwrap().list().is_empty());
+    }
+
+    #[test]
+    fn forgetting_the_admin_devices_is_retried_after_a_failed_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(DEVICES_FILE);
+        let devices = Devices::open(dir.path()).unwrap();
+        devices.pair("iPad", Grant::Admin).unwrap();
+        devices.pair("Phone", Grant::Read).unwrap();
+        let listed = std::fs::read(&path).unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        // The second call finds no admin device in the list, but the file may
+        // still hold one, so it is an error too.
+        assert!(devices.forget_admin().is_err());
+        assert!(devices.forget_admin().is_err());
+        assert_eq!(devices.list().len(), 1);
+
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, listed).unwrap();
+        devices.forget_admin().unwrap();
+        let left = Devices::open(dir.path()).unwrap().list();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].name, "Phone");
     }
 
     #[test]

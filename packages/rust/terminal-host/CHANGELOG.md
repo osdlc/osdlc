@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Breaking:** the `http` feature takes `AccessContext` and `Grant` from
   `web-access` 0.7. An app that uses both crates moves to 0.7 with this version.
 
+- Behind a `web-access` server with `ServeOptions::tls`, a request's `Origin`
+  must be `https://`, and one without a port matches port 443.
+
 ### Fixed
 
 - A spawn whose folder is not a directory starts in the host's default folder,

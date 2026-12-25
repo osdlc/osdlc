@@ -106,8 +106,15 @@ impl Eq for Token {}
 
 /// The SHA-256 of a presented or accepted token. Comparing two takes the same
 /// time whatever they hold. In a file it is 64 hex digits.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct TokenHash([u8; 32]);
+
+/// Redacted: a short token could be guessed from its hash.
+impl fmt::Debug for TokenHash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TokenHash(<redacted>)")
+    }
+}
 
 impl TokenHash {
     pub(crate) fn of(presented: &[u8]) -> Self {
