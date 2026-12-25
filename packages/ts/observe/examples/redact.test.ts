@@ -34,11 +34,13 @@ test('redact text before it is logged', async () => {
   const { text, redactions } = await redactor.redact(
     'curl -H "Authorization: Bearer dk-7f3a9c2e11b4" https://example.com',
   )
-  // text: 'curl -H "Authorization: Bearer [REDACTED:auth-scheme]" https://example.com'
-  // redactions: { 'auth-scheme': 1 }
+  // text: 'curl -H "Authorization: Bearer [REDACTED:curl-auth-header]" https://example.com'
+  // redactions: { 'curl-auth-header': 1 }
 
-  expect(text).toBe('curl -H "Authorization: Bearer [REDACTED:auth-scheme]" https://example.com')
-  expect(redactions).toEqual({ 'auth-scheme': 1 })
+  expect(text).toBe(
+    'curl -H "Authorization: Bearer [REDACTED:curl-auth-header]" https://example.com',
+  )
+  expect(redactions).toEqual({ 'curl-auth-header': 1 })
 })
 
 test('append a log line with the redactor in front of the writer', async () => {
@@ -57,12 +59,14 @@ test('append a log line with the redactor in front of the writer', async () => {
     redactor,
   )
   // The envelope's keys are kept; `output` becomes
-  // 'connecting to [REDACTED:database-connection-string]'.
+  // 'connecting to postgres://app:[REDACTED:generic-credential-uri]@db.internal/prod'.
 
-  expect(redactions).toEqual({ 'database-connection-string': 1 })
+  expect(redactions).toEqual({ 'generic-credential-uri': 1 })
   const [line] = readJsonl(join(store, 'tools.jsonl')) as Record<string, unknown>[]
   expect(line!['session']).toBe('s-01JABCDEFGHJKMNPQRSTVWXYZ0')
-  expect(line!['output']).toBe('connecting to [REDACTED:database-connection-string]')
+  expect(line!['output']).toBe(
+    'connecting to postgres://app:[REDACTED:generic-credential-uri]@db.internal/prod',
+  )
 })
 
 test('extend the redactor with your own names and patterns', async () => {

@@ -22,11 +22,12 @@ gives and takes. Write a new case's `input` by hand, then run
 pnpm --filter @osdlc/observe conformance:write
 ```
 
-to write its `expect` or `error`. Never write those by hand. The generator
-also runs every redactor case that sets no `lint` with an empty rule set in
-place of secretlint. A case the rule set decides must carry a Rust skip, and
-a case with that skip must be one the rule set decides; the generator stops
-on either mismatch.
+to write its `expect` or `error`. Never write those by hand.
+
+The `secret_rules` section is written whole by `rules:import` in
+`@osdlc/observe`, a made-up sample for each secret rule. The samples are stored
+with a middle dot after every 8 characters, so that a code host's secret scanner
+does not take them for keys.
 
 A case that records text (a JSON line, a file's bytes, `record.json`) is
 compared byte for byte. Other results are compared as JSON values, object
@@ -70,6 +71,7 @@ keys in any order and numbers by value.
 | `resolve_run` | `resolveRun` | `session::resolve_run` |
 | `resolve_lineage` | `resolveLineage` | `session::resolve_lineage` |
 | `redact` | `createRedactor(...).redact` | `redact::Redactor::redact` |
+| `secret_rules` | `createRedactor(...).redact` | `redact::Redactor::redact` |
 | `redact_json` | `createRedactor(...).redactJson` | `redact::Redactor::redact_json` |
 | `redacted_line` | `appendRedactedJsonl` | `redact::append_redacted_jsonl` |
 | `redactor_create` | `createRedactor` | `redact::Redactor::new` |
@@ -101,23 +103,11 @@ the Rust `open` writes the launch itself. Both runners record a
 message: an invalid pattern's message is the regex engine's own, and the
 engines differ.
 
-## Skipped by an implementation
-
-The TypeScript redactor runs secretlint's recommended preset as its secret
-rule set. The Rust crate ships no rule set yet: whether it ports secretlint's
-rules or adopts gitleaks is not decided. A redactor case whose result depends
-on the rule set is skipped for Rust with that reason. Today two are: a
-connection string that the preset redacts whole (the built-in rule redacts
-only its password). Most cases avoid the rule set, and the cases with a
-`lint` input replace it on both sides: none, one that fails, or fixed ranges.
-
 ## Not in the suite
 
-- The secret rule set itself: secretlint's detections (GitHub, Slack, npm,
-  Stripe, SendGrid and GCP keys, the strict Anthropic and OpenAI shapes, an
-  AWS secret beside its access key id, basic-auth URLs), its rule ids in the
-  markers, and the TypeScript side's prefilter and byte-order-mark handling
-  for it.
+- What a secret rule does not match, beyond the few redactor cases that hold a
+  git SHA or a placeholder, and the context limit of 500 characters that only
+  TypeScript has. `packages/ts/observe/tests/secret-rules.test.ts` has more.
 - Reading this machine: `machineId()` and its environment override, the live
   hostname, OS login, git user name and time zone, the system `ps`, and
   `liveSessionIds`. Every case passes a probe, a fake runner or a temporary

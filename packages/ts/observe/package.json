@@ -60,6 +60,7 @@
     "CHANGELOG.md",
     "LICENSE-MIT",
     "LICENSE-APACHE",
+    "LICENSE-betterleaks",
     "SECURITY.md",
     "CONTRIBUTING.md"
   ],
@@ -74,22 +75,23 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
-    "conformance:write": "node tests/conformance-write.ts"
+    "conformance:write": "node tests/conformance-write.ts",
+    "rules:import": "node scripts/import-secret-rules.ts"
   },
   "dependencies": {
     "@osdlc/command-seam": "workspace:^",
     "@osdlc/etag-write": "workspace:^",
-    "@osdlc/tiered-dirs": "workspace:^",
-    "@secretlint/core": "^13.0.7",
-    "@secretlint/secretlint-rule-preset-recommend": "^13.0.7"
+    "@osdlc/tiered-dirs": "workspace:^"
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",
     "@osdlc/tsconfig": "workspace:^",
+    "@osdlc/typed-git": "workspace:^",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "oxlint": "catalog:",
     "prettier": "catalog:",
+    "smol-toml": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

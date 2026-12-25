@@ -2,32 +2,28 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { createRedactor, LINT_COMMENT_FILTER } from '../src/redactor.ts'
+import { createRedactor } from '../src/redactor.ts'
 
 const gh = 'ghp_aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5'
 const gh2 = 'ghp_zY9xW7vU5tS3rQ1pO9nM7lK5jI3hG1fE9dC7'
 const r = createRedactor({ env: {} })
 
 describe('the redactor cannot be switched off or skewed by the text', () => {
-  test("secretlint's comment filter, which obeys disable comments, is the rule left out", async () => {
-    const { rules } = await import('@secretlint/secretlint-rule-preset-recommend')
-    // If the preset renames or drops it, the exclusion would silently stop applying.
-    expect(rules.map((rule) => rule.meta.id)).toContain(LINT_COMMENT_FILTER)
-  })
-
   test.each([
     '// secretlint-disable',
     '/* secretlint-disable-next-line */',
     '# SECRETLINT-DISABLE',
+    '# gitleaks:allow',
+    '# betterleaks:allow',
   ])('a %s directive in the text is ignored', async (directive) => {
     const { text } = await r.redact(`${directive}\nsee ${gh}`)
     expect(text).not.toContain(gh)
-    expect(text).toContain('[REDACTED:github]')
+    expect(text).toContain('[REDACTED:github-pat]')
   })
 
   test('a leading byte-order mark does not shift the ranges', async () => {
     const { text } = await r.redact(`\uFEFFxx ${gh} tail`)
-    expect(text).toBe('\uFEFFxx [REDACTED:github] tail')
+    expect(text).toBe('\uFEFFxx [REDACTED:github-pat] tail')
   })
 
   test('a quoted value keeps its own trailing punctuation inside the redaction', async () => {
@@ -54,7 +50,7 @@ describe('redactJson leaves nothing to run or lose at write time', () => {
       },
     }
     const { value } = await r.redactJson({ data, f: [() => gh] })
-    expect(JSON.stringify(value)).toBe('{"data":{"leaked":"[REDACTED:github]"},"f":[null]}')
+    expect(JSON.stringify(value)).toBe('{"data":{"leaked":"[REDACTED:github-pat]"},"f":[null]}')
     expect(calls).toBe(1) // JSON.stringify above found no toJSON left to call
   })
 
@@ -72,8 +68,8 @@ describe('redactJson leaves nothing to run or lose at write time', () => {
 
   test('keys that redact to the same text are kept apart', async () => {
     const { value, redactions } = await r.redactJson({ [gh]: 1, [gh2]: 2 })
-    expect(value).toEqual({ '[REDACTED:github]': 1, '[REDACTED:github]#2': 2 })
-    expect(redactions).toEqual({ github: 2 })
+    expect(value).toEqual({ '[REDACTED:github-pat]': 1, '[REDACTED:github-pat]#2': 2 })
+    expect(redactions).toEqual({ 'github-pat': 2 })
   })
 })
 
@@ -156,7 +152,7 @@ describe('found by code review', () => {
     const { value } = await r.redactJson(e)
     const out = value as Record<string, unknown>
     expect(out['code']).toBe('ENOENT')
-    expect((out['cause'] as Record<string, unknown>)['message']).toBe('token=[REDACTED:github]')
+    expect((out['cause'] as Record<string, unknown>)['message']).toBe('token=[REDACTED:github-pat]')
     expect(JSON.stringify(value)).not.toContain(gh)
   })
 
@@ -201,7 +197,7 @@ describe('found by code review', () => {
   test('a boxed string is redacted as the string it holds', async () => {
     // eslint-disable-next-line no-new-wrappers -- the case under test
     const { value } = await r.redactJson({ note: new String(`token=${gh}`), n: new Number(3) })
-    expect(value).toEqual({ note: 'token=[REDACTED:github]', n: 3 })
+    expect(value).toEqual({ note: 'token=[REDACTED:github-pat]', n: 3 })
   })
 
   test('a number under a secret-named key is kept only when the key reads as a count', async () => {

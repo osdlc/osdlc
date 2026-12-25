@@ -6,7 +6,7 @@ import { createRedactor } from '../src/redactor.ts'
 const r = createRedactor({ env: {} })
 
 // Realistic-looking fakes. The AWS docs key AKIAIOSFODNN7EXAMPLE is allowlisted
-// by secretlint, so it is deliberately not used. The fakes a code host's secret
+// by scanners, so it is deliberately not used. The fakes a code host's secret
 // scanner would flag are joined at runtime, so no secret-shaped literal sits in
 // the source.
 const join = (...parts: string[]) => parts.join('')
@@ -24,7 +24,7 @@ async function out(text: string): Promise<string> {
   return (await r.redact(text)).text
 }
 
-describe('secretlint pass', () => {
+describe('secret rules', () => {
   for (const [name, secret] of [
     ['aws access', awsKey],
     ['github pat', ghp],
@@ -101,7 +101,9 @@ describe('in-house rules', () => {
   test('connection password only', async () => {
     const res = await r.redact('DATABASE_URL=postgres://app:hunter2hunter2@db.internal:5432/app')
     expect(res.text).not.toContain('hunter2hunter2')
-    expect(res.text.startsWith('DATABASE_URL=[REDACTED:')).toBe(true)
+    expect(res.text).toBe(
+      'DATABASE_URL=postgres://app:[REDACTED:generic-credential-uri]@db.internal:5432/app',
+    )
   })
 
   test('connection password rule alone redacts only the password', async () => {
@@ -252,7 +254,7 @@ describe('redactJson', () => {
 })
 
 describe('fail closed', () => {
-  test('replaces the whole text when secretlint throws', async () => {
+  test('replaces the whole text when the secret rules throw', async () => {
     const e = createRedactor({
       env: {},
       lint: async () => {
