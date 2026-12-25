@@ -1,6 +1,6 @@
 [package]
 name = "config-layers"
-version = "0.8.7"
+version = "0.9.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Layered config files: a committed project file and a per-machine file read as YAML, merged by key, a write of one machine setting that keeps its comments, with named-directory substitution, dotted-key lookup and the check a program runs for the settings it needs."
@@ -24,7 +24,7 @@ serde = "1.0.220"
 serde_json = { workspace = true }
 # Only the deserializer: this crate reads YAML with serde-saphyr and writes
 # through yaml-splice, which edits a file's bytes in place.
-serde-saphyr = { version = "2.0.0", default-features = false, features = ["deserialize"] }
+serde-saphyr = { workspace = true }
 etag-write = { workspace = true }
 thiserror = { workspace = true }
 tiered-dirs = { workspace = true }

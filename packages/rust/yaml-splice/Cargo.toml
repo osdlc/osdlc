@@ -1,6 +1,6 @@
 [package]
 name = "yaml-splice"
-version = "0.5.3"
+version = "0.5.4"
 edition.workspace = true
 rust-version.workspace = true
 description = "Edit fields of a YAML mapping in place, at the top level or by path: set, remove and rename a key while every other byte, comments, key order and quoting included, stays as it was."
@@ -24,13 +24,17 @@ include = [
 
 [dependencies]
 saphyr-parser = { workspace = true }
+serde = { workspace = true, optional = true }
+serde-saphyr = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [features]
 default = ["serde_json"]
-# `impl From<&serde_json::Value> for Value`. Nothing else uses serde_json.
+# `impl From<&serde_json::Value> for Value`. Of the rest, only `read` uses serde_json.
 serde_json = ["dep:serde_json"]
+# The `read` module: a whole document as a `serde_json::Value`.
+read = ["serde_json", "dep:serde", "dep:serde-saphyr"]
 
 [dev-dependencies]
 # The family runner (tests/family.rs), its generator and the tests that read

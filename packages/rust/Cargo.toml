@@ -101,13 +101,12 @@ saphyr-parser = "0.0.11"
 schemars = "1.0"
 # 1.0.220 is the first serde that pins its own serde_derive (see config-layers).
 serde = { version = "1.0.220", features = ["derive"] }
+# Only the deserializer: YAML is written by yaml-splice. Read through
+# `yaml_splice::read`, which holds the options that match the `yaml` npm
+# package; config-layers has its own. 3.2 is the version the suites pass on.
+serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
 # 1.0.127 is what schemars 1.0 (osdlc-cli-tool) needs; the minimal-versions job resolves to it.
 serde_json = "1.0.127"
-# 0.9.4 is the first serde_yaml that rejects a duplicate mapping key, and 0.9.13
-# the first that reads `True`, `FALSE` and `NULL` as a boolean and null, which
-# detect-harness's frontmatter cases expect. 0.9.20 is the first that reads a
-# document of only comments as null, which markdown-contract's frontmatter expects.
-serde_yaml = "0.9.20"
 # command-seam installs signal actions without `unsafe`, to forward SIGINT,
 # SIGTERM and SIGHUP to a child. 0.4.0 pins libc to =0.2.156, which rustix 1.1 does not accept. 0.4.3 is what
 # alacritty_terminal 0.26 (terminal-host) needs.
@@ -145,14 +144,14 @@ walkdir = "2.5"
 # crates.io. release-plz publishes a crate before the crates that depend on it.
 agent-adapt = { path = "agent-adapt", version = "0.19.7" }
 command-seam = { path = "command-seam", version = "0.16.4" }
-config-layers = { path = "config-layers", version = "0.8.7" }
+config-layers = { path = "config-layers", version = "0.9.0" }
 detect-harness = { path = "detect-harness", version = "0.9.0" }
 etag-write = { path = "etag-write", version = "0.3.3" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.6" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
 harness-knowledge = { path = "harness-knowledge", version = "0.4.0" }
 idle-guard = { path = "idle-guard", version = "0.1.1" }
-markdown-contract = { path = "markdown-contract", version = "0.10.4", default-features = false }
+markdown-contract = { path = "markdown-contract", version = "0.11.0", default-features = false }
 markdown-corpus = { path = "markdown-corpus", version = "0.7.6" }
 markdown-link = { path = "markdown-link", version = "0.12.3" }
 markdown-relink = { path = "markdown-relink", version = "0.6.6" }
@@ -174,4 +173,4 @@ typed-git = { path = "typed-git", version = "0.25" }
 vfs-seam = { path = "vfs-seam", version = "0.3.2", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.2" }
 web-access = { path = "web-access", version = "0.6.3" }
-yaml-splice = { path = "yaml-splice", version = "0.5.3" }
+yaml-splice = { path = "yaml-splice", version = "0.5.4" }

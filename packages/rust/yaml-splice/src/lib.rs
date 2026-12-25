@@ -40,15 +40,16 @@
 //! **Stability.** The edit functions, [`FieldEdit`], [`EditOptions`],
 //! [`EditOutcome`], [`EditError`], [`Value`] and [`Mapping`] are marked
 //! "stable in 0.x" in their docs: they are not expected to change in a
-//! breaking way. The [`parse`], [`render`] and [`splice`] modules and
-//! [`value::js_float_to_string`] are marked "unstable": they may change in any
+//! breaking way. The [`parse`], [`render`] and [`splice`] modules, the
+//! `read` module and [`value::js_float_to_string`] are marked "unstable": they may change in any
 //! 0.x minor release.
 //!
 //! # Cargo features
 //!
 //! - `serde_json` (on by default): `impl From<&serde_json::Value> for Value`.
-//!   It is the only use of `serde_json`. Parsing, rendering and the edit
-//!   functions do not need it. Turn it off with `default-features = false`.
+//!   Parsing, rendering and the edit functions do not need it. Turn it off with `default-features = false`.
+//! - `read`: the `read` module, which reads a whole document as a
+//!   `serde_json::Value`. It adds `serde`, `serde_json` and `serde-saphyr`.
 //!
 //! # The modules
 //!
@@ -57,6 +58,7 @@
 //! | [`edit`] | the edit functions, built on the modules below |
 //! | [`value`] | the ordered [`Value`]/[`Mapping`] model and JavaScript number formatting |
 //! | [`parse`] | the `saphyr-parser` based parser that keeps byte spans |
+//! | `read` | a document as a JSON value, for a program that only reads (feature `read`) |
 //! | [`render`] | the YAML value emitter, matching the npm `yaml` package (v2) byte for byte |
 //! | [`splice`] | the older single-key splice functions |
 //!
@@ -69,6 +71,8 @@
 pub mod edit;
 pub mod parse;
 mod path;
+#[cfg(feature = "read")]
+pub mod read;
 pub mod render;
 pub mod splice;
 pub mod value;
