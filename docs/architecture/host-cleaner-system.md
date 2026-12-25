@@ -359,7 +359,7 @@ Candidate fields:
 | `command` | no | The tool's own command, as an argv list. It runs only when its program is on PATH, from the home folder. It must name the checked folder, as a `{path}` argument or in `env` **(D13)**. It can't be combined with `glob`. |
 | `env` | no | Environment entries for `command`, such as `{ GOMODCACHE: '{path}' }`. |
 | `removes` | with `command` | `unused`: the command removes only what nothing uses (a prune). No idle check. Without the program, it's listed with a `no-prune-tool` protest: by default nothing happens, and `--allow no-prune-tool` removes the whole folder instead, with the idle check **(D12)**. `old`: the command removes only what is older than an age it sets, such as `bun pm cache prune --max-age 30` (a prune by age). It acts as `unused` does, but may not say `none`, since what it removes may still be in use. `all`: the command empties the folder (a wipe). The idle check applies, and without the program the core removes the folder instead. |
-| `minVersion` | no, only with `command` | The first version of the command's program that has the command, such as `1.4.4`. The program's `--version` is read once per survey. An older one, or one that prints no `x.y.z`, counts as not on PATH: a prune gets the `no-prune-tool` protest. |
+| `minVersion` | no, only with `command` | The first version of the command's program that has the command, such as `1.4.4`. The program's `--version` is read once per survey. An older one, one that prints no `x.y.z`, or one whose `--version` fails or times out, counts as not on PATH: a prune gets the `no-prune-tool` protest. |
 | `held` | no | `true` leaves it out of the default, even when it's idle. |
 
 ### How candidates behave

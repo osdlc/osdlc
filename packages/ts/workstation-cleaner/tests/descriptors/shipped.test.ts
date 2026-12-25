@@ -74,18 +74,17 @@ type Store = (typeof STORES)[number]
 /** The stores whose candidates run a tool's command, and that program. */
 const TOOLS: Partial<Record<Store, string>> = { bun: 'bun', go: 'go', pnpm: 'pnpm', uv: 'uv' }
 
-/** `program` on PATH, answering `--version` as `version` and anything else with nothing. */
+/** `program` on PATH, answering `--version` with `version` (an Error is thrown) and anything else with nothing. */
 const tool = (program: string, version: Answer = '1.5.0'): Programs => ({
-  [program]: (argv) =>
-    argv[0] !== '--version'
-      ? {}
-      : typeof version === 'string'
-        ? { stdout: `${version}\n` }
-        : version,
+  [program]: (argv) => {
+    if (argv[0] !== '--version') return {}
+    if (version instanceof Error) throw version
+    return typeof version === 'string' ? { stdout: `${version}\n` } : version
+  },
 })
 
-/** One answer of a fake program: what it prints, or the whole result. */
-type Answer = string | Partial<CommandResult>
+/** One answer of a fake program: what it prints, the whole result, or an error it throws. */
+type Answer = string | Partial<CommandResult> | Error
 
 const OSES_TESTED = ['macos', 'linux'] as const
 
@@ -450,6 +449,7 @@ describe.each(OSES_TESTED)('on %s', (os) => {
         { exitCode: 1, neverExited: true, reason: 'timeout' },
         'bun --version failed (timed out after 5 s)',
       ],
+      [new Error('spawn EACCES'), 'bun --version failed (did not run: spawn EACCES)'],
     ])(
       'bun answering %j to --version is left alone, with a no-prune-tool protest',
       async (version, why) => {

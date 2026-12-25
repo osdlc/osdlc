@@ -361,7 +361,7 @@ export const DescriptorCandidateSchema = z
       .regex(/^\d+\.\d+\.\d+$/, 'must be a version such as 1.4.4')
       .optional()
       .describe(
-        "The first version of the command's program that has this command, such as `1.4.4`. The program's `--version` is read once per survey; an older one, or one whose version can't be read, counts as not on PATH.",
+        "The first version of the command's program that has this command, such as `1.4.4`. The program's `--version` is read once per survey; an older one, one that prints no version, or one whose `--version` fails or times out, counts as not on PATH.",
       ),
     held: z.boolean().optional().describe("True: left out of the default, even when it's idle."),
   })

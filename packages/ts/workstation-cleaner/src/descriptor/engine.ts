@@ -76,6 +76,7 @@ import {
 } from './schema.ts'
 import {
   VAR_COMMAND_LIMIT_MS,
+  commandOutput,
   fillTemplate,
   forOs,
   resolveVars,
@@ -168,8 +169,12 @@ const ENGINE_LEGEND: Legend = {
   [NO_PRUNE_TOOL]: {
     title: 'Prune tool missing',
     means:
-      'This folder is pruned by a program that removes only part of it, and that program is not on PATH or is too old to have the prune. Allowing it removes the whole folder instead, for every folder in the plan with this code.',
-    todo: [{ text: 'Install or upgrade the program named, so only part of the folder is removed' }],
+      'This folder is pruned by a program that removes only part of it, and that program is not on PATH, is too old to have the prune, or did not report its version. Allowing it removes the whole folder instead, for every folder in the plan with this code.',
+    todo: [
+      {
+        text: 'Install, upgrade or repair the program named (check that its --version works), so only part of the folder is removed',
+      },
+    ],
   },
   [DUPLICATE_ENTRY]: {
     title: 'Two entries give one folder',
@@ -711,8 +716,9 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
   let unknownLocks: Array<{ reason: string; variable: string }> = []
   let filledFor: string | undefined
   // Why each entry with a `minVersion` can't run its command this survey: its
-  // program is older, or says no version. Absent while the program will do.
-  let tooOld = new Map<DescriptorCandidate, string>()
+  // program is older, says no version, or its --version failed. Absent while
+  // the program will do.
+  let unusable = new Map<DescriptorCandidate, string>()
   // Why the last survey left folders or locks out; undefined when it left none out.
   let leftOut: string | undefined
   // The first variable with no value that left a folder out.
@@ -761,32 +767,23 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     unknownLocks = unknown.map((reason, i) => ({ reason, variable: unknownVars[i]! }))
     leftOut = why.length === 0 ? undefined : why.join('; ')
     leftOutVar = missingVars[0]
-    tooOld = await versionsShort(home, ctx.signal)
+    unusable = await versionsShort(home, ctx.signal)
     filledFor = home
     return vars
   }
 
-  /** Each entry whose program, on PATH, is older than its `minVersion` or says no version, and why. */
+  /** Each entry whose program, on PATH, is older than its `minVersion`, says no version or fails its `--version`, and why. */
   const versionsShort = async (
     home: string,
     signal: AbortSignal,
   ): Promise<Map<DescriptorCandidate, string>> => {
     const out = new Map<DescriptorCandidate, string>()
     // What each program's --version printed, or why it printed nothing.
-    const said = new Map<string, Promise<{ text: string } | { failed: string }>>()
-    const versionOf = (program: string): Promise<{ text: string } | { failed: string }> => {
+    const said = new Map<string, Promise<{ stdout: string } | { failed: string }>>()
+    const versionOf = (program: string): Promise<{ stdout: string } | { failed: string }> => {
       let p = said.get(program)
       if (p === undefined) {
-        const limit = VAR_COMMAND_LIMIT_MS
-        p = kit.run([program, '--version'], { signal, cwd: home, timeoutMs: limit }).then(
-          (r) => {
-            if (r.ok) return { text: r.stdout }
-            if (r.reason === 'timeout') return { failed: `timed out after ${limit / 1000} s` }
-            const { how, said } = runFailure(r)
-            return { failed: said === '' ? how : `${how}: ${said}` }
-          },
-          (err: unknown) => ({ failed: `did not run: ${errorText(err)}` }),
-        )
+        p = commandOutput([program, '--version'], { home, kit, signal }, VAR_COMMAND_LIMIT_MS)
         said.set(program, p)
       }
       return p
@@ -796,7 +793,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       if (entry.minVersion === undefined || program === undefined || !kit.onPath(program)) continue
       const min = versionIn(entry.minVersion)!
       const answer = await versionOf(program)
-      const v = 'text' in answer ? versionIn(answer.text) : null
+      const v = 'stdout' in answer ? versionIn(answer.stdout) : null
       if ('failed' in answer) out.set(entry, `${program} --version failed (${answer.failed})`)
       else if (v === null) out.set(entry, `${program} --version says no version`)
       else if (!atLeast(v, min)) {
@@ -867,7 +864,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     Math.max(...builds.map((p) => thresholdOf(p.entry)))
 
   const actionOf = (entry: DescriptorCandidate): Action =>
-    entry.command !== undefined && kit.onPath(entry.command[0]!) && !tooOld.has(entry)
+    entry.command !== undefined && kit.onPath(entry.command[0]!) && !unusable.has(entry)
       ? 'command'
       : 'remove'
 
@@ -912,7 +909,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     const prune = entry.command !== undefined && entry.removes !== 'all'
     const objections: Row['objections'] = []
     if (prune && action === 'remove') {
-      const why = tooOld.get(entry) ?? `${entry.command![0]} is not on PATH`
+      const why = unusable.get(entry) ?? `${entry.command![0]} is not on PATH`
       objections.push({
         level: 'protest',
         code: NO_PRUNE_TOOL,
