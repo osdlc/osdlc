@@ -363,6 +363,10 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
       const item = viewItem(panelId, instanceKey)
       const existing = entries[item]
       if (existing) {
+        // Its window has closed and `watchForLoss` is about to bring it back.
+        // Raising it now would open a blank window under its name, which then
+        // looks open to that check.
+        if (existing.status === 'detached' && windowClosed(existing.windowId)) return 'unavailable'
         // Already out (or on its way): raise its window rather than open a second.
         // An empty url never navigates an existing named window.
         await deps.openWindow({ id: existing.windowId, url: '', title: panel.title })

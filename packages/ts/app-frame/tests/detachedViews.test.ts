@@ -524,6 +524,14 @@ describe('detach and dock between two windows', () => {
       expect(moved).toEqual(['demo.terminal'])
     })
 
+    test('is not raised, which would open a blank window in its place', async () => {
+      const { host } = await lose([false, true])
+      expect(await host.detach('demo.terminal')).toBe('unavailable')
+      expect(opened).toHaveLength(1)
+      vi.advanceTimersByTime(LOST_WINDOW_POLL_MS)
+      expect(store.text).toBe('ls -la')
+    })
+
     test('is not looked for when its handle never said it was open', async () => {
       const { host } = await lose([undefined, true, true, true])
       expect(host.isHidden('demo.terminal')).toBe(true)

@@ -26,7 +26,7 @@ import {
   type TerminalTransport,
   type TransportAttachment,
 } from '@osdlc/terminal-vue/core'
-import { createTerminalController } from '@osdlc/terminal-vue/module'
+import { createTerminalController, tabInstanceKey } from '@osdlc/terminal-vue/module'
 import { currentRuntime, setTerminalRuntime, views } from './fakeTerminalView.ts'
 
 const info = (id: string): SessionInfo => ({
@@ -301,6 +301,27 @@ describe('TerminalPanel', () => {
       exit(host, 's1', 0)
       await until('the empty panel', () =>
         expect(document.querySelector('[data-testid="terminal-empty-new"]')).not.toBeNull(),
+      )
+    })
+
+    it('leaves a session brought back from the background to be typed in', async () => {
+      const { host, controller } = mountPanel()
+      await controller.open()
+      await until('attached', () => expect(controller.wasAttached('s1')).toBe(true))
+      const tab = controller.layout().tabs[0]!
+      const key = tabInstanceKey(tab.id)
+      await controller.discard(key, controller.serializeInstance(key), 'background')
+      await until('the tab gone', () => expect(controller.layout().tabs).toHaveLength(0))
+      const editor = document.createElement('input')
+      document.body.append(editor)
+      editor.focus()
+      const before = views.length
+      const attached = host.attachments.length
+      vi.spyOn(host.transport, 'list').mockResolvedValue([info('s1')])
+      await controller.reattach('s1')
+      await until('attached again', () => expect(host.attachments).toHaveLength(attached + 1))
+      await until('focused', () =>
+        expect(views.slice(before).flatMap((v) => v.focusedShown)).toContain(true),
       )
     })
 

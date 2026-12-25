@@ -677,6 +677,8 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const info = (await transport.list()).find((s) => s.id === sessionId && s.exit === null)
       if (!info || findSession(layout, sessionId)) return
       metas.set(info.id, { title: info.title, cwd: info.cwd, exited: false })
+      // Asked for by name, as `open` is: its view takes the keyboard.
+      attachedOnce.delete(sessionId)
       setLayout(addTab(layout, sessionId))
     },
     open,
