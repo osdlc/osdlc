@@ -8,9 +8,16 @@
 //! └── .claude/
 //!     ├── skills/<slug>/SKILL.md
 //!     ├── agents/<slug>.md
+//!     ├── commands/<slug>.md
 //!     ├── scripts/<slug>.{sh,py,js}
 //!     └── hooks.json
 //! ```
+//!
+//! Claude Code does not read `.claude/hooks.json`. It takes a project's hooks
+//! from the `hooks` key of `.claude/settings.json`, and a plugin's from
+//! `hooks/hooks.json` in the plugin, which has the shape written here
+//! (<https://code.claude.com/docs/en/hooks>, read 2026-12-24). A caller
+//! moves the rendered hooks to one of the two.
 //!
 //! Claude Code is the reference runtime — every other adapter inherits
 //! its vocabulary and only overrides where it diverges.
@@ -19,10 +26,10 @@
 //!
 //! **The one dialect that omits nothing.** Claude Code documents and
 //! honours [`crate::AGENT_SKILLS_EXTENSION_FIELDS`] — `argument-hint`,
-//! `model`, `context`, `user-invocable`, `disable-model-invocation` — so
-//! they are correct here and only here. They are not Agent Skills fields
-//! (see [`crate::AGENT_SKILLS_FIELDS`]), which is why every other adapter
-//! drops them; a Claude Code skill carrying them is fine until it is
+//! `arguments`, `model`, `context`, `user-invocable`,
+//! `disable-model-invocation`. They are not Agent Skills fields (see
+//! [`crate::AGENT_SKILLS_FIELDS`]), which is why every other adapter drops
+//! them, but for the `disable-model-invocation` that Cursor and Pi read too; a Claude Code skill carrying them is fine until it is
 //! uploaded to claude.ai or the Skills API, both of which validate against
 //! the spec's closed set. Rendering the same skill to
 //! [`crate::runtimes::portable`] is how a user gets an upload-clean copy.
@@ -31,7 +38,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use crate::capabilities::{
-    self, Claim, DeclaresCapabilities, Evidence, RuntimeCapabilities, Support,
+    self, AssetKind, Claim, DeclaresCapabilities, Evidence, RuntimeCapabilities, Support,
 };
 use crate::mcp::{McpCapability, McpServer, render::render_claude_json};
 use crate::render::CommandFields;
@@ -156,11 +163,18 @@ const STOP_OUTPUT: Evidence = Evidence {
     version: capabilities::UNVERSIONED,
 };
 
+/// The hooks reference's table of the files hooks are read from.
+const HOOK_LOCATIONS: Evidence = Evidence {
+    url: "https://code.claude.com/docs/en/hooks",
+    observed_on: "2026-12-24",
+    version: capabilities::UNVERSIONED,
+};
+
 impl DeclaresCapabilities for ClaudeCode {
     fn capabilities(&self) -> RuntimeCapabilities {
         RuntimeCapabilities {
             runtime: RuntimeId::ClaudeCode,
-            assets: capabilities::derived_assets(RuntimeId::ClaudeCode),
+            assets: assets(),
             fields: capabilities::derived_fields(dialect()),
             tools: capabilities::derived_tools(standard::registry(), RuntimeId::ClaudeCode),
             permissions: permissions(),
@@ -176,6 +190,19 @@ impl DeclaresCapabilities for ClaudeCode {
             ),
         }
     }
+}
+
+/// The derived asset claims plus the caveat the derivation cannot know: this
+/// crate renders a hooks file Claude Code does not read where it is written.
+fn assets() -> BTreeMap<AssetKind, Claim> {
+    let mut assets = capabilities::derived_assets(RuntimeId::ClaudeCode);
+    capabilities::note_asset(
+        &mut assets,
+        AssetKind::Hook,
+        "this crate writes `.claude/hooks.json`; Claude Code reads the same object from the `hooks` key of `.claude/settings.json` or from a plugin's `hooks/hooks.json`",
+        HOOK_LOCATIONS,
+    );
+    assets
 }
 
 /// The `permissions` block in `settings.json` — the vocabulary this crate's

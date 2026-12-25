@@ -83,11 +83,14 @@ impl FromStr for HookType {
 ///
 /// # Field notes
 ///
-/// * [`Hook::matcher`] is a pipe-delimited string of canonical tool
-///   names. Render impls split on `|`, translate each half, and rejoin.
-/// * [`Hook::timeout_ms`] of `0` means "runtime default / no timeout." The
-///   `hooks.json` shape spells the same value in whole seconds, which is the
-///   unit the harnesses read.
+/// * [`Hook::matcher`] on a tool event (`PreToolUse`, `PostToolUse`, …) is a
+///   pipe-delimited string of canonical tool names. Render impls split on
+///   `|`, translate each part, and rejoin. On any other event nothing is
+///   translated: it names a command, an agent type or whatever else the
+///   event filters on.
+/// * [`Hook::timeout_ms`] of `0` writes no timeout, which leaves the
+///   harness's own default. The `hooks.json` shape spells any other value in
+///   whole seconds, which is the unit the harnesses read.
 /// * `Hook::type` decides which payload field carries the work.
 ///   `None` reads as [`HookType::Command`] — see [`Hook::command`] for why
 ///   that is the default.
@@ -102,7 +105,8 @@ pub struct Hook {
     pub description: Option<String>,
     /// Lifecycle event name (e.g. `"PreToolUse"`).
     pub event: String,
-    /// Optional pipe-delimited matcher of canonical tool names.
+    /// Optional matcher: pipe-delimited canonical tool names on a tool event,
+    /// and whatever the event filters on elsewhere.
     pub matcher: Option<String>,
     /// What this hook does. `None` reads as [`HookType::Command`].
     #[serde(default, rename = "type")]
@@ -125,7 +129,7 @@ pub struct Hook {
     /// Fire at most once per session. `None` leaves the harness's default.
     #[serde(default)]
     pub once: Option<bool>,
-    /// Timeout in milliseconds. `0` means no timeout.
+    /// Timeout in milliseconds. `0` leaves the harness's default.
     pub timeout_ms: i64,
     /// Free-form tags.
     #[serde(default)]

@@ -24,6 +24,7 @@ import type {
   FootnoteDefinition,
   List as MdList,
   ListItem as MdListItem,
+  Literal,
   Paragraph,
   PhrasingContent,
   Root,
@@ -66,30 +67,136 @@ function posOf(node: {
 // ── Inline flattening (cells, paragraphs, list-item text) ────────────────────────
 
 /**
+ * A place in a flattened text: from index `at` on, the text is on the source line `line`, and
+ * each line break in it moves on one line, up to the next mark.
+ */
+interface LineMark {
+  at: number
+  line: number
+}
+
+/**
+ * The text nodes that start one line below their `position`. mdast cuts the character after a
+ * task checkbox from the text without moving to the next line when it is a line break.
+ */
+const afterLineBreak = new WeakSet<object>()
+
+/**
  * Flattens inline content to plain text. `text` and `inlineCode` give their `value`. Emphasis,
  * strong, links and other containers give their children's text. A hard `break` becomes a
- * space.
+ * space. An image gives nothing. `onValue`, when given, is called for each node with a `value`,
+ * with the index of that value in the whole text, where `from` is the length of the text before.
  */
-function flattenInline(nodes: readonly PhrasingContent[]): string {
+function flattenInline(
+  nodes: readonly PhrasingContent[],
+  onValue?: (node: Literal, at: number) => void,
+  from = 0,
+): string {
   let out = ''
   for (const n of nodes) {
-    switch (n.type) {
-      case 'text':
-      case 'inlineCode':
-        out += n.value
-        break
-      case 'break':
-        out += ' '
-        break
-      default:
-        if ('children' in n && Array.isArray(n.children)) {
-          out += flattenInline(n.children as PhrasingContent[])
-        } else if ('value' in n && typeof n.value === 'string') {
-          out += n.value
-        }
+    if (n.type === 'break') {
+      out += ' '
+    } else if ('children' in n && Array.isArray(n.children)) {
+      out += flattenInline(n.children as PhrasingContent[], onValue, from + out.length)
+    } else if ('value' in n && typeof n.value === 'string') {
+      onValue?.(n, from + out.length)
+      out += n.value
     }
   }
   return out
+}
+
+/** The number of line feeds in `text`. */
+function lineFeeds(text: string): number {
+  return text.split('\n').length - 1
+}
+
+/** The line marks of a node's `value`, which starts at index `at` of a flattened text. */
+function lineMarks(node: Literal, at: number, source: string): LineMark[] {
+  const { start, end } = node.position ?? {}
+  if (!start || !end) return []
+  const line = start.line + (afterLineBreak.has(node) ? 1 : 0)
+  const marks = [{ at, line }]
+  if (node.type !== 'text' || lineFeeds(node.value) <= end.line - line) return marks
+  // A line feed written as a character reference does not end a line of the source.
+  const lineFeed = /\\[^\n]|&(?:#0{0,5}10|#[xX]0{0,5}[aA]|NewLine);|\n/g
+  let current = line
+  let index = -1
+  for (const [found] of source.slice(start.offset, end.offset).matchAll(lineFeed)) {
+    if (found.startsWith('\\')) continue
+    index = node.value.indexOf('\n', index + 1)
+    if (index === -1) break
+    if (found === '\n') current++
+    marks.push({ at: at + index + 1, line: current })
+  }
+  return marks
+}
+
+/**
+ * A place in the text of a paragraph or list item: from index `at` on, a character with `n` line
+ * breaks before it in the whole text is on the source line `n + shift`.
+ */
+export interface LineShift {
+  at: number
+  shift: number
+}
+
+/**
+ * The text and line shifts of each paragraph block, list item and `BlockParagraph` whose line
+ * breaks alone do not lead to its source lines. A text can have fewer line breaks than its
+ * source: a hard break is a space in it, and so is the break between two paragraphs of a list
+ * item. It can have more: `&#10;` is one.
+ */
+const shiftedTexts = new WeakMap<object, { text: string; shifts: LineShift[] }>()
+
+/**
+ * The line shifts of a paragraph block, list item or `BlockParagraph` from `parse()`, or
+ * `undefined` when its first line and its line breaks give its source lines. They are also
+ * `undefined` for a copy or an object built by hand, and when its text is no longer the start of
+ * the text `parse()` read, which can have a trailing `^id` that is not in the node's.
+ */
+export function lineShiftsOf(node: { text: string }): LineShift[] | undefined {
+  const known = shiftedTexts.get(node)
+  return known?.text.startsWith(node.text) ? known.shifts : undefined
+}
+
+/**
+ * Remembers the line shifts of `node`, whose text is that of `paragraphs` and starts on `line`.
+ * For a task item, `markCheckboxLine` runs first.
+ */
+function keepLineShifts(
+  node: object,
+  paragraphs: readonly Paragraph[],
+  line: number,
+  source: string,
+): void {
+  const marks: LineMark[] = []
+  let full = ''
+  for (const [i, p] of paragraphs.entries()) {
+    if (i > 0) full += ' '
+    const addMarks = (n: Literal, at: number): void => {
+      for (const mark of lineMarks(n, at, source)) marks.push(mark)
+    }
+    full += flattenInline(p.children, addMarks, full.length)
+  }
+  const cut = full.length - full.trimStart().length
+
+  const shifts: LineShift[] = []
+  // Of the marks in the space cut off in front, the text starts under the last.
+  let first = 0
+  while (first + 1 < marks.length && marks[first + 1]!.at <= cut) first++
+  let from = cut
+  let breaks = 0
+  for (const mark of marks.slice(first)) {
+    if (mark.at <= cut) {
+      shifts.push({ at: 0, shift: mark.line + lineFeeds(full.slice(mark.at, cut)) })
+    } else {
+      breaks += lineFeeds(full.slice(from, mark.at))
+      from = mark.at
+      shifts.push({ at: mark.at - cut, shift: mark.line - breaks })
+    }
+  }
+  if (shifts.some((s) => s.shift !== line)) shiftedTexts.set(node, { text: full.trim(), shifts })
 }
 
 // ── Inline-code spans ──────────────
@@ -170,13 +277,15 @@ function cellContentPos(cell: TableCell): SourcePos {
  * blocks in the item are left out.
  */
 function flattenListItem(item: MdListItem): string {
-  const parts: string[] = []
-  for (const child of item.children) {
-    if (child.type === 'paragraph') {
-      parts.push(flattenInline(child.children))
-    }
-  }
-  return parts.join(' ').trim()
+  return paragraphsIn(item)
+    .map((p) => flattenInline(p.children))
+    .join(' ')
+    .trim()
+}
+
+/** The paragraphs directly in a list item. */
+function paragraphsIn(item: MdListItem): Paragraph[] {
+  return item.children.filter((c): c is Paragraph => c.type === 'paragraph')
 }
 
 /**
@@ -213,7 +322,8 @@ function markerEndAt(text: string, start: number): number {
 /**
  * A list item's source after its marker and task checkbox (see `ListItem.raw`). The content
  * column follows CommonMark: the marker, then one to four spaces; with five or more, or none
- * before the line ends, the content starts one column past the marker.
+ * before the line ends, the content starts one column past the marker. The checkbox may be on
+ * the line after the marker.
  */
 function listItemRaw(item: MdListItem, source: string): string {
   const start = item.position?.start.offset
@@ -233,16 +343,17 @@ function listItemRaw(item: MdListItem, source: string): string {
   if (blankStart || gap > 4) i = markerEnd + (blankStart ? 0 : 1)
   const width = indentWidth(firstLine, markerEnd) + (blankStart || gap > 4 ? 1 : gap)
 
-  let first = firstLine.slice(i)
-  if (item.checked === true || item.checked === false) {
-    first = first.replace(/^\[[ xX]\][ \t]*/, '')
-  }
+  const first = firstLine.slice(i)
   const rest = source
     .slice(lineEnd === -1 ? end : lineEnd + 1, end)
     .split('\n')
     .map((line) => stripIndent(line.replace(/\r$/, ''), width))
   const lines = lineEnd === -1 || lineEnd >= end ? [first] : [first, ...rest]
   if (lines[0] === '') lines.shift()
+  if ((item.checked === true || item.checked === false) && lines[0] !== undefined) {
+    lines[0] = lines[0].replace(/^\[[ xX]\][ \t]*/, '')
+    if (lines[0] === '') lines.shift()
+  }
   while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop()
   return lines.join('\n')
 }
@@ -262,7 +373,7 @@ function endsInText(nodes: readonly PhrasingContent[]): boolean {
 
 /** True when the list item's last paragraph ends in plain text (see `anchorable`). */
 function listItemEndsInText(item: MdListItem): boolean {
-  const paragraphs = item.children.filter((c): c is Paragraph => c.type === 'paragraph')
+  const paragraphs = paragraphsIn(item)
   const last = paragraphs[paragraphs.length - 1]
   return last !== undefined && endsInText(last.children)
 }
@@ -284,6 +395,7 @@ function projectParagraph(
     inlineSpans: () => spans,
   }
   if (endsInText(node.children)) anchorable.add(block)
+  keepLineShifts(block, [node], block.pos.line, source)
   return block
 }
 
@@ -328,6 +440,14 @@ function projectList(node: MdList, source: string): Extract<BlockNode, { kind: '
   }
 }
 
+/** Adds a task item's text to `afterLineBreak` when it starts on the line after the checkbox. */
+function markCheckboxLine(li: MdListItem, source: string): void {
+  if (li.checked !== true && li.checked !== false) return
+  const first = paragraphsIn(li)[0]?.children[0]
+  if (first?.type !== 'text' || !first.position) return
+  if (source[(first.position.start.offset ?? 0) - 1] === '\n') afterLineBreak.add(first)
+}
+
 /** A `ListItem` for a `listItem` node, with the items of the lists nested directly in it. */
 function projectListItem(li: MdListItem, source: string): ListItem {
   const item: ListItem = {
@@ -343,6 +463,8 @@ function projectListItem(li: MdListItem, source: string): ListItem {
     }
   }
   if (listItemEndsInText(li)) anchorable.add(item)
+  markCheckboxLine(li, source)
+  keepLineShifts(item, paragraphsIn(li), item.pos.line, source)
   return item
 }
 
@@ -363,13 +485,17 @@ function listMarker(node: MdList, source: string, ordered: boolean): ListMarker 
  * each with the line it starts on. A paragraph with no text, such as one holding only an
  * image, is left out.
  */
-function paragraphTexts(nodes: readonly RootContent[]): BlockParagraph[] {
+function paragraphTexts(nodes: readonly RootContent[], source: string): BlockParagraph[] {
   const out: BlockParagraph[] = []
   const visit = (list: readonly RootContent[]): void => {
     for (const n of list) {
+      if (n.type === 'listItem') markCheckboxLine(n, source)
       if (n.type === 'paragraph') {
         const text = flattenInline(n.children).trim()
-        if (text !== '') out.push({ line: posOf(n).line, text })
+        if (text === '') continue
+        const paragraph: BlockParagraph = { line: posOf(n).line, text }
+        keepLineShifts(paragraph, [n], paragraph.line, source)
+        out.push(paragraph)
       } else if ('children' in n && Array.isArray(n.children)) {
         visit(n.children as RootContent[])
       }
@@ -380,8 +506,8 @@ function paragraphTexts(nodes: readonly RootContent[]): BlockParagraph[] {
 }
 
 /** A `quote` BlockNode for a `blockquote` node. */
-function projectQuote(node: Blockquote): Extract<BlockNode, { kind: 'quote' }> {
-  const paragraphs = paragraphTexts(node.children)
+function projectQuote(node: Blockquote, source: string): Extract<BlockNode, { kind: 'quote' }> {
+  const paragraphs = paragraphTexts(node.children, source)
   return {
     kind: 'quote',
     text: paragraphs.map((p) => p.text).join(' '),
@@ -393,8 +519,9 @@ function projectQuote(node: Blockquote): Extract<BlockNode, { kind: 'quote' }> {
 /** A `footnoteDefinition` BlockNode for a `footnoteDefinition` node. */
 function projectFootnote(
   node: FootnoteDefinition,
+  source: string,
 ): Extract<BlockNode, { kind: 'footnoteDefinition' }> {
-  const paragraphs = paragraphTexts(node.children)
+  const paragraphs = paragraphTexts(node.children, source)
   return {
     kind: 'footnoteDefinition',
     label: node.label ?? node.identifier,
@@ -482,7 +609,7 @@ function projectBlock(node: RootContent, source: string): BlockNode | null {
     case 'table':
       return projectTable(node, source).block
     case 'blockquote':
-      return projectQuote(node)
+      return projectQuote(node, source)
     case 'html':
       return { kind: 'html', value: node.value, pos: posOf(node) }
     case 'thematicBreak':
@@ -496,7 +623,7 @@ function projectBlock(node: RootContent, source: string): BlockNode | null {
         pos: posOf(node),
       }
     case 'footnoteDefinition':
-      return projectFootnote(node)
+      return projectFootnote(node, source)
     default:
       return null
   }

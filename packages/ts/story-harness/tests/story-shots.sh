@@ -96,6 +96,32 @@ node "$BIN" "$A11Y" --a11y
 grep -q '"button-name"' "$A11Y/test-results/story-a11y/a11y-report.json" ||
   { echo "a todo story's violations are missing from the a11y report" >&2; exit 1; }
 
+# --with-a11y shoots and scans in one run: the same report as --a11y, and the
+# same shots as a run without it, which the two checks that follow compare.
+A11Y_REPORT="$A11Y/test-results/story-a11y/a11y-report.json"
+cp "$A11Y_REPORT" "$WORK/a11y-only.json"
+node "$BIN" "$A11Y" --update --with-a11y
+cmp "$A11Y_REPORT" "$WORK/a11y-only.json" ||
+  { echo "--with-a11y and --a11y wrote different reports" >&2; exit 1; }
+cp -r "$A11Y/.storybook/baselines" "$WORK/with-a11y-shots"
+rm -r "$A11Y/.storybook/baselines"
+node "$BIN" "$A11Y" --update
+diff -r "$A11Y/.storybook/baselines" "$WORK/with-a11y-shots" ||
+  { echo "--with-a11y changed a shot" >&2; exit 1; }
+node "$BIN" "$A11Y" --with-a11y
+if [[ -n "$(find "$A11Y/test-results" ! -user "$(id -u)" -print -quit)" ]]; then
+  echo "--with-a11y left files the host user does not own" >&2
+  exit 1
+fi
+# With the story set to fail again, the same shots match and the violation fails the run.
+sed -i.bak "s|test: 'todo'|test: 'error'|" "$A11Y/storybook-static/iframe.html"
+if node "$BIN" "$A11Y" --with-a11y; then
+  echo "--with-a11y passed on a button with no name" >&2
+  exit 1
+fi
+cmp "$A11Y_REPORT" "$WORK/a11y-only.json" ||
+  { echo "a failing --with-a11y run wrote a different report" >&2; exit 1; }
+
 # The walk is a survey: it passes, and records both buttons as stops.
 WALK_MAX=5 node "$BIN" "$A11Y" --walk
 node -e '
@@ -114,4 +140,18 @@ if node "$BIN" "$A11Y" --a11y --walk 2>/dev/null; then
   echo "--a11y and --walk were accepted together" >&2
   exit 1
 fi
+
+# An interrupted run takes its container with it. Left alone, the container
+# would run on while the next run, finding the lock free, started beside it.
+sed -i.bak 's/settleMs: 0/settleMs: 60000/' "$WORK/storybook-static/iframe.html"
+node "$BIN" "$WORK" > "$WORK/interrupted.log" 2>&1 &
+run=$!
+container() { docker ps --quiet --filter "name=story-shots-$run-"; }
+for _ in $(seq 60); do [[ -z "$(container)" ]] || break; sleep 0.5; done
+[[ -n "$(container)" ]] || { echo "the run to interrupt never started" >&2; exit 1; }
+kill -TERM "$run"
+status=0
+wait "$run" || status=$?
+[[ $status -eq 143 && -z "$(container)" ]] ||
+  { echo "an interrupted run exited $status and left container '$(container)'" >&2; exit 1; }
 echo "story-shots e2e: OK"

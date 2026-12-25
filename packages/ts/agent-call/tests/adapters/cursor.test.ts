@@ -530,6 +530,7 @@ describe('cursor tool mapping', () => {
     ['Bash(git:*)', 'allow', 'Shell(git)', 'approximated'],
     ['Bash(git *)', 'allow', 'Shell(git)', 'approximated'],
     ['Bash(git push:*)', 'deny', 'Shell(git)', 'approximated'],
+    ['Bash(git)', 'deny', 'Shell(git)', 'approximated'],
     ['WebFetch(domain:docs.rs)', 'allow', 'WebFetch(docs.rs)', 'approximated'],
     ['mcp__db__query', 'allow', 'Mcp(db:query)', 'approximated'],
     ['mcp__db', 'deny', 'Mcp(db:*)', 'approximated'],
@@ -540,6 +541,7 @@ describe('cursor tool mapping', () => {
 
   test.each([
     ['Bash(git push:*)', 'allow'],
+    ['Bash(git)', 'allow'],
     ['WebSearch', 'deny'],
     ['Grep(src)', 'allow'],
     ['not a tool!', 'deny'],

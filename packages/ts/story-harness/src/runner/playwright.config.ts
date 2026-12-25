@@ -7,10 +7,13 @@
  *
  * - `MODE`: `check` or `update` (screenshots), `a11y` (axe-core) or `walk`
  *   (keyboard walk);
+ * - `WITH_A11Y`: set to scan each story with axe-core in the screenshot modes
+ *   too;
  * - `STORYBOOK_DIR`: the mounted `storybook-static`;
  * - `BASELINE_DIR`: where the baseline PNGs are read and written;
  * - `ARTIFACTS_DIR`: where expected/actual/diff images of a failure, and the
  *   a11y and walk records, go;
+ * - `A11Y_DIR`: where the a11y records go instead, under `WITH_A11Y`;
  * - `SHOT_WORKERS`: Playwright workers.
  */
 import { defineConfig } from '@playwright/test'

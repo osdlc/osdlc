@@ -56,6 +56,7 @@ fn the_pieces_of_each_stream_join_to_what_the_result_keeps() {
     );
     assert_eq!(result.exit_code(), Some(0));
     assert!(watch.pid.is_some_and(|pid| pid > 0));
+    assert_eq!(watch.input_error, None, "there was no input");
     assert_eq!(watch.stdout, result.stdout);
     assert_eq!(watch.stderr, result.stderr);
     assert_eq!(result.stdout, b"one\ntwo\n");

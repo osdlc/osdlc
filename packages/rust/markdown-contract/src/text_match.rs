@@ -66,6 +66,8 @@ pub(crate) struct TextMatchResult {
     pub(crate) count: usize,
     /// One entry per hit, in document order: the 1-based line and column of its start.
     pub(crate) positions: Vec<SourcePos>,
+    /// For each hit, the byte its start is at in its line.
+    pub(crate) line_bytes: Vec<usize>,
 }
 
 /// Whether a text constraint requires or forbids its needle.
@@ -173,20 +175,27 @@ struct PositionMapper<'a> {
     scanned: usize,
     line: u32,
     col: u32,
+    /// the byte offset of the start of `line`
+    line_start: usize,
 }
 
 impl PositionMapper<'_> {
-    fn at(&mut self, offset: usize) -> SourcePos {
-        for c in self.text[self.scanned..offset].chars() {
+    /// The position of `offset`, and its byte offset in its line.
+    fn at(&mut self, offset: usize) -> (SourcePos, usize) {
+        for (i, c) in self.text[self.scanned..offset].char_indices() {
             if c == '\n' {
                 self.line += 1;
                 self.col = 0;
+                self.line_start = self.scanned + i + 1;
             } else {
                 self.col += c.len_utf16() as u32;
             }
         }
         self.scanned = offset;
-        SourcePos::at(self.line, self.col + 1)
+        (
+            SourcePos::at(self.line, self.col + 1),
+            offset - self.line_start,
+        )
     }
 }
 
@@ -203,14 +212,18 @@ pub(crate) fn match_text(text: &str, re: Option<&Regex>) -> TextMatchResult {
         scanned: 0,
         line: 1,
         col: 0,
+        line_start: 0,
     };
     let mut positions = Vec::new();
+    let mut line_bytes = Vec::new();
     let mut start = 0;
     while start <= text.len() {
         let Some(m) = re.find_at(text, start) else {
             break;
         };
-        positions.push(mapper.at(m.start()));
+        let (pos, line_byte) = mapper.at(m.start());
+        positions.push(pos);
+        line_bytes.push(line_byte);
         start = if m.end() > m.start() {
             m.end()
         } else {
@@ -220,6 +233,7 @@ pub(crate) fn match_text(text: &str, re: Option<&Regex>) -> TextMatchResult {
     TextMatchResult {
         count: positions.len(),
         positions,
+        line_bytes,
     }
 }
 

@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A `text/forbids` finding is on the line its phrase is on. It was one or more
+  lines off when the text above the phrase in the same paragraph or list item
+  has fewer line breaks than its source, as after a hard break, an image, a
+  second paragraph in an item or a link with a line break in its parentheses.
+  It has no column any more, as in the TypeScript package: the one it had
+  counted from the start of the text without its list marker, indentation or
+  inline markup.
+- A `^id` at the end of inline code or a link's text, as in `` `git log ^main` ``,
+  stays in the text and is not an anchor.
+- A paragraph right after link reference definitions starts on its own line,
+  not on the first definition's.
+- A line break in inline code stays a line break in the flattened text.
+- A list that ends in indented code whose last character is not ASCII, followed
+  by a blank line, no longer makes `parse_document` panic.
+- An item that is only `[ ]` or `[x]`, or has text right after the box with no
+  space, is a plain list item with the box in its text, and
+  `ListItem::raw` leaves out a checkbox on the line after the marker.
+- Frontmatter that is empty, or only comments, is checked as an empty mapping,
+  so its required keys are reported instead of a wrong type.
+- A frontmatter finding has a line when the key above it is followed by a
+  comment, an anchor and a tag, inside a list in a list (`- - k: 1`), and for a
+  key that YAML writes otherwise than its name, such as `'it''s'` or `1.0`. The
+  line of a list element is the one its value starts on.
+- A null frontmatter key is `""`, and a block scalar (`|`) on the last line of the
+  frontmatter keeps its line break, as in the TypeScript package.
+- Frontmatter strings: `minLength` and `maxLength` count code points, not
+  UTF-16 units; `format: datetime` needs seconds; `format: emoji` rejects a
+  bare digit, `#` or `*`; `format: ulid` rejects a first character above `7`.
+- An array above its `maxItems` gives that one finding, not one more for each
+  bad item, and a `type: integer` field that holds no number names the expected
+  type as a number.
+- A number in a finding's message or a frontmatter key has the last digit
+  JavaScript writes, also where two are as short (`2.9802322387695312e-8`).
+- A corpus glob may start with `./`, which matched nothing, and may have an
+  empty choice (`a{,b}.md`).
+- `select`: a `^id` under fenced code selects all of the code, also past a blank
+  line or a `# comment` in it; a `^id` inside fenced code is not a marker; and
+  one on or right under a heading does not take in the text above the heading.
+
+## [0.10.3](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.2...markdown-contract/v0.10.3) - 2026-12-24
+
+### Other
+
+- updated the following local packages: markdown-link
+
 ## [0.10.2](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.10.1...markdown-contract/v0.10.2) - 2026-12-24
 
 ### Other

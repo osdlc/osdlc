@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-25
+
+### Changed
+
+- afabff0: The package and the Rust `typed-gh` crate now run one conformance suite,
+  `packages/conformance/typed-gh/suite.json`, of which this package is the
+  reference: the command lines of `api` and `graphql`, the reading of their
+  answers and of paged output, `classifyGhFailure`, the `PullRequest` that
+  `prView` reads, and the branch rule of `parsePrRef`. The README's "The Rust
+  twin" section says where to find it. No behaviour changed.
+- f80160e: `graphql` also refuses a mutation or subscription that stands after a block string holding `\"""`, or on the line after a comment ended by a carriage return alone. A document with a string left open, which GitHub refuses, is refused if it holds either word anywhere.
+- cc8f4b6: "API rate limit already exceeded", GitHub's words once the limit is spent, is a `rate-limited` failure. Over GraphQL it was `exit`, and with a 403 `not-authenticated`, whose hint is to sign in.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/typed-git@0.25.3
+
 ## [0.22.1] - 2026-12-23
 
 ### Changed

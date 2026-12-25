@@ -1,9 +1,9 @@
 # `@osdlc/cli-tool/devlink`
 
 Run a system-installed CLI tool from a development checkout, and keep a
-history of which checkouts have been linked. A project that installs the tool
-in its own `node_modules` gets that copy instead, so a project can pin the
-version it uses.
+history of which checkouts have been linked. A tool can also let a project that
+installs it in its own `node_modules` pin the version that runs there; that is
+off unless the spec asks for it.
 
 ```sh
 tooly dev install            # once: put a shim for this checkout's launcher onto PATH
@@ -39,12 +39,12 @@ Five layers. The first that matches wins. `<NAME>` is the tool name upper-cased
 | env | `<NAME>_HOME` names a checkout by absolute path | never. An explicit value always applies; a relative one is ignored |
 | cwd | the spec sets `cwdLayer: true` and the cwd is inside a checkout of this tool | the spec leaves `cwdLayer` unset, a suppressor is set, or `<NAME>_CWD_DEV=0` |
 | link | `<config>/<name>/home` names a checkout (or, with `onDeadLink: 'newest-surviving'`, names one that is gone and an earlier one survives) | a suppressor is set |
-| project | the spec sets `packageName` and a project above the cwd has that package in its `node_modules` | the spec sets `projectLayer: false`, a suppressor is set, or `<NAME>_PROJECT=0` |
+| project | the spec sets `packageName` and `projectLayer: true`, and a project above the cwd has that package in its `node_modules` | the spec does not set `projectLayer: true`, a suppressor is set, or `<NAME>_PROJECT=0` |
 | local | none of the above | never |
 
 So you can do both: `dev link` (or `<NAME>_HOME`) runs a development checkout
-everywhere, above any project's pin, and otherwise a project that installed
-the tool runs its own pinned copy.
+everywhere, and otherwise the installed copy runs. With `projectLayer: true`, a
+project that installed the tool runs its own pinned copy in between.
 
 The project layer finds the package in the nearest `node_modules` above the
 real cwd, following a pnpm symlink into its store; `NODE_PATH` and Node's
@@ -57,10 +57,15 @@ The hand-off is silent when both copies have the same version; otherwise it
 prints one `running` line naming both versions. When the project's
 `package.json` lists the package but nothing is installed, the tool prints one
 line saying so and runs the global copy. `dev` subcommands never hand off:
-they manage your own link. In a cloned repository whose `node_modules` holds
-the package, the global command runs that repository's copy, the same trust
-turbo, nx and `ng` assume; `<NAME>_PROJECT=0` turns that off. The bash launcher has no project layer, because it
+they manage your own link. The bash launcher has no project layer, because it
 cannot read `package.json`.
+
+The project layer is off unless the spec turns it on. With it on, the global
+command runs the copy in a cloned repository's `node_modules`, before the tool
+has checked anything. turbo, nx and `ng` do the same. Turn it on only for a tool
+that people run in projects they trust. `<NAME>_PROJECT=0` turns it off
+for a shell. With it off, `npx --no-install <name>` or `pnpm exec <name>` runs
+the version a project pins.
 
 The `running … (why)` line on stderr appears only on a hand-off to another
 copy, never for `local`. `<NAME>_QUIET=1` silences it.
@@ -157,6 +162,7 @@ export const SPEC: ToolSpec = validateSpec({
   aliases: ['ty'],         // extra PATH names
   packageName: '@example/tooly', // optional: package.json name a checkout must have
   cwdLayer: false,        // optional: true runs a checkout above the cwd
+  projectLayer: false,    // optional: true runs the copy in a project's node_modules
   onDeadLink: 'local',    // optional: 'newest-surviving' falls back to an earlier checkout
   suppressors: [],        // env vars whose presence turns off cwd, link + project
   vendorDirs: { vendor: 'com.example', envVars: envVars('EXAMPLE') }, // where state lives
@@ -300,7 +306,7 @@ Branch and HEAD are read from `.git` directly (a plain repo or a worktree's
 ## Prior art
 
 import-local, webpack-cli, the Angular and ember CLIs, gulp-cli, turbo and nx
-also run a project's own copy; npm, pnpm and bun link and yalc are the
+also run a project's own copy, which devlink does only when the spec asks; npm, pnpm and bun link and yalc are the
 symlink and copy versions of `dev link`. [Launch
 order](../docs/guide/launch-order.md#how-other-tools-do-it) compares
 them with devlink, tool by tool.

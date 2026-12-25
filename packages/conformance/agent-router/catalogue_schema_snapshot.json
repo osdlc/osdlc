@@ -8586,6 +8586,327 @@
           "expect": {
             "accepted": false
           }
+        },
+        {
+          "name": "reject-document-as-a-list",
+          "input": {
+            "document": [
+              "snapshot",
+              "2026-10-09",
+              {},
+              {},
+              {}
+            ]
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-tool-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "claude": []
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-provider-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {
+                "anthropic": [
+                  "anthropic"
+                ]
+              },
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-model-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {},
+              "models": {
+                "anthropic/m-1": []
+              }
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-context-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {},
+              "models": {
+                "anthropic/m-1": {
+                  "context": [
+                    200000,
+                    1000000
+                  ]
+                }
+              }
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-cost-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {},
+              "models": {
+                "anthropic/m-1": {
+                  "cost": [
+                    5,
+                    25
+                  ]
+                }
+              }
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-takes-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "claude": {
+                  "model": [
+                    "flag",
+                    "--model"
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-serves-via-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "codex": {
+                  "serves": [
+                    [
+                      "ollama",
+                      "--oss"
+                    ]
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-offer-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "cursor": {
+                  "offers": [
+                    [
+                      "anthropic/m-1",
+                      "m-1"
+                    ]
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-headless-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "mine": {
+                  "headless": [
+                    [
+                      "{prompt}"
+                    ],
+                    "argv"
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-offering-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {},
+              "models": {},
+              "offerings": [
+                [
+                  "claude",
+                  "anthropic/m-1"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-takes-none-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "claude": {
+                  "effort": [
+                    "none"
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-offering-context-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {},
+              "providers": {},
+              "models": {},
+              "offerings": [
+                {
+                  "tool": "claude",
+                  "model": "anthropic/m-1",
+                  "context": [
+                    200000
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-takes-via-a-number",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "claude": {
+                  "model": {
+                    "via": 0,
+                    "name": "--model"
+                  }
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
+        },
+        {
+          "name": "reject-offer-context-as-a-list",
+          "input": {
+            "document": {
+              "source": "snapshot",
+              "observed_at": "2026-10-09",
+              "tools": {
+                "cursor": {
+                  "offers": [
+                    {
+                      "model": "anthropic/m-1",
+                      "native_name": "m-1",
+                      "context": [
+                        200000
+                      ]
+                    }
+                  ]
+                }
+              },
+              "providers": {},
+              "models": {}
+            }
+          },
+          "expect": {
+            "accepted": false
+          }
         }
       ]
     }

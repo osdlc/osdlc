@@ -1,7 +1,7 @@
 {
   "family": "markdown-tags",
   "reference": "rust",
-  "referenceVersion": "0.4.4",
+  "referenceVersion": "0.4.5",
   "sections": {
     "inline_tags": {
       "description": "Inline tags of `body` in encounter order, not deduplicated, under each dialect: `expect` maps `obsidian`, `unicode` and `ascii` to the tag names found, without the `#`. Offsets are not part of the answer.",
@@ -774,6 +774,629 @@
             "ascii": [
               "x",
               "y"
+            ]
+          }
+        },
+        {
+          "name": "escape_before_a_blank_line",
+          "input": {
+            "body": "[a](#x\\\n\n#y)"
+          },
+          "expect": {
+            "obsidian": [
+              "x",
+              "y"
+            ],
+            "unicode": [
+              "y"
+            ],
+            "ascii": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "name": "escape_before_a_blank_line_crlf",
+          "input": {
+            "body": "[a](#x\\\r\n\r\n#y)"
+          },
+          "expect": {
+            "obsidian": [
+              "x",
+              "y"
+            ],
+            "unicode": [
+              "y"
+            ],
+            "ascii": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "name": "destination_after_an_escaped_line_break",
+          "input": {
+            "body": "[a\\\nb](#x)"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [],
+            "ascii": [
+              "x"
+            ]
+          }
+        },
+        {
+          "name": "link_text_over_a_line_of_code",
+          "input": {
+            "body": "[the\n`run`\nfunction](#run)"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [],
+            "ascii": [
+              "run"
+            ]
+          }
+        },
+        {
+          "name": "link_text_over_a_line_of_code_crlf",
+          "input": {
+            "body": "[the\r\n`run`\r\nfunction](#run)"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [],
+            "ascii": [
+              "run"
+            ]
+          }
+        },
+        {
+          "name": "fence_inside_an_open_bracket",
+          "input": {
+            "body": "[the\n```\nrun\n```\nfunction](#run)"
+          },
+          "expect": {
+            "obsidian": [
+              "run"
+            ],
+            "unicode": [],
+            "ascii": [
+              "run"
+            ]
+          }
+        },
+        {
+          "name": "definition_label_of_an_escape",
+          "input": {
+            "body": "[\\]]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_label_of_code",
+          "input": {
+            "body": "[`x`]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_label_of_a_no_break_space",
+          "input": {
+            "body": "[ ]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_label_of_spaces",
+          "input": {
+            "body": "[ ]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_line_of_code",
+          "input": {
+            "body": "See\n`run`\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_line_of_two_code_spans",
+          "input": {
+            "body": "`a` `b`\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_fence",
+          "input": {
+            "body": "```\nrun\n```\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_indented_code",
+          "input": {
+            "body": "    run\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_no_break_space_line",
+          "input": {
+            "body": "text\n \n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_setext_heading",
+          "input": {
+            "body": "Title\n===\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_dashed_setext_heading",
+          "input": {
+            "body": "Title\n-\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_setext_heading_crlf",
+          "input": {
+            "body": "Title\r\n===\r\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "equals_line_is_not_a_heading",
+          "input": {
+            "body": "===\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_thematic_break",
+          "input": {
+            "body": "text\n\n* * *\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "two_marks_are_not_a_thematic_break",
+          "input": {
+            "body": "text\n**\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "code_before_a_label_is_not_a_definition",
+          "input": {
+            "body": "`c`[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "code_right_after_the_hash_is_not_a_heading",
+          "input": {
+            "body": "#`c`\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "code_after_equals_is_not_an_underline",
+          "input": {
+            "body": "text\n== `c`\n[x]: #def"
+          },
+          "expect": {
+            "obsidian": [
+              "def"
+            ],
+            "unicode": [
+              "def"
+            ],
+            "ascii": [
+              "def"
+            ]
+          }
+        },
+        {
+          "name": "bracket_inside_a_code_span_opens_no_label",
+          "input": {
+            "body": "`a\n[`y`]: #e"
+          },
+          "expect": {
+            "obsidian": [
+              "e"
+            ],
+            "unicode": [
+              "e"
+            ],
+            "ascii": [
+              "e"
+            ]
+          }
+        },
+        {
+          "name": "code_line_in_a_fence_that_a_list_item_ends",
+          "input": {
+            "body": "- ```\n  `x`\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_an_indented_line_of_code",
+          "input": {
+            "body": "text\n    `x`\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "link_text_over_a_line_of_math",
+          "input": {
+            "body": "[a\n$x$\nb](#t)"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "link_text_over_an_autolink",
+          "input": {
+            "body": "[a\n<https://x.y>\nb](#t)"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "definition_label_ends_inside_code",
+          "input": {
+            "body": "[`]`]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_dashes_under_text",
+          "input": {
+            "body": "text\n---\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "definition_after_a_break_of_underscores",
+          "input": {
+            "body": "___\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "dashes_under_a_list_item",
+          "input": {
+            "body": "- a\n--\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "equals_under_a_block_quote",
+          "input": {
+            "body": "> a\n===\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "equals_after_a_lazy_line",
+          "input": {
+            "body": "1. one\nlazy\n===\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "equals_after_a_comment",
+          "input": {
+            "body": "<!-- c -->\n=\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "dashes_after_a_table_row",
+          "input": {
+            "body": "| a |\n|---|\n| b |\n--\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
+            ]
+          }
+        },
+        {
+          "name": "escaped_backslash_before_a_blank_line",
+          "input": {
+            "body": "[a](#x\\\\\n\n#y)"
+          },
+          "expect": {
+            "obsidian": [
+              "x",
+              "y"
+            ],
+            "unicode": [
+              "y"
+            ],
+            "ascii": [
+              "x",
+              "y"
+            ]
+          }
+        },
+        {
+          "name": "equals_after_an_item_s_second_paragraph",
+          "input": {
+            "body": "- a\n\n  b\n===\n[l]: #t"
+          },
+          "expect": {
+            "obsidian": [
+              "t"
+            ],
+            "unicode": [
+              "t"
+            ],
+            "ascii": [
+              "t"
             ]
           }
         }

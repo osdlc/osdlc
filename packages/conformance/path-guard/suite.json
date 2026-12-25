@@ -1,7 +1,7 @@
 {
   "family": "path-guard",
   "reference": "ts",
-  "referenceVersion": "0.3.2",
+  "referenceVersion": "0.3.3",
   "sections": {
     "validate_relative": {
       "description": "`lexical.validateRelative(path)` (Rust `lexical::validate_relative`): a root-relative path checked as text. `expect.path` is the path with `\\` folded to `/` and trailing slashes dropped. Pure text, the same on every host.",
@@ -2464,6 +2464,22 @@
           }
         },
         {
+          "name": "a name too long for the filesystem",
+          "input": {
+            "dirs": [
+              "root"
+            ],
+            "root": "root",
+            "path": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/a.md"
+          },
+          "error": {
+            "kind": "unresolvable"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "a root whose walk gives up is unresolvable",
           "input": {
             "dirs": [
@@ -2700,6 +2716,28 @@
           ]
         },
         {
+          "name": "a parent in a link's target is read as the kernel reads it",
+          "input": {
+            "dirs": [
+              "root/x",
+              "outside/deep",
+              "outside/x"
+            ],
+            "links": {
+              "root/k": "/outside/deep",
+              "root/link": "k/../x"
+            },
+            "outer": "root",
+            "inner": "root/link/y"
+          },
+          "expect": {
+            "contains": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "a link reached after a missing name folds away",
           "input": {
             "dirs": [
@@ -2722,7 +2760,7 @@
       ]
     },
     "real_path": {
-      "description": "The real-disk guard's `realPath(path)` (Rust `real_path`) against a tree built in a scratch directory, as in `resolve_on_disk`. A `path` or `expect.path` that starts with `/` is rooted at the real path of the scratch directory; any other `path` is passed as written. Windows folds `..` as text first, which gives the same answers for these cases, so they run on every host.",
+      "description": "The real-disk guard's `realPath(path)` (Rust `real_path`) against a tree built in a scratch directory, as in `resolve_on_disk`. A `path` or `expect.path` that starts with `/` is rooted at the real path of the scratch directory; any other `path` is passed as written. Windows folds `..` as text first, which gives the same answers for these cases, so they run on every host, but for the one with a name that is too long.",
       "cases": [
         {
           "name": "a path that exists",
@@ -2825,6 +2863,25 @@
           "expect": {
             "path": "/root/loop/x"
           }
+        },
+        {
+          "name": "a name too long for the filesystem is unresolvable",
+          "input": {
+            "dirs": [
+              "root",
+              "elsewhere/deep"
+            ],
+            "links": {
+              "root/link": "/elsewhere/deep"
+            },
+            "path": "/root/link/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/../../x"
+          },
+          "error": {
+            "kind": "unresolvable"
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "a walk that gives up folds a parent as text",

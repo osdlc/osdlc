@@ -224,8 +224,8 @@ pub fn read_jsonl_from(path: &Path, offset: u64) -> io::Result<JsonlTail> {
     })
 }
 
-/// The byte size of `path`, or 0 when it does not exist. Use it as the
-/// starting offset for [`read_jsonl_from`].
+/// The byte size of `path`, or 0 when it does not exist or cannot be looked
+/// up. Use it as the starting offset for [`read_jsonl_from`].
 pub fn jsonl_size(path: &Path) -> u64 {
     fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }

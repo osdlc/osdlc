@@ -9,7 +9,9 @@ Pull requests are taken. A good pull request:
 - changes one thing,
 - adds or updates a test, and for a change to what the guard accepts or
   refuses, a test that sends the request and checks the status,
-- updates `CHANGELOG.md` under "Unreleased",
+- has a title that reads as a changelog line: the release writes `CHANGELOG.md`
+  from the titles, except for a new version set by hand (see
+  `packages/README.md` in the repository),
 - builds and passes `cargo test` on the minimum Rust version in the README.
 
 A change that lets more requests through the guard needs a reason in the pull

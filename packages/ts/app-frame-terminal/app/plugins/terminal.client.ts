@@ -37,6 +37,9 @@ export default defineNuxtPlugin(() => {
     defineModule({
       id: 'terminal-host',
       title: 'Terminal host connection',
+      // As the terminal module's own: without the permission the frame leaves
+      // this out of the status bar's experience count too.
+      requiresPermissions: ['terminal'],
       setup(ctx) {
         if (isTauri()) {
           ctx.provide(TerminalTransportKey, createTauriTransport({ invoke, Channel }))

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.6](https://github.com/osdlc/osdlc/compare/path-guard/v0.3.5...path-guard/v0.3.6) - 2026-12-25
+
+### Other
+
+- keep a test's link target under macOS's PATH_MAX
+- say that a path too long is not refused on Windows
+- skip a name Windows cannot hold in the tests that write to disk
+- path-guard, trust-repo: refuse a path too long to resolve
+- docs say which checks see Windows names, and what counts as a link hop
+
+### Fixed
+
+- A path whose real path is too long for the system to name is `PathError::Unresolvable`,
+  and `contains` answers false for it. It used to be judged by its text, so a
+  link out of the root through very deep folders was not seen.
+
 ## [0.3.5](https://github.com/osdlc/osdlc/compare/path-guard/v0.3.4...path-guard/v0.3.5) - 2026-12-13
 
 ### Other

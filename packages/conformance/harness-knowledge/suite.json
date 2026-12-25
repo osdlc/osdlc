@@ -23253,7 +23253,7 @@
               "subjects": {},
               "values": [
                 {
-                  "harness": "h",
+                  "harness": "ghost",
                   "subject": "c/s",
                   "value": "a",
                   "scope": {
@@ -23267,15 +23267,19 @@
                 }
               ]
             },
-            "harness": "h",
+            "harness": "ghost",
             "subject": "c/s",
             "query": {
               "version": "not-a-version"
             }
           },
-          "error": {
-            "kind": "invalid_version",
-            "message": "h: \"not-a-version\" is not a semver version"
+          "expect": {
+            "found": {
+              "value": "a",
+              "strength": "strong",
+              "basis": "https://github.com/x/y/blob/sha/\"a\"",
+              "disputed": false
+            }
           }
         },
         {

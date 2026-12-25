@@ -125,15 +125,31 @@ pub(crate) fn iso_ms(ms: i64) -> Option<String> {
 }
 
 /// `String(n)` for a finite number, as JavaScript writes it in JSON: the
-/// shortest digits that read back as `n`, an integral value with no fraction
+/// shortest digits that read back as `n` (of several, the closest to `n`, and
+/// of two as close, the one that ends in an even digit), an integral value with no fraction
 /// (`12`, where serde writes `12.0`), fixed notation from 1e-6 to below 1e21
 /// and an exponent with its sign outside that (`1e+21`, `1e-7`).
 pub(crate) fn js_number_text(n: f64) -> String {
     if n == 0.0 {
         return "0".to_string();
     }
-    // `{:e}` gives the shortest round-trip digits: `1.2345e2`.
-    let sci = format!("{:e}", n.abs());
+    // `{:e}` gives the fewest digits that read back as `n` (`1.2345e2`), though
+    // not always the closest: 2^-25 is `2.9802322387695313e-8` there and ends in
+    // 12 in JavaScript. Rounding `n` to that many digits gives the closest. For
+    // some powers of two it reads back as another number, and there `{:e}` has
+    // the closest one that does not.
+    let shortest = format!("{:e}", n.abs());
+    let digit_count = shortest
+        .bytes()
+        .take_while(|&b| b != b'e')
+        .filter(u8::is_ascii_digit)
+        .count();
+    let rounded = format!("{:.*e}", digit_count.saturating_sub(1), n.abs());
+    let sci = if rounded.parse() == Ok(n.abs()) {
+        rounded
+    } else {
+        shortest
+    };
     let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let k = i64::try_from(digits.len()).unwrap_or(i64::MAX);
@@ -438,6 +454,10 @@ mod tests {
         ];
         for (n, text) in cases {
             assert_eq!(js_number_text(n), text);
+        }
+        for exponent in 1..=2046_u64 {
+            let power = f64::from_bits(exponent << 52);
+            assert_eq!(js_number_text(power).parse(), Ok(power));
         }
         let value = serde_json::json!({"a": [1.0, {"b": 2.5}], "c": {}, "d": []});
         assert_eq!(

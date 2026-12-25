@@ -15,7 +15,7 @@ pub enum Versioning {
     Semver,
     /// A calendar date, `YYYY-MM-DD`, compared as text.
     Date,
-    /// No known scheme: a lookup ignores the version.
+    /// No known scheme: a lookup accepts any version, and it fits every value.
     Unknown,
 }
 
@@ -84,7 +84,8 @@ pub fn is_calendar_date(v: &str) -> bool {
     d <= days
 }
 
-/// Whether `v` is spelled the way `versioning` says. `Unknown` allows no version at all.
+/// Whether `v` is spelled the way `versioning` says. False for `Unknown`, which
+/// names no spelling.
 pub fn valid_version(v: &str, versioning: Versioning) -> bool {
     match versioning {
         Versioning::Semver => semver_re().is_match(v),

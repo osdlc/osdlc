@@ -41,7 +41,7 @@ export function inlineTags(body: string, dialect: TagDialect = DEFAULT_TAG_DIALE
   checkDialect(dialect)
   switch (dialect) {
     case 'obsidian':
-      return scan(blankLinkSyntax(stripCode(body)), OBSIDIAN)
+      return scan(blankLinkSyntax(stripCode(body), body), OBSIDIAN)
     case 'unicode':
       return scan(body, UNICODE)
     case 'ascii':
@@ -189,15 +189,64 @@ function codePointBefore(text: string, index: number): string {
  * Blank, to spaces, what the renderer never reads as text: the inside of an
  * inline link's or image's `(destination "title")`, and the rest of a link
  * reference definition's line after its `]:`. Newlines and the code point
- * count are kept. The crate's `blank_link_syntax` documents the rules; this
+ * count are kept. `text` is `source` with its code blanked, code point for
+ * code point. The crate's `blank_link_syntax` documents the rules; this
  * follows the same steps.
  */
-function blankLinkSyntax(text: string): string {
+function blankLinkSyntax(text: string, source: string): string {
   if (!text.includes(']')) return text
   const chars = Array.from(text)
+  const sourceLines = source.split('\n')
+  if (text !== source) markCodeSpanLines(chars, sourceLines)
   blankDestinations(chars)
-  blankDefinitions(chars)
+  // Most bodies define no reference; skip reading them line by line.
+  if (text.includes(']:')) blankDefinitions(chars, sourceLines)
   return chars.join('')
+}
+
+/**
+ * Put a backtick back on each line that holds only inline code, which
+ * blanking made look like a blank line. The line is paragraph text, so it
+ * ends no paragraph. The crate's `mark_code_span_lines` says how inline code
+ * is told from block code.
+ */
+function markCodeSpanLines(chars: string[], sourceLines: string[]): void {
+  const alone = sourceLines.map(isCodeAlone)
+  if (!alone.includes(true)) return
+  const probe = sourceLines.map((line, i) => (alone[i] ? line.replace(INDENT, '$&(') : line))
+  let start = 0
+  for (const [i, line] of stripCode(probe.join('\n')).split('\n').entries()) {
+    const end = lineEnd(chars, start)
+    if (alone[i] && LONE_PAREN.test(line) && isBlank(chars, start, end)) chars[start] = '`'
+    start = end + 1
+  }
+}
+
+/** Whether `line` would be only inline code in a paragraph. */
+function isCodeAlone(line: string): boolean {
+  return CODE_START.test(line) && LONE_PAREN.test(stripCode(line.replace(INDENT, '(')))
+}
+
+// CommonMark's blank characters are the space and the tab. The `\r` is a CRLF's.
+const INDENT = /^[ \t\r]*/
+/** A line whose text starts with a character that inline code can start with. */
+const CODE_START = /^[ \t\r]*[`$<]/
+const LONE_PAREN = /^[ \t\r]*\([ \t\r]*$/
+
+const isBlankChar = (c: string | undefined) => c === ' ' || c === '\t' || c === '\r'
+
+/** The index of the newline that ends the line at `start`, or the end. */
+function lineEnd(chars: string[], start: number): number {
+  const end = chars.indexOf('\n', start)
+  return end === -1 ? chars.length : end
+}
+
+/**
+ * Whether the `\` at `i` escapes a character. Before a newline it is a hard
+ * line break or a plain `\`, and the newline may still end the paragraph.
+ */
+function escapes(chars: string[], i: number): boolean {
+  return chars[i + 1] !== '\n'
 }
 
 function blankDestinations(chars: string[]): void {
@@ -207,7 +256,7 @@ function blankDestinations(chars: string[]): void {
   let open = 0
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]
-    if (c === '\\') i++
+    if (c === '\\' && escapes(chars, i)) i++
     else if (c === '\n' && endsParagraph(chars, i)) open = 0
     else if (c === '[') open++
     else if (c === ']' && open > 0) {
@@ -230,7 +279,7 @@ function parenCloses(chars: string[]): Map<number, number> {
   const stack: number[] = []
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]
-    if (c === '\\') i++
+    if (c === '\\' && escapes(chars, i)) i++
     else if (c === '\n' && endsParagraph(chars, i)) stack.length = 0
     else if (c === '(') stack.push(i)
     else if (c === ')') {
@@ -248,57 +297,72 @@ function endsParagraph(chars: string[], i: number): boolean {
   return j >= chars.length || chars[j] === '\n' || chars[j] === '\r'
 }
 
-function blankDefinitions(chars: string[]): void {
+/**
+ * Reads block markers from the source: in `chars`, the spaces of a blanked code
+ * span would pass for indentation or for the rest of a heading line.
+ */
+function blankDefinitions(chars: string[], sourceLines: string[]): void {
+  // Whether a definition may start here, and whether the line before is text
+  // of a paragraph that is in no list item, block quote or table.
   let mayStart = true
+  let inParagraph = false
   let start = 0
-  while (start < chars.length) {
-    let end = chars.indexOf('\n', start)
-    if (end === -1) end = chars.length
-    const line = chars.slice(start, end)
-    if (line.every((c) => WHITE_SPACE.test(c))) mayStart = true
-    else {
-      const colon = mayStart ? definitionColon(line) : null
-      if (colon !== null) blank(chars, start + colon + 1, end)
-      else mayStart = isAtxHeading(line)
+  for (const line of sourceLines) {
+    const end = lineEnd(chars, start)
+    const colon = mayStart ? definitionColon(chars, start, line) : null
+    if (colon !== null) blank(chars, colon + 1, end)
+    else if (
+      isBlank(chars, start, end) ||
+      NOT_TEXT.test(line) ||
+      (inParagraph && UNDERLINE.test(line))
+    ) {
+      mayStart = true
+      inParagraph = false
+    } else {
+      inParagraph = (mayStart || inParagraph) && !IN_CONTAINER.test(line)
+      mayStart = false
     }
     start = end + 1
   }
 }
 
-/**
- * Whether `line` is an ATX heading: up to three spaces, one to six `#`, then a
- * space, a tab or the end of the line. A heading is not a paragraph, so a
- * definition may follow it directly.
- */
-function isAtxHeading(line: string[]): boolean {
-  let indent = 0
-  while (line[indent] === ' ') indent++
-  if (indent > 3) return false
-  let hashes = 0
-  while (line[indent + hashes] === '#') hashes++
-  const next = line[indent + hashes]
-  return (
-    hashes >= 1 &&
-    hashes <= 6 &&
-    (next === undefined || next === ' ' || next === '\t' || next === '\r')
-  )
+function isBlank(chars: string[], start: number, end: number): boolean {
+  let i = start
+  while (i < end && isBlankChar(chars[i])) i++
+  return i === end
 }
 
-/** The index of the `:` in a `[label]:` line, or `null` when the line is not one. */
-function definitionColon(line: string[]): number | null {
-  let indent = 0
-  while (line[indent] === ' ') indent++
-  if (indent > 3 || line[indent] !== '[' || line[indent + 1] === '^') return null
-  let j = indent + 1
-  let label = false
-  for (; j < line.length; j++) {
-    const c = line[j]!
-    if (c === '\\') j++
-    else if (c === '[') return null
-    else if (c === ']') break
-    else if (!WHITE_SPACE.test(c)) label = true
-  }
-  return label && line[j] === ']' && line[j + 1] === ':' ? j + 1 : null
+/**
+ * An ATX heading (up to three spaces, one to six `#`, then a space, a tab or
+ * the end of the line) or a thematic break. Neither is a paragraph, so a
+ * definition may follow it directly.
+ */
+const NOT_TEXT = /^ {0,3}(?:#{1,6}(?![^ \t\r])|([-*_])(?:[ \t\r]*\1){2,}[ \t\r]*$)/
+/** A setext heading's underline, when the line before it is paragraph text. */
+const UNDERLINE = /^ {0,3}(?:=+|-+)[ \t\r]*$/
+/**
+ * A line that may be in a list item, a block quote, a table or an HTML block. An
+ * indented line may go on with a list item. A `=` line or a short `-` line under
+ * one is not an underline.
+ */
+const IN_CONTAINER = /^(?:[ \t\r]|[><]|(?:[-+*]|[0-9]+[.)])(?![^ \t\r]))|\|/
+/**
+ * A `[label]:` at the start of a line, where the label is not a footnote's and
+ * holds something other than white space.
+ */
+const DEFINITION = /^( {0,3})\[(?!\^)(?=[ \t\r]*[^ \t\r\]])[^\\[\]]*(?:\\[^][^\\[\]]*)*\]:/u
+
+/**
+ * The index of the `:` when the line at `start` starts with `[label]:`, or
+ * `null`. `source` is the line before its code was blanked. The label is read
+ * from it, because CommonMark reads a definition before code. The brackets
+ * around the label must not be code, which a span from the line before can be.
+ */
+function definitionColon(chars: string[], start: number, source: string): number | null {
+  const found = DEFINITION.exec(source)
+  if (!found || chars[start + found[1]!.length] !== '[') return null
+  const colon = start + Array.from(found[0]).length - 1
+  return chars[colon - 1] === ']' && chars[colon] === ':' ? colon : null
 }
 
 function blank(chars: string[], from: number, to: number): void {

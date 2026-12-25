@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.2](https://github.com/osdlc/osdlc/compare/system-model/v0.10.1...system-model/v0.10.2) - 2026-12-24
+
+### Other
+
+- read aliases, inherited publish and BOMs right, and skip named pipes
+
 ### Fixed
 
 - A `package.json` that starts with a byte-order mark is read. It was reported
