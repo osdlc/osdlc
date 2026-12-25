@@ -23,7 +23,10 @@ interactive surfaces can show something at once.
   gets what the repository has now. These runs also write the store.
 - **Every probe** answers first and writes the store after: the files each
   runner read are hashed and each entry is written in one step, in the
-  background. `way` waits for those writes before it exits.
+  background. `way` waits for those writes before it exits. A runner whose tool
+  was killed, by Ctrl-C or a time limit, can answer with less, so its answer is
+  not stored. A listing stopped by Ctrl-C is not saved either. A listing in
+  which a tool only hit its time limit is saved as it was shown.
 - **`--cached`** makes `list`, `query` or `run` answer at once from the
   saved listing, without checking whether files changed since its
   `storedAt`, and says so on stderr:

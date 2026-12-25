@@ -20,11 +20,13 @@ use crate::{
 /// reads it: on Windows that is a drive or share and a root, such as `C:\v`.
 /// The guard reads no current directory. Join it yourself first.
 ///
-/// The guard knows its platform. On Windows it refuses a segment that is a
-/// device name or an alternate data stream ([`PathError::ReservedName`],
-/// [`PathError::AlternateStream`]). Elsewhere it accepts them and, when the
-/// path is accepted, sends each as a [`PathWarning`] to the handler set with
-/// [`Guard::with_warning_handler`]. With no handler, nothing is reported.
+/// The guard knows its platform. On Windows [`Guard::resolve`] refuses a
+/// segment that is a device name or an alternate data stream
+/// ([`PathError::ReservedName`], [`PathError::AlternateStream`]). Elsewhere it
+/// accepts them and, when the path is accepted, sends each as a
+/// [`PathWarning`] to the handler set with [`Guard::with_warning_handler`].
+/// With no handler, nothing is reported. [`Guard::contains`] and
+/// [`Guard::real_path`] do not check these names on any platform.
 ///
 /// `Guard` is `Clone`, `Send` and `Sync` when its resolver is.
 ///
@@ -89,8 +91,8 @@ impl<R: Resolver> Guard<R> {
     /// This guard, sending each [`PathWarning`] to `handler`.
     ///
     /// Off Windows, [`Guard::resolve`] calls `handler` once per device name or
-    /// stream in a path it accepts, in segment order. On Windows the guard
-    /// refuses such a path and never calls `handler`.
+    /// stream in a path it accepts, in segment order. On Windows it refuses
+    /// such a path and never calls `handler`.
     ///
     /// # Examples
     ///
@@ -135,7 +137,8 @@ impl<R: Resolver> Guard<R> {
     /// [`PathError::ReservedName`] or [`PathError::AlternateStream`] for the
     /// first such segment, before the filesystem is read. Then
     /// [`PathError::Unresolvable`] if the walk follows more than
-    /// [`MAX_LINK_HOPS`] links or spends its resolver-call budget, and
+    /// [`MAX_LINK_HOPS`] links, spends its resolver-call budget or, except on
+    /// Windows, meets a path that is too long for the operating system, and
     /// [`PathError::Escapes`] if the resolved path leaves `root`.
     ///
     /// # Examples
@@ -157,9 +160,9 @@ impl<R: Resolver> Guard<R> {
         let rel = lexical::validate_relative(raw)?;
         let warnings = refuse_windows_names(&rel, cfg!(windows))?;
         let joined = root.join(&rel);
-        let unresolvable = || PathError::Unresolvable(raw.to_string());
-        let real_root = existing_prefix(&self.resolver, root).ok_or_else(unresolvable)?;
-        let real = existing_prefix(&self.resolver, &joined).ok_or_else(unresolvable)?;
+        let unresolvable = |_| PathError::Unresolvable(raw.to_string());
+        let real_root = existing_prefix(&self.resolver, root).map_err(unresolvable)?;
+        let real = existing_prefix(&self.resolver, &joined).map_err(unresolvable)?;
         // A real root that is not absolute, such as the empty path
         // `existing_prefix` answers for a broken resolver, would hold every
         // path.
@@ -176,7 +179,8 @@ impl<R: Resolver> Guard<R> {
     /// by [`Guard::real_path`]'s walk?
     ///
     /// `false` also means "cannot prove": when either path passes through more
-    /// than [`MAX_LINK_HOPS`] symlinks or spends its resolver calls.
+    /// than [`MAX_LINK_HOPS`] symlinks, spends its resolver calls, or is or
+    /// leads to a path that is too long for the operating system.
     ///
     /// `Path::starts_with` on raw spellings answers the wrong question: on
     /// macOS a temporary directory is handed out as `/var/…` and canonicalises
@@ -209,7 +213,7 @@ impl<R: Resolver> Guard<R> {
             ) {
                 // As in `resolve`, a real `outer` that is not absolute holds
                 // nothing.
-                (Some(outer), Some(inner)) => is_absolute(&outer) && inner.starts_with(&outer),
+                (Ok(outer), Ok(inner)) => is_absolute(&outer) && inner.starts_with(&outer),
                 _ => false,
             },
         )
@@ -237,8 +241,11 @@ impl<R: Resolver> Guard<R> {
     ///
     /// # Errors
     ///
-    /// [`PathError::NotAbsolute`] when `path` is relative or empty. That is
-    /// the only error.
+    /// [`PathError::NotAbsolute`] when `path` is relative or empty.
+    /// [`PathError::Unresolvable`] when `path` is or leads to a path that is
+    /// too long for the operating system. The kernel can still open one whose
+    /// links lead there, and folded as text it could name another place than
+    /// the one the kernel opens.
     ///
     /// # Examples
     ///
@@ -251,9 +258,11 @@ impl<R: Resolver> Guard<R> {
     /// ```
     pub fn real_path(&self, path: &Path) -> Result<PathBuf, PathError> {
         check_absolute(path, "path")?;
-        Ok(existing_prefix(&self.resolver, path)
-            .filter(|real| is_absolute(real))
-            .unwrap_or_else(|| fold_text(path)))
+        match existing_prefix(&self.resolver, path) {
+            Ok(real) if is_absolute(&real) => Ok(real),
+            Err(GaveUp::TooLong) => Err(PathError::Unresolvable(path.display().to_string())),
+            _ => Ok(fold_text(path)),
+        }
     }
 }
 
@@ -326,24 +335,42 @@ const CALLS_PER_HOP: usize = 32;
 /// `read_link`: 2 calls against the 8 its two components allow.
 const CALLS_PER_PART: usize = 4;
 
+/// Why a walk gave up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GaveUp {
+    /// It met a path that is [`too_long`].
+    TooLong,
+    /// It followed more than [`MAX_LINK_HOPS`] links or spent its resolver calls.
+    Limit,
+}
+
 /// The real path of as much of `p` as exists, as [`Guard::real_path`]
-/// describes. `None` when the walk follows more than [`MAX_LINK_HOPS`] links
-/// or spends its resolver calls. The answer holds no `..`.
+/// describes, or why the walk gave up. The answer holds no `..`.
 ///
 /// When the resolver answers any path that is not absolute and canonical,
 /// such as `""` or `/v/../etc`, the answer is the empty path. It is not
 /// absolute, so the guard trusts nothing about it: `resolve` refuses it as
 /// an escape, `contains` answers false and `real_path` folds the input as
 /// text instead.
-pub(crate) fn existing_prefix<R: Resolver + ?Sized>(resolver: &R, p: &Path) -> Option<PathBuf> {
+pub(crate) fn existing_prefix<R: Resolver + ?Sized>(
+    resolver: &R,
+    p: &Path,
+) -> Result<PathBuf, GaveUp> {
     let left = CALLS_PER_HOP * (MAX_LINK_HOPS + 1) + CALLS_PER_PART * p.components().count();
     let mut calls = Calls {
         resolver,
         left,
         untrusted: false,
+        too_long: false,
     };
-    let real = walk(&mut calls, p, 0)?;
-    Some(if calls.untrusted {
+    let Some(real) = walk(&mut calls, p, 0) else {
+        return Err(if calls.too_long {
+            GaveUp::TooLong
+        } else {
+            GaveUp::Limit
+        });
+    };
+    Ok(if calls.untrusted {
         PathBuf::new()
     } else {
         real
@@ -369,13 +396,28 @@ pub(crate) fn canonical(p: &Path) -> bool {
         .all(|seg| seg != b"." && seg != b"..")
 }
 
+/// Whether a path or its real path is longer than the operating system takes.
+///
+/// Such a path can exist. The kernel opens a short path whose links lead below
+/// `PATH_MAX`, but no resolver can say where that is. Read as missing, the
+/// rest of the path would be kept as written, a link out of the root included,
+/// and a `..` would fold as text and land elsewhere than the kernel does.
+///
+/// Not on Windows, which folds a `..` as text itself, and where the same error
+/// kind also means a character that no name can hold.
+fn too_long(answer: &io::Result<PathBuf>) -> bool {
+    cfg!(not(windows)) && matches!(answer, Err(e) if e.kind() == io::ErrorKind::InvalidFilename)
+}
+
 /// A [`Resolver`] with a number of calls left. Each method answers `None`
-/// once they are spent.
+/// once they are spent, and for a path that is [`too_long`].
 struct Calls<'r, R: ?Sized> {
     resolver: &'r R,
     left: usize,
     /// Set once the resolver answers a path that is not [`canonical`].
     untrusted: bool,
+    /// Set once the resolver answers that a path is [`too_long`].
+    too_long: bool,
 }
 
 impl<R: Resolver + ?Sized> Calls<'_, R> {
@@ -385,12 +427,18 @@ impl<R: Resolver + ?Sized> Calls<'_, R> {
         if answer.as_ref().is_ok_and(|real| !canonical(real)) {
             self.untrusted = true;
         }
-        Some(answer)
+        self.unless_too_long(answer)
     }
 
     fn read_link(&mut self, p: &Path) -> Option<io::Result<PathBuf>> {
         self.left = self.left.checked_sub(1)?;
-        Some(self.resolver.read_link(p))
+        let answer = self.resolver.read_link(p);
+        self.unless_too_long(answer)
+    }
+
+    fn unless_too_long(&mut self, answer: io::Result<PathBuf>) -> Option<io::Result<PathBuf>> {
+        self.too_long |= too_long(&answer);
+        (!self.too_long).then_some(answer)
     }
 }
 
@@ -411,7 +459,9 @@ impl<R: Resolver + ?Sized> Calls<'_, R> {
 /// The first missing component may be a dangling symlink, which
 /// `canonicalize` fails on just as on a missing name. A write through it
 /// lands at its target, so the walk reads the link and continues from the
-/// target, resolved against the link's directory when relative.
+/// target, resolved against the link's directory when relative. It does the
+/// same for a link on a path with more links than the operating system follows
+/// in one lookup.
 fn walk<R: Resolver + ?Sized>(calls: &mut Calls<R>, p: &Path, hops: usize) -> Option<PathBuf> {
     #[cfg(windows)]
     let folded = fold_text(p);

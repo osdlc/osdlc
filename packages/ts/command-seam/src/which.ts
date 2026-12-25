@@ -6,7 +6,7 @@
  */
 
 import { accessSync, constants, statSync } from 'node:fs'
-import { posix, resolve, win32 } from 'node:path'
+import { isAbsolute, posix, resolve, win32 } from 'node:path'
 
 import type { EnvOverrides } from './sync.ts'
 
@@ -49,7 +49,8 @@ const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD'
 /**
  * The absolute path of the file a spawn of `binary` would run, or
  * `undefined` when there is none. Never throws for a missing binary, an
- * unreadable folder or a bad `cwd`.
+ * unreadable folder or a bad `cwd`. A name that ends in a separator, or in
+ * one and a `.`, names a folder, so it is never found.
  *
  * POSIX: a name with a `/` is taken relative to `cwd`. A bare name is looked
  * up on `PATH` (split on `:`), and the first match wins. A match must be an
@@ -67,7 +68,9 @@ const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD'
  * case. A match must be a file; there is no execute bit to check.
  *
  * With `absolutePathOnly`, a bare name is looked up in the absolute `PATH`
- * entries only (see {@link absolutePathCandidates}), on either platform.
+ * entries only (see {@link absolutePathCandidates}), on either platform. With
+ * the Windows rules on a POSIX host, an entry with a drive finds nothing: the
+ * host has no such folder.
  *
  * @param binary - A name looked up on `PATH`, or a path.
  * @param opts - `cwd`, `env`, `platform` and `absolutePathOnly`.
@@ -80,8 +83,10 @@ const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD'
  * ```
  */
 export function which(binary: string, opts: WhichOptions = {}): string | undefined {
-  if (binary === '') return undefined
   const platform = opts.platform ?? process.platform
+  // `resolve` would drop that end and find the file before it.
+  if (binary === '' || (platform === 'win32' ? /[\\/]\.?$/ : /\/\.?$/).test(binary))
+    return undefined
   if (opts.absolutePathOnly === true && !hasSeparator(binary, platform)) {
     const windows = platform === 'win32'
     const candidates = absolutePathCandidates(binary, {
@@ -90,6 +95,8 @@ export function which(binary: string, opts: WhichOptions = {}): string | undefin
       platform,
     })
     for (const candidate of candidates) {
+      // A POSIX host reads `C:\bin\git.exe` as a file name in its own folder.
+      if (!isAbsolute(candidate)) continue
       const found = windows ? file(candidate) : executable(candidate)
       if (found !== undefined) return found
     }

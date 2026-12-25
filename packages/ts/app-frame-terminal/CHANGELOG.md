@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Changed
+
+- 6eab7eb: Without the `terminal` permission, the module that provides the terminal's connection is left out too, so the status bar no longer counts one experience more than the strip shows.
+- Updated dependencies:
+  - @osdlc/app-frame@0.12.3
+  - @osdlc/terminal-vue@0.2.2
+
 ## [0.1.0] - 2026-12-23
 
 First public release. A Nuxt layer that mounts `@osdlc/terminal-vue` in `@osdlc/app-frame`.

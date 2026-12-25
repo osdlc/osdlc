@@ -99,6 +99,30 @@ describe('which on win32', () => {
   })
 })
 
+describe('a name that ends in a separator', () => {
+  test('names a folder, even when PATHEXT holds `.`', () => {
+    for (const end of ['/', '/.', '\\', '\\.']) {
+      expect(which(`${local}${end}`, win({ PATH, PATHEXT: '.' }))).toBeUndefined()
+    }
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('absolutePathOnly on a POSIX host', () => {
+  test('a drive entry never finds a file in the current folder', () => {
+    // A legal file name on POSIX, which `resolve` would put under the cwd.
+    const planted = join(root, 'C:\\bin\\git.EXE')
+    writeFileSync(planted, '')
+    const before = process.cwd()
+    process.chdir(root)
+    try {
+      const env = { PATH: 'C:\\bin', PATHEXT: '.EXE' }
+      expect(which('git', { platform: 'win32', absolutePathOnly: true, env })).toBeUndefined()
+    } finally {
+      process.chdir(before)
+    }
+  })
+})
+
 // The absolute-entry rules need a drive or UNC prefix, so a positive match
 // with absolutePathOnly can only be found on a Windows host.
 describe.skipIf(process.platform !== 'win32')('absolutePathOnly on a Windows host', () => {

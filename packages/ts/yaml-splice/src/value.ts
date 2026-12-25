@@ -59,6 +59,14 @@ export function valueEq(a: YamlValue, b: YamlValue, intIsFloat: boolean): boolea
   return a === b
 }
 
+/** Whether the collections of `v` nest more than `levels` deep. It goes no deeper to tell. */
+export function nestsDeeperThan(v: YamlValue, levels: number): boolean {
+  if (!isCollection(v)) return false
+  if (levels <= 0) return true
+  for (const x of v.values()) if (nestsDeeperThan(x, levels - 1)) return true
+  return false
+}
+
 /** Nodes in a value, as the alias budget counts them: keys are free. */
 export function countNodes(v: YamlValue): number {
   if (Array.isArray(v)) return v.reduce<number>((n, x) => n + countNodes(x), 1)

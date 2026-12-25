@@ -1,6 +1,6 @@
 {
   "pack": "sdlc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Work items, milestones, backlog, roadmaps, friction and notes.",
   "requires": {
     "document": "^0.1.0",

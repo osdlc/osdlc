@@ -6,11 +6,16 @@
  * the result depend on whether the machine's tmpdir sits inside a repository.
  */
 
-import { describe, expect, test } from 'vitest'
-import { readFile, writeFile } from 'node:fs/promises'
+import { describe, expect, test, vi } from 'vitest'
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { AsyncCommandRunner } from '@osdlc/command-seam'
+import {
+  installGroupSignalForwarding,
+  spawnRunnerAsync,
+  type AsyncCommandRunner,
+  type CommandResult,
+} from '@osdlc/command-seam'
 
 import { EXEC_MAX_AGE_MS, MODEL_VERSION, entryPath, type CacheEntry } from '../src/cache.ts'
 import { MAX_FINGERPRINT_FILES } from '../src/fingerprint.ts'
@@ -1101,4 +1106,82 @@ describe('runners.collectAndStore', () => {
       await removeRoot(cache)
     }
   })
+
+  test.each([
+    ['its timeout killed', { neverExited: true, reason: 'timeout' }, 'miss'],
+    ['a signal killed', { neverExited: true, reason: 'signal' }, 'miss'],
+    ['failed by itself', {}, 'fresh'],
+    ['could not start', { neverExited: true, reason: 'spawn' }, 'fresh'],
+  ] as const)('an answer given with a tool that %s', async (_n, end, state) => {
+    const root = await fixtureRoot({ justfile: 'deploy env:\n  echo hi\n' })
+    const cache = await fixtureRoot({})
+    try {
+      const ended = (binary: string): AsyncCommandRunner => ({
+        binary,
+        run: () => Promise.resolve({ exitCode: 1, stdout: '', stderr: 'no', ...end }),
+      })
+      const dump = { recipes: { deploy: { name: 'deploy', parameters: [{ name: 'env' }] } } }
+      const answering = fakeRunners([{ binary: 'just', argv: [], stdout: JSON.stringify(dump) }])
+      const which = fakeWhich({ just: '/opt/fake/just' })
+      const s = setup([just], { allowExec: true, which, makeRunner: ended })
+      const profile = await detect(s, root)
+
+      const live = await s.project.runners.collectAndCache(profile, cache, s.options)
+      expect(live.reports[0]?.status).toBe('ok')
+      expect(live.reports[0]?.tasks[0]?.parameters).toEqual([])
+      const cold = await s.project.runners.readCached(profile, cache, s.options)
+      expect(stateOf(cold.runners, 'just')).toBe(state)
+
+      // A complete entry from before stays when the tool is killed, and only then.
+      const full = { ...s.options, makeRunner: answering.make }
+      await s.project.runners.collectAndCache(profile, cache, full)
+      await s.project.runners.collectAndCache(profile, cache, s.options)
+      const warm = await s.project.runners.readCached(profile, cache, s.options)
+      expect(stateOf(warm.runners, 'just')).toBe('fresh')
+      const kept = warm.catalog?.reports[0]?.tasks[0]?.parameters
+      expect(kept).toHaveLength(state === 'miss' ? 1 : 0)
+    } finally {
+      await removeRoot(root)
+      await removeRoot(cache)
+    }
+  })
+
+  // Uses sh. Forwarding does nothing on Windows.
+  test.skipIf(process.platform === 'win32')(
+    'a tool that exits by itself on a forwarded signal is not stored',
+    async () => {
+      const root = await fixtureRoot({ justfile: 'deploy env:\n  echo hi\n' })
+      const cache = await fixtureRoot({})
+      // A signal nothing else in the test process listens for, or its listener would own the exit.
+      const uninstall = installGroupSignalForwarding({ signals: ['SIGUSR2'], exit: () => {} })
+      try {
+        const script = "trap 'exit 143' TERM; : > ready; sleep 30 & wait"
+        const sh = spawnRunnerAsync('sh')
+        const results: CommandResult[] = []
+        const makeRunner = (binary: string): AsyncCommandRunner => ({
+          binary,
+          run: async (_argv, opts) => {
+            const result = await sh.run(['-c', script], { ...opts, cwd: cache })
+            results.push(result)
+            return result
+          },
+        })
+        const which = fakeWhich({ just: '/opt/fake/just' })
+        const s = setup([just], { allowExec: true, which, makeRunner })
+        const profile = await detect(s, root)
+        const collected = s.project.runners.collectAndCache(profile, cache, s.options)
+        await vi.waitFor(() => access(join(cache, 'ready')), { timeout: 5_000 })
+        process.emit('SIGUSR2', 'SIGUSR2')
+        expect((await collected).reports[0]?.status).toBe('ok')
+        // It was not killed: it caught the signal.
+        expect(results.map((r) => [r.exitCode, r.reason])).toEqual([[143, undefined]])
+        const cached = await s.project.runners.readCached(profile, cache, s.options)
+        expect(stateOf(cached.runners, 'just')).toBe('miss')
+      } finally {
+        uninstall()
+        await removeRoot(root)
+        await removeRoot(cache)
+      }
+    },
+  )
 })

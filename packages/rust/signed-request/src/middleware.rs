@@ -67,7 +67,8 @@
 //! [`protect`] wraps the router it is given, fallback included. Routes added to the returned
 //! router afterwards are not covered. The signature is checked against the request target as the
 //! middleware sees it, so do not `nest` the protected router under a prefix: the prefix is
-//! stripped before the check and every request would fail. Nest first, then protect the result.
+//! stripped before the check. A request signed for the target it is sent to would fail, and one
+//! signed for the target without the prefix would pass. Nest first, then protect the result.
 //!
 //! The body is buffered in memory, up to the limit (1 MiB by default), for every request whose
 //! key id the resolver knows, before the MAC is checked. Rate-limit callers at the edge.

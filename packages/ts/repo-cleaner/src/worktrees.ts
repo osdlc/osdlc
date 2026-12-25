@@ -327,7 +327,7 @@ function readBlockers(opts: {
     // Not on top of a submodule that says it: that alone makes `git status` fail.
     out.push([
       'worktree-unreadable',
-      `Could not read the worktree (${evidence.readError}); run \`git status\` there and repair it, then sweep again.`,
+      `Could not read the worktree (${evidence.readError}); repair it, or make it readable, then sweep again.`,
     ])
   }
 

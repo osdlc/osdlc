@@ -1,8 +1,8 @@
 //! The walk over the real filesystem, one line each.
 //!
 //! [`mod@crate::walk`] takes a [`vfs_seam::Vfs`]. These pass
-//! [`vfs_seam::NativeVfs`] and make a relative vault directory absolute
-//! first, so a relative and an absolute vault walk the same.
+//! [`vfs_seam::NativeVfs`], and the walks make a relative vault directory
+//! absolute first, so each [`Entry::abs`] is absolute.
 
 use std::path::{Path, PathBuf};
 

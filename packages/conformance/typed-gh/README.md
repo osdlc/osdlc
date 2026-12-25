@@ -71,10 +71,17 @@ None of these has suite cases:
 ## In Rust only
 
 - `pr_check_rollup`, `pr_commits`, `pr_reviews` and `issue_comments` (REST,
-  100 rows a page), `issue_comment_create`, `issue_comment_edit`,
-  `commit_status_create`, `repo_owner`, `current_login` and `api_write`.
+  100 rows a page), `issue_comment_create`, `commit_status_create`,
+  `repo_owner`, `current_login` and `api_write`.
 - `Listing::truncated`, `GhError::http_status`, and `Gh::with_deadline`.
 - `pr_view` fails on a pull request with more labels than it read.
+
+## In both, without cases
+
+Each builds a different command line or gives a different value in the two, so
+the suite does not compare them: `openPrsForBranch` and `open_prs_for_branch`
+beyond the branch rule, `repoView` and `repo_view`, `prReviewThreads` and
+`pr_review_threads`, `issueCommentEdit` and `issue_comment_edit`, and `raw`.
 
 ## In both, but not alike
 

@@ -250,6 +250,104 @@ fn env_policy_and_spawn_policy_apply() {
     assert!(contains(&text_after_attach(&info, &rec), "home=[]"));
 }
 
+/// The folder `pwd` reports for `req`, with the one in the session's info.
+fn started_in(h: &InProcessHost, req: SpawnRequest) -> Result<(String, String), HostError> {
+    // Wide, so the path stays on one line.
+    let info = h.spawn(req.with_size(1000, 24))?;
+    wait_for_exit(h, &info.id);
+    let mut screen = AlacrittyScreen::new(1000, 24);
+    screen.feed(&attach(h, &info.id).0.snapshot);
+    let shown = String::from_utf8(screen.snapshot()).unwrap();
+    Ok((shown, info.cwd))
+}
+
+#[test]
+fn a_folder_that_is_gone_is_replaced_by_the_default_and_checked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = dir.path().join("gone");
+    let file = dir.path().join("file");
+    let fallback = dir.path().join("default");
+    let chosen = dir.path().join("chosen-by-the-caller");
+    for d in [&gone, &fallback, &chosen] {
+        std::fs::create_dir(d).unwrap();
+    }
+    std::fs::write(&file, "").unwrap();
+    // Made while the folder is there, as a worktree list would be.
+    let without_fallback = CwdAllowlist::new([&gone, &file]);
+    let with_fallback = CwdAllowlist::new([&gone, &file, &fallback]);
+    std::fs::remove_dir(&gone).unwrap();
+    let host = |policy| {
+        host_with(
+            HostConfig::default()
+                .with_spawn_policy(Arc::new(policy))
+                .with_default_cwd(&fallback),
+        )
+    };
+    let req = |cwd: &std::path::Path| {
+        SpawnRequest::default()
+            .with_command("/bin/sh")
+            .with_args(["-c", "pwd -P"])
+            .with_env("HOME", chosen.to_str().unwrap())
+            .with_cwd(cwd)
+    };
+
+    let listed = host(with_fallback);
+    for cwd in [&gone, &file] {
+        let (shown, info) = started_in(&listed, req(cwd)).unwrap();
+        let real = fallback.canonicalize().unwrap();
+        assert!(shown.contains(real.to_str().unwrap()), "{shown:?}");
+        assert_eq!(info, fallback.to_str().unwrap());
+    }
+
+    let unlisted = host(without_fallback);
+    for cwd in [&gone, &file] {
+        let Err(HostError::Refused(why)) = unlisted.spawn(req(cwd)) else {
+            panic!("a default folder off the list was allowed");
+        };
+        assert!(why.contains("nor is the default permitted"), "{why}");
+        assert!(!why.contains(fallback.to_str().unwrap()), "{why}");
+    }
+    // Off the list, a folder that is missing is refused in the same words as one that is there.
+    for cwd in [&chosen, &dir.path().join("missing")] {
+        for h in [&listed, &unlisted] {
+            let Err(HostError::Refused(why)) = h.spawn(req(cwd)) else {
+                panic!("a folder off the list was allowed");
+            };
+            assert_eq!(why, format!("cwd not permitted: {}", cwd.display()));
+        }
+    }
+    assert!(unlisted.list().is_empty());
+}
+
+#[test]
+fn a_folder_removed_after_the_policy_allowed_it_fails_the_spawn() {
+    /// Runs after the policy, and removes the folder the policy allowed.
+    struct Remove(std::path::PathBuf);
+    impl terminal_host::EnvPolicy for Remove {
+        fn filter(&self, _: &mut std::collections::BTreeMap<String, String>) {
+            let _ = std::fs::remove_dir(&self.0);
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let allowed = dir.path().join("allowed");
+    std::fs::create_dir(&allowed).unwrap();
+    let h = host_with(
+        HostConfig::default()
+            .with_spawn_policy(Arc::new(CwdAllowlist::new([&allowed])))
+            .with_env_policy(Arc::new(Remove(allowed.clone()))),
+    );
+    let got = h.spawn(
+        SpawnRequest::default()
+            .with_command("/bin/cat")
+            .with_cwd(&allowed),
+    );
+    assert!(
+        matches!(&got, Err(HostError::Pty(why)) if why.contains("is gone")),
+        "{got:?}"
+    );
+    assert!(h.list().is_empty());
+}
+
 #[test]
 fn a_request_without_a_cwd_starts_in_the_hosts_default_cwd() {
     let dir = tempfile::tempdir().unwrap();

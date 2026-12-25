@@ -47,7 +47,7 @@
 //! one timestamp tick is missed; [`LinkGraph::mark_stale`] or
 //! [`LinkGraph::apply_changes`] is the answer when the caller knows.
 //!
-//! A completed sweep is reused for 500 ms (60 s once
+//! A completed sweep is reused for 500 ms from its start (60 s once
 //! [`LinkGraph::set_watched`] says change events arrive), so a burst of reads
 //! shares one walk. A different corpus always walks. The time comes from the
 //! [`Clock`] passed in, so this runs on hosts with no system clock.
@@ -56,8 +56,13 @@
 //!
 //! One mutex over the whole state. The walk and the per-note reads run with
 //! no lock held, against a snapshot; the swap at the end takes the lock
-//! briefly. A sweep that started before a corpus switch, or before an
-//! [`LinkGraph::apply_changes`] landed, does not install its older result.
+//! briefly. A sweep that started before a corpus switch, before an
+//! [`LinkGraph::apply_changes`] landed, or before another sweep that is
+//! already installed, does not install its older result. One that an apply
+//! overtook walks again, so a caller of [`LinkGraph::refresh_now`] sees its
+//! own edit; when that happens a few times in a row, the next refresh walks.
+//! In the same way an apply reads again when a sweep was installed after it
+//! started.
 //!
 //! # Resolution is not cached per note
 //!
@@ -77,11 +82,17 @@ use vfs_seam::{Clock, Metadata, Vfs, VfsError};
 use crate::note::{SplitMode, parse_frontmatter, split_with};
 use crate::tags::{NoTags, TagLexer};
 
-/// How long a completed sweep counts as current, in milliseconds.
+/// How long a completed sweep counts as current, in milliseconds from its
+/// start.
 pub const REFRESH_TTL_MS: i64 = 500;
 
 /// [`REFRESH_TTL_MS`] while the corpus is under a filesystem watch.
 pub const WATCHED_TTL_MS: i64 = 60_000;
+
+/// How often one refresh walks when applies keep landing during its walks,
+/// and one apply reads when sweeps do, before it leaves the rest to the next
+/// refresh.
+pub(crate) const MAX_TRIES: u32 = 3;
 
 /// How many source notes one [`LinkGraph::backlinks`] answer carries. The
 /// rest are counted in [`BacklinkPage::total`], never dropped silently.
@@ -182,18 +193,26 @@ struct GraphState {
     /// Every file the walk saw, sorted by `slug_collate::compare_paths`.
     paths: Arc<Vec<String>>,
     for_vault: Option<PathBuf>,
-    /// When the sweep behind `notes` finished, by the caller's clock. `None`
-    /// is never fresh.
+    /// The caller's time for the last sweep, from before it walked. `None` is never fresh,
+    /// and takes no applies.
     swept_at: Option<i64>,
+    /// `swept_at` no longer counts as fresh, whatever the clock says, but
+    /// the graph still takes applies. See [`LinkGraph::spend_ttl`].
+    spent: bool,
     /// Bumped on each corpus switch; a sweep from before one is discarded.
     generation: u64,
-    /// Bumped by each [`LinkGraph::apply_changes`]; a sweep from before one
-    /// is discarded.
+    /// Bumped by each [`LinkGraph::apply_changes`]; what a sweep from before
+    /// one found is not installed.
     applied: u64,
     /// Bumped by [`LinkGraph::mark_stale`] and a skipped apply; a sweep from
     /// before one installs but is not stamped fresh.
     stale_marks: u64,
-    /// What the sweep behind `notes` and the applies since could not read.
+    /// How many sweeps have started. Each takes the new count as its number.
+    started: u64,
+    /// The number of the sweep behind `notes`, or of a clean one since. A
+    /// sweep with a lower number started earlier, and is discarded.
+    installed: u64,
+    /// What the last sweep could not read.
     unreadable: Arc<Vec<Arc<VfsError>>>,
 }
 
@@ -435,27 +454,42 @@ impl LinkGraph {
         vault_dir: &Path,
         honor_ttl: bool,
     ) -> Result<GraphStats, WalkError> {
-        self.walk_and_swap(vfs, now, vault_dir, honor_ttl)
-            .inspect_err(|_| self.spend_ttl(vault_dir, now))
+        let mut walks = 1;
+        loop {
+            let (stats, overtaken) = self
+                .walk_and_swap(vfs, now, vault_dir, honor_ttl)
+                .inspect_err(|_| self.spend_ttl(vault_dir))?;
+            if !overtaken {
+                return Ok(stats);
+            }
+            if walks == MAX_TRIES {
+                self.spend_ttl(vault_dir);
+                return Ok(stats);
+            }
+            walks += 1;
+        }
     }
 
+    /// One walk, and whether an apply that landed during it kept its result
+    /// from being installed.
     fn walk_and_swap(
         &self,
         vfs: &dyn Vfs,
         now: i64,
         vault_dir: &Path,
         honor_ttl: bool,
-    ) -> Result<GraphStats, WalkError> {
+    ) -> Result<(GraphStats, bool), WalkError> {
         // 1. Under the lock: decide whether to walk, claim a new corpus, and
         // take the map to compare against.
-        let (generation, applied, stale_marks, cache, prev_paths) = {
+        let (generation, applied, stale_marks, number, installed, cache, prev_paths) = {
             let mut state = self.state.lock().unwrap();
             if state.for_vault.as_deref() == Some(vault_dir) {
                 if honor_ttl
+                    && !state.spent
                     && let Some(done) = state.swept_at
                     && (0..self.ttl()).contains(&(now - done))
                 {
-                    return Ok(unchanged(&state));
+                    return Ok((unchanged(&state), false));
                 }
             } else {
                 // Claimed before the walk, so a reader mid-sweep sees an
@@ -466,6 +500,8 @@ impl LinkGraph {
                     generation: state.generation + 1,
                     applied: state.applied,
                     stale_marks: state.stale_marks,
+                    started: state.started,
+                    installed: state.installed,
                     ..GraphState::default()
                 };
                 // Emptying the graph moved its content, even if the walk
@@ -474,10 +510,13 @@ impl LinkGraph {
                     self.rebuilds.fetch_add(1, Ordering::SeqCst);
                 }
             }
+            state.started += 1;
             (
                 state.generation,
                 state.applied,
                 state.stale_marks,
+                state.started,
+                state.installed,
                 Arc::clone(&state.notes),
                 Arc::clone(&state.paths),
             )
@@ -546,28 +585,39 @@ impl LinkGraph {
         #[cfg(test)]
         hooks::run_mid_sweep();
 
+        stats.resolvable = paths.len();
+
         // A clean sweep has nothing to rebuild; it only restamps, and keeps
-        // what it could not read.
+        // what it could not read. Unless an apply or another sweep installed
+        // meanwhile: clean against the older map says nothing about theirs.
         let clean = stats.added == 0 && stats.updated == 0 && stats.removed == 0;
         if clean && *prev_paths == paths {
             let mut state = self.state.lock().unwrap();
-            if state.generation == generation {
+            if state.generation != generation {
+                return Ok((stats, false));
+            }
+            if state.installed == installed && state.applied == applied {
+                state.installed = number;
                 state.unreadable = Arc::new(unread.into_errors());
+                if state.stale_marks == stale_marks {
+                    state.swept_at = Some(now);
+                    state.spent = false;
+                }
+                return Ok((stats, false));
             }
-            if state.generation == generation && state.stale_marks == stale_marks {
-                state.swept_at = Some(now);
-            }
-            stats.resolvable = state.index.len();
-            return Ok(stats);
         }
 
         let index = LinkIndex::build(&paths);
-        stats.resolvable = index.len();
         let inverted = invert(&seen, &index);
 
         // 3. Swap under the lock.
         let mut state = self.state.lock().unwrap();
-        if state.generation == generation && state.applied == applied {
+        if state.generation != generation || state.installed > number {
+            return Ok((stats, false));
+        }
+        let overtaken = state.applied != applied;
+        if !overtaken {
+            state.installed = number;
             state.notes = Arc::new(seen);
             state.backlinks = Arc::new(inverted.backlinks);
             state.frontmatter = Arc::new(inverted.frontmatter);
@@ -578,16 +628,17 @@ impl LinkGraph {
             // A stale mark that landed mid-sweep must survive the swap.
             if state.stale_marks == stale_marks {
                 state.swept_at = Some(now);
+                state.spent = false;
             }
             // Bumped inside the swap's lock hold, after the moves, so a reader
             // that sees the new count reads the new map.
             self.rebuilds.fetch_add(1, Ordering::SeqCst);
         }
-        Ok(stats)
+        Ok((stats, overtaken))
     }
 
     /// How many sweeps rebuilt the index and the edges. A clean sweep does
-    /// not count. A switch to another corpus empties the graph first, and
+    /// not count, unless another sweep was installed while it ran. A switch to another corpus empties the graph first, and
     /// that counts too, whatever the walk then finds.
     pub fn rebuilds(&self) -> u64 {
         self.rebuilds.load(Ordering::SeqCst)
@@ -609,9 +660,11 @@ impl LinkGraph {
     /// or a folder that cannot be listed) is dropped as if gone. So is a
     /// path its folder lists under another spelling
     /// ([`Admission::Respelled`]), which also marks the graph stale, so the
-    /// next refresh walks. A batch against another corpus, or
-    /// while no sweep is fresh, does nothing here, but marks the graph so a
-    /// sweep that read the files before the change is not stamped fresh.
+    /// next refresh walks. A batch against another corpus does nothing. One
+    /// that lands before the first sweep is in, or after a stale mark, does
+    /// nothing here, but marks the graph so a sweep that read the files
+    /// before the change is not stamped fresh. A sweep whose TTL ran out
+    /// still takes applies.
     ///
     /// A change to a file the walk reads its rules from
     /// ([`WalkOptions::reads_rules_from`], the excluded files under
@@ -627,7 +680,11 @@ impl LinkGraph {
     /// a folder that can no longer be listed is dropped, and the folder is
     /// reported by the next sweep.
     pub fn apply_changes(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
-        self.apply_paths(vfs, vault_dir, rels);
+        for attempt in 1..=MAX_TRIES {
+            if self.apply_paths(vfs, vault_dir, rels, attempt == MAX_TRIES) {
+                break;
+            }
+        }
         if rels.iter().any(|rel| self.walk.reads_rules_from(rel))
             && self.state.lock().unwrap().for_vault.as_deref() == Some(vault_dir)
         {
@@ -635,8 +692,11 @@ impl LinkGraph {
         }
     }
 
-    /// [`Self::apply_changes`] path by path.
-    fn apply_paths(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
+    /// [`Self::apply_changes`] path by path. `false`, with nothing done, when
+    /// a sweep was installed meanwhile: it may have read a path later than
+    /// this did. On the `last` try the graph
+    /// takes the batch all the same, and is marked stale.
+    fn apply_paths(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String], last: bool) -> bool {
         // The admissions read the file system, so they are taken under the
         // apply lock: a batch that read a file before another batch must not
         // install after it.
@@ -644,9 +704,13 @@ impl LinkGraph {
         // Another corpus: nothing below applies, so skip the listings. The
         // never-swept check (`swept_at.is_none()`) stays after the admissions:
         // it counts a stale mark only when the walk admits a path.
-        if self.state.lock().unwrap().for_vault.as_deref() != Some(vault_dir) {
-            return;
-        }
+        let installed = {
+            let state = self.state.lock().unwrap();
+            if state.for_vault.as_deref() != Some(vault_dir) {
+                return true;
+            }
+            state.installed
+        };
         let admitted: Vec<(&String, Admission)> = self
             .walk
             .admissions(vfs, vault_dir, rels)
@@ -654,17 +718,17 @@ impl LinkGraph {
             .filter(|(_, admission)| *admission != Admission::Outside)
             .collect();
         if admitted.is_empty() {
-            return;
+            return true;
         }
         {
             let mut state = self.state.lock().unwrap();
             // Again: a sweep may have claimed another corpus during the admissions.
             if state.for_vault.as_deref() != Some(vault_dir) {
-                return;
+                return true;
             }
             if state.swept_at.is_none() {
                 state.stale_marks += 1;
-                return;
+                return true;
             }
         }
 
@@ -724,7 +788,13 @@ impl LinkGraph {
 
         let mut state = self.state.lock().unwrap();
         if state.for_vault.as_deref() != Some(vault_dir) {
-            return;
+            return true;
+        }
+        if state.installed != installed {
+            if !last {
+                return false;
+            }
+            stale = true;
         }
         state.applied += 1;
         // A path the report names may read differently now; only a sweep
@@ -772,6 +842,7 @@ impl LinkGraph {
             state.frontmatter = Arc::new(inverted.frontmatter);
             state.unresolved = Arc::new(inverted.unresolved);
         }
+        true
     }
 
     /// What the last sweep could not read, under [`Errors::Report`]: each
@@ -812,15 +883,13 @@ impl LinkGraph {
         state.stale_marks += 1;
     }
 
-    /// After a failed walk at `now`: the last good sweep stays, and keeps
-    /// taking applies, but no longer counts as fresh, so the next refresh
-    /// walks again rather than hide the failure.
-    fn spend_ttl(&self, vault_dir: &Path, now: i64) {
+    /// After a walk that failed, or that applies kept overtaking: the last
+    /// good sweep stays, and keeps taking applies, but no longer counts as
+    /// fresh, so the next refresh walks again.
+    fn spend_ttl(&self, vault_dir: &Path) {
         let mut state = self.state.lock().unwrap();
-        if state.for_vault.as_deref() == Some(vault_dir)
-            && let Some(done) = state.swept_at.as_mut()
-        {
-            *done = (*done).min(now - self.ttl());
+        if state.for_vault.as_deref() == Some(vault_dir) {
+            state.spent = true;
         }
     }
 
@@ -987,40 +1056,24 @@ impl LinkGraph {
     }
 
     /// Every edge of the given kinds that resolves to `path` (resolved first,
-    /// as in [`Self::backlinks`]), uncapped, ascending by source then line.
-    /// Unlike `backlinks`, frontmatter references can be asked for.
+    /// as in [`Self::backlinks`]), uncapped, ascending by source, line and
+    /// kind. Unlike `backlinks`, frontmatter references can be asked for. A note's
+    /// body links to itself are left out here too; a frontmatter reference
+    /// to itself is not.
     pub fn inbound(&self, path: &str, kinds: &[EdgeKind]) -> Vec<Edge> {
         let state = self.state.lock().unwrap();
         let target = state.index.resolve(path).unwrap_or(path).to_string();
         let mut out = Vec::new();
-        if let Some(sources) = state.backlinks.get(&target) {
-            for s in sources {
-                // The written target is not kept in the inverted map; read it
-                // back from the source's facts, in the same order.
-                let facts = state.notes.get(&*s.source);
-                for &(line, kind) in &s.lines {
-                    if !kinds.contains(&kind) {
-                        continue;
-                    }
-                    let written = facts
-                        .and_then(|f| {
-                            f.links
-                                .iter()
-                                .zip(&f.lines)
-                                .find(|(l, n)| **n == line && EdgeKind::of(l.kind) == kind)
-                        })
-                        .map(|(l, _)| l.target.clone())
-                        .unwrap_or_default();
-                    out.push(Edge {
-                        source: s.source.to_string(),
-                        target: written,
-                        resolved: Some(target.clone()),
-                        kind,
-                        line: Some(line),
-                        field: None,
-                    });
-                }
-            }
+        for s in state.backlinks.get(&target).into_iter().flatten() {
+            // The written target is not kept in the inverted map, so the
+            // edges come from the source's facts.
+            let Some(facts) = state.notes.get(&*s.source) else {
+                continue;
+            };
+            out.extend(
+                body_edges_of(&s.source, facts, &state.index, kinds)
+                    .filter(|e| e.resolved.as_deref() == Some(&target)),
+            );
         }
         if kinds.contains(&EdgeKind::Frontmatter)
             && let Some(refs) = state.frontmatter.get(&target)
@@ -1036,7 +1089,7 @@ impl LinkGraph {
                 });
             }
         }
-        out.sort_by(|a, b| a.source.cmp(&b.source).then(a.line.cmp(&b.line)));
+        out.sort_by(|a, b| (&a.source, a.line, a.kind).cmp(&(&b.source, b.line, b.kind)));
         out
     }
 
@@ -1082,18 +1135,23 @@ impl LinkGraph {
 fn unchanged(state: &GraphState) -> GraphStats {
     GraphStats {
         unchanged: state.notes.len(),
-        resolvable: state.index.len(),
+        resolvable: state.paths.len(),
         ..GraphStats::default()
     }
 }
 
-/// Every edge out of one note, resolved from it.
-fn edges_of(source: &str, facts: &NoteFacts, index: &LinkIndex) -> Vec<Edge> {
-    let body = facts
+/// The body edges of `kinds` out of one note, resolved from it.
+fn body_edges_of<'a>(
+    source: &'a str,
+    facts: &'a NoteFacts,
+    index: &'a LinkIndex,
+    kinds: &'a [EdgeKind],
+) -> impl Iterator<Item = Edge> + 'a {
+    facts
         .links
         .iter()
         .zip(&facts.lines)
-        .filter(|(l, _)| !l.target.is_empty())
+        .filter(|(l, _)| !l.target.is_empty() && kinds.contains(&EdgeKind::of(l.kind)))
         .map(|(l, line)| Edge {
             source: source.to_string(),
             target: l.target.clone(),
@@ -1101,7 +1159,11 @@ fn edges_of(source: &str, facts: &NoteFacts, index: &LinkIndex) -> Vec<Edge> {
             kind: EdgeKind::of(l.kind),
             line: Some(*line),
             field: None,
-        });
+        })
+}
+
+/// Every edge out of one note, resolved from it.
+fn edges_of(source: &str, facts: &NoteFacts, index: &LinkIndex) -> Vec<Edge> {
     let frontmatter = facts.frontmatter_links.iter().map(|l| Edge {
         source: source.to_string(),
         target: l.target.clone(),
@@ -1110,7 +1172,9 @@ fn edges_of(source: &str, facts: &NoteFacts, index: &LinkIndex) -> Vec<Edge> {
         line: None,
         field: l.field.clone(),
     });
-    body.chain(frontmatter).collect()
+    body_edges_of(source, facts, index, &EdgeKind::BODY)
+        .chain(frontmatter)
+        .collect()
 }
 
 struct Inverted {
@@ -1339,7 +1403,11 @@ fn scan_note(
         _ => Vec::new(),
     };
     let links = markdown_link::body_links_spanned(body);
-    let lines = links.iter().map(|l| line_of(body, l.byte_start)).collect();
+    let newlines: Vec<usize> = body.match_indices('\n').map(|(at, _)| at).collect();
+    let lines = links
+        .iter()
+        .map(|l| line_of(&newlines, l.byte_start))
+        .collect();
     let facts = NoteFacts {
         links,
         lines,
@@ -1352,12 +1420,9 @@ fn scan_note(
     (facts, None)
 }
 
-/// The 1-indexed line of a byte offset.
-fn line_of(body: &str, byte: usize) -> u64 {
-    1 + body.as_bytes()[..byte.min(body.len())]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count() as u64
+/// The 1-indexed line of a byte offset, given where each newline is.
+fn line_of(newlines: &[usize], byte: usize) -> u64 {
+    1 + newlines.partition_point(|&at| at < byte) as u64
 }
 
 fn dedupe(items: Vec<String>) -> Vec<String> {

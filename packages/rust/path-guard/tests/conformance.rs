@@ -24,11 +24,12 @@
 //! the guard sections on drive `C:`, and takes the drive off the answer. The
 //! lexical sections read POSIX paths on every host.
 //!
-//! An on-disk case with a `..` pins the POSIX rule, where `link/..` is the
-//! parent of the link's target, and runs on `unix` only. Windows folds `..`
-//! as text before it follows a link, so there this test checks such a case
-//! against where the filesystem puts the path instead, as the TypeScript
-//! tests do.
+//! A `resolve_on_disk` or `contains_on_disk` case with a `..` pins the POSIX
+//! rule, where `link/..` is the parent of the link's target, and runs on
+//! `unix` only. Windows folds `..` as text before it follows a link, so there
+//! this test checks such a case against where the filesystem puts the path
+//! instead, as the TypeScript tests do. The `real_path` cases with a `..` have
+//! one answer under both rules and run on every host.
 //!
 //! An integration test, not a unit test, so it uses only the public API.
 
@@ -547,6 +548,15 @@ fn check_against_the_filesystem(section: &str, case: &Case) -> Result<(), String
     let (accepted, landed) = match section {
         "resolve_on_disk" => {
             let input: OnDiskInput = case.input();
+            // Windows holds no name over 255 characters, so such a path lands
+            // nowhere and there is no place to compare the answer with.
+            if input
+                .path
+                .split('/')
+                .any(|n| n.encode_utf16().count() > 255)
+            {
+                return Ok(());
+            }
             let dir = scratch(&input.tree());
             let root = dir.path().join(&input.root);
             let accepted = Guard::std().resolve(&root, &input.path).is_ok();

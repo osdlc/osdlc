@@ -55,7 +55,13 @@ const STORIES: Record<string, Story> = {
     html: `${BAD}<div id="scanned">${GOOD}</div>`,
     parameters: { a11y: { context: '#scanned' } },
   },
+  't--scan-error': {
+    html: GOOD,
+    parameters: { a11y: { context: '#absent' } },
+    playError: true,
+  },
   't--shot-skip': { html: BAD, parameters: { screenshot: { skip: 'a perf scene' } } },
+  't--both': { html: BAD, parameters: { screenshot: { settleMs: 0, narrow: true } } },
   't--walk-skip': { html: GOOD, parameters: { walk: { skip: 'a canvas' } } },
 }
 
@@ -134,16 +140,40 @@ function run(mode: string, env: Record<string, string> = {}, args: string[] = []
     for (const child of suite.suites ?? []) visit(child)
   }
   visit(report)
-  return { statuses, artifacts, exitCode: result.status }
+  return { statuses, artifacts, output: result.stdout + result.stderr }
 }
 
 const only = (statuses: Map<string, Status>, status: Status) =>
   [...statuses].filter(([, s]) => s === status).map(([title]) => title)
 
-describe('story-shots --a11y', () => {
+/** The a11y record files a run wrote, by name. */
+function a11yRecords(artifacts: string, results = 'test-results') {
+  const dir = join(artifacts, results, 'a11y')
+  return Object.fromEntries(
+    readdirSync(dir)
+      .sort()
+      .map((name) => [name, JSON.parse(readFileSync(join(dir, name), 'utf8'))]),
+  )
+}
+
+const UPDATE = ['--update-snapshots=changed']
+/** Runs a screenshot mode with `--with-a11y`, as the container does. */
+const runWithA11y = (mode: string, env: Record<string, string>, args: string[]) =>
+  run(mode, { WITH_A11Y: '1', ...env }, args)
+
+// The same story parameters, with the same results, in both runs that scan.
+// The screenshot run is an update, so every shot passes and a failure is the scan's.
+describe.each([
+  { flag: '--a11y', off: 'skipped', scan: (env = {}) => run('a11y', env) },
+  {
+    flag: '--update --with-a11y',
+    off: 'passed',
+    scan: (env = {}) => runWithA11y('update', env, UPDATE),
+  },
+])('story-shots $flag', ({ off, scan }) => {
   let a11y: ReturnType<typeof run>
   beforeAll(() => {
-    a11y = run('a11y')
+    a11y = scan()
   })
 
   it('fails a story with a violation', () => {
@@ -151,9 +181,10 @@ describe('story-shots --a11y', () => {
     expect(a11y.statuses.get('t--good light')).toBe('passed')
   })
 
-  it('skips a story whose parameters.a11y.test is off', () => {
-    expect(a11y.statuses.get('t--off light')).toBe('skipped')
-    expect(a11y.statuses.get('t--off dark')).toBe('skipped')
+  it('does not scan a story whose parameters.a11y.test is off', () => {
+    expect(a11y.statuses.get('t--off light')).toBe(off)
+    expect(a11y.statuses.get('t--off dark')).toBe(off)
+    expect(Object.keys(a11yRecords(a11y.artifacts))).not.toContain('t--off--light.json')
   })
 
   it('reports a todo story without failing it, and still fails it when it errors', () => {
@@ -180,12 +211,64 @@ describe('story-shots --a11y', () => {
   })
 
   it('runs only the stories --include leaves', () => {
-    const included = run('a11y', { STORY_INCLUDE: 't--good,t--todo-error' })
+    const included = scan({ STORY_INCLUDE: 't--good,t--todo-error' })
     expect([...included.statuses.keys()].sort()).toEqual([
       't--good dark',
       't--good light',
       't--todo-error dark',
       't--todo-error light',
+    ])
+  })
+})
+
+describe('story-shots --with-a11y', () => {
+  it(
+    'writes the shots of a plain run and the records of --a11y, opening each story once',
+    { timeout: 90_000 },
+    () => {
+      const plain = run('update', {}, UPDATE)
+      const both = runWithA11y('update', { DEBUG: 'pw:api' }, UPDATE)
+
+      const shots = (artifacts: string) => readdirSync(join(artifacts, 'baselines')).sort()
+      expect(shots(both.artifacts)).toEqual(shots(plain.artifacts))
+      // A violation does not cost the story its narrow shot, and a story that errors gets no shot.
+      expect(shots(both.artifacts)).toContain('t--both--light--narrow.png')
+      expect(shots(both.artifacts)).not.toContain('t--todo-error--light.png')
+
+      expect(a11yRecords(both.artifacts)).toEqual(a11yRecords(run('a11y').artifacts))
+      expect(Object.keys(a11yRecords(both.artifacts))).toContain('t--todo-error--light.json')
+
+      // Playwright's API log names every page.goto.
+      const opened: Record<string, number> = {}
+      for (const [, id] of both.output.matchAll(/navigating to \\*"[^"]*[?&]id=([^&"]+)/g))
+        opened[id!] = (opened[id!] ?? 0) + 1
+      // Two themes each, and the narrow shot opens its story again.
+      const expected = Object.keys(STORIES).map((id) => [id, id === 't--both' ? 4 : 2])
+      expect(opened).toEqual(Object.fromEntries(expected))
+    },
+  )
+
+  it('reports the error of a story whose scan throws as well', () => {
+    const both = runWithA11y('update', { STORY_INCLUDE: 't--scan-error' }, UPDATE)
+    expect(both.statuses.get('t--scan-error light')).toBe('failed')
+    expect(both.output).toContain('play threw')
+    expect(both.output).toContain('accessibility scan error')
+  })
+
+  it('scans a story whose shot does not match, and writes to A11Y_DIR when set', () => {
+    const dir = join(work, 'elsewhere')
+    // No baselines to compare with, so every shot fails.
+    const check = runWithA11y('check', { STORY_INCLUDE: 't--todo,t--bad', A11Y_DIR: dir }, [
+      '--update-snapshots=none',
+    ])
+    expect(check.statuses.get('t--todo light')).toBe('failed')
+    expect(Object.keys(a11yRecords(dir, '.'))).toEqual([
+      't--bad--dark.json',
+      't--bad--light.json',
+      't--todo--dark.json',
+      't--todo--light.json',
+      't--todo-error--dark.json',
+      't--todo-error--light.json',
     ])
   })
 })
@@ -206,7 +289,10 @@ describe('story-shots --walk', () => {
 
   it('fails only on a story that errors', () => {
     const walk = run('walk')
-    expect(only(walk.statuses, 'failed')).toEqual(['t--todo-error walk'])
+    expect(only(walk.statuses, 'failed').sort()).toEqual([
+      't--scan-error walk',
+      't--todo-error walk',
+    ])
     expect(walk.statuses.get('t--bad walk')).toBe('passed')
   })
 

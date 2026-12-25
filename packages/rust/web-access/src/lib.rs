@@ -4,7 +4,7 @@
 //!
 //! Start with [`serve`] for one server behind a token, or [`SharingRuntime`]
 //! for an app whose settings page turns sharing on and off. The guard's order
-//! of checks is in [`guard`]. The README below has the full picture.
+//! of checks is in [`guard`]. The README has the full picture.
 #![forbid(unsafe_code)]
 
 mod config;

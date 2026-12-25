@@ -10,7 +10,7 @@ Pull requests are taken. A good pull request:
 - adds or updates a test, including a case in
   `packages/conformance/markdown-link/suite.json` when link behaviour changes
   (write its `input`, then run `cargo run -p markdown-link --example
-  conformance-write`),
+  markdown-link-conformance-write`),
 - updates `CHANGELOG.md` under "Unreleased",
 - builds and passes `cargo test` on the minimum Rust version in the README.
 

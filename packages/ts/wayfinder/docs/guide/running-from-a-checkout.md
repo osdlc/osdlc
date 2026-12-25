@@ -18,8 +18,10 @@ First hit wins.
 | link  | `way dev link` has pointed the machine at a checkout | `way dev off` |
 | local | none of the above: the installed package             |               |
 
-`way` never picks a checkout from the current directory. A repository you run
-it in cannot choose the code that runs.
+`way` never picks a checkout from the current directory, nor the copy in a
+project's `node_modules`. A repository you run it in cannot choose the code
+that runs. To run the version a project pins, use
+`npx --no-install way` or `pnpm exec way` in it.
 
 A checkout is a directory that holds the wayfinder source (`src/cli.ts`) and a
 `package.json` whose `name` is `@osdlc/wayfinder`. The installed package ships

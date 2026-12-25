@@ -106,29 +106,32 @@ only. Both are a plain prefix test.
 | cache | `~/.cache` | `~/Library/Caches` | `~/.cache` | `%LOCALAPPDATA%` |
 | state | `~/.local/state` | `~/Library/Application Support` | `~/.local/state` | `%LOCALAPPDATA%\state` |
 | logs | `~/.local/state` | `~/Library/Logs` | `~/.local/state` | `%APPDATA%\logs` |
-| runtime | `$XDG_RUNTIME_DIR`, else `~/.local/share/run` | `~/Library/Application Support/run` | `$XDG_RUNTIME_DIR`, else `~/.local/share/run` | `%APPDATA%\run` |
+| runtime | `$XDG_RUNTIME_DIR`, else `<durable>/run` | `~/Library/Application Support/run` | `$XDG_RUNTIME_DIR`, else `<durable>/run` | `%APPDATA%\run` |
 | scratch | the temp directory | the temp directory | the temp directory | the temp directory |
 
 The XDG paths are defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME`,
 `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` move them. This crate
 reads those variables itself, through the same environment as the override
 variables. A relative value is ignored, as the XDG spec says, and `~` is not
-expanded. On Windows, `Xdg` means `Native`. The macOS Native and Windows cells
-come from the `dirs` crate. These rules of this crate apply to every cell:
+expanded. On Windows, `Xdg` means `Native`. `~` is `home_dir()`, and the
+Windows cells come from the `dirs` crate. These rules of this crate apply to
+every cell:
 
 - Logs, state and runtime never go under cache, because the OS may purge
-  cache. Where the platform has no logs or runtime directory, they go under
-  durable. On Windows state is `%LOCALAPPDATA%\state`. That is under the
-  same root as each tier's cache folder and beside it, never the same folder.
+  cache. Where the platform has no runtime directory, runtime goes under
+  durable, and on Windows so do logs. On Windows state is
+  `%LOCALAPPDATA%\state`. That is under the same root as each tier's cache
+  folder and beside it, never the same folder.
 - `state`, `logs` and `run` are reserved, in any letter case. A tier, scope or app
   segment with one of those names is `Error::InvalidKey`. Otherwise
   `standalone("state").cache()` would be the Windows state root, and
   `standalone("logs").durable()` the Windows logs root.
 - Under XDG, logs and state share one directory. Keep their file names apart.
 - A missing base directory is `Error::MissingBaseDir`, never a panic.
-  Headless CI and sandboxes do not always have a home directory. A relative
-  `HOME` counts as unset, so no path lands in the working directory. Unlike the
-  TypeScript package, the crate does not then fall back to the OS account's home.
+  Headless CI and sandboxes do not always have a home directory. With `HOME`
+  unset or empty, the OS account's home is used on Linux and macOS. A relative
+  `HOME` gives no home, so no path lands in the working directory. The
+  TypeScript package uses the account's home there too.
   `home_dir()` is that home on its own, `None` when there is none: the
   counterpart of the TypeScript `homeDir()`, for a caller that needs the home
   folder itself.
@@ -218,9 +221,10 @@ defaults calls it.
 
 ## Scratch
 
-`scratch()` returns the platform temp directory. It wraps
-`std::env::temp_dir()` and adds nothing. It exists so that a rule such as "no
-direct OS path call outside this crate" holds with no exception.
+`scratch()` returns the platform temp directory: `std::env::temp_dir()`, or
+`/tmp` when an empty or relative `TMPDIR` makes that relative. It exists so that
+a rule such as "no direct OS path call outside this crate" holds with no
+exception.
 
 Scratch is not the runtime home. Scratch holds state that does not outlive one
 call. Runtime holds state that outlives it and describes a live process:
@@ -236,7 +240,8 @@ directory at all, such as `wasm32-unknown-unknown`, the OS defaults are
 
 Two Windows limits: segments such as `con` or `nul`, which Windows reserves
 as device names, are not rejected, and neither is a segment that ends in `.`,
-which Windows drops from a file name.
+which Windows drops from a file name. So `standalone("state.")` names the
+`state` folder there.
 
 Minimum supported Rust version: 1.89.
 
@@ -264,24 +269,25 @@ in the repository. The two must give the same
 path for the same tier, home, scope and app, so a Rust program and a
 TypeScript program can share state. The suite holds the cases: tier, home,
 scope and app with the expected path, scratch cases, override cases, the XDG
-layout under a stub home, and refused convention values. Both packages run
-every case with stubbed base directories (`BaseDirs::rooted("/stub")` here).
+layout under a stub home, and refused segments and convention values. The path
+cases run with stubbed base directories (`BaseDirs::rooted("/stub")` here).
 
 ## Which test shows what
 
 | Claim | Test |
 |---|---|
-| Every tier and home gives the fixture's path | `every_case_resolves_to_its_fixture_path`, `every_tier_by_home_pair_has_a_case` |
+| Every tier and home gives the fixture's path | `every_case_in_the_suite_conforms`, `every_tier_by_home_and_by_shape_pair_has_a_case` |
 | A standalone tool and scratch carry no vendor segment | `nothing_outside_the_suite_carries_the_vendor_segment`, `a_standalone_tool_gets_no_vendor_segment` |
 | Tiers are distinct addresses | `tiers_are_distinct_addresses` |
 | No tier lands on another home's root; `state`, `logs` and `run` are reserved | `no_tier_lands_on_or_above_another_homes_root`, `reserved_names_are_refused_in_any_case` |
-| Unsafe segments are refused in every position | `every_rejected_segment_is_rejected_in_every_position`, `keys_reject_separators_dotdot_and_empty` |
-| Override order, and runtime follows durable | `every_env_case_resolves_to_its_fixture_paths`, `a_home_var_beats_the_root_var_for_its_own_home_only`, `runtime_follows_an_overridden_durable` |
-| The XDG table, and a relative `XDG_*` value is ignored | `every_convention_case_resolves_to_its_fixture_paths`, `the_xdg_layout_reads_its_variables_and_ignores_relative_ones` |
-| `<P>_CONVENTION` beats the caller; Xdg is Native on Windows; Linux is the same under both | `every_env_case_resolves_to_its_fixture_paths`, `the_convention_var_beats_the_callers_convention`, `the_xdg_convention_is_the_xdg_table_off_windows` |
-| An unknown convention is refused | `every_rejected_convention_is_refused`, `an_unknown_convention_is_refused` |
+| Unsafe segments are refused in every position | `every_case_in_the_suite_conforms`, `keys_reject_separators_dotdot_and_empty` |
+| Override order, and runtime follows durable | `every_case_in_the_suite_conforms`, `a_home_var_beats_the_root_var_for_its_own_home_only`, `runtime_follows_an_overridden_durable` |
+| The XDG table, and a relative `XDG_*` value is ignored | `every_case_in_the_suite_conforms`, `the_xdg_layout_reads_its_variables_and_ignores_relative_ones` |
+| `<P>_CONVENTION` beats the caller; Xdg is Native on Windows; Linux is the same under both | `every_case_in_the_suite_conforms`, `the_convention_var_beats_the_callers_convention`, `the_xdg_convention_is_the_xdg_table_off_windows` |
+| An unknown convention is refused | `every_case_in_the_suite_conforms`, `an_unknown_convention_is_refused` |
 | A relative override is refused; on Windows `\state` is relative and a UNC path is absolute | `a_relative_override_is_refused`, `a_path_with_no_drive_is_relative_on_windows`, `a_unc_path_is_absolute_on_windows` |
 | Runtime, logs and state never sit under cache | `runtime_is_not_cache`, `from_env_resolves_or_errors_without_panicking` |
+| An empty or relative `TMPDIR` does not put scratch in the working directory | `a_relative_tmpdir_is_ignored` |
 | A missing base directory is an error | `a_missing_base_dir_is_an_error_not_a_panic` |
 | A cargo test binary resolves under the scratch root | `a_cargo_test_binary_resolves_under_the_scratch_root` |
 | `<P>_REQUIRE_OVERRIDE` refuses an OS fallback | `require_override_refuses_an_os_fallback_and_names_the_fix` |

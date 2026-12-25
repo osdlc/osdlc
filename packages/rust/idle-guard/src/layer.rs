@@ -12,6 +12,11 @@ use tower::{Layer, Service};
 
 use crate::guard::{BusyToken, IdleGuard};
 
+/// A tower layer that reports requests to an [`IdleGuard`].
+///
+/// A connection that is upgraded, such as a WebSocket, counts only until its `101` response is
+/// sent. Hold a token from [`IdleGuard::busy`] for as long as it is open.
+///
 /// Event-stream responses need a Tokio runtime with time enabled: the stream cap is a
 /// `tokio::time` sleep, which panics without one.
 #[derive(Debug, Clone)]
@@ -177,6 +182,17 @@ impl<B: Body> Body for IdleBody<B> {
     fn size_hint(&self) -> SizeHint {
         match self {
             Self::Refused => SizeHint::with_exact(0),
+            Self::Inner { token: None, .. } => SizeHint::with_exact(0),
+            Self::Inner {
+                body, cap: Some(_), ..
+            } => {
+                // The cap may end the body at any point, so no size is promised to the client.
+                let mut hint = SizeHint::new();
+                if let Some(upper) = body.size_hint().upper() {
+                    hint.set_upper(upper);
+                }
+                hint
+            }
             Self::Inner { body, .. } => body.size_hint(),
         }
     }
@@ -258,6 +274,7 @@ mod tests {
         }));
         let res = svc.oneshot(Request::new(())).await.unwrap();
         assert_eq!(g.status().reasons.get("request"), Some(&1));
+        assert_eq!(res.body().size_hint().exact(), Some(2));
         let body = res.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(&body[..], b"hi");
         assert!(!g.status().busy);
@@ -374,5 +391,29 @@ mod tests {
         assert_eq!(g.held(), 1, "a slow handler counts as busy");
         drop(fut); // the client went away
         assert_eq!(g.held(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_promises_no_size_and_has_nothing_left_after_the_cap() {
+        let policy = Policy {
+            stream_cap: Duration::from_secs(60),
+            ..Policy::default()
+        };
+        let (_c, g) = guard(policy);
+        let svc = IdleLayer::new(g.clone()).layer(tower::service_fn(|_req: Request<()>| async {
+            let mut res = Response::new(Full::new(Bytes::from_static(b"data: 1\n\n")));
+            res.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/event-stream"),
+            );
+            Ok::<_, Infallible>(res)
+        }));
+        let mut body = svc.oneshot(Request::new(())).await.unwrap().into_body();
+        let hint = body.size_hint();
+        assert_eq!((hint.lower(), hint.upper()), (0, Some(9)));
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        assert!(body.frame().await.is_none());
+        assert!(body.is_end_stream());
+        assert_eq!(body.size_hint().exact(), Some(0));
     }
 }

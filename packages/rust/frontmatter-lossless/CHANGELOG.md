@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.5](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.4...frontmatter-lossless/v1.1.5) - 2026-12-25
+
+### Other
+
+- correct what the crate's docs say of BOMs, CRLF notes and fences in new text
+
 ## [1.1.4](https://github.com/osdlc/osdlc/compare/frontmatter-lossless/v1.1.3...frontmatter-lossless/v1.1.4) - 2026-12-13
 
 ### Other

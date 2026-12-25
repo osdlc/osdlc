@@ -82,7 +82,7 @@ describe('message', () => {
     )
     const outside = sb.project('outside')
     expect(sb.needs.whereToSet('paths.dev', outside)).toBe(
-      `the machine config (${sb.machine.path()}) or an ${PROJECT_FILE} at the project root (none above ${outside})`,
+      `the machine config (${sb.machine.path()}) or a new ${PROJECT_FILE} at the project root (none above ${outside})`,
     )
   })
 

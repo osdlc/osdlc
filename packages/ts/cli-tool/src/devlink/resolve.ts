@@ -17,8 +17,8 @@
  *   project
  *          a project above the cwd has this package in its `node_modules`,
  *          so run that copy's bin, as `npx` would: a project pins the
- *          version it uses. Only when the spec sets `packageName` and not
- *          `projectLayer: false`. Off when a suppressor is set or
+ *          version it uses. Only when the spec sets `packageName` and
+ *          `projectLayer: true`. Off when a suppressor is set or
  *          `<NAME>_PROJECT=0`. The copy that is already running is `local`.
  *          It is the nearest `node_modules` copy above the real cwd.
  *   local  none of the above. The launcher runs the code next to it, which
