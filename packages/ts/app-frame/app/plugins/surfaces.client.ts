@@ -97,7 +97,7 @@ export default defineNuxtPlugin(() => {
         id: 'shell.openKeyboardShortcuts',
         title: 'Settings: Change keyboard shortcuts',
         run: () => {
-          void router.push({ path: '/settings', query: { section: KEYBINDINGS_SECTION_ID } })
+          void router.push(`/settings?section=${KEYBINDINGS_SECTION_ID}`)
         },
       })
     }

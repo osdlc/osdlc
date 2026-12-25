@@ -38,6 +38,21 @@ export function useKeybindingRegistry(): ComputedRef<readonly KeybindingEntry[]>
 }
 
 /**
+ * The label of a command's primary chord in this window (`⌘K`), for a control
+ * that names it. Undefined when the command has no chord or is not here.
+ *
+ * @experimental
+ */
+export function useCommandHint(id: string): ComputedRef<string | undefined> {
+  const commands = useWindowCommands()
+  const { os } = useDsOs()
+  return computed(() => {
+    const chord = commands.value.findLast((command) => command.id === id)?.keybinding
+    return chord && chordHint(chord, os.value)
+  })
+}
+
+/**
  * The single global keydown dispatcher. Call once (from `layouts/default.vue`)
  * — internally mounts/unmounts its own `window` `keydown` listener. `pickPress`
  * picks ONE entry of `useKeybindingRegistry()` to run:

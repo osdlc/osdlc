@@ -79,6 +79,8 @@ palette. It lists every command with its chords, where they work and any conflic
 change the shortcut, add another, remove it, or reset it. `appConfig.shell.hiddenSettings` with
 `shell.keybindings` leaves the section and that command out.
 
+![The Keyboard shortcuts section, filtered to "note", with a conflict on two commands](./screenshots/keyboard-shortcuts-light.png)
+
 The changes are saved through your settings transport (`provideTransport`), in the namespace
 `keybindings`:
 

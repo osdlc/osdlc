@@ -17,6 +17,7 @@ import ShellSearchIndicator from '../app/components/ShellSearchIndicator.vue'
 import { UIcon } from './stubs/components'
 
 const paletteOpen = ref(false)
+const paletteHint = ref<string | undefined>('⌘K')
 const scopeDotsOn = { value: true }
 const oneDot = [{ id: 'v', color: '#f00' }]
 
@@ -28,6 +29,7 @@ const autoImports = {
   useScopeDots: () => ref(oneDot),
   useShellRegions: () => computed(() => ({ scopeDots: scopeDotsOn.value })),
   useCommandPaletteOpen: () => paletteOpen,
+  useCommandHint: () => paletteHint,
 }
 
 let app: App | null = null
@@ -64,6 +66,19 @@ async function mount(
   if (!input) throw new Error('never arrived: the flyout field')
   return input
 }
+
+test('names the palette’s own shortcut, and none when it has none', async () => {
+  await mount()
+  const shown = () => host!.querySelector('.shell-search__hint')?.textContent
+  expect(shown()).toBe('⌘K')
+  paletteHint.value = 'Ctrl+U'
+  await nextTick()
+  expect(shown()).toBe('Ctrl+U')
+  paletteHint.value = undefined
+  await nextTick()
+  expect(shown()).toBeUndefined()
+  paletteHint.value = '⌘K'
+})
 
 async function typeAndEnter(input: HTMLInputElement, text: string): Promise<KeyboardEvent> {
   input.value = text

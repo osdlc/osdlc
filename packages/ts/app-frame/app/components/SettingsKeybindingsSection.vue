@@ -255,6 +255,7 @@ const conflictText = (row: ShortcutRow) =>
 /* Room for all four buttons, so a row does not shift when Reset appears. */
 .keybindings__actions {
   display: inline-flex;
-  flex: 0 0 116px;
+  gap: 4px;
+  flex: 0 0 124px;
 }
 </style>
