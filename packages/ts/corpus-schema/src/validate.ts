@@ -450,14 +450,14 @@ function placed(e: ErrorObject): { field: string; path: Path; message: string } 
   const at = (names: Path, message: string) => ({ field: names.join('.'), path: names, message })
   if (e.keyword === 'additionalProperties')
     return at([...path, String(e.params.additionalProperty)], 'unknown field')
+  if (e.keyword === 'unevaluatedProperties')
+    return at([...path, String(e.params.unevaluatedProperty)], 'unknown field')
   if (e.keyword === 'required') return at([...path, String(e.params.missingProperty)], 'required')
   if (e.schemaPath.endsWith('/false schema'))
     return at(path, 'not allowed here (see the if/then rule in the schema)')
   const message = e.message ?? 'invalid'
   const field = path.length === 0 ? '(data)' : path.join('.')
   // The line names the object, as the message names the field.
-  if (e.keyword === 'unevaluatedProperties')
-    return { field, path: [...path, String(e.params.unevaluatedProperty)], message }
   if (e.keyword === 'dependentRequired')
     return { field, path: [...path, String(e.params.missingProperty)], message }
   return { field, path, message }
