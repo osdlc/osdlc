@@ -30576,7 +30576,7 @@
             "text": "---\nb: 012\ni: 09\nd: 0b101\nj: -0o7\nk: +0x10\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "YAML 1.2 reads 012 and 09 as decimal and leaves 0b101, -0o7 and +0x10 as strings; serde_yaml resolves plain scalars by its own rules, and the parsed value no longer tells a plain scalar from a quoted one, so the crate cannot re-resolve it as the `yaml` package's YAML 1.2 core schema does (README, Known differences)"
+            "rust": "YAML 1.2 leaves 0b101, -0o7 and +0x10 as strings; serde-saphyr reads them as numbers and has no option for it (README, Known differences)"
           },
           "expect": {
             "b": 12,
@@ -30625,9 +30625,6 @@
           "name": "a float too large for a double",
           "input": {
             "text": "---\na: 1e400\nb: -1e400\n---\n\nDo the thing.\n"
-          },
-          "skip": {
-            "rust": "YAML 1.2 reads 1e400 as a float, Infinity, which JSON writes as null; serde_yaml leaves a float it cannot hold as a string, and serde_yaml resolves plain scalars by its own rules, and the parsed value no longer tells a plain scalar from a quoted one, so the crate cannot re-resolve it as the `yaml` package's YAML 1.2 core schema does (README, Known differences)"
           },
           "expect": {
             "a": null,
@@ -30980,7 +30977,7 @@
             "text": "---\n? [1, 2]\n: e\n? {a: 1}\n: f\nname: x\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "the `yaml` package names a collection key by its YAML text (`[ 1, 2 ]`); the crate names it as JavaScript's String() would (`1,2`), and writing YAML flow text the way `yaml` does is out of scope (README, Known differences)"
+            "rust": "the `yaml` package names a collection key by its YAML text (`[ 1, 2 ]`); a collection as a key is an error in the crate, so the whole block falls back to its raw lines (README, Known differences)"
           },
           "expect": {
             "[ 1, 2 ]": "e",
@@ -31025,9 +31022,6 @@
           "input": {
             "text": "---\nname: x\nc: !!null \"\"\n---\n\nDo the thing.\n"
           },
-          "skip": {
-            "rust": "`yaml` reads `!!null \"\"` as null; serde_yaml refuses it, so the whole block falls back to its raw lines (README, Known differences)"
-          },
           "expect": {
             "name": "x",
             "c": null
@@ -31039,7 +31033,7 @@
             "text": "---\nname: x\nc: !!float 1\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "`yaml` keeps `!!float 1` as the string \"1\"; serde_yaml resolves the tag to the float 1.0 and keeps no trace of it (README, Known differences)"
+            "rust": "`yaml` keeps `!!float 1` as the string \"1\"; serde-saphyr resolves the tag to the float 1.0 (README, Known differences)"
           },
           "expect": {
             "name": "x",
@@ -31052,7 +31046,7 @@
             "text": "---\nname: x\ng: !!binary aGVsbG8=\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "`yaml` decodes `!!binary` into a Buffer (JSON `{type, data}`); serde_yaml has no binary type and keeps the base64 text (README, Known differences)"
+            "rust": "`yaml` decodes `!!binary` into a Buffer (JSON `{type, data}`); the crate keeps the base64 text (README, Known differences)"
           },
           "expect": {
             "name": "x",
@@ -31087,7 +31081,7 @@
             "text": "---\nname: x\nc: !!set {a, b}\nd: !!omap [a: 1, b: 2]\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "`yaml` builds a JavaScript Set and Map for `!!set` and `!!omap`, which JSON writes as `{}`; serde_yaml has neither and keeps the mapping and sequence (README, Known differences)"
+            "rust": "`yaml` builds a JavaScript Set and Map for `!!set` and `!!omap`, which JSON writes as `{}`; the crate keeps the mapping and sequence (README, Known differences)"
           },
           "expect": {
             "name": "x",
@@ -31101,7 +31095,7 @@
             "text": "---\nname: x\ne: !!timestamp 2001-12-14\n---\n\nDo the thing.\n"
           },
           "skip": {
-            "rust": "`yaml` builds a JavaScript Date for `!!timestamp`, which JSON writes in ISO form with a time; serde_yaml has no date type and keeps the text (README, Known differences)"
+            "rust": "`yaml` builds a JavaScript Date for `!!timestamp`, which JSON writes in ISO form with a time; serde-saphyr refuses the tag in an untyped value, so the whole block falls back to its raw lines (README, Known differences)"
           },
           "expect": {
             "name": "x",
@@ -31315,9 +31309,6 @@
           "name": "integers that do not fit in 64 bits",
           "input": {
             "text": "---\na: 18446744073709551616\nb: -9223372036854775809\nc: Read\n---\n"
-          },
-          "skip": {
-            "rust": "serde_yaml cannot hold an integer past 64 bits in a value, so the block counts as not valid YAML"
           },
           "expect": {
             "a": 18446744073709552000,

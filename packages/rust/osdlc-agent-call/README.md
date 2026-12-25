@@ -37,7 +37,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
 
 - `cli` (on by default): the `agent-call run` command line, as the
   `agent-call` binary and the `osdlc_agent_call::cli` module. It brings in `clap`
-  and `serde_yaml`. A library user can leave both out:
+  and the YAML reader (`yaml-splice`). A library user can leave both out:
 
   ```toml
   osdlc-agent-call = { version = "0.19", default-features = false }
@@ -233,8 +233,7 @@ unix.
   `.cursor/cli.json`. That is why it does not use `osdlc-file-lock`.
 - The command line: argument errors are clap's text (the exit code, stdout and
   the usage text after the message are the same); YAML is read with
-  `serde_yaml`, which accepts a few documents the `yaml` package refuses (a
-  non-string mapping key becomes its string form); the keys of the JSON on
+  `serde-saphyr`, whose error text differs from the `yaml` package's; the keys of the JSON on
   stdout follow the struct order. A second SIGINT, SIGTERM or SIGHUP ends the
   binary at once, and an agent that ignores SIGTERM can outlive it. Paths are
   contained the way the TypeScript `cli/contain.ts` does, not with `path-guard`,

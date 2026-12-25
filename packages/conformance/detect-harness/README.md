@@ -78,10 +78,9 @@ differences the crate README lists:
 - `read_plugin`, `resource files: Han ideographs …`, `… Latin letters with no
   decomposition` and `… Georgian and Armenian`: orders that ICU's collation
   gives and the crate's ICU-free one does not.
-- `parse_frontmatter`, `integers that do not fit in 64 bits`, `leading zeros,
-  binary and signed octal and hex`, `a float too large for a double`,
-  `collection keys` and the cases for the tags `!!null ""`, `!!float 1`,
-  `!!binary`, `!!set`/`!!omap` and `!!timestamp`: YAML that `serde_yaml` reads otherwise than the `yaml` package.
+- `parse_frontmatter`, `leading zeros, binary and signed octal and hex`,
+  `collection keys` and the cases for the tags `!!float 1`,
+  `!!binary`, `!!set`/`!!omap` and `!!timestamp`: YAML that `serde-saphyr` reads otherwise than the `yaml` package.
 
 ## Error kinds
 
