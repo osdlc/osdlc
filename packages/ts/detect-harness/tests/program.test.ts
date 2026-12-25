@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import {
   asAsync,
   spawnRunner,
+  type CommandResult,
   type CommandRunner,
   type NeverExitedReason,
 } from '@osdlc/command-seam'
