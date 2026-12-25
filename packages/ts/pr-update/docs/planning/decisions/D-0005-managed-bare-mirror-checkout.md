@@ -252,14 +252,18 @@ What the build changes:
   can leave in a located checkout" and "Cleaning up in a located checkout"
   are cut down to what earlier versions left. Until the build lands they all
   describe what runs.
-- These are reworded, since each speaks of a repository with no checkout and
-  now means one with no clone: the first-run question's heading and its last
-  answer ("Do not clone: skip a repository with no checkout"), the
-  `checkout` key's description in `src/machine.ts`, the exit 2 message, and
-  the note `update --apply` prints for a target that `checkout: local` skips
-  ("no checkout on this machine, and checkout: local in <file> makes no
-  clone"). That note must also name `pr-update mirror enable`, as the note of
-  `survey` and a rehearsal does and it does not today.
+- Every message and help text that speaks of a target with no checkout is
+  reworded, since the clone now serves every target but the project root,
+  whether or not it has a checkout. Search `src/` for "no checkout". On
+  2026-12-25 that finds the first-run question's heading and last answer, the
+  exit 2 message and the `checkout: local` skip note (`src/mirror.ts`), the
+  not-found note (`src/locate.ts`), the skip reason in `src/update.ts`, the
+  `checkout` key's description (`src/machine.ts`), and the help of
+  `--mirror-dir` (`src/commands.ts`), `--repo` (`src/survey.ts`) and
+  `mirror`, `mirror enable` and `mirror disable` (`src/mirror-cli.ts`).
+- The note `update --apply` prints for a target that `checkout: local` skips
+  names `pr-update mirror enable`, as the note of `survey` and a rehearsal
+  does. Today it does not.
 
 ### What earlier versions left in found checkouts
 
@@ -269,24 +273,39 @@ records and `pr-update/scratch-*` or `pr-update/failed-*` branches in its git
 directory. This rule follows from the owner's answers but is not one of them:
 it was added on 2026-12-25, when the review of the amendment asked for it.
 
-- pr-update still removes those whose folder is there: pruning removes a dead
-  run's worktree, and `--discard-kept` or the PR moving removes a kept tree, each
-  through the git directory that owns it, after today's owner checks
-  (`treeOwnerProblem`). This is the one exception to "the engine writes only
-  in the project root's checkout and in pr-update's own folders". It deletes
-  only pr-update's own worktrees and `pr-update/*` branches, and adds nothing.
+- pr-update still removes them where it can reach them, each through the git
+  directory that owns it, after today's owner checks (`treeOwnerProblem`):
+  - pruning removes a dead run's worktree whose folder is there;
+  - `--discard-kept` or the PR moving removes a kept tree whose folder is
+    there, in a run that serves its target. Today's code looks for kept trees
+    only in the targets a run serves (`servedTargets` in `src/update.ts`), so
+    a kept tree waits until its target has a clone.
+
+  This is the one exception to "the engine writes only in the project root's
+  checkout and in pr-update's own folders". It deletes only pr-update's own
+  worktrees and `pr-update/*` branches, and adds nothing.
 - A PR whose kept tree a found checkout owns is skipped as `kept elsewhere`
   until then, as any kept tree with another owner is.
-- This keeps no code that would otherwise go. A run in one project root
-  leaves worktrees that a later prune, started anywhere, has to remove, and
-  the tree's `.git` file names a git directory without saying whether it was
-  a project root or a found checkout.
-- When a killed run's folder is gone (a cache cleaner emptied `~/.cache`,
-  say), its scratch branch stays in the found checkout. Pruning walks the
-  folders under `worktrees/`, and the other cleanup, the next run served from
-  the same git directory (`releaseStaleScratch`), no longer happens there.
-  The person deletes the branch; its worktree record goes with `git worktree
-  prune`, which git's own `gc` runs in time.
+- This needs no code that is not there today, and keeps none that would
+  otherwise go. A run in one project root leaves worktrees that a later
+  prune, started anywhere, has to remove, and the tree's `.git` file names a
+  git directory without saying whether it was a project root or a found
+  checkout.
+- These stay until the person removes them:
+  - the kept tree of a target that no run serves: one not on GitHub, one
+    `checkout: local` skips, or one that is untrusted;
+  - the branch of a tree whose folder is gone (a cache cleaner emptied
+    `~/.cache`, say), a killed run's `pr-update/scratch-*` and a kept tree's
+    `pr-update/failed-*` alike. Pruning walks the folders under
+    `worktrees/`, and a kept record whose folder is gone is not used. The next
+    run served from the same git directory removes a scratch branch
+    (`releaseStaleScratch`), but after the build that happens only if the
+    person runs pr-update with that checkout as the project root.
+
+  By hand, in the checkout: `git worktree remove --force <folder>` if the
+  folder is there, else `git worktree prune`; then `git branch -D <branch>`.
+  Git refuses to delete the branch while the worktree's record is there. The
+  build puts this in the README.
 - `submodule.*` config keys that a killed run did not put back stay in that
   checkout, as today: nothing records what they were.
 
@@ -737,9 +756,10 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     first.
   - Trust given to a found checkout does not cover the clone. A checkout is
     trusted by its path and a clone as `host/owner/name` (`targetTrustKey` in
-    `src/trust.ts`). For a target whose settings run commands, a run at a
-    terminal asks again, and an unattended one skips it as `untrusted` until
-    the person runs `pr-update trust host/owner/name`.
+    `src/trust.ts`). For a target whose settings run commands, `update
+    --apply` at a terminal asks again. A rehearsal, `--no-trust` and an
+    unattended run skip it as `untrusted` until the person runs `pr-update
+    trust host/owner/name`.
   - A target on a host other than GitHub that a found checkout used to serve
     is skipped.
 
