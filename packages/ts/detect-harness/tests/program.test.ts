@@ -106,10 +106,13 @@ describe('harnessOfProgram', () => {
   test('a program that failed is null, and is not run again for a minute', () => {
     const agent = file('bin/agent')
     const failing = prints(GROK_HELP, 1)
+    // Stops the clock, so that the minute is exact.
+    later(0)
     expect(harnessOfProgram(agent, failing)).toBeNull()
+    later(59_999)
     expect(harnessOfProgram(agent, failing)).toBeNull()
     expect(failing.calls).toHaveLength(1)
-    later(60_000)
+    later(1)
     expect(harnessOfProgram(agent, prints(GROK_HELP))).toBe('grok')
   })
 
@@ -144,10 +147,12 @@ describe('harnessOfProgram', () => {
   test('one that took too long is asked again when it is given longer, or after a minute', () => {
     const agent = file('bin/agent')
     const slow = never('timeout')
+    later(0)
     expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
+    later(59_999)
     expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
     expect(slow.calls).toHaveLength(1)
-    later(60_000)
+    later(1)
     expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
     expect(slow.calls).toHaveLength(2)
     expect(harnessOfProgram(agent, { ...prints(GROK_HELP), timeoutMs: 200 })).toBe('grok')
@@ -182,6 +187,19 @@ describe('harnessOfProgramAsync', () => {
     stop.abort()
     expect(await asked).toBeNull()
     expect(await harnessOfProgramAsync(agent, opts)).toBe('grok')
+  })
+
+  test('a failure does not replace the answer of a call that ran at the same time', async () => {
+    const agent = file('bin/agent')
+    let end = (_: CommandResult): void => {}
+    const hanging = { run: () => new Promise<CommandResult>((resolve) => (end = resolve)) }
+    const first = harnessOfProgramAsync(agent, { runner: hanging })
+    expect(harnessOfProgram(agent, prints(GROK_HELP))).toBe('grok')
+    end({ exitCode: 1, stdout: '', stderr: '', neverExited: true, reason: 'timeout' })
+    expect(await first).toBe('grok')
+    const { runner, calls } = prints('')
+    expect(harnessOfProgram(agent, { runner })).toBe('grok')
+    expect(calls).toEqual([])
   })
 
   test('a runner that rejects is null', async () => {

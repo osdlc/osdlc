@@ -321,9 +321,9 @@ program that failed or took longer than `timeoutMs` (3 seconds) is not run again
 for a minute.
 
 `harnessOfProgramAsync` does the same without blocking the event loop, and stops
-a slow program with everything it started. A process the program leaves holding
-its output is stopped too, also when the program itself ended in time. The sync
-call stops only the program:
+a slow program with everything it started. On macOS and Linux, a process the
+program leaves holding its output is stopped too, also when the program itself
+ended in time. The sync call stops only the program:
 
 ```ts
 if (isSharedCommand(argv[0])) harnessOfProgram(path) // 'grok'

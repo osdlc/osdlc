@@ -114,9 +114,13 @@ function read(key: string, res: CommandResult, timeoutMs: number): BuiltinHarnes
     return words !== undefined && res.stdout.includes(words)
   })
   const harness = ran(res) && says.length === 1 ? says[0]! : null
+  const failed = !ran(res) && res.reason !== 'output'
+  // A call that ran at the same time may have had its answer: a failure does not replace it.
+  const kept = answers.get(key)
+  if (failed && kept !== undefined && kept.until === undefined) return kept.harness
   answers.set(key, {
     harness,
-    ...(ran(res) || res.reason === 'output' ? {} : { until: performance.now() + RETRY_AFTER_MS }),
+    ...(failed ? { until: performance.now() + RETRY_AFTER_MS } : {}),
     ...(res.reason === 'timeout' ? { within: timeoutMs } : {}),
   })
   return harness
@@ -163,7 +167,7 @@ export function harnessOfProgram(
 /**
  * {@link harnessOfProgram} without blocking the event loop while the program runs. Never rejects.
  * A program that takes too long is stopped with everything it started. A process it leaves
- * holding its output is stopped too, also when the program itself ended in time.
+ * holding its output is stopped too on macOS and Linux, also when the program ended in time.
  *
  * @experimental Cursor's help text is the one the harness reference corpus records; its CLI was
  * not run here.
