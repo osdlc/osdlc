@@ -303,7 +303,7 @@ export const prUpdateStandaloneSchema = prUpdateConfigSchema.extend({
 })
 
 const PR_UPDATE_DESCRIPTION =
-  'Configures the `survey` and `update` verbs: which PRs are in scope (`author`, `include_drafts`), how an out-of-date branch is brought up to date (`strategy`, `overrides`, `restack`), the cases that automatically avoid a history rewrite (`guards`), and how conflicts are resolved without a human (`lockfile_install`, `resolvers`, `verify`, `repair`), and when a failed update is retried (`max_failed_attempts`; a standalone run also reads `attempts` and `lease`). Every key has a default and the whole block is optional, so both verbs work with no config file at all.'
+  'Configures the `survey` and `update` verbs: which PRs are in scope (`author`, `include_drafts`), how an out-of-date branch is brought up to date (`strategy`, `overrides`, `restack`), the cases that automatically avoid a history rewrite (`guards`), and how conflicts are resolved without a human (`lockfile_install`, `resolvers`, `verify`, `repair`), and when a failed update is retried (`max_failed_attempts`; a standalone run also reads `attempts` and `lease`). Every key is optional, and so is the whole block, so both verbs work with no config file at all.'
 
 const PR_UPDATE_META: ConfigKeyMeta = {
   category: 'automation',
@@ -336,5 +336,5 @@ export type PrUpdateConfig = z.infer<typeof prUpdateConfigSchema>
 
 export type PrUpdateStandaloneConfig = z.infer<typeof prUpdateStandaloneSchema>
 
-/** Every key at its built-in default, so the commands work with no config. */
+/** The settings with no config: every key at its built-in default, or absent when it has none, so the commands work with no config. */
 export const DEFAULT_PR_UPDATE_CONFIG: PrUpdateConfig = prUpdateConfigSchema.parse({})

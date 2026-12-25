@@ -626,6 +626,8 @@ pr-update update --restack --branch --apply     # the stack under the branch you
 | `true` | whole stacks | the named PRs and their stack ancestors |
 | `false` | one level | only the named PRs |
 
+A named PR whose parent is behind is left `blocked`, unless the run restacks.
+
 At one level per run, a stack of N levels takes N runs: each updates the lowest
 PR that is behind and leaves the PRs above it `blocked`. In a restack:
 
@@ -1064,7 +1066,7 @@ your work on a copy. `kept push` (below) makes that copy.
   and lists the PR under `skipped`, reason `kept elsewhere: <path> is a worktree of <git dir>`,
   while the PR is unchanged or under `--retry-failed`. A PR that has moved has its old tree
   removed through the git directory that owns it, as does `--discard-kept`.
-- A restack child (`--restack`) is held back while another checkout owns its kept tree. Whether
+- A restack child is held back while another checkout owns its kept tree. Whether
   its tree is current is not judged, since its base is its parent's new head: the tree is left,
   and a new keep replaces it.
 - The record is what tells a kept tree from a dead run's worktree: no prune removes a run
@@ -1175,7 +1177,7 @@ force-push.
 The binary reads the `pr_update:` and `code_host:` blocks of `pr-update.yaml`
 in the project root, layered under `pr-update.local.yaml` (the gitignored,
 per-checkout overlay). It reads no other file, and every other top-level key is
-skipped unread. Every key has a default, so `survey` and `update` work with no
+skipped unread. Every key is optional, so `survey` and `update` work with no
 config file at all.
 
 | Source | Wins over |

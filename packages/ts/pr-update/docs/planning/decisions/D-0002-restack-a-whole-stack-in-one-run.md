@@ -97,7 +97,8 @@ the work is not redone.
   checkout does not have.
 - **Opt-in for named PRs** because `--branch` and `--pr` would take on
   ancestors, and may force-push them, that nobody named. A caller asks for
-  that.
+  that. The rule is the same for a run that names a parent and its child: the
+  child waits, unless the run passes `--restack`.
 
 ## Options considered
 

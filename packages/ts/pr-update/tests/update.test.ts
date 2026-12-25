@@ -1442,7 +1442,8 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
         ...(named === 'branch' ? { branch: 'p' } : {}),
       },
       {},
-      { restack: configured },
+      // Unset is what the schema parses to, so a default put back there fails these.
+      configured === undefined ? {} : { restack: configured },
     )
     expect(out.results.map((r) => r.number)).toEqual(updated)
   })
