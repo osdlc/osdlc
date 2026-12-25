@@ -207,7 +207,7 @@ or a marker a tool flags as a workspace root, such as moon's
 
 `parseCargo` and `parsePackageJson` read a manifest you already have as text,
 such as an old version from `git show`. They read no file. This lists the
-crates a change adds to a cargo workspace:
+crates a change adds to one `Cargo.toml`:
 
 ```ts
 import { parseCargo } from '@osdlc/system-model/rust'
@@ -223,10 +223,11 @@ const before = names(oldText)
 const added = [...names(newText)].filter((name) => !before.has(name))
 ```
 
-Give it each manifest the change touches, the workspace root's included. A
-crate counts from the change that declares it in `[workspace.dependencies]`,
-whether or not a member inherits it yet. A member that starts to inherit an
-existing entry adds nothing here.
+Run it on each manifest the change touches, the workspace root's included. A
+crate that another member already uses is still listed. A workspace crate
+counts from the change that declares it in `[workspace.dependencies]`, whether
+or not a member inherits it yet. A member that starts to inherit an existing
+entry adds nothing here.
 
 `deps` holds the top-level dependency tables, then those of each
 `[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`.
