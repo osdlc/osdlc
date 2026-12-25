@@ -1,6 +1,6 @@
 # Checks that the Markdown Ecosystem Plan's committed SVGs match what
 # tools/diagrams writes. The scripts use only the standard library, so the
-# runner's python3 is enough.
+# job needs nothing but Python.
 name: diagrams
 
 on:

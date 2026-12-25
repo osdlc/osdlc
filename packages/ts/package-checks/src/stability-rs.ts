@@ -130,6 +130,8 @@ export function stabilityProblems(readme: string, sources: RustSource[]): string
   const problems: string[] = []
   const marked: Record<Tier, Map<string, string>> = { experimental: new Map(), stable: new Map() }
   const unmarked: { name: string; path: string }[] = []
+  // Public items whose marker names no tier.
+  const other: { name: string; path: string }[] = []
   let markers = 0
 
   for (const { path, text } of sources) {
@@ -153,11 +155,11 @@ export function stabilityProblems(readme: string, sources: RustSource[]): string
         markers++
         if (name === null) problems.push(`src/${path}: no item name after a stability marker`)
         else marked[tier].set(name, path)
-      } else if (topLevel && name !== null && !unstableModule && !docs.includes('**Stability:**')) {
+      } else if (topLevel && name !== null && !unstableModule) {
         const exported = line.startsWith('pub ')
           ? !line.startsWith('pub mod ')
           : MACRO.test(line) && docs.includes('#[macro_export]')
-        if (exported) unmarked.push({ name, path })
+        if (exported) (docs.includes('**Stability:**') ? other : unmarked).push({ name, path })
       }
     }
   }
@@ -191,7 +193,12 @@ export function stabilityProblems(readme: string, sources: RustSource[]): string
   if (marked.stable.size > 0) {
     for (const { name, path } of unmarked)
       problems.push(`src/${path}: \`${name}\` is public and has no stability marker`)
-    const named = lists.stable ?? ticked(body)
+    const anywhere = ticked(body)
+    for (const { name, path } of other) {
+      if (!anywhere.has(name))
+        problems.push(`src/${path}: \`${name}\` is public; name it in README.md "## Stability"`)
+    }
+    const named = lists.stable ?? anywhere
     for (const [name, path] of marked.stable) {
       if (!named.has(name))
         problems.push(`src/${path} marks \`${name}\` stable; name it in README.md "## Stability"`)

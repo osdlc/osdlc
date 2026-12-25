@@ -87,7 +87,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Reads the pnpm version from `packageManager` in the root package.json.
       - uses: ./.github/actions/mise-tools
         with:
           tools: node pnpm

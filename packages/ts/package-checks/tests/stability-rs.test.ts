@@ -100,7 +100,12 @@ test('once one item is stable, every public item needs a marker', () => {
   assert.match(at('pub struct B;\n').join(), /`B` is public and has no stability marker/)
   assert.match(at('#[macro_export]\nmacro_rules! m {\n').join(), /`m!` is public/)
   // Marked in words of its own, private, crate-only, or not at the top level.
-  assert.deepEqual(at('/// **Stability:** follows `serde_json` 1.x.\npub use serde_json;\n'), [])
+  const follows = '/// **Stability:** follows `serde_json` 1.x.\npub use serde_json;\n'
+  assert.match(at(follows).join(), /`serde_json` is public; name it in README/)
+  assert.deepEqual(
+    stabilityProblems(readme('Stable: `a`. Re-exported: `serde_json`.'), lib(stable + follows)),
+    [],
+  )
   assert.deepEqual(at('macro_rules! m {\n'), [])
   assert.deepEqual(
     at('fn b() {}\npub(crate) fn c() {}\npub mod d;\nimpl X {\n    pub fn e() {}\n}\n'),

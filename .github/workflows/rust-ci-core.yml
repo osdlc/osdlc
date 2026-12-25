@@ -53,7 +53,7 @@ on:
         type: string
         default: ""
       os:
-        description: Runner labels, space separated. Default the variable RUST_CI_OS, else `ubuntu-latest macos-latest`.
+        description: Runner labels, space separated; not Windows on ARM, which mise.lock lacks. Default the variable RUST_CI_OS, else `ubuntu-latest macos-latest`.
         type: string
         default: ""
       windows:

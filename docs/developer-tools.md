@@ -2,7 +2,7 @@
 
 `mise.toml` at the root names every tool this repository's scripts, checks and
 CI run, and `mise.lock` holds the exact version and checksum of each, for
-Linux, macOS and Windows. [mise](https://mise.jdx.dev) installs them:
+Linux, macOS and Windows on x64, and Linux and macOS on ARM. [mise](https://mise.jdx.dev) installs them:
 
 ```sh
 mise trust && mise install
@@ -78,8 +78,10 @@ repositories. The check below holds both to the Node in `mise.toml`.
 2. Run `mise lock`. To take a newer release a range already allows, run
    `mise lock --bump <tool>`.
 3. Run `pnpm run build:tooling && pnpm run check:tools`. It fails when the
-   files disagree, when the lockfile is behind, or when a workflow types a
-   version. CI runs it on every pull request.
+   files disagree, when the lockfile is behind, or when a file under
+   `.github/` gives Node, Bun, Python or Go a literal version or uses
+   `taiki-e/install-action`. It does not catch a version typed any other way.
+   CI runs it on every pull request.
 
 ## Tools only some work needs
 
