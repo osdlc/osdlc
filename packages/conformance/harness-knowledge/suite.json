@@ -288,11 +288,11 @@
                 ],
                 "plugin_root": "absolute path of the filesystem-resolved plugin root",
                 "substituted_in": "MCP stdio args, env values and cwd; from 1.1.0 also hook handler args",
-                "not_in": "SKILL.md body, env keys, command, fixed component locations, http url",
-                "skills_substitution_note": "skill text is not a supported field, and clients MUST NOT perform any other placeholder expansion",
+                "not_in": "env keys, command, fixed component locations, http url",
+                "skills_substitution_note": "the standard does not provide for it. Section 9.2 lists only MCP and hook fields and does not name skill text, and section 7.1 leaves how skills are shown to the client",
                 "requirement": "clients MUST expand in supported configuration fields"
               },
-              "strength": "strong",
+              "strength": "moderate",
               "basis": "statements/Agent%20Plugins/Agent%20Plugins%20Plugin%20root%20variable.md",
               "disputed": false
             }
