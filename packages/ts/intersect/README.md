@@ -102,6 +102,24 @@ compile(taskA).overlapping(taskB); // ["src/api/routes/*.ts"]  (a subset of task
 witness(taskA, taskB);             // "src/api/routes/a.ts"    (a path both claim)
 ```
 
+### Does one set hold another?
+
+`contains(outer, inner)` says whether `outer` matches every path `inner`
+matches. If it does not, the answer names a path it misses.
+
+```ts
+import { contains } from "@osdlc/intersect";
+
+contains("src/**", "src/api/*.ts");            // { holds: true }
+contains("src/api/**", "src/*.ts");            // { holds: false, witness: "src/a.ts" }
+contains(["a/*.ts", "a/*.js"], "a/*.{ts,js}"); // { holds: true }  (outer is a union)
+```
+
+The package never looks at the disk, so it does not know a file from a folder.
+`src/**` also matches the path `src`, so `contains("src/**/*", "src/**")` gives
+the witness `src`. The [guide](./docs/guide/overlap-matches-witness.md#contains-does-one-set-hold-another)
+says more.
+
 ### Registry: which rules apply to a scope?
 
 Index labeled sets of patterns. Then ask which apply to the place you are about
@@ -194,6 +212,7 @@ The package throws `IntersectError` for failures it understands. Branch on its
 |---|---|
 | `UNSUPPORTED_SYNTAX` | A pattern uses syntax listed above as unsupported. Thrown when the pattern is compiled. |
 | `PATTERN_TOO_DEEP` | A pattern nests `{` groups more than 64 deep. |
+| `PATTERN_TOO_COMPLEX` | `contains` would take too much work to answer. |
 | `DUPLICATE_REGISTRY_ID` | `index()` was given the same `id` twice. |
 | `INVALID_ARGUMENT` | An argument has the wrong type, for example a number where a pattern is expected. |
 | `IO_ERROR` | `./fs` could not read `cwd` or a directory under it. |

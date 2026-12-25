@@ -70,6 +70,7 @@ export const SECTIONS: Record<string, Shape> = {
   which_match: pure('path', 'patterns'),
   overlapping: pure('query', 'candidates'),
   witness: pure('a', 'b'),
+  contains: pure('outer', 'inner'),
   registry_applicable_to: pure('entries', 'scope'),
   registry_matching: pure('entries', 'path'),
   fs_files_in_scope: { required: ['tree', 'patterns'], optional: FS_SETUP, opts: FS_OPTS },
@@ -146,6 +147,8 @@ function runPure(section: string, input: Record<string, unknown>): unknown {
       return path.overlapping(i('query'), i('candidates'), opts)
     case 'witness':
       return path.witness(i('a'), i('b'), opts)
+    case 'contains':
+      return path.contains(i('outer'), i('inner'), opts)
     case 'registry_applicable_to':
       return path.index(i('entries'), opts).applicableTo(i('scope'))
     case 'registry_matching':

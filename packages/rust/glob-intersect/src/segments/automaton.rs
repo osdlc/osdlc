@@ -30,9 +30,9 @@ use crate::{Error, Options};
 
 /// One inclusive character range, e.g. `a-z` → `{ lo: 'a', hi: 'z' }`.
 #[derive(Debug, Clone, Copy)]
-struct ClassRange {
-    lo: char,
-    hi: char,
+pub(super) struct ClassRange {
+    pub(super) lo: char,
+    pub(super) hi: char,
 }
 
 /// A predicate over a single input character on an NFA edge.
@@ -41,7 +41,7 @@ struct ClassRange {
 /// - `Lit`: exactly the character `ch` (a leading `.` is always allowed here).
 /// - `Class`: a `[...]` set, possibly negated, optionally excluding `.`.
 #[derive(Debug, Clone)]
-enum CharPred {
+pub(super) enum CharPred {
     Any {
         exclude_dot: bool,
     },
@@ -63,10 +63,10 @@ enum CharPred {
 /// is per-edge, not per-segment, so a `{.x,*.env}` branch that begins with a
 /// literal dot does not unlock dotfiles for the sibling branch beginning `*`.
 #[derive(Debug, Clone)]
-struct CharEdge {
-    pred: CharPred,
-    to: usize,
-    dot_at_start: bool,
+pub(super) struct CharEdge {
+    pub(super) pred: CharPred,
+    pub(super) to: usize,
+    pub(super) dot_at_start: bool,
 }
 
 /// A compiled single-segment glob as a character NFA.
@@ -82,12 +82,15 @@ struct CharEdge {
 /// enforces it at the segment-start position.
 #[derive(Debug, Clone)]
 pub(crate) struct SegmentMatcher {
+    /// The glob this was compiled from. With the same options, equal text means
+    /// an equal matcher.
+    pub(super) glob: String,
     eps_out: Vec<Vec<usize>>,
-    char_out: Vec<Vec<CharEdge>>,
+    pub(super) char_out: Vec<Vec<CharEdge>>,
     /// The epsilon closure of every state, computed once at compile time.
-    closures: Vec<Vec<usize>>,
-    start: usize,
-    accept: usize,
+    pub(super) closures: Vec<Vec<usize>>,
+    pub(super) start: usize,
+    pub(super) accept: usize,
     /// A shortcut [`SegmentMatcher::accepts`] takes for the two commonest
     /// segment shapes.
     shape: Shape,
@@ -580,6 +583,7 @@ pub(crate) fn compile_segment(
             .map_or(Shape::General, Shape::Literal),
     };
     Ok(SegmentMatcher {
+        glob: glob.to_string(),
         eps_out: b.eps_out,
         char_out: b.char_out,
         closures,
@@ -591,7 +595,8 @@ pub(crate) fn compile_segment(
 
 // --- Character-set intersection -------------------------------------------
 
-const FALLBACK: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+pub(super) const FALLBACK: &str =
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
 
 /// Case-insensitive means ASCII case-insensitive: `Ä` and `ä` are different
 /// characters, and the Kelvin sign is not `k`.
@@ -625,7 +630,7 @@ fn in_range(ch: char, lo: char, hi: char, ci: bool) -> bool {
     false
 }
 
-fn test_char(pred: &CharPred, ch: char, ci: bool) -> bool {
+pub(super) fn test_char(pred: &CharPred, ch: char, ci: bool) -> bool {
     match pred {
         CharPred::Any { exclude_dot } => !(*exclude_dot && ch == '.'),
         CharPred::Lit { ch: want } => char_eq(ch, *want, ci),
@@ -693,7 +698,7 @@ fn common_char(p1: &CharPred, p2: &CharPred, ci: bool, disallow_dot: bool) -> Op
 
 /// Characters that cannot appear in a returned segment, or would be read back as
 /// glob syntax.
-const GLOB_SPECIAL: &[char] = &['/', '*', '?', '[', ']', '{', '}', ',', '\\'];
+pub(super) const GLOB_SPECIAL: &[char] = &['/', '*', '?', '[', ']', '{', '}', ',', '\\'];
 
 /// The characters just above and below each class range of either predicate. A
 /// set of intervals that has a common point has one at such a boundary or at an

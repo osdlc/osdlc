@@ -16,8 +16,10 @@
 //! automaton over the path instead.
 
 mod automaton;
+mod containment;
 mod product;
 
+pub(crate) use containment::missed_path;
 #[cfg(test)]
 pub(crate) use product::search;
 pub(crate) use product::{SeqNfa, search_nfas};

@@ -32,7 +32,7 @@ interface ClassRange {
  * - `lit`: exactly the character `ch` (a leading `.` is always allowed here).
  * - `class`: a `[...]` set, possibly `negated`, optionally excluding `.`.
  */
-type CharPred =
+export type CharPred =
   | { readonly kind: 'any'; readonly excludeDot: boolean }
   | { readonly kind: 'lit'; readonly ch: string }
   | {
@@ -52,7 +52,7 @@ type CharPred =
  * branch that begins with a literal dot does not allow dotfiles for the
  * branch that begins with `*`.
  */
-interface CharEdge {
+export interface CharEdge {
   readonly pred: CharPred
   readonly to: number
   readonly dotAtStart: boolean
@@ -71,6 +71,8 @@ interface CharEdge {
  * {@link commonSegment} checks it at the first character.
  */
 export interface SegmentMatcher {
+  /** The glob this was compiled from. With the same options, equal text means an equal matcher. */
+  readonly glob: string
   readonly epsOut: number[][]
   readonly charOut: CharEdge[][]
   readonly start: number
@@ -450,6 +452,7 @@ export function compileSegment(
   const tokens = tokenize(glob, state)
   const frag = buildFragment(b, tokens, true, dot)
   return {
+    glob,
     epsOut: b.epsOut,
     charOut: b.charOut,
     start: frag.start,
@@ -472,7 +475,7 @@ export function assertSupported(pattern: readonly string[]): void {
 
 // --- Character-set intersection -------------------------------------------
 
-const FALLBACK = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-'
+export const FALLBACK = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-'
 
 /** Lower-case `A`-`Z` only. Every other character, including non-ASCII letters, is unchanged. */
 function asciiLower(ch: string): string {
@@ -506,7 +509,7 @@ function inRange(ch: string, lo: string, hi: string, ci: boolean): boolean {
   return false
 }
 
-function testChar(pred: CharPred, ch: string, ci: boolean): boolean {
+export function testChar(pred: CharPred, ch: string, ci: boolean): boolean {
   switch (pred.kind) {
     case 'any':
       return !(pred.excludeDot && ch === '.')
@@ -574,12 +577,12 @@ function commonChar(p1: CharPred, p2: CharPred, ci: boolean, disallowDot: boolea
   return null
 }
 
-function isSurrogate(cp: number): boolean {
+export function isSurrogate(cp: number): boolean {
   return cp >= 0xd800 && cp <= 0xdfff
 }
 
 /** Characters that cannot appear in a returned segment, or would be read back as glob syntax. */
-const GLOB_SPECIAL = new Set(['/', '*', '?', '[', ']', '{', '}', ',', '\\'])
+export const GLOB_SPECIAL = new Set(['/', '*', '?', '[', ']', '{', '}', ',', '\\'])
 
 /**
  * The characters just below and above each class range of either predicate.
@@ -616,7 +619,7 @@ function boundaryChars(p1: CharPred, p2: CharPred, ci: boolean): string[] {
 
 // --- Segment-matcher intersection -----------------------------------------
 
-function epsClosure(m: SegmentMatcher, from: number): Set<number> {
+export function epsClosure(m: SegmentMatcher, from: number): Set<number> {
   const set = new Set<number>()
   const stack = [from]
   while (stack.length) {
