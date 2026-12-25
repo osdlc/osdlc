@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.4](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.3...command-seam/v0.16.4) - 2026-12-25
+
+### Other
+
+- a locked working directory, deleted current directory and PowerShell words read as the docs say
+
+### Fixed
+
+- A working directory without search permission is `SpawnProblem::BadCwd` and
+  `CommandFailureKind::BadCwd`, with the message "The working directory cannot
+  be entered: permission denied.", as in the TypeScript package. It was
+  `NotExecutable`, which blamed the program.
+- `which` and `which_absolute` find a program by an absolute path, and `which`
+  one on an absolute `PATH` entry, when the process's current directory was
+  deleted, as a spawn does. They found nothing.
+- `which` with a relative `cwd` returns an absolute path. It returned one
+  relative to the current directory, which a spawn with that `cwd` reads from
+  the wrong folder.
+- `which` finds nothing for a relative name that ends in `/.`, such as
+  `bin/tool/.`, as it already did for one that ends in `/`.
+- `command_string` for PowerShell quotes a word with one leading `-` and a `.`,
+  such as `-Dmaven.test.skip=true`, which PowerShell split into two arguments.
+- A `StreamRunner` run ended by a signal from elsewhere no longer sets
+  `output_incomplete`, as a captured run does not.
+- `fake_never_exited` sets `output_incomplete` for a timeout and the output cap,
+  as the real runner does.
+- Off unix, an observer's `input_failed` is told when the child exits before it
+  has read all of its input. The runner looked once, too early to see it.
+
 ## [0.16.3](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.2...command-seam/v0.16.3) - 2026-12-21
 
 ### Other

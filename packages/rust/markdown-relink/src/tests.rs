@@ -288,7 +288,7 @@ fn a_move_that_creates_ambiguity_qualifies_and_says_so() {
 
 #[test]
 fn an_already_ambiguous_bare_link_is_qualified_rather_than_left_pointing_elsewhere() {
-    // `Alpha.md` at the root wins the bare key today (shallowest path), so
+    // `Alpha.md` at the root wins the bare key today (shortest path), so
     // `[[Alpha]]` in Home means the root one. Renaming the root one must not
     // leave `[[Alpha]]` silently pointing at the deep one.
     let f = Fixture::new(&[
@@ -377,7 +377,7 @@ fn a_case_only_rename_is_allowed_and_needs_no_link_edits() {
 
 #[test]
 fn a_link_that_spells_the_name_but_means_another_note_is_reported_and_left_alone() {
-    // Two `Alpha.md`. The shallow one wins the bare key, so `[[Alpha]]` in
+    // Two `Alpha.md`. The shorter path wins the bare key, so `[[Alpha]]` in
     // Home means the ROOT note — renaming the deep one must not touch it, and
     // must say why.
     let f = Fixture::new(&[
@@ -409,8 +409,8 @@ fn a_link_that_spells_the_name_but_means_another_note_is_reported_and_left_alone
 
 #[test]
 fn a_link_that_resolves_nowhere_is_never_adopted_by_the_rename() {
-    // `[[Alpha Two]]` names nothing before the rename and must name nothing
-    // after it — a rename does not get to repair a link by accident.
+    // `[[Alpha Two]]` names nothing before the rename, so the plan must not
+    // edit it. (It happens to spell the new name, so it resolves afterwards.)
     let f = Fixture::new(&[
         ("Projects/Alpha.md", "# Alpha\n"),
         (
@@ -869,7 +869,7 @@ fn the_corpus_keys_the_way_link_index_does_and_keeps_every_candidate() {
         .collect();
     let corpus = plan::Corpus::build(&paths);
 
-    // Ambiguous, and the winner is the shallow one — `LinkIndex`'s rule.
+    // Ambiguous, and the winner is the shorter path — `LinkIndex`'s rule.
     match corpus.resolve_strict("alpha") {
         plan::Resolution::Ambiguous(hit) => assert_eq!(hit, "Alpha.md"),
         other => panic!("expected ambiguity, got {other:?}"),
@@ -1151,15 +1151,21 @@ fn a_bundle_move_across_parents_keeps_the_leaf_name_and_skips_the_entry_rename()
     assert!(!f.exists("review"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failed_entry_rename_is_skipped_with_a_stable_reason() {
-    // A non-empty folder already named like the new entry file blocks the
-    // second rename, after the directory has moved.
-    let f = Fixture::new(&[
-        ("review/review.md", "# Review\n"),
-        ("review/code-review.md/keep.txt", "x\n"),
-    ]);
-    let plan = f.plan_bundle("review/review.md", "code-review/code-review.md");
+    // A name of 254 bytes is fine for the folder and, with `.md`, too long for
+    // the file, so the second rename fails after the directory has moved.
+    let name = "n".repeat(254);
+    let f = Fixture::new(&[("review/review.md", "# Review\n")]);
+    let probe = f.path().join(&name);
+    let too_long = f.path().join(format!("{name}.md"));
+    if std::fs::create_dir(&probe).is_err() || std::fs::write(&too_long, "").is_ok() {
+        // This disk has another limit, so there is nothing here to test.
+        return;
+    }
+    std::fs::remove_dir(&probe).unwrap();
+    let plan = f.plan_bundle("review/review.md", &format!("{name}/{name}.md"));
     assert!(plan.ok(), "{:?}", plan.conflict);
 
     let result = f.apply_bundle(&plan);
@@ -1168,7 +1174,7 @@ fn a_failed_entry_rename_is_skipped_with_a_stable_reason() {
     assert_eq!(result.skipped[0].reason, "entry_rename_failed");
     let detail = result.conflict.unwrap_or_default();
     assert!(detail.contains("entry file rename failed"), "{detail:?}");
-    assert!(f.exists("code-review/review.md"));
+    assert!(f.exists(&format!("{name}/review.md")));
 }
 
 #[test]
@@ -1476,4 +1482,417 @@ fn a_lenient_snapshot_plans_with_the_lenient_split() {
             "the body link only"
         );
     }
+}
+
+// ── Links that a rename used to break ───────────────────────────────────────
+
+/// Renames, then asserts what every link of `note` resolves to, asked of the
+/// resolver the reading side uses.
+fn assert_opens(f: &Fixture, note: &str, text: &str, opens: &[&str]) {
+    assert_eq!(f.read(note), text);
+    let facts = f.facts();
+    let index = markdown_link::LinkIndex::build(&facts.paths);
+    let hits: Vec<&str> = facts.links[note]
+        .iter()
+        .map(|l| index.resolve_from(&l.target, note).unwrap_or("nothing"))
+        .collect();
+    assert_eq!(hits, opens, "{text}");
+}
+
+#[test]
+fn a_link_is_written_from_the_note_where_the_vault_path_would_open_another_file() {
+    // In `Deep/`, `[[Alpha]]` is `Deep/Alpha.md`, so the root note has no
+    // vault path that works there.
+    let f = Fixture::new(&[
+        ("Beta.md", "# Beta\n"),
+        ("Deep/Alpha.md", "# another Alpha\n"),
+        ("Deep/N.md", "[[Beta#Top|b]] ![[Beta]] [x](Beta.md)\n"),
+        ("Home.md", "[[Beta]] [x](Beta.md)\n"),
+    ]);
+    let plan = f.rename("Beta.md", "Alpha.md");
+    assert_opens(
+        &f,
+        "Deep/N.md",
+        "[[../Alpha#Top|b]] ![[../Alpha]] [x](../Alpha.md)\n",
+        &["Alpha.md"; 3],
+    );
+    assert_opens(&f, "Home.md", "[[Alpha]] [x](Alpha.md)\n", &["Alpha.md"; 2]);
+    let reported = plan
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::AmbiguousLink && d.note_path == "Deep/N.md");
+    assert_eq!(reported.count(), 3, "{:?}", plan.diagnostics);
+
+    // The same for a path that is the tail of a longer one.
+    let f = Fixture::new(&[
+        ("a/B.md", "# B\n"),
+        ("x/a/C.md", "# another C\n"),
+        ("x/y/N.md", "[[a/B]] [x](../../a/B.md)\n"),
+        ("x/N.md", "[[a/B]]\n"),
+    ]);
+    f.rename("a/B.md", "a/C.md");
+    assert_opens(&f, "x/N.md", "[[../a/C]]\n", &["a/C.md"]);
+    assert_opens(&f, "x/y/N.md", "[[a/C]] [x](a/C.md)\n", &["a/C.md"; 2]);
+}
+
+#[test]
+fn a_link_no_text_can_express_is_reported() {
+    // `x.md` and `X.md` are one key, and the other file wins it.
+    let paths = ["b/X.md".to_string(), "b/x.md".to_string()];
+    let post = plan::Corpus::build(&paths);
+    let loser = paths
+        .iter()
+        .find(|p| post.resolve_lenient("b/x", "").as_ref() != Some(p))
+        .unwrap();
+    for body in ["[[old]]", "[t](old.md)"] {
+        let link = markdown_link::body_links_spanned(body).remove(0);
+        let outcome =
+            crate::rewrite::plan_link(&post, ("old.md", loser), "Home.md", &link, &link.raw);
+        let crate::rewrite::LinkOutcome::Rewrite { text, note } = outcome else {
+            panic!("{body}: {outcome:?}");
+        };
+        let detail = crate::rewrite::detail(note, &link.raw, &text).expect("reported");
+        assert!(detail.contains("opens the moved file"), "{detail}");
+    }
+
+    // Reported too when the text is right by luck and stays as it is.
+    let link = markdown_link::body_links_spanned("[t](B/x.md)").remove(0);
+    let paths = ["b/X.md".to_string(), "B/x.md".to_string()];
+    let post = plan::Corpus::build(&paths);
+    let winner = post.resolve_lenient("b/x", "").unwrap();
+    let loser = paths.iter().find(|p| **p != winner).unwrap();
+    let outcome =
+        crate::rewrite::plan_link(&post, ("old.md", loser), "Home.md", &link, loser.as_str());
+    let crate::rewrite::LinkOutcome::Rewrite { text, note } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(&text, loser);
+    let detail = crate::rewrite::detail(note, loser, &text).expect("reported");
+    assert!(detail.ends_with("left as written"), "{detail}");
+}
+
+#[test]
+fn a_markdown_link_to_an_upper_case_md_note_is_written_in_lower_case() {
+    // `[t](New.MD)` is no link to the scanner; `[t](New.md)` opens `New.MD`.
+    let f = Fixture::new(&[
+        ("a/Old.md", "# Old\n"),
+        ("x/New.md", "# another\n"),
+        ("x/N.md", "[t](../a/Old.md) [[a/Old]]\n"),
+        ("Home.md", "[t](a/Old.md) [[Old]]\n"),
+    ]);
+    f.rename("a/Old.md", "New.MD");
+    assert_opens(&f, "x/N.md", "[t](../New.md) [[../New]]\n", &["New.MD"; 2]);
+    assert_opens(&f, "Home.md", "[t](New.md) [[New]]\n", &["New.MD"; 2]);
+}
+
+#[test]
+fn a_markdown_link_to_a_doubled_extension_is_reported() {
+    // The scanner drops every `.md` of a URL, so no URL names `x.md.md`.
+    let f = Fixture::new(&[("Old.md", "# Old\n"), ("Home.md", "[t](Old.md)\n")]);
+    let plan = f.rename("Old.md", "x.md.md");
+    let details: Vec<&str> = plan.diagnostics.iter().map(|d| d.detail.as_str()).collect();
+    assert_eq!(
+        details,
+        ["no link in place of `Old.md` opens the moved file from this note; written as `x.md.md`"]
+    );
+}
+
+#[test]
+fn a_contested_link_that_stays_as_written_is_reported_without_an_edit() {
+    // On a case-sensitive disk both files exist; planned in memory, so this
+    // runs everywhere.
+    let vault = Path::new(if cfg!(windows) { "C:/v" } else { "/v" });
+    let vfs = vfs_seam::MemVfs::new();
+    for (rel, text) in [
+        ("A/a.md", "# A\n"),
+        ("a/A.md", "# B\n"),
+        ("x/N.md", "[t](a/a.md)\n"),
+    ] {
+        vfs.insert(vault.join(rel), text).unwrap();
+    }
+    let corpus =
+        markdown_corpus::Corpus::load(&vfs, vault, markdown_corpus::LoadOptions::default());
+    let facts = VaultFacts::from_corpus(&corpus);
+    let plan = plan::plan(&vfs, vault, &facts, "A/a.md", "a/a.md").unwrap();
+    assert!(plan.ok(), "{:?}", plan.conflict);
+    assert_eq!(plan.edit_count(), 0, "{:?}", plan.files);
+    assert_eq!(codes(&plan), ["ambiguous_link", "case_only_rename"]);
+}
+
+#[test]
+fn a_case_only_rename_edits_no_relative_or_contested_link() {
+    let home = "[[../notes/alpha]] [x](../notes/alpha.md) [[alpha]] [[made up/alpha]]\n";
+    let f = Fixture::new(&[
+        ("notes/alpha.md", "# alpha\n"),
+        ("longer name/alpha.md", "# another\n"),
+        ("y/N.md", home),
+    ]);
+    let plan = f.rename("notes/alpha.md", "notes/Alpha.md");
+    assert_eq!(plan.edit_count(), 0, "{:?}", plan.files);
+    assert_eq!(codes(&plan), ["case_only_rename"]);
+    assert_opens(&f, "y/N.md", home, &["notes/Alpha.md"; 4]);
+}
+
+#[test]
+fn a_name_with_characters_a_link_cannot_hold_is_encoded() {
+    // Not all of these names exist on Windows, so this plans in memory.
+    for (to, wiki, url) in [
+        ("C# Notes.md", "C%23 Notes", "C%23%20Notes.md"),
+        ("[Draft] A.md", "%5BDraft%5D A", "%5BDraft%5D%20A.md"),
+        ("A|B.md", "A%7CB", "A%7CB.md"),
+        ("Note: x.md", "Note: x", "Note%3A%20x.md"),
+        ("d/10:30.md", "10:30", "d/10:30.md"),
+        ("100% b.md", "100% b", "100%25%20b.md"),
+        ("a`b`c.md", "a%60b%60c", "a%60b%60c.md"),
+        ("10\u{202f}AM.md", "10\u{202f}AM", "10%E2%80%AFAM.md"),
+        (
+            "会議\u{3000}メモ.md",
+            "会議\u{3000}メモ",
+            "会議%E3%80%80メモ.md",
+        ),
+    ] {
+        let paths = [to.to_string()];
+        let post = plan::Corpus::build(&paths);
+        let index = markdown_link::LinkIndex::build(&paths);
+        for (body, want) in [("[[old]]", wiki), ("[t](old.md)", url)] {
+            let link = markdown_link::body_links_spanned(body).remove(0);
+            let outcome =
+                crate::rewrite::plan_link(&post, ("old.md", to), "Home.md", &link, &link.raw);
+            let crate::rewrite::LinkOutcome::Rewrite { text, .. } = outcome else {
+                panic!("{to}: not rewritten");
+            };
+            assert_eq!(text, want);
+            // Read back as a whole link, by the scanner and the resolver.
+            let written = markdown_link::body_links_spanned(&body.replace(&link.raw, &text));
+            assert_eq!(written.len(), 1, "{text}");
+            assert_eq!(index.resolve(&written[0].target), Some(to), "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_doubled_extension_keeps_its_key_as_link_index_reads_it() {
+    let f = Fixture::new(&[
+        ("a/x.md.md", "# the odd one\n"),
+        ("a/x.md", "# x\n"),
+        ("Home.md", "[[x.md.md]] [[x]] [x](x.md)\n"),
+    ]);
+    f.rename("a/x.md.md", "a/z.md");
+    assert_opens(
+        &f,
+        "Home.md",
+        "[[z]] [[x]] [x](x.md)\n",
+        &["a/z.md", "a/x.md", "a/x.md"],
+    );
+    // And as the new name: `[[z.md]]` would mean a note called `z`.
+    f.rename("a/z.md", "a/z.md.md");
+    assert_opens(
+        &f,
+        "Home.md",
+        "[[z.md.md]] [[x]] [x](x.md)\n",
+        &["a/z.md.md", "a/x.md", "a/x.md"],
+    );
+}
+
+#[test]
+fn code_after_the_target_does_not_stop_a_rewrite() {
+    let f = Fixture::new(&[
+        ("Alpha.md", "# Alpha\n"),
+        (
+            "Home.md",
+            "[[Alpha|the `é` one]] ![[Alpha#`h`]] [[`x` Alpha]]\n",
+        ),
+    ]);
+    let plan = f.plan("Alpha.md", "Beta.md");
+    f.apply(&plan);
+    // The last one has code before the target, so its place is not known.
+    assert_eq!(
+        f.read("Home.md"),
+        "[[Beta|the `é` one]] ![[Beta#`h`]] [[`x` Alpha]]\n"
+    );
+    let unmappable = plan
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::UnmappableLinkSpan);
+    assert_eq!(unmappable.count(), 1, "{:?}", plan.diagnostics);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linking_note_outside_the_vault_does_not_stop_the_plan() {
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("L.md"), "[[Alpha]]\n").unwrap();
+    let f = Fixture::new(&[("Alpha.md", "# Alpha\n"), ("Home.md", "[[Alpha]]\n")]);
+    std::os::unix::fs::symlink(outside.path().join("L.md"), f.path().join("L.md")).unwrap();
+
+    let plan = f.rename("Alpha.md", "Beta.md");
+    assert_eq!(codes(&plan), ["unreadable_candidate"]);
+    assert_eq!(f.read("Home.md"), "[[Beta]]\n");
+    assert_eq!(f.read("L.md"), "[[Alpha]]\n", "nothing outside is written");
+
+    // A bundle move reads its linking notes the same way.
+    let f = Fixture::new(&[("r/r.md", "# r\n"), ("Home.md", "[[r]]\n")]);
+    std::fs::write(outside.path().join("L.md"), "[[r]]\n").unwrap();
+    std::os::unix::fs::symlink(outside.path().join("L.md"), f.path().join("L.md")).unwrap();
+    let plan = f.plan_bundle("r/r.md", "s/s.md");
+    assert!(plan.ok(), "{:?}", plan.conflict);
+    assert_eq!(codes(&plan), ["unreadable_candidate"]);
+}
+
+#[test]
+fn a_redirect_reports_the_frontmatter_it_leaves() {
+    let fx = Fixture::new(&[
+        ("old/a.png", "png"),
+        ("new/b.png", "png"),
+        ("Home.md", "---\ncover: old/a.png\n---\n![[a.png]]\n"),
+    ]);
+    let plan = plan::plan_redirect(
+        &vfs_seam::NativeVfs,
+        fx.path(),
+        &fx.facts(),
+        "old/a.png",
+        "new/b.png",
+    )
+    .unwrap();
+    assert_eq!(plan.edit_count(), 1);
+    assert_eq!(codes(&plan), ["frontmatter_link_untouched"]);
+    assert_eq!(
+        plan.diagnostics[0].detail,
+        "frontmatter `cover` names this file; frontmatter is not rewritten"
+    );
+}
+
+#[test]
+fn a_bundle_move_reports_frontmatter_that_names_a_peer() {
+    let f = Fixture::new(&[
+        ("r/r.md", "# r\n"),
+        ("r/d.png", "png"),
+        ("Home.md", "---\ncover: r/d.png\nup: \"[[r]]\"\n---\n"),
+    ]);
+    let plan = f.plan_bundle("r/r.md", "s/s.md");
+    let details: Vec<&str> = plan.diagnostics.iter().map(|d| d.detail.as_str()).collect();
+    assert_eq!(
+        details,
+        [
+            "frontmatter `cover` names r/d.png in this bundle; frontmatter is not rewritten",
+            "frontmatter `up` names this note; frontmatter is not rewritten",
+        ]
+    );
+}
+
+#[test]
+fn a_bundle_rename_never_replaces_a_peer_with_the_entry_note() {
+    let f = Fixture::new(&[
+        ("r/r.md", "# the entry\n"),
+        ("r/c.md", "# a peer\n"),
+        ("Home.md", "[[r/r]] [[r/c]]\n"),
+    ]);
+    let plan = f.plan_bundle("r/r.md", "c/c.md");
+    assert_eq!(
+        plan.conflict.as_deref(),
+        Some("r/c.md is in the bundle already, and the entry note cannot take its name")
+    );
+    let result = f.apply_bundle(&plan);
+    assert!(!result.ok, "{result:?}");
+    assert_eq!(f.read("r/c.md"), "# a peer\n");
+    assert_eq!(f.read("Home.md"), "[[r/r]] [[r/c]]\n");
+    // Under a name no peer has, it moves.
+    assert!(f.plan_bundle("r/r.md", "e/e.md").ok());
+}
+
+#[test]
+fn a_bundle_rename_refuses_a_name_a_folder_or_a_case_variant_has() {
+    let f = Fixture::new(&[
+        ("r/r.md", "# the entry\n"),
+        ("r/c.md/keep.txt", "x\n"),
+        ("r/alpha.md", "# a peer\n"),
+        ("Home.md", "[[r/r]]\n"),
+    ]);
+    for (to, taken) in [("c/c.md", "r/c.md"), ("Alpha/Alpha.md", "r/alpha.md")] {
+        let plan = f.plan_bundle("r/r.md", to);
+        let conflict = plan.conflict.unwrap_or_default();
+        assert!(conflict.starts_with(taken), "{to}: {conflict:?}");
+    }
+    // The entry note's own name in another case is not in its own way. (In
+    // another folder: `R` and `r` are one where case does not count.)
+    let plan = f.plan_bundle("r/r.md", "d/R/R.md");
+    assert!(plan.ok(), "{:?}", plan.conflict);
+    let result = f.apply_bundle(&plan);
+    assert!(result.ok && result.renamed, "{result:?}");
+    assert_eq!(f.read("d/R/R.md"), "# the entry\n");
+}
+
+#[test]
+fn the_entry_rename_replaces_nothing() {
+    // A file that takes the name after the plan: the window is inside one
+    // `execute_bundle` call, so the step is exercised on its own.
+    let f = Fixture::new(&[("s/r.md", "# the entry\n"), ("s/s.md", "# late\n")]);
+    let (from, to) = (f.path().join("s/r.md"), f.path().join("s/s.md"));
+    assert!(crate::bundle::rename_entry(&from, &to).is_err());
+    assert_eq!(f.read("s/r.md"), "# the entry\n");
+    assert_eq!(f.read("s/s.md"), "# late\n");
+    std::fs::remove_file(&to).unwrap();
+    // Where case counts, a late file under the name in another case is one too.
+    #[cfg(target_os = "linux")]
+    {
+        let upper = f.path().join("s/R.md");
+        std::fs::write(&upper, "# late\n").unwrap();
+        assert!(crate::bundle::rename_entry(&from, &upper).is_err());
+        assert_eq!(f.read("s/R.md"), "# late\n");
+        std::fs::remove_file(&upper).unwrap();
+    }
+    crate::bundle::rename_entry(&from, &to).unwrap();
+    assert_eq!(f.read("s/s.md"), "# the entry\n");
+    // A case-only change is one file on some systems, so nothing is claimed.
+    crate::bundle::rename_entry(&to, &f.path().join("s/S.md")).unwrap();
+    assert_eq!(f.read("s/S.md"), "# the entry\n");
+}
+
+#[test]
+fn a_bundle_is_not_moved_into_itself() {
+    let f = Fixture::new(&[
+        ("r/r.md", "# r\n"),
+        ("r/s/x.md", "x\n"),
+        ("Home.md", "[[r/r]]\n"),
+    ]);
+    for to in ["r/t/t.md", "r/s/t/t.md"] {
+        let plan = f.plan_bundle("r/r.md", to);
+        let conflict = plan.conflict.clone().unwrap_or_default();
+        assert!(conflict.contains("inside the bundle"), "{to}: {conflict:?}");
+        assert!(!f.apply_bundle(&plan).ok);
+    }
+    assert_eq!(f.read("Home.md"), "[[r/r]]\n");
+    // A folder whose name only starts the same is another folder.
+    assert!(f.plan_bundle("r/r.md", "r2/t/t.md").ok());
+}
+
+#[test]
+fn a_bundle_lists_its_hidden_files() {
+    let f = Fixture::new(&[
+        ("r/r.md", "# r\n"),
+        ("r/.env", "x\n"),
+        ("r/.cache/a.txt", "x\n"),
+    ]);
+    let plan = f.plan_bundle("r/r.md", "s/s.md");
+    let peers: Vec<&str> = plan.peers.iter().map(|p| p.from.as_str()).collect();
+    assert_eq!(peers, ["r/.cache/a.txt", "r/.env"]);
+    let result = f.apply_bundle(&plan);
+    assert_eq!(result.peers_moved, plan.peers);
+    assert!(f.exists("s/.env") && f.exists("s/.cache/a.txt"));
+}
+
+#[test]
+fn a_relative_link_between_bundle_members_stays_as_written() {
+    // `./n.md` names the peer from the entry note before and after the move,
+    // though another `n.md` makes the bare name contested.
+    let entry = "[n](./n.md) [up](../r/n.md)\n";
+    let f = Fixture::new(&[
+        ("r/r.md", entry),
+        ("r/n.md", "# n\n"),
+        ("q/n.md", "# another n\n"),
+    ]);
+    let plan = f.plan_bundle("r/r.md", "s/s.md");
+    let result = f.apply_bundle(&plan);
+    assert!(result.ok, "{:?}", result.conflict);
+    assert_opens(&f, "s/s.md", "[n](./n.md) [up](s/n.md)\n", &["s/n.md"; 2]);
 }

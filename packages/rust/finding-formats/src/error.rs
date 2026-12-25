@@ -14,17 +14,18 @@ pub enum Error {
     Sarif {
         /// 1-based line of the failure.
         line: usize,
-        /// 1-based column of the failure.
+        /// 1-based column of the failure, in characters.
         column: usize,
-        /// What the JSON reader reported.
+        /// What the JSON reader reported, without its own position.
         message: String,
     },
     /// The JUnit document is not well-formed XML, or has no element at all.
     #[error("junit: line {line}, column {column}: {message}")]
     Junit {
-        /// 1-based line of the failure.
+        /// 1-based line where the offending tag or other markup starts, or of
+        /// the end of a document that ends too early.
         line: usize,
-        /// 1-based column of the failure.
+        /// 1-based column of the same place, in characters.
         column: usize,
         /// What the XML reader reported.
         message: String,

@@ -90,8 +90,9 @@ JSON file lists, drops `valueSchema`, writes compact JSON and no schema file.
 `src/compile/lookup.ts` returns `{ value, strength, basis, disputed }` or `undefined`. `since` is
 inclusive and `until` exclusive; semver versions compare by precedence and dates as strings. With
 no version it takes the value with `until: null`. An empty `platform` or a null `model` fits any
-query; the narrowest scope wins, and two equally narrow values throw `AmbiguousValue`. Weak and
-disputed values are skipped unless `accept` allows them.
+query, and a value for one platform or model also fits a query that names none, where it loses to a
+broader one. Otherwise the narrowest scope wins, and two equally narrow values throw
+`AmbiguousValue`. Weak and disputed values are skipped unless `accept` allows them.
 
 ## Correcting a fact
 

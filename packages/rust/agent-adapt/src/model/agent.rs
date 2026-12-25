@@ -30,7 +30,8 @@ pub struct Agent {
     pub system_prompt: Option<String>,
     /// Optional sampling temperature.
     pub temperature: Option<f64>,
-    /// Canonical tool names this agent is allowed to use.
+    /// Canonical tool names this agent is allowed to use. Empty writes no
+    /// list, which leaves the harness's default: for Claude Code, every tool.
     pub tools: Vec<String>,
     /// Free-form tags.
     #[serde(default)]

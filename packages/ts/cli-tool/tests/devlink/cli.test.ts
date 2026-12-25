@@ -206,17 +206,17 @@ describe('usage names each layer the spec has on, in order', () => {
     ['neither', {}, '$TOOLY_HOME, the linked checkout, the local install.'],
     [
       'project',
-      { packageName: '@x/tooly' },
+      { packageName: '@x/tooly', projectLayer: true },
       `$TOOLY_HOME, the linked checkout, ${project}, the local install.`,
     ],
     [
-      'project turned off',
-      { packageName: '@x/tooly', projectLayer: false },
+      'project left off',
+      { packageName: '@x/tooly' },
       '$TOOLY_HOME, the linked checkout, the local install.',
     ],
     [
       'cwd and project',
-      { cwdLayer: true, packageName: '@x/tooly' },
+      { cwdLayer: true, packageName: '@x/tooly', projectLayer: true },
       `$TOOLY_HOME, a checkout above the cwd ($TOOLY_CWD_DEV=0 turns that off), the linked checkout, ${project}, the local install.`,
     ],
   ])('%s', (_what, extra, want) => {

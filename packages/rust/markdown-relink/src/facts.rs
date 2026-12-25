@@ -9,11 +9,11 @@
 //! A host application may already have the answers. It can keep a link graph
 //! (out-edges with spans, incrementally refreshed) and a frontmatter index
 //! (parsed frontmatter, same freshness rule) because every read op needs them,
-//! so a planner that walked and re-read the whole vault for a debounced
-//! preview would be paying twice for an answer already in memory. Taking a snapshot instead means the caches stay where
-//! they are — a cache is a *capability's* concern, not a transform's — and this
-//! crate stays a pure function over a vault, testable with a `tempdir` and no
-//! host.
+//! so a planner that walked and re-read the whole vault for a debounced preview
+//! would be paying twice for an answer already in memory. Taking a snapshot
+//! instead means the caches stay where they are — a cache is a *capability's*
+//! concern, not a transform's — and this crate stays a pure function over a
+//! vault, testable with a `tempdir` and no host.
 //!
 //! [`VaultFacts::from_corpus`] builds it from the shared corpus model,
 //! [`VaultFacts::from_graph`] from that model's link graph alone, and
@@ -40,10 +40,10 @@ pub struct FrontmatterRef {
 /// Everything the planner reads about the vault as a whole.
 #[derive(Debug, Clone, Default)]
 pub struct VaultFacts {
-    /// Every file a link can resolve to — notes and attachments alike, which
-    /// is `WalkOptions::notes_and_attachments()`'s set. Attachments belong in
-    /// it because `![[assets/diagram.svg]]` is a link, and a corpus built from
-    /// notes alone would report it unresolved.
+    /// Every file a link can resolve to — notes and attachments alike, the
+    /// vault's excluded files included, as `LinkGraph::default_walk` lists
+    /// them. Attachments belong in it because `![[assets/diagram.svg]]` is a
+    /// link, and a corpus built from notes alone would report it unresolved.
     pub paths: Vec<String>,
     /// Per note, its outgoing body links as written, with spans. Used only to
     /// decide **which notes to open**: the spans here were taken when the note

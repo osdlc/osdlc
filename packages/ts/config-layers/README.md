@@ -81,7 +81,7 @@ if (!needs.met(need, { project, input: {} })) {
   message = needs.message(need, { projectRoot: '/work/app', command: ['upload', 'run'] })
 }
 // `tooly upload run` needs `upload.endpoint`, and it is not set (or pass
-// --endpoint). The server that receives uploads. Set it in an app.yaml at the
+// --endpoint). The server that receives uploads. Set it in a new app.yaml at the
 // project root (none above /work/app); `tooly config scaffold` shows the full
 // shape.
 ```
@@ -319,7 +319,7 @@ and whether a project file exists at `projectRoot`. A key only the project
 schema carries names the project file. A key only the machine schema carries
 names the machine file by path. A key both carry names both. The project file
 comes first when one exists at `projectRoot`. Otherwise the machine file comes
-first, and the project file is described ("an app.yaml at the project root
+first, and the project file is described ("a new app.yaml at the project root
 (none above /here)") instead of given as a path.
 
 ## Named directories
@@ -567,7 +567,7 @@ is left out of the suite and listed in this table.
 |---|---|---|
 | Shape of the config | zod schemas, in sections | `serde` types and a `KeySpec` table |
 | Machine file `load()` | keeps the valid sections and reports what it dropped | gives `T::default()` for any problem; `read_strict` reports it |
-| Machine file path that cannot be reached, or that names a directory | an `unreadable` issue | reads as missing |
+| Machine file path that cannot be reached, or that names a directory | an `unreadable` issue | `load()` gives the defaults; `read_strict` reports it as `Unreadable` |
 | Machine file under an app directory | `app` option: `<config>/<tool>/<app>/<fileName>` | not provided |
 | Project file | `assembleConfig` loads, validates and memoizes it, with a `.local` overlay deep-merged first | `read_mapping` reads it; `overlay_top_level` fills a missing or unset top-level key from the machine file, one level deep |
 | Finding the project file | the caller passes the project root (`resolveConfigFile(projectRoot, ...)`); there is no `findUp` | `find_up(cwd, file_name)` |
@@ -579,6 +579,7 @@ is left out of the suite and listed in this table.
 | Empty file | `readParsedFile` gives `null`; `readMappingFile` gives `{}` | `read_mapping` gives an empty map; there is no `readParsedFile` counterpart |
 | `1e999` | read as the string `1e999` | read as the string `.inf` |
 | `!!float 1` and an unknown tag such as `!custom 6` | the value reads as its text, a string | the value reads as a number |
+| `!!binary aGk=` | reads as bytes, a `Buffer` | reads as the decoded string `hi` |
 | Dotted `paths:` resolution in a map | not provided | `resolve_paths_at` |
 | Invalid config | `ConfigInvalidError`, exit code 14 | `FileProblem` |
 | Versioned files and migrations | `version`, `defineMigrations`, `migrateConfigRaw`, `migrate()` on both files | not provided |

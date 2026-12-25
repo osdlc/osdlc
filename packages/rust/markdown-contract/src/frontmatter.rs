@@ -79,7 +79,8 @@ fn yaml_key_to_string(k: &serde_yaml::Value) -> String {
         serde_yaml::Value::Bool(b) => b.to_string(),
         // JS `String(n)`: `1.0` and `1e3` keys are `1` and `1000`, not serde's `1.0`.
         serde_yaml::Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), crate::js::num),
-        serde_yaml::Value::Null => "null".into(),
+        // JS writes a null key (`~:`) as the empty string.
+        serde_yaml::Value::Null => String::new(),
         other => serde_yaml::to_string(other)
             .map(|s| s.trim_end().to_string())
             .unwrap_or_default(),
@@ -115,21 +116,41 @@ fn content_lines(raw: &str) -> Vec<Line> {
         .collect()
 }
 
-/// A `key:`-shaped head of a mapping line: the key text and the value remainder.
-/// Handles plain and single/double-quoted keys (the frontmatter corpus shapes).
-fn split_key(content: &str) -> Option<(String, &str)> {
-    let (key_raw, rest) = if let Some(stripped) = content.strip_prefix('"') {
-        let end = stripped.find('"')?;
-        (
-            stripped[..end].to_string(),
-            stripped[end + 1..].trim_start(),
-        )
-    } else if let Some(stripped) = content.strip_prefix('\'') {
-        let end = stripped.find('\'')?;
-        (
-            stripped[..end].to_string(),
-            stripped[end + 1..].trim_start(),
-        )
+/// The index just past a quoted scalar at the start of `content`, whose first character is
+/// the quote. A `\\` escapes the character after it in double quotes, and `''` is a quote in
+/// single ones.
+fn quoted_end(content: &str) -> Option<usize> {
+    let bytes = content.as_bytes();
+    let quote = bytes[0];
+    let mut i = 1;
+    while i < bytes.len() {
+        if quote == b'"' && bytes[i] == b'\\' {
+            i += 2;
+        } else if bytes[i] != quote {
+            i += 1;
+        } else if quote == b'\'' && bytes.get(i + 1) == Some(&quote) {
+            i += 2;
+        } else {
+            return Some(i + 1);
+        }
+    }
+    None
+}
+
+/// The property name of a key as written, quotes included: the name it has in the parsed
+/// data, so `1.0` is `1` and `"a\tb"` holds a tab.
+fn key_name(written: &str) -> String {
+    serde_yaml::from_str::<serde_yaml::Value>(written)
+        .map_or_else(|_| written.to_string(), |v| yaml_key_to_string(&v))
+}
+
+/// A `key:`-shaped head of a mapping line: the key as written and the value remainder,
+/// without a comment that stands in place of a value. Handles plain and single/double-quoted
+/// keys (the frontmatter corpus shapes).
+fn split_key(content: &str) -> Option<(&str, &str)> {
+    let (key, rest) = if content.starts_with(['"', '\'']) {
+        let end = quoted_end(content)?;
+        (&content[..end], content[end..].trim_start())
     } else {
         // The first `:` followed by a space, a tab or the line end: a `:` inside a
         // plain key (`url:x: 1`) is part of the key.
@@ -137,13 +158,18 @@ fn split_key(content: &str) -> Option<(String, &str)> {
             .match_indices(':')
             .map(|(i, _)| i)
             .find(|&i| matches!(content.as_bytes().get(i + 1), None | Some(b' ' | b'\t')))?;
-        (content[..colon].trim_end().to_string(), &content[colon..])
+        (content[..colon].trim_end(), &content[colon..])
     };
     let rest = rest.strip_prefix(':')?;
     if !(rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t')) {
         return None; // `a:b` with no space is a plain scalar, not a key
     }
-    Some((key_raw, rest.trim()))
+    Some((key, without_comment(rest.trim())))
+}
+
+/// `value`, or `""` when it is only a comment.
+fn without_comment(value: &str) -> &str {
+    if value.starts_with('#') { "" } else { value }
 }
 
 fn is_dash(content: &str) -> bool {
@@ -158,18 +184,22 @@ fn skip_deeper(lines: &[Line], idx: &mut usize, indent: usize) {
     }
 }
 
+/// How deep the block index goes: serde_yaml's own limit, past which it refuses the YAML.
+const MAX_DEPTH: usize = 128;
+
 /// Parse the lines from `idx` at exactly `indent` into a node (map, seq, or scalar).
-fn parse_block(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
+/// `depth` counts the nodes around it.
+fn parse_block(lines: &[Line], idx: &mut usize, indent: usize, depth: usize) -> LineNode {
     let Some((first_indent, first, _)) = lines.get(*idx) else {
         return LineNode::Scalar;
     };
     if *first_indent != indent {
         return LineNode::Scalar;
     }
-    if is_dash(first) {
-        parse_seq(lines, idx, indent)
-    } else if split_key(first).is_some() {
-        parse_map(lines, idx, indent)
+    if depth < MAX_DEPTH && is_dash(first) {
+        parse_seq(lines, idx, indent, depth)
+    } else if depth < MAX_DEPTH && split_key(first).is_some() {
+        parse_map(lines, idx, indent, depth)
     } else {
         *idx += 1;
         skip_deeper(lines, idx, indent);
@@ -177,13 +207,16 @@ fn parse_block(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
     }
 }
 
-/// A value that is only an anchor (`&a`) or a tag (`!t`): the node itself follows on
-/// the next lines.
-fn is_node_property(value: &str) -> bool {
-    (value.starts_with('&') || value.starts_with('!')) && !value.contains(char::is_whitespace)
+/// Whether the node follows on the next lines: `value` is empty, or only an anchor (`&a`)
+/// and a tag (`!t`), with or without a comment after them.
+fn follows_below(value: &str) -> bool {
+    value
+        .split_whitespace()
+        .take_while(|word| !word.starts_with('#'))
+        .all(|word| word.starts_with(['&', '!']))
 }
 
-fn parse_map(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
+fn parse_map(lines: &[Line], idx: &mut usize, indent: usize, depth: usize) -> LineNode {
     let mut pairs = Vec::new();
     while let Some((line_indent, content, lineno)) = lines.get(*idx) {
         if *line_indent != indent {
@@ -192,14 +225,16 @@ fn parse_map(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
         let Some((key, value)) = split_key(content) else {
             break;
         };
-        let lineno = *lineno;
+        let (key, lineno) = (key_name(key), *lineno);
         *idx += 1;
-        let child = if value.is_empty() || is_node_property(value) {
+        let child = if follows_below(value) {
             // The value is the following deeper block, or a sequence whose dashes sit
             // at the key's own indent (YAML permits both).
             match lines.get(*idx) {
-                Some((i, _, _)) if *i > indent => parse_block(lines, idx, *i),
-                Some((i, c, _)) if *i == indent && is_dash(c) => parse_seq(lines, idx, indent),
+                Some((i, _, _)) if *i > indent => parse_block(lines, idx, *i, depth + 1),
+                Some((i, c, _)) if *i == indent && is_dash(c) => {
+                    parse_seq(lines, idx, indent, depth + 1)
+                }
                 _ => LineNode::Scalar,
             }
         } else {
@@ -213,7 +248,7 @@ fn parse_map(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
     LineNode::Map(pairs)
 }
 
-fn parse_seq(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
+fn parse_seq(lines: &[Line], idx: &mut usize, indent: usize, depth: usize) -> LineNode {
     let mut items = Vec::new();
     while let Some((line_indent, content, lineno)) = lines.get(*idx) {
         if *line_indent != indent || !is_dash(content) {
@@ -222,15 +257,18 @@ fn parse_seq(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
         let lineno = *lineno;
         let rest = content[1..].trim_start().to_string();
         *idx += 1;
-        if rest.is_empty() {
-            let child = match lines.get(*idx) {
-                Some((i, _, _)) if *i > indent => parse_block(lines, idx, *i),
-                _ => LineNode::Scalar,
-            };
-            items.push((lineno, child));
-        } else if split_key(&rest).is_some() {
-            // A compact `- key: value` map: re-parse the remainder as a map whose
-            // first pair sits on this line at the dash-adjusted indent.
+        if follows_below(&rest) {
+            // The element starts on the next line, if that is deeper.
+            items.push(match lines.get(*idx) {
+                Some((i, _, below)) if *i > indent => {
+                    (*below, parse_block(lines, idx, *i, depth + 1))
+                }
+                _ => (lineno, LineNode::Scalar),
+            });
+        } else if is_dash(&rest) || split_key(&rest).is_some() {
+            // A compact `- key: value` map or `- - item` sequence: re-parse the remainder
+            // as a node whose first pair or item sits on this line at the dash-adjusted
+            // indent.
             let inner_indent = line_indent + (content.len() - rest.len());
             let mut virt: Vec<Line> = vec![(inner_indent, rest, lineno)];
             while lines.get(*idx).is_some_and(|(i, _, _)| *i >= inner_indent) {
@@ -238,7 +276,10 @@ fn parse_seq(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
                 *idx += 1;
             }
             let mut vidx = 0;
-            items.push((lineno, parse_map(&virt, &mut vidx, inner_indent)));
+            items.push((
+                lineno,
+                parse_block(&virt, &mut vidx, inner_indent, depth + 1),
+            ));
         } else {
             skip_deeper(lines, idx, indent);
             items.push((lineno, LineNode::Scalar));
@@ -250,15 +291,14 @@ fn parse_seq(lines: &[Line], idx: &mut usize, indent: usize) -> LineNode {
 fn line_tree(raw: &str) -> Option<LineNode> {
     let lines = content_lines(raw);
     let root_indent = lines.first().map(|(i, _, _)| *i)?;
-    Some(parse_block(&lines, &mut 0, root_indent))
+    Some(parse_block(&lines, &mut 0, root_indent, 0))
 }
 
-/// The 1-based line within `raw` of the key / element `path` addresses, or `None` when
-/// the path does not resolve (a missing key, or a flow collection this best-effort
-/// block index does not see into).
-pub(crate) fn line_for_path(raw: &str, path: &[PathSeg]) -> Option<u32> {
-    let root = line_tree(raw)?;
-    let mut node = &root;
+/// The 1-based line within the raw YAML of the key / element `path` addresses under
+/// `root` ([`line_tree`]), or `None` when the path does not resolve (a missing key, or a flow
+/// collection or alias this best-effort block index does not see into).
+fn line_for_path(root: &LineNode, path: &[PathSeg]) -> Option<u32> {
+    let mut node = root;
     let mut line: Option<u32> = None;
     for seg in path {
         match (node, seg) {
@@ -414,7 +454,7 @@ pub(crate) fn match_frontmatter_yaml(tree: &DocTree, ctx: &Ctx, out: &mut Vec<Fi
     let Some(fm) = tree.frontmatter.as_ref().filter(|fm| fm.data.is_none()) else {
         return true;
     };
-    let Err(e) = serde_yaml::from_str::<serde_yaml::Value>(&fm.raw) else {
+    let Err(e) = crate::parse::frontmatter_yaml(&fm.raw) else {
         return true;
     };
     let err = yaml_error(&fm.raw, &e);
@@ -433,8 +473,9 @@ pub(crate) fn match_frontmatter_yaml(tree: &DocTree, ctx: &Ctx, out: &mut Vec<Fi
 /// Validate the document frontmatter against the compiled schema, remapping each issue
 /// to its key's source line. A strict-object rejection fans out to one
 /// `frontmatter/unknown-key` per offending key; a missing required key surfaces as
-/// `frontmatter/required`. When no frontmatter block is present the schema runs over
-/// `{}` so required-key findings still fire (document-level, no pos).
+/// `frontmatter/required`. When no frontmatter block is present, or it holds no keys (it is
+/// empty, or only comments), the schema runs over `{}` so required-key findings still fire
+/// (document-level, no pos).
 pub(crate) fn match_frontmatter(
     tree: &DocTree,
     schema: &Schema,
@@ -443,20 +484,22 @@ pub(crate) fn match_frontmatter(
 ) {
     let empty = serde_json::Value::Object(serde_json::Map::new());
     let data: Option<&serde_json::Value> = match &tree.frontmatter {
-        Some(fm) => fm.data.as_ref(),
-        None => Some(&empty),
-    };
+        Some(fm) => fm.data.as_ref().filter(|data| !data.is_null()),
+        None => None,
+    }
+    .or(Some(&empty));
     let Err(issues) = schema.safe_parse(data) else {
         return;
     };
 
+    let lines = tree.frontmatter.as_ref().and_then(|fm| line_tree(&fm.raw));
     let line_for = |path: &[PathSeg]| -> Option<SourcePos> {
         let fm = tree.frontmatter.as_ref()?;
         if path.is_empty() {
             // The block itself → its first key line (opening fence + 1).
             return Some(SourcePos::line(fm.pos.line + 1));
         }
-        line_for_path(&fm.raw, path).map(|l| SourcePos::line(fm.pos.line + l))
+        line_for_path(lines.as_ref()?, path).map(|l| SourcePos::line(fm.pos.line + l))
     };
 
     for issue in &issues {
@@ -505,6 +548,10 @@ mod tests {
     use crate::schema::ConstValue;
     use serde_json::json;
 
+    fn line_in(raw: &str, path: &[PathSeg]) -> Option<u32> {
+        line_for_path(&line_tree(raw)?, path)
+    }
+
     // Contract first: the exact toJS shapes — numbers stay numbers, a date-looking
     // scalar stays a STRING (YAML 1.2 core has no timestamp), keys stringify.
     #[test]
@@ -544,29 +591,35 @@ mod tests {
                 "2.5": "b",
                 "7": "c",
                 "true": "d",
-                "null": "e",
+                "": "e",
             })
         );
+    }
+
+    #[test]
+    fn a_null_key_is_the_empty_string() {
+        let v: serde_yaml::Value = serde_yaml::from_str("~: a").unwrap();
+        assert_eq!(yaml_to_json(v), serde_json::json!({ "": "a" }));
     }
 
     #[test]
     fn a_plain_key_containing_a_colon_does_not_hide_later_keys() {
         let key = |k: &str| PathSeg::Key(k.into());
         let raw = "url:x: 1\nstatus: bogus\n";
-        assert_eq!(line_for_path(raw, &[key("url:x")]), Some(1));
-        assert_eq!(line_for_path(raw, &[key("status")]), Some(2));
+        assert_eq!(line_in(raw, &[key("url:x")]), Some(1));
+        assert_eq!(line_in(raw, &[key("status")]), Some(2));
         let later = "id: D-0001\nurl:x: 1\nstatus: bogus\n";
-        assert_eq!(line_for_path(later, &[key("status")]), Some(3));
+        assert_eq!(line_in(later, &[key("status")]), Some(3));
     }
 
     #[test]
     fn lines_after_a_wrapped_value_and_an_anchor_resolve() {
         let raw = "summary: a summary that\n  wraps onto a second line\ncount: three\nowner: &o\n  id: seven\n";
         let key = |k: &str| PathSeg::Key(k.into());
-        assert_eq!(line_for_path(raw, &[key("count")]), Some(3));
-        assert_eq!(line_for_path(raw, &[key("owner"), key("id")]), Some(5));
+        assert_eq!(line_in(raw, &[key("count")]), Some(3));
+        assert_eq!(line_in(raw, &[key("owner"), key("id")]), Some(5));
         let block = "notes: |\n  one\n  two\nafter: 1\n";
-        assert_eq!(line_for_path(block, &[key("after")]), Some(4));
+        assert_eq!(line_in(block, &[key("after")]), Some(4));
     }
 
     #[test]
@@ -587,14 +640,66 @@ mod tests {
     fn line_for_path_resolves_top_level_nested_and_sequence_paths() {
         let raw = "id: D-0001\nnested:\n  b: 2\nrelated:\n  - first\n  - second\n";
         let key = |k: &str| PathSeg::Key(k.to_string());
-        assert_eq!(line_for_path(raw, &[key("id")]), Some(1));
-        assert_eq!(line_for_path(raw, &[key("nested")]), Some(2));
-        assert_eq!(line_for_path(raw, &[key("nested"), key("b")]), Some(3));
+        assert_eq!(line_in(raw, &[key("id")]), Some(1));
+        assert_eq!(line_in(raw, &[key("nested")]), Some(2));
+        assert_eq!(line_in(raw, &[key("nested"), key("b")]), Some(3));
+        assert_eq!(line_in(raw, &[key("related"), PathSeg::Index(1)]), Some(6));
+        assert_eq!(line_in(raw, &[key("absent")]), None);
+    }
+
+    #[test]
+    fn a_comment_anchor_or_tag_after_a_key_does_not_hide_the_lines_below() {
+        let key = |k: &str| PathSeg::Key(k.to_string());
+        let path = [key("n"), key("b")];
+        for after in [" # note", " &a", " !!map", " &a !!map # note: x", "  "] {
+            let raw = format!("n:{after}\n  b: 2\n");
+            assert_eq!(line_in(&raw, &path), Some(2), "{raw}");
+        }
+        let item = [key("l"), PathSeg::Index(1), key("k")];
         assert_eq!(
-            line_for_path(raw, &[key("related"), PathSeg::Index(1)]),
-            Some(6)
+            line_in("l: # c\n  - 1\n  - # c\n    k: 1\n", &item),
+            Some(4)
         );
-        assert_eq!(line_for_path(raw, &[key("absent")]), None);
+        // The element itself is where its value starts.
+        assert_eq!(line_in("l:\n  -\n    k: 1\n  -\n", &item[..1]), Some(1));
+        let at = |i| line_in("l:\n  -\n    k: 1\n  -\n", &[key("l"), PathSeg::Index(i)]);
+        assert_eq!((at(0), at(1)), (Some(3), Some(4)));
+        // A `#` with no space before it is part of the value.
+        assert_eq!(line_in("a: x#y\nb: 1\n", &[key("b")]), Some(2));
+    }
+
+    #[test]
+    fn a_list_in_a_list_on_one_line_has_lines() {
+        let path = |i, j| {
+            [
+                PathSeg::Index(i),
+                PathSeg::Index(j),
+                PathSeg::Key("k".into()),
+            ]
+        };
+        let raw = "- - k: 1\n  - k: 2\n-\n  - k: 3\n";
+        assert_eq!(line_in(raw, &path(0, 0)), Some(1));
+        assert_eq!(line_in(raw, &path(0, 1)), Some(2));
+        assert_eq!(line_in(raw, &path(1, 0)), Some(4));
+        // Deeper than serde_yaml reads: no line, and no stack overflow.
+        let deep = "- ".repeat(100_000);
+        assert_eq!(line_in(&deep, &path(0, 0)), None);
+    }
+
+    #[test]
+    fn a_key_is_found_by_its_name_in_the_data() {
+        for (written, name) in [
+            ("'it''s'", "it's"),
+            (r#""a\tb""#, "a\tb"),
+            (r#""q\"r""#, "q\"r"),
+            ("1.0", "1"),
+            ("0x10", "16"),
+            ("~", ""),
+        ] {
+            let raw = format!("x: 1\n{written} : 2\n");
+            let at = line_in(&raw, &[PathSeg::Key(name.into())]);
+            assert_eq!(at, Some(2), "{written}");
+        }
     }
 
     fn run(source: &str, schema: &Schema) -> Vec<Finding> {
@@ -662,6 +767,23 @@ mod tests {
             vec![("frontmatter/required", None), ("frontmatter/enum", None)]
         );
         assert_eq!(out[0].message, "frontmatter field ‘id’ is required");
+        // The same for a block that holds no key.
+        for empty in [
+            "---\n---\n",
+            "---\n\n---\n",
+            "---\n# none yet\n---\n",
+            "---\n~\n---\n",
+        ] {
+            let ids: Vec<_> = run(empty, &decision_schema());
+            let ids: Vec<_> = ids.iter().map(|f| (f.id.as_str(), f.pos)).collect();
+            assert_eq!(
+                ids,
+                vec![("frontmatter/required", None), ("frontmatter/enum", None)],
+                "{empty:?}"
+            );
+        }
+        let out = run("---\n[]\n---\n", &decision_schema());
+        assert_eq!(out[0].message, "frontmatter must be a object (got array)");
     }
 
     #[test]

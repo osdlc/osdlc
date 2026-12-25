@@ -11,8 +11,9 @@ decision as it is built, with `tool` standing for the tool's name and `TOOL`
 for its upper-cased stem (`pr-update` → `PR_UPDATE`).
 
 The short version: a checkout you chose (`TOOL_HOME` or `tool dev link`) wins
-everywhere. Otherwise a project that installed the tool runs its own pinned
-copy. Otherwise the copy you typed runs.
+everywhere. Otherwise the copy you typed runs, unless the tool's spec sets
+`projectLayer: true`: then a project that installed the tool runs its own
+pinned copy.
 
 ## The decision at startup
 
@@ -46,7 +47,7 @@ flowchart TD
   proj -- yes --> ownP{"is it the running copy, by real path?"}
   ownP -- no --> node["hand off: the package's bin under node, or bun if its #! says bun"]
   ownP -- yes --> self4["run this copy's main"]
-  proj -- no --> decl{"nothing installed, but the project's package.json lists the package?"}
+  proj -- no --> decl{"project layer on, nothing installed, but the project's package.json lists the package?"}
   decl -- yes --> hint["print the not-installed hint, then run this copy's main"]
   decl -- no --> self5["run this copy's main: local"]
 ```
@@ -61,8 +62,7 @@ Notes on the diagram:
 - A checkout runs from source, so before handing off the hook checks that
   its dependencies are installed (see step 5 below). A project copy is not
   checked: it is an install, which its package manager completed.
-- `tool dev …` never hands off and never looks at the project: it changes
-  your own link, wherever you stand. `--version` and `--where` do hand off, so
+- `tool dev …` never hands off, wherever you stand: it manages your own link. `--version` and `--where` do hand off, so
   they describe the copy that would really run in that directory.
 
 ## One run, step by step
@@ -88,10 +88,12 @@ back, in order. Each step either finishes the run or passes to the next.
    - **cwd**, only when the spec sets `cwdLayer`: a checkout of this tool is
      at or above the working directory.
    - **link**: `tool dev link` wrote a checkout path to the link file.
-   - **project**, only when the spec sets `packageName`: a `node_modules`
-     above the working directory holds that package with a bin for this tool.
-   - **local**: none of the above. When the project's `package.json` lists
-     the package but it is not installed, the hook prints a one-line hint.
+   - **project**, only when the spec sets `packageName` and
+     `projectLayer: true`: a `node_modules` above the working directory holds
+     that package with a bin for this tool.
+   - **local**: none of the above. With the project layer on, when the
+     project's `package.json` lists the package but it is not installed, the
+     hook prints a one-line hint.
 
    A suppressor turns off cwd, link and project. A layer that names the copy
    already running counts as local. For env, cwd and link the hook then
@@ -136,6 +138,8 @@ back, in order. Each step either finishes the run or passes to the next.
    with it.
 
 ## One hand-off
+
+This one is to a project's copy, for a tool whose spec sets `projectLayer: true`.
 
 ```mermaid
 sequenceDiagram
@@ -187,8 +191,8 @@ project's `node_modules` copy, which is itself.
 
 ## Running through npx, node or deno
 
-- **npx, `pnpm exec`, bunx** already run the project's copy. When that copy's
-  hook reaches the project layer, it finds itself and runs, so there is no
+- **npx, `pnpm exec`, bunx** run the project's copy, with the project layer on
+  or off. When it is on, that copy's hook finds itself and runs, so there is no
   hop. An npx copy in its temporary cache, with no project copy installed,
   also runs itself.
 - **The dev layers still apply under npx.** A `TOOL_HOME`, a checkout above
@@ -213,7 +217,7 @@ project's `node_modules` copy, which is itself.
 | 1 | env | `TOOL_HOME=<absolute checkout path>` | unset it; a relative path is ignored | that checkout's source entry under bun (or node, with `runtime: 'node'`) |
 | 2 | cwd | the spec sets `cwdLayer: true` and you stand inside a checkout | `TOOL_CWD_DEV=0`, a suppressor, or the spec leaves it off (the default) | that checkout's source entry under the spec's runtime |
 | 3 | link | `tool dev link <checkout>` | `tool dev off`, or a suppressor | the linked checkout's source entry under the spec's runtime; when it is gone and the spec sets `onDeadLink: 'newest-surviving'`, the newest earlier checkout that survives |
-| 4 | project | the spec sets `packageName` and a project above the cwd has it in `node_modules` | `TOOL_PROJECT=0`, `projectLayer: false` in the spec, or a suppressor | the package's `bin` file under node (or bun, when its `#!` line says bun), run by its path |
+| 4 | project | the spec sets `packageName` and `projectLayer: true`, and a project above the cwd has the package in `node_modules` | `TOOL_PROJECT=0`, a suppressor, or the spec leaves it off (the default) | the package's `bin` file under node (or bun, when its `#!` line says bun), run by its path |
 | 5 | local | none of the above | never | this copy |
 
 The project copy is the nearest `<dir>/node_modules/<packageName>` above the
@@ -246,8 +250,8 @@ The line goes to stderr, before the child's own output, and looks like
   `tool: running …/bin/tool.js (project install at …/node_modules/@acme/tool, 2.0.0; this install is 1.4.0)`;
 - never when this copy runs (local), and never with `TOOL_QUIET=1`.
 
-When the project's `package.json` lists the package but nothing is installed,
-this copy runs and prints one line:
+With the project layer on, when the project's `package.json` lists the package
+but nothing is installed, this copy runs and prints one line:
 `tool: this project depends on @acme/tool but it is not installed; running the global copy. Run your package manager's install.`
 
 ## What `--where` says for each layer
@@ -260,7 +264,7 @@ line names the layer. The `file` and `from` lines say where that copy is.
 | env | `chosen by env ($TOOL_HOME)` |
 | cwd | `chosen by cwd (a checkout above the working directory)` |
 | link | `chosen by link (/home/me/.config/tool/home)` |
-| project | `chosen by project install (/work/app/node_modules/@acme/tool)` |
+| project, when the spec has it on | `chosen by project install (/work/app/node_modules/@acme/tool)` |
 | local, an install | `chosen by this install (no devlink layer selected another)` |
 | local, a checkout | `chosen by this checkout (no devlink layer selected another)` |
 | bash launcher's own checkout | `chosen by local (the launcher's own checkout; no devlink layer selected another)` |
@@ -321,7 +325,8 @@ There are two ways to write one:
      (`TOOL_HOME` and the rest).
    - `marker`: a file, relative to the checkout root, that only this tool's
      checkout has (usually its source entry, `src/cli.ts`).
-   - `packageName`: the npm name; it turns the project layer on.
+   - `packageName`: the npm name. A checkout's `package.json` must have this
+     name, and the project layer looks for it.
    - `entry`: the source file a hand-off runs, relative to the checkout
      (defaults to `marker`).
    - `runtime`: `node` when the source runs under node (a `.ts` entry needs
@@ -336,6 +341,9 @@ There are two ways to write one:
      that your link never changes the code it runs.
    - `cwdLayer`: leave it off unless working inside the checkout without a
      link is a daily need.
+   - `projectLayer`: leave it off unless people run the tool only in projects
+     they trust. With it on, the global command runs the copy in the
+     `node_modules` of the repository you stand in.
    - `onDeadLink`: leave it off (`'local'`) so a deleted checkout runs the
      install; `'newest-surviving'` runs the newest earlier checkout instead.
 2. **Call runMain with the hook** in the bin's module:
@@ -346,6 +354,7 @@ There are two ways to write one:
 4. **Write the tests:**
    - the package folder is a checkout of the tool (`isCheckout`) and its
      parent folder is not, so the `marker` is right;
+   - the spec does not set `projectLayer`, unless you chose to turn it on;
    - `tool --version` prints `tool <version>` from package.json;
    - `tool dev status` runs and no test hands off: give each test its own
      `HOME`, and unset `TOOL_HOME`, so a link you set while developing never
@@ -462,7 +471,7 @@ instead of `require()`, because
 
 | Tool | HOME env | own checkout | dev link | project install | global | loop guard | version warning | says which copy runs |
 |---|---|---|---|---|---|---|---|---|
-| devlink | yes | yes, opt-in | yes | yes, by execve (spawn on Windows) | yes | env var and real path | when versions differ | `--where`, `dev status` |
+| devlink | yes | yes, opt-in | yes | opt-in, by execve (spawn on Windows) | yes | env var and real path | when versions differ | `--where`, `dev status` |
 | import-local | no | no | no | yes, in process | yes | real path | no | no |
 | webpack-cli | no | no | no | yes, in process | yes | real path | no | no |
 | Angular CLI | no | no | no | yes, in process | yes | in process | global newer | warning only |

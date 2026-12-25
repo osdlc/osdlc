@@ -118,7 +118,7 @@ impl ConstValue {
 /// One compiled schema node. Bounds are `f64` because JSON Schema bounds are numbers.
 #[derive(Debug, Clone)]
 pub enum Schema {
-    /// `type: string` with optional `minLength` / `maxLength` (UTF-16 length) and
+    /// `type: string` with optional `minLength` / `maxLength` (in Unicode code points) and
     /// `pattern`.
     String {
         /// the shortest length
@@ -259,9 +259,10 @@ pub(crate) fn type_name(v: Option<&serde_json::Value>) -> &'static str {
     }
 }
 
-/// The UTF-16 length of a string — JS `.length`, which zod's string bounds measure.
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
+/// The length of a string in Unicode code points, which JSON Schema's and zod's string
+/// bounds measure.
+fn char_len(s: &str) -> usize {
+    s.chars().count()
 }
 
 fn issue(issues: &mut Vec<Issue>, path: &[PathSeg], kind: IssueKind) {
@@ -355,7 +356,7 @@ fn check_string(
         issue(issues, path, IssueKind::InvalidType { expected: "string" });
         return;
     };
-    let len = utf16_len(s) as f64;
+    let len = char_len(s) as f64;
     if let Some(min) = min
         && len < min
     {
@@ -404,7 +405,7 @@ fn check_format(
             },
         );
     }
-    let len = utf16_len(s) as f64;
+    let len = char_len(s) as f64;
     if let Some(min) = min
         && len < min
     {
@@ -441,13 +442,7 @@ fn check_number(
         _ => None,
     };
     let Some(n) = n else {
-        issue(
-            issues,
-            path,
-            IssueKind::InvalidType {
-                expected: if int { "int" } else { "number" },
-            },
-        );
+        issue(issues, path, IssueKind::InvalidType { expected: "number" });
         return;
     };
     // zod's z.int(): a fraction is invalid_type and stops; an integer outside the safe
@@ -491,15 +486,17 @@ fn check_array(
         return;
     };
     let len = items.len() as f64;
-    if let Some(min) = min
-        && len < min
-    {
-        issue(issues, path, IssueKind::TooSmall);
-    }
+    // zod stops at an array above its maximum: no other issue about it or its items.
     if let Some(max) = max
         && len > max
     {
         issue(issues, path, IssueKind::TooBig);
+        return;
+    }
+    if let Some(min) = min
+        && len < min
+    {
+        issue(issues, path, IssueKind::TooSmall);
     }
     for (i, item) in items.iter().enumerate() {
         path.push(PathSeg::Index(i));
@@ -559,7 +556,8 @@ pub enum StringFormat {
     /// Versions 1 to 8, plus the nil and max UUIDs.
     Uuid,
     Hostname,
-    /// An ISO date and time in UTC: a trailing `Z` is required, seconds are optional.
+    /// An ISO date and time in UTC: seconds and a trailing `Z` are required, a fraction is
+    /// optional.
     Datetime,
     /// An ISO date, leap years included.
     Date,
@@ -576,6 +574,7 @@ pub enum StringFormat {
     Cuid2,
     Ulid,
     Base64,
+    /// One or more emoji, and nothing else. A digit, `#` or `*` counts only in a keycap.
     Emoji,
     /// An E.164 phone number: `+`, then 7 to 15 digits.
     E164,
@@ -635,7 +634,7 @@ impl StringFormat {
             .is_match(s),
             StringFormat::Hostname => is_hostname(s),
             StringFormat::Datetime => re!(&format!(
-                "^{DATE_SOURCE}T(?:{TIME_SOURCE}(?:Z))$"
+                r"^{DATE_SOURCE}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?Z$"
             ))
             .is_match(s),
             StringFormat::Date => re!(&format!("^{DATE_SOURCE}$")).is_match(s),
@@ -654,13 +653,18 @@ impl StringFormat {
             StringFormat::Nanoid => re!(r"^[a-zA-Z0-9_-]{21}$").is_match(s),
             StringFormat::Cuid => re!(r"^[cC][0-9a-z]{6,}$").is_match(s),
             StringFormat::Cuid2 => re!(r"^[0-9a-z]+$").is_match(s),
-            StringFormat::Ulid => re!(r"^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$").is_match(s),
+            StringFormat::Ulid => re!(r"^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$").is_match(s),
             StringFormat::Base64 => re!(
                 r"^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
             )
             .is_match(s),
-            StringFormat::Emoji => re!(r"^(\p{Extended_Pictographic}|\p{Emoji_Component})+$")
-                .is_match(s),
+            // zod's lookahead: an `Emoji_Component`, such as a digit, needs a pictograph, a
+            // regional indicator or a keycap somewhere in the string.
+            StringFormat::Emoji => {
+                re!(r"^[\p{Extended_Pictographic}\p{Emoji_Component}]+$").is_match(s)
+                    && re!(r"[\p{Extended_Pictographic}\p{Regional_Indicator}\x{20E3}]")
+                        .is_match(s)
+            }
             StringFormat::E164 => re!(r"^\+[1-9][0-9]{6,14}$").is_match(s),
         }
     }
@@ -692,8 +696,8 @@ fn is_cidrv6(s: &str) -> bool {
     canonical && is_ipv6(address)
 }
 
-/// zod's practical email: `/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/`
-/// — the two lookaheads (no leading dot, no `..`) hand-coded.
+/// zod's practical email: `/^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/`,
+/// with its rule for dots in the local part (none first or last, no `..`) hand-coded.
 fn is_email(s: &str) -> bool {
     if s.starts_with('.') || s.contains("..") {
         return false;
@@ -879,6 +883,36 @@ mod tests {
         assert_eq!(issues[0].path, vec![PathSeg::Index(1)]);
     }
 
+    // zod stops at an array above its maximum.
+    #[test]
+    fn an_array_above_its_maximum_has_that_one_issue() {
+        let a = Schema::Array {
+            of: Box::new(Schema::Boolean),
+            min: Some(1.0),
+            max: Some(2.0),
+        };
+        assert_eq!(
+            kinds(&a, &json!([1, 2, 3])),
+            vec![Issue {
+                path: vec![],
+                kind: IssueKind::TooBig
+            }]
+        );
+        assert_eq!(kinds(&a, &json!([1, 2])).len(), 2);
+    }
+
+    #[test]
+    fn string_bounds_count_code_points() {
+        let s = Schema::String {
+            min: Some(2.0),
+            max: Some(3.0),
+            pattern: None,
+        };
+        assert_eq!(kinds(&s, &json!("🚀"))[0].kind, IssueKind::TooSmall);
+        assert!(s.safe_parse(Some(&json!("🚀🚀🚀"))).is_ok());
+        assert_eq!(kinds(&s, &json!("🚀🚀🚀🚀"))[0].kind, IssueKind::TooBig);
+    }
+
     // zod's z.int(): a fraction is invalid_type and stops; an unsafe integer is too_big or
     // too_small, and the bounds are still checked.
     #[test]
@@ -895,6 +929,10 @@ mod tests {
                 path: vec![],
                 kind: IssueKind::InvalidType { expected: "int" }
             }]
+        );
+        assert_eq!(
+            kinds(&n, &json!("5"))[0].kind,
+            IssueKind::InvalidType { expected: "number" }
         );
         assert_eq!(kinds(&n, &json!(-1))[0].kind, IssueKind::TooSmall);
         assert_eq!(kinds(&n, &json!(11))[0].kind, IssueKind::TooBig);
@@ -937,10 +975,10 @@ mod tests {
     }
 
     #[test]
-    fn datetime_requires_utc_z_and_allows_optional_seconds() {
+    fn datetime_requires_seconds_and_utc_z() {
         let f = StringFormat::Datetime;
         assert!(f.is_match("2024-01-02T03:04:05Z"));
-        assert!(f.is_match("2024-01-02T03:04Z")); // seconds optional (zod v4 default)
+        assert!(!f.is_match("2024-01-02T03:04Z")); // RFC 3339 needs seconds
         assert!(f.is_match("2024-01-02T03:04:05.123Z"));
         assert!(!f.is_match("2024-01-02T03:04:05")); // no offset → Z required
         assert!(!f.is_match("2024-01-02T03:04:05+02:00")); // offset off by default
@@ -1004,6 +1042,13 @@ mod tests {
         assert!(!StringFormat::E164.is_match("+04155550132"));
         assert!(StringFormat::Emoji.is_match("🎉"));
         assert!(!StringFormat::Emoji.is_match("x"));
+        for keycap_or_flag in ["1\u{FE0F}\u{20E3}", "🇫🇷", "👍🏽"] {
+            assert!(StringFormat::Emoji.is_match(keycap_or_flag));
+        }
+        for component in ["3", "#", "*", "\u{FE0F}", "\u{200D}"] {
+            assert!(!StringFormat::Emoji.is_match(component), "{component:?}");
+        }
+        assert!(!StringFormat::Ulid.is_match("81ARZ3NDEKTSV4RRFFQ69G5FAV")); // over 128 bits
     }
 
     // v2 composition: one string schema carries a named format AND bounds AND

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `LinkGraph` and `FrontmatterIndex` no longer show older content after calls
+  that ran at the same time. Under a file watch it could stay for up to 60 s.
+  - A refresh whose walk an apply (or `FrontmatterIndex::invalidate`)
+    overtook walks again. Its result was dropped, so after `refresh_now` a
+    caller did not see its own edit.
+  - Of two refreshes, the one that started first no longer overwrites the
+    result of the other.
+  - An apply reads again when a refresh finished while it ran. It put back
+    what it had read before.
+
+  After three tries the next refresh walks.
+- A failed walk is not hidden by a later `set_watched`, nor by a clock that
+  steps back. The next refresh reused the last good sweep, as if it had not
+  failed.
+- `LinkGraph::inbound` gives each edge its own target. For two links of one
+  kind on a line, such as `[[Alpha]] and [[Beta]]`, both edges had the first
+  link's target.
+- `GraphStats::resolvable` counts files, as documented. It counted the path
+  suffixes in the link index, so a file in a folder counted more than once.
+- `note_title` and `IndexedNote::title` drop one `.md`, in any case:
+  `README.MD` is `README` and `a.md.md` is `a.md`. They gave `README.MD` and
+  `a`.
+- Reading a note takes time in proportion to its length. The lines before a
+  link were counted anew for each link, which took 12 s for a note of 1 MB
+  with 40,000 links.
+
 ## [0.7.5](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.4...markdown-corpus/v0.7.5) - 2026-12-24
 
 ### Other

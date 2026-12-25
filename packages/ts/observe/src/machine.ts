@@ -36,6 +36,15 @@ export interface MachineProbe {
   hostname(): string
 }
 
+/** The working directory, or `/` when it is gone (a removed worktree) and `process.cwd()` throws. No probe depends on it. */
+function cwdOrRoot(): string {
+  try {
+    return process.cwd()
+  } catch {
+    return '/'
+  }
+}
+
 const LIVE_PROBE: MachineProbe = {
   platform: platform(),
   readFile(path) {
@@ -48,11 +57,17 @@ const LIVE_PROBE: MachineProbe = {
   run(argv) {
     // The cwd may be a repository, so a bare name runs only from an absolute PATH entry.
     const runner = spawnRunner(argv[0] ?? '', { absolutePathOnly: true })
-    const result = runner.run(argv.slice(1), { cwd: process.cwd(), timeoutMs: 5000 })
+    const result = runner.run(argv.slice(1), { cwd: cwdOrRoot(), timeoutMs: 5000 })
     return result.exitCode === 0 ? result.stdout : null
   },
   hostname: () => hostname(),
 }
+
+/**
+ * What systemd writes in the machine-id file of a system image whose id is set
+ * on first boot. It is the same on every machine, so it is no id.
+ */
+const UNINITIALIZED = 'uninitialized'
 
 /** The platform's own machine UUID, or `null` when it cannot be read. */
 function platformUuid(probe: MachineProbe): string | null {
@@ -62,9 +77,11 @@ function platformUuid(probe: MachineProbe): string | null {
     return clean(out?.match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/)?.[1])
   }
   if (probe.platform === 'linux') {
-    return (
-      clean(probe.readFile('/etc/machine-id')) ?? clean(probe.readFile('/var/lib/dbus/machine-id'))
-    )
+    const id = (path: string) => {
+      const text = clean(probe.readFile(path))
+      return text === UNINITIALIZED ? null : text
+    }
+    return id('/etc/machine-id') ?? id('/var/lib/dbus/machine-id')
   }
   if (probe.platform === 'win32') {
     const out = probe.run([
@@ -91,10 +108,19 @@ function platformUuid(probe: MachineProbe): string | null {
  * every machine's id.
  */
 export function deriveMachineId(probe: MachineProbe): string {
-  const uuid = platformUuid(probe)
-  const seed = uuid !== null ? `sdlc-machine:${uuid}` : `sdlc-machine-host:${probe.hostname()}`
-  return `m-${createHash('sha256').update(seed).digest('hex').slice(0, 16)}`
+  return derive(probe).id
 }
+
+/** The id, and whether it came from the platform UUID rather than the hostname. */
+function derive(probe: MachineProbe): { id: string; fromUuid: boolean } {
+  const uuid = platformUuid(probe)
+  if (uuid !== null) return { id: idOfUuid(uuid), fromUuid: true }
+  return { id: idOfSeed(`sdlc-machine-host:${probe.hostname()}`), fromUuid: false }
+}
+
+const idOfSeed = (seed: string): string =>
+  `m-${createHash('sha256').update(seed).digest('hex').slice(0, 16)}`
+const idOfUuid = (uuid: string): string => idOfSeed(`sdlc-machine:${uuid}`)
 
 const MACHINE_ID_RE = /^m-[0-9a-f]{16}$/
 
@@ -144,22 +170,31 @@ function cacheHostKey(probe: MachineProbe): string {
  * on this host, else {@link deriveMachineId}, which is then written there (mode
  * 0600) with this host's key. This way only the first command probes the
  * platform (which spawns a process on macOS and Windows). The file holds only
- * the derived id and a hash of the hostname, never the hardware UUID. A cache
- * written by another host, or in the older id-only form, is derived again and
- * rewritten. A failed write is ignored.
+ * the derived id and a hash of the hostname, never the hardware UUID. An id
+ * derived from the hostname, because the UUID could not be read, is not
+ * written: one failed probe would otherwise change the machine's id for good.
+ * A cache written by another host, in the older id-only form, or with the id
+ * that `uninitialized` in `/etc/machine-id` used to give, is not read, and is
+ * rewritten once there is an id to write. A failed write is ignored.
  */
 export function resolveMachineId(probe: MachineProbe, cachePath: string | null): string {
   const hostKey = cachePath === null ? '' : cacheHostKey(probe)
   if (cachePath !== null) {
     try {
       const [cached, key] = readFileSync(cachePath, 'utf8').trim().split(/\s+/)
-      if (cached !== undefined && MACHINE_ID_RE.test(cached) && key === hostKey) return cached
+      if (
+        cached !== undefined &&
+        MACHINE_ID_RE.test(cached) &&
+        cached !== idOfUuid(UNINITIALIZED) &&
+        key === hostKey
+      )
+        return cached
     } catch {
       // not cached yet
     }
   }
-  const id = deriveMachineId(probe)
-  if (cachePath !== null) {
+  const { id, fromUuid } = derive(probe)
+  if (cachePath !== null && fromUuid) {
     try {
       mkdirSync(dirname(cachePath), { recursive: true })
       writeFileSync(cachePath, `${id} ${hostKey}\n`, { mode: 0o600 })
@@ -182,8 +217,9 @@ let cachedMachineId: string | undefined
  * file `$XDG_CACHE_HOME/sdlc/machine-id` (default `~/.cache/sdlc/machine-id`).
  * When the cache holds no id written on this host, it probes the platform (it runs `ioreg` on macOS
  * or `reg` on Windows, and reads `/etc/machine-id` on Linux) and writes the
- * cache file. Later calls return the same value. Functions that would call it
- * take an optional machine id, so a caller can avoid the call.
+ * cache file, unless the probe failed and the id is the hostname's. Later calls
+ * return the same value. Functions that would call it take an optional machine
+ * id, so a caller can avoid the call.
  */
 export function machineId(): string {
   cachedMachineId ??=

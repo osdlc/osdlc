@@ -142,6 +142,9 @@ const EXIT_GRACE_MS = 250
  */
 const ABORT_KILL_GRACE_MS = 1000
 
+/** The `error` of a run that its `signal` stopped. */
+const ABORT_MESSAGE = 'The operation was aborted'
+
 /**
  * The default {@link AsyncCommandRunner}: runs `binary` with `spawn`. The
  * promise never rejects for a failed command. A missing binary, a timeout or
@@ -280,7 +283,20 @@ function runAsync(
     const cap = normalizeOutputCap(opts.maxOutputBytes) ?? Infinity
     const prepared = prepareSpawn('spawn', binary, argv, opts, options)
     if ('refusal' in prepared) {
-      resolve(emptyStdout(spawnFailure(prepared.refusal), bytes))
+      // An abort settles a run before a failed spawn is reported, so a signal
+      // that is already aborted wins over a refusal too.
+      const refused: CommandResult =
+        opts.signal?.aborted === true
+          ? {
+              exitCode: 1,
+              neverExited: true,
+              reason: 'abort',
+              stdout: '',
+              stderr: '',
+              error: ABORT_MESSAGE,
+            }
+          : spawnFailure(prepared.refusal)
+      resolve(emptyStdout(refused, bytes))
       return
     }
     const { plan } = prepared
@@ -365,7 +381,7 @@ function runAsync(
         abortKillTimer = setTimeout(hardKill, ABORT_KILL_GRACE_MS)
       }
       if (exited !== undefined) finish(exited, stdinError?.message)
-      else finish({ exitCode: 1, neverExited: true, reason: 'abort' }, 'The operation was aborted')
+      else finish({ exitCode: 1, neverExited: true, reason: 'abort' }, ABORT_MESSAGE)
     }
     const out = capture(bytes)
     const err = capture(false)

@@ -69,13 +69,21 @@ fn js_number(x: f64) -> String {
         return "0".into();
     }
     // `{:e}` gives the shortest digit count k that round-trips. Several k-digit
-    // candidates can round-trip near the top of a binade; JavaScript takes the
-    // exactly rounded one (ties to even), which Rust's precision form gives.
+    // numbers can round-trip; JavaScript takes the one closest to x (ties to
+    // even), which Rust's precision form gives. The exception is a power of two:
+    // the doubles below it are twice as close as the ones above, so the closest
+    // k-digit number can lie below x and read back as the double before it. Then
+    // `{:e}` has the closest of those that round-trip.
     let shortest = format!("{:e}", x.abs());
     let k = shortest
         .split_once('e')
         .map_or(1, |(m, _)| m.chars().filter(char::is_ascii_digit).count());
-    let sci = format!("{:.*e}", k - 1, x.abs());
+    let rounded = format!("{:.*e}", k - 1, x.abs());
+    let sci = if rounded.parse() == Ok(x.abs()) {
+        rounded
+    } else {
+        shortest
+    };
     let (mantissa, exp) = sci.split_once('e').expect("{:e} has an exponent");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     let k = i32::try_from(digits.len()).expect("a double has at most 17 digits");
@@ -115,5 +123,16 @@ mod tests {
     fn negative_zero_is_written_as_zero() {
         let value = serde_json::from_str("[-0, -0.0]").expect("valid JSON");
         assert_eq!(canonical_json(&value), "[0,0]");
+    }
+
+    #[test]
+    fn every_power_of_two_reads_back_as_itself() {
+        // 2^-1074, the smallest double, to 2^1023, the largest power of two.
+        let subnormal = (0..52).map(|bit| 1u64 << bit);
+        let normal = (1..=2046u64).map(|exponent| exponent << 52);
+        for x in subnormal.chain(normal).map(f64::from_bits) {
+            let json = canonical_json(&x.into());
+            assert_eq!(json.parse(), Ok(x), "{x:e} was written as {json}");
+        }
     }
 }

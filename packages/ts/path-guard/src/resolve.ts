@@ -32,7 +32,8 @@ export const platformPath = WINDOWS ? win32 : posix
 export interface Resolver {
   /**
    * `path` with every symlink resolved: absolute, with no `.` or `..` segment.
-   * Must throw when `path` does not exist. When `path` resolves, so must each
+   * Must throw when `path` does not exist, and an error with the `code`
+   * `ENAMETOOLONG` when it cannot tell because a path is too long. When `path` resolves, so must each
    * of its leading parts.
    */
   realpath(path: string): string
@@ -40,7 +41,7 @@ export interface Resolver {
    * The target text of the symlink at `path`, unresolved. Must throw when
    * `path` is not a symlink. The guard asks only about a path whose parent
    * resolves and which does not, so it can follow a dangling link to where its
-   * target lands.
+   * target lands. The code `ENAMETOOLONG` means here what it does for `realpath`.
    */
   readlink(path: string): string
 }
@@ -75,6 +76,16 @@ const CALLS_PER_PART = 4
 /** Thrown inside a walk once its {@link Calls} are spent. */
 const OUT_OF_CALLS = Symbol('out of resolver calls')
 
+/**
+ * What {@link existingPrefix} answers when a path or its real path is longer
+ * than the operating system takes. Such a path can exist. The kernel opens a short path
+ * whose links lead below `PATH_MAX`, but no resolver can say where that is.
+ * Read as missing, the rest of the path would be kept as written, a link out
+ * of the root included, and a `..` would fold as text and land elsewhere than
+ * the kernel does.
+ */
+export const TOO_LONG = Symbol('path is too long')
+
 /** Thrown inside a walk when the resolver gives an answer that is not canonical. */
 const NOT_CANONICAL = Symbol('resolver answer is not canonical')
 
@@ -91,13 +102,14 @@ interface Calls {
  * against the spelling. On Windows every `..` folds as text first, as Windows
  * does. A dangling symlink is followed to its target. The answer holds no `..`.
  *
- * Returns null when the walk follows more than {@link MAX_LINK_HOPS} links or
- * would spend more resolver calls than a fixed allowance per link plus a few
+ * Returns {@link TOO_LONG} when the resolver fails with the code
+ * `ENAMETOOLONG`. Returns null when the walk follows more than
+ * {@link MAX_LINK_HOPS} links or would spend more resolver calls than a fixed allowance per link plus a few
  * per segment of `path`. Returns the empty path, which no caller takes as
  * absolute, when the resolver gives an answer that is not canonical: relative,
  * or with a `.` or `..` segment.
  */
-export function existingPrefix(resolver: Resolver, path: string): string | null {
+export function existingPrefix(resolver: Resolver, path: string): string | null | typeof TOO_LONG {
   const calls = {
     resolver,
     left: CALLS_PER_HOP * (MAX_LINK_HOPS + 1) + CALLS_PER_PART * parts(path).length,
@@ -106,6 +118,7 @@ export function existingPrefix(resolver: Resolver, path: string): string | null 
     return walk(calls, path, 0)
   } catch (error) {
     if (error === OUT_OF_CALLS) return null
+    if (error === TOO_LONG) return TOO_LONG
     if (error === NOT_CANONICAL) return ''
     throw error
   }
@@ -309,11 +322,21 @@ function spend(calls: Calls): Resolver {
   return calls.resolver
 }
 
+/**
+ * Whether a resolver's `error` says that a path is too long. Not on Windows,
+ * which folds a `..` as text itself, and where the Rust crate cannot tell this
+ * error from the one for a character no name can hold.
+ */
+function isTooLong(error: unknown): boolean {
+  return !WINDOWS && error instanceof Error && 'code' in error && error.code === 'ENAMETOOLONG'
+}
+
 function tryReadlink(calls: Calls, path: string): string | null {
   const resolver = spend(calls)
   try {
     return slash(resolver.readlink(path))
-  } catch {
+  } catch (error) {
+    if (isTooLong(error)) throw TOO_LONG
     return null
   }
 }
@@ -324,7 +347,8 @@ function tryRealpath(calls: Calls, path: string): string | null {
   let real: string
   try {
     real = slash(resolver.realpath(path))
-  } catch {
+  } catch (error) {
+    if (isTooLong(error)) throw TOO_LONG
     return null
   }
   if (!canonical(real)) throw NOT_CANONICAL
