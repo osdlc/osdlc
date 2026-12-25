@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.19.1",
+  "referenceVersion": "0.19.2",
   "sections": {
     "template_refusal": {
       "description": "Why a template's args cannot take a choice, or `null`.",

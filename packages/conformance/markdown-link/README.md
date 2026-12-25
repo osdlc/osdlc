@@ -17,7 +17,7 @@ leaks into the file. Write a new case's `input` by hand, then run
 
 ```sh
 cd packages/rust
-cargo run -p markdown-link --example conformance-write
+cargo run -p markdown-link --example markdown-link-conformance-write
 ```
 
 to write its `expect`. Never write that by hand.

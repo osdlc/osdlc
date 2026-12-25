@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-25
+
+### Changed
+
+- 2a1a69e: Fixed in `walkManifests`, `buildDependencyGraph`, `applyContainment` and `buildSystemGraph`, in the Rust crate too. Detection reads the manifests, so its `PackageJsonFact` and `CargoFact` change as well:
+
+  - A `package.json` that starts with a byte-order mark is read. It was reported as malformed.
+  - A crate with `publish = { workspace = true }` is private when `[workspace.package]` says so. `CargoFact` has two new optional fields for it, `inheritsPublish` and `workspacePrivate`.
+  - A pnpm alias, `"bar": "workspace:foo@*"`, goes by the package it points at, `foo`, so its edge is no longer missing.
+  - `"foo": "npm:^1.2.3"`, a version range as Yarn allows it, goes by `foo`. It went by `^1.2.3`.
+  - A crate that still has `[project]`, the old name of `[package]`, has its name, version, description and `publish`.
+  - `main` or `types` ending in `.mts` or `.cts` marks a package as TypeScript.
+  - A package or a directory named `repo:root`, `external:node` or `external:rust` no longer shares an id with the node the containment tree adds.
+- Updated dependencies:
+  - @osdlc/command-seam@0.16.3
+  - @osdlc/path-guard@0.3.3
+  - @osdlc/typed-git@0.25.3
+
+### Fixed
+
+- 142a9c5: `runners.collectAndStore` and `runners.collectAndCache` no longer store a runner that had a tool killed by its timeout or by a signal, or that answered while command-seam's `installGroupSignalForwarding` was stopping the host. Such a runner can still answer from the files alone, as just does, without docs or parameters, and that partial answer was read back as fresh. An earlier entry for the runner stays.
+- 8bcf8d1: `runners.collectAndStore` and `runners.collectAndCache` no longer store a runner that had not answered when `signal` aborted. A runner whose tool was killed by the abort can still answer from the files alone, as just does, without docs or parameters, and that partial answer was read back as fresh. An earlier entry for the runner stays, and runners that had answered are still stored.
+
+### Security
+
+- a0c3dfc: a custom tool can no longer start a program through `ctx.runner(...)` when `allowExec` is false, as the documentation already said. A `parse` runner could during `runners.collect`, `collectAndCache` and `collectAndStore`, a hook manager's `hooks` reader could too, and a `describe` function could during `detect` when its tool declares a probe timeout. Such a call now fails as a missing binary would. The built-in tools check `ctx.allowExec` or are withheld, and were not affected.
+
 ## [0.12.1] - 2026-12-23
 
 ### Changed

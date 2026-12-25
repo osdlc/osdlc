@@ -148,7 +148,7 @@ This crate is the layer under such an editor.
 algorithm. Both are checked against one conformance suite,
 `packages/conformance/frontmatter-lossless/suite.json` in the repository, and
 this crate is its reference: `cargo run -p frontmatter-lossless --example
-conformance-write` writes its expected values. The suite states offsets in
+frontmatter-lossless-conformance-write` writes its expected values. The suite states offsets in
 UTF-8 bytes, as this crate gives them. The TypeScript package's offsets are
 UTF-16 code units, and its tests convert them before comparing.
 
