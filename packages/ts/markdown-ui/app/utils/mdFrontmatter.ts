@@ -22,7 +22,14 @@ export type MdPropertyKind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 
 const MD_DATE_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
 
-/** @experimental */
+/**
+ * The kind of a parsed frontmatter value, for choosing how to show it. A list is
+ * `list` only when every item is a string; an empty list is `list` too. A date
+ * is a string such as `2026-08-02`, with or without a time. `null` and
+ * `undefined` are `text`.
+ *
+ * @experimental
+ */
 export function mdInferKind(value: unknown): MdPropertyKind {
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return 'number'
@@ -89,7 +96,14 @@ function parseMapping(yamlText: string): { mapping: Record<string, unknown>; ord
   }
 }
 
-/** @experimental */
+/**
+ * One frontmatter property, ready to display. {@link mdFrontmatterRows} returns
+ * these, and the default slot of `MdFrontmatterPanel` receives them as `rows`.
+ * `day` and `suffix` are the two parts that {@link mdDateParts} returns, for a
+ * `date` row.
+ *
+ * @experimental
+ */
 export interface MdFrontmatterRow {
   key: string
   value: unknown

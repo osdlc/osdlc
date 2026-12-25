@@ -17,7 +17,13 @@ import { EditorSelection, type EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { anchorContext, enclosing, removeLinkAt, setLinkAt } from '@osdlc/markdown-editor'
 
-/** @experimental */
+/**
+ * The kind of a link and the document offsets of its whole markup, brackets
+ * included. {@link mdLinkAtCursor} returns it. The offsets hold only for the
+ * editor state they were read from, so read them again after an edit.
+ *
+ * @experimental
+ */
 export interface MdLinkRange {
   kind: 'wikilink' | 'markdown'
   from: number

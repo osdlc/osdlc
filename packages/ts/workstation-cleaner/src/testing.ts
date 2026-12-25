@@ -1,5 +1,5 @@
 /**
- * `@osdlc/workstation-cleaner/testing` (D9): what a plugin's own tests need, kept
+ * `@osdlc/workstation-cleaner/testing`: what a plugin's own tests need, kept
  * out of the main entry so production code never imports it.
  *
  * - `fakeContext` is a hook's context with defaults.
@@ -211,7 +211,7 @@ function notJson(value: unknown, at: string): string | null {
  * - every path candidate is inside the plugin's roots or the targets, or is
  *   one of its self roots;
  * - the ids, and each candidate's evidence, are the same in both surveys;
- * - candidates and objections hold only what JSON keeps (D14), and a plan of
+ * - candidates and objections hold only what JSON keeps, and a plan of
  *   them reads back from JSON;
  * - `delete`, given one of its own path candidates whose folder was moved
  *   outside its roots and the targets and replaced by a symlink to it, throws

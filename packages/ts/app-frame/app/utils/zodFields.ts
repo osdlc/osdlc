@@ -1,12 +1,13 @@
 // Turns a zod object schema into flat field specs that ShellConfigNoteForm
 // can render. Pure function: it never imports zod, it just walks the schema's
-// `._def` structure (zod v3 typeName tags, with a fallback for the zod v4
-// `type` tags vault-contracts' schemas carry). Anything it doesn't recognize
-// degrades to a raw-JSON field.
+// `._def` structure (zod v3 typeName tags, with a fallback for zod v4's `type`
+// tags). Anything it doesn't recognize degrades to a raw-JSON field.
 
 import { schemaFormWords } from '@osdlc/ui/src/index.ts'
 
 /**
+ * One field of a settings form, as {@link zodToFields} reads it from a schema.
+ *
  * @experimental
  */
 export type FieldSpec = {
@@ -53,6 +54,14 @@ export function unlabeledKeys(shape: any, labels: Readonly<Record<string, string
 }
 
 /**
+ * Turn a zod object schema, or its `.shape`, into form fields, one for each key
+ * and in the same order. It reads zod 3 and zod 4 schemas.
+ *
+ * A string whose key ends in a word such as `password`, `token` or `apiKey`
+ * becomes a `password` field. A type with no control of its own becomes a
+ * `json` field. A key with a default counts as optional. The label comes from
+ * `labels`, else from the words of the key.
+ *
  * @experimental
  */
 export function zodToFields(

@@ -139,7 +139,9 @@ and type from semantic design tokens, so a theme is a token swap and not a compo
   path, for example `@osdlc/ui/src/index.ts` for the headless entry.
 - **Breaking:** the Storybook entries and the stories are no longer part of the package.
 - **Breaking:** the product-specific components `DNotesDisclosure`, `DPathChange`,
-  `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package.
+  `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners` are not part of the package. (0.13.0
+  added them back as `DsPathChange`, `DsPathChangeTree`, `DsAttachmentView` and
+  `DsFileSaveBanners`, with `DsDisclosure` in place of `DNotesDisclosure`.)
 - Stored appearance and confirmation preferences use the key prefix `osdlc-ui.`. An app that saved
   them under another prefix calls `setLegacyStoragePrefix('<old prefix>')` once, and a value under
   the old key is then read once and copied. With no prefix set, nothing migrates.

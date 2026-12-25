@@ -18,14 +18,28 @@ import { fileURLToPath } from 'node:url'
 import { byName, realOr } from '../helpers.ts'
 import { DescriptorError, PLUGIN_NAME, readDescriptorFile, type Descriptor } from './schema.ts'
 
-/** The package's own descriptors: `descriptors/` beside `src/` and `dist/`. */
+/**
+ * The package's own descriptors: `descriptors/` beside `src/` and `dist/`.
+ *
+ * @experimental
+ */
 export const SHIPPED_DESCRIPTORS = fileURLToPath(new URL('../../descriptors/', import.meta.url))
 
 /** The extensions read in a descriptor folder; the reader takes YAML and JSON. */
 const DESCRIPTOR_EXTENSIONS = ['.yaml', '.yml', '.json'] as const
 
+/**
+ * Where a descriptor came from: the package's own folder, the user's folder, or a `--descriptor` file.
+ *
+ * @experimental
+ */
 export type DescriptorSource = 'shipped' | 'user' | 'flag'
 
+/**
+ * The places {@link loadDescriptors} and {@link findDescriptors} read descriptors from.
+ *
+ * @experimental
+ */
 export interface DescriptorSources {
   /** The shipped folder. Default: {@link SHIPPED_DESCRIPTORS}. */
   shipped?: string | undefined
@@ -35,7 +49,11 @@ export interface DescriptorSources {
   flag?: readonly string[] | undefined
 }
 
-/** The descriptor a run uses for one name. */
+/**
+ * The descriptor a run uses for one name.
+ *
+ * @experimental
+ */
 export interface LoadedDescriptor {
   name: string
   source: DescriptorSource
@@ -47,12 +65,20 @@ export interface LoadedDescriptor {
   sha256: string
 }
 
-/** Descriptors that can't be used together: a clash of names, or a file name that is no plugin name. */
+/**
+ * Descriptors that can't be used together: a clash of names, or a file name that is no plugin name.
+ *
+ * @experimental
+ */
 export class DescriptorLoadError extends Error {
   override name = 'DescriptorLoadError'
 }
 
-/** A name whose descriptor can't be used, and why. */
+/**
+ * A name whose descriptor can't be used, and why.
+ *
+ * @experimental
+ */
 export interface DescriptorProblem {
   /** The file's name less its extension: the plugin name it would have. */
   name: string
@@ -62,7 +88,11 @@ export interface DescriptorProblem {
   error: DescriptorError | DescriptorLoadError
 }
 
-/** The descriptors a run can use, and the names whose file can't be used. */
+/**
+ * The descriptors a run can use, and the names whose file can't be used.
+ *
+ * @experimental
+ */
 export interface FoundDescriptors {
   descriptors: LoadedDescriptor[]
   problems: DescriptorProblem[]
@@ -184,6 +214,8 @@ const isProblem = (f: Found | DescriptorProblem): f is DescriptorProblem => 'err
  * not YAML or JSON by its extension, a file that can't be read or is not a descriptor.
  *
  * @throws DescriptorLoadError for a descriptor folder that can't be read
+ *
+ * @experimental
  */
 export function findDescriptors(
   sources: DescriptorSources,
@@ -248,6 +280,8 @@ export function findDescriptors(
  *   folder that can't be read, or a `--descriptor` file that is not YAML or
  *   JSON by its extension
  * @throws DescriptorError for a file the run uses that can't be read or is not a descriptor
+ *
+ * @experimental
  */
 export function loadDescriptors(
   sources: DescriptorSources,

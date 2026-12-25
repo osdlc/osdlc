@@ -51,6 +51,9 @@ export function viewItem(contribution: string, instanceKey = DEFAULT_INSTANCE_KE
 }
 
 /**
+ * Names one detached view: the id of the contributed panel, and which instance
+ * of it.
+ *
  * @experimental
  */
 export interface DetachedViewRef {
@@ -115,6 +118,10 @@ export function resolveWindowClose(
 }
 
 /**
+ * What a detached window tells the main window: `detached`, the view is on
+ * screen; `dock`, take the view back; `closed`, the window went away without
+ * docking.
+ *
  * @experimental
  */
 export type FrameMessageType = 'detached' | 'dock' | 'closed'
@@ -164,6 +171,9 @@ export function isFrameMessage(value: unknown): value is FrameMessage {
 }
 
 /**
+ * What carries the messages between windows: Tauri events, a
+ * `BroadcastChannel`, or nothing. {@link selectFrameBusTransport} chooses.
+ *
  * @experimental
  */
 export type FrameBusTransport = 'tauri' | 'broadcast' | 'none'

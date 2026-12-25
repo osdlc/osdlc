@@ -58,9 +58,9 @@ function register(status: ShellStatusItem, activity: ShellActivityItem) {
 
 const OK: ShellStatusItem = {
   level: 'ok',
-  label: 'All backed up',
+  label: 'All synced',
   detail: 'Every vault is fine.',
-  to: '/apps/backup',
+  to: '/apps/sync',
 }
 const RUNNING: ShellActivityItem = { running: 2, label: 'Activity: 2 running' }
 
@@ -114,7 +114,7 @@ describe('ShellTitlebarReadouts', () => {
     host.querySelector<HTMLButtonElement>('[data-shell-status-pill]')!.click()
     host.querySelector<HTMLButtonElement>('[data-shell-activity]')!.click()
     host.querySelector<HTMLButtonElement>('[data-shell-titlebar-settings]')!.click()
-    expect(pushed).toEqual(['/apps/backup', '/apps/jobs', SETTINGS_ROUTE])
+    expect(pushed).toEqual(['/apps/sync', '/apps/jobs', SETTINGS_ROUTE])
   })
 
   test('the pill detail is real text tied in with aria-describedby', () => {
@@ -139,10 +139,10 @@ describe('ShellTitlebarReadouts', () => {
     const live = host.querySelectorAll('[role="status"]')
     expect(live).toHaveLength(1)
     expect(live[0]!.getAttribute('aria-live')).toBe('polite')
-    expect(live[0]!.textContent).toBe('All backed up. Activity: 2 running')
-    status.value = { level: 'error', label: 'Backup failing' }
+    expect(live[0]!.textContent).toBe('All synced. Activity: 2 running')
+    status.value = { level: 'error', label: 'Sync failing' }
     await nextTick()
-    expect(live[0]!.textContent).toBe('Backup failing. Activity: 2 running')
+    expect(live[0]!.textContent).toBe('Sync failing. Activity: 2 running')
   })
 })
 
@@ -162,24 +162,24 @@ describe('the live region announces only meaningful changes', () => {
     const { a, text } = await liveWith(OK, { running: 2, label: 'Activity: 2 running' })
     a.value = { running: 3, label: 'Activity: 3 running' }
     await nextTick()
-    expect(text()).toBe('All backed up. Activity: 2 running')
+    expect(text()).toBe('All synced. Activity: 2 running')
   })
 
   test('going from running to idle, and back, does', async () => {
     const { a, text } = await liveWith(OK, { running: 2, label: 'Activity: 2 running' })
     a.value = { running: 0, label: 'Activity: nothing running' }
     await nextTick()
-    expect(text()).toBe('All backed up. Activity: nothing running')
+    expect(text()).toBe('All synced. Activity: nothing running')
     a.value = { running: 1, label: 'Activity: 1 running' }
     await nextTick()
-    expect(text()).toBe('All backed up. Activity: 1 running')
+    expect(text()).toBe('All synced. Activity: 1 running')
   })
 
   test('a pill level change does, and a wording-only change does not', async () => {
     const { s, text } = await liveWith(OK, { running: 0, label: 'Activity: nothing running' })
     s.value = { ...OK, label: 'Everything saved' }
     await nextTick()
-    expect(text()).toBe('All backed up. Activity: nothing running')
+    expect(text()).toBe('All synced. Activity: nothing running')
     s.value = { level: 'warn', label: 'Needs attention' }
     await nextTick()
     expect(text()).toBe('Needs attention. Activity: nothing running')
@@ -189,9 +189,9 @@ describe('the live region announces only meaningful changes', () => {
     const { a, text } = await liveWith(OK, { running: 0, label: 'Activity: nothing running' })
     a.value = { running: 0, label: "Activity: can't tell what is running", problem: true }
     await nextTick()
-    expect(text()).toBe("All backed up. Activity: can't tell what is running")
+    expect(text()).toBe("All synced. Activity: can't tell what is running")
     a.value = { running: 0, label: 'Activity: nothing running' }
     await nextTick()
-    expect(text()).toBe('All backed up. Activity: nothing running')
+    expect(text()).toBe('All synced. Activity: nothing running')
   })
 })

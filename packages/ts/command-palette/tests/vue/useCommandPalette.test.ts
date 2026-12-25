@@ -119,7 +119,7 @@ describe('moving and choosing', () => {
       { isComposing: true },
     ])
       expect(press(input, 'ArrowDown', init).defaultPrevented).toBe(false)
-    expect(palette.activeKey.value).toBeNull()
+    expect(palette.activeKey.value).toBe('one')
   })
 
   test('arrows skip disabled rows', () => {
@@ -234,7 +234,7 @@ describe('which row is active', () => {
     expect(palette.activeKey.value).toBe('two')
   })
 
-  test('with ranked rows, new rows or a new query return to the top hit', async () => {
+  test('with ranked rows and no row picked, new rows or a new query return to the top hit', async () => {
     const rows = (...keys: string[]) => [{ items: keys.map((key) => item(key)) }]
     const groups = shallowRef(rows('x', 'y', 'z'))
     const { palette, type } = setup({ groups, filter: 'none', activeKey: ref('z') })
@@ -277,6 +277,235 @@ describe('which row is active', () => {
     host.addEventListener('keydown', () => (searched.value = 'typed'), { capture: true })
     press(input, 'Enter')
     expect(selected).toEqual([['hit', NO_MODIFIERS]])
+  })
+
+  const ranked = (...keys: string[]) => [{ items: keys.map((key) => item(key)) }]
+  const point = (target: HTMLElement) =>
+    target.dispatchEvent(new Event('pointermove', { bubbles: true }))
+
+  describe('mounted already open', () => {
+    test('the first row that can be chosen is active, and Enter chooses it', () => {
+      const groups = [{ items: [item('a', { disabled: true }), item('b')] }]
+      const { input, options, selected } = setup({ groups })
+      expect(options()[1]!.dataset.active).toBe('')
+      press(input, 'Enter')
+      expect(selected).toEqual([['b', NO_MODIFIERS]])
+    })
+
+    test("the caller's active key and query are kept", () => {
+      const { palette } = setup({ activeKey: ref('three'), query: ref('t') })
+      expect(palette.activeKey.value).toBe('three')
+      expect(palette.query.value).toBe('t')
+      expect(setup({ query: ref('t') }).palette.activeKey.value).toBe('two')
+    })
+
+    test('the first row becomes active when rows arrive', async () => {
+      const groups = shallowRef<PaletteGroup[]>([])
+      const activeKey = ref<string | null>(null)
+      setup({ groups, filter: 'none', activeKey })
+      expect(activeKey.value).toBeNull()
+      groups.value = ranked('x', 'y')
+      await nextTick()
+      expect(activeKey.value).toBe('x')
+    })
+
+    test('mounted closed, no row is active until it opens', () => {
+      expect(setup({ open: ref(false) }).palette.activeKey.value).toBeNull()
+    })
+  })
+
+  describe('ranked rows that change after a row was picked', () => {
+    test.each([
+      ['an arrow key', (s: ReturnType<typeof setup>) => void press(s.input, 'ArrowDown')],
+      ['the pointer', (s: ReturnType<typeof setup>) => void point(s.options()[1]!)],
+    ])(
+      'picked by %s, it stays active through a reorder and added rows',
+      async (_by, pickSecond) => {
+        const groups = shallowRef(ranked('a', 'b', 'c'))
+        const view = setup({ groups, filter: 'none' })
+        pickSecond(view)
+        for (const keys of ['cab', 'cabd', 'xcyabd']) {
+          groups.value = ranked(...keys)
+          await nextTick()
+          expect(view.palette.activeKey.value).toBe('b')
+        }
+        press(view.input, 'Enter')
+        expect(view.selected).toEqual([['b', NO_MODIFIERS]])
+      },
+    )
+
+    test('rows that change in the same tick as Enter or an arrow do not lose it', () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, palette, selected } = setup({ groups, filter: 'none' })
+      press(input, 'ArrowDown')
+      groups.value = ranked('b', 'c', 'a')
+      press(input, 'ArrowDown')
+      expect(palette.activeKey.value).toBe('c')
+      groups.value = ranked('x', 'c')
+      press(input, 'Enter')
+      expect(selected).toEqual([['c', NO_MODIFIERS]])
+    })
+
+    test('it holds when the active key is bound to a parent', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, palette } = setup({ groups, filter: 'none', activeKey: lagging('a') })
+      press(input, 'ArrowDown')
+      groups.value = ranked('c', 'a', 'b')
+      await nextTick()
+      await nextTick()
+      expect(palette.activeKey.value).toBe('b')
+    })
+
+    test('once it is gone or disabled, the top hit is active and follows the ranking again', async () => {
+      for (const rows of [
+        ranked('a', 'c'),
+        [{ items: [item('a'), item('b', { disabled: true })] }],
+      ]) {
+        const groups = shallowRef<PaletteGroup[]>(ranked('a', 'b', 'c'))
+        const { input, palette } = setup({ groups, filter: 'none' })
+        press(input, 'ArrowDown')
+        groups.value = rows
+        await nextTick()
+        expect(palette.activeKey.value).toBe('a')
+        groups.value = ranked('b', 'a')
+        await nextTick()
+        expect(palette.activeKey.value).toBe('b')
+      }
+    })
+
+    test('typing forgets it, also for results that arrive later', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, palette, type } = setup({ groups, filter: 'none' })
+      press(input, 'ArrowDown')
+      await type('q')
+      expect(palette.activeKey.value).toBe('a')
+      groups.value = ranked('c', 'b', 'a')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('c')
+    })
+
+    test('another scope forgets it, but a row picked under that scope is kept', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const scope = ref<string | null>('all')
+      const { input, palette } = setup({ groups, filter: 'none', scopes: SCOPES, scope })
+      press(input, 'ArrowDown')
+      scope.value = 'records'
+      await nextTick()
+      groups.value = ranked('c', 'b')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('c')
+      scope.value = 'commands'
+      press(input, 'ArrowDown')
+      groups.value = ranked('x', 'c', 'b')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('b')
+    })
+
+    test('a finger that moves over a row, as when scrolling, changes nothing', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, options, palette } = setup({ groups, filter: 'none' })
+      const touch = (index: number) =>
+        options()[index]!.dispatchEvent(
+          Object.assign(new Event('pointermove'), { pointerType: 'touch' }),
+        )
+      touch(1)
+      expect(palette.activeKey.value).toBe('a')
+      press(input, 'ArrowDown')
+      touch(2)
+      groups.value = ranked('c', 'a', 'b')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('b')
+    })
+
+    test('reopening forgets it', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, open, palette } = setup({ groups, filter: 'none' })
+      press(input, 'ArrowDown')
+      press(input, 'Escape')
+      await nextTick()
+      open.value = true
+      await nextTick()
+      groups.value = ranked('c', 'b', 'a')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('c')
+    })
+
+    test('it scrolls back into view when rows push it away from the arrow keys only', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { input, options } = setup({ groups, filter: 'none' })
+      const scrolled: string[] = []
+      const watchRows = () => {
+        for (const row of options()) row.scrollIntoView = () => scrolled.push(row.textContent!)
+      }
+      press(input, 'ArrowDown')
+      watchRows()
+      groups.value = ranked('a', 'b', 'c', 'd')
+      await nextTick()
+      await nextTick()
+      expect(scrolled).toEqual([])
+      watchRows()
+      groups.value = ranked('d', 'a', 'b', 'c')
+      await nextTick()
+      await nextTick()
+      expect(scrolled).toEqual(['b'])
+      watchRows()
+      point(options()[3]!)
+      groups.value = ranked('c', 'd', 'a', 'b')
+      await nextTick()
+      await nextTick()
+      expect(scrolled).toEqual(['b'])
+    })
+  })
+
+  describe('onBeforeAct', () => {
+    function debounced() {
+      const searched = ref('')
+      const query = ref('')
+      const onBeforeAct = vi.fn(() => void (searched.value = query.value))
+      const groups = () => ranked(...(searched.value ? ['x', 'y', 'z'] : ['a', 'b', 'c']))
+      return { ...setup({ groups, query, filter: 'none', onBeforeAct }), onBeforeAct }
+    }
+
+    test('Enter chooses from the rows it produced', async () => {
+      const { input, selected, type } = debounced()
+      await type('q')
+      press(input, 'Enter')
+      expect(selected).toEqual([['x', NO_MODIFIERS]])
+    })
+
+    test('an arrow, or a button that calls move, steps from the top hit it produced', async () => {
+      for (const act of ['arrow', 'move']) {
+        const { input, palette, type } = debounced()
+        await type('q')
+        if (act === 'arrow') press(input, 'ArrowDown')
+        else palette.move(1)
+        expect(palette.activeKey.value).toBe('y')
+        await nextTick()
+        expect(palette.activeKey.value).toBe('y')
+      }
+    })
+
+    test('a row pointed at since typing is kept while the new rows have it', async () => {
+      const searched = ref('')
+      const query = ref('')
+      const groups = () => ranked(...(searched.value ? ['x', 'b'] : ['a', 'b', 'c']))
+      const onBeforeAct = () => void (searched.value = query.value)
+      const view = setup({ groups, query, filter: 'none', onBeforeAct })
+      await view.type('q')
+      point(view.options()[1]!)
+      press(view.input, 'Enter')
+      expect(view.selected).toEqual([['b', NO_MODIFIERS]])
+    })
+
+    test('it does not run for a composing key, an arrow with a modifier or another key', () => {
+      const { input, onBeforeAct } = debounced()
+      press(input, 'Enter', { isComposing: true })
+      press(input, 'ArrowDown', { isComposing: true })
+      press(input, 'ArrowDown', { metaKey: true })
+      press(input, 'a')
+      press(input, 'Escape')
+      expect(onBeforeAct).not.toHaveBeenCalled()
+    })
   })
 
   /** A ref that reads its old value until the next tick, as one bound to a parent's model does. */
@@ -385,7 +614,7 @@ describe('ARIA', () => {
     }
     press(input, 'ArrowDown')
     await nextTick()
-    expect(active()).toBe('one')
+    expect(active()).toBe('two')
     options()[3]!.dispatchEvent(new Event('pointermove'))
     await nextTick()
     expect(active()).toBe('four')
@@ -564,7 +793,7 @@ describe('scope chips', () => {
     const root = outer.attachShadow({ mode: 'open' })
     root.append(host)
     const scroll = vi.fn()
-    options()[0]!.scrollIntoView = scroll
+    options()[1]!.scrollIntoView = scroll
     press(input, 'ArrowDown')
     expect(scroll).toHaveBeenCalledTimes(1)
     press(chips[0]!, 'ArrowRight')

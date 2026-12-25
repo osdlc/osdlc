@@ -24,7 +24,13 @@ import {
 } from '@osdlc/markdown-editor'
 import { computed, ref, watch, type ComputedRef, type ShallowRef } from 'vue'
 
-/** @experimental */
+/**
+ * What {@link useMarkdownCommands} returns. The toolbar and the insert, bubble
+ * and table menus take these as their `commands`, `states` and `run` props.
+ * Destructure it in `setup`, so that the template unwraps the two refs.
+ *
+ * @experimental
+ */
 export interface UseMarkdownCommandsReturn {
   /** The compiled catalogue, in plugin order. Empty while no view. */
   commands: ComputedRef<readonly EditorCommand[]>
@@ -34,7 +40,17 @@ export interface UseMarkdownCommandsReturn {
   run: (id: string) => boolean
 }
 
-/** @experimental */
+/**
+ * The commands of one editor view, with their live state and a way to run
+ * them. Use it to build a toolbar or menu of your own over an editor, and pass
+ * the `view` ref that `useMarkdownEditor` returns. The commands follow the ref,
+ * so an editor that mounts later, or goes away and comes back, is picked up.
+ * `MdSurface` already does this for its own toolbar and menus. Call it in
+ * `setup`. To list the commands in a command palette, pass them to
+ * {@link projectMarkdownCommands}.
+ *
+ * @experimental
+ */
 export function useMarkdownCommands(
   view: ShallowRef<EditorView | null>,
 ): UseMarkdownCommandsReturn {

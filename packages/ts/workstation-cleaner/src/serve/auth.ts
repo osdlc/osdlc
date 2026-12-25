@@ -1,7 +1,6 @@
 /**
- * Signing a browser in to the web view, as wayfinder's `serve/auth.ts` does;
- * a copy, since wayfinder does not export it. It belongs beside `newToken` in
- * `@osdlc/cli-tool/http`, so both can share one.
+ * Signing a browser in to the web view. It belongs beside `newToken` in
+ * `@osdlc/cli-tool/http`, so other tools' web views can share it.
  *
  * Other local users can reach 127.0.0.1 and can read a process's argv while
  * it runs. So the bearer token never appears in a URL, an argv or the page
