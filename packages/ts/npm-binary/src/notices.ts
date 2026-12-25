@@ -6,7 +6,7 @@ import type { BinaryProduct } from './platform.ts'
 /** Options for {@link thirdPartyNotices}. */
 export interface ThirdPartyNoticesOptions {
   product: BinaryProduct
-  /** The crate's `Cargo.toml`. */
+  /** The crate's `Cargo.toml`. A relative path is read from `cwd`, as is `configPath`. */
   manifestPath: string
   /** The `about.toml` that lists the accepted licences. */
   configPath: string

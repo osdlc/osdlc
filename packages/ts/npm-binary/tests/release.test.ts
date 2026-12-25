@@ -343,6 +343,26 @@ end
     expect(write('1.11.0')).toBe(false)
     expect(write('2.0.0')).toBe(true)
   })
+
+  test('a number in the tool name is not taken for the version', () => {
+    const path = join(dir, 'py.rb')
+    const urlBase = 'https://example.com/py3.12-tool/releases'
+    const render = (version: string) => {
+      const assets = [{ ...options.assets[0]!, file: `tool-${version}` }]
+      return renderFormula({ ...options, version, urlBase, assets })
+    }
+    expect(writeFormula(path, '1.2.0', render('1.2.0')).written).toBe(true)
+    expect(writeFormula(path, '1.3.0', render('1.3.0'))).toEqual({
+      written: true,
+      reason: 'replaces 1.2.0',
+    })
+  })
+
+  test('a leading v or build metadata does not get past the version check', () => {
+    const path = file('tool.rb', 'class Tool < Formula\n  version "2.0.0"\nend\n')
+    expect(writeFormula(path, 'v1.9.0', '').written).toBe(false)
+    expect(writeFormula(path, '1.9.0+build', '').written).toBe(false)
+  })
 })
 
 describe('packing', () => {
@@ -356,6 +376,17 @@ describe('packing', () => {
     expect(packPackages({ dirs: [], outDir: dir, runner })).toEqual([])
     expect(calls).toHaveLength(0)
     expect(() => packPackages({ dirs: ['a'], outDir: dir, runner })).toThrow(/packed 0/)
+  })
+
+  test('reads what npm 11 and npm 12 print', () => {
+    const [b, a] = [{ filename: 'x-b-1.0.0.tgz' }, { filename: 'a-1.0.0.tgz' }]
+    for (const printed of [[b, a], { '@x/b': b, a }]) {
+      const { runner } = fakeRunner(() => ({ stdout: JSON.stringify(printed) }))
+      expect(packPackages({ dirs: ['b', 'a'], outDir: dir, runner })).toEqual([
+        join(dir, 'x-b-1.0.0.tgz'),
+        join(dir, 'a-1.0.0.tgz'),
+      ])
+    }
   })
 
   test('checkInstall cleans up, and compares what the binary prints', () => {

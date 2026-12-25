@@ -34,7 +34,8 @@ export function packPackages({ dirs, outDir, runner = spawnRunner('npm') }: Pack
     ['pack', '--json', '--pack-destination', destination, ...dirs.map((dir) => resolve(dir))],
     { cwd: destination },
   )
-  const packed = JSON.parse(stdout) as { filename: string }[]
+  // An array up to npm 11, and an object keyed by package name from npm 12.
+  const packed = Object.values(JSON.parse(stdout) as Record<string, { filename: string }>)
   if (packed.length !== dirs.length) {
     throw new Error(`npm pack packed ${packed.length} packages, expected ${dirs.length}`)
   }
