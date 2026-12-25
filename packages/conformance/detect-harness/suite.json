@@ -16401,6 +16401,9 @@
               ]
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "catalog": {
               "projectRoot": "<root>/project",
@@ -16466,6 +16469,9 @@
               ]
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "catalog": {
               "projectRoot": "<root>/project",
@@ -16534,6 +16540,9 @@
               }
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "catalog": {
               "projectRoot": "<root>/project",
