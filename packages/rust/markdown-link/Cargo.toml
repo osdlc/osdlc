@@ -42,11 +42,11 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 criterion = { workspace = true }
 
 # The conformance suite's generator: `cargo run -p markdown-link --example
-# conformance-write` rewrites the expected values in
+# markdown-link-conformance-write` rewrites the expected values in
 # packages/conformance/markdown-link/suite.json. It lives under tests/, beside
 # the runner it shares code with, so it is not published.
 [[example]]
-name = "conformance-write"
+name = "markdown-link-conformance-write"
 path = "tests/conformance/write.rs"
 
 [[bench]]

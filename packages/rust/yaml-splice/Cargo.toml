@@ -39,11 +39,11 @@ serde_json = ["dep:serde_json"]
 # are written.
 serde_json = { workspace = true, features = ["preserve_order"] }
 
-# The family's generator: `cargo run -p yaml-splice --example conformance-write`
+# The family's generator: `cargo run -p yaml-splice --example yaml-splice-conformance-write`
 # writes the imported sections from the pinned YAML test suite and the
 # expected values of the written ones.
 [[example]]
-name = "conformance-write"
+name = "yaml-splice-conformance-write"
 path = "tests/conformance_suite/write.rs"
 required-features = ["serde_json"]
 

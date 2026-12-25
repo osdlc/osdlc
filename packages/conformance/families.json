@@ -88,7 +88,7 @@
   },
   "frontmatter-lossless": {
     "reference": "rust",
-    "generator": "cargo run -p frontmatter-lossless --example conformance-write",
+    "generator": "cargo run -p frontmatter-lossless --example frontmatter-lossless-conformance-write",
     "implementations": [
       { "language": "rust", "dir": "packages/rust/frontmatter-lossless", "name": "frontmatter-lossless" },
       { "language": "ts", "dir": "packages/ts/frontmatter-lossless", "name": "@osdlc/frontmatter-lossless" }
@@ -136,7 +136,7 @@
   },
   "markdown-link": {
     "reference": "rust",
-    "generator": "cargo run -p markdown-link --example conformance-write",
+    "generator": "cargo run -p markdown-link --example markdown-link-conformance-write",
     "implementations": [
       { "language": "rust", "dir": "packages/rust/markdown-link", "name": "markdown-link" },
       { "language": "ts", "dir": "packages/ts/markdown-link", "name": "@osdlc/markdown-link" }
@@ -145,7 +145,7 @@
   },
   "markdown-tags": {
     "reference": "rust",
-    "generator": "cargo run -p markdown-tags --example conformance-write",
+    "generator": "cargo run -p markdown-tags --example markdown-tags-conformance-write",
     "implementations": [
       { "language": "rust", "dir": "packages/rust/markdown-tags", "name": "markdown-tags" },
       { "language": "ts", "dir": "packages/ts/markdown-tags", "name": "@osdlc/markdown-tags" }
@@ -194,7 +194,7 @@
   },
   "yaml-splice": {
     "reference": "rust",
-    "generator": "cargo run -p yaml-splice --example conformance-write",
+    "generator": "cargo run -p yaml-splice --example yaml-splice-conformance-write",
     "implementations": [
       { "language": "rust", "dir": "packages/rust/yaml-splice", "name": "yaml-splice" },
       { "language": "ts", "dir": "packages/ts/yaml-splice", "name": "@osdlc/yaml-splice" }
