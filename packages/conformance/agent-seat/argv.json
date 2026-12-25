@@ -2359,6 +2359,20 @@
             "--workspace",
             "ws1"
           ]
+        },
+        {
+          "name": "windowWaitCommand",
+          "input": {
+            "fn": "windowWaitCommand",
+            "args": [
+              "cd /w && claude 'go on'",
+              "/waits/a 1"
+            ]
+          },
+          "expect": "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > '/waits/a 1/pid' && cd /w && claude 'go on'; echo $? > '/waits/a 1/exit' )",
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

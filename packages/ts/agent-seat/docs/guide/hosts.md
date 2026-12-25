@@ -41,14 +41,16 @@ import { makeWindowHost } from '@osdlc/agent-seat'
 const host = makeWindowHost({
   opener: {
     available: () => true,
-    // `shellCommand` is `cd <cwd> && <command>`, ready for a shell.
+    // `shellCommand` is `cd <cwd> && <command>`, ready for a POSIX shell. A request that waits
+    // wraps it in a line that reports the exit code.
     argv: (shellCommand) => ['open', '-na', 'Ghostty', '--args', '-e', 'sh', '-c', shellCommand],
   },
 })
 ```
 
-The host keeps no state: it cannot find, focus, send to or close the window afterwards, and it
-cannot wait for the window's process to exit, so `wait` is ignored and the call returns 0 once the window is open. `focus: false` leaves out `activate`, but Terminal may still come to the front and, when it was not running, start with an empty window of its own. A supplied opener runs on any platform unless you pass `platforms`. With the built-in Terminal.app opener the window's shell stays open after the command ends; a supplied opener decides this itself.
+The host keeps no state: it cannot find, focus, send to or close the window afterwards. With `wait`
+on the request it holds until the command in the window ends, and returns its exit code (see
+[Working with open sessions](./sessions.md#wait-for-a-session-to-finish)); without it, the call returns 0 once the window is open. `focus: false` leaves out `activate`, but Terminal may still come to the front and, when it was not running, start with an empty window of its own. A supplied opener runs on any platform unless you pass `platforms`. With the built-in Terminal.app opener the window's shell stays open after the command ends; a supplied opener decides this itself.
 
 ## `tmux`
 
@@ -57,7 +59,7 @@ Opens a detached tmux session named after the id, `sd-<first 12 characters>-<has
 so it works only when your process runs inside tmux; outside, `tryFocus` answers `unsupported`. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
 its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
-agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see
+agent's turn and leaves the session open. Like `window`, it can wait for a session to exit (see
 [Working with open sessions](./sessions.md#wait-for-a-session-to-finish)).
 
 A launch with a session id stores the id on the tmux session as a user option

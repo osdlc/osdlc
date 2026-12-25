@@ -1,15 +1,23 @@
-import { describe, expect, test } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { HOST_NAMES, hostCanWait, requirePart } from '../src/contract.ts'
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
+
+import { HOST_NAMES, WAIT_TIMEOUT_EXIT, hostCanWait, requirePart } from '../src/contract.ts'
 import {
   makeTerminalAppOpener,
   makeWindowHost,
   TERMINAL_APP_PATH,
   terminalAppArgv,
   windowShellCommand,
+  type WindowOpener,
 } from '../src/hosts/window.ts'
+import type { WaitRequest } from '../src/contract.ts'
+
+import { sleep } from './fixtures/child.ts'
 
 const ok: CommandResult = { exitCode: 0, stdout: '', stderr: '' }
 
@@ -132,8 +140,91 @@ describe('window host', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('is a registered host name and cannot wait', () => {
+  test('is a registered host name and can wait', () => {
     expect(HOST_NAMES).toContain('window')
-    expect(hostCanWait('window')).toBe(false)
+    expect(hostCanWait('window')).toBe(true)
+  })
+})
+
+/** A window stand-in: a shell in the background, with no terminal and no tie to this process. */
+const background: WindowOpener = {
+  available: () => true,
+  argv: (line) => ['sh', '-c', '(sh -c "$1" &) </dev/null >/dev/null 2>&1', 'open', line],
+}
+
+describe.skipIf(process.platform === 'win32')('window host, waiting on a real shell', () => {
+  let root = ''
+  const saved = process.env['TMPDIR']
+  beforeAll(() => {
+    // The wait makes its folder under the temp folder, so a leftover would show here.
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'window-wait ')))
+    process.env['TMPDIR'] = root
+  })
+  afterAll(() => {
+    if (saved === undefined) delete process.env['TMPDIR']
+    else process.env['TMPDIR'] = saved
+    rmSync(root, { recursive: true, force: true })
+  })
+  const waitDirs = () => readdirSync(root).filter((n) => n.startsWith('agent-seat-window-'))
+  const launch = (script: string, wait: WaitRequest, opener = background): number =>
+    makeWindowHost({ opener }).terminal!({
+      cwd: root,
+      argv: ['sh', '-c', script],
+      title: 't',
+      sessionId: 'pr 7',
+      wait,
+    })
+
+  test("returns the command's own exit code, after it has ended", () => {
+    const file = join(root, 'ran.txt')
+    const script = `sleep 0.7; printf %s "$AGENT_SEAT_SESSION_ID" > '${file}'; exit 7`
+    expect(launch(script, {})).toBe(7)
+    expect(readFileSync(file, 'utf8')).toBe('pr 7')
+    expect(waitDirs()).toEqual([])
+  })
+
+  test('a folder that is not there ends the wait', () => {
+    const host = makeWindowHost({ opener: background })
+    const req = { cwd: join(root, 'gone'), argv: ['true'], title: 't', wait: {} }
+    expect(host.terminal!(req)).not.toBe(0)
+  })
+
+  test('a command ended by a signal, and a window killed outright, end the wait', () => {
+    expect(launch('kill -HUP $$', {})).toBe(129)
+    // The window's shell is the parent of the command.
+    expect(launch('kill -KILL $PPID; sleep 0.2', { timeoutMs: 20_000 })).toBe(1)
+    expect(waitDirs()).toEqual([])
+  })
+
+  test('at the deadline the command and its children are stopped, also one that ignores a hangup', () => {
+    const file = join(root, 'late.txt')
+    let deadlines = 0
+    const script = `trap '' HUP; (sleep 5; echo late > '${file}') & sleep 5; echo late > '${file}'`
+    const wait = { timeoutMs: 800, onDeadline: () => void deadlines++ }
+    const from = Date.now()
+    expect(launch(script, wait)).toBe(WAIT_TIMEOUT_EXIT)
+    expect(Date.now() - from).toBeLessThan(5_000)
+    expect(deadlines).toBe(1)
+    const left = spawnRunner('ps').run(['-A', '-o', 'args='], { cwd: root, timeoutMs: 10_000 })
+    expect(left.stdout).not.toContain(file)
+    expect(existsSync(file)).toBe(false)
+    expect(waitDirs()).toEqual([])
+  }, 20_000)
+
+  test('a window that starts after the deadline does not run the command', async () => {
+    const file = join(root, 'never.txt')
+    const slow: WindowOpener = {
+      available: () => true,
+      argv: (line) => background.argv(`sleep 1; ${line}`, { cwd: root, argv: [], title: '' }),
+    }
+    expect(launch(`echo ran > '${file}'`, { timeoutMs: 100 }, slow)).toBe(WAIT_TIMEOUT_EXIT)
+    await sleep(1_500)
+    expect(existsSync(file)).toBe(false)
+  }, 20_000)
+
+  test('a window that does not open leaves nothing behind', () => {
+    const broken: WindowOpener = { available: () => true, argv: () => ['sh', '-c', 'exit 3'] }
+    expect(() => launch('true', {}, broken)).toThrow(/opening a window failed/)
+    expect(waitDirs()).toEqual([])
   })
 })

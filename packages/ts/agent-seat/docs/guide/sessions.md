@@ -296,7 +296,7 @@ a shell alias or function still runs.
 ## Wait for a session to finish
 
 A scheduled job sometimes wants a visible session and its exit code. The
-`tmux` host can hold the launch until the agent exits:
+`tmux` and `window` hosts can hold the launch until the agent exits:
 
 ```ts
 import { hostCanWait, WAIT_TIMEOUT_EXIT } from '@osdlc/agent-seat'
@@ -316,3 +316,15 @@ if (hostCanWait('tmux')) {
 
 The session is named after the run, so a person can watch it with
 `tmux attach -t sd-nightly-2026-11-07`.
+
+On `window` the person gets a window of their own instead, and your process keeps its terminal while
+it waits. The wait ends when the agent does, also when the person closes the window: the exit code is
+then the one of a hangup, 129, or what the agent chose. At the deadline the agent and what it started
+are stopped, and the window stays. Three things to know:
+
+- The window reports through a private folder under the system's temp folder, which is removed when
+  the wait ends. It must be on the same machine as your process.
+- Its shell must be a POSIX one, such as zsh or bash. In another shell, fish for example, the line
+  does not run and the wait goes on.
+- The host cannot see a window that opened and never ran the line. Give a `timeoutMs`, so such a wait
+  ends too. A window that gets to it after the deadline does not start the agent.

@@ -122,7 +122,8 @@ export interface SessionRequest extends ClaudeLaunchFlags {
 /**
  * Hold the launch until what it opened exits (a visible scheduled run): the host
  * returns the process's own exit code, or {@link WAIT_TIMEOUT_EXIT} after killing the session
- * at `timeoutMs`. `runId` names the session so a person can find it (`tmux attach -t …`).
+ * at `timeoutMs`. `runId` names the session on `tmux` so a person can find it
+ * (`tmux attach -t …`); `window` has no name to give.
  */
 export interface WaitRequest {
   runId?: string | undefined
@@ -145,7 +146,7 @@ export const WAIT_TIMEOUT_EXIT = 124
  * @experimental to become a declaration on the host, like `acksSend`.
  */
 export function hostCanWait(host: HostName): boolean {
-  return host === 'tmux'
+  return host === 'tmux' || host === 'window'
 }
 
 /** Run a command in a terminal the person can see. */

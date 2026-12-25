@@ -133,7 +133,7 @@ pub const WAIT_TIMEOUT_EXIT: i32 = 124;
 ///
 /// Experimental: to become a declaration on the host, like `acks_send`.
 pub fn host_can_wait(host: HostName) -> bool {
-    host == HostName::Tmux
+    matches!(host, HostName::Tmux | HostName::Window)
 }
 
 /// The harness's executable: one word (a name on `PATH` or an absolute
@@ -181,8 +181,8 @@ pub type DeadlineCallback = Arc<dyn Fn() + Send + Sync>;
 
 /// Hold the launch until what it opened exits (a visible scheduled run): the
 /// host returns the process's own exit code, or [`WAIT_TIMEOUT_EXIT`] after
-/// killing the session at `timeout_ms`. `run_id` names the session so a
-/// person can find it (`tmux attach -t …`).
+/// killing the session at `timeout_ms`. `run_id` names the session on `tmux`
+/// so a person can find it (`tmux attach -t …`); `window` has no name to give.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WaitRequest {

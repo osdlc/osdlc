@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The `progress` part (`ProgressPart`, `HostPart::Progress`,
   `SessionProgress`) shows how far a session has come, on `cmux`
   (`cmux_set_progress_argv`).
+- The `window` host honours `wait`: the launch holds until the command in the
+  window ends and returns its exit code, or stops it at `timeout_ms`.
+  `host_can_wait(HostName::Window)` is now true. Before this the host ignored
+  `wait` and returned at once. `WindowOptions` has `sleep` and `now`.
 - `ListHarnessProcessesOptions::env_keys` names environment variables to
   return for each process, in the new `HarnessProcess::env`. They come from
   the read that gives `session_id`. A variable the process does not have is

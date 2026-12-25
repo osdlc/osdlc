@@ -103,7 +103,7 @@ Why the package has the shape it has, and the research on each host app, are in
 | `otty` | macOS | the otty app and its CLI | send, find, focus, capture, close |
 | `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | send, find, list, focus, close |
 | `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | send, find, focus, open workspace |
-| `window` | macOS | Terminal.app, or an opener you supply for another app | none; opens a new window and returns |
+| `window` | macOS | Terminal.app, or an opener you supply for another app | none; opens a new window and returns; can wait for the session to exit |
 
 `host.platforms` and `supportsPlatform(host)` say where a host runs;
 `available()` says whether it can open a session right now.

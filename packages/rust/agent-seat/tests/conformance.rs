@@ -59,6 +59,7 @@ use agent_seat::hosts::wezterm::{self, WeztermOptions, make_wezterm_host};
 use agent_seat::hosts::window::{
     self, TERMINAL_APP_PATH, WindowOpener, WindowOptions, make_window_host,
 };
+use agent_seat::hosts::window_wait::window_wait_command;
 use agent_seat::{
     Binary, ClaudeLaunchFlags, CommandRequest, EnvOverrides, FindQuery, HOST_NAMES, HOST_PARTS,
     Host, HostError, HostName, HostPart, HostPartMissing, HostRegistryOptions, HostStateOptions,
@@ -873,6 +874,7 @@ fn build_host(name: &str, opts: &Value, w: &W) -> Box<dyn Host> {
                 runner: Some(w.runner(&bin)),
                 opener,
                 platforms,
+                ..Default::default()
             }))
         }
         other => panic!("no host {other}"),
@@ -1223,6 +1225,7 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "orcaFindArgv" => ok(orca::orca_find_argv(&from(arg(a, 0)), limit(1))),
         "orcaListArgv" => ok(orca::orca_list_argv(limit(0))),
         "terminalAppArgv" => ok(window::terminal_app_argv(s(0), arg(a, 1).as_bool())),
+        "windowWaitCommand" => Ok(window_wait_command(s(0), Path::new(s(1))).into()),
         "windowShellCommand" => window::window_shell_command(&req(0))
             .map(Value::from)
             .map_err(host_error),

@@ -28,6 +28,7 @@ pub mod vscode;
 pub mod vscode_client;
 pub mod wezterm;
 pub mod window;
+pub mod window_wait;
 
 /// A command runner shared by a host and its caller.
 pub type Runner = Arc<dyn CommandRunner>;

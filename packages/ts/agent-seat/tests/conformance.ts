@@ -231,6 +231,7 @@ import {
   windowShellCommand,
   type WindowOpener,
 } from '../src/hosts/window.ts'
+import { windowWaitCommand } from '../src/hosts/window-wait.ts'
 import type { JsonValue } from '../src/json.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
 import { listHarnessProcesses } from '../src/processes.ts'
@@ -926,6 +927,7 @@ const ARGV_FNS: Record<string, Fn> = {
       focus === null || focus === undefined ? {} : { focus: focus as boolean },
     ),
   windowShellCommand: ([r]) => windowShellCommand(req(r)),
+  windowWaitCommand: ([shell, dir]) => windowWaitCommand(str(shell), str(dir)),
   curlRequest: ([ide, path, body, timeoutSec]) =>
     curlRequest(
       ide as JetbrainsEndpoint,
