@@ -401,6 +401,17 @@ describe('which row is active', () => {
       expect(palette.activeKey.value).toBe('b')
     })
 
+    test('a finger that moves over a row, as when scrolling, does not pick it', async () => {
+      const groups = shallowRef(ranked('a', 'b', 'c'))
+      const { options, palette } = setup({ groups, filter: 'none' })
+      const touch = Object.assign(new Event('pointermove'), { pointerType: 'touch' })
+      options()[1]!.dispatchEvent(touch)
+      expect(palette.activeKey.value).toBe('b')
+      groups.value = ranked('c', 'a', 'b')
+      await nextTick()
+      expect(palette.activeKey.value).toBe('c')
+    })
+
     test('reopening forgets it', async () => {
       const groups = shallowRef(ranked('a', 'b', 'c'))
       const { input, open, palette } = setup({ groups, filter: 'none' })
@@ -467,6 +478,18 @@ describe('which row is active', () => {
         await nextTick()
         expect(palette.activeKey.value).toBe('y')
       }
+    })
+
+    test('a row pointed at since typing is kept while the new rows have it', async () => {
+      const searched = ref('')
+      const query = ref('')
+      const groups = () => ranked(...(searched.value ? ['x', 'b'] : ['a', 'b', 'c']))
+      const onBeforeAct = () => void (searched.value = query.value)
+      const view = setup({ groups, query, filter: 'none', onBeforeAct })
+      await view.type('q')
+      point(view.options()[1]!)
+      press(view.input, 'Enter')
+      expect(view.selected).toEqual([['b', NO_MODIFIERS]])
     })
 
     test('it does not run for a composing key, an arrow with a modifier or another key', () => {

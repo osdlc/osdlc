@@ -169,7 +169,7 @@ function usePaletteList<T extends PaletteItem>(
     choose(ranking.value === settledRanking ? activeKey.value : settle(), event)
   }
 
-  return { query, activeKey, groups, items, pick, move, choose, chooseActive }
+  return { query, activeKey, groups, items, activate, pick, move, choose, chooseActive }
 }
 
 /**
@@ -285,8 +285,11 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       onClick: (event: MouseEvent) => list.choose(item.key, event),
       // Not `mouseenter`: that also fires when the list scrolls under a resting pointer, and
       // would take the active row away from the arrow keys.
-      onPointermove: () => {
-        if (!item.disabled) list.pick(item.key, 'pointer')
+      onPointermove: (event: PointerEvent) => {
+        if (item.disabled) return
+        // A finger that starts to scroll the list moves over a row without choosing it.
+        if (event.pointerType === 'touch') list.activate(item.key)
+        else list.pick(item.key, 'pointer')
       },
     }),
     getStatusProps: () => ({ role: 'status', 'aria-live': 'polite' as const }),

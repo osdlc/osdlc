@@ -56,7 +56,8 @@ Bind each getter's result with `v-bind`:
 - **Debouncing.** The composable never waits. To search less often than on every key, keep the
   query you last searched for and use `filter: 'none'`. Enter then has to catch up with what was
   typed, and so do the arrows. If your search answers at once, run it in `onBeforeAct`: the palette
-  reads `groups` again before it acts, and starts from the new top hit. The new rows must be in
+  reads `groups` again before it acts, and starts from the new top hit, or from the row the person
+  has moved to since typing if it is still there. The new rows must be in
   `groups` when `onBeforeAct` returns, so a prop that a parent updates is too late. If your search
   answers later, the palette would choose from the old rows. Take that Enter in a `@keydown.capture`
   handler on an element around the input, with both
@@ -71,7 +72,7 @@ Bind each getter's result with `v-bind`:
 
 With `filter: 'none'` or a ranker, which row is active after `groups` changes depends on whether the
 person has moved to a row, with an arrow key or the pointer, since the query or the scope last changed
-or the palette opened:
+or the palette opened (a finger that scrolls the list does not count):
 
 - **They have not.** The top hit becomes active, since the rows are a new ranking.
 - **They have.** Their row stays active wherever it now is. An arrow key's row is scrolled back into
