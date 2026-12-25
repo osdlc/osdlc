@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Context::vars_os` and `Context::env_os` read every environment variable,
+  including those whose name or value is not UTF-8, and `Context::with_env_os`
+  sets them. `Context::from_process` now keeps such variables for these two;
+  `vars` and `env` still leave them out.
+
 ## [0.27.1](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.27.0...osdlc-cli-tool/v0.27.1) - 2026-12-25
 
 ### Other
