@@ -1,9 +1,17 @@
 // A kind's `document.crossProject`: its refs may name a record of another project,
 // `[[<project>:<id>]]`. Every reader of the pack admits the same values.
+import { join } from 'node:path'
+import { validateCorpus } from '@osdlc/corpus-schema'
 import { describe, expect, it } from 'vitest'
-import { createValidator, emitCorpusProfile, emitJsonSchema, refPattern } from '../src/index.ts'
+import {
+  buildCorpus,
+  createValidator,
+  emitCorpusProfile,
+  emitJsonSchema,
+  refPattern,
+} from '../src/index.ts'
 import { emitZod } from '../src/emit/zod.ts'
-import { ajv, loadTree } from './helpers.ts'
+import { ajv, loadTree, tree } from './helpers.ts'
 
 const pack = (more: string) => `pack: a
 version: 0.1.0
@@ -63,6 +71,11 @@ describe('document.crossProject', () => {
     ['[[trailhead:C-0001]]', false],
     ['[[trailhead:nonsense]]', false],
     ['[[:DR-0001]]', false],
+    ['[[ :DR-0001]]', false],
+    ['[[ trailhead:DR-0001]]', false],
+    ['[[trailhead :DR-0001]]', false],
+    ['[[a\u2028b:DR-0001]]', false],
+    ['[[x:DR-0001]]', true],
     ['[[a:b:DR-0001]]', false],
     ['trailhead:DR-0001', false],
   ]
@@ -85,12 +98,15 @@ describe('document.crossProject', () => {
     expect(check({ type: 'local', driver: '[[trailhead:DR-0001]]' })).toBe(false)
   })
 
-  it('admits a project before a bare id, under links: id', () => {
-    const validate = createValidator(ir!)
-    expect(validate('bare', { driver: 'DR-0001' }).ok).toBe(true)
-    expect(validate('bare', { driver: 'trailhead:DR-0001' }).ok).toBe(true)
-    expect(validate('bare', { driver: 'trailhead:C-0001' }).ok).toBe(false)
-    expect(validate('bare', { driver: '[[trailhead:DR-0001]]' }).ok).toBe(false)
+  it.each([
+    ['DR-0001', true],
+    ['trailhead:DR-0001', true],
+    ['trailhead:C-0001', false],
+    ['[[trailhead:DR-0001]]', false],
+  ])('under links: id, every reader agrees on %s', (driver, ok) => {
+    expect(createValidator(ir!)('bare', { driver }).ok).toBe(ok)
+    expect(ajv().compile(emitJsonSchema(ir!, 'bare'))({ driver })).toBe(ok)
+    expect(emitZod(ir!, 'bare').safeParse({ driver }).success).toBe(ok)
   })
 
   it('checks a nullable ref and a ref to any kind the same way', () => {
@@ -133,14 +149,83 @@ records:
     ])
   })
 
-  it('reaches the corpus-schema profile as the pattern beside x-ref', () => {
+  it('checks a rule of a kind in the encoding of that kind', () => {
+    const rule = (crossProject: boolean) =>
+      load(`  ruled:
+    props:
+      driver: { ref: driver }
+      note: { type: string }
+    rules:
+      - requiredWhen: { prop: note, where: { driver: '[[trailhead:DR-0001]]' } }
+    document: { type: ruled, links: wikilink, crossProject: ${crossProject} }
+`).errors.map((e) => e.path)
+    expect(rule(true)).toEqual([])
+    expect(rule(false)).toEqual(['kinds.ruled.rules.0.requiredWhen.where.driver'])
+  })
+
+  // Two kinds that inherit one prop share its spec, so nothing worked out for one may serve the other.
+  const shared = (prop: string) =>
+    load(`  far:
+    extends: [a.Holder]
+    document: { type: far, links: wikilink, crossProject: true }
+  near:
+    extends: [a.Holder]
+    document: { type: near, links: wikilink }
+records:
+  Holder:
+    props:
+      driver: ${prop}
+`)
+
+  it('checks a prop two kinds inherit in the encoding of each', () => {
+    const validate = createValidator(shared('{ ref: driver }').ir!)
+    const driver = '[[trailhead:DR-0001]]'
+    expect(validate('far', { type: 'far', driver }).ok).toBe(true)
+    expect(validate('near', { type: 'near', driver }).ok).toBe(false)
+    expect(validate('far', { type: 'far', driver }).ok).toBe(true)
+  })
+
+  it('checks an inherited default in the encoding of each kind', () => {
+    const { errors } = shared("{ ref: driver, default: '[[trailhead:DR-0001]]' }")
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ path: 'kinds.near.props.driver.default' })
+  })
+
+  it('is an option of the zod schema of a record, which has no document binding', () => {
+    const { ir } = shared('{ ref: driver }')
+    const parse = (options: object) =>
+      emitZod(ir!, 'a.Holder', { links: 'wikilink', ...options }).safeParse({
+        driver: '[[trailhead:DR-0001]]',
+      }).success
+    expect(parse({ crossProject: true })).toBe(true)
+    expect(parse({})).toBe(false)
+  })
+
+  it('reaches the corpus-schema profile as the pattern beside x-ref, which refuses a project', () => {
     const profile = emitCorpusProfile(ir!, 'a')
-    const schema = JSON.parse(profile['_schema/capability/capability.schema.json']!)
-    expect(schema.properties.drivers.items).toEqual({
+    const type = JSON.parse(profile['_schema/capability/capability.schema.json']!)
+    expect(type.properties.drivers.items).toEqual({
       type: 'string',
       pattern: refPattern(ir!, ['a.driver'], 'wikilink', { crossProject: true }),
       'x-ref': 'driver',
       'x-ref-form': 'wikilink',
     })
+
+    // The limit the profile's README states. When corpus-schema learns the form, this fails.
+    expect(profile['README.md']).toContain('corpus-schema has no form for that')
+    const plain = loadTree({ 'a/pack.yaml': pack('').replaceAll(', crossProject: true', '') }, 'a')
+    expect(emitCorpusProfile(plain.ir!, 'a')['README.md']).not.toContain('another project')
+    const root = tree({
+      'a/pack.yaml': pack(''),
+      'mine/mine.corpus-schema.md':
+        '---\ncorpus-schema: 0\nlevel: 2\nextends: { a: ../profile }\nuses: [a/*]\n---\n',
+      'mine/driver/DR-0001.md': '---\ntype: driver\nid: DR-0001\n---\n',
+      'mine/capability/C-0001.md':
+        "---\ntype: capability\nid: C-0001\ndrivers: ['[[DR-0001]]', '[[far:DR-0001]]']\n---\n",
+    })
+    expect(buildCorpus(join(root, 'a'), join(root, 'profile')).errors).toEqual([])
+    expect(validateCorpus(join(root, 'mine')).errors).toEqual([
+      expect.stringContaining('far:DR-0001'),
+    ])
   })
 })

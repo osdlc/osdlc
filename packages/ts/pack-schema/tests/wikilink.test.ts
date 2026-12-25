@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { parseWikilink, refId, refPattern, refTarget, refValue, wikilink } from '../src/index.ts'
+import {
+  PROJECT_SOURCE,
+  parseWikilink,
+  refId,
+  refPattern,
+  refTarget,
+  refValue,
+  wikilink,
+} from '../src/index.ts'
 import { fixtureIr } from './helpers.ts'
 
 const ir = fixtureIr()
@@ -39,10 +47,10 @@ describe('a cross-project ref', () => {
 
   it('admits a project before the id, only when asked', () => {
     expect(refPattern(ir, ['base.note'], 'id', crossProject)).toBe(
-      '^(?:[^:\\r\\n\\t\\[\\]|#]+:)?N-[0-9A-Z]{4}$',
+      `^(?:${PROJECT_SOURCE}:)?N-[0-9A-Z]{4}$`,
     )
     expect(refPattern(ir, both, 'wikilink', crossProject)).toBe(
-      '^\\[\\[(?:[^:\\r\\n\\t\\[\\]|#]+:)?(?:pkg:[a-z][a-z0-9-]*|N-[0-9A-Z]{4})(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\\]\\]$',
+      `^\\[\\[(?:${PROJECT_SOURCE}:)?(?:pkg:[a-z][a-z0-9-]*|N-[0-9A-Z]{4})(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\\]\\]$`,
     )
     expect(refPattern(ir, both, 'wikilink', { crossProject: false })).toBe(
       refPattern(ir, both, 'wikilink'),

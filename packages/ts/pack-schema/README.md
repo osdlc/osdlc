@@ -195,9 +195,13 @@ A model may span several projects, each with its own records. A kind that sets
 `document.crossProject` may point into another one: the id follows the project's name and a `:`,
 `[[dev:S-0001]]` or `[[dev:S-0001-use-the-seam]]`, and bare `dev:S-0001` under `links: id`. The id
 is checked against the ref's kinds as any other. A project's name is any text without `:`, a line
-break, a tab or wikilink syntax (`[`, `]`, `|`, `#`), since a project may be named after a folder.
+break, a tab or wikilink syntax (`[`, `]`, `|`, `#`), and with no space at either end, since a project may be named after a folder.
 The harness checks only the form: whether the project and the record exist is for the store that
 holds them. `refTarget` reads a stored value as `{ id, project? }` and `refValue` writes one.
+
+A ref to `*`, or to a kind with no `id` pattern, says nothing about an id's form. So in a kind that
+sets `crossProject`, what stands before the first `:` of such a ref is read as the project, even
+where some kind's own ids hold a `:`.
 
 Every ref a kind holds, itself or as list items or map values, through aliases, implies a relation
 in `ir.relations`. It is named `<kind>.<prop>` (`base.note.about`), or `<pack>.<relation>` when the
@@ -310,7 +314,7 @@ profile carries only what corpus-schema can check, and the pack keeps the rest.
 | the kind's `id` pattern                 | `x-id-pattern`, as it is. corpus-schema takes as the id the longest part of a file name it matches: the whole name, or a part ending before a `-`, so `<id>-<slug>.md` has the id `<id>` |
 | `document.recordFile`                   | `x-record-file`                                                                                   |
 | a ref, or a list of refs, through aliases | `x-ref` on the property or its `items`: the target's type, or a list of types for several; `x-ref-form` is `document.links` (`id` or `wikilink`). The pattern stays beside it |
-| `document.crossProject`                 | the ref's pattern admits `<project>:` before the id. corpus-schema has no keyword for a ref into another project, so `x-ref` and `x-ref-form` are as for any ref, and a corpus validator reports a value with a project as naming no record |
+| `document.crossProject`                 | the ref's pattern admits `<project>:` before the id; `x-ref` and `x-ref-form` are as for any ref. corpus-schema has no form for a ref into another project, so it reports one as naming nothing, and the profile's README says so |
 | a ref to a kind of a required pack      | `x-ref: <pack>/<folder>`                                                                          |
 | `requires`                              | `extends` in the root file: `<pack>: '@osdlc/corpus-profile-<pack>'` (`parent` names another package) |
 | `strict`                                | `additionalProperties: false`, with another pack's `<pack>.<prop>` keys still allowed            |
@@ -441,6 +445,7 @@ constraints zod has no method for dropped.
 | Option     | Means                                                                                                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `links`    | how refs are written; default the kind's `document.links`, `id` for a record                                                                                                                     |
+| `crossProject` | whether a ref may have a project before its id; default the kind's `document.crossProject`, false for a record |
 | `capture`  | spell ref patterns with capture groups, `(A\|B)` and `(-slug)?`, for messages that quote them                                                                                                    |
 | `types`    | schemas in place of named types, by qualified name                                                                                                                                               |
 | `props`    | per prop: a function given the built base schema, whose result still takes the pack's `default`, `optional` and `description`; or `{ schema }`, given the whole built schema, to replace it as is |

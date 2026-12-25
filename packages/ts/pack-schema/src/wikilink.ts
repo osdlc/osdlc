@@ -17,11 +17,12 @@ const SLUG = '-[a-z0-9]+(?:-[a-z0-9]+)*'
 /**
  * The source of the pattern a project's name matches, as before the `:` of a cross-project ref.
  * Loose, because a project may be named after a folder or a remote, spaces and all: any text
- * without `:`, a line break, a tab or wikilink syntax.
+ * without `:`, a line break, a tab or wikilink syntax, and with no space at either end.
  *
  * @experimental
  */
-export const PROJECT_SOURCE = '[^:\\r\\n\\t\\[\\]|#]+'
+export const PROJECT_SOURCE =
+  '[^:\\s\\[\\]|#](?:[^:\\r\\n\\t\\v\\f\\u2028\\u2029\\[\\]|#]*[^:\\s\\[\\]|#])?'
 
 /**
  * A kind's `id` pattern, through aliases, or undefined when it declares none.

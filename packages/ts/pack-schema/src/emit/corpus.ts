@@ -239,7 +239,10 @@ function readme(
   const form = o.links ? `\`${o.links}\`` : "each kind's `document.links`"
   const idLine =
     "- `x-id-pattern`: the kind's `id` pattern. A record's id is the longest part of its file name that matches it, followed by `-` or the end of the name, so `<id>-<slug>.md` has the id `<id>`. A record's `id` field must equal it."
-  const refLine = `A ref is \`x-ref\`, naming its target's type, beside its pattern. \`${REF_FORM}\` says how it names the record: ${form}. A ref to several kinds lists their types.`
+  const crossing = kinds.some((k) => k.document.crossProject)
+    ? ' Some patterns admit a record of another project, as `<project>:<id>`. corpus-schema has no form for that, so it reports such a ref as naming nothing.'
+    : ''
+  const refLine = `A ref is \`x-ref\`, naming its target's type, beside its pattern. \`${REF_FORM}\` says how it names the record: ${form}. A ref to several kinds lists their types.${crossing}`
   const { own, parents } = o
   const from = and(own.map((p) => `the ${p} pack ${ir.packs[p]!.version}`))
   const example = kinds[0] ? folderOf(kinds[0])! : '<folder>'
