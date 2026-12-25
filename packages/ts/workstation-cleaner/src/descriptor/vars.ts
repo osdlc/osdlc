@@ -29,7 +29,7 @@ import { getIn } from '@osdlc/config-layers'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
 
-import { runFailure } from '../helpers.ts'
+import { errorText, runFailure } from '../helpers.ts'
 import { expandHome } from '../ignore.ts'
 import type { Kit } from '../kit.ts'
 import { within } from '../roots.ts'
@@ -456,7 +456,7 @@ export async function commandOutput(
   try {
     r = await at.kit.run(argv, { signal: at.signal, cwd: at.home, env, timeoutMs: limit })
   } catch (err) {
-    return { failed: `did not run: ${(err as Error).message}` }
+    return { failed: `did not run: ${errorText(err)}` }
   }
   if (r.reason === 'timeout') return { failed: `timed out after ${limit / 1000} s` }
   if (!r.ok) {

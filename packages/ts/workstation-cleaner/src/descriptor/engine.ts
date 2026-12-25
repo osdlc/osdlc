@@ -84,7 +84,7 @@ import {
   type Vars,
 } from './vars.ts'
 
-/** The protest on a prune whose program is not on PATH, or older than its `minVersion`; `--allow no-prune-tool` removes the folder instead (D12). */
+/** The protest on a prune whose program is not on PATH, or does not report a version of at least its `minVersion`; `--allow no-prune-tool` removes the folder instead (D12). */
 export const NO_PRUNE_TOOL = 'no-prune-tool'
 
 /** The first `x.y.z` in `text`, such as a program's `--version` output, as numbers; null when it has none. */

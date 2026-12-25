@@ -605,7 +605,8 @@ const plugin = descriptorPlugin('pip', d)
   10 minute limit, which can stop it between two folders.
 - **object:** a running `inUse` process or lock refuses its candidates
   (`in-use`); a prune with no program on PATH, or one older than its
-  `minVersion`, gets a `no-prune-tool` protest.
+  `minVersion` or whose `--version` fails or prints no version, gets a
+  `no-prune-tool` protest.
   A folder, glob match or build folder that is there but whose idle time
   cannot be read (a folder in it gives `EACCES`, say) is listed, not sized,
   and refused `folder-unreadable`, since it may hide recent changes. (Of the
