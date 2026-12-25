@@ -48,7 +48,8 @@
               "focusResult",
               "canFocus",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -107,7 +108,8 @@
               "canFocus",
               "capture",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -1015,6 +1017,25 @@
             "platform": "linux"
           },
           "expect": false
+        },
+        {
+          "name": "retitle asked of terminal",
+          "input": {
+            "host": "terminal",
+            "part": "retitle"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot change the title it shows for a session"
+          }
+        },
+        {
+          "name": "retitle asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "retitle"
+          },
+          "expect": true
         }
       ]
     }

@@ -1,12 +1,12 @@
 ---
 title: Working with open sessions
-description: Send text into a running agent, find, list, focus, read, interrupt and close it, and what a send receipt means.
+description: Name a session, send text into a running agent, find, list, focus, read, retitle, interrupt and close it, and what a send receipt means.
 ---
 
 Once a session is open, a program often needs to reach it again: a review bot
 posts feedback into the agent that wrote the change, a scheduler checks whether
 the agent is still running, a person's "stop" button interrupts or closes it. These are the
-`send`, `find`, `focus`, `capture`, `interrupt` and `close` parts.
+`send`, `find`, `focus`, `capture`, `interrupt`, `retitle` and `close` parts.
 
 ## Address a session
 
@@ -27,7 +27,7 @@ How a host finds the pane again depends on the app:
 
 | Host | How it remembers the pane |
 |---|---|
-| `tmux` | Names the tmux session after the id's first 12 characters and a hash of the whole id (`sd-todo-1-d7071d09`) |
+| `tmux` | Names the tmux session after the id's first 12 characters and a hash of the whole id (`sd-todo-1-d7071d09`), or after the request's `name`, and stores the id on the session |
 | `wezterm`, `orca`, `herdr` | Writes `<runtimeDir>/hosts/<name>/sessions/<id prefix>-<hash>.json` with the id and the app's pane id |
 | `herdr-app` | Labels the terminal with the id (`agent-seat.session`); the app keeps the label |
 | `otty` | Puts a tag derived from the id in the tab title |
@@ -41,6 +41,32 @@ sessions.
 
 A remembered pane id is only a hint. The host checks it against the app's live
 list before it acts, because panes close and a restarted app reissues ids.
+
+## Name a session
+
+`sd-todo-1-d7071d09` tells a person little. Give a launch a `name`, and `tmux ls` shows that:
+
+```ts
+requirePart(hosts.tmux, 'session')({
+  cwd: '/work/my-repo',
+  harness: 'claude',
+  binary: 'claude',
+  prompt: 'Fix the login redirect.',
+  title: 'fix login',
+  name: 'PR-1234-fix-login',
+  sessionId: 'pr-1234',
+})
+```
+
+The name is fixed for the session's life. tmux allows few characters in one, so anything outside
+`[A-Za-z0-9_-]` becomes `-`, and the name is cut to 64 characters. When a session already has the
+name, the new one gets `-2`, then `-3` and so on. `find` returns the name it got as `handle`.
+
+Give a `sessionId` with it. The host stores the id on the tmux session, and every later call finds
+the session by that id, whatever its name. Without an id, a named session is not found again by its
+folder. A launch whose id already has an open session throws, as one without a name does.
+
+The other hosts ignore `name` and show `title`.
 
 ## Send text into a running agent
 
@@ -97,7 +123,7 @@ the pane; Orca sends its interrupt-style input to the terminal; the Herdr app
 presses the agent's stop key. Only `tmux`, `orca` and `herdr-app` offer the part;
 on any other host `requirePart` throws `HostPartMissing`.
 
-`interrupt` and `close` are stricter than the others. Given a `sessionId`, they
+`interrupt`, `retitle` and `close` are stricter than the others. Given a `sessionId`, they
 act only on the pane bound to that id and never fall back to "whatever runs in
 this directory", so they cannot reach a session the person started by hand. On
 `cmux` that takes a workspace list it can read, so `close` returns `false`
@@ -225,6 +251,20 @@ its own.
 | `wezterm` | The tab's title when one was set, else the pane's own title |
 
 `title` is null when the host reports none, and absent on the other hosts.
+
+### Change it
+
+`retitle` sets the title after the launch, for example to the step a workflow is at:
+
+```ts
+requirePart(hosts.tmux, 'retitle')(query, 'step 2 of 3: tests') // true: tmux shows it
+```
+
+`tmux` renames the session's current window, and keeps that name when the program in it changes.
+`orca` renames the terminal's tab. The other hosts do not have the part. The title is plain text on
+one line: a line break becomes a space, and a tmux format such as `#(command)` is shown, not run.
+`retitle` returns `false` for a blank title, for a session that is not open and for a call the host
+refused.
 
 ## The session knows its id
 

@@ -184,6 +184,28 @@ describe('working with open sessions', () => {
     expect(requirePart(tmux, 'close')(query)).toBe(false)
   })
 
+  test('a name for the person, and a title that follows the work', () => {
+    const { runner, sessions, calls } = fakeTmux()
+    const tmux = makeTmuxHost({ runner, inside: () => false })
+    requirePart(
+      tmux,
+      'session',
+    )({
+      cwd: '/work/my-repo',
+      harness: 'claude',
+      binary: 'claude',
+      prompt: 'Fix the login redirect.',
+      title: 'fix login',
+      name: 'PR-1234-fix-login',
+    })
+    expect(sessions.has('PR-1234-fix-login')).toBe(true)
+
+    requirePart(tmux, 'terminal')({ ...query, argv: ['claude'], title: 'todo' })
+    expect(requirePart(tmux, 'retitle')(query, 'step 2 of 3: tests')).toBe(true)
+    expect(calls.at(-1)?.slice(-2)).toEqual(['--', 'step 2 of 3: tests'])
+    expect(requirePart(tmux, 'retitle')(query, '')).toBe(false)
+  })
+
   test('a waited launch is named after the run', () => {
     expect(hostCanWait('tmux')).toBe(true)
     expect(hostCanWait('wezterm')).toBe(false)

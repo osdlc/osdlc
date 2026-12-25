@@ -77,6 +77,14 @@ export interface SessionRequest extends ClaudeLaunchFlags {
   prompt: string
   /** Tab / workspace title for hosts that show one. */
   title: string
+  /**
+   * The caller's readable name for the session, fixed for its life (`PR-1234-fix-login`). `tmux`
+   * names the tmux session after it: anything outside `[A-Za-z0-9_-]` becomes `-`, it is cut to
+   * 64 characters, and a name already taken gets `-2`, `-3` and so on. Give a `sessionId` too:
+   * the later parts find a named session by its id, never by the name or by `cwd` alone. Every
+   * other host ignores it and shows `title`.
+   */
+  name?: string | undefined
   /** Env vars set on the harness process; an `undefined` value unsets that var. */
   env?: EnvOverrides | undefined
   /**
@@ -145,6 +153,8 @@ export interface CommandRequest {
   cwd: string
   argv: string[]
   title: string
+  /** See {@link SessionRequest.name}. */
+  name?: string | undefined
   /**
    * Env vars set on the command, as {@link SessionRequest.env} is on a harness. Hosts
    * apply it with `commandArgv` or `commandLine`, so the agents started from a workspace
@@ -166,7 +176,7 @@ export interface CommandRequest {
  * Deliver `text` into a session that is ALREADY OPEN at `cwd`. Each host
  * turns the request into its own target at send time. With `sessionId` it
  * resolves the pane bound to that session at launch (tmux names its
- * session from the id, otty tags the title, wezterm/orca/herdr remember the pane
+ * session from the id or stores the id on it, otty tags the title, wezterm/orca/herdr remember the pane
  * id, herdr-app labels the terminal, cmux marks the workspace's description, vscode
  * tracks the terminal); without one, or on a host that cannot bind
  * an id (jetbrains), it falls back to `cwd`: Orca lists the worktree's
@@ -387,7 +397,7 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `list`, the focus parts, `capture`, `close` and `interrupt`, which report a failed attempt
+ * failure — except `send`, `find`, `list`, the focus parts, `capture`, `close`, `interrupt` and `retitle`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
  * `FoundSession[]`, `complete: false`, a `FocusFailure`, `null`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
@@ -431,6 +441,15 @@ export interface HostParts {
    * cannot interrupt, and a caller reports them as unsupported.
    */
   interrupt(query: FindQuery): boolean
+  /**
+   * Changes the title the host shows for the session (`query.sessionId`, else `query.cwd`), such
+   * as the step a workflow is at. Line breaks and other control characters become spaces. True
+   * when the host reported it done; false when there is no such session, the title is blank or
+   * the host call failed. Never throws. Like `close`, a query with an id never falls back to
+   * another session in the folder. The program in the session can set its own title afterwards,
+   * on a host that shows that one.
+   */
+  retitle(query: FindQuery, title: string): boolean
   /**
    * OPTIONAL: for a host whose terminals live inside a workspace (an IDE
    * project). Makes sure one containing `query.cwd` is open, opening the cwd's
@@ -499,6 +518,7 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   openWorkspace: 'open a workspace for a directory',
   close: 'close the pane of a session',
   interrupt: 'interrupt a session',
+  retitle: 'change the title it shows for a session',
 }
 
 /** Thrown when a host is asked for a part it does not fulfil. */

@@ -26,31 +26,31 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-920 cases.
+945 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
-| `argv` | 98 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
+| `argv` | 103 | every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call |
 | `parse` | 111 | every host's parsers of its app's output, and the send receipts built from a command result |
 | `names` | 19 | tmux session names, the otty tag, the cmux marker, the Herdr app space id, `hostRegistryDir` |
 | `harness` | 76 | `harnessArgv`, `harnessOrNull`, `validateHarness`, `withEnv`, `envPrefixLine`, `commandArgv`, `commandLine`, `sessionIdSlug` |
 | `native_send` | 5 | `harnessNativeSend`: `codex queue`, and null for a harness without one |
-| `contract` | 90 | each built-in host's name, platforms, hints, acks, waiting, pane variable and parts; `requirePart`; `supportsPlatform` |
+| `contract` | 92 | each built-in host's name, platforms, hints, acks, waiting, pane variable and parts; `requirePart`; `supportsPlatform` |
 | `constants` | 11 | the exported constants |
 | `codex` | 37 | codex's rollout files: the sessions folder, the meta line, name and creation times, the day folders, the walk and `findCodexSessionId` |
-| `wrapper_session` | 12 | `wrapperSession` over a recording terminal, with codex's session id read back |
+| `wrapper_session` | 13 | `wrapperSession` over a recording terminal, with codex's session id read back |
 | `session_panes` | 12 | the remembered session panes under a host's state folder |
 | `registry` | 12 | the IDE companion registry: trust checks, `deepestContaining`, `liveWindows`, `windowForCwd` |
 | `hc_socket` | 19 | where the Herdr app's core socket is looked for, and the core state |
 | `resolve_orca_handle` | 8 | `resolveOrcaHandle` over a scripted `orca terminal list` |
 | `open_workspace` | 5 | `ensureWorkspace`, over the JetBrains host |
 | `host_terminal` | 9 | the terminal host over a scripted stream runner |
-| `host_tmux` | 50 | the tmux host, including a held wait with its polls and deadline |
+| `host_tmux` | 64 | the tmux host, including a held wait with its polls and deadline |
 | `host_wezterm` | 39 | the WezTerm host and its spawn records |
 | `host_cmux` | 36 | the cmux host |
 | `host_herdr` | 33 | the herdr host |
 | `host_herdr_app` | 43 | the Herdr app host over `hc` and `herdr-app` |
-| `host_orca` | 45 | the Orca host |
+| `host_orca` | 48 | the Orca host |
 | `host_otty` | 25 | the otty host |
 | `host_vscode` | 30 | the VS Code host over a scripted window transport |
 | `host_jetbrains` | 45 | the JetBrains host over its registry files and a scripted `curl` |

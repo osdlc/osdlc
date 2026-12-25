@@ -968,6 +968,10 @@ fn step(host: &dyn Host, s: &Value, w: &W) -> Outcome {
             let p = require_part::<part::Interrupt>(host).map_err(missing)?;
             Ok(p.interrupt(&query()).into())
         }
+        "retitle" => {
+            let p = require_part::<part::Retitle>(host).map_err(missing)?;
+            Ok(p.retitle(&query(), text(&args["title"])).into())
+        }
         other => panic!("no part {other}"),
     }
 }
@@ -1135,6 +1139,7 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "tmuxCapturePaneArgv" => ok(tmux::tmux_capture_pane_argv(s(0))),
         "tmuxKillSessionArgv" => ok(tmux::tmux_kill_session_argv(s(0))),
         "tmuxInterruptArgv" => ok(tmux::tmux_interrupt_argv(s(0))),
+        "tmuxRenameWindowArgv" => ok(tmux::tmux_rename_window_argv(s(0), s(1))),
         "weztermSpawnArgv" => res(wezterm::wezterm_spawn_argv(
             &req(0),
             arg(a, 1) == &Value::Bool(true),
@@ -1205,6 +1210,7 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
             arg(a, 1).as_bool() == Some(true),
         )),
         "orcaInterruptArgv" => ok(orca::orca_interrupt_argv(s(0))),
+        "orcaRenameArgv" => ok(orca::orca_rename_argv(s(0), s(1))),
         "orcaFindArgv" => ok(orca::orca_find_argv(&from(arg(a, 0)), limit(1))),
         "orcaListArgv" => ok(orca::orca_list_argv(limit(0))),
         "terminalAppArgv" => ok(window::terminal_app_argv(s(0), arg(a, 1).as_bool())),

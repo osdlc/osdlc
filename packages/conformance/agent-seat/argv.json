@@ -2114,6 +2114,135 @@
             ],
             "input": "url = \"http://127.0.0.1:63342/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok\\\"\\\\en\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work\\\"}\"\n"
           }
+        },
+        {
+          "name": "tmuxCreateArgv with a caller's name",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t",
+                "name": "T-5829: a/b.c é😀",
+                "sessionId": "s",
+                "wait": {
+                  "runId": "r"
+                }
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "T-5829--a-b-c---",
+            "-c",
+            "/w",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=s",
+            "claude",
+            ";",
+            "set-option",
+            "-t",
+            "=T-5829--a-b-c---:",
+            "remain-on-exit",
+            "on",
+            ";",
+            "set-option",
+            "-t",
+            "=T-5829--a-b-c---:",
+            "@agent-seat-session",
+            "cw"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv cuts a caller's long name",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t",
+                "name": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd",
+            "-c",
+            "/w",
+            "--",
+            "claude"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxRenameWindowArgv",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "step 2 of 3"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "step 2 of 3"
+          ]
+        },
+        {
+          "name": "tmuxRenameWindowArgv keeps a format from running",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "#(touch x) ##{pane_pid};"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "##(touch x) ####{pane_pid}\\;"
+          ]
+        },
+        {
+          "name": "orcaRenameArgv",
+          "input": {
+            "fn": "orcaRenameArgv",
+            "args": [
+              "term_1",
+              "step 2"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "rename",
+            "--terminal",
+            "term_1",
+            "--title",
+            "step 2",
+            "--json"
+          ]
         }
       ]
     }

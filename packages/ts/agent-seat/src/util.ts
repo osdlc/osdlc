@@ -127,6 +127,11 @@ export function safeName(text: string): string {
   return text.replace(/[^A-Za-z0-9_-]/g, '_')
 }
 
+/** `text` on one line: each run of control characters becomes a space, and spaces at the ends go. */
+export function oneLine(text: string): string {
+  return text.replace(/\p{Cc}+/gu, ' ').replace(/^ +| +$/g, '')
+}
+
 /**
  * A collision-free stand-in for a session id where the id itself cannot go (a tmux session
  * name, a title tag, a file name): the id's first 12 characters through {@link safeName}, for a

@@ -1584,11 +1584,12 @@
               },
               {
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
-                "stdout": "sd-70467eff2e0a\nsd-pr_7-4e959588\nsd-run-1-pr_7-4e959588\nsd-other-pr_7-4e959588x\n"
+                "stdout": "sd-70467eff2e0a\t\nsd-pr_7-4e959588\t\nsd-run-1-pr_7-4e959588\t\nsd-other-pr_7-4e959588x\t\n"
               },
               {
                 "argv": [
@@ -1633,7 +1634,7 @@
             "steps": [
               {
                 "value": {
-                  "accepted": true,
+                  "accepted": false,
                   "ack": false
                 }
               }
@@ -1652,9 +1653,10 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -1662,39 +1664,12 @@
               {
                 "bin": "tmux",
                 "argv": [
-                  "load-buffer",
-                  "-b",
-                  "sd-run-1-pr_7-4e959588-buf",
-                  "-"
-                ],
-                "input": "hi",
-                "cwd": "/work/app",
-                "timeoutMs": 15000
-              },
-              {
-                "bin": "tmux",
-                "argv": [
-                  "paste-buffer",
-                  "-p",
-                  "-d",
-                  "-b",
-                  "sd-run-1-pr_7-4e959588-buf",
+                  "has-session",
                   "-t",
-                  "=sd-run-1-pr_7-4e959588:"
+                  "=sd-70467eff2e0a"
                 ],
                 "cwd": "/work/app",
-                "timeoutMs": 15000
-              },
-              {
-                "bin": "tmux",
-                "argv": [
-                  "send-keys",
-                  "-t",
-                  "=sd-run-1-pr_7-4e959588:",
-                  "Enter"
-                ],
-                "cwd": "/work/app",
-                "timeoutMs": 15000
+                "timeoutMs": 10000
               }
             ],
             "files": {}
@@ -1718,11 +1693,12 @@
               },
               {
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
-                "stdout": "sd-run-1-pr_7-4e959588\nsd-run-2-pr_7-4e959588\n"
+                "stdout": "sd-run-1-pr_7-4e959588\t\nsd-run-2-pr_7-4e959588\t\n"
               },
               {
                 "argv": [
@@ -1793,9 +1769,10 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2605,11 +2582,12 @@
               },
               {
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
-                "stdout": "sd-run-1-pr_7-4e959588\nmain\n"
+                "stdout": "sd-run-1-pr_7-4e959588\t\nmain\t\n"
               },
               {
                 "argv": [
@@ -2684,9 +2662,10 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -3353,9 +3332,10 @@
               },
               {
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "stdout": ""
               },
@@ -3397,9 +3377,10 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -3758,9 +3739,10 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}"
+                  "#{session_name}\t#{@agent-seat-session}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -4119,6 +4101,1308 @@
                 "timeoutMs": 10000
               }
             ],
+            "files": {}
+          }
+        },
+        {
+          "name": "a caller's name is made to fit and the session id is stored",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "main\t\n"
+              },
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": "PR 12.3: fix",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a caller's name that is taken gets a number",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "PR-12-3--fix\tb3RoZXI\nPR-12-3--fix-2\t\n"
+              },
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "exitCode": 1,
+                "stderr": "duplicate session: PR-12-3--fix\n"
+              },
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix-2",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix-2:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "exitCode": 1,
+                "stderr": "duplicate session: PR-12-3--fix-2\n"
+              },
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix-3",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix-3:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": "PR 12.3: fix",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix-2",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix-2:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "PR-12-3--fix-3",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=T-5829",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=PR-12-3--fix-3:",
+                  "@agent-seat-session",
+                  "VC01ODI5"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a caller's name is not tried again when tmux fails otherwise",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "plain",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ],
+                "exitCode": 1,
+                "stderr": "no space for new pane\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": "plain"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "tmux new-session failed: no space for new pane"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "plain",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a caller's name for a session id that is already open is refused",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "old-name\tVC01ODI5\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": "PR 12.3: fix",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "tmux new-session failed: session 'T-5829' is open as old-name"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an empty name is no name",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd-70467eff2e0a",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": ""
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd-70467eff2e0a",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a duplicate of a derived name is not tried again",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd-70467eff2e0a",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ],
+                "exitCode": 1,
+                "stderr": "duplicate session: sd-70467eff2e0a\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "tmux new-session failed: duplicate session: sd-70467eff2e0a"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "sd-70467eff2e0a",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a wait on a caller's name polls the name it got",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "nightly",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=nightly:",
+                  "remain-on-exit",
+                  "on"
+                ],
+                "exitCode": 1,
+                "stderr": "duplicate session: nightly\n"
+              },
+              {
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "nightly-2",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=nightly-2:",
+                  "remain-on-exit",
+                  "on"
+                ]
+              },
+              {
+                "argv": [
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=nightly-2:",
+                  "#{pane_dead} #{pane_dead_status}"
+                ],
+                "stdout": "1 4\n"
+              },
+              {
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=nightly-2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude"
+                  ],
+                  "title": "t",
+                  "name": "nightly",
+                  "wait": {
+                    "runId": "r1",
+                    "timeoutMs": 60000
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 4
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "nightly",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=nightly:",
+                  "remain-on-exit",
+                  "on"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "new-session",
+                  "-d",
+                  "-s",
+                  "nightly-2",
+                  "-c",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  ";",
+                  "set-option",
+                  "-t",
+                  "=nightly-2:",
+                  "remain-on-exit",
+                  "on"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=nightly-2:",
+                  "#{pane_dead} #{pane_dead_status}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=nightly-2"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close, interrupt and retitle reach a named session by its id",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "main\t\nPR-12-3--fix\tVC01ODI5\nx\tVC01OA\n"
+              },
+              {
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=PR-12-3--fix"
+                ]
+              },
+              {
+                "argv": [
+                  "send-keys",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "Escape"
+                ]
+              },
+              {
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "--",
+                  "step 2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "interrupt",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829"
+                }
+              },
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829",
+                  "title": "step 2"
+                }
+              },
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              },
+              {
+                "value": true
+              },
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "send-keys",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "Escape"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=PR-12-3--fix:",
+                  "--",
+                  "step 2"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=PR-12-3--fix"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "two sessions that store one id are neither",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "a\tVC01ODI5\nb\tVC01ODI5\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "a stored id wins over a run name, and a run name that stores another id is not matched",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "sd-run-T-5829-c58eb2cd\tVC01ODI5LW90aGVy\nnamed\tVC01ODI5\n"
+              },
+              {
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=named"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "kill-session",
+                  "-t",
+                  "=named"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "retitle without an id renames the session at the cwd",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "--",
+                  "review é"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": " review\n\té "
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "--",
+                  "review é"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "retitle with an id never falls back to the cwd",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session: sd-T-5829-c58eb2cd"
+              },
+              {
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "stdout": "sd-70467eff2e0a\t\n"
+              },
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "T-5829",
+                  "title": "step 2"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-T-5829-c58eb2cd"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{@agent-seat-session}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "retitle that tmux refuses",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "--",
+                  "x"
+                ],
+                "exitCode": 1,
+                "stderr": "invalid window name: x\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": "x"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "rename-window",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "--",
+                  "x"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "a blank title is refused before tmux is asked",
+          "input": {
+            "script": [],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": " \n"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
             "files": {}
           }
         }

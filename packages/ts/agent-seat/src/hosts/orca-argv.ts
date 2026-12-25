@@ -103,6 +103,14 @@ export function orcaCloseArgv(handle: string, opts: { tab?: boolean | undefined 
   return ['terminal', 'close', '--terminal', handle, ...(opts.tab ? ['--tab'] : []), '--json']
 }
 
+/**
+ * `orca terminal rename --terminal <handle> --title <title>`: the title of the terminal's tab. An
+ * empty title makes Orca name the tab itself again.
+ */
+export function orcaRenameArgv(handle: string, title: string): string[] {
+  return ['terminal', 'rename', '--terminal', handle, '--title', title, '--json']
+}
+
 /** `orca terminal send --terminal <handle> --interrupt`: interrupt-style input; the terminal stays open. */
 export function orcaInterruptArgv(handle: string): string[] {
   return ['terminal', 'send', '--terminal', handle, '--interrupt', '--json']

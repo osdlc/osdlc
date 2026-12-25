@@ -27,7 +27,9 @@ use crate::hosts::{
     Runner, delivery, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr,
     stdout, strs,
 };
-use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, str_of, tmpdir};
+use crate::util::{
+    as_integer, field, non_empty, on_path, one_line, parse_json, same_path, str_of, tmpdir,
+};
 
 /// The CLI the app bundle ships when `orca` is not on `PATH`.
 pub const ORCA_BUNDLED_CLI: &str = "/Applications/Orca.app/Contents/Resources/bin/orca";
@@ -137,6 +139,15 @@ pub fn orca_interrupt_argv(handle: &str) -> Vec<String> {
         "--interrupt".into(),
         "--json".into(),
     ]
+}
+
+/// Argv for `orca terminal rename`: the title of the terminal's tab. An empty
+/// title makes Orca name the tab itself again.
+pub fn orca_rename_argv(handle: &str, title: &str) -> Vec<String> {
+    let mut argv = strs(["terminal", "rename", "--terminal"]);
+    argv.extend([handle.into(), "--title".into(), title.into()]);
+    argv.push("--json".into());
+    argv
 }
 
 /// Parses `orca terminal send --json`. `accepted` alone only means the
@@ -560,9 +571,9 @@ impl OrcaHost {
         bound_pane(&self.registry_dir, target.session_id.as_deref())
     }
 
-    /// Close and interrupt: a session whose terminal was never remembered is
-    /// left alone.
-    fn run_on_bound_terminal(&self, query: &FindQuery, argv: fn(&str) -> Vec<String>) -> bool {
+    /// Close, interrupt and retitle: a session whose terminal was never
+    /// remembered is left alone.
+    fn run_on_bound_terminal(&self, query: &FindQuery, argv: impl Fn(&str) -> Vec<String>) -> bool {
         let Some(runner) = self.runner() else {
             return false;
         };
@@ -626,6 +637,9 @@ impl Host for OrcaHost {
         Some(self)
     }
     fn interrupt_part(&self) -> Option<&dyn InterruptPart> {
+        Some(self)
+    }
+    fn retitle_part(&self) -> Option<&dyn RetitlePart> {
         Some(self)
     }
 }
@@ -832,5 +846,12 @@ impl ClosePart for OrcaHost {
 impl InterruptPart for OrcaHost {
     fn interrupt(&self, query: &FindQuery) -> bool {
         self.run_on_bound_terminal(query, orca_interrupt_argv)
+    }
+}
+
+impl RetitlePart for OrcaHost {
+    fn retitle(&self, query: &FindQuery, title: &str) -> bool {
+        let line = one_line(title);
+        !line.is_empty() && self.run_on_bound_terminal(query, |h| orca_rename_argv(h, &line))
     }
 }

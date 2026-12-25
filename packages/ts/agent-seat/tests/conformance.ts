@@ -146,6 +146,7 @@ import {
   orcaFindArgv,
   orcaInterruptArgv,
   orcaListArgv,
+  orcaRenameArgv,
   orcaSendArgv,
   orcaSwitchArgv,
   parseOrcaCreatedHandle,
@@ -193,6 +194,7 @@ import {
   tmuxPaneArgv,
   tmuxPaneStatusArgv,
   tmuxPasteBufferArgv,
+  tmuxRenameWindowArgv,
   tmuxRunSessionName,
   tmuxSendEnterArgv,
   tmuxSessionName,
@@ -767,6 +769,8 @@ function step(host: Host, s: Obj, w: World): Json {
     case 'close':
     case 'interrupt':
       return (requirePart(host, part as HostPart) as (q: unknown) => unknown)(args)
+    case 'retitle':
+      return requirePart(host, 'retitle')(args as never, String(args['title']))
     default:
       throw new Error(`no part ${part}`)
   }
@@ -855,6 +859,7 @@ const ARGV_FNS: Record<string, Fn> = {
   tmuxCapturePaneArgv: ([n]) => tmuxCapturePaneArgv(str(n)),
   tmuxKillSessionArgv: ([n]) => tmuxKillSessionArgv(str(n)),
   tmuxInterruptArgv: ([n]) => tmuxInterruptArgv(str(n)),
+  tmuxRenameWindowArgv: ([n, t]) => tmuxRenameWindowArgv(str(n), str(t)),
   weztermSpawnArgv: ([r, nw]) => weztermSpawnArgv(req(r), nw === true),
   weztermListArgv: () => weztermListArgv(),
   weztermSendTextArgv: ([id, noPaste, text]) =>
@@ -906,6 +911,7 @@ const ARGV_FNS: Record<string, Fn> = {
   orcaSwitchArgv: ([h]) => orcaSwitchArgv(str(h)),
   orcaCloseArgv: ([h, tab]) => orcaCloseArgv(str(h), { tab: tab === true }),
   orcaInterruptArgv: ([h]) => orcaInterruptArgv(str(h)),
+  orcaRenameArgv: ([h, t]) => orcaRenameArgv(str(h), str(t)),
   orcaFindArgv: ([q, limit]) =>
     orcaFindArgv(q as never, limit === null || limit === undefined ? undefined : (limit as number)),
   orcaListArgv: ([limit]) =>
@@ -1114,6 +1120,7 @@ const PARTS: HostPart[] = [
   'capture',
   'close',
   'interrupt',
+  'retitle',
   'openWorkspace',
 ]
 
