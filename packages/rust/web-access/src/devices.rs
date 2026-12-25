@@ -122,6 +122,8 @@ pub(crate) struct Devices {
     list: Mutex<Vec<Paired>>,
     /// The file still lists a forgotten device, because writing it failed.
     unsaved: AtomicBool,
+    /// As `unsaved`, for a device with [`Grant::Admin`].
+    unsaved_admin: AtomicBool,
 }
 
 impl Devices {
@@ -155,6 +157,7 @@ impl Devices {
             dir: dir.to_owned(),
             list: Mutex::new(list),
             unsaved: AtomicBool::new(false),
+            unsaved_admin: AtomicBool::new(false),
         })
     }
 
@@ -198,6 +201,12 @@ impl Devices {
     pub(crate) fn forget(&self, gone: impl Fn(&Device) -> bool) -> Result<usize, DevicesError> {
         let mut list = self.lock();
         let before = list.len();
+        if list
+            .iter()
+            .any(|p| p.grant() == Grant::Admin && gone(&p.device))
+        {
+            self.unsaved_admin.store(true, Ordering::Relaxed);
+        }
         list.retain(|p| !gone(&p.device));
         let forgotten = before - list.len();
         if forgotten > 0 || self.unsaved.load(Ordering::Relaxed) {
@@ -205,6 +214,18 @@ impl Devices {
             self.save(&list)?;
         }
         Ok(forgotten)
+    }
+
+    /// Forget every admin device. The file is written only when it lists one, so
+    /// a write that fails for another device's sake is not this call's error.
+    pub(crate) fn forget_admin(&self) -> Result<(), DevicesError> {
+        let admin = |d: &Device| d.grant == Grant::Admin;
+        let listed = self.lock().iter().any(|p| admin(&p.device));
+        if listed || self.unsaved_admin.load(Ordering::Relaxed) {
+            self.unsaved.store(true, Ordering::Relaxed);
+            self.forget(admin)?;
+        }
+        Ok(())
     }
 
     fn save(&self, list: &[Paired]) -> io::Result<()> {
@@ -228,6 +249,7 @@ impl Devices {
         let text = serde_json::to_string_pretty(&stored)?;
         token::persist(&self.dir, DEVICES_FILE, &text)?;
         self.unsaved.store(false, Ordering::Relaxed);
+        self.unsaved_admin.store(false, Ordering::Relaxed);
         Ok(())
     }
 }

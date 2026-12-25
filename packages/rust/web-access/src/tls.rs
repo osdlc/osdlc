@@ -230,7 +230,7 @@ impl AsyncWrite for Transport {
 }
 
 #[cfg(all(test, feature = "tls"))]
-mod tests {
+pub(crate) mod tests {
     use std::net::SocketAddr;
 
     use axum::Router;
@@ -254,7 +254,7 @@ mod tests {
 
     /// A self-signed certificate for 127.0.0.1, and a client that trusts it
     /// alone.
-    fn cert() -> (Tls, TlsConnector) {
+    pub(crate) fn cert() -> (Tls, TlsConnector) {
         let made = rcgen::generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
         let tls = Tls::from_pem(
             made.cert.pem().as_bytes(),

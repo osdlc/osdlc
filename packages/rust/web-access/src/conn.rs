@@ -238,7 +238,13 @@ impl AsyncWrite for CutStream {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.io).poll_shutdown(cx)
+        let this = &mut *self;
+        // Closing TLS writes a last record, which waits while the peer reads
+        // nothing. Once cut, skip it: dropping the stream closes the socket.
+        if check(&this.conn, &mut this.write_cut, cx).is_err() {
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut this.io).poll_shutdown(cx)
     }
 }
 
@@ -392,5 +398,38 @@ mod tests {
     #[test]
     fn no_signal_never_reports_a_cut() {
         assert!(!ConnectionCut(None).is_cut());
+    }
+
+    #[cfg(feature = "tls")]
+    #[tokio::test]
+    async fn a_cut_ends_a_tls_close_that_waits_on_a_peer_that_reads_nothing() {
+        use tokio::io::AsyncWriteExt as _;
+
+        let (tls, client) = crate::tls::tests::cert();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let mut cl = listener(l);
+        cl.tls = Some(tls);
+        let tcp = TcpStream::connect(addr).await.unwrap();
+        let (mut server, _) = cl.accept().await;
+        let name = rustls::pki_types::ServerName::from(addr.ip());
+        // A write drives the server's side of the handshake.
+        let (peer, wrote) = tokio::join!(client.connect(name, tcp), server.write_all(b"x"));
+        let _peer = peer.unwrap();
+        wrote.unwrap();
+        let wait = std::time::Duration::from_millis(200);
+        let chunk = vec![0u8; 64 * 1024];
+        while tokio::time::timeout(wait, server.write_all(&chunk))
+            .await
+            .is_ok()
+        {}
+
+        let conn = server.conn.clone();
+        let closing = tokio::spawn(async move { server.shutdown().await });
+        tokio::time::sleep(wait).await;
+        assert!(!closing.is_finished(), "the close should be waiting");
+        conn.cut();
+        let done = tokio::time::timeout(std::time::Duration::from_secs(2), closing).await;
+        done.expect("ended by the cut").unwrap().unwrap();
     }
 }

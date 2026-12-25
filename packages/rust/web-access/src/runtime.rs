@@ -434,9 +434,9 @@ impl SharingRuntime {
     ///
     /// # Errors
     ///
-    /// [`RuntimeError::Config`] when the stored config cannot be read, and
-    /// [`RuntimeError::Devices`] when the device file cannot be read or
-    /// written. If only writing failed, the running server refuses the device,
+    /// [`RuntimeError::Config`] when the stored config cannot be read; the
+    /// device is forgotten all the same. [`RuntimeError::Devices`] when the
+    /// device file cannot be read or written. If only writing failed, the running server refuses the device,
     /// but the file still lists it, so it is accepted again after a restart
     /// unless a later call writes the file. Call this again to retry.
     pub async fn revoke_device(&self, id: &str) -> Result<bool, RuntimeError> {
@@ -444,9 +444,15 @@ impl SharingRuntime {
         let id = id.to_owned();
         to_the_end(async move {
             let mut live = this.live.lock().await;
-            let cfg = this.load()?;
             let forgotten = this.paired()?.forget(|d| d.id == id);
-            this.apply(&mut live, &cfg).await;
+            // The device goes even when the config cannot be read: the server
+            // then keeps the config it runs with.
+            let loaded = this.load();
+            let running = live.server.as_ref().map(|r| r.cfg.clone());
+            if let Some(cfg) = loaded.as_ref().ok().cloned().or(running) {
+                this.apply(&mut live, &cfg).await;
+            }
+            loaded?;
             Ok(forgotten? > 0)
         })
         .await
@@ -590,7 +596,7 @@ impl SharingRuntime {
         if !cfg.admin {
             token::forget_admin(&self.token_dir).map_err(|e| e.to_string())?;
             self.paired()
-                .and_then(|d| d.forget(|d| d.grant == Grant::Admin))
+                .and_then(Devices::forget_admin)
                 .map_err(|e| e.to_string())?;
         }
         if !cfg.enabled {
@@ -853,6 +859,57 @@ mod tests {
         let res = crate::test_support::raw_get(addr, &addr.to_string(), &header).await;
         assert!(res.starts_with("HTTP/1.1 200"), "{res}");
         rt.set(cfg(false)).await.unwrap();
+    }
+
+    /// A store whose config can be made unreadable.
+    #[derive(Clone, Default)]
+    struct FlakyStore(MemStore, Arc<std::sync::atomic::AtomicBool>);
+
+    impl ConfigStore for FlakyStore {
+        fn load(&self) -> Result<WebAccessConfig, String> {
+            if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("unreadable".into());
+            }
+            self.0.load()
+        }
+        fn save(&self, cfg: &WebAccessConfig) -> Result<(), String> {
+            self.0.save(cfg)
+        }
+    }
+
+    /// Neither an unwritable device file nor an unreadable config keeps a
+    /// revoked device in, or takes the others down.
+    #[tokio::test]
+    async fn a_revoke_that_fails_still_withdraws_only_that_device() {
+        for unreadable_config in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = FlakyStore::default();
+            let rt =
+                SharingRuntime::new(store.clone(), dir.path().to_path_buf(), long_lived_router);
+            let up = rt.set(cfg(true)).await.unwrap();
+            let (addr, _) = link(&up.share_urls.full[0]);
+            let (lost, lost_token) = rt.pair_device("Lost", Grant::Full).await.unwrap();
+            let (_, kept_token) = rt.pair_device("Kept", Grant::Full).await.unwrap();
+            let mut lost_socket = open_upgrade(addr, "/up", lost_token.as_str()).await;
+            let mut kept_socket = open_upgrade(addr, "/up", kept_token.as_str()).await;
+
+            if unreadable_config {
+                store.1.store(true, std::sync::atomic::Ordering::SeqCst);
+                let e = rt.revoke_device(&lost.id).await.unwrap_err();
+                assert!(matches!(e, RuntimeError::Config(_)), "{e}");
+                store.1.store(false, std::sync::atomic::Ordering::SeqCst);
+            } else {
+                let path = dir.path().join(crate::devices::DEVICES_FILE);
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir(&path).unwrap();
+                let e = rt.revoke_device(&lost.id).await.unwrap_err();
+                assert!(matches!(e, RuntimeError::Devices(_)), "{e}");
+            }
+            assert!(rt.status().unwrap().running);
+            assert!(closes_within(&mut lost_socket, Duration::from_secs(1)).await);
+            assert!(echoes(&mut kept_socket).await);
+            rt.set(cfg(false)).await.unwrap();
+        }
     }
 
     #[tokio::test]
