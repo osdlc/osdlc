@@ -136,6 +136,7 @@ pub fn make_window_host(opts: WindowOptions) -> WindowHost {
         clock: WaitClock {
             sleep: opts.sleep,
             now: opts.now,
+            table: None,
         },
     }
 }
@@ -197,7 +198,7 @@ impl TerminalPart for WindowHost {
         let dir = WaitDir::make()
             .map_err(|e| HostError::launch(format!("no folder for the wait: {e}")))?;
         self.open(&window_wait_command(&command, dir.path()), req)?;
-        Ok(wait_for_window(&dir, wait, &self.clock))
+        wait_for_window(&dir, wait, &self.clock)
     }
 }
 

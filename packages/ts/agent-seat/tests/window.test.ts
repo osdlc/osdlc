@@ -16,6 +16,7 @@ import {
   type WindowOpener,
 } from '../src/hosts/window.ts'
 import type { WaitRequest } from '../src/contract.ts'
+import { pidAlive, sleepSync } from '../src/util.ts'
 
 import { sleep } from './fixtures/child.ts'
 
@@ -219,6 +220,43 @@ describe.skipIf(process.platform === 'win32')('window host, waiting on a real sh
     }
     expect(launch(`echo ran > '${file}'`, { timeoutMs: 100 }, slow)).toBe(WAIT_TIMEOUT_EXIT)
     await sleep(1_500)
+    expect(existsSync(file)).toBe(false)
+  }, 20_000)
+
+  test('a command that cannot be found at the deadline is an error, not a stop', () => {
+    const path = process.env['PATH']
+    // No `ps` from the first pause on, so the process table cannot be read.
+    const pause = (ms: number): void => {
+      process.env['PATH'] = root
+      sleepSync(ms)
+    }
+    const host = makeWindowHost({ opener: background, sleep: pause })
+    let message = ''
+    try {
+      host.terminal!({ cwd: root, argv: ['sleep', '5'], title: 't', wait: { timeoutMs: 600 } })
+    } catch (error) {
+      message = String(error)
+    } finally {
+      process.env['PATH'] = path
+    }
+    const shell = Number(/\(pid (\d+)\) was not stopped/.exec(message)?.[1])
+    expect(pidAlive(shell)).toBe(true)
+    process.kill(shell, 'SIGKILL')
+    expect(waitDirs()).toEqual([])
+  }, 20_000)
+
+  test('a command is stopped after something has cleared its folder', async () => {
+    const file = join(root, 'cleared.txt')
+    let pauses = 0
+    const pause = (ms: number): void => {
+      sleepSync(ms)
+      if (++pauses === 2) for (const dir of waitDirs()) rmSync(join(root, dir), { recursive: true })
+    }
+    const argv = ['sh', '-c', `sleep 3; echo late > '${file}'`]
+    const host = makeWindowHost({ opener: background, sleep: pause })
+    const req = { cwd: root, argv, title: 't', wait: { timeoutMs: 1_500 } }
+    expect(host.terminal!(req)).toBe(WAIT_TIMEOUT_EXIT)
+    await sleep(2_000)
     expect(existsSync(file)).toBe(false)
   }, 20_000)
 

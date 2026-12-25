@@ -232,6 +232,9 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     const ids = host.list!().sessions.map((s) => s.sessionId)
     expect(ids.filter((id) => id?.startsWith('named-')).sort()).toEqual(['named-1', 'named-2'])
     expect(() => open('named-1')).toThrow(/'named-1' is open as PR-12-3--fix$/)
+    // Also when the second launch has no name of its own.
+    const unnamed = { cwd, argv: ['sleep', '60'], title: 't', sessionId: 'named-1' }
+    expect(() => host.terminal!(unnamed)).toThrow(/'named-1' is open as PR-12-3--fix$/)
 
     expect(host.close!({ cwd, sessionId: 'named-1' })).toBe(true)
     expect(host.find!({ cwd, sessionId: 'named-1' })).toEqual([])
@@ -258,6 +261,9 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
       expect(host.retitle!(query, title)).toBe(true)
       expect(host.find!(query)[0]?.title).toBe(title)
     }
+    // tmux keeps both, and draws them as one.
+    expect(host.retitle!(query, 'fix #[bug]')).toBe(true)
+    expect(host.find!(query)[0]?.title).toBe('fix ##[bug]')
     await sleep(500)
     expect(existsSync(ran)).toBe(false)
     expect(host.retitle!({ cwd, sessionId: 'no such session' }, 'x')).toBe(false)

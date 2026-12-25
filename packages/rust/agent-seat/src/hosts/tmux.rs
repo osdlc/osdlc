@@ -449,8 +449,10 @@ pub fn tmux_interrupt_argv(name: &str) -> Vec<String> {
 /// Argv for `tmux rename-window`: the title of the session's current window,
 /// which the program in it no longer changes. tmux expands a format in the
 /// title, and a `#(command)` in one runs that command, so each `#` is
-/// doubled, which stands for a plain `#`. A last `;` would end the tmux
-/// command, so it is escaped.
+/// doubled, which stands for a plain `#`. Before a `[` tmux stores both and
+/// its status line draws them as one, where a single `#[` would be read as a
+/// style and not be shown. A last `;` would end the tmux command, so it is
+/// escaped.
 pub fn tmux_rename_window_argv(name: &str, title: &str) -> Vec<String> {
     let mut literal = title.replace('#', "##");
     if literal.ends_with(';') {
@@ -464,6 +466,36 @@ pub fn tmux_rename_window_argv(name: &str, title: &str) -> Vec<String> {
         "--".into(),
         literal,
     ]
+}
+
+/// The sessions of a [`session_ids_argv`] listing, each with the id it stores,
+/// or an empty one.
+fn id_rows(stdout: &str) -> Vec<(&str, &str)> {
+    stdout
+        .split('\n')
+        .map(|line| {
+            let mut cells = line.trim().split('\t');
+            let name = cells.next().unwrap_or_default();
+            (name, cells.next().unwrap_or_default())
+        })
+        .collect()
+}
+
+/// Those of `rows` opened for `session_id`: see [`TmuxHost::listed_name`].
+fn rows_of<'a>(rows: &[(&'a str, &'a str)], session_id: &str) -> Vec<&'a str> {
+    let stored = encode_session_id(session_id);
+    let suffix = format!("-{}", session_id_slug(session_id, 8));
+    let names = |keep: &dyn Fn(&str, &str) -> bool| -> Vec<&'a str> {
+        rows.iter()
+            .filter(|(n, id)| keep(n, id))
+            .map(|(n, _)| *n)
+            .collect()
+    };
+    let found = names(&|_, id| id == stored);
+    if !found.is_empty() {
+        return found;
+    }
+    names(&|n, id| id.is_empty() && n.starts_with("sd-") && n.ends_with(&suffix))
 }
 
 const POLL_MS: u64 = 500;
@@ -536,50 +568,53 @@ impl TmuxHost {
     /// that stores none, which was opened before ids were stored. `None` when
     /// there is none, or more than one.
     fn listed_name(&self, session_id: &str, cwd: &str) -> Option<String> {
-        let stored = encode_session_id(session_id);
-        let suffix = format!("-{}", session_id_slug(session_id, 8));
         let out =
             quiet_run(&*self.runner(), &session_ids_argv(), &opts(cwd, 10_000)).unwrap_or_default();
-        let rows: Vec<(&str, &str)> = out
-            .split('\n')
-            .map(|line| {
-                let mut cells = line.trim().split('\t');
-                let name = cells.next().unwrap_or_default();
-                (name, cells.next().unwrap_or_default())
-            })
-            .collect();
-        let mut found: Vec<&str> = rows
-            .iter()
-            .filter(|(_, id)| *id == stored)
-            .map(|(name, _)| *name)
-            .collect();
-        if found.is_empty() {
-            found = rows
-                .iter()
-                .filter(|(n, id)| id.is_empty() && n.starts_with("sd-") && n.ends_with(&suffix))
-                .map(|(name, _)| *name)
-                .collect();
-        }
+        let found = rows_of(&id_rows(&out), session_id);
         (found.len() == 1).then(|| found[0].to_string())
+    }
+
+    /// Fails when a session is open for `session_id` under another name than
+    /// `name`, or when tmux cannot say. With the name itself, tmux refuses the
+    /// launch.
+    fn refuse_open(&self, session_id: &str, name: &str, cwd: &str) -> Result<(), HostError> {
+        let res = run(&*self.runner(), &session_ids_argv(), &opts(cwd, 10_000));
+        if !ran(&res) && !no_tmux_server(&stderr(&res)) {
+            return Err(HostError::launch(format!(
+                "tmux list-sessions failed: {}",
+                failure_text(&res)
+            )));
+        }
+        let out = if ran(&res) {
+            stdout(&res)
+        } else {
+            String::new()
+        };
+        let rows = id_rows(&out);
+        let derived = tmux_id_session_name(session_id);
+        let mut open = rows_of(&rows, session_id);
+        open.extend(rows.iter().map(|(n, _)| *n).filter(|n| *n == derived));
+        match open.into_iter().find(|n| *n != name) {
+            Some(other) => Err(HostError::launch(format!(
+                "tmux new-session failed: session '{session_id}' is open as {other}"
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Opens the session and returns its name. A caller's name that is taken
     /// is tried again with `-2`, `-3` and so on: tmux itself refuses a
     /// duplicate, so two launches at once cannot get one name. The derived
     /// names stay as they are, since a duplicate there means the session for
-    /// that id or folder is open. A caller's name hides that, so it is asked
-    /// first.
+    /// that id or folder is open. A caller's name hides that, so before each
+    /// try the sessions are asked for the id. Only two launches at once, with
+    /// one id and two names, can both pass. A waiting run with no name of its
+    /// own is not asked: its name is its run's, and it may share the id.
     fn create(&self, req: &CommandRequest) -> Result<String, HostError> {
         let wanted = requested_name(req);
         let named = caller_name(req.name.as_deref()).is_some();
-        if let (true, Some(id)) = (named, &req.session_id) {
-            let query = FindQuery::session(&req.cwd, id);
-            if let Some(open) = self.live_name(&query, false) {
-                return Err(HostError::launch(format!(
-                    "tmux new-session failed: session '{id}' is open as {open}"
-                )));
-            }
-        }
+        let is_run = req.wait.as_ref().is_some_and(|w| w.run_id.is_some());
+        let one_of_id = req.session_id.as_ref().filter(|_| named || !is_run);
         let mut n = 1;
         loop {
             let name = match n {
@@ -587,6 +622,9 @@ impl TmuxHost {
                 _ => format!("{wanted}-{n}"),
             };
             let argv = create_argv(req, &name)?;
+            if let Some(id) = one_of_id {
+                self.refuse_open(id, &name, &req.cwd)?;
+            }
             let res = run(&*self.runner(), &argv, &opts(&req.cwd, 60_000));
             if ran(&res) {
                 return Ok(name);

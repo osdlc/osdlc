@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use command_seam::{ran, shell_quote};
 
 use crate::codex::{Clock, Sleep};
-use crate::contract::{WAIT_TIMEOUT_EXIT, WaitRequest};
+use crate::contract::{HostError, WAIT_TIMEOUT_EXIT, WaitRequest};
 use crate::hosts::{opts, resolve_runner, run, stdout, strs};
 use crate::util::{now_ms, pid_alive, read_text, sleep_ms, tmpdir};
 
@@ -30,22 +30,26 @@ const GRACE_POLL_MS: u64 = 100;
 /// function of the person's shell still runs. The subshell outlives the
 /// signals that end the command (Ctrl-C, or the hangup of a closed window), so
 /// it can still write the status. When `dir` is gone the command does not
-/// start.
+/// start: the look at `pid` after writing it is for a `dir` that went while it
+/// was being written.
 pub fn window_wait_command(shell_command: &str, dir: &Path) -> String {
     let file = |name: &str| shell_quote(&dir.join(name).to_string_lossy());
     // `$PPID` of a child is the subshell; its own `$$` is the shell around it.
+    let (pid, exit) = (file("pid"), file("exit"));
     format!(
-        "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > {} && {shell_command}; echo $? > {} )",
-        file("pid"),
-        file("exit"),
+        "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > {pid} && [ -e {pid} ] && {shell_command}; echo $? > {exit} )"
     )
 }
 
-/// The pause and the clock of a wait; tests replace them.
+/// Every process with its parent, or `None` when they cannot be read.
+type ReadTable = fn() -> Option<Vec<(i32, i32)>>;
+
+/// The pause, the clock and the process table of a wait; tests replace them.
 #[derive(Default)]
 pub(crate) struct WaitClock {
     pub(crate) sleep: Option<Sleep>,
     pub(crate) now: Option<Clock>,
+    pub(crate) table: Option<ReadTable>,
 }
 
 impl WaitClock {
@@ -58,6 +62,26 @@ impl WaitClock {
 
     fn now(&self) -> i64 {
         self.now.as_ref().map_or_else(now_ms, |f| f())
+    }
+
+    /// The processes under `root`, without it; `None` when the table cannot be
+    /// read.
+    fn descendants(&self, root: i32) -> Option<BTreeSet<i32>> {
+        let rows = self.table.unwrap_or(read_table)()?;
+        let mut found = BTreeSet::from([root]);
+        // A table can list a child before its parent, so go over it until
+        // nothing is added.
+        let mut before = 0;
+        while before != found.len() {
+            before = found.len();
+            for (pid, ppid) in &rows {
+                if found.contains(ppid) {
+                    found.insert(*pid);
+                }
+            }
+        }
+        found.remove(&root);
+        Some(found)
     }
 }
 
@@ -101,6 +125,19 @@ impl WaitDir {
             .flatten()
     }
 
+    /// Takes the folder away from a window that has not reported, so that it
+    /// does not start its command, and returns the shell of one that did just
+    /// before. The folder is moved, not removed: the shell looks for its `pid`
+    /// after writing it, so one that found it there has left it to be read
+    /// here.
+    fn close(&self) -> Option<i32> {
+        let mut moved = self.0.clone().into_os_string();
+        moved.push("-ended");
+        let moved = Self(moved.into());
+        std::fs::rename(&self.0, &moved.0).ok()?;
+        moved.number("pid")
+    }
+
     fn remove(&self) {
         // What stays is left for the system to clear, with the rest of its
         // temp folder.
@@ -118,41 +155,22 @@ fn alive(pid: i32) -> bool {
     pid_alive(i64::from(pid))
 }
 
-/// The processes under `root` in the process table, without it; none when the
-/// table cannot be read.
-fn descendants(root: i32) -> BTreeSet<i32> {
+fn read_table() -> Option<Vec<(i32, i32)>> {
     let ps = resolve_runner("ps", None);
     let res = run(
         &*ps,
         &strs(["-A", "-o", "pid=,ppid="]),
         &opts(tmpdir(), 15_000),
     );
-    let text = if ran(&res) {
+    ran(&res).then(|| {
         stdout(&res)
-    } else {
-        String::new()
-    };
-    let rows: Vec<(i32, i32)> = text
-        .lines()
-        .filter_map(|line| {
-            let mut words = line.split_whitespace();
-            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
-        })
-        .collect();
-    let mut found = BTreeSet::from([root]);
-    // A table can list a child before its parent, so go over it until nothing
-    // is added.
-    let mut before = 0;
-    while before != found.len() {
-        before = found.len();
-        for (pid, ppid) in &rows {
-            if found.contains(ppid) {
-                found.insert(*pid);
-            }
-        }
-    }
-    found.remove(&root);
-    found
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+            })
+            .collect()
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -181,16 +199,32 @@ fn signal(pids: impl IntoIterator<Item = i32>, stop: Stop) {
 
 /// Ends the command of the window reporting to `dir`: a hangup, as closing the
 /// window sends, and a kill for what is left after [`HANGUP_GRACE_MS`]. The
-/// window itself stays. A window that has not started its command never will,
-/// since the folder it reports to goes.
-fn stop_command(dir: &WaitDir, clock: &WaitClock) {
-    let Some(shell) = dir.number("pid") else {
-        dir.remove();
-        return;
+/// window itself stays. `known` is the shell that runs the command, or `None`
+/// when it has not reported.
+///
+/// # Errors
+///
+/// When the process table cannot be read, so the command cannot be found. Its
+/// shell is left alone then: without it nothing would lead to the command.
+fn stop_command(dir: &WaitDir, known: Option<i32>, clock: &WaitClock) -> Result<(), HostError> {
+    let Some(shell) = known.or_else(|| dir.close()) else {
+        return Ok(());
     };
-    let running = descendants(shell);
-    signal(running.iter().copied(), Stop::Hangup);
     let until = clock.now().saturating_add(HANGUP_GRACE_MS);
+    let mut found = clock.descendants(shell);
+    while found.is_none() && clock.now() < until {
+        clock.sleep(GRACE_POLL_MS);
+        found = clock.descendants(shell);
+    }
+    let Some(running) = found else {
+        if !alive(shell) {
+            return Ok(());
+        }
+        return Err(HostError::launch(format!(
+            "the wait reached its deadline, but the process table could not be read, so what runs under the window's shell (pid {shell}) was not stopped"
+        )));
+    };
+    signal(running.iter().copied(), Stop::Hangup);
     // The subshell has ended once it has reported; until then it may be about
     // to start the command.
     let open = || dir.number("exit").is_none() && alive(shell);
@@ -198,37 +232,52 @@ fn stop_command(dir: &WaitDir, clock: &WaitClock) {
         clock.sleep(GRACE_POLL_MS);
     }
     let left = running.into_iter().filter(|p| alive(*p));
-    let left: BTreeSet<i32> = left.chain(descendants(shell)).collect();
+    let left: BTreeSet<i32> = left
+        .chain(clock.descendants(shell).unwrap_or_default())
+        .collect();
     // The subshell first, so that it starts nothing more.
     signal(open().then_some(shell), Stop::Kill);
     signal(left, Stop::Kill);
+    Ok(())
 }
 
 /// Holds until the command of the window reporting to `dir` ends, and returns
 /// its exit status. A window whose shell was killed before it could report
 /// gives 1. At `wait.timeout_ms` the command is stopped and
 /// [`WAIT_TIMEOUT_EXIT`] comes back.
-pub(crate) fn wait_for_window(dir: &WaitDir, wait: &WaitRequest, clock: &WaitClock) -> i32 {
+///
+/// # Errors
+///
+/// When the command could not be stopped at the deadline.
+pub(crate) fn wait_for_window(
+    dir: &WaitDir,
+    wait: &WaitRequest,
+    clock: &WaitClock,
+) -> Result<i32, HostError> {
     let deadline = wait
         .timeout_ms
         .map(|t| clock.now().saturating_add_unsigned(t));
+    // Kept once read, so that the command is still found when something clears
+    // the temp folder.
+    let mut shell = None;
     loop {
         // Asked before the status is read: a shell that ended after reporting
         // is then not "killed".
-        let gone = dir.number("pid").is_some_and(|shell| !alive(shell));
+        shell = shell.or_else(|| dir.number("pid"));
+        let gone = shell.is_some_and(|pid| !alive(pid));
         if let Some(status) = dir.number("exit") {
-            return status;
+            return Ok(status);
         }
         if gone {
-            return 1;
+            return Ok(1);
         }
         let left = deadline.map(|d| d.saturating_sub(clock.now()));
         if left.is_some_and(|l| l <= 0) {
-            stop_command(dir, clock);
+            stop_command(dir, shell, clock)?;
             if let Some(f) = &wait.on_deadline {
                 f();
             }
-            return WAIT_TIMEOUT_EXIT;
+            return Ok(WAIT_TIMEOUT_EXIT);
         }
         let left = left.and_then(|l| u64::try_from(l).ok());
         clock.sleep(left.map_or(POLL_MS, |l| l.min(POLL_MS)));
@@ -243,7 +292,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::contract::{CommandRequest, HostError, TerminalPart};
+    use crate::contract::{CommandRequest, TerminalPart};
     use crate::hosts::window::{WindowOpener, WindowOptions, make_window_host};
 
     /// A window stand-in: a shell in the background, with no terminal and no
@@ -336,6 +385,64 @@ mod tests {
         assert_eq!(code.ok(), Some(WAIT_TIMEOUT_EXIT));
         std::thread::sleep(Duration::from_millis(1_500));
         assert!(!dir.path().join("ran").exists());
+    }
+
+    /// A window's shell line running `script` in the background, reporting to `dir`.
+    fn started(dir: &WaitDir, script: &str) {
+        let line = window_wait_command(script, dir.path());
+        let argv = Background { before: "" }.argv(&line, &CommandRequest::default());
+        let ok = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .status();
+        assert!(ok.expect("a shell").success());
+        while dir.number("pid").is_none() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_command_that_cannot_be_found_at_the_deadline_is_an_error() {
+        let dir = WaitDir::make().expect("a folder");
+        started(&dir, "sleep 5");
+        let clock = WaitClock {
+            table: Some(|| None),
+            ..Default::default()
+        };
+        let err = wait_for_window(&dir, &within(100), &clock).expect_err("not stopped");
+        let shell = dir.number("pid").expect("the shell");
+        assert!(err.to_string().contains(&format!("(pid {shell})")), "{err}");
+        assert!(alive(shell), "the shell still leads to the command");
+        assert!(stop_command(&dir, Some(shell), &WaitClock::default()).is_ok());
+        assert!(!alive(shell));
+    }
+
+    #[test]
+    fn a_command_is_stopped_after_its_folder_has_gone() {
+        let dir = WaitDir::make().expect("a folder");
+        started(&dir, "sleep 5");
+        let shell = dir.number("pid").expect("the shell");
+        let path = dir.path().to_path_buf();
+        let clock = WaitClock {
+            sleep: Some(Arc::new(move |ms| {
+                let _ = fs::remove_dir_all(&path);
+                sleep_ms(ms);
+            })),
+            ..Default::default()
+        };
+        let code = wait_for_window(&dir, &within(700), &clock);
+        assert_eq!(code.ok(), Some(WAIT_TIMEOUT_EXIT));
+        assert!(!alive(shell));
+    }
+
+    #[test]
+    fn a_window_that_reported_just_before_its_folder_was_closed_is_found() {
+        let dir = WaitDir::make().expect("a folder");
+        assert_eq!(dir.close(), None);
+        assert!(!dir.path().exists());
+        let dir = WaitDir::make().expect("a folder");
+        fs::write(dir.path().join("pid"), "12\n").expect("write");
+        assert_eq!(dir.close(), Some(12));
+        assert_eq!(dir.close(), None);
     }
 
     #[test]

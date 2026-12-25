@@ -64,7 +64,8 @@ name, the new one gets `-2`, then `-3` and so on. `find` returns the name it got
 
 Give a `sessionId` with it. The host stores the id on the tmux session, and every later call finds
 the session by that id, whatever its name. Without an id, a named session is not found again by its
-folder. A launch whose id already has an open session throws, as one without a name does.
+folder. A launch whose id already has an open session throws, with a name or without. The exception
+is a waiting launch that has a `runId` and no `name`: it is named after its run, and may share the id.
 
 The other hosts ignore `name` and show `title`.
 
@@ -262,7 +263,8 @@ requirePart(hosts.tmux, 'retitle')(query, 'step 2 of 3: tests') // true: tmux sh
 
 `tmux` renames the session's current window, and keeps that name when the program in it changes.
 `orca` renames the terminal's tab. The other hosts do not have the part. The title is plain text on
-one line: a line break becomes a space, and a tmux format such as `#(command)` is shown, not run.
+one line: a line break becomes a space, and a tmux format such as `#(command)` is shown, not run. For a title
+with `#[` in it, tmux shows `#[` in its status line, but `find` and `list` return `##[`.
 `retitle` returns `false` for a blank title, for a session that is not open and for a call the host
 refused.
 

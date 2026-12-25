@@ -26,7 +26,7 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-961 cases.
+967 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|

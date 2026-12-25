@@ -2226,6 +2226,23 @@
           ]
         },
         {
+          "name": "tmux rename-window doubles a # before a bracket too",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "fix #[bug]"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "fix ##[bug]"
+          ]
+        },
+        {
           "name": "orcaRenameArgv",
           "input": {
             "fn": "orcaRenameArgv",
@@ -2369,7 +2386,7 @@
               "/waits/a 1"
             ]
           },
-          "expect": "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > '/waits/a 1/pid' && cd /w && claude 'go on'; echo $? > '/waits/a 1/exit' )",
+          "expect": "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > '/waits/a 1/pid' && [ -e '/waits/a 1/pid' ] && cd /w && claude 'go on'; echo $? > '/waits/a 1/exit' )",
           "platforms": [
             "unix"
           ]

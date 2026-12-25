@@ -84,7 +84,8 @@ describe('getting started', () => {
     })
     expect(exitCode).toBe(0)
     expect(conversationId).toBeNull()
-    expect(calls[0]).toEqual([
+    // Before this call it asks tmux whether the id is open already.
+    expect(calls[1]).toEqual([
       'new-session',
       '-d',
       '-s',
