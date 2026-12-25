@@ -114,10 +114,11 @@ export function releaseVersion({
 /** The `version` string in the `[package]` table of a Cargo.toml. */
 function manifestVersion(toml: string): string | undefined {
   let inPackage = false
-  // A line of a multi-line string can look like a key.
-  const keys = toml.replace(/"""[^]*?"""|'''[^]*?'''/g, '""')
+  // A line of a multi-line string can look like a key, and a comment can hold
+  // the quotes that would open one.
+  const keys = toml.replace(/"""[^]*?"""|'''[^]*?'''|#.*/g, '')
   for (const line of keys.split('\n')) {
-    const table = /^\s*\[([^\]]+)\]\s*(#.*)?$/.exec(line)
+    const table = /^\s*\[\[?([^\]]+)\]\]?\s*$/.exec(line)
     if (table) {
       inPackage = table[1]!.trim() === 'package'
       continue

@@ -72,6 +72,14 @@ describe('releaseVersion', () => {
     expect(at(text)).toBe('1.2.0')
   })
 
+  test('is not misled by a comment or an array of tables', () => {
+    const quotes = `[package] # c\r\nname = "tool" # """\r\nversion = "1.2.0"\r\n`
+    expect(at(`${quotes}[a]\nb = """x"""\nversion = "2.0.0"\n`)).toBe('1.2.0')
+    expect(() => at('[package]\nname = "tool"\n[[bin]]\nversion = "9.0.0"\n')).toThrow(
+      /literal string/,
+    )
+  })
+
   test('refuses a manifest with no version of its own', () => {
     expect(() => at('[package]\nversion.workspace = true\n')).toThrow(/literal string/)
     expect(() => at('[workspace.package]\nversion = "1.0.0"\n')).toThrow(/literal string/)
