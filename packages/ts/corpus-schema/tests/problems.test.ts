@@ -78,6 +78,18 @@ describe('problems', () => {
     )
   })
 
+  test("have no place in the data for an id or a format, which a file's name gives", () => {
+    root('c')
+    put('c/_schema/tasks/tasks.schema.yaml', 'type: object\nx-id-pattern: "^T"\n')
+    put('c/tasks/A.md', '')
+    put('c/tasks/T.yaml', '')
+    const found = report().problems.map(({ code, field, path }) => [code, field, path])
+    assert.deepEqual(found, [
+      ['id_pattern_mismatch', 'id', []],
+      ['record_format_not_allowed', 'format', []],
+    ])
+  })
+
   test('name the place in a schema or a root file', () => {
     org()
     root('c', { extends: { org: '../org' }, references: { gone: '../gone' } })

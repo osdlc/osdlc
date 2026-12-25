@@ -59,6 +59,10 @@ describe('file patterns', () => {
     assert.equal(fileMatcher('[x].txt')('[x].txt'), true)
     assert.equal(fileMatcher('[x].txt')('x.txt'), false)
     assert.equal(fileMatcher('a+(b).txt')('a+(b).txt'), true)
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      assert.equal(fileMatcher(`${name}*`)(`${name}.txt`), true)
+      assert.equal(fileMatcher(`${name}{n}`)(`${name}7`), true)
+    }
   })
 
   test('a pattern that is not one has a problem', () => {

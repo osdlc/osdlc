@@ -1856,6 +1856,7 @@ function readRecords(
           file,
           'format',
           `${ext.slice(1)} is not in the corpus's formats${strayHint(type, file, folder, declared, extensions, mostlyMd)}`,
+          [],
         )
         continue
       }
@@ -1865,7 +1866,7 @@ function readRecords(
       const record: RecordFile = { type, id, name, folder, valid: false }
       c.recordFiles.set(file, record)
       let problem = idProblem(id)
-      if (problem !== undefined) fail(c, 'id_invalid', file, 'id', `"${id}" ${problem}`)
+      if (problem !== undefined) fail(c, 'id_invalid', file, 'id', `"${id}" ${problem}`, [])
       else if (derived === undefined) {
         problem = 'matches no x-id-pattern'
         for (const t of types)
@@ -1876,10 +1877,11 @@ function readRecords(
               file,
               'id',
               `"${id}" does not match x-id-pattern ${t.idPattern.source}`,
+              [],
             )
       }
       const other = ids.get(fold(id))
-      if (other !== undefined) fail(c, 'id_duplicate', file, 'id', `"${id}" is also ${other}`)
+      if (other !== undefined) fail(c, 'id_duplicate', file, 'id', `"${id}" is also ${other}`, [])
       else ids.set(fold(id), file)
       if (fold(name) !== fold(id) && !type.stems.has(fold(name))) type.stems.set(fold(name), file)
 

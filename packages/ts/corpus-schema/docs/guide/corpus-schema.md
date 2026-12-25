@@ -718,7 +718,7 @@ The validator's messages can change in any release. A program that filters probl
 expects one, matches on a code instead. `validateCorpus` and `loadCorpus` return `problems`: one
 object per error and warning, with its `severity`, `code`, `file`, `field`, `path` and `message`.
 `path` is the field's place in the file's data, as names and list indexes. It is empty for a
-problem in no one field, such as a link in a Markdown body.
+problem in no one field, such as a link in a Markdown body or an id that comes from a file's name.
 
 The codes are the reference validator's. The spec does not fix them.
 

@@ -27,13 +27,17 @@ export function filePatternProblem(pattern: string): string | undefined {
 }
 
 /** What each wildcard matches, as a regular expression. */
-const WILDCARDS: Record<string, string> = { '*': '[^/]*', '?': '[^/]', '{n}': '[0-9]+' }
+const WILDCARDS = new Map([
+  ['*', '[^/]*'],
+  ['?', '[^/]'],
+  ['{n}', '[0-9]+'],
+])
 
 /** One part of a pattern, as a test of one part of a path. */
 function partMatcher(part: string): (name: string) => boolean {
   const source = part
     .split(/(\{n\}|[*?])/)
-    .map((piece) => WILDCARDS[piece] ?? piece.replace(/[\\^$.|+()[\]{}]/g, '\\$&'))
+    .map((piece) => WILDCARDS.get(piece) ?? piece.replace(/[\\^$.|+()[\]{}]/g, '\\$&'))
     .join('')
   const re = new RegExp(`^${source}$`, 'u')
   return (name) => re.test(name)

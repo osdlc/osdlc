@@ -112,7 +112,7 @@ export interface ValidationProblem {
   field: string
   /**
    * The field's place in the file's data: property names and list indexes. Empty when the problem
-   * is in no one field. For a field that is missing, or not allowed, it ends with that field's name.
+   * is in no one field, or in a file's name and not its data. For a field that is missing, or not allowed, it ends with that field's name.
    */
   path: (string | number)[]
   /** What is wrong, for a person to read. */
@@ -129,7 +129,7 @@ export type Finding = Omit<ValidationProblem, 'severity'>
 
 /**
  * A finding at `field` of `file`. A field given as a list is its own `path`. One given as a string
- * is a top-level field, unless `path` says otherwise or it is `body` or a word in parentheses.
+ * is a top-level field, unless `path` says otherwise or it is a word in parentheses.
  */
 export function finding(
   code: ProblemCode,
