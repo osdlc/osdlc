@@ -27,6 +27,7 @@ hasEvidenceLines:
     description: run on 0.180.0. Skill text unchanged in both plugin formats; MCP args replaced only in the Agent Plugins format.
   - hasEvidenceItems:
       - "[2026-12-25 Codex skill text sent as read](../../study-results/Codex%20CLI/2026-12-25%20Codex%20skill%20text%20sent%20as%20read.md)"
+      - "[2026-12-25 Codex skill file read for the prompt](../../study-results/Codex%20CLI/2026-12-25%20Codex%20skill%20file%20read%20for%20the%20prompt.md)"
     directionOfEvidenceProvided: supports
     strengthOfEvidenceProvided: strong
     description: source at rust-v0.180.0. The file's contents go into the message with no replacement step.
@@ -45,6 +46,7 @@ reportedIn:
   - "[Codex source ext skills fragments.rs at rust-v0.180.0](../../documents/github.com/Codex%20source%20ext%20skills%20fragments.rs%20at%20rust-v0.180.0.md)"
   - "[Codex source hooks discovery.rs at rust-v0.180.0](../../documents/github.com/Codex%20source%20hooks%20discovery.rs%20at%20rust-v0.180.0.md)"
   - "[Codex source agent_plugin_config.rs at rust-v0.180.0](../../documents/github.com/Codex%20source%20agent_plugin_config.rs%20at%20rust-v0.180.0.md)"
+  - "[Codex source ext skills host_prompt.rs at rust-v0.180.0](../../documents/github.com/Codex%20source%20ext%20skills%20host_prompt.rs%20at%20rust-v0.180.0.md)"
 contributions:
   - contributor:
       name: harness-reference import

@@ -7,6 +7,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(cd "$(mktemp -d)" && pwd -P)
 model=
 trap '[ -z "$model" ] || kill "$model" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM # dash skips the EXIT trap when a signal ends the script
+
+# Runs a command quietly, and shows its output when it fails.
+run() {
+  "$@" >"$tmp/log" 2>&1 || {
+    echo "failed: $*" >&2
+    cat "$tmp/log" >&2
+    exit 1
+  }
+}
 
 export CODEX_HOME="$tmp/codex"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
@@ -31,14 +41,16 @@ wire_api = "responses"
 TOML
 
 echo "## version"
-"$codex" --version 2>/dev/null
-"$codex" plugin marketplace add "$here/market" >/dev/null 2>&1
+run "$codex" --version
+grep codex-cli "$tmp/log"
+run "$codex" plugin marketplace add "$here/market"
 for plugin in rootvar-native rootvar-standard; do
-  "$codex" plugin add "$plugin@rootvar-market" >/dev/null 2>&1
+  run "$codex" plugin add "$plugin@rootvar-market"
 done
 
 echo "## MCP args after loading"
-"$codex" mcp list --json 2>/dev/null | node -e '
+run "$codex" mcp list --json
+sed -n '/^\[/,$p' "$tmp/log" | node -e '
   const servers = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
   for (const { name, transport } of servers)
     console.log(name, JSON.stringify(transport.args).replaceAll(process.argv[1], "<tmp>"));
@@ -46,7 +58,6 @@ echo "## MCP args after loading"
 
 echo "## skill text in the model request"
 for plugin in rootvar-native rootvar-standard; do
-  (cd "$tmp/project" && "$codex" exec --skip-git-repo-check "Use \$$plugin:rootvar now." \
-    </dev/null >/dev/null 2>&1)
+  run "$codex" exec --cd "$tmp/project" --skip-git-repo-check "Use \$$plugin:rootvar now." </dev/null
 done
 node "$here/report.mjs" "$tmp/requests" "$tmp"
