@@ -1,5 +1,6 @@
 // Checks that the tool versions in mise.toml agree with the files that have to
-// repeat them, and that no workflow types a version of its own.
+// repeat them, and that no file under .github/ gives Node, Bun, Python or Go a
+// literal version of its own.
 //
 //   node scripts/tool-versions-check.ts    # exits 1 and lists the problems
 //
@@ -23,6 +24,7 @@ const LOCK = 'mise.lock'
 const RUST = 'packages/rust/rust-toolchain.toml'
 const MANIFESTS = ['package.json', 'site/package.json']
 const RELEASE_PLZ = '.github/workflows/release-plz.yml'
+const TS_CI = '.github/workflows/ts-packages-ci.yml'
 
 /**
  * Workflows that install Node without mise, and why. The Node they type must
@@ -80,6 +82,11 @@ export function toolVersionProblems(files: Files): string[] {
       `${MISE} has release-plz ${pin('release-plz')}, RELEASE_PLZ_VERSION in ${RELEASE_PLZ} is ${releasePlz}`,
     )
 
+  // Callers of the reusable workflow, packages-ci.yml here, take this default.
+  const mainNode = /^ {6}main-node:\n(?: {8}.*\n)*? {8}default: '([^']*)'/m.exec(read(TS_CI))?.[1]
+  if (mainNode !== pin('node'))
+    problems.push(`${MISE} has node ${pin('node')}, main-node in ${TS_CI} defaults to ${mainNode}`)
+
   const locked = (shapeRs.parseToml(read(LOCK)).tools ?? {}) as Record<
     string,
     { version: string }[]
@@ -104,7 +111,9 @@ export function toolVersionProblems(files: Files): string[] {
         if (typed[1] !== 'node' || !(path in TYPES_NODE))
           problems.push(`${at} types a ${typed[1]} version; use ./.github/actions/mise-tools`)
         else if (typed[2] !== pin('node'))
-          problems.push(`${at} has Node ${typed[2]}, ${MISE} has ${pin('node')}`)
+          problems.push(
+            `${at} has Node ${typed[2]}, ${MISE} has ${pin('node')} (typed there because ${TYPES_NODE[path]})`,
+          )
       }
       if (/^\s*(?:- )?uses: taiki-e\/install-action@/.test(line))
         problems.push(`${at} installs a tool by hand; use ./.github/actions/mise-tools`)

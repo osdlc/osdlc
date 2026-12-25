@@ -31,6 +31,9 @@ jobs:
         with:
           tools: node pnpm
           pnpm-cache: true
+          lockfiles: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
 
       # Library guides import their package's source, whose tsconfig extends
       # @osdlc/tsconfig from the packages workspace.

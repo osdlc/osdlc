@@ -1,8 +1,9 @@
 # Developer tools
 
-`mise.toml` at the root names every tool this repository's scripts, checks and
-CI run, and `mise.lock` holds the exact version and checksum of each, for
-Linux, macOS and Windows on x64, and Linux and macOS on ARM. [mise](https://mise.jdx.dev) installs them:
+`mise.toml` at the root names the tools this repository's scripts, checks and
+CI run, apart from the exceptions under the table, and `mise.lock` holds the
+exact version and checksum of each, for Linux, macOS and Windows on x64, and
+Linux and macOS on ARM. [mise](https://mise.jdx.dev) installs them:
 
 ```sh
 mise trust && mise install
@@ -38,15 +39,18 @@ Some versions differ on purpose, and stay where they are used:
 - **One job's toolchain.** The dated nightly of `minimal-versions` and the
   wasm32 target of `wasm`, both in `rust-ci.yml`.
 - **What a published action installs for its caller.** The agent CLIs of
-  `packages/gh-actions/agent-setup`, and the npm that
-  `ts-packages-release.yml` publishes with (its `npm-version` input).
+  `packages/gh-actions/agent-setup`, the Node of `pr-update` and `code-stats`
+  beside it, and the npm that `ts-packages-release.yml` publishes with (its
+  `npm-version` input).
+- **What a third-party action installs for itself.** octocov, in `reports.yml`.
 
 release-plz has no build for Intel Macs, so mise leaves it out there.
 
 These come from the machine, with no version of ours: git, bash, curl, tar,
 Docker (the `story-harness` tests), and rustup itself, which mise installs when
-it is missing. In CI, `jq` and `gh` in a step that runs before a checkout, or in
-an action other repositories use, are the runner's too.
+it is missing. In CI, a job that does not name a tool in `tools:` runs the
+runner's copy. No job names `gh` today, and most steps that use `jq` do not name
+it either.
 
 A skill that ships from osdlc/marketplace may need a tool on its user's
 machine, such as `mmdc`, `codex` or `claude`. That is a requirement of the
@@ -67,10 +71,11 @@ Rust comes from `./.github/actions/rust-toolchain` instead, which reads
 `rust-toolchain.toml`.
 
 A workflow that other repositories call reads its caller's `packageManager`
-and inputs, and takes the rest from this repository's `mise.toml`. Two
-workflows still type `node-version: 24`: `test.yml`, which sksizer/dev
-generates, and `ts-packages-release.yml`, which publishes for other
-repositories. The check below holds both to the Node in `mise.toml`.
+and inputs, and takes the rest from this repository's `mise.toml`. Three
+workflows still type Node 24: `test.yml`, which sksizer/dev generates,
+`ts-packages-release.yml`, which publishes for other repositories, and
+`ts-packages-ci.yml`, as the default of its `main-node` input. The check below
+holds all three to the Node in `mise.toml`.
 
 ## Changing a version
 
@@ -86,8 +91,10 @@ repositories. The check below holds both to the Node in `mise.toml`.
 ## Tools only some work needs
 
 There is no mise environment file yet, because every tool above is used on
-every platform. When one is not, it goes in `mise.<name>.toml` (loaded with
-`MISE_ENV=<name>`) or on the mise task that runs it, and in this table.
+every platform, except Bun, which only callers of `rust-ci-core.yml` use and
+which is not worth a file of its own. When another one is not, it goes in
+`mise.<name>.toml` (loaded with `MISE_ENV=<name>`) or on the mise task that runs
+it, and in this table.
 
 `mise.local.toml` is yours, for a choice nothing in the repository depends on,
 such as a newer Node to try. Do not commit it. The root `.gitignore` is

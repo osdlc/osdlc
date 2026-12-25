@@ -206,7 +206,7 @@ export type CrateSettings = Pick<typeof OSDLC, 'license' | 'licenseFiles' | 'rus
 /**
  * Every problem with one crate. `readme` and `changelog` are the file texts, or
  * null when the file is absent (layoutProblems reports that). `sources` are
- * the Rust files under src/, for the stability markers.
+ * the Rust files under src/; without them the stability markers are not checked.
  */
 export function crateProblems({
   dirName,
@@ -214,7 +214,7 @@ export function crateProblems({
   entries,
   readme,
   changelog,
-  sources = [],
+  sources,
   settings = OSDLC,
 }: {
   dirName: string
@@ -234,7 +234,8 @@ export function crateProblems({
   if (published) {
     problems.push(...publishedManifestProblems(manifest, settings.licenseFiles))
     if (readme !== null) problems.push(...readmeProblems(name, readme, settings.license))
-    if (readme !== null) problems.push(...stabilityProblems(readme, sources))
+    if (readme !== null && sources !== undefined)
+      problems.push(...stabilityProblems(readme, sources))
     if (changelog !== null) problems.push(...changelogProblems(changelog))
   }
   return problems

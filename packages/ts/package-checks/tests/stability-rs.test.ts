@@ -1,10 +1,11 @@
 import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
 
 import { test } from 'vitest'
 
 import { stabilityRs } from '@osdlc/package-checks'
 
-const { stabilityLists, stabilityProblems } = stabilityRs
+const { stabilityProblems } = stabilityRs
 
 const readme = (body: string) => `# demo\n\n## Stability\n\n${body}\n\n## License\n\nMIT\n`
 const lib = (text: string) => [{ path: 'lib.rs', text }]
@@ -81,7 +82,7 @@ test('a marker is read from docs, across a blank line, and not from an ordinary 
 
 test('a marker with no item after it is a problem', () => {
   const problems = stabilityProblems(readme(''), lib('/// **Experimental.**\n}\n'))
-  assert.match(problems.join(), /no item name after a stability marker/)
+  assert.match(problems.join(), /src\/lib\.rs:2: no item name after a stability marker/)
 })
 
 test('an unstable module is listed by its file name, and covers its items', () => {
@@ -122,20 +123,109 @@ test('the README names each stable item, and a "Stable in 0.x:" list names only 
 })
 
 test('only a list introduced as experimental is read, wrapped bullets included', () => {
-  const lists = stabilityLists(
-    [
-      'Except these, which are',
-      'experimental:',
-      '',
-      '- `A`, `b::c` and `D`',
-      '- `E`: like `F`,',
-      '  or `G`',
-      '',
-      'Notes:',
-      '',
-      '- `H` is `#[non_exhaustive]`.',
-    ].join('\n'),
+  const src = lib('/// **Experimental.**\npub fn z() {}\n')
+  const at = (body: string) =>
+    stabilityProblems(readme(body), src)
+      .map((p) => /lists `(\w+)` as experimental/.exec(p)?.[1])
+      .filter((name) => name !== undefined)
+  const body = [
+    'Except these, which are',
+    'experimental:',
+    '',
+    '- `A`, `b::c` and `D`',
+    '- `E`: like `F`,',
+    '  or `G`',
+    '',
+    'Notes:',
+    '',
+    '- `H` is `#[non_exhaustive]`.',
+  ].join('\n')
+  assert.deepEqual(at(body), ['A', 'c', 'D', 'E'])
+  // No blank line before the list, and a paragraph that introduces no list.
+  assert.deepEqual(at('Experimental:\n- `A`'), ['A'])
+  assert.deepEqual(at('Nothing is experimental.\n\n- `A`'), [])
+})
+
+test('a "Stable in 0.x:" list is held to the markers, even when no marker is left', () => {
+  const body = 'Stable in 0.x: `a`.\n\nUnstable:\n\n- `b`'
+  const at = (src: string) => stabilityProblems(readme(body), lib(src)).join('\n')
+  assert.match(at('pub fn a() {}\n/// **Experimental.**\npub fn b() {}\n'), /lists `a` as stable/)
+  assert.match(at('pub fn a() {}\npub fn b() {}\n'), /lists `a` as stable/)
+  // Named in the section, but not in the paragraph that lists the stable ones.
+  const c = '/// **Stability:** stable in 0.x.\npub fn c() {}\n'
+  assert.match(
+    stabilityProblems(readme('Stable in 0.x: `a`.\n\nSee `c`.'), lib(c)).join('\n'),
+    /marks `c` stable; name it/,
   )
-  assert.deepEqual([...lists.experimental], ['A', 'c', 'D', 'E'])
-  assert.equal(lists.stable, null)
+})
+
+test('a "Stable in 0.x:" list may be bullets', () => {
+  const src = lib('/// **Stability:** stable in 0.x.\npub fn a() {}\n')
+  assert.deepEqual(stabilityProblems(readme('Stable in 0.x:\n\n- `a`: the first.'), src), [])
+  assert.match(
+    stabilityProblems(readme('Stable in 0.x:\n\n- `a`\n- `b`'), src).join(),
+    /lists `b` as stable/,
+  )
+})
+
+test('a word that only contains "unstable" does not hide a deleted marker', () => {
+  const src = lib('pub fn a() {\n    v.sort_unstable();\n}\n')
+  assert.match(
+    stabilityProblems(readme(`${EXPERIMENTAL}- \`a\``), src).join(),
+    /no item in src\/ is marked/,
+  )
+})
+
+test('a re-export of a marked item needs no marker, and one of an unmarked item does', () => {
+  const at = (use: string) =>
+    stabilityProblems(readme('Stable in 0.x: `Value`.'), [
+      { path: 'lib.rs', text: `mod value;\n${use}\n` },
+      { path: 'value.rs', text: '/// **Stability:** stable in 0.x.\npub struct Value;\n' },
+    ])
+  assert.deepEqual(at('pub use value::Value;'), [])
+  assert.match(at('pub use value::Other;').join(), /`Other` is public/)
+})
+
+test('an unstable module covers the files in its folder, and no others', () => {
+  const at = (path: string) =>
+    stabilityProblems(readme('Stable in 0.x: `a`.\n\nUnstable:\n\n- `parse`\n- `emit`'), [
+      { path: 'lib.rs', text: '/// **Stability:** stable in 0.x.\npub fn a() {}\n' },
+      { path, text: 'pub fn lex() {}\n' },
+      { path: 'parse.rs', text: '//! **Stability:** unstable.\n\npub mod lexer;\n' },
+      { path: 'emit/mod.rs', text: '//! **Stability:** unstable.\n' },
+    ])
+  assert.deepEqual(at('parse/lexer.rs'), [])
+  assert.deepEqual(at('emit/deep/x.rs'), [])
+  assert.match(at('parser/lexer.rs').join(), /`lex` is public/)
+})
+
+test('a marker in the docs of the crate root marks no module', () => {
+  const at = (path: string) =>
+    stabilityProblems('# demo\n', [{ path, text: '//! **Stability:** unstable.\n' }])
+  assert.deepEqual(at('lib.rs'), [])
+  assert.deepEqual(at('main.rs'), [])
+  assert.match(at('parse.rs').join(), /add a "## Stability" section/)
+})
+
+test('a method needs no marker, documented or not', () => {
+  const src = lib(
+    '/// **Stability:** stable in 0.x.\npub struct A;\nimpl A {\n    /// Makes one.\n    pub fn new() {}\n}\n',
+  )
+  assert.deepEqual(stabilityProblems(readme('Stable in 0.x: `A`.'), src), [])
+})
+
+test('a misspelt marker is a problem, with its line', () => {
+  const at = (doc: string) =>
+    stabilityProblems('# demo\n', lib(`pub fn z() {}\n${doc}\npub fn a() {}\n`)).join()
+  assert.match(at('/// **Experimental**: new.'), /src\/lib\.rs:3: not a stability marker/)
+  assert.match(at('/// **Experimental:** new.'), /not a stability marker/)
+  assert.match(at('/// **Stability:** experimental'), /not a stability marker/)
+  assert.equal(at('/// **Experimental features** are off.'), '')
+})
+
+test('the example in the README passes', () => {
+  const text = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const block = (lang: string) =>
+    new RegExp(`## Stability markers[^]*?\`\`\`${lang}\\n([^]*?)\`\`\``).exec(text)![1]!
+  assert.deepEqual(stabilityProblems(block('md'), lib(block('rust'))), [])
 })

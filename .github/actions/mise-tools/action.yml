@@ -32,6 +32,10 @@ inputs:
     description: true or false, keep pnpm's store in the Actions cache. Needs pnpm on the PATH or in `tools`.
     required: false
     default: 'false'
+  lockfiles:
+    description: The lockfiles the pnpm store cache is keyed on, one per line.
+    required: false
+    default: pnpm-lock.yaml
 
 runs:
   using: composite
@@ -58,4 +62,4 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm.outputs.store }}
-        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'site/pnpm-lock.yaml') }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(inputs.lockfiles) }}
