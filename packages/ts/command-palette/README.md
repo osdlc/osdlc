@@ -97,7 +97,8 @@ Every option and prop getter is listed in the
 
 Pass your own refs as `query`, `activeKey` and `scope`. `defineModel` refs work, so a component can
 offer them as `v-model`. Opening clears the query and activates the first row that can be chosen. A
-palette that is mounted already open starts with no active row.
+palette that is mounted already open keeps the `query` and `activeKey` you gave it, and without an
+`activeKey` starts on that first row.
 
 ### Opening it with a shortcut
 
@@ -154,8 +155,10 @@ const startsWith: PaletteRanker = (groups, query) =>
 filterGroups(groups, 'New', startsWith)
 ```
 
-The local filter keeps the active row while it can still be chosen. With the other two, new results or a
-new query move it back to the top hit.
+The local filter keeps the active row while it can still be chosen. With the other two, a new query
+moves it back to the top hit, and so do new results, unless the person has moved to a row since the
+query or the scope last changed. That row stays active wherever the new results put it. So results may
+arrive in parts, such as a server's after your own.
 
 ### Scope chips
 

@@ -25,6 +25,7 @@ An option marked "ref or getter" also takes a plain value.
 | `loading` | boolean, ref or getter | Rows are on their way: the list is marked busy, and no count is announced. |
 | `hasError` | boolean, ref or getter | An error is showing, so no count is announced. Render the message yourself, with `role="alert"`. |
 | `countText` | `(count) => string` | The announced count, to translate it. |
+| `onBeforeAct` | `() => void` | Enter, an arrow key or `move` is about to act. Bring a debounced search up to date here. |
 | `onSelect` | `(item, modifiers) => void` | A row was chosen by Enter or click. `modifiers` holds the keys held down, so ⌘↵ can open a new tab. The palette closes right after. |
 | `onBackspaceEmpty` | `() => void` | ⌫ was pressed, not held, in an empty field. Use it to remove a token shown before the input. |
 
@@ -52,19 +53,34 @@ Bind each getter's result with `v-bind`:
 - **Focus.** The keys are handled on the input, so focus it when the palette opens. A dialog
   component often does this for you.
 - **A shortcut.** Set `open` from a shortcut library. The README shows one.
-- **Mounting.** A palette that is mounted already open starts with no active row. Mount it closed,
-  or set `activeKey`.
 - **Debouncing.** The composable never waits. To search less often than on every key, keep the
   query you last searched for and use `filter: 'none'`. Enter then has to catch up with what was
-  typed. If your search answers at once, run it in a `@keydown.capture` handler on an element around
-  the input: the palette reads the new rows before it chooses. If it answers later, the palette
-  would choose from the old rows. Take that Enter in the capture handler, with both
+  typed, and so do the arrows. If your search answers at once, run it in `onBeforeAct`: the palette
+  reads `groups` again before it acts, and starts from the new top hit, or from the row the person
+  has moved to since typing if it is still there. The new rows must be in
+  `groups` when `onBeforeAct` returns, so a prop that a parent updates is too late. If your search
+  answers later, the palette would choose from the old rows. Take that Enter in a `@keydown.capture`
+  handler on an element around the input, with both
   `preventDefault()` (or a surrounding form submits) and `stopPropagation()`, but leave it alone
   while `isComposingKey(event)` is true: that Enter accepts an input-method candidate. When the answer
   arrives, find the row that `topHit(palette.items.value)` names, do what your `onSelect` does with
   it, and set `open` to `false`.
 - **A starting query.** Opening clears the query, so set yours after that, in a watcher on `open`
   with `flush: 'post'`.
+
+## When the rows change
+
+With `filter: 'none'` or a ranker, which row is active after `groups` changes depends on whether the
+person has moved to a row, with an arrow key or the pointer, since the query or the scope last changed
+or the palette opened:
+
+- **They have not.** The top hit becomes active, since the rows are a new ranking.
+- **They have.** Their row stays active wherever it now is. An arrow key's row is scrolled back into
+  view if the new rows moved it. If the row is gone or disabled, the top hit becomes active.
+
+A finger does not make a row active, since it may be scrolling the list. A tap chooses the row.
+A row can move under a resting pointer, and a click chooses the row that is there. With the local
+filter, the active row stays while it can be chosen.
 
 ## `createPaletteContributions`
 

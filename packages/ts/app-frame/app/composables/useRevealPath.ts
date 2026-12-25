@@ -15,6 +15,9 @@
 import { isDesktopRuntime } from '../utils/runtime'
 
 /**
+ * What {@link revealPathWithDeps} needs from its host: which runtime it is in,
+ * and how to show an item in the file manager.
+ *
  * @experimental
  */
 export interface RevealPathDeps {
@@ -24,6 +27,9 @@ export interface RevealPathDeps {
 }
 
 /**
+ * What {@link openFolderWithDeps} needs from its host: which runtime it is in,
+ * and how to open a folder.
+ *
  * @experimental
  */
 export interface OpenFolderDeps {

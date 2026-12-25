@@ -33,6 +33,9 @@ export const CAPTURE_EXTENSION_POINT = 'shell:capture'
 export type CaptureMode = 'capture' | 'commands'
 
 /**
+ * The state of the ⌘K surface: whether it is open, in which mode, and what is
+ * typed in it.
+ *
  * @experimental
  */
 export interface CaptureState {
@@ -64,6 +67,9 @@ const state = reactive<CaptureState>({
 })
 
 /**
+ * What `useCapture().open()` takes. With none of them, the surface opens empty,
+ * in the mode {@link arbitrateMode} picks for the current route.
+ *
  * @experimental
  */
 export interface CaptureOpenOptions {

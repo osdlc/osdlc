@@ -49,6 +49,7 @@ import {
   type Plugin,
 } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const OLLAMA_PLUGIN = 'ollama'
 
 /** The kind, and so the id prefix, of every candidate this plugin proposes. */
@@ -194,6 +195,7 @@ const PING_MS = 5_000
  */
 const READ_LIMIT_MS = 20_000
 
+/** Options for {@link ollamaPlugin}, over the kit's. */
 export interface OllamaOptions extends KitOptions {
   /** Idle hours before a model is a candidate (default {@link DEFAULT_IDLE_HOURS}); 0 makes every model one. */
   idleHours?: number | undefined

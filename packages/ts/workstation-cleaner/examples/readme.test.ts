@@ -1,28 +1,21 @@
 /**
- * The README's examples, run through the package name: a plugin's own
- * candidate goes through survey, plan and clean, and the receipt keeps its
- * result sentence; the Descriptors section's file reads back, and a bad one
- * names its problems.
+ * The README's library quick start, as it shows it, and its `inspect`
+ * example on the same plugin: the candidate goes through survey, plan and
+ * clean, and the receipt keeps its result sentence. Then the Descriptors
+ * section's file reads back, and a bad one names its problems.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
-import {
-  DescriptorError,
-  clean,
-  plan,
-  readDescriptor,
-  survey,
-  type Plugin,
-  type RunCtx,
-} from '@osdlc/workstation-cleaner'
+import { clean, plan, survey, type Plugin, type RunCtx } from '@osdlc/workstation-cleaner'
+import { inspect } from '@osdlc/workstation-cleaner'
+import { DescriptorError, readDescriptor } from '@osdlc/workstation-cleaner'
 
-// A path candidate must sit inside a target, or inside the plugin's roots.
+// A plugin that owns one candidate: a cache directory idle for a week, inside the target.
 const dir = join(process.cwd(), 'build-cache')
-
 const cache: Plugin = {
   name: 'cache',
   detect: () => true,
@@ -39,13 +32,31 @@ const cache: Plugin = {
   delete: (c) => `removed ${c.path}`,
 }
 
-test("a plugin's candidate goes through survey, plan and clean", async () => {
-  const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], allow: [] }
-  const receipt = await clean(plan(await survey([cache], ctx)), [cache], ctx)
+const ctx: RunCtx = { cwd: process.cwd(), targets: [process.cwd()], targetsGiven: true, allow: [] }
+const found = await survey([cache], ctx) // scope, discover, object
+const receipt = await clean(plan(found), [cache], ctx) // re-check, prepare, delete, deleted
+
+test("the quick start's candidate goes through survey, plan and clean", () => {
+  expect(found.candidates.map((c) => c.id)).toEqual([`artifact:${dir}`])
   expect(receipt.status).toBe('complete')
   expect(receipt.steps).toMatchObject([
     { id: `artifact:${dir}`, owner: 'cache', result: 'ok', delete: `removed ${dir}` },
   ])
+})
+
+test('inspect asks the same plugin where it stands, and proposes nothing', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const seen = await inspect([cache], ctx) // detect, scope, roots; seen.ctx has the scoped targets
+    // prettier-ignore
+    for (const p of seen.plugins) console.log(p.name, p.detected ? p.roots : (p.reason ?? 'not detected'))
+
+    expect(seen.plugins).toMatchObject([{ name: 'cache', detected: true }])
+    expect(seen.ctx.targets).toEqual([process.cwd()])
+    expect(log).toHaveBeenCalledWith('cache', [])
+  } finally {
+    log.mockRestore()
+  }
 })
 
 test("the README's descriptor reads back, and a bad one lists its problems", () => {

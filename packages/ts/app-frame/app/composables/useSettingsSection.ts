@@ -91,6 +91,21 @@ export function relaySettingsSaved(nuxtApp: { callHook: unknown }): () => void {
 }
 
 /**
+ * Load and save one settings namespace through the host's transport. The values
+ * load when the component mounts, and again when `namespace` changes.
+ *
+ * - `model` holds the form's values, and `status`, `error` and `saving`
+ *   describe the requests.
+ * - `save()` persists the whole form. `saveKey(key, value)` persists one key
+ *   and leaves the form's other edits unsaved. Both resolve to `false` when the
+ *   write fails, with the reason in `error`.
+ * - A save runs the `settings:saved` hook in every window and updates forms
+ *   open on the namespace in the other windows.
+ * - `load()` reads the values again, for a retry after an error, and
+ *   `unsubscribe()` stops following the other windows and `namespace`.
+ *
+ * Call it in a component's `setup`.
+ *
  * @experimental
  */
 export function useSettingsSection(namespace: MaybeRefOrGetter<string>) {

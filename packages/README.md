@@ -387,7 +387,7 @@ Developed here, in this repository:
   events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
   overlapping events with a "+N" fold, month and all-day bars, the current-time
   line and paging between views; no framework, no markup)
-- `packages/ts/command-palette` (`@osdlc/command-palette`, not on npm yet: the
+- `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
   recents; a core with no framework and a headless Vue 3 layer at `./vue`)
@@ -755,7 +755,10 @@ does so by calling the shared CI workflow,
 On a pull request it checks only the libraries the pull request changed and
 the ones that depend on them. `package-checks affected` picks them. It
 lists the shared files that make it check every library, and the root
-`package-checks.json` adds this repository's own. path-guard also runs on
+`package-checks.json` adds this repository's own. A change to
+`pnpm-lock.yaml` picks the libraries whose installed dependencies it
+changes, and every library only when it changes those of the root or of a
+library listed as shared, such as package-checks. path-guard also runs on
 Windows. The `packages / verify` jobs always report, so they are the checks
 to require.
 The libraries that start programs or resolve paths also run on Windows as
@@ -797,6 +800,16 @@ also tests on the MSRV and with minimal dependency versions, and builds the
 vault crates for `wasm32-unknown-unknown`. On a pull request it checks
 that a breaking change bumps the version. Its `rust` job is the one check to
 require.
+
+On a pull request it checks only the crates the pull request changed and the
+ones that depend on them. `package-checks affected-crates` picks them, and
+its [README](ts/package-checks/README.md#what-a-change-picks) says what a
+change picks. The root `package-checks.json` lists the files that check
+every crate (`rustShared`), the packages the crate checks run
+(`rustTooling`), and the folders outside a crate that its tests read
+(`rustReads`). A crate whose tests read a file outside its own folder and
+its family's suites must be listed in `rustReads`, or a change to that file
+does not run them. A push to main checks every crate when it changed one.
 
 ```sh
 cd packages/rust

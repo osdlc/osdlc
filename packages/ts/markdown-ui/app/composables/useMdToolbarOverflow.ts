@@ -27,7 +27,12 @@ import {
 import type { MdToolbarGroup } from '../utils/mdToolbarLayout'
 import { mdVisibleGroupCount } from '../utils/mdToolbarOverflow'
 
-/** @experimental */
+/**
+ * What {@link useMdToolbarOverflow} needs from the toolbar: its groups, the
+ * elements to measure, and the pixel widths that are not measured.
+ *
+ * @experimental
+ */
 export interface MdToolbarOverflowOptions {
   /** The bar groups, in layout order. */
   groups: Ref<readonly MdToolbarGroup[]>
@@ -46,7 +51,12 @@ export interface MdToolbarOverflowOptions {
   triggerAlways?: Ref<boolean>
 }
 
-/** @experimental */
+/**
+ * Which toolbar groups to render and which to move into the overflow menu,
+ * returned by {@link useMdToolbarOverflow}.
+ *
+ * @experimental
+ */
 export interface MdToolbarOverflow {
   /** True while every group renders for measurement. */
   measuring: Ref<boolean>
@@ -56,7 +66,15 @@ export interface MdToolbarOverflow {
   collapsed: ComputedRef<MdToolbarGroup[]>
 }
 
-/** @experimental */
+/**
+ * Collapse the toolbar groups that do not fit into an overflow menu, and
+ * bring them back when the bar gets wider. `MdToolbar` uses it; call it only
+ * to build a toolbar of your own. Render the first `visibleCount` groups in the
+ * bar and put `collapsed` in the menu. While `measuring` is true, render every
+ * group, because that is when the widths are read. Call it in `setup`.
+ *
+ * @experimental
+ */
 export function useMdToolbarOverflow(options: MdToolbarOverflowOptions): MdToolbarOverflow {
   const { groups, container, groupEl, gap, reserved, triggerAlways } = options
 

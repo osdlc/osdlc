@@ -54,6 +54,11 @@ export interface UseNodeTreeOptions<T> {
 }
 
 /**
+ * Build a tree over `source` for every item in `scope`. It is `useNodeTree` of
+ * `@osdlc/node-tree-vue`, whose docs describe the result, except that
+ * `transport` is optional. It defaults to the host's, from `useTransport`, and
+ * is read once, when the tree is created.
+ *
  * @experimental
  */
 export function useNodeTree<Item extends ScopeTarget = ScopeTarget, T = SettingsTransport>(

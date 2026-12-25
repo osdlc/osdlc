@@ -30,6 +30,7 @@ import { hoursText } from './helpers.ts'
 import { idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 
+/** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const NODE_PLUGIN = 'node'
 
 /** What the `node` plugin's refusals and holds mean, for a person. */

@@ -94,12 +94,13 @@ An app that stored layouts under another prefix sets `storagePrefix` to it, and 
 app-frame has no server. It does no origin, `Host` or path checks itself. All of that comes from the host's server, such as the `web-access` crate. Before shipping, a host locks down these items.
 
 - **Server guard.** Put every route behind a `Host` allowlist, an `Origin` check and token auth. The `web-access` guard does these.
-- **Per-route policy.** Add a route policy such as `host_policy_layer`. `can()`, `requires` and the route middleware only gate the UI. `window-scope.global.ts` lets a gated page load while access is still unknown, and does not check again when it arrives.
-- **Read routes.** A `read` grant can call any `GET` unless your policy refuses it. The status route must return no share-link tokens: use `status.without_tokens()` or an empty `shareUrls`. Hiding links in the UI is not access control. Check `/api/web-access/interfaces`, which lists local IP addresses. Check `status.error`, which can name token file paths and survives `without_tokens()`.
-- **`/api/access`.** Derive it on the server from the guard's grant and context. Never grant `terminal` or `manageSharing` to a `read` link.
-- **Tauri commands.** `web_access_status`, `web_access_set` and `web_access_rotate_token` return or change credentials. By default Tauri lets every local window call the app's commands. Restrict them to the windows that show Settings, with an app manifest and capabilities. `shell-windows.json` does not do this.
+- **Per-route policy.** Add a route policy such as `host_policy_layer`. `can()`, `requires` and the route middleware only gate the UI. `window-scope.global.ts` lets a gated page load while access is still unknown, and does not check again when it arrives. Access stays unknown when its load fails.
+- **Read routes.** A `read` grant can call any `GET` unless your policy refuses it. The status route must return no share-link tokens: use `status.without_tokens()` or an empty `shareUrls`. Hiding links in the UI is not access control. Check `/api/web-access/interfaces`, which lists local IP addresses. Check `status.error`, which can name token file paths and survives `without_tokens()`. A status without tokens still names the listen setting, the port and each address of the host.
+- **`/api/access`.** Derive it on the server from the guard's grant and context. Grant `terminal` only to an `admin` link or the host computer itself. Grant `manageSharing` to no link: whoever holds it can turn admin access on and read the admin link, so a `full` link that has it can run commands on the host. The desktop app has it without this route.
+- **Tauri commands.** `web_access_status`, `web_access_set` and `web_access_rotate_token` return or change credentials. Give them no HTTP route. By default Tauri lets every local window call the app's commands. Restrict them to the windows that show Settings, with an app manifest and capabilities. `shell-windows.json` does not do this. Do not name a share address under a capability's `remote.urls`.
 - **Content security policy.** Set one. A script in a `main`, `focus-*` or `surface-*` window can create webviews and call whatever commands that window may call.
 - **Untrusted params.** `restore(params)` gets values straight from the `view.state` URL parameter in a browser. Deep-link params are decoded text from whoever wrote the link, and may contain `/` or `..`. Validate both before using them as paths or ids. Ask before a destructive action.
+- **Token in the address.** Take the token out of the URL before the app loads, as the `web-access` landing page does. Switching a sub-function or a scope item carries the rest of the query, token included, into the new address, in any window.
 - **Plain HTTP.** Traffic is not encrypted. Use a trusted network, a VPN or TLS. Keep admin access off unless you need it.
 
 ## Exports
@@ -118,7 +119,7 @@ A layer has no `exports` map. Import by path. Nuxt also auto-imports the composa
 
 To let detached windows work in a Tauri app, copy `capabilities/shell-windows.json` into the app's `src-tauri/capabilities/` and copy it again when you upgrade. Without it a detached window has no permissions.
 
-The web access settings (`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts`) let a person share the app over the network. They are experimental, like everything else, and have had no security review. Read [SECURITY.md](./SECURITY.md) and the [Security](#security) section below before you use them.
+The web access settings (`WebAccessSettings`, `ShareLinkList` and `app/utils/web-access.ts`) let a person share the app over the network. They are experimental, like everything else. The frame's side had a security review in December 2026; your server and Tauri setup are yours to review. Read [SECURITY.md](./SECURITY.md) and the [Security](#security) section above before you use them.
 
 ## Stability
 

@@ -2663,6 +2663,9 @@ importers:
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
     devDependencies:
       '@osdlc/prettier-config':
         specifier: workspace:^

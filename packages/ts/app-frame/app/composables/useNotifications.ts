@@ -10,11 +10,15 @@
 import { isDesktopRuntime } from '../utils/runtime'
 
 /**
+ * What kind of news a notification is. It becomes the toast's status.
+ *
  * @experimental
  */
 export type NotifyLevel = 'success' | 'warning' | 'error' | 'info'
 
 /**
+ * A button on a notification: its label, and what a press runs.
+ *
  * @experimental
  */
 export interface NotifyAction {
@@ -23,6 +27,9 @@ export interface NotifyAction {
 }
 
 /**
+ * What {@link notify} shows. An operating-system notification carries the title
+ * and the description only, without the actions.
+ *
  * @experimental
  */
 export interface NotifyOptions {
@@ -40,6 +47,8 @@ export interface NotifyOptions {
 }
 
 /**
+ * A {@link NotifyAction} in the shape the toast takes.
+ *
  * @experimental
  */
 export interface NotifyToastAction {
@@ -48,6 +57,9 @@ export interface NotifyToastAction {
 }
 
 /**
+ * What {@link notifyWithDeps} needs from its host: the toast, the runtime, the
+ * user's setting for operating-system notifications, and a way to send one.
+ *
  * @experimental
  */
 export interface NotifyDeps {

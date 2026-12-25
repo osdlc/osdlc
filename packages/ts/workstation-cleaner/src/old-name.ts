@@ -1,5 +1,5 @@
 /**
- * What is left of the name this package had up to 0.4, `host-cleaner` (#1032):
+ * What is left of the name this package had up to 0.4, `host-cleaner`:
  * a config file or user descriptors in its folders, and `HOST_CLEANER_*`
  * variables. None is read.
  * Every command warns about them, and a `clean` that deletes refuses with
