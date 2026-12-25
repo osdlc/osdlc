@@ -125,7 +125,12 @@ Option B, then a loop over the repositories with a limit of `jobs`.
 - An error that ends the run (the project root's lease, say) starts no further
   repository or PR. The repositories under way finish the PR they are on and
   remove their worktrees first.
-- A forwarded signal starts no further PR in any repository, as before.
+- A forwarded signal starts no further PR in any repository, as before. The PRs
+  under way get up to 5 seconds to finish and clean up, then the process exits.
+  A run cut off there can leave a run worktree, which the next run clears, and a
+  lease, which expires.
+- Repositories served from one git directory are updated one after another, since
+  they share its refs and the run's scratch branch.
 
 ## Consequences
 

@@ -197,8 +197,8 @@ default, which is `1`:
 pr-update update --repo acme/api --repo acme/web --repo acme/ops --jobs 3 --apply
 ```
 
-Repositories share nothing, so a slow verify in one does not hold up the next. One repository's
-PRs still go one after another, parent first, in one worktree. The report lists the repositories
+A slow verify in one repository does not hold up the next. One repository's PRs still go one after
+another, parent first, in one worktree, and so do repositories served from one checkout. The report lists the repositories
 in the same order whatever finishes first.
 
 - `--confirm-push` and an interactive repair (`repair.mode: interactive`) need the terminal, so a
@@ -1383,21 +1383,19 @@ A host with work of its own on the event loop, such as a timer that renews a loc
 `runUpdate`, can keep it running while PRs are updated:
 
 ```ts
-import { shellRunnerAsync, spawnRunnerAsync } from "@osdlc/command-seam";
-
-const sh = shellRunnerAsync(spawnRunnerAsync("sh", { absolutePathOnly: true }));
+import { spawnRunnerAsync } from "@osdlc/command-seam";
 
 await runUpdate(args, {
   ...env,
   gitAsync: spawnRunnerAsync("git", { absolutePathOnly: true }),
-  ports: { ...ports, runVerb: (verb, cwd) => sh.run(verb, { cwd }) },
 });
 ```
 
 - `UpdateEnv.gitAsync` runs the git steps of each PR: the run worktree, checkout, rebase or
   merge, commit and push. Without it they run through `git` and block, so a host's own `git`
   runner is never bypassed.
-- `runVerb` and a generator's `run` may return a promise. `standalonePorts`' `runVerb` does.
+- `runVerb` and a generator's `run` may return a promise. `standalonePorts`' `runVerb` does. One
+  of your own should unset the variables that pick a repository, such as `GIT_DIR`, as it does.
 - `locate` may return one too, for `runUpdate` only (`UpdatePorts`): `runSurvey` returns its
   report, not a promise.
 
@@ -1459,7 +1457,7 @@ change it). With a single repository the failure is thrown.
 | `23` | The code host refused the caller or answered unusably: not signed in, no `FORGEJO_TOKEN` or a refused one, no such repository, an HTTP error |
 | `24` | There is no repository to work on: no readable git remote, one that names no repository, or not a git checkout (pass `--remote` or `--repo`) |
 | `25` | The code host could not be reached, timed out or rate-limited the caller; try again later |
-| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). It runs no end-of-run prune |
+| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). What is under way gets up to 5 seconds to clean up; the next run clears what a run cut off there leaves. It runs no end-of-run prune |
 
 A `survey` whose PR listing failed exits with that failure's code, such as
 `23`. With several repositories it reports the others first, and the first

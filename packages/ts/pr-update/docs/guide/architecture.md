@@ -253,7 +253,7 @@ A project root whose remote names no host is filed under `github.com`.
 Lines at `252ee8725` (S16), against `main` at `88112cb4`, which
 does not have the clone-cache work. In total `src/` went from 6,583 lines to
 13,542. Files not listed (`detect.ts`, `devlink.ts`, `real-path.ts`,
-`repair/names.ts`, `update/confirm.ts`, `version.generated.ts`) are small
+`repair/names.ts`, `signal-exit.ts`, `update/confirm.ts`, `version.generated.ts`) are small
 helpers.
 
 | Area | File | Lines (on `main`) | Job |

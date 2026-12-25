@@ -3,8 +3,8 @@
  * overlap, and `jobs` updates several repositories at once. Real git, a fake `gh`.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -17,10 +17,11 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
+import { overlayPath } from '@osdlc/config-layers'
 import { osdlcDirs } from '@osdlc/ecosystem'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { main } from '../src/cli.ts'
+import { PR_UPDATE_CONFIG_FILE, main } from '../src/cli.ts'
 import { prUpdateStandaloneSchema } from '../src/config.ts'
 import { standalonePorts } from '../src/defaults.ts'
 import { prUpdatePaths } from '../src/machine.ts'
@@ -33,6 +34,34 @@ import {
   type UpdateEnv,
 } from '../src/update.ts'
 import { allToolsInstalled, isolatedEnv, listingGh } from './support.ts'
+import { forwarded } from './support-signal.ts'
+
+/** The argv of every run of a `spawnRunnerAsync('git')` made after import, as the CLI makes one. */
+const asyncGitRuns = vi.hoisted(() => [] as string[][])
+/** Whether the process has a terminal, as `@osdlc/cli-tool` answers. */
+const terminal = vi.hoisted(() => ({ there: false }))
+
+vi.mock('@osdlc/command-seam', async (original) => {
+  const actual = await (await import('./support-signal.ts')).mockForwarding(original)
+  return {
+    ...actual,
+    spawnRunnerAsync: ((bin: string, opts?: never) => {
+      const runner = actual.spawnRunnerAsync(bin, opts)
+      if (bin !== 'git') return runner
+      return {
+        ...runner,
+        run: (argv: string[], runOpts: never) => {
+          asyncGitRuns.push(argv)
+          return runner.run(argv, runOpts)
+        },
+      }
+    }) as typeof actual.spawnRunnerAsync,
+  }
+})
+vi.mock('@osdlc/cli-tool', async (original) => {
+  const actual = await original<typeof import('@osdlc/cli-tool')>()
+  return { ...actual, canPrompt: () => terminal.there || actual.canPrompt() }
+})
 
 const real = spawnRunner('git')
 /** git with the fixtures' identity. */
@@ -67,25 +96,42 @@ function behindRepo(name: string): Fixture {
   return fx
 }
 
-const gh = listingGh(
-  (repo) => {
-    const fx = repos[repo]
-    return fx === undefined
-      ? []
-      : [
-          {
-            number: 1,
-            state: 'OPEN',
-            title: 'topic',
-            url: `https://github.com/${repo}/pull/1`,
-            baseRefName: 'main',
-            headRefName: 'topic',
-            headRefOid: fx.worker.git.resolveRef('origin/topic'),
-          },
-        ]
-  },
-  { clone: 'acme/root' },
-)
+/** Give `repo` a PR 2 from `second`, beside PR 1 and as far behind `main`. */
+function secondPr(repo: string): void {
+  const { worker } = repos[repo]!
+  worker.git.checkout('origin/main~1', { branch: 'second' })
+  worker.commit('second work', { 'second.txt': 'second\n' })
+  worker.git.push('origin', 'second')
+  worker.git.checkout('main')
+  worker.git.fetch('origin')
+}
+
+/** A `gh` run in a clone of `clone`, listing a PR for each of a repository's pushed branches. */
+const ghOf = (clone: string): CommandRunner =>
+  listingGh(
+    (repo) => {
+      const fx = repos[repo]
+      if (fx === undefined) return []
+      return ['topic', 'second'].flatMap((head, i) => {
+        const headRefOid = fx.worker.git.resolveRef(`origin/${head}`)
+        return headRefOid === null
+          ? []
+          : [
+              {
+                number: i + 1,
+                state: 'OPEN',
+                title: head,
+                url: `https://github.com/${repo}/pull/${i + 1}`,
+                baseRefName: 'main',
+                headRefName: head,
+                headRefOid,
+              },
+            ]
+      })
+    },
+    { clone },
+  )
+const gh = ghOf('acme/root')
 
 function update(
   args: Partial<UpdateArgs>,
@@ -146,7 +192,12 @@ beforeEach(() => {
   repos = { 'acme/api': behindRepo('api'), 'acme/web': behindRepo('web') }
   env = isolatedEnv(join(scratch, 'env'))
 })
-afterEach(() => rmSync(scratch, { recursive: true, force: true }))
+afterEach(() => {
+  forwarded.signal = undefined
+  terminal.there = false
+  vi.unstubAllEnvs()
+  rmSync(scratch, { recursive: true, force: true })
+})
 
 describe('a host that shares its event loop', () => {
   test('its timer fires while the standalone runVerb runs a slow verb', async () => {
@@ -288,13 +339,23 @@ describe('jobs', () => {
 
   test('never goes over the count, and pr_update.jobs is the default', async () => {
     repos['acme/ops'] = behindRepo('ops')
-    const { seen, runVerb } = meeting(2)
+    let live = 0
+    let most = 0
     const out = await update(
       { repo: [...both.repo, 'acme/ops'] },
-      { runVerb },
+      {
+        // Held on a timer, so a third repository let through would be seen beside the others.
+        runVerb: async () => {
+          live += 1
+          most = Math.max(most, live)
+          await sleep(500)
+          live -= 1
+          return OK
+        },
+      },
       { config: { jobs: 2 } },
     )
-    expect(seen.most).toBe(2)
+    expect(most).toBe(2)
     expect(out.counts.updated).toBe(3)
   })
 
@@ -323,6 +384,7 @@ describe('jobs', () => {
 
   test("one repository's error ends the run once the others under way have cleaned up", async () => {
     repos['acme/ops'] = behindRepo('ops')
+    secondPr('acme/web')
     const asked: string[] = []
     let webDone = false
     const run = update(
@@ -342,6 +404,75 @@ describe('jobs', () => {
     expect(asked.sort()).toEqual(['acme/api', 'acme/web'])
     expect([...left('acme/api'), ...left('acme/web')]).toEqual([])
   })
+
+  test('a signal starts no further PR in any repository, and those under way finish', async () => {
+    repos['acme/ops'] = behindRepo('ops')
+    secondPr('acme/api')
+    secondPr('acme/web')
+    const { seen, runVerb } = meeting(2)
+    const out = await update(
+      { repo: [...both.repo, 'acme/ops'], jobs: 2 },
+      {
+        runVerb: async (verb) => {
+          const res = await runVerb(verb)
+          forwarded.signal = 'SIGTERM'
+          // The first repository finishes last, and its skip is still listed first.
+          if (verb === 'acme/api') await sleep(300)
+          return res
+        },
+      },
+    )
+    expect([...seen.order].sort()).toEqual(both.repo)
+    expect(out.results.map((r) => [r.repo, r.number, r.status])).toEqual([
+      ['acme/api', 1, 'updated'],
+      ['acme/web', 1, 'updated'],
+    ])
+    const reason = 'not updated: the run was stopped by SIGTERM'
+    expect(out.skipped).toEqual([
+      { repo: 'acme/api', number: 2, head: 'second', reason },
+      { repo: 'acme/web', number: 2, head: 'second', reason },
+      { repo: 'acme/ops', number: 1, head: 'topic', reason },
+    ])
+    expect(['acme/api', 'acme/web', 'acme/ops'].flatMap(left)).toEqual([])
+  })
+
+  test('repositories served from one checkout go one after another, beside the others', async () => {
+    // A fork's checkout that serves its upstream too: one git directory, two repositories.
+    repos['me/api'] = repos['acme/api']!
+    secondPr('acme/api')
+    const { seen, runVerb } = meeting(2)
+    const sharing = { live: 0, most: 0 }
+    const out = await update(
+      { repo: ['acme/api', 'me/api', 'acme/web'], jobs: 3, apply: false },
+      {
+        runVerb: async (verb) => {
+          if (verb === 'acme/web') return runVerb(verb)
+          sharing.live += 1
+          sharing.most = Math.max(sharing.most, sharing.live)
+          const res = await runVerb(verb)
+          await sleep(100)
+          sharing.live -= 1
+          return res
+        },
+      },
+    )
+    expect(sharing.most).toBe(1)
+    expect(seen.most).toBe(2)
+    expect(out.results.map((r) => [r.repo, r.number, r.status])).toEqual([
+      ['acme/api', 1, 'updated'],
+      ['acme/api', 2, 'updated'],
+      ['me/api', 1, 'updated'],
+      ['me/api', 2, 'updated'],
+      ['acme/web', 1, 'updated'],
+    ])
+  })
+
+  test('a config built without the schema, so without jobs, updates one at a time', async () => {
+    const cfg = prUpdateStandaloneSchema.parse({ verify: 'none' })
+    const { jobs: _jobs, ...bare } = cfg
+    const out = await update(both, {}, { cfg: bare as typeof cfg })
+    expect(out.counts.updated).toBe(2)
+  })
 })
 
 describe('update --jobs', () => {
@@ -349,6 +480,9 @@ describe('update --jobs', () => {
     // The CLI checks that the project root's remote names a repository.
     root.worker.git.raw(['remote', 'set-url', 'origin', 'https://github.com/acme/root.git'])
   })
+
+  const configured = (yaml: string) =>
+    writeFileSync(join(root.worker.dir, overlayPath(PR_UPDATE_CONFIG_FILE.name)), yaml)
 
   const cli = async (...argv: string[]) => {
     const ctx = captureContext({ cwd: root.worker.dir, env })
@@ -368,5 +502,43 @@ describe('update --jobs', () => {
     const plain = await cli('--jobs', '3', '--no-fetch')
     expect(plain.code).toBe(0)
     expect(plain.err).not.toContain('jobs:')
+    const refused = await cli('--jobs', '3', '--confirm-push', '--no-fetch')
+    expect(refused.err).toContain('--confirm-push needs --apply')
+    expect(refused.err).not.toContain('jobs:')
+  })
+
+  test('pr_update.jobs in the config file is the count, and --jobs beats it', async () => {
+    configured('pr_update:\n  jobs: 4\n')
+    const { err } = await cli('--confirm-push', '--apply', '--no-fetch')
+    expect(err).toContain('jobs: 1, not 4: --confirm-push needs the terminal')
+    const flag = await cli('--confirm-push', '--apply', '--no-fetch', '--jobs', '1')
+    expect(flag.err).not.toContain('jobs:')
+  })
+
+  test('an interactive repair makes it 1, with a note', async () => {
+    configured('pr_update:\n  jobs: 2\n  repair:\n    agent: claude\n    mode: interactive\n')
+    terminal.there = true
+    const tty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
+    Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true })
+    try {
+      const { err } = await cli('--apply', '--no-fetch')
+      expect(err).toContain('jobs: 1, not 2: repair mode interactive needs the terminal')
+    } finally {
+      if (tty === undefined) delete (process.stdout as { isTTY?: boolean }).isTTY
+      else Object.defineProperty(process.stdout, 'isTTY', tty)
+    }
+  })
+
+  test("with no git runner given, a PR's git steps run on an async one", async () => {
+    for (const [name, value] of Object.entries(IDENTITY)) vi.stubEnv(name, value)
+    const { dir, git: api } = repos['acme/api']!.worker
+    api.raw(['remote', 'set-url', 'origin', 'https://github.com/acme/api.git'])
+    asyncGitRuns.length = 0
+    const ctx = captureContext({ cwd: dir, env })
+    const argv = ['update', '--no-fetch', '--output', 'json']
+    expect(await main(argv, ctx, { gh: ghOf('acme/api'), which: allToolsInstalled })).toBe(0)
+    expect(JSON.parse(ctx.io.out)).toMatchObject({ counts: { updated: 1 } })
+    const ran = asyncGitRuns.flat()
+    expect(ran).toEqual(expect.arrayContaining(['worktree', 'rebase']))
   })
 })

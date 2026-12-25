@@ -802,7 +802,7 @@ export function updateCommand(seams: CliSeams) {
         throw new UsageError('repair mode interactive needs a terminal on stdin, stdout and stderr')
       }
       const jobs = jobsOf(flags.jobs, layers.merged.pr_update.jobs, {
-        '--confirm-push': flags.confirmPush,
+        '--confirm-push': flags.confirmPush && flags.apply,
         'repair mode interactive': flags.apply && agent !== null && mode === 'interactive',
       })
       if (jobs.note !== undefined) ctx.note(jobs.note)

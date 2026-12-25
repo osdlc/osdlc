@@ -43,7 +43,7 @@ import { join } from 'node:path'
 
 import { z } from 'zod'
 
-import { forwardedSignal, type AsyncCommandRunner, type CommandRunner } from '@osdlc/command-seam'
+import { asAsync, forwardedSignal, type AsyncCommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 
 import {
@@ -865,7 +865,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
       {
         apply: writes,
         worktreeRoot,
-        gitAsync: targetAsyncGit(path, env.gitAsync ?? promised(env.git)),
+        gitAsync: targetAsyncGit(path, env.gitAsync ?? asAsync(env.git)),
         ...(keepFailed ? { keepFailed: { place: at.kept } } : {}),
         records: at.records,
         // Only a target's own lease: the project root's ends the run on an error.
@@ -915,11 +915,28 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     return { results, left }
   }
   // One repository's PRs share a worktree and a stack order, so they stay one after another.
-  // Repositories share nothing, so up to `jobs` of them go at once. A prompt has the terminal to
-  // itself.
-  const jobs = confirmPush === undefined ? (args.jobs ?? effectiveCfg.jobs) : 1
+  // So do repositories served from one git directory (a fork's checkout that serves its upstream
+  // too): they share its refs, its config and the run's scratch branch. The others share nothing,
+  // so up to `jobs` lanes go at once. A prompt has the terminal to itself. A host may build its
+  // config without the schema, so without `jobs`.
+  const jobs = confirmPush === undefined ? (args.jobs ?? effectiveCfg.jobs ?? 1) : 1
+  const lanes = new Map<string, [string, Group][]>()
+  for (const entry of groups) {
+    const key = served.get(entry[0])!.kept.gitDir ?? entry[1].path
+    const lane = lanes.get(key)
+    if (lane === undefined) lanes.set(key, [entry])
+    else lane.push(entry)
+  }
+  const finished = new Map<string, Awaited<ReturnType<typeof updateGroup>>>()
+  await upTo(jobs, [...lanes.values()], async (lane, ending) => {
+    for (const entry of lane) {
+      if (ending()) return
+      finished.set(entry[0], await updateGroup(entry, ending))
+    }
+  })
   const results: UpdateResult[] = []
-  for (const done of await upTo(jobs, [...groups], updateGroup)) {
+  for (const repo of groups.keys()) {
+    const done = finished.get(repo)!
     results.push(...done.results)
     skipped.push(...done.left)
   }
@@ -966,25 +983,23 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
 }
 
 /**
- * `run` over `items`, at most `limit` at once, started in order; the results are in the order of
- * `items`. When one throws, no other starts, and `ending` tells those under way. Once they have
+ * `run` over `items`, at most `limit` at once, started in order. When one throws, no other starts, and `ending` tells those under way. Once they have
  * settled, so each has cleaned up after itself, the first error is thrown.
  */
-async function upTo<T, R>(
+async function upTo<T>(
   limit: number,
   items: readonly T[],
-  run: (item: T, ending: () => boolean) => Promise<R>,
-): Promise<R[]> {
-  const out: R[] = []
+  run: (item: T, ending: () => boolean) => Promise<void>,
+): Promise<void> {
   let next = 0
   let failed: { error: unknown } | undefined
   const ending = (): boolean => failed !== undefined
   const worker = async (): Promise<void> => {
     while (!ending() && next < items.length) {
-      const at = next
+      const item = items[next]!
       next += 1
       try {
-        out[at] = await run(items[at]!, ending)
+        await run(item, ending)
       } catch (error) {
         failed ??= { error }
       }
@@ -992,15 +1007,6 @@ async function upTo<T, R>(
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
   if (failed !== undefined) throw failed.error
-  return out
-}
-
-/** `runner` as an async one: each run still blocks until it is done. */
-function promised(runner: CommandRunner): AsyncCommandRunner {
-  return {
-    ...(runner.binary === undefined ? {} : { binary: runner.binary }),
-    run: async (argv, opts) => runner.run(argv, opts),
-  }
 }
 
 /** `updateAll`'s hold on the managed clone at `path`, through the run's {@link ManagedClones}. */
