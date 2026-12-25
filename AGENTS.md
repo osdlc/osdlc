@@ -49,14 +49,16 @@ people and agents work here at once, so claim an issue before you start on it:
    you will work on. Agents often share one login, so the comment is what
    tells claims apart.
 3. Read the comments again. The earliest `Claimed:` comment with no
-   `Released:` after it holds. If it is not yours, comment
+   `Released:` after it holds. A `Released:` ends only the `Claimed:` comment
+   that names the same branch. If the claim that holds is not yours, comment
    `Released: <branch>`, leave the label on, and pick another issue.
 
-Put `Closes #<issue>` in the pull request. When it merges, remove the label:
-closing the issue does not. If the pull request is closed without merging,
-release the claim. If you stop without finishing, comment
-`Released: <branch>`, and remove the label unless another claim is still open.
-Do not remove another claim unless the owner asks you to.
+Put `Closes #<issue>` in the pull request. When it merges, the session tending
+the pull request removes the label, or the owner does: closing the issue does
+not. If the pull request is closed without merging, release the claim. If you
+stop without finishing, comment `Released: <branch>`, and remove the label
+unless another claim is still open. Do not remove another claim unless the
+owner asks you to.
 
 ## Code reviews
 
