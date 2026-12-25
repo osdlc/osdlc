@@ -5,42 +5,50 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import ts from 'typescript'
 import { expect, test } from 'vitest'
 
 const SRC = join(import.meta.dirname, '..', 'src')
-// The compiler names files with `/`, also on Windows.
-const SRC_PREFIX = SRC.replaceAll('\\', '/')
-
-const COMPILER_OPTIONS: ts.CompilerOptions = {
-  allowImportingTsExtensions: true,
-  noEmit: true,
-  types: [],
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  module: ts.ModuleKind.ESNext,
+/** The specifiers of `file`'s import and export statements. A dynamic `import()` is not one. */
+function staticSpecifiers(file: string): string[] {
+  const parsed = ts.createSourceFile(file, readFileSync(file, 'utf-8'), ts.ScriptTarget.ESNext)
+  return parsed.statements.flatMap((s) =>
+    (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) &&
+    s.moduleSpecifier !== undefined &&
+    ts.isStringLiteral(s.moduleSpecifier)
+      ? [s.moduleSpecifier.text]
+      : [],
+  )
 }
 
-/** Every package specifier (not relative) imported by the `src/` files reachable from `entry`. */
+/**
+ * Every package specifier (not relative) in the `src/` files reachable from
+ * `entries` through import and export statements: what loading them loads.
+ */
 function packageSpecifiers(...entries: string[]): Set<string> {
-  const program = ts.createProgram(
-    entries.map((e) => join(SRC, e)),
-    COMPILER_OPTIONS,
-  )
   const out = new Set<string>()
-  for (const sf of program.getSourceFiles()) {
-    if (!sf.fileName.startsWith(SRC_PREFIX)) continue
-    const source = readFileSync(sf.fileName, 'utf-8')
-    const parsed = ts.preProcessFile(source, true, true)
-    for (const ref of parsed.importedFiles) {
-      if (!ref.fileName.startsWith('.') && !ref.fileName.startsWith('node:')) {
-        out.add(ref.fileName)
-      }
+  const queue = entries.map((e) => join(SRC, e))
+  const seen = new Set(queue)
+  for (const file of queue) {
+    for (const name of staticSpecifiers(file)) {
+      if (name.startsWith('.')) {
+        const next = join(dirname(file), name)
+        if (!seen.has(next)) {
+          seen.add(next)
+          queue.push(next)
+        }
+      } else if (!name.startsWith('node:')) out.add(name)
     }
   }
   return out
 }
+
+test('the dev verbs do load zod, which is why cli.ts imports them dynamically', () => {
+  expect([...packageSpecifiers('devlink/dev-app.ts')]).toContain('zod')
+  expect(staticSpecifiers(join(SRC, 'devlink/cli.ts'))).not.toContain('./dev-app.ts')
+})
 
 for (const entry of [
   'index.ts',

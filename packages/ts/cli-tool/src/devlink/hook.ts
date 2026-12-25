@@ -31,7 +31,7 @@ export interface DevlinkHookOptions {
 
 /**
  * The hook `runMain` runs first. `<name> dev …` is answered by
- * {@link runDevCli}. Otherwise the selected checkout runs through
+ * {@link runDevCli}, whose exit code comes as a promise. Otherwise the selected checkout runs through
  * {@link execSelection}, unless this process was itself started that way
  * (`<NAME>_LAUNCH_LAYER` is set), so a hand-off never hands off again. The
  * hook deletes that variable from `ctx.env` and from `process.env` once it has
@@ -56,6 +56,8 @@ export function devlinkHook(spec: ToolSpec, opts: DevlinkHookOptions = {}): Devl
         cwd: ctx.cwd,
         self,
         selfInstall,
+        ...(ctx.terminal === undefined ? {} : { terminal: ctx.terminal }),
+        version: packageVersion(self ?? selfInstall) ?? undefined,
       })
     }
     const layerVar = launchLayerVar(spec)

@@ -285,8 +285,8 @@ fails with its own `Unknown file extension ".ts"` error.
 
 ## The verbs
 
-Mount them with `runDevCli(spec, argv, { self })`, which gives a
-`<tool> dev <verb>` command with no framework. Or call the functions in
+Mount them with `await runDevCli(spec, argv, { self })`, which gives a
+`<tool> dev <verb>` command with no framework and resolves to the exit code. Or call the functions in
 `src/devlink/ops.ts` from your own CLI framework.
 
 | Verb | Effect |
@@ -298,7 +298,18 @@ Mount them with `runDevCli(spec, argv, { self })`, which gives a
 | `status` | the winning layer and every layer's state, `--json` for the full shape |
 | `history` | one row per checkout ever linked, most recent first, with branch and HEAD at link time, `*` for active, `missing` when deleted |
 
-Every verb takes `--dry-run` (compute, write nothing) and `--json`.
+The verbs are commands of [`@osdlc/cli-tool/command`](../README.md), so every
+one takes `--dry-run` (compute, write nothing), `--json`, `--output` and
+`--help`, and `<tool> dev help` and `<tool> dev schema` describe them.
+`<tool> dev --help --all` ends with the resolution order the spec gives.
+
+The `--json` documents have `schemaVersion` and a `kind`: `dev-install`,
+`dev-link`, `dev-use`, `dev-off`, `dev-status` and `dev-history`. `use` says
+what it chose in `selected` (`checkout` or `canonical`). `history` lists its
+rows in `checkouts`, and `--output jsonl` prints one `dev-checkout` per line.
+A failure prints an `error` document.
+
+The command model and zod load only when `dev` is typed.
 
 Branch and HEAD are read from `.git` directly (a plain repo or a worktree's
 `gitdir:` file), never by spawning git. Anything unreadable is `null`.
