@@ -55,13 +55,18 @@ pub struct HarnessProcessListing {
 /// Reads a text file or a symbolic link: `None` when it cannot be read.
 pub type ReadPath = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
-/// Options for [`list_harness_processes`]. Every field is for tests; the
-/// default reads this machine.
+/// Options for [`list_harness_processes`]. Every field but `env_keys` and
+/// `timeout_ms` is for tests; the default reads this machine.
 ///
 /// **Experimental**: placing a process in a host's pane has been run on macOS
 /// only, and the file Claude Code keeps per process is not documented.
 #[derive(Clone, Default)]
 pub struct ListHarnessProcessesOptions {
+    /// Names of environment variables to return for each process, in
+    /// [`HarnessProcess::env`]. They come from the read that gives
+    /// `session_id`, so asking for them reads nothing more. Default `None`,
+    /// and no `env` on the processes.
+    pub env_keys: Option<Vec<String>>,
     /// How long one `ps` or `lsof` call may take, in milliseconds. Default
     /// 15 seconds.
     pub timeout_ms: Option<u64>,
@@ -1152,6 +1157,11 @@ pub fn list_harness_processes(
                     .and_then(|d| d.var(SESSION_ID_ENV))
                     .filter(|s| !s.is_empty())
                     .map(String::from),
+                env: opts.env_keys.as_ref().map(|keys| {
+                    keys.iter()
+                        .filter_map(|key| Some((key.clone(), own?.var(key)?.to_string())))
+                        .collect()
+                }),
                 host: pane.map(|p| p.host),
                 handle: pane.map(|p| p.handle.clone()),
             }

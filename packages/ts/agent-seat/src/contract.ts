@@ -277,9 +277,22 @@ export interface HarnessProcess {
   conversationId: string | null
   /**
    * The caller's session id the process was started for: {@link SESSION_ID_ENV} in its
-   * environment, which every host sets on a session opened with an id. Null otherwise.
+   * environment, which every host sets on a session opened with an id. Null otherwise. On macOS
+   * it is read the same way as {@link HarnessProcess.env}, so it can hold the text of the next
+   * variable, a secret included.
    */
   sessionId: string | null
+  /**
+   * The variables asked for with `envKeys` that the process has in its environment, by name. A
+   * variable it does not have is absent, and one set to nothing is an empty string. Empty when
+   * the environment could not be read. Absent when `envKeys` was not given.
+   *
+   * On macOS, text shaped like `NAME=` after a space inside another value is read as a variable
+   * of its own. Only names made of letters, digits and `_`, not starting with a digit, are
+   * found: a variable with any other name is read as part of the value before it, so a value
+   * here can hold another variable's, a secret included.
+   */
+  env?: Readonly<Record<string, string>>
   /** The host whose pane the process runs in, when one of the hosts asked shows that pane. */
   host?: string
   /** That pane's {@link FoundSession.handle}. */
