@@ -72,19 +72,24 @@ import {
   type Plugin,
 } from './types.ts'
 
+/** The `vscode` plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const VSCODE_PLUGIN = 'vscode'
+/** The `cursor` plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const CURSOR_PLUGIN = 'cursor'
 
 /** The refusal of a candidate the editor has open, or may. */
 export const VSCODE_IN_USE = 'vscode-in-use'
+/** {@link VSCODE_IN_USE}, for Cursor. */
 export const CURSOR_IN_USE = 'cursor-in-use'
 
 /** The refusal of a storage folder whose `workspace.json` is a shape this plugin does not know. */
 export const VSCODE_UNKNOWN_WORKSPACE = 'vscode-unknown-workspace'
+/** {@link VSCODE_UNKNOWN_WORKSPACE}, for Cursor. */
 export const CURSOR_UNKNOWN_WORKSPACE = 'cursor-unknown-workspace'
 
 /** The refusal, while the editor runs, of what it may have open when what it has open cannot be read. */
 export const VSCODE_STATE_UNREADABLE = 'vscode-state-unreadable'
+/** {@link VSCODE_STATE_UNREADABLE}, for Cursor. */
 export const CURSOR_STATE_UNREADABLE = 'cursor-state-unreadable'
 
 const KIND = 'workspace-storage'
@@ -439,6 +444,7 @@ function holdsHistory(name: (typeof HISTORY_FOLDERS)[number], path: string): boo
 const VOLUME =
   /^(\/Volumes\/[^/]+|\/run\/media\/[^/]+\/[^/]+|\/media\/[^/]+(?:\/[^/]+)?|\/mnt\/[^/]+)(?:\/|$)/
 
+/** Options for {@link vscodePlugin} and {@link cursorPlugin}, over the kit's. */
 export interface VscodeOptions extends KitOptions {
   /** The editor's `User` folder. Default: under the run's home, by platform. */
   userDir?: string | undefined

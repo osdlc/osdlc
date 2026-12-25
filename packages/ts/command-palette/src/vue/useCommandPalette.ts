@@ -25,7 +25,10 @@ import { useScopeChips } from './useScopeChips.ts'
 /** Options of {@link useCommandPalette}. */
 export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
   groups: MaybeRefOrGetter<readonly PaletteGroup<T>[]>
-  /** Opening clears the query and activates the top hit. Escape and choosing a row set it to `false`. */
+  /**
+   * Opening clears the query and activates the top hit. Escape and choosing a row set it to `false`.
+   * Mounted already open, the palette keeps the `query` and the `activeKey` it was given.
+   */
   open: Ref<boolean>
   /** Pass your own refs, such as `defineModel` ones, to control these from outside. */
   query?: Ref<string>
@@ -46,6 +49,11 @@ export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
   hasError?: MaybeRefOrGetter<boolean | undefined>
   /** The announced result count, to translate it. Default {@link resultCountText}. */
   countText?: (count: number) => string
+  /**
+   * Enter or an arrow key is about to act. A debounced search can catch up here: `groups` is read
+   * again after this returns, so rows that arrive later are not seen.
+   */
+  onBeforeAct?: () => void
   /** A row was chosen by Enter or click. The palette closes right after. */
   onSelect?: (item: T, modifiers: PaletteModifiers) => void
   /** ⌫ pressed (not held) in an empty field, such as to remove a token shown before the input. */
@@ -55,6 +63,7 @@ export interface UseCommandPaletteOptions<T extends PaletteItem = PaletteItem> {
 /** The state of the list and the ways to change it. */
 function usePaletteList<T extends PaletteItem>(
   options: UseCommandPaletteOptions<T>,
+  scope: Ref<string | null>,
   findOption: (key: string) => HTMLElement | null,
 ) {
   const { open } = options
@@ -79,6 +88,16 @@ function usePaletteList<T extends PaletteItem>(
     return key
   }
 
+  // The row the person moved to, by arrow key or pointer. Rows that arrive for the same search leave
+  // it active wherever they put it. A new query or scope is a new search, and forgets it.
+  let picked: { key: string; by: 'arrow' | 'pointer' } | null = null
+  watch([query, scope], () => (picked = null), { flush: 'sync' })
+
+  function pick(key: string, by: 'arrow' | 'pointer') {
+    picked = { key, by }
+    activate(key)
+  }
+
   // Focus stays in the input, so the browser does not scroll the list by itself.
   function scrollTo(key: string | null) {
     if (key !== null) findOption(key)?.scrollIntoView?.({ block: 'nearest' })
@@ -86,22 +105,35 @@ function usePaletteList<T extends PaletteItem>(
 
   let settledRanking = ranking.value
   function settle(): string | null {
-    const reranked = filter() !== 'local' && ranking.value !== settledRanking
+    if (picked?.key !== latestKey) picked = null
+    const reranked = filter() !== 'local' && !picked && ranking.value !== settledRanking
     settledRanking = ranking.value
     return activate(settleActive(items.value, latestKey, reranked))
   }
   const disabledKeys = computed(() =>
     JSON.stringify(items.value.filter((item) => item.disabled).map((item) => item.key)),
   )
-  watch([items, ranking, disabledKeys, query], (_new, [, , , previousQuery]) => {
+  watch([items, ranking, disabledKeys, query], ([rows], [previousRows, , , previousQuery]) => {
     const previousKey = latestKey
     const key = settle()
-    // Rows that arrive later leave a list the person has scrolled where it is.
-    if (key !== previousKey || query.value !== previousQuery) void nextTick(() => scrollTo(key))
+    const place = (list: readonly T[]) => list.findIndex((item) => item.key === key)
+    // Rows that arrive later leave a list the person has scrolled where it is, unless they push
+    // away the row the arrow keys are on. Under a pointer, scrolling would move the rows again.
+    const pushed = picked?.by === 'arrow' && place(rows) !== place(previousRows)
+    if (key !== previousKey || query.value !== previousQuery || pushed) {
+      void nextTick(() => scrollTo(key))
+    }
   })
+
+  // Mounted already open, `open` does not change, so the watcher below does not run.
+  if (open.value && latestKey === null) {
+    const first = settleActive(items.value, null)
+    if (first !== null) activate(first)
+  }
 
   watch(open, (isOpen) => {
     if (!isOpen) return
+    picked = null
     query.value = ''
     // From the blank query, not from `items`: a query bound to a parent's model still holds the
     // last search here.
@@ -115,11 +147,12 @@ function usePaletteList<T extends PaletteItem>(
   })
 
   function move(step: 1 | -1) {
+    options.onBeforeAct?.()
     // Before the first arrow a list may have no active row, and `settle` would pick one.
     const from = ranking.value === settledRanking ? activeKey.value : settle()
     const next = stepActive(items.value, from, step)
     if (next === null) return
-    activate(next)
+    pick(next, 'arrow')
     scrollTo(next)
   }
 
@@ -132,10 +165,11 @@ function usePaletteList<T extends PaletteItem>(
 
   /** Rows may have changed since the last render, so Enter settles first. */
   function chooseActive(event: KeyboardEvent) {
+    options.onBeforeAct?.()
     choose(ranking.value === settledRanking ? activeKey.value : settle(), event)
   }
 
-  return { query, activeKey, groups, items, activate, move, choose, chooseActive }
+  return { query, activeKey, groups, items, pick, move, choose, chooseActive }
 }
 
 /**
@@ -154,10 +188,10 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
 
   // Known from its first event on, and only needed in a shadow root, where `document` finds nothing.
   let input: Element | null = null
-  const list = usePaletteList(options, (key) => findById(optionId(key), input))
+  const scope = options.scope ?? ref<string | null>(null)
+  const list = usePaletteList(options, scope, (key) => findById(optionId(key), input))
   const { query, activeKey, groups, items } = list
   const scopes = () => toValue(options.scopes) ?? []
-  const scope = options.scope ?? ref<string | null>(null)
   const chips = useScopeChips(
     baseId,
     scopes,
@@ -251,8 +285,10 @@ export function useCommandPalette<T extends PaletteItem = PaletteItem>(
       onClick: (event: MouseEvent) => list.choose(item.key, event),
       // Not `mouseenter`: that also fires when the list scrolls under a resting pointer, and
       // would take the active row away from the arrow keys.
-      onPointermove: () => {
-        if (!item.disabled) list.activate(item.key)
+      onPointermove: (event: PointerEvent) => {
+        // A finger that starts to scroll the list moves over a row without choosing it.
+        if (item.disabled || event.pointerType === 'touch') return
+        list.pick(item.key, 'pointer')
       },
     }),
     getStatusProps: () => ({ role: 'status', 'aria-live': 'polite' as const }),

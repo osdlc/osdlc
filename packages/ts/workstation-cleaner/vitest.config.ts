@@ -4,8 +4,9 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   resolve: {
-    // The examples import the package by name. Every entry resolves to src/,
-    // so a test never mixes src/ and dist/ copies of the core.
+    // The tests' fixtures import the package by name. Every entry resolves to
+    // src/, so a test never mixes src/ and dist/ copies of the core. The
+    // examples run on dist/, under examples/vitest.config.ts.
     alias: [
       {
         find: /^@osdlc\/workstation-cleaner$/,
@@ -36,7 +37,7 @@ export default defineConfig({
       GIT_COMMITTER_NAME: 'Fixture',
       GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     },
-    include: ['tests/**/*.test.ts', 'examples/**/*.test.ts'],
+    include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

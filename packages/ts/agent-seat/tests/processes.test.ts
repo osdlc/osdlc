@@ -292,6 +292,30 @@ describe('listHarnessProcesses', () => {
     ])
   })
 
+  test('envKeys gives back the named variables, and runs the same commands', () => {
+    const procs: Proc[] = [
+      { pid: 501, ppid: 1, command: 'claude', env: `${HOME} TOOL_WORK_ID=item 42 TOOL_ROLE=` },
+      { pid: 502, ppid: 501, command: 'claude', env: HOME },
+      // Another user's process: neither the caller's environment nor the parent's stands in.
+      { pid: 503, ppid: 501, command: 'claude' },
+    ]
+    const plain = mac(procs)
+    expect(listHarnessProcesses(plain).processes.some((p) => 'env' in p)).toBe(false)
+
+    const opts = mac(procs)
+    const { processes } = listHarnessProcesses({
+      ...opts,
+      env: { TOOL_WORK_ID: 'caller' },
+      envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE', 'toString'],
+    })
+    expect(processes.map((p) => p.env)).toEqual([
+      { TOOL_WORK_ID: 'item 42', TOOL_ROLE: '' },
+      {},
+      {},
+    ])
+    expect(opts.calls).toEqual(plain.calls)
+  })
+
   test('on Linux the terminal comes with the table, and the folder and environment from /proc', () => {
     const table = [
       '  501   500 pts/3    claude',

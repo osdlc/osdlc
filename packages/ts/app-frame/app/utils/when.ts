@@ -35,6 +35,9 @@
 export type ContextValue = boolean | string | number
 
 /**
+ * What {@link parseWhen} throws for a clause it cannot parse. `source` is the
+ * clause.
+ *
  * @experimental
  */
 export class WhenSyntaxError extends Error {

@@ -5,6 +5,10 @@
 import { z } from 'zod'
 
 /**
+ * The schema of the frame's Notifications settings: one switch for
+ * operating-system notifications, on by default. The values are saved in the
+ * `shell` namespace.
+ *
  * @experimental
  */
 export const shellNotifySchema = z.object({
@@ -15,6 +19,8 @@ export const shellNotifySchema = z.object({
 })
 
 /**
+ * The field labels to render {@link shellNotifySchema} with.
+ *
  * @experimental
  */
 export const shellNotifyLabels = { 'notify.os': 'Desktop notifications' } as const

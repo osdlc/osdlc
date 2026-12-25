@@ -22,7 +22,20 @@ import type { EditorView } from '@codemirror/view'
 import { readAnchors, type EditorAnchors } from '@osdlc/markdown-editor'
 import { shallowRef, watch, type ShallowRef } from 'vue'
 
-/** @experimental */
+/**
+ * The selection, link and table at the cursor, with screen rects that stay
+ * right while the page scrolls or resizes. Use it to place an overlay of your
+ * own over an editor you mount with `useMarkdownEditor`; `MdSurface` already
+ * does this for its own menus. Pass that composable's `view` and `anchors`. The
+ * result is `null` while no editor is mounted. Call it in `setup`, because its
+ * window listeners are removed with the component.
+ *
+ * The rects are read again on scroll and resize only while there is a
+ * selection, a link or a table. Do not place an overlay by `rects.cursor` or
+ * `rects.block` alone.
+ *
+ * @experimental
+ */
 export function useMarkdownAnchors(
   view: ShallowRef<EditorView | null>,
   engineAnchors: ShallowRef<EditorAnchors | null>,

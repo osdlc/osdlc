@@ -63,6 +63,8 @@ import { storageKey } from '../utils/storagePrefix'
 export type ExperienceStripPosition = 'top' | 'rail'
 
 /**
+ * Where the experience strip sits in a window whose user has not moved it.
+ *
  * @experimental
  */
 export const EXPERIENCE_STRIP_DEFAULT: ExperienceStripPosition = 'top'

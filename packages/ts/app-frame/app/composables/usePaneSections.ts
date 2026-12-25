@@ -69,11 +69,17 @@ export type PaneSectionRegistry = Record<PaneRegion, PaneSectionEntry[]>
 export type PaneSectionCollapse = Record<PaneRegion, Record<string, boolean>>
 
 /**
+ * The injection key of the {@link PaneSectionRegistry}.
+ * {@link providePaneSections} provides under it.
+ *
  * @experimental
  */
 export const PaneSectionRegistryKey: InjectionKey<PaneSectionRegistry> =
   Symbol('pane-section-registry')
 /**
+ * The injection key of the {@link PaneSectionCollapse} flags, which
+ * {@link providePaneSections} provides beside the sections.
+ *
  * @experimental
  */
 export const PaneSectionCollapseKey: InjectionKey<PaneSectionCollapse> =

@@ -594,6 +594,9 @@ export function useTabDrag(): ComputedRef<string | null> {
 }
 
 /**
+ * What {@link useDocumentTabs} returns: the open documents, the active one and
+ * the focused stage, as reactive reads.
+ *
  * @experimental
  */
 export interface UseDocumentTabs {

@@ -109,6 +109,10 @@ While the version is 0.x:
   strict, and the generated unions grow.
 - A patch release changes docs, `meta` and `aligns` only.
 
+Before a release, CI compares `pack.json` with the published one through
+[`pack-schema diff`](https://github.com/osdlc/osdlc/tree/main/packages/ts/pack-schema#comparing-two-versions),
+and fails when the version is too small for what changed.
+
 ## Kinds
 
 Every kind extends `Node`, the envelope every node carries: `id`, `label`, `dir` and `aspects`,

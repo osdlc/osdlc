@@ -50,6 +50,10 @@ export function registerSettings(section: SettingsSectionDecl): () => void {
 }
 
 /**
+ * Every registered settings section, as a reactive store with one key,
+ * `sections`. It is neither filtered nor sorted: a settings page reads
+ * {@link useSettingsSections}.
+ *
  * @experimental
  */
 export function useSettings() {

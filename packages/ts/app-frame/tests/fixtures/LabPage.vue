@@ -808,8 +808,7 @@ const { scope: scopeIds, focused: scopeFocused, effectiveScope } = scopeSelectio
 
 /**
  * Slot props carry the FRAMEWORK's `ScopeItem`, which is all the framework
- * knows. The app re-joins its own record by id — the same move the host's
- * binding makes against its vault registry (`ShellVaultScopePane.vue`).
+ * knows. The app re-joins its own record by id.
  */
 function labItem(item: ScopeItem): LabScopeItem {
   return scopeItems.value.find((entry) => entry.id === item.id) ?? (item as LabScopeItem)
@@ -1742,7 +1741,7 @@ const labSearchSubmitted = ref('none')
         </div>
       </div>
 
-      <!-- The merged direction, as Agent Pants' window really runs it
+      <!-- The merged direction, as a desktop window really runs it
            (`titleBarStyle: 'Overlay'`) — experience strip in the middle
            included, since that strip is what covers the bar's drag region. -->
       <div class="lab-titlebar-row" data-lab-titlebar-variant="overlay">

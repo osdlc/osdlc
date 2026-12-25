@@ -48,7 +48,13 @@ function ensureLoaded(): void {
   started = true
   mine.load().then(
     (state) => {
-      if (provider === mine) loaded.value = state
+      if (provider !== mine) return
+      // A provider may pass a response body straight through, an error body included.
+      if (!Array.isArray(state?.permissions)) {
+        console.warn('[access] load gave no permissions; staying denied')
+        return
+      }
+      loaded.value = state
     },
     (error) => console.warn('[access] load failed; staying denied:', error),
   )
@@ -70,6 +76,9 @@ export function can(permission: Permission): boolean {
 }
 
 /**
+ * What {@link useAccess} returns: where the viewer is, what they were granted
+ * and what they may do, as reactive reads.
+ *
  * @experimental
  */
 export interface Access {
@@ -83,6 +92,15 @@ export interface Access {
 }
 
 /**
+ * The viewer's access, for a component that reads more than one permission or
+ * tells "still loading" from "denied". On the desktop everything is allowed at
+ * once. Elsewhere the first read starts the load from the {@link provideAccess}
+ * provider, and everything is denied until it arrives. With no provider, or
+ * after a failed load, it stays denied and `ready` stays false.
+ *
+ * It decides only what the UI offers. The host's server must check each request
+ * itself.
+ *
  * @experimental
  */
 export function useAccess(): Access {
@@ -119,6 +137,9 @@ const REASONS: Record<Permission, string> = {
 }
 
 /**
+ * What {@link useGate} returns: whether the viewer may use a control, and the
+ * words for why not.
+ *
  * @experimental
  */
 export interface Gate {

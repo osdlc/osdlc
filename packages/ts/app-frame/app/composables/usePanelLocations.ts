@@ -14,11 +14,16 @@ import { storageKey } from '../utils/storagePrefix'
  */
 
 /**
+ * A region of the layout that holds panels: `left`, `right` or `bottom`.
+ *
  * @experimental
  */
 export type PanelLocation = PanelContribution['location']
 
 /**
+ * Every {@link PanelLocation}, for code that goes through the regions or checks
+ * a stored value.
+ *
  * @experimental
  */
 export const PANEL_LOCATIONS: readonly PanelLocation[] = ['left', 'right', 'bottom']
