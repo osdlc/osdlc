@@ -95,6 +95,11 @@ function installAuthorityHook(name: string, body: string): void {
   chmodSync(hook, 0o755)
 }
 
+/** What git prints on Windows when another process has the object's file open. */
+const OBJECT_BUSY =
+  'error: unable to write file .git/objects/9a/a09bb4461562a0342bf208cd12ff48f5f8c936: Permission denied\n' +
+  'fatal: failed to write object\nfatal: unpack-objects failed\n'
+
 describe('compare-and-swap writes', () => {
   test('casCreate writes a new ref', () => {
     const sha = commit()
@@ -526,13 +531,22 @@ describe('fetchRef', () => {
     const sha = commit()
     casCreate(env.authority, REF, sha, at(env.worker))
     const reader = env.reader('object')
-    const stderr =
-      'error: unable to write file .git/objects/9a/a09bb4461562a0342bf208cd12ff48f5f8c936: Permission denied\n' +
-      'fatal: failed to write object\nfatal: unpack-objects failed\n'
     let fetches = 0
-    const runner = failing('fetch', { stderr }, () => ++fetches === 1)
+    const runner = failing('fetch', { stderr: OBJECT_BUSY }, () => ++fetches === 1)
     expect(fetchRef(env.authority, REF, { cwd: reader, runner }).sha).toBe(sha)
     expect(fetches).toBe(2)
+  })
+
+  test('an object write that stays refused is a GitFailed after the last attempt', () => {
+    const sha = commit()
+    casCreate(env.authority, REF, sha, at(env.worker))
+    const reader = env.reader('refused')
+    let fetches = 0
+    const runner = failing('fetch', { stderr: OBJECT_BUSY }, () => ++fetches > 0)
+    const err = thrownBy(() => fetchRef(env.authority, REF, { cwd: reader, runner }))
+    expect(err).toBeInstanceOf(GitFailed)
+    expect((err as GitFailed).stderr).toContain('Permission denied')
+    expect(fetches).toBe(6)
   })
 
   test('retries while another process holds the local ref lock', async () => {

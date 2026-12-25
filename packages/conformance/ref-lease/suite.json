@@ -345,6 +345,33 @@
           }
         },
         {
+          "name": "Windows: another process has a pack file open",
+          "input": {
+            "stderr": "error: unable to write file .git/objects/pack/pack-1a2b.idx: Permission denied"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
+          "name": "a file outside the object store, below a folder named objects (not retried)",
+          "input": {
+            "stderr": "error: unable to write file /srv/objects/repo/.git/shallow: Permission denied"
+          },
+          "expect": {
+            "failure": "git-failed"
+          }
+        },
+        {
+          "name": "a carriage return inside the object's name",
+          "input": {
+            "stderr": "error: unable to write file .git/objects/9a/aa\rbb: Permission denied"
+          },
+          "expect": {
+            "failure": "lock-contention"
+          }
+        },
+        {
           "name": "hint for a local directory/file ref clash (permanent, not retried)",
           "input": {
             "stderr": "error: some local refs could not be updated; try running\n 'git remote prune origin' to remove any old, conflicting branches"

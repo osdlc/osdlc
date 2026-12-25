@@ -100,7 +100,8 @@ const objectBusy = (text: string) =>
     .split('\n')
     .some(
       (line) =>
-        line.includes('unable to write file ') && /objects\/.*: Permission denied\r*$/.test(line),
+        line.includes('unable to write file ') &&
+        /objects\/(?:[0-9a-f]{2}|pack)\/[^/]*: Permission denied\r*$/.test(line),
     )
 
 /**

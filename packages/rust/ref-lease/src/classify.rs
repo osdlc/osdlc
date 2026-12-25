@@ -106,9 +106,19 @@ fn ref_deleted(text: &str) -> bool {
 /// `insufficient permission for adding an object`.
 fn object_busy(text: &str) -> bool {
     text.lines().any(|line| {
+        let Some(path) = line
+            .trim_end_matches('\r')
+            .strip_suffix(": Permission denied")
+        else {
+            return false;
+        };
+        let mut parts = path.rsplitn(3, '/').skip(1);
+        let dir = parts.next().unwrap_or("");
+        let store = parts.next().unwrap_or("");
+        let loose = dir.len() == 2 && dir.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         line.contains("unable to write file ")
-            && line.contains("objects/")
-            && line.trim_end_matches('\r').ends_with(": Permission denied")
+            && (loose || dir == "pack")
+            && store.ends_with("objects")
     })
 }
 
