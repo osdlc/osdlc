@@ -38,9 +38,9 @@ owner says to.
 
 Review pull requests on GitHub, not with a local agent. Start a pull request
 comment with `@claude review --model claude-fable-5-2`, typed without the
-backticks, then an optional focus (later lines count too). Write it as plain text: in backticks, a code
-block or a quote it is ignored, and anywhere but the start of the comment it
-gets a free-form answer instead of a review.
+backticks, then an optional focus (later lines count too). Write it as plain
+text: in backticks, a code block or a quote it is ignored, and anywhere but
+the start of the comment it gets a free-form answer instead of a review.
 
 The `claude` workflow then runs `/craft:code-review` with the repository's
 `ANTHROPIC_API_KEY` secret. It replies with a pull request comment, not a
@@ -57,6 +57,6 @@ gets no reply, so ask the owner to post it.
 Use a local review only when the workflow cannot run: your login cannot
 trigger it, or the run or its reply shows an error, for example when the API
 credits have run out. Then run `/craft:code-review` on the pull request in
-your own session, on Fable. Say in the pull request that you
-reviewed locally, and why, and answer the findings there as you would a
-GitHub review.
+your own session, on `claude-fable-5-2`; if your session runs another model,
+say which. Say in the pull request that you reviewed locally, and why, and
+answer the findings there as you would a GitHub review.
