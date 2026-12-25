@@ -1,5 +1,6 @@
 // Fails a release whose version is too small a bump for what changed in the schema. It compares
-// src/generated/pack.json with the one in the latest version on npm, through `pack-schema diff`.
+// src/generated/pack.json with the one that npm has for this version, or for the latest when this
+// version is not on npm, through `pack-schema diff`.
 // The release workflow publishes a version that is not on npm yet. So while this version is on
 // npm, there is no release to fail: the script lists what changed since that version, and exits 0.
 // It compares with that version, not the latest, because a branch can be behind the last release.
