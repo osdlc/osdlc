@@ -297,7 +297,7 @@ hold the edit cases, and its `load_accept` and `load_value` sections are
 imported from the [YAML test suite](https://github.com/yaml/yaml-test-suite).
 Its [SPEC.md](../../conformance/yaml-splice/SPEC.md) says how the family reads
 YAML. Regenerate the sections' expected values with
-`cargo run -p yaml-splice --example conformance-write`. Coverage is not
+`cargo run -p yaml-splice --example yaml-splice-conformance-write`. Coverage is not
 measured.
 
 ## Platforms

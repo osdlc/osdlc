@@ -39,7 +39,7 @@ test('the registry names its reference, its generator and its implementations', 
   const rust = {
     ...FAMILY,
     reference: 'rust',
-    generator: 'cargo run -p dirs --example conformance-write',
+    generator: 'cargo run -p dirs --example dirs-conformance-write',
   }
   assert.deepEqual(registryProblems({ dirs: rust }), [])
   const misplaced = {
@@ -94,7 +94,7 @@ test('a reader is listed once and is not also an implementation', () => {
 test('regenerating builds each TypeScript reference and what it depends on, not a Rust one', () => {
   const rust = {
     reference: 'rust',
-    generator: 'cargo run -p glob --example conformance-write',
+    generator: 'cargo run -p glob --example glob-conformance-write',
     implementations: [
       { language: 'rust', dir: 'packages/rust/glob', name: 'glob' },
       { language: 'ts', dir: 'packages/ts/glob', name: '@x/glob' },
