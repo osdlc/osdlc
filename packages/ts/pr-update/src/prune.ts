@@ -490,8 +490,9 @@ function clonesIn(
   group: GroupOptions = {},
   unreadable: Unreadable = IGNORE,
 ): { path: string; repo: string; state: CloneState }[] {
-  const marker = lstatOr(join(mirrorDir, MIRROR_MARKER), unreadable)
-  if (marker === null || !marker.isFile() || !owned(marker)) return []
+  const markerPath = join(mirrorDir, MIRROR_MARKER)
+  const marker = lstatOr(markerPath, unreadable)
+  if (marker === null || !marker.isFile() || !owned(marker, markerPath)) return []
   const out: { path: string; repo: string; state: CloneState }[] = []
   for (const host of subdirs(mirrorDir, unreadable)) {
     for (const owner of subdirs(join(mirrorDir, host), unreadable)) {
@@ -915,8 +916,9 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
   // Leftover `.tmp-*` clone folders, under the lock of the clone they were for.
   const cloneUnreadable = unreadable('clone')
   const marked = (() => {
-    const m = lstatOr(join(at.mirrorDir, MIRROR_MARKER), cloneUnreadable)
-    return m !== null && m.isFile() && owned(m)
+    const path = join(at.mirrorDir, MIRROR_MARKER)
+    const m = lstatOr(path, cloneUnreadable)
+    return m !== null && m.isFile() && owned(m, path)
   })()
   if (marked) {
     for (const host of subdirs(at.mirrorDir, cloneUnreadable)) {

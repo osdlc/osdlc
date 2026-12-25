@@ -40,7 +40,7 @@ jobs:
     name: windows tier 2 (windows-latest, node ${{ matrix.node }})
     # The limit is the sum of the step limits below plus 3 for setup, so a hung
     # step never cancels the steps after it.
-    timeout-minutes: 82
+    timeout-minutes: 90
     runs-on: windows-latest
     continue-on-error: true
     strategy:
@@ -172,11 +172,12 @@ jobs:
         run: node scripts/bounded-run.ts 210 "pnpm --filter ./packages/ts/ecosystem run test"
 
       # pr-update's tests run real git many times over, which is slow on
-      # Windows, so its limit is longer.
+      # Windows, and each check of a clone's access lists starts PowerShell, so
+      # its limit is longer.
       - name: Test pr-update
         if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.PACKAGES, '"packages/ts/pr-update"') }}
-        timeout-minutes: 12
-        run: node scripts/bounded-run.ts 690 "pnpm --filter ./packages/ts/pr-update run test"
+        timeout-minutes: 20
+        run: node scripts/bounded-run.ts 1170 "pnpm --filter ./packages/ts/pr-update run test"
 
       - name: Test pack-schema
         if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.PACKAGES, '"packages/ts/pack-schema"') }}

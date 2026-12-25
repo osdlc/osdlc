@@ -802,8 +802,26 @@ describe('the folders between the clone directory and a clone', () => {
       expect(
         checkClone(root(), clone, undefined, { platform: 'linux', uid: g + 1, gid: g + 1 }),
       ).toEqual(refused)
-      // No mode check on Windows (and `ownedByMe` passes every file there): NTFS ACLs are not read.
-      expect(checkClone(root(), clone, undefined, { platform: 'win32' })).toBe('clone')
+      // On Windows the mode says nothing: the access list does.
+      const access = (grants: { sid: string; mask: number }[]) => () => ({
+        me: 'S-1-5-21-1-2-3-1001',
+        admin: false,
+        owner: 'S-1-5-21-1-2-3-1001',
+        grants,
+      })
+      expect(checkClone(root(), clone, undefined, { platform: 'win32', access: access([]) })).toBe(
+        'clone',
+      )
+      expect(
+        checkClone(root(), clone, undefined, {
+          platform: 'win32',
+          access: access([{ sid: 'S-1-5-32-545', mask: 0x1301bf }]),
+        }),
+      ).toEqual({
+        foreign: expect.stringContaining(
+          `${root()} can be written by Users, so ${clone} is not used`,
+        ),
+      })
       chmodSync(owner, 0o755)
     },
   )
