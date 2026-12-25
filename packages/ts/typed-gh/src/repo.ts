@@ -118,13 +118,21 @@ export function parsePrRef(input: string): PrRef | null {
 }
 
 /**
- * `owner/name` as GitHub spells it, once surrounding space and one trailing
+ * `text` without the ASCII white space around it, as Rust's `trim_ascii`
+ * drops it. `trim` and Rust's `str::trim` differ on other characters.
+ */
+export function trimAscii(text: string): string {
+  return text.replace(/^[ \t\n\f\r]+/, '').replace(/[ \t\n\f\r]+$/, '')
+}
+
+/**
+ * `owner/name` as GitHub spells it, once surrounding ASCII space and one trailing
  * `.git` are dropped, or null for anything else. GitHub allows no repository
  * name that ends in `.git`, or that is `.` or `..`, which would change the
  * path a REST call reaches. The Rust twin's `RepoSlug::parse` has the same rule.
  */
 export function readRepoSlug(text: string): string | null {
-  const slug = text.trim().replace(/\.git$/, '')
+  const slug = trimAscii(text).replace(/\.git$/, '')
   return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/(?!\.{1,2}$)[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(slug)
     ? slug
     : null

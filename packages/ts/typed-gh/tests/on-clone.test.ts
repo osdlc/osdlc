@@ -113,6 +113,27 @@ describe("a call about the clone's repository", () => {
   })
 })
 
+test('the options of api reach the call sent after the lookup', () => {
+  const f = clone(ok('HTTP/2.0 200 OK\nEtag: W/"b"\n\n[]'))
+  f.gh.api('repos/{owner}/{repo}/pulls', { etag: 'W/"a"' })
+  f.gh.api('repos/{owner}/{repo}/pulls', { includeHeaders: true })
+  f.gh.api('repos/{owner}/{repo}/pulls', { paginate: true })
+  const [conditional, headers, paged] = f.runs.filter((r) => !isLookup(r.argv))
+  expect(conditional!.argv).toContain('If-None-Match: W/"a"')
+  expect(headers!.argv).toContain('-i')
+  expect(paged!.argv).toContain('--paginate')
+})
+
+test('a repository gh names is used as it is, even one a caller could not name', async () => {
+  const lookup = ok('{"nameWithOwner":"acme/-tools","url":"https://github.com/acme/-tools"}')
+  for (const [name, call, answer] of CALLS) {
+    const f = clone(answer, lookup)
+    await call(f.gh)
+    expect(f.runs[1]!.argv.join(' ')).toContain(name === 'graphql' ? 'owner=acme' : '-tools')
+  }
+  expect(() => new Gh('/clone', { repo: 'acme/-tools' })).toThrow(RangeError)
+})
+
 test('a call that names nothing of the clone is sent alone, to the default host', () => {
   const f = clone(ok('{"data":{}}'))
   f.gh.api('user')
@@ -155,6 +176,13 @@ describe('a lookup that fails', () => {
     await expect(f.agh.issueCommentEdit('12', 'b')).rejects.toBeInstanceOf(FailureError)
     expect(f.gh.soft.prReviewThreads(7)).toBeNull()
     expect(f.gh.try.prActivity(7).ok).toBe(false)
+    expect(f.runs.every((r) => isLookup(r.argv))).toBe(true)
+  })
+
+  test('sends no write either when gh answered but that cannot be read', () => {
+    const f = clone(ok('{}'), ok('not json'))
+    const tried = () => f.gh.createReview(7, REVIEW)
+    expect(tried).toThrow(FailureError)
     expect(f.runs.every((r) => isLookup(r.argv))).toBe(true)
   })
 })

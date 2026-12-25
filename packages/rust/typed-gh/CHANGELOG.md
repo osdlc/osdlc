@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   passed as it is. It was refused.
 - `api` reads an empty answer as JSON `null`, as `api_write` does. It was
   unreadable, and still is for a type `null` cannot be.
+- `graphql_paginate` refuses a query that takes `$endCursor` but never selects
+  `endCursor`, which gh would read one page of. The variable's name passed for
+  the field.
+- `RepoSlug::parse` drops only ASCII space around the text, as the TypeScript
+  twin does.
 
 ### Fixed
 

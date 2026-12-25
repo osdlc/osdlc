@@ -106,6 +106,8 @@ test('read the review threads, and see which are still open', () => {
 test('threads that could not be read in full throw, which is not "no threads"', () => {
   const { runner } = answering({ exitCode: 1, stdout: '', stderr: 'boom' })
 
-  expect(() => new Gh('/repo', { runner }).prReviewThreads(9)).toThrow()
-  expect(new Gh('/repo', { runner }).soft.prReviewThreads(9)).toBeNull()
+  const gh = new Gh({ runner, repo: 'acme/widgets' })
+
+  expect(() => gh.prReviewThreads(9)).toThrow()
+  expect(gh.soft.prReviewThreads(9)).toBeNull()
 })

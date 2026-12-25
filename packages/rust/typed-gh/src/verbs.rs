@@ -342,10 +342,17 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     query: &str,
     variables: &[(&str, GraphqlVariable)],
 ) -> Verb<Vec<T>> {
-    let unpaged = ["$endCursor", "pageInfo", "hasNextPage", "endCursor"]
-        .iter()
-        .find(|needed| !query.contains(*needed))
-        .map(|needed| format!("a paged query has {needed}"));
+    // The variable's own name would pass for the field.
+    let rest = query.replace("$endCursor", "");
+    let unpaged = [
+        ("$endCursor", query),
+        ("pageInfo", rest.as_str()),
+        ("hasNextPage", rest.as_str()),
+        ("endCursor", rest.as_str()),
+    ]
+    .iter()
+    .find(|(needed, text)| !text.contains(needed))
+    .map(|(needed, _)| format!("a paged query has {needed}"));
     graphql_call(target, &["--paginate"], query, variables, |stdout| {
         let pages = read_pages(stdout)?;
         if let Some(problem) = pages.last().and_then(unread_page) {

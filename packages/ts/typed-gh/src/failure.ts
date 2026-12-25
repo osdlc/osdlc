@@ -51,7 +51,7 @@ export interface GhFailure extends Failure<GhFailureKind> {
 const INSTALL_HINT = 'Install it from https://cli.github.com, then run `gh auth login`.'
 
 /** gh's own refusal of a flag, command or `--json` field it does not have, at the start of a line. */
-const TOO_OLD = /^(?:unknown (?:flag|shorthand flag|command)\b|Unknown JSON field:)/m
+const TOO_OLD = /^(?:unknown (?:flag:|shorthand flag:|command )|Unknown JSON field:)/m
 const RATE_LIMITED = /rate limit (?:already )?exceeded|secondary rate limit|HTTP 429/i
 const NOT_AUTHENTICATED =
   /gh auth login|HTTP 401|HTTP 403|Bad credentials|authentication required|not logged in/i
@@ -59,8 +59,9 @@ const NOT_AUTHENTICATED =
 const NEEDS_AUTH = 4
 const NETWORK =
   /error connecting to|Could not resolve host|no such host|dial tcp|i\/o timeout|network is unreachable|connection refused/i
-const NOT_FOUND =
-  /Could not resolve to an? [A-Za-z]+|HTTP 404|no pull requests found for branch|\(HTTP 404\)|Not Found/
+const NOT_FOUND = /Could not resolve to an? |HTTP 404|no pull requests found for branch/i
+/** GitHub's own words, matched as written: a lowercase "not found" is as often a missing program or file. */
+const NOT_FOUND_WORDS = /Not Found/
 
 /** What a verb that reads one thing asks GitHub for. */
 export type Thing = 'pr' | 'issue' | 'repo'
@@ -129,7 +130,7 @@ export function classifyGhFailure(failed: CommandFailed): GhFailure {
       hint: 'Check your network connection.',
     }
   }
-  if (NOT_FOUND.test(text)) {
+  if (NOT_FOUND.test(text) || NOT_FOUND_WORDS.test(text)) {
     return {
       ...base,
       kind: 'not-found',

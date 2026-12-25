@@ -10,6 +10,7 @@
 import {
   classifyGhFailure,
   Gh,
+  ownerRepoSlug,
   parseJsonPages,
   parsePrUrl as ghParsePrUrl,
   PR_LIST_FIELDS,
@@ -92,13 +93,24 @@ interface RawAnnotation {
 }
 
 /**
+ * `gh` naming the repository and host of the PR at `url`, so the calls after
+ * the first one do not each look the clone up. `gh` itself for a URL that does
+ * not say, or a name typed-gh does not take.
+ */
+function onRepoOf(gh: Gh, url: string): Gh {
+  const at = ghParsePrUrl(url)
+  if (at === null || at.repo.startsWith('-')) return gh
+  return gh.withRepo(ownerRepoSlug(at)).withHostname(at.hostname)
+}
+
+/**
  * Which checks in `failingUrls` failed because GitHub never started the job.
  * Read from each check run's annotations
  * (`repos/{owner}/{repo}/check-runs/{id}/annotations`), only for failing
  * checks. A PR with no failing checks costs no extra call. A failing PR costs
- * one call per failing Actions check, and one more gh run for each when `gh`
- * names no repository and has to look the clone up. A check with no Actions
- * job id is skipped. When the fetch or parse fails for a check, that check is
+ * one call per failing Actions check. Pass a `gh` that names its repository:
+ * one that does not looks the clone up for each. A check with no Actions job
+ * id is skipped. When the fetch or parse fails for a check, that check is
  * left out of the result and stays counted as failing, so a failed fetch never
  * hides a real failure.
  */
@@ -315,14 +327,15 @@ export class GithubCodeHost implements CodeHost {
     if (!viewed.ok) return viewed
     const pr = viewed.value
     if (pr === null) return ok(null)
-    const activity = tried(this.gh.try.prActivity(number))
+    const gh = onRepoOf(this.gh, pr.url)
+    const activity = tried(gh.try.prActivity(number))
     if (!activity.ok) return activity
     // Deleted between the two calls.
     if (activity.value === null) return ok(null)
     const codeHostPr = codeHostPrFrom(pr, activity.value.rows)
     // Look for billing blocks only when a check is failing.
     if (codeHostPr.checks.failing.length === 0) return ok(codeHostPr)
-    const blocked = detectBlockedChecks(this.gh, codeHostPr.checks.failingUrls)
+    const blocked = detectBlockedChecks(gh, codeHostPr.checks.failingUrls)
     if (blocked.length === 0) return ok(codeHostPr)
     return ok({ ...codeHostPr, checks: { ...codeHostPr.checks, blocked } })
   }

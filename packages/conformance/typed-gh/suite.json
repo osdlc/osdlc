@@ -490,6 +490,61 @@
             "kind": "exit",
             "tooOld": false
           }
+        },
+        {
+          "name": "a 404 in lower case",
+          "input": {
+            "exitCode": 1,
+            "stderr": "gh: http 404"
+          },
+          "expect": {
+            "kind": "not-found",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "no such thing, in lower case",
+          "input": {
+            "exitCode": 1,
+            "stderr": "could not resolve to a Repository with the name"
+          },
+          "expect": {
+            "kind": "not-found",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "could not resolve to another thing entirely",
+          "input": {
+            "exitCode": 1,
+            "stderr": "could not resolve to all hosts"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a lowercase not found is no 404",
+          "input": {
+            "exitCode": 1,
+            "stderr": "git: not found"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "an unknown flag with no colon",
+          "input": {
+            "exitCode": 1,
+            "stderr": "unknown flag --x"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
         }
       ]
     },
@@ -833,6 +888,36 @@
           "name": "a host that is a space is refused",
           "input": {
             "hostname": " ",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a no-break space around a repository is refused",
+          "input": {
+            "repo": " o/r",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a byte order mark before a repository is refused",
+          "input": {
+            "repo": "﻿o/r",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a next-line character after a repository is refused",
+          "input": {
+            "repo": "o/r",
             "endpoint": "user"
           },
           "error": {
@@ -1401,6 +1486,16 @@
             ],
             "env": {}
           }
+        },
+        {
+          "name": "a paged query that never reads endCursor is refused",
+          "input": {
+            "query": "query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) { pageInfo { hasNextPage } nodes { name } } } }",
+            "paginate": true
+          },
+          "error": {
+            "kind": "refused"
+          }
         }
       ]
     },
@@ -1542,6 +1637,15 @@
           },
           "expect": {
             "body": null
+          }
+        },
+        {
+          "name": "a no-break space is not an empty answer",
+          "input": {
+            "stdout": " "
+          },
+          "error": {
+            "kind": "unreadable"
           }
         }
       ]
@@ -1842,6 +1946,25 @@
                 }
               }
             ]
+          }
+        },
+        {
+          "name": "data that is a list",
+          "input": {
+            "stdout": "{\"data\": []}"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a page whose data is a list",
+          "input": {
+            "stdout": "{\"data\": []}",
+            "paginate": true
+          },
+          "error": {
+            "kind": "unreadable"
           }
         }
       ]

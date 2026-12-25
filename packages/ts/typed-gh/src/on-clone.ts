@@ -16,6 +16,7 @@ import {
   fillFromClone,
   graphql,
   hostOf,
+  lookedUp,
   readsClone,
   repoOf,
   type ApiOptions,
@@ -74,7 +75,9 @@ export function onClone<T>(
       // A run that exits 0 with output it cannot read has thrown already.
       place = (yield* ask(cloneRepository()))!
     }
-    return yield* ask(build({ repo: `${place.owner}/${place.name}`, hostname: place.host }))
+    return yield* ask(
+      build(lookedUp({ repo: `${place.owner}/${place.name}`, hostname: place.host })),
+    )
   })
 }
 

@@ -341,7 +341,7 @@ describe('GithubCodeHost.getPr', () => {
 
   test('a billing/spending-limit-blocked check is classified into `checks.blocked`, not silently dropped', () => {
     const jobUrl = 'https://github.com/o/r/actions/runs/999/job/12345'
-    const { runner, calls } = fakeGh({
+    const { runner, calls, github } = fakeGh({
       prs: [
         {
           ...BASE_PR,
@@ -371,6 +371,20 @@ describe('GithubCodeHost.getPr', () => {
       (c) => c[1] === 'repos/octo-org/hello-world/check-runs/12345/annotations',
     )
     expect(annotationsCall).toBeDefined()
+    // The later calls name the repository and host the PR was read from.
+    expect(calls.filter((c) => c[0] === 'repo')).toHaveLength(1)
+    expect(github.calls.slice(-2).map((c) => c.env?.['GH_HOST'])).toEqual([
+      'github.com',
+      'github.com',
+    ])
+  })
+
+  test('a repository name typed-gh does not take is still read', () => {
+    const url = 'https://github.com/o/-tools/pull/42'
+    const { runner } = fakeGh({ prs: [{ ...BASE_PR, url }] })
+    expect(
+      unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })),
+    ).not.toBeNull()
   })
 
   test('a user-step annotation that merely mentions "was not started" is NOT blocked', () => {

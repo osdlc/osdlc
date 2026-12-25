@@ -122,7 +122,7 @@ describe('Gh — review replies', () => {
     expect(gh.createReview(7, opts)).toBe('')
     expect(gh.createReview(7, opts)).toBe('')
     expect(() =>
-      new Gh('/repo', { runner: recorder([FAIL]).runner }).createReview(7, opts),
+      new Gh({ runner: recorder([FAIL]).runner, repo: 'acme/widgets' }).createReview(7, opts),
     ).toThrow(FailureError)
   })
 })
@@ -593,6 +593,9 @@ describe('prMerge and prReviewThreads', () => {
     expect(documentOf(merge)).toContain('mergePullRequest(input:')
     expect(documentOf(merge)).toContain('expectedHeadOid:$head')
     expect(github.prs()[0]?.state).toBe('MERGED')
+    const read = gh.prView(7, { fields: ['mergedAt', 'closedAt'] })
+    expect(read?.closedAt).toBe('2024-01-17T10:00:00Z')
+    expect(read?.closedAt).toBe(read?.mergedAt)
   })
 
   test('prMerge throws when the head moved, and GitHub refuses', () => {
@@ -660,9 +663,11 @@ describe('prMerge and prReviewThreads', () => {
       { exitCode: 0, stdout: '{"data":{"repository":{"pullRequest":null}}}', stderr: '' },
       { exitCode: 0, stdout: threadsPayload([], true), stderr: '' },
     ]) {
-      const { runner } = recorder([r])
-      expect(() => new Gh('/repo', { runner }).prReviewThreads(5)).toThrow()
-      expect(new Gh('/repo', { runner }).soft.prReviewThreads(5)).toBeNull()
+      const { runner, calls } = recorder([r, r])
+      const gh = new Gh({ runner, repo: 'acme/widgets' })
+      expect(() => gh.prReviewThreads(5)).toThrow()
+      expect(gh.soft.prReviewThreads(5)).toBeNull()
+      expect(calls.map((c) => c.slice(0, 2))).toEqual(Array(2).fill(['api', 'graphql']))
     }
   })
 })

@@ -455,6 +455,18 @@ fn a_host_goes_where_gh_takes_it() {
 }
 
 #[test]
+fn an_empty_host_is_none() {
+    let empty = Target::repo(repo()).with_hostname("");
+    assert!(verbs::current_login(&empty).env().is_empty());
+    let view = verbs::repo_view(&empty);
+    assert_eq!(view.args().unwrap()[2], "o/r");
+    assert!(view.env().is_empty());
+    let clone = verbs::repo_view(&Target::default().with_hostname(""));
+    assert!(clone.args().is_ok());
+    assert!(clone.env().is_empty());
+}
+
+#[test]
 fn a_verbs_environment_reaches_gh() {
     let runner = every_call(ok(
         r#"{"nameWithOwner":"o/r","url":"https://ghe.acme.com/o/r"}"#,

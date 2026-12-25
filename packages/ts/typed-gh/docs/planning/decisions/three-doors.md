@@ -16,7 +16,7 @@ supersedes: three-modes.md
   `GhFailure` of kind `unreadable`. A query never answers `null` for a failure.
 - A query for one thing (`prView`, `issueView`, `repoView`) answers `null` when
   GitHub says there is no such thing. The verb declares this with `absent`,
-  matched on stderr and stdout, as the classifier reads them, and only for the
+  matched on stderr, as the classifier reads it, and only for the
   thing the verb reads: `Could not resolve to a PullRequest` or `no pull requests
   found for branch` (`prView`), `Could not resolve to an issue or pull request`
   or `to an Issue` (`issueView`),

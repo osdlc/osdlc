@@ -20,7 +20,7 @@ import { notAnOption, stderrOrError, type CommandResult } from '@osdlc/command-s
 import { parseLabels, parsePrActivity } from './parse.ts'
 import { parseJsonPages } from './pages.ts'
 import { isAbsent, type Thing } from './failure.ts'
-import { readRepoSlug } from './repo.ts'
+import { readRepoSlug, trimAscii } from './repo.ts'
 import type { IssueRow, PrActivityItem, PullRequest } from './types.ts'
 
 /** Whether a failed run says GitHub has no such `thing`. Reads stderr, as the classifier does. */
@@ -151,9 +151,19 @@ export function hostOf(target: GhTarget | undefined): string | undefined {
   return target?.hostname === '' ? undefined : target?.hostname
 }
 
+/** The targets {@link lookedUp} made. */
+const LOOKED_UP = new WeakSet<GhTarget>()
+
+/** `target`, with the repository taken as it is: gh named it, so it exists, whatever {@link repoOf} would say of its name. */
+export function lookedUp(target: GhTarget): GhTarget {
+  LOOKED_UP.add(target)
+  return target
+}
+
 /** The target's repository as `owner/name`, or `undefined` when it names none. Throws `RangeError` for anything else. */
 export function repoOf(target: GhTarget | undefined): string | undefined {
   if (target?.repo === undefined) return undefined
+  if (LOOKED_UP.has(target)) return target.repo
   const slug = readRepoSlug(target.repo)
   if (slug === null) {
     throw new RangeError(`repo must be owner/name, got ${JSON.stringify(target.repo)}`)
@@ -748,6 +758,13 @@ export function readGraphqlErrors(errors: unknown): GraphqlError[] {
   return Array.isArray(errors) ? errors.map(readGraphqlError) : [readGraphqlError(errors)]
 }
 
+/** Whether `test` holds for any object in `value`, at any depth. */
+function anyObject(value: unknown, test: (rec: Record<string, unknown>) => boolean): boolean {
+  if (value === null || typeof value !== 'object') return false
+  if (!Array.isArray(value) && test(value as Record<string, unknown>)) return true
+  return Object.values(value).some((inner) => anyObject(inner, test))
+}
+
 /**
  * True when anything in `value` says `hasNextPage: true`. gh's own test for
  * another page reads the first `pageInfo` it meets. This one reads every
@@ -755,22 +772,31 @@ export function readGraphqlErrors(errors: unknown): GraphqlError[] {
  * would not have.
  */
 function mentionsNextPage(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(mentionsNextPage)
-  if (value === null || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  if (rec['hasNextPage'] === true) return true
-  return Object.values(rec).some(mentionsNextPage)
+  return anyObject(value, (rec) => rec['hasNextPage'] === true)
 }
-
-/** What gh needs in a query to page it. Without them it reads the first page and says nothing. */
-const PAGED_QUERY_HAS = ['$endCursor', 'pageInfo', 'hasNextPage', 'endCursor']
 
 /** Whether any connection in `value` says, in its `pageInfo`, that it has a next page. */
 function hasUnreadPage(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasUnreadPage)
-  if (value === null || typeof value !== 'object') return false
-  const info = (value as { pageInfo?: { hasNextPage?: unknown } | null }).pageInfo
-  return info?.hasNextPage === true || Object.values(value).some(hasUnreadPage)
+  return anyObject(value, (rec) => {
+    const info = rec['pageInfo'] as { hasNextPage?: unknown } | null | undefined
+    return info?.hasNextPage === true
+  })
+}
+
+/**
+ * The first thing gh needs to page `query` that it lacks. Without one, gh
+ * reads the first page and says nothing.
+ */
+function missingToPage(query: string): string | undefined {
+  if (!query.includes('$endCursor')) return '$endCursor'
+  // The variable's own name would pass for the field.
+  const rest = query.replaceAll('$endCursor', '')
+  return ['pageInfo', 'hasNextPage', 'endCursor'].find((needed) => !rest.includes(needed))
+}
+
+/** Whether `data` is an object, as a GraphQL answer's always is. */
+function isData(data: unknown): boolean {
+  return data !== null && typeof data === 'object' && !Array.isArray(data)
 }
 
 /**
@@ -792,7 +818,7 @@ function readPartialPages(r: CommandResult, paginate: boolean): GraphqlPage[] | 
   for (const page of pages) {
     if (page === null || typeof page !== 'object') return null
     const rec = page as Record<string, unknown>
-    if (rec['data'] === null || typeof rec['data'] !== 'object') return null
+    if (!isData(rec['data'])) return null
     out.push({ data: rec['data'], errors: readGraphqlErrors(rec['errors']) })
   }
   if (r.exitCode !== 0) {
@@ -891,7 +917,7 @@ export function graphql(
   }
   const paginate = opts.paginate === true
   if (paginate) {
-    const missing = PAGED_QUERY_HAS.find((needed) => !query.includes(needed))
+    const missing = missingToPage(query)
     if (missing !== undefined) {
       throw new RangeError(`graphql: paginate needs a query that has ${missing}`)
     }
@@ -955,7 +981,7 @@ export function graphql(
         if (page === null || typeof page !== 'object') return null
         const rec = page as Record<string, unknown>
         if (readGraphqlErrors(rec['errors']).length > 0) return null
-        if (rec['data'] === null || typeof rec['data'] !== 'object') return null
+        if (!isData(rec['data'])) return null
         out.push(rec['data'])
       }
       // gh follows one connection. Any other with more to read was cut short.
@@ -1064,7 +1090,7 @@ function parseApi(r: CommandResult, withHeaders: boolean): ApiResponse {
   }
   let body: unknown = null
   let malformed = false
-  if (bodyText.trim() !== '') {
+  if (trimAscii(bodyText) !== '') {
     try {
       body = JSON.parse(bodyText)
     } catch {

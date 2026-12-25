@@ -30,10 +30,11 @@ test("read an endpoint; {owner} and {repo} are the client's repository", () => {
 })
 
 test('a failure is a value: ok is false and nothing throws', () => {
-  const { runner } = answering('', 1)
+  const { runner, calls } = answering('', 1)
 
-  const res = new Gh('/repo', { runner }).api('repos/{owner}/{repo}/missing')
+  const res = new Gh({ runner, repo: 'acme/widgets' }).api('repos/{owner}/{repo}/missing')
 
+  expect(calls).toEqual([['api', 'repos/acme/widgets/missing']])
   expect(res).toMatchObject({ ok: false, body: null, stderr: 'gh: Not Found (HTTP 404)' })
 })
 

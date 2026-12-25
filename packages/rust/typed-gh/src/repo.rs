@@ -20,11 +20,11 @@ pub struct RepoSlug {
 }
 
 impl RepoSlug {
-    /// `owner/name` as GitHub spells it, once surrounding space and one
+    /// `owner/name` as GitHub spells it, once surrounding ASCII space and one
     /// trailing `.git` are dropped; `None` for anything else. The owner starts
     /// with a letter or digit, so neither part can read as a flag.
     pub fn parse(text: &str) -> Option<RepoSlug> {
-        let text = text.trim();
+        let text = text.trim_ascii();
         let text = text.strip_suffix(".git").unwrap_or(text);
         let (owner, name) = text.split_once('/')?;
         let spelled = |part: &str| {

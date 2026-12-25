@@ -167,6 +167,8 @@ describe('searchPrs', () => {
     expect(result.rows.map((h) => [h.number, h.state, h.closedAt])).toEqual([
       [3, 'MERGED', '2024-02-02T00:00:00Z'],
     ])
+    gh.searchPrs('', { repo: ' acme/widgets.git\n' })
+    expect(apiCalls(github)[1]?.variables['q']).toBe('repo:acme/widgets type:pr')
   })
 
   test('a hit reads the same as gh search prs prints it', () => {

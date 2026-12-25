@@ -256,9 +256,12 @@ describe('graphql', () => {
   })
 
   test.each(['pageInfo', 'hasNextPage', 'endCursor'])('paginate needs %s in the query', (word) => {
-    const without = Q.replaceAll(word, 'x')
+    const without = Q.replace(new RegExp(`(?<!\\$)${word}`, 'g'), 'x')
+    expect(without).toContain('$endCursor')
     for (const opts of [{ paginate: true }, { paginate: true, partial: true }] as const) {
-      expect(() => graphql(without, {}, opts as { paginate: true })).toThrow(RangeError)
+      expect(() => graphql(without, {}, opts as { paginate: true })).toThrow(
+        `needs a query that has ${word}`,
+      )
     }
     expect(() => graphql(without)).not.toThrow()
   })
