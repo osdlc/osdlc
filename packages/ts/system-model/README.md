@@ -223,6 +223,11 @@ const before = names(oldText)
 const added = [...names(newText)].filter((name) => !before.has(name))
 ```
 
+Give it each manifest the change touches, the workspace root's included. A
+crate counts from the change that declares it in `[workspace.dependencies]`,
+whether or not a member inherits it yet. A member that starts to inherit an
+existing entry adds nothing here.
+
 `deps` holds the top-level dependency tables, then those of each
 `[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`.
 `parseCargo` does not resolve an inherited dependency (`x.workspace = true`),
