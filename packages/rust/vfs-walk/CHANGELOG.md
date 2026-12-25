@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/osdlc/osdlc/compare/vfs-walk/v0.3.1...vfs-walk/v0.3.2) - 2026-12-25
+
+### Other
+
+- walk deep trees without overflowing the stack
+
 ### Fixed
 
 - A deep tree no longer overflows the stack. It aborted the process at about

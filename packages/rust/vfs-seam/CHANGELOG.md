@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.3.1...vfs-seam/v0.3.2) - 2026-12-25
+
+### Other
+
+- a preview answers as the real run does
+
 ### Changed
 
 - `MemVfs` and `PreviewVfs` give the error kinds `std::fs` does for a directory
