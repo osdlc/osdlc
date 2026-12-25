@@ -316,10 +316,14 @@ Cursor's CLI and Grok Build can both be installed as `agent`. `isSharedCommand`
 says that a name is shared like that, and `harnessOfProgram` says which harness
 the program at a path is, or `null`. **It runs the program**, as
 `<path> --help`, unless the path leads into Cursor's install folder. So call it
-only on a program you would run. The answer is kept until the file changes, also
-when the program failed or took longer than `timeoutMs` (3 seconds).
+only on a program you would run. The answer is kept until the file changes. A
+program that failed or took longer than `timeoutMs` (3 seconds) is not run again
+for a minute.
+
 `harnessOfProgramAsync` does the same without blocking the event loop, and stops
-a slow program with everything it started; the sync call stops only the program:
+a slow program with everything it started. A process the program leaves holding
+its output is stopped too, also when the program itself ended in time. The sync
+call stops only the program:
 
 ```ts
 if (isSharedCommand(argv[0])) harnessOfProgram(path) // 'grok'

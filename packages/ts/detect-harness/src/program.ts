@@ -35,6 +35,8 @@ const HELP_SAYS: Partial<Record<BuiltinHarnessId, string>> = {
 const DEFAULT_TIMEOUT_MS = 3_000
 /** Help is far shorter. A program that writes without end is stopped here. */
 const MAX_HELP_BYTES = 1 << 20
+/** How long a program that failed or took too long is not run again: the machine may be busy. */
+const RETRY_AFTER_MS = 60_000
 
 /**
  * Options for {@link harnessOfProgram}.
@@ -64,9 +66,13 @@ export interface AsyncHarnessOfProgramOptions {
 
 /**
  * The answers so far, by file, size and time of change, so an updated program is asked again.
- * `within` is the time a program that ran out of it had: only a longer one asks again.
+ * A program that failed or took too long is asked again after `until` (`performance.now()`), and
+ * before that when it is given longer than `within`, the time it ran out of.
  */
-const answers = new Map<string, { harness: BuiltinHarnessId | null; within?: number }>()
+const answers = new Map<
+  string,
+  { harness: BuiltinHarnessId | null; until?: number; within?: number }
+>()
 
 /** The answer known without running the program, or the key to keep one under. */
 function known(
@@ -88,15 +94,18 @@ function known(
     return { answer: null }
   }
   const kept = answers.get(key)
-  return kept === undefined || (kept.within !== undefined && kept.within < timeoutMs)
-    ? { key }
-    : { answer: kept.harness }
+  const again =
+    kept === undefined ||
+    (kept.until !== undefined && kept.until <= performance.now()) ||
+    (kept.within !== undefined && kept.within < timeoutMs)
+  return again ? { key } : { answer: kept.harness }
 }
 
 /**
- * Reads the help, and keeps the answer. A program that failed, wrote without end or took too long
- * gave none, and that is kept too: else every call would run it again, and wait for it. One that
- * did not start, or was stopped from outside, did not have its say, so nothing is kept.
+ * Reads the help, and keeps the answer. A program that failed or took too long gave none, and
+ * that is kept for a while: else every call would run it again, and wait for it. One that wrote
+ * without end would do so again, so that is kept like an answer. One that did not start, or was
+ * stopped from outside, did not have its say, so nothing is kept.
  */
 function read(key: string, res: CommandResult, timeoutMs: number): BuiltinHarnessId | null {
   if (res.neverExited === true && res.reason !== 'timeout' && res.reason !== 'output') return null
@@ -105,7 +114,11 @@ function read(key: string, res: CommandResult, timeoutMs: number): BuiltinHarnes
     return words !== undefined && res.stdout.includes(words)
   })
   const harness = ran(res) && says.length === 1 ? says[0]! : null
-  answers.set(key, res.reason === 'timeout' ? { harness, within: timeoutMs } : { harness })
+  answers.set(key, {
+    harness,
+    ...(ran(res) || res.reason === 'output' ? {} : { until: performance.now() + RETRY_AFTER_MS }),
+    ...(res.reason === 'timeout' ? { within: timeoutMs } : {}),
+  })
   return harness
 }
 
@@ -120,8 +133,8 @@ const runOptions = (timeoutMs: number) => ({
  * says. `path` is absolute; any other is `null`. Tells Cursor's CLI from Grok Build.
  *
  * **It runs the program**, as `<path> --help`, unless the folder already answers. Do not call it
- * on a program you would not run. The answer is kept for this process until the file changes, a
- * `null` from a program that failed or took too long included. Never throws.
+ * on a program you would not run. The answer is kept for this process until the file changes. A
+ * program that failed or took too long is `null`, and is not run again for a minute. Never throws.
  *
  * A program that takes too long is stopped, but not what it started itself:
  * {@link harnessOfProgramAsync} stops that too.
@@ -149,7 +162,8 @@ export function harnessOfProgram(
 
 /**
  * {@link harnessOfProgram} without blocking the event loop while the program runs. Never rejects.
- * A program that is stopped is stopped with everything it started.
+ * A program that takes too long is stopped with everything it started. A process it leaves
+ * holding its output is stopped too, also when the program itself ended in time.
  *
  * @experimental Cursor's help text is the one the harness reference corpus records; its CLI was
  * not run here.

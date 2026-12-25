@@ -26116,6 +26116,18 @@
             }
           },
           "expect": null
+        },
+        {
+          "name": "grok keeps none",
+          "input": {
+            "harness": "grok",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
         }
       ]
     },
@@ -33825,14 +33837,14 @@
         {
           "name": "a small number",
           "input": {
-            "value": 1e-7
+            "value": 1e-07
           },
           "expect": "1e-7"
         },
         {
           "name": "a small float",
           "input": {
-            "value": 1.5e-7
+            "value": 1.5e-07
           },
           "expect": "1.5e-7"
         },

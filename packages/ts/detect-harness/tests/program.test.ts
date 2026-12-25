@@ -25,7 +25,16 @@ let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'program-'))
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
+
+/** Moves the clock `ms` on. */
+function later(ms: number): void {
+  const now = performance.now() + ms
+  vi.spyOn(performance, 'now').mockReturnValue(now)
+}
 
 /** A file at `path` under the test's folder. */
 function file(path: string, text = ''): string {
@@ -94,12 +103,28 @@ describe('harnessOfProgram', () => {
     expect(harnessOfProgram(file('c/agent'), prints('grok 1.0.116 (d45bc0d81417)'))).toBeNull()
   })
 
-  test('a program that failed is null, and is not run again', () => {
+  test('a program that failed is null, and is not run again for a minute', () => {
     const agent = file('bin/agent')
     const failing = prints(GROK_HELP, 1)
     expect(harnessOfProgram(agent, failing)).toBeNull()
     expect(harnessOfProgram(agent, failing)).toBeNull()
     expect(failing.calls).toHaveLength(1)
+    later(60_000)
+    expect(harnessOfProgram(agent, prints(GROK_HELP))).toBe('grok')
+  })
+
+  test('an answer, and that a program wrote without end, are kept for good', () => {
+    const grok = file('grok/agent')
+    const endless = file('endless/agent')
+    const { runner, calls } = prints(GROK_HELP)
+    const flood = never('output')
+    for (const _ of [1, 2]) {
+      expect(harnessOfProgram(grok, { runner })).toBe('grok')
+      expect(harnessOfProgram(endless, flood)).toBeNull()
+      later(3_600_000)
+    }
+    expect(calls).toHaveLength(1)
+    expect(flood.calls).toHaveLength(1)
   })
 
   test('one that did not start, or was stopped from outside, is asked again', () => {
@@ -116,12 +141,15 @@ describe('harnessOfProgram', () => {
     expect(harnessOfProgram(agent, prints(GROK_HELP))).toBe('grok')
   })
 
-  test('one that took too long is asked again only when it is given longer', () => {
+  test('one that took too long is asked again when it is given longer, or after a minute', () => {
     const agent = file('bin/agent')
     const slow = never('timeout')
     expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
     expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
     expect(slow.calls).toHaveLength(1)
+    later(60_000)
+    expect(harnessOfProgram(agent, { ...slow, timeoutMs: 100 })).toBeNull()
+    expect(slow.calls).toHaveLength(2)
     expect(harnessOfProgram(agent, { ...prints(GROK_HELP), timeoutMs: 200 })).toBe('grok')
   })
 
