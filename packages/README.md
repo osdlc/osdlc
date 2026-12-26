@@ -45,8 +45,8 @@ of them.
   too ([`packages/gh-actions/ts-packages`](gh-actions/ts-packages/)). Only a
   new library's placeholder version is published by hand (see below).
 - Each published npm version gets a git tag and a GitHub release named
-  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The sdlc
-  CLI's own tags are plain `vX.Y.Z`.
+  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The plain
+  `vX.Y.Z` tags are earlier releases of the sdlc CLI.
 - Rust crates are published to crates.io from CI with
   [release-plz](https://release-plz.dev), through
   `.github/workflows/release-plz.yml`. Each release is tagged
@@ -323,6 +323,10 @@ Developed here, in this repository:
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
+- `packages/ts/vault-graph-core` (`@osdlc/vault-graph-core`, private and
+  temporary, never on npm: a pure builder that turns note facts into a graph of
+  notes, links, attachments and unresolved targets; its parts will move into
+  other libraries)
 - `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
   a tool and library that runs Obsidian Bases (`.base`) queries over a
   `@osdlc/markdown-corpus` index, with no Obsidian app)
