@@ -3192,6 +3192,9 @@ importers:
       '@osdlc/prettier-config':
         specifier: workspace:^
         version: link:../prettier-config
+      '@osdlc/system-model':
+        specifier: workspace:^
+        version: link:../system-model
       '@osdlc/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
