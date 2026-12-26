@@ -4,7 +4,7 @@ Contracts for markdown documents: a contract states what a document type must
 hold (frontmatter, heading sections, typed tables, lists and code blocks), and
 validating a document against it gives a list of findings. This family covers
 contracts written as YAML (`mcVersion: 2`), and the helpers both
-implementations share: reading the parse tree, viewing findings, and
+implementations share: writing a starting document from a contract, reading the parse tree, viewing findings, and
 selecting part of a note as an Obsidian link fragment does.
 
 | Implementation | Language | Directory |
@@ -24,6 +24,10 @@ selecting part of a note as an Obsidian link fragment does.
   finding has none. A case validates with the path `fixture.md`. Both runners
   compare every field of every finding. Message text, columns and `fix`
   edits are not compared.
+- `scaffold`: each case gives a `contract`, and its `expect` holds the
+  document written from it (`source`, compared byte for byte) and the
+  `findings` of validating that document against the same contract, spelled
+  as in `validate`: what is left for the author to fill in.
 - The read helpers over the parse tree, each given a `source`:
   `find_section`, `sections_at`, `section_for_line`, `section_spans`,
   `blocks_of_kind` and `block_by_id` (a section as `{ name, line }`, a block

@@ -49,6 +49,22 @@ Use zod.
 | ajv    | 2    |
 `
 
+/** What `decision.scaffold()` gives; the README shows it. */
+const starter = `---
+title: ""
+status: proposed
+---
+
+## Context
+
+## Decision
+
+## Options
+
+| Option | Cost |
+| --- | --- |
+`
+
 test('a document that meets the contract has no findings and reads back typed', () => {
   const result = decision.validate(source, { path: 'decisions/zod.md' })
   // result.findings is []
@@ -74,6 +90,15 @@ test('a document that breaks the contract gets findings with lines', () => {
     ['content/table/cell', 'error', 19],
   ])
   expect(() => decision.read(broken, { path: 'decisions/zod.md' })).toThrow(ContractError)
+})
+
+test('a contract writes a document to start from', () => {
+  const draft = decision.scaffold()
+  const left = decision.validate(draft, { path: 'decisions/new.md' }).findings
+  // left is []: with no pattern or rule to satisfy, nothing is reported
+
+  expect(draft).toBe(starter)
+  expect(left).toEqual([])
 })
 
 test('Infer gives the type of the model, for annotating a variable', () => {

@@ -1,9 +1,10 @@
 /**
  * The contract builders: `contract()`, the body grammar (`sections`, `section`, `optional`,
  * `oneOf`, `anyOrder`, `gap`) and the rule factories (`rule`, `docRule`). The builders return
- * plain data; `contract()` wires `validate()` and `read()` to the engine.
+ * plain data; `contract()` wires `validate()`, `read()` and `scaffold()` to the engine.
  */
 import { toCamelKey } from './camel.js'
+import { scaffold as scaffoldEntry } from './scaffold.js'
 import { slotsOf, unwrapSpec } from './slots.js'
 import type {
   AnyOrderMember,
@@ -51,7 +52,7 @@ export class ContractBuildError extends Error {
 /**
  * Builds a contract for one document type from a frontmatter Zod schema, a body grammar and
  * document rules. The result's `validate()` returns findings; its `read()` returns the typed
- * model or throws `ContractError`.
+ * model or throws `ContractError`; its `scaffold()` returns a document to start from.
  *
  * @example
  * ```ts
@@ -69,6 +70,9 @@ export function contract<F, B>(def: ContractDef<F, B>): Contract<F, B> {
     },
     read(source: string, ctx: ValidateCtx): Doc<F, B> {
       return readEntry<F, B>(def, source, ctx)
+    },
+    scaffold(): string {
+      return scaffoldEntry(def)
     },
   } as Contract<F, B>
 }

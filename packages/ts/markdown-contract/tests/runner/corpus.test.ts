@@ -82,6 +82,7 @@ describe('runCorpus — run stats', () => {
     read: () => {
       throw new Error('read is not exercised by the runner')
     },
+    scaffold: () => '',
   } as Contract
 
   it('counts scanned / matched / unmatched and per-rule matches, parallel to config.rules', () => {

@@ -43,6 +43,15 @@ pub(crate) fn words(s: &str) -> impl Iterator<Item = &str> {
     s.split(is_space).filter(|w| !w.is_empty())
 }
 
+/// A sort key that puts names in the order a JS object lists its keys: array indexes first, by
+/// value, then the rest as they were (with a stable sort).
+pub(crate) fn key_order(key: &str) -> (bool, u32) {
+    match key.parse::<u32>() {
+        Ok(n) if n < u32::MAX && n.to_string() == key => (false, n),
+        _ => (true, 0),
+    }
+}
+
 /// JS `String(n)`: `Infinity`, `NaN`, `0` for `-0`, and exponent form outside
 /// `1e-6 <= |n| < 1e21`.
 pub(crate) fn num(n: f64) -> String {
@@ -125,6 +134,14 @@ mod tests {
         for (n, js) in cases {
             assert_eq!(num(n), js, "String({n})");
         }
+    }
+
+    #[test]
+    fn keys_are_in_js_object_order() {
+        let mut keys = ["b", "10", "a", "2", "02", "-1", "4294967295", "0"];
+        keys.sort_by_key(|k| key_order(k));
+        // Object.keys({ b, 10: 0, a, 2: 0, '02': 0, '-1': 0, 4294967295: 0, 0: 0 })
+        assert_eq!(keys, ["0", "2", "10", "b", "a", "02", "-1", "4294967295"]);
     }
 
     #[test]
