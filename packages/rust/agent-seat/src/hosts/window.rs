@@ -4,15 +4,18 @@
 //! `osascript`; a caller supplies another for iTerm, Ghostty and the like.
 //!
 //! The host keeps no state and cannot find, focus, send to or close the
-//! window afterwards, nor wait for its process: it only opens.
+//! window afterwards. Asked to wait ([`CommandRequest::wait`]), it holds until
+//! the command in the window ends ([`crate::hosts::window_wait`]).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use command_seam::{failure_text, ran, shell_join};
 
+use crate::codex::{Clock, Sleep};
 use crate::contract::*;
 use crate::harness::{command_line, session_via_terminal};
+use crate::hosts::window_wait::{WaitClock, WaitDir, wait_for_window, window_wait_command};
 use crate::hosts::{Runner, opts, resolve_runner, run};
 use crate::util::{resolve_lexical, tmpdir};
 
@@ -24,8 +27,9 @@ pub trait WindowOpener: Send + Sync {
     /// Whether the app this opener drives is on this machine.
     fn available(&self) -> bool;
     /// The argv that opens a new window running `shell_command`
-    /// ([`window_shell_command`] of the request), run through the host's
-    /// runner. The request is given for its title and focus.
+    /// ([`window_shell_command`] of the request, inside a line that reports
+    /// its end when the request waits), run through the host's runner. It
+    /// returns once the window is open. The request is given for its title and focus.
     fn argv(&self, shell_command: &str, req: &CommandRequest) -> Vec<String>;
 }
 
@@ -100,6 +104,10 @@ pub struct WindowOptions {
     pub opener: Option<Arc<dyn WindowOpener>>,
     /// The platforms; default macOS for the built-in opener, all for one supplied.
     pub platforms: Option<Platforms>,
+    /// The wait poll's pause.
+    pub sleep: Option<Sleep>,
+    /// The wait poll's clock, ms.
+    pub now: Option<Clock>,
 }
 
 /// The window host; see the module doc.
@@ -107,6 +115,7 @@ pub struct WindowHost {
     runner: Option<Runner>,
     opener: Arc<dyn WindowOpener>,
     platforms: Platforms,
+    clock: WaitClock,
 }
 
 /// Builds the window host.
@@ -124,6 +133,11 @@ pub fn make_window_host(opts: WindowOptions) -> WindowHost {
             .opener
             .unwrap_or_else(|| Arc::new(make_terminal_app_opener(None))),
         platforms,
+        clock: WaitClock {
+            sleep: opts.sleep,
+            now: opts.now,
+            ..Default::default()
+        },
     }
 }
 
@@ -150,9 +164,10 @@ impl Host for WindowHost {
     }
 }
 
-impl TerminalPart for WindowHost {
-    fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
-        let argv = self.opener.argv(&window_shell_command(req)?, req);
+impl WindowHost {
+    /// Opens a window running `shell_command` for `req`.
+    fn open(&self, shell_command: &str, req: &CommandRequest) -> Result<(), HostError> {
+        let argv = self.opener.argv(shell_command, req);
         let Some((bin, rest)) = argv.split_first() else {
             return Err(HostError::new(
                 HostErrorKind::EmptyArgv,
@@ -169,7 +184,21 @@ impl TerminalPart for WindowHost {
                 failure_text(&res)
             )));
         }
-        Ok(0)
+        Ok(())
+    }
+}
+
+impl TerminalPart for WindowHost {
+    fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
+        let command = window_shell_command(req)?;
+        let Some(wait) = &req.wait else {
+            self.open(&command, req)?;
+            return Ok(0);
+        };
+        let dir = WaitDir::make()
+            .map_err(|e| HostError::launch(format!("no folder for the wait: {e}")))?;
+        self.open(&window_wait_command(&command, dir.path()), req)?;
+        wait_for_window(&dir, wait, &self.clock)
     }
 }
 

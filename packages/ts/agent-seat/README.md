@@ -17,8 +17,8 @@ name a pane, and its own failure modes. This package gives them one contract.
   opens and which agent runs in it are separate choices.
 
 A host fulfils the contract in parts: open a session, run a command, send text
-into an open session, find, list, focus, capture its screen, interrupt it, close it, open a
-workspace. A host offers only the parts its app supports. A caller asks for the
+into an open session, find, list, focus, capture its screen, interrupt it, change its title,
+show its progress, close it, open a workspace. A host offers only the parts its app supports. A caller asks for the
 part it needs with `requirePart` and gets a `HostPartMissing` error naming the
 host and the part when it is missing, never a silent fallback to another host.
 
@@ -94,16 +94,16 @@ Why the package has the shape it has, and the research on each host app, are in
 | Host | Platforms | Needs | Parts beyond `session` and `terminal` |
 |---|---|---|---|
 | `terminal` | all | nothing; runs in the caller's own terminal and blocks until the session exits | none |
-| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, list, focus, capture, interrupt, close; can wait for the session to exit |
+| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, list, focus, capture, interrupt, retitle, close; can wait for the session to exit |
 | `wezterm` | all | `wezterm` on `PATH` and a running WezTerm | send, find, list, focus, capture, close |
-| `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, close |
+| `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, progress, close |
 | `herdr` | macOS, Linux | `herdr` on `PATH` | send, find, list, focus, capture, close |
 | `herdr-app` | macOS, Linux | the Herdr desktop app's `hc` on `PATH`; `herdr-app` on `PATH` to name and show the tab | send, find, list, focus, capture, interrupt, close |
-| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, list, focus, interrupt, close |
+| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, list, focus, interrupt, retitle, close |
 | `otty` | macOS | the otty app and its CLI | send, find, focus, capture, close |
 | `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | send, find, list, focus, close |
 | `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | send, find, focus, open workspace |
-| `window` | macOS | Terminal.app, or an opener you supply for another app | none; opens a new window and returns |
+| `window` | macOS | Terminal.app, or an opener you supply for another app | none; opens a new window and returns; can wait for the session to exit |
 
 `host.platforms` and `supportsPlatform(host)` say where a host runs;
 `available()` says whether it can open a session right now.
@@ -132,6 +132,21 @@ The session id comes back. `find` and `list` report it as
 on macOS and Linux the pane's process finds it in the `AGENT_SEAT_SESSION_ID`
 variable (`SESSION_ID_ENV`), so a hook or wrapper there can tell which session
 it runs in.
+
+### Name a session for the person
+
+`title` is what a host shows, and it can change. `name` is fixed for the session's life, so
+`tmux ls` says which work each session serves:
+
+```ts
+requirePart(tmux, 'session')({ ...request, name: 'PR-1234-fix-login', sessionId: 'pr-1234' })
+requirePart(tmux, 'retitle')({ cwd: request.cwd, sessionId: 'pr-1234' }, 'step 2 of 3: tests')
+```
+
+Only `tmux` uses `name`. Later calls find the session by its `sessionId`, never by the name.
+`retitle` changes what `tmux` and `orca` show after the launch, and `progress` shows a bar on
+`cmux`. See
+[Working with open sessions](./docs/guide/sessions.md#name-a-session).
 
 ### List every session
 

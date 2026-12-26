@@ -61,6 +61,7 @@ export {
   type SendReceipt,
   type SendRequest,
   type SessionListing,
+  type SessionProgress,
   type SessionRequest,
   type WaitRequest,
 } from './contract.ts'
@@ -101,6 +102,7 @@ export {
   cmuxSendArgv,
   cmuxSendEnterArgv,
   cmuxSessionsArgv,
+  cmuxSetProgressArgv,
   cmuxWorkspaceListArgv,
   makeCmuxHost,
 } from './hosts/cmux.ts'
@@ -142,6 +144,7 @@ export {
   orcaFindArgv,
   orcaInterruptArgv,
   orcaListArgv,
+  orcaRenameArgv,
   orcaSendArgv,
   orcaSwitchArgv,
   type OrcaCreateRequest,
@@ -181,6 +184,7 @@ export {
   tmuxLoadBufferArgv,
   tmuxPaneStatusArgv,
   tmuxPasteBufferArgv,
+  tmuxRenameWindowArgv,
   tmuxSendEnterArgv,
   tmuxIdSessionName,
   tmuxRunSessionName,

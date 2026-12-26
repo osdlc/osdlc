@@ -537,6 +537,7 @@ export function wrapperSession(
     cwd: req.cwd,
     argv: withEnv(argv, req.env),
     title: req.title,
+    ...(req.name !== undefined ? { name: req.name } : {}),
     sessionId: req.sessionId,
     ...(req.wait !== undefined ? { wait: req.wait } : {}),
     ...(req.focus !== undefined ? { focus: req.focus } : {}),

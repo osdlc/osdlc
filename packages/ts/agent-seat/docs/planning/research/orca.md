@@ -193,6 +193,9 @@ reading Orca's GitHub repo.
 - **Verified.** `--command` runs inside the user's login shell (fish, here), which then runs the
   given command; when the command exits, the pane stays open at the shell prompt rather than
   closing.
+- **Read in source, not run** (`src/cli/specs/core.ts` on `main`, 2026-12-25). `orca terminal
+  rename --terminal <handle> --title <text> --json` sets the title of a terminal's tab. An empty
+  title, or none, goes back to the generated one.
 - **Verified.** `orca terminal close --json` returns `{ ptyKilled: true }`.
 - **Reported, not verified** (#1110). `terminal create` without `--command` opens
   a plain shell in the worktree; without `--title`, Orca names the tab itself.

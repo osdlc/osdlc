@@ -4,7 +4,7 @@
   "referenceVersion": "0.17.0",
   "sections": {
     "host_orca": {
-      "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close and interrupt only on a resolved terminal; and no binary. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
+      "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close, interrupt and retitle only on a resolved terminal; and no binary. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal creates, remembers and switches",
@@ -3400,6 +3400,172 @@
                 "timeoutMs": 30000
               }
             ],
+            "files": {}
+          }
+        },
+        {
+          "name": "retitle renames the terminal",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "rename",
+                  "--terminal",
+                  "term_1",
+                  "--title",
+                  "step 2",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": "step\n2"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "rename",
+                  "--terminal",
+                  "term_1",
+                  "--title",
+                  "step 2",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "retitle with an id no terminal is bound to",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "rename",
+                  "--terminal",
+                  "term_1",
+                  "--title",
+                  "step 2",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": "step\n2",
+                  "sessionId": "never bound"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "a blank title is refused before Orca is asked",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "rename",
+                  "--terminal",
+                  "term_1",
+                  "--title",
+                  "step 2",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "retitle",
+                "args": {
+                  "cwd": "/work/app",
+                  "title": " "
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
             "files": {}
           }
         }

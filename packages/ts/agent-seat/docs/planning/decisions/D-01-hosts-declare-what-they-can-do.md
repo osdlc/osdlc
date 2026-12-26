@@ -37,8 +37,10 @@ caller.
 
 ## Consequences
 
-- `hostCanWait(name)` still decides by name (only `tmux` can hold a launch
-  until the session exits). It is the one remaining name check in the package,
-  and it becomes a declaration on the host when the next host learns to wait.
+- `hostCanWait(name)` still decides by name (`tmux` and `window` can hold a
+  launch until the session exits). It is the one remaining name check in the
+  package. It takes a name and not a host, so making it a declaration changes
+  the public function; that is left until a caller needs to ask a host it
+  supplied itself.
 - A caller that needs a behaviour no part or declaration covers adds a
   declaration here rather than a name check of its own.

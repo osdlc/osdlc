@@ -127,6 +127,23 @@ pub(crate) fn safe_name(text: &str) -> String {
         .collect()
 }
 
+/// `text` on one line: each run of control characters becomes a space, and
+/// spaces at the ends go.
+pub(crate) fn one_line(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_run = false;
+    for c in text.chars() {
+        let control = c.is_control();
+        if !control {
+            out.push(c);
+        } else if !in_run {
+            out.push(' ');
+        }
+        in_run = control;
+    }
+    out.trim_matches(' ').to_string()
+}
+
 /// A collision-free stand-in for a session id where the id itself cannot go
 /// (a tmux session name, a title tag, a file name): the id's first 12 UTF-16
 /// units with anything outside `[A-Za-z0-9_-]` rewritten to `_`, then `-` and

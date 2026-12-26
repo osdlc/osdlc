@@ -34,6 +34,8 @@ WezTerm; only the `harness` and `binary` fields change.
 | `capture` | Read what a session's screen shows |
 | `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |
+| `retitle` | Change the title the host shows for a session |
+| `progress` | Show how far a session has come |
 | `openWorkspace` | Open a project in the app first (JetBrains) |
 
 Not every app can do everything. VS Code has no API to read a terminal back, so
@@ -89,8 +91,8 @@ What happens:
    `claude -- 'Read TODO.md and fix the first item.'`.
 2. It opens a detached tmux session in `/work/my-repo` running that command, and
    returns with `exitCode` 0 while the agent runs. The `terminal` host blocks until
-   the agent exits, because it runs in your own terminal, and tmux does when you
-   ask it to [wait](./sessions.md#wait-for-a-session-to-finish).
+   the agent exits, because it runs in your own terminal, and `tmux` and
+   `window` do when you ask them to [wait](./sessions.md#wait-for-a-session-to-finish).
 3. `conversationId` is the agent's own session id when the harness exposes one
    (codex writes it to a file, which the call looks for during up to 3 seconds). It
    is `null` otherwise.

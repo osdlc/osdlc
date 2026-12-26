@@ -133,7 +133,7 @@ pub const WAIT_TIMEOUT_EXIT: i32 = 124;
 ///
 /// Experimental: to become a declaration on the host, like `acks_send`.
 pub fn host_can_wait(host: HostName) -> bool {
-    host == HostName::Tmux
+    matches!(host, HostName::Tmux | HostName::Window)
 }
 
 /// The harness's executable: one word (a name on `PATH` or an absolute
@@ -181,8 +181,8 @@ pub type DeadlineCallback = Arc<dyn Fn() + Send + Sync>;
 
 /// Hold the launch until what it opened exits (a visible scheduled run): the
 /// host returns the process's own exit code, or [`WAIT_TIMEOUT_EXIT`] after
-/// killing the session at `timeout_ms`. `run_id` names the session so a
-/// person can find it (`tmux attach -t …`).
+/// killing the session at `timeout_ms`. `run_id` names the session on `tmux`
+/// so a person can find it (`tmux attach -t …`); `window` has no name to give.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WaitRequest {
@@ -225,6 +225,15 @@ pub struct SessionRequest {
     pub prompt: String,
     /// Tab / workspace title for hosts that show one.
     pub title: String,
+    /// The caller's readable name for the session, fixed for its life
+    /// (`PR-1234-fix-login`). `tmux` names the tmux session after it:
+    /// anything outside `[A-Za-z0-9_-]` becomes `-`, it is cut to 64
+    /// characters, and a name already taken gets `-2`, `-3` and so on. Give a
+    /// `session_id` too: the later parts find a named session by its id,
+    /// never by the name or by `cwd` alone. Every other host ignores it and
+    /// shows `title`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Env vars set on the harness process.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<EnvOverrides>,
@@ -277,6 +286,7 @@ impl SessionRequest {
             binary: binary.into(),
             prompt: prompt.into(),
             title: title.into(),
+            name: None,
             env: None,
             wrap: None,
             session_id: None,
@@ -310,6 +320,9 @@ pub struct CommandRequest {
     pub argv: Vec<String>,
     /// Tab / workspace title for hosts that show one.
     pub title: String,
+    /// See [`SessionRequest::name`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Env vars set on the command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<EnvOverrides>,
@@ -720,6 +733,18 @@ impl SendReceipt {
     }
 }
 
+/// How far a session's work has come, for [`ProgressPart`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionProgress {
+    /// From 0 (nothing done) to 1 (all done); a number outside that is taken
+    /// as the nearer end.
+    pub fraction: f64,
+    /// Short text shown beside the bar, such as the step's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
 /// A [`SendReceipt`] from a harness's own process or daemon.
 pub type NativeSendResult = SendReceipt;
 
@@ -761,12 +786,16 @@ pub enum HostPart {
     Close,
     /// Interrupt a session.
     Interrupt,
+    /// Change the title shown for a session.
+    Retitle,
+    /// Show the progress of a session.
+    Progress,
     /// Open a workspace for a directory.
     OpenWorkspace,
 }
 
 /// Every [`HostPart`].
-pub const HOST_PARTS: [HostPart; 12] = [
+pub const HOST_PARTS: [HostPart; 14] = [
     HostPart::Session,
     HostPart::Terminal,
     HostPart::Send,
@@ -778,6 +807,8 @@ pub const HOST_PARTS: [HostPart; 12] = [
     HostPart::Capture,
     HostPart::Close,
     HostPart::Interrupt,
+    HostPart::Retitle,
+    HostPart::Progress,
     HostPart::OpenWorkspace,
 ];
 
@@ -796,6 +827,8 @@ impl HostPart {
             HostPart::Capture => "capture",
             HostPart::Close => "close",
             HostPart::Interrupt => "interrupt",
+            HostPart::Retitle => "retitle",
+            HostPart::Progress => "progress",
             HostPart::OpenWorkspace => "openWorkspace",
         }
     }
@@ -815,6 +848,8 @@ impl HostPart {
             HostPart::OpenWorkspace => "open a workspace for a directory",
             HostPart::Close => "close the pane of a session",
             HostPart::Interrupt => "interrupt a session",
+            HostPart::Retitle => "change the title it shows for a session",
+            HostPart::Progress => "show the progress of a session",
         }
     }
 }
@@ -1064,6 +1099,27 @@ pub trait InterruptPart {
     fn interrupt(&self, query: &FindQuery) -> bool;
 }
 
+/// The `retitle` part: change the title the host shows for a session, such
+/// as the step a workflow is at. Like `close`, a query with an id never falls
+/// back to another session in the folder.
+pub trait RetitlePart {
+    /// True when the host reported it done; false when there is no such
+    /// session, the title is blank or the host call failed. Line breaks and
+    /// other control characters become spaces. The program in the session can
+    /// set its own title afterwards, on a host that shows that one.
+    fn retitle(&self, query: &FindQuery, title: &str) -> bool;
+}
+
+/// The `progress` part: show how far a session has come, where a person sees
+/// it without opening the pane. Like `close`, a query with an id never falls
+/// back to another session in the folder.
+pub trait ProgressPart {
+    /// True when the host reported it done; false when there is no such
+    /// session, or more than one, the fraction is not a number, or the host
+    /// call failed.
+    fn progress(&self, query: &FindQuery, progress: &SessionProgress) -> bool;
+}
+
 /// The optional `open_workspace` part, for a host whose terminals live
 /// inside a workspace (an IDE project): make sure one containing `cwd` is
 /// open, opening its git root when none is. Idempotent.
@@ -1153,6 +1209,14 @@ pub trait Host: Send + Sync {
     fn interrupt_part(&self) -> Option<&dyn InterruptPart> {
         None
     }
+    /// The `retitle` part.
+    fn retitle_part(&self) -> Option<&dyn RetitlePart> {
+        None
+    }
+    /// The `progress` part.
+    fn progress_part(&self) -> Option<&dyn ProgressPart> {
+        None
+    }
     /// The `open_workspace` part.
     fn open_workspace_part(&self) -> Option<&dyn OpenWorkspacePart> {
         None
@@ -1173,6 +1237,8 @@ pub fn has_part(host: &dyn Host, part: HostPart) -> bool {
         HostPart::Capture => host.capture_part().is_some(),
         HostPart::Close => host.close_part().is_some(),
         HostPart::Interrupt => host.interrupt_part().is_some(),
+        HostPart::Retitle => host.retitle_part().is_some(),
+        HostPart::Progress => host.progress_part().is_some(),
         HostPart::OpenWorkspace => host.open_workspace_part().is_some(),
     }
 }
@@ -1220,6 +1286,8 @@ pub mod part {
         Capture => Capture, CapturePart, capture_part;
         Close => Close, ClosePart, close_part;
         Interrupt => Interrupt, InterruptPart, interrupt_part;
+        Retitle => Retitle, RetitlePart, retitle_part;
+        Progress => Progress, ProgressPart, progress_part;
         OpenWorkspace => OpenWorkspace, OpenWorkspacePart, open_workspace_part;
     }
 }

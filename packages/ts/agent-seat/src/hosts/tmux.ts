@@ -2,15 +2,15 @@
  * tmux: a detached session on `cwd` running a command, found again by a name
  * bound to the caller's session id; see `docs/planning/research/tmux.md`.
  *
- * Unlike orca/cmux, tmux has no app-level worktree registry and no `--name`
- * the caller supplies — a session name is chosen here, once, and must be
- * unique server-wide. A launch carries the caller's session id
- * (`CommandRequest.sessionId`), so the name is derived from it
- * ({@link tmuxIdSessionName}) and two sessions in one worktree get two tmux
- * sessions. `send`/`find`/`focus`/`capture`/`close`/`interrupt` take the same id and
- * target that name; a request without an id (or a session opened before this
- * binding existed) falls back to the name derived from `cwd`
- * ({@link tmuxSessionName}), except that `close` and `interrupt` with an id never do.
+ * Unlike orca/cmux, tmux has no app-level worktree registry, and a session name
+ * must be unique server-wide. It is chosen here, once: the caller's own
+ * (`CommandRequest.name`), made to fit, or else one derived from the caller's session id
+ * (`CommandRequest.sessionId`, {@link tmuxIdSessionName}), so two sessions in one worktree
+ * get two tmux sessions. The id is also stored on the session ({@link TMUX_SESSION_ID_OPTION}).
+ * `send`/`find`/`focus`/`capture`/`close`/`interrupt`/`retitle` take the same id and target
+ * the session with that derived name or that stored id; a request without an id (or a session
+ * opened before this binding existed) falls back to the name derived from `cwd`
+ * ({@link tmuxSessionName}), except that `close`, `interrupt` and `retitle` with an id never do.
  */
 
 import {
@@ -21,7 +21,15 @@ import {
   type CommandRunner,
   type CommandRunOptions,
 } from '@osdlc/command-seam'
-import { delivery, safeName, sessionIdSlug, shortHash, sleepSync, tempCwd } from '../util.ts'
+import {
+  delivery,
+  oneLine,
+  safeName,
+  sessionIdSlug,
+  shortHash,
+  sleepSync,
+  tempCwd,
+} from '../util.ts'
 import { nonEmptyString } from '../json.ts'
 
 import type {
@@ -95,8 +103,31 @@ export function tmuxRunSessionName(runId: string, sessionId?: string): string {
   return `sd-${safeName(runId)}${sessionId === undefined ? '' : `-${sessionIdSlug(sessionId)}`}`
 }
 
-/** Where a request points: a waiting run's name, else its session id's name when it has an id, else the cwd's. */
-function requestedName(target: Pick<CommandRequest, 'cwd' | 'sessionId' | 'wait'>): string {
+/** The longest tmux session name made from a caller's, before a suffix for one that is taken. */
+const MAX_NAME_LENGTH = 64
+
+/** How many names are tried for a caller's name that is taken: it, then `-2`, `-3` and so on. */
+const MAX_NAME_TRIES = 100
+
+/**
+ * A caller's name as a tmux session name: anything outside `[A-Za-z0-9_-]` becomes `-` (tmux
+ * would silently rewrite `.` and `:`), cut to {@link MAX_NAME_LENGTH}. Undefined for no name or
+ * an empty one, which leaves the name to {@link requestedName}.
+ */
+function callerName(name: string | undefined): string | undefined {
+  if (name === undefined || name === '') return undefined
+  return name.replace(/[^A-Za-z0-9_-]/gu, '-').slice(0, MAX_NAME_LENGTH)
+}
+
+/**
+ * The name a launch asks for: the caller's own, else a waiting run's, else its session id's when
+ * it has an id, else the cwd's.
+ */
+function requestedName(
+  target: Pick<CommandRequest, 'cwd' | 'name' | 'sessionId' | 'wait'>,
+): string {
+  const named = callerName(target.name)
+  if (named !== undefined) return named
   if (target.wait?.runId !== undefined)
     return tmuxRunSessionName(target.wait.runId, target.sessionId)
   return target.sessionId === undefined
@@ -142,11 +173,16 @@ function sessionCommand(argv: readonly string[]): string[] {
  * level down for the harness binary's own flags.
  */
 export function tmuxCreateArgv(req: CommandRequest): string[] {
+  return createArgv(req, requestedName(req))
+}
+
+/** {@link tmuxCreateArgv} with the session named `name`. */
+function createArgv(req: CommandRequest, name: string): string[] {
   const create = [
     'new-session',
     '-d',
     '-s',
-    requestedName(req),
+    name,
     '-c',
     req.cwd,
     '--',
@@ -156,12 +192,15 @@ export function tmuxCreateArgv(req: CommandRequest): string[] {
   // once cannot take the session with it before they land. A waiting launch keeps the dead pane
   // so its exit status can be read; a launch with a session id records the id, which the name
   // only holds as a hash, for `list` to read back.
-  const option = (name: string, value: string): string[] => [
+  // A caller's name can be one tmux reads as something else (`1` is a window's index), so it is
+  // given as an exact target. The names made here cannot.
+  const target = callerName(req.name) === undefined ? name : paneTarget(name)
+  const option = (key: string, value: string): string[] => [
     ';',
     'set-option',
     '-t',
-    requestedName(req),
-    name,
+    target,
+    key,
     value,
   ]
   return [
@@ -278,6 +317,14 @@ export function tmuxSwitchClientArgv(name: string): string[] {
 /** Argv for `tmux list-sessions`, one session name per line. */
 export function tmuxListSessionsArgv(): string[] {
   return ['list-sessions', '-F', '#{session_name}']
+}
+
+/**
+ * Argv for the lookup by session id: one line per session, its name and its
+ * {@link TMUX_SESSION_ID_OPTION}, separated by a tab. `-u` as in {@link tmuxListAllArgv}.
+ */
+function sessionIdsArgv(): string[] {
+  return ['-u', 'list-sessions', '-F', `#{session_name}\t#{${TMUX_SESSION_ID_OPTION}}`]
 }
 
 /**
@@ -422,6 +469,18 @@ export function tmuxInterruptArgv(name: string): string[] {
   return ['send-keys', '-t', paneTarget(name), 'Escape']
 }
 
+/**
+ * Argv for `tmux rename-window -t <name> -- <title>`: the title of the session's current window,
+ * which the program in it no longer changes. tmux expands a format in the title, and a
+ * `#(command)` in one runs that command, so each `#` is doubled, which stands for a plain `#`.
+ * Before a `[` tmux stores both and its status line draws them as one, where a single `#[` would
+ * be read as a style and not be shown. A last `;` would end the tmux command, so it is escaped.
+ */
+export function tmuxRenameWindowArgv(name: string, title: string): string[] {
+  const literal = title.replace(/#/g, '##').replace(/;$/, '\\;')
+  return ['rename-window', '-t', paneTarget(name), '--', literal]
+}
+
 /** How long the wait poll pauses between looks at the pane. */
 const POLL_MS = 500
 /** Status polls in a row that may fail while the session still exists before a waiting launch gives up. */
@@ -439,7 +498,7 @@ export function insideTmux(): boolean {
 /**
  * The tmux host: drives a detached tmux session per launch through the `tmux` binary, which must be on PATH.
  * Runs on darwin and linux only (on Windows it is unavailable; run it inside WSL). Keeps no state of its own;
- * sessions are found again by a name derived from the caller's session id.
+ * sessions are found again by the caller's session id, in the name or stored on the session.
  */
 export function makeTmuxHost(opts: {
   runner?: CommandRunner | undefined
@@ -464,27 +523,69 @@ export function makeTmuxHost(opts: {
   const hasSession: SessionProbe = (name, cwd) =>
     did(tmuxHasSessionArgv(name), { cwd, timeoutMs: 10_000 })
 
-  /**
-   * The live session a waited run opened for `sessionId` ({@link tmuxRunSessionName}): the one
-   * listed session named `sd-<run>-<id>`, or null. The run id is not in the request, so the
-   * name is matched by its id suffix.
-   */
-  const runSessionName = (sessionId: string, cwd: string): string | null => {
-    const idName = tmuxIdSessionName(sessionId)
-    const suffix = `-${idName.slice('sd-'.length)}`
-    const out = quietRun(runner(), tmuxListSessionsArgv(), { cwd, timeoutMs: 10_000 })
-    const names = (out ?? '')
+  /** The sessions of a {@link sessionIdsArgv} listing, each with the id it stores, or ''. */
+  const idRows = (stdout: string): { name: string; id: string }[] =>
+    stdout
       .split('\n')
-      .map((n) => n.trim())
-      .filter((n) => n !== idName && n.startsWith('sd-') && n.endsWith(suffix))
-    return names.length === 1 ? (names[0] ?? null) : null
+      .map((line) => {
+        const [name = '', id = ''] = line.trim().split('\t')
+        return { name, id }
+      })
+      .filter((r) => r.name !== '')
+
+  /**
+   * Those of `rows` opened for `sessionId`: see {@link listedName}. None for an empty id, which
+   * would otherwise match every session that stores none, the person's own among them.
+   */
+  const rowsOf = (rows: { name: string; id: string }[], sessionId: string): string[] => {
+    if (sessionId === '') return []
+    const stored = encodeSessionId(sessionId)
+    const derived = tmuxIdSessionName(sessionId)
+    const suffix = `-${derived.slice('sd-'.length)}`
+    const found = rows.filter((r) => r.id === stored)
+    const old = (r: { name: string; id: string }): boolean =>
+      r.id === '' && r.name !== derived && r.name.startsWith('sd-') && r.name.endsWith(suffix)
+    return (found.length > 0 ? found : rows.filter(old)).map((r) => r.name)
   }
 
   /**
-   * The live tmux session for a request: the one bound to its session id (named from the id,
-   * or from a waited run and the id), else (a session opened before names were bound to ids)
+   * The live session opened for `sessionId` under another name than {@link tmuxIdSessionName}: the
+   * one listed session that stores the id (a caller's name, or a waited run's), else the one
+   * named `sd-<run>-<id>` ({@link tmuxRunSessionName}) that stores none, which was opened before
+   * ids were stored. Null when there is none, or more than one.
+   */
+  const listedName = (sessionId: string, cwd: string): string | null => {
+    const out = quietRun(runner(), sessionIdsArgv(), { cwd, timeoutMs: 10_000 })
+    const found = rowsOf(idRows(out ?? ''), sessionId)
+    return found.length === 1 ? found[0]! : null
+  }
+
+  /**
+   * Throws when a session is open for `sessionId` under another name than `name`, or when tmux
+   * cannot say. With the name itself, tmux refuses the launch.
+   */
+  const refuseOpen = (sessionId: string, name: string, cwd: string): void => {
+    const res = runner().run(sessionIdsArgv(), { cwd, timeoutMs: 10_000 })
+    if (!ran(res) && !noTmuxServer(res.stderr)) {
+      throw new Error(`tmux list-sessions failed: ${failureText(res)}`)
+    }
+    const rows = ran(res) ? idRows(res.stdout) : []
+    const derived = tmuxIdSessionName(sessionId)
+    const open = [
+      ...rowsOf(rows, sessionId),
+      ...rows.map((r) => r.name).filter((n) => n === derived),
+    ]
+    const other = open.find((n) => n !== name)
+    if (other !== undefined) {
+      throw new Error(`tmux new-session failed: session '${sessionId}' is open as ${other}`)
+    }
+  }
+
+  /**
+   * The live tmux session for a request: the one bound to its session id (named from the id, or
+   * storing it), else (a session opened before names were bound to ids)
    * the cwd's; null when none exists. A request without an id only ever has the cwd's name.
-   * `cwdFallback: false` (`close`, `interrupt`) never falls back for a request with an id: the cwd's name
+   * `cwdFallback: false` (`close`, `interrupt`, `retitle`) never falls back for a request with an id: the cwd's name
    * could belong to a different session in that directory, and stopping it is not undoable.
    */
   const liveName = (target: FindQuery, cwdFallback = true): string | null =>
@@ -503,8 +604,8 @@ export function makeTmuxHost(opts: {
     if (sessionId !== undefined) {
       const idName = tmuxIdSessionName(sessionId)
       if (exists(idName, target.cwd)) return { name: idName, sessionId }
-      const runName = runSessionName(sessionId, target.cwd)
-      if (runName !== null) return { name: runName, sessionId }
+      const listed = listedName(sessionId, target.cwd)
+      if (listed !== null) return { name: listed, sessionId }
       if (!cwdFallback) return null
     }
     const cwdName = tmuxSessionName(target.cwd)
@@ -561,6 +662,30 @@ export function makeTmuxHost(opts: {
     }
   }
 
+  /**
+   * Opens the session and returns its name. A caller's name that is taken is tried again with
+   * `-2`, `-3` and so on: tmux itself refuses a duplicate, so two launches at once cannot get
+   * one name. The derived names stay as they are, since a duplicate there means the session for
+   * that id or folder is open. A caller's name hides that, so before each try the sessions are
+   * asked for the id. Only two launches at once, with one id and two names, can both pass. A
+   * waiting run with no name of its own is not asked: its name is its run's, and it may share the id.
+   */
+  const create = (req: CommandRequest): string => {
+    const wanted = requestedName(req)
+    const named = callerName(req.name) !== undefined
+    const oneOfId = named || req.wait?.runId === undefined
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? wanted : `${wanted}-${n}`
+      const argv = createArgv(req, name)
+      if (oneOfId && req.sessionId !== undefined) refuseOpen(req.sessionId, name, req.cwd)
+      const res = runner().run(argv, { cwd: req.cwd, timeoutMs: 60_000 })
+      if (ran(res)) return name
+      if (!named || n >= MAX_NAME_TRIES || !/duplicate session: /.test(res.stderr)) {
+        throw new Error(`tmux new-session failed: ${failureText(res)}`)
+      }
+    }
+  }
+
   return {
     name: 'tmux',
     // tmux has no native Windows build; it runs under WSL.
@@ -571,11 +696,8 @@ export function makeTmuxHost(opts: {
       return supportsPlatform(this) && onPath('tmux')
     },
     terminal(req) {
-      const res = runner().run(tmuxCreateArgv(req), { cwd: req.cwd, timeoutMs: 60_000 })
-      if (!ran(res)) {
-        throw new Error(`tmux new-session failed: ${failureText(res)}`)
-      }
-      return req.wait === undefined ? 0 : waitForExit(requestedName(req), req)
+      const name = create(req)
+      return req.wait === undefined ? 0 : waitForExit(name, req)
     },
     session: sessionViaTerminal,
     send(req: SendRequest): SendReceipt {
@@ -612,8 +734,8 @@ export function makeTmuxHost(opts: {
     },
     find(query: FindQuery): FoundSession[] {
       // The call that says a session exists also prints its pane's process, terminal and
-      // window name, so they cost no call of their own. A waited run's session is found by
-      // listing instead, and they are then read separately.
+      // window name, so they cost no call of their own. A named or a waited
+      // run's session is found by listing instead, and they are then read separately.
       const panes = new Map<string, ReturnType<typeof paneOfOutput>>()
       const live = liveSession(query, true, (name, cwd) => {
         const argv = withPaneDead(tmuxLivePaneArgv(name), name)
@@ -695,6 +817,14 @@ export function makeTmuxHost(opts: {
       const name = liveName(query, false)
       if (name === null) return false
       return did(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
+    },
+    retitle(query: FindQuery, title: string): boolean {
+      const line = oneLine(title)
+      if (line === '') return false
+      // Like `close`: a request with an id never falls back to the cwd's session.
+      const name = liveName(query, false)
+      if (name === null) return false
+      return did(tmuxRenameWindowArgv(name, line), { cwd: query.cwd, timeoutMs: 10_000 })
     },
   }
 }

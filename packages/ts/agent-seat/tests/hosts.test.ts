@@ -883,7 +883,7 @@ describe('tmux host', () => {
     const runner: CommandRunner = {
       run(argv, opts) {
         calls.push({ argv: [...argv], input: opts.input })
-        const verb = argv[0]!
+        const verb = argv.find((a) => a !== '-u')!
         // `=name` / `=name:` are exact-match session and pane targets.
         const target = argv[argv.indexOf('-t') + 1]?.replace(/^=/, '').replace(/:$/, '')
         if (failing.includes(verb)) return { exitCode: 1, stdout: '', stderr: 'boom' }

@@ -48,7 +48,8 @@
               "focusResult",
               "canFocus",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -75,7 +76,8 @@
               "focusResult",
               "canFocus",
               "capture",
-              "close"
+              "close",
+              "progress"
             ]
           }
         },
@@ -107,7 +109,8 @@
               "canFocus",
               "capture",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -285,7 +288,7 @@
               "darwin"
             ],
             "acksSend": false,
-            "canWait": false,
+            "canWait": true,
             "platformHint": {},
             "paneEnv": null,
             "parts": [
@@ -1015,6 +1018,36 @@
             "platform": "linux"
           },
           "expect": false
+        },
+        {
+          "name": "retitle asked of terminal",
+          "input": {
+            "host": "terminal",
+            "part": "retitle"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot change the title it shows for a session"
+          }
+        },
+        {
+          "name": "retitle asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "retitle"
+          },
+          "expect": true
+        },
+        {
+          "name": "progress asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "progress"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'tmux' cannot show the progress of a session"
+          }
         }
       ]
     }

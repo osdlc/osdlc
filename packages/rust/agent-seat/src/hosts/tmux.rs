@@ -1,13 +1,16 @@
 //! tmux: a detached session on the cwd running a command, found again by a
 //! name bound to the caller's session id.
 //!
-//! tmux has no worktree registry and no name the caller supplies, so a
-//! session name is chosen here and must be unique server-wide. A launch with
-//! a session id is named from it ([`tmux_id_session_name`]), so two sessions
-//! in one worktree get two tmux sessions; a request without an id (or a
-//! session opened before this binding existed) falls back to the name
-//! derived from the cwd ([`tmux_session_name`]). `close` and `interrupt` with
-//! an id never fall back.
+//! tmux has no worktree registry, and a session name must be unique
+//! server-wide. It is chosen here, once: the caller's own
+//! ([`CommandRequest::name`]), made to fit, or else one derived from the
+//! session id ([`tmux_id_session_name`]), so two sessions in one worktree get
+//! two tmux sessions. The id is also stored on the session
+//! ([`TMUX_SESSION_ID_OPTION`]), and later parts find the session by that
+//! derived name or that stored id. A request without an id (or a session
+//! opened before this binding existed) falls back to the name derived from
+//! the cwd ([`tmux_session_name`]). `close`, `interrupt` and `retitle` with an
+//! id never fall back.
 
 use base64::Engine;
 use command_seam::{failure_text, ran, shell_join};
@@ -19,7 +22,9 @@ use crate::hosts::{
     Probe, Runner, delivery, focus_failure, focus_move, never_exited, opts, quiet_run,
     resolve_runner, run, stderr, stdout, strs,
 };
-use crate::util::{now_ms, on_path, safe_name, session_id_slug, short_hash, sleep_ms, tmpdir};
+use crate::util::{
+    now_ms, on_path, one_line, safe_name, session_id_slug, short_hash, sleep_ms, tmpdir,
+};
 
 /// The cwd-derived session name, `sd-<12 hex of sha256(cwd)>`: stable for a
 /// cwd, and the name every session had before addressing by id. tmux names
@@ -47,13 +52,38 @@ pub fn tmux_run_session_name(run_id: &str, session_id: Option<&str>) -> String {
     format!("sd-{}{id}", safe_name(run_id))
 }
 
-/// Where a request points: a waiting run's name, else its session id's name,
-/// else the cwd's.
-fn requested_name(cwd: &str, session_id: Option<&str>, wait: Option<&WaitRequest>) -> String {
-    if let Some(run_id) = wait.and_then(|w| w.run_id.as_deref()) {
+/// The longest tmux session name made from a caller's, before a suffix for
+/// one that is taken.
+const MAX_NAME_LENGTH: usize = 64;
+
+/// How many names are tried for a caller's name that is taken: it, then `-2`,
+/// `-3` and so on.
+const MAX_NAME_TRIES: u32 = 100;
+
+/// A caller's name as a tmux session name: anything outside `[A-Za-z0-9_-]`
+/// becomes `-` (tmux would silently rewrite `.` and `:`), cut to
+/// [`MAX_NAME_LENGTH`]. `None` for no name or an empty one, which leaves the
+/// name to [`requested_name`].
+fn caller_name(name: Option<&str>) -> Option<String> {
+    let safe = |c: char| match c {
+        'A'..='Z' | 'a'..='z' | '0'..='9' | '_' | '-' => c,
+        _ => '-',
+    };
+    name.filter(|n| !n.is_empty())
+        .map(|n| n.chars().take(MAX_NAME_LENGTH).map(safe).collect())
+}
+
+/// The name a launch asks for: the caller's own, else a waiting run's, else
+/// its session id's, else the cwd's.
+fn requested_name(req: &CommandRequest) -> String {
+    if let Some(named) = caller_name(req.name.as_deref()) {
+        return named;
+    }
+    let session_id = req.session_id.as_deref();
+    if let Some(run_id) = req.wait.as_ref().and_then(|w| w.run_id.as_deref()) {
         return tmux_run_session_name(run_id, session_id);
     }
-    session_id.map_or_else(|| tmux_session_name(cwd), tmux_id_session_name)
+    session_id.map_or_else(|| tmux_session_name(&req.cwd), tmux_id_session_name)
 }
 
 /// A `-t` target naming session `name` exactly (a bare name also matches a
@@ -128,16 +158,27 @@ fn decode_session_id(value: &str) -> Option<String> {
 /// # Errors
 /// The errors of [`command_argv`].
 pub fn tmux_create_argv(req: &CommandRequest) -> Result<Vec<String>, HostError> {
-    let name = requested_name(&req.cwd, req.session_id.as_deref(), req.wait.as_ref());
+    create_argv(req, &requested_name(req))
+}
+
+/// [`tmux_create_argv`] with the session named `name`.
+fn create_argv(req: &CommandRequest, name: &str) -> Result<Vec<String>, HostError> {
     let mut argv = strs(["new-session", "-d", "-s"]);
-    argv.extend([name.clone(), "-c".into(), req.cwd.clone(), "--".into()]);
+    argv.extend([name.into(), "-c".into(), req.cwd.clone(), "--".into()]);
     argv.extend(session_command(command_argv(req, &Platform::current())?));
+    // A caller's name can be one tmux reads as something else (`1` is a
+    // window's index), so it is given as an exact target. The names made here
+    // cannot.
+    let target = match caller_name(req.name.as_deref()) {
+        Some(_) => pane_target(name),
+        None => name.to_string(),
+    };
     let option = |argv: &mut Vec<String>, key: &str, value: String| {
         argv.extend([
             ";".into(),
             "set-option".into(),
             "-t".into(),
-            name.clone(),
+            target.clone(),
             key.into(),
             value,
         ]);
@@ -222,6 +263,15 @@ pub fn tmux_switch_client_argv(name: &str) -> Vec<String> {
 /// Argv for `tmux list-sessions`, one name per line.
 pub fn tmux_list_sessions_argv() -> Vec<String> {
     strs(["list-sessions", "-F", "#{session_name}"])
+}
+
+/// Argv for the lookup by session id: per session, its name and its
+/// [`TMUX_SESSION_ID_OPTION`], separated by a tab, in UTF-8 whatever the
+/// locale (`-u`).
+fn session_ids_argv() -> Vec<String> {
+    let mut argv = strs(["-u", "list-sessions", "-F"]);
+    argv.push(format!("#{{session_name}}\t#{{{TMUX_SESSION_ID_OPTION}}}"));
+    argv
 }
 
 /// What is read about a session's current pane: the process tmux started in
@@ -396,6 +446,65 @@ pub fn tmux_interrupt_argv(name: &str) -> Vec<String> {
     ]
 }
 
+/// Argv for `tmux rename-window`: the title of the session's current window,
+/// which the program in it no longer changes. tmux expands a format in the
+/// title, and a `#(command)` in one runs that command, so each `#` is
+/// doubled, which stands for a plain `#`. Before a `[` tmux stores both and
+/// its status line draws them as one, where a single `#[` would be read as a
+/// style and not be shown. A last `;` would end the tmux command, so it is
+/// escaped.
+pub fn tmux_rename_window_argv(name: &str, title: &str) -> Vec<String> {
+    let mut literal = title.replace('#', "##");
+    if literal.ends_with(';') {
+        literal.pop();
+        literal.push_str("\\;");
+    }
+    vec![
+        "rename-window".into(),
+        "-t".into(),
+        pane_target(name),
+        "--".into(),
+        literal,
+    ]
+}
+
+/// The sessions of a [`session_ids_argv`] listing, each with the id it stores,
+/// or an empty one.
+fn id_rows(stdout: &str) -> Vec<(&str, &str)> {
+    stdout
+        .split('\n')
+        .map(|line| {
+            let mut cells = line.trim().split('\t');
+            let name = cells.next().unwrap_or_default();
+            (name, cells.next().unwrap_or_default())
+        })
+        .filter(|(name, _)| !name.is_empty())
+        .collect()
+}
+
+/// Those of `rows` opened for `session_id`: see [`TmuxHost::listed_name`].
+/// None for an empty id, which would otherwise match every session that stores
+/// none, the person's own among them.
+fn rows_of<'a>(rows: &[(&'a str, &'a str)], session_id: &str) -> Vec<&'a str> {
+    if session_id.is_empty() {
+        return Vec::new();
+    }
+    let stored = encode_session_id(session_id);
+    let suffix = format!("-{}", session_id_slug(session_id, 8));
+    let derived = tmux_id_session_name(session_id);
+    let names = |keep: &dyn Fn(&str, &str) -> bool| -> Vec<&'a str> {
+        rows.iter()
+            .filter(|(n, id)| keep(n, id))
+            .map(|(n, _)| *n)
+            .collect()
+    };
+    let found = names(&|_, id| id == stored);
+    if !found.is_empty() {
+        return found;
+    }
+    names(&|n, id| id.is_empty() && n != derived && n.starts_with("sd-") && n.ends_with(&suffix))
+}
+
 const POLL_MS: u64 = 500;
 const MAX_FAILED_POLLS: u32 = 3;
 
@@ -460,22 +569,82 @@ impl TmuxHost {
         self.opts.inside.as_ref().map_or_else(inside_tmux, |f| f())
     }
 
-    /// The one listed session a waited run opened for `session_id`.
-    fn run_session_name(&self, session_id: &str, cwd: &str) -> Option<String> {
-        let id_name = tmux_id_session_name(session_id);
-        let suffix = format!("-{}", &id_name["sd-".len()..]);
-        let out = quiet_run(
-            &*self.runner(),
-            &tmux_list_sessions_argv(),
-            &opts(cwd, 10_000),
-        )
-        .unwrap_or_default();
-        let names: Vec<&str> = out
-            .split('\n')
-            .map(str::trim)
-            .filter(|n| *n != id_name && n.starts_with("sd-") && n.ends_with(&suffix))
-            .collect();
-        (names.len() == 1).then(|| names[0].to_string())
+    /// The live session opened for `session_id` under another name than
+    /// [`tmux_id_session_name`]: the one listed session that stores the id (a
+    /// caller's name, or a waited run's), else the one named `sd-<run>-<id>`
+    /// that stores none, which was opened before ids were stored. `None` when
+    /// there is none, or more than one.
+    fn listed_name(&self, session_id: &str, cwd: &str) -> Option<String> {
+        let out =
+            quiet_run(&*self.runner(), &session_ids_argv(), &opts(cwd, 10_000)).unwrap_or_default();
+        let found = rows_of(&id_rows(&out), session_id);
+        (found.len() == 1).then(|| found[0].to_string())
+    }
+
+    /// Fails when a session is open for `session_id` under another name than
+    /// `name`, or when tmux cannot say. With the name itself, tmux refuses the
+    /// launch.
+    fn refuse_open(&self, session_id: &str, name: &str, cwd: &str) -> Result<(), HostError> {
+        let res = run(&*self.runner(), &session_ids_argv(), &opts(cwd, 10_000));
+        if !ran(&res) && !no_tmux_server(&stderr(&res)) {
+            return Err(HostError::launch(format!(
+                "tmux list-sessions failed: {}",
+                failure_text(&res)
+            )));
+        }
+        let out = if ran(&res) {
+            stdout(&res)
+        } else {
+            String::new()
+        };
+        let rows = id_rows(&out);
+        let derived = tmux_id_session_name(session_id);
+        let mut open = rows_of(&rows, session_id);
+        open.extend(rows.iter().map(|(n, _)| *n).filter(|n| *n == derived));
+        match open.into_iter().find(|n| *n != name) {
+            Some(other) => Err(HostError::launch(format!(
+                "tmux new-session failed: session '{session_id}' is open as {other}"
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Opens the session and returns its name. A caller's name that is taken
+    /// is tried again with `-2`, `-3` and so on: tmux itself refuses a
+    /// duplicate, so two launches at once cannot get one name. The derived
+    /// names stay as they are, since a duplicate there means the session for
+    /// that id or folder is open. A caller's name hides that, so before each
+    /// try the sessions are asked for the id. Only two launches at once, with
+    /// one id and two names, can both pass. A waiting run with no name of its
+    /// own is not asked: its name is its run's, and it may share the id.
+    fn create(&self, req: &CommandRequest) -> Result<String, HostError> {
+        let wanted = requested_name(req);
+        let named = caller_name(req.name.as_deref()).is_some();
+        let is_run = req.wait.as_ref().is_some_and(|w| w.run_id.is_some());
+        let one_of_id = req.session_id.as_ref().filter(|_| named || !is_run);
+        let mut n = 1;
+        loop {
+            let name = match n {
+                1 => wanted.clone(),
+                _ => format!("{wanted}-{n}"),
+            };
+            let argv = create_argv(req, &name)?;
+            if let Some(id) = one_of_id {
+                self.refuse_open(id, &name, &req.cwd)?;
+            }
+            let res = run(&*self.runner(), &argv, &opts(&req.cwd, 60_000));
+            if ran(&res) {
+                return Ok(name);
+            }
+            let taken = stderr(&res).contains("duplicate session: ");
+            if !named || n >= MAX_NAME_TRIES || !taken {
+                return Err(HostError::launch(format!(
+                    "tmux new-session failed: {}",
+                    failure_text(&res)
+                )));
+            }
+            n += 1;
+        }
     }
 
     /// The live session for a request, with the session id it is bound to.
@@ -504,7 +673,7 @@ impl TmuxHost {
             if exists(&id_name, &target.cwd) {
                 return Some((id_name, Some(id.clone())));
             }
-            if let Some(name) = self.run_session_name(id, &target.cwd) {
+            if let Some(name) = self.listed_name(id, &target.cwd) {
                 return Some((name, Some(id.clone())));
             }
             if !cwd_fallback {
@@ -639,22 +808,17 @@ impl Host for TmuxHost {
     fn interrupt_part(&self) -> Option<&dyn InterruptPart> {
         Some(self)
     }
+    fn retitle_part(&self) -> Option<&dyn RetitlePart> {
+        Some(self)
+    }
 }
 
 impl TerminalPart for TmuxHost {
     fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
-        let argv = tmux_create_argv(req)?;
-        let res = run(&*self.runner(), &argv, &opts(&req.cwd, 60_000));
-        if !ran(&res) {
-            return Err(HostError::launch(format!(
-                "tmux new-session failed: {}",
-                failure_text(&res)
-            )));
-        }
+        let name = self.create(req)?;
         if req.wait.is_none() {
             return Ok(0);
         }
-        let name = requested_name(&req.cwd, req.session_id.as_deref(), req.wait.as_ref());
         Ok(self.wait_for_exit(&name, req))
     }
 }
@@ -712,8 +876,8 @@ impl FindPart for TmuxHost {
     fn find(&self, query: &FindQuery) -> Vec<FoundSession> {
         // The call that says a session exists also prints its pane's process,
         // terminal and window name, so they cost no call of their own. A
-        // waited run's session is found by listing instead, and they are then
-        // read separately.
+        // named or a waited run's session is found by listing instead, and
+        // they are then read separately.
         let runner = self.runner();
         let mut panes: Vec<(String, String)> = Vec::new();
         let live = self.live_session_by(query, true, &mut |name, cwd| {
@@ -832,6 +996,23 @@ impl InterruptPart for TmuxHost {
         ran(&run(
             &*self.runner(),
             &tmux_interrupt_argv(&name),
+            &opts(&query.cwd, 10_000),
+        ))
+    }
+}
+
+impl RetitlePart for TmuxHost {
+    fn retitle(&self, query: &FindQuery, title: &str) -> bool {
+        let line = one_line(title);
+        if line.is_empty() {
+            return false;
+        }
+        let Some(name) = self.live_name(query, false) else {
+            return false;
+        };
+        ran(&run(
+            &*self.runner(),
+            &tmux_rename_window_argv(&name, &line),
             &opts(&query.cwd, 10_000),
         ))
     }
