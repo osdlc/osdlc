@@ -922,7 +922,8 @@ their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 - `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. The `target/` at the top of a checkout,
   and beside each `Cargo.toml` in it such as `packages/rust/target`, with a
   `CACHEDIR.TAG` and whose newest file under
-  `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
+  `target/*/.fingerprint/` is at least `idleHours` old. One with no
+  `CACHEDIR.TAG` is judged [by what else is in it](#a-target-cargo-did-not-mark). Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
   held for review while it is not idle.
@@ -964,6 +965,22 @@ The rules for a row do not depend on how its checkout was found. A target such
 as `~/dev` therefore gives `node` every idle linked worktree under it;
 `plugins.node.enabled: false` leaves them out, and `ignore` and `agentFolders`
 keep a folder.
+
+### A `target/` cargo did not mark
+
+Cargo writes `CACHEDIR.TAG` only in a `target/` it makes itself. A folder that
+was there before the first build never gets one, and may hold what someone else
+put there. So one without it needs a `Cargo.toml` beside it and more proof:
+
+| What is found | What happens |
+| --- | --- |
+| Neither `.rustc_info.json` nor a profile with a `.fingerprint/` | Not listed: it is only a folder of that name. |
+| Both, nothing at its top that cargo does not write, and git ignores all of it | A candidate, like a marked one. |
+| Only one of the two, or something else at its top, or git does not ignore all of it | Held for review; the row says which. It runs only when picked. |
+| Git tracks a file in it, or cannot be asked | Refused: `tracked-files`, `git-unknown`. |
+
+Its idle time is that of everything in it, not of its fingerprints alone, and
+its `incremental/` folders are not listed on their own.
 
 ### What both check
 

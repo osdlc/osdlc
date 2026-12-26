@@ -102,6 +102,8 @@ export interface ArtifactFacts {
   unmeasured?: boolean
   /** Hours since it last changed, null when it holds no file: said on a held row. */
   hours?: number | null
+  /** Why it is held for review although it is idle. */
+  hold?: Explanation | undefined
   why: string
   notes?: string[]
 }
@@ -206,7 +208,8 @@ export function artifactRow(
     explain: tell(kit, b.code, `${b.reason} (checkout ${f.checkout})`),
   }))
   const bytes = f.unmeasured === true || unsized === true ? null : kit.size(f.path)
-  const held = !f.idle && f.unmeasured !== true
+  const recent = !f.idle && f.unmeasured !== true
+  const held = recent || f.hold !== undefined
   const candidate = kit.candidate({
     kind: 'artifact',
     path: f.path,
@@ -222,7 +225,8 @@ export function artifactRow(
       notes: f.notes ?? [],
     },
   })
-  if (held) {
+  if (f.hold !== undefined) candidate.heldBecause = f.hold
+  else if (recent) {
     const since =
       f.hours === undefined
         ? ''

@@ -58,7 +58,7 @@ const clients = new WeakMap<CommandRunner, AsyncGit>()
 const defaultClient = new AsyncGit('.')
 
 /** The git client for `dir`, on the run's runner. */
-function gitAt({ git }: Pick<SearchEnv, 'git'>, dir: string): AsyncGit {
+export function gitAt({ git }: Pick<SearchEnv, 'git'>, dir: string): AsyncGit {
   if (git === undefined) return defaultClient.at(dir)
   const client =
     clients.get(git) ?? new AsyncGit(dir, { backend: cliBackend({ runner: asAsync(git) }) })
@@ -67,7 +67,7 @@ function gitAt({ git }: Pick<SearchEnv, 'git'>, dir: string): AsyncGit {
 }
 
 /** What every git call of a hook is given. */
-const gitCall = (ctx: Pick<Ctx, 'signal'>) => ({
+export const gitCall = (ctx: Pick<Ctx, 'signal'>) => ({
   signal: ctx.signal,
   timeoutMs: GIT_LIMIT_MS,
 })
@@ -157,7 +157,7 @@ const walkFolder = (env: SearchEnv, dir: string): Promise<Walked> =>
   walk(env, [dir], { maxDepth: DEFAULT_MAX_DEPTH, skip: ['node_modules'] })
 
 /** The first few of `names`, and how many more there are. */
-const someOf = (names: readonly string[]): string =>
+export const someOf = (names: readonly string[]): string =>
   names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
 
 /** Why a walk of a folder of checkouts may have missed one; empty when it read all of it. */

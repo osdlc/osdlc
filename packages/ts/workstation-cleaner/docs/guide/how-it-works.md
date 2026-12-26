@@ -254,7 +254,7 @@ the public plugin entry (k-public-api) will offer.
 | Plugin | Proposes | Objects | Deletes with |
 | --- | --- | --- | --- |
 | `git` | worktrees (paths) and local branches (refs, `at` the repository), from repo-cleaner's sweep | repo-cleaner's blockers as `refuse`, its risks as `protest` | repo-cleaner's `removeCandidate`; with the [`archive` option](../../README.md#the-git-plugin), an archive push first |
-| `cargo` | `target/` at the top of a checkout or beside a `Cargo.toml` in it, idle for `idleHours`, with a `CACHEDIR.TAG`; `target/*/incremental` where incremental builds are off | any busy process in the checkout, or an unreadable process table; a path leading out of its checkout | `kit.remove`, after reading the project again |
+| `cargo` | `target/` at the top of a checkout or beside a `Cargo.toml` in it, idle for `idleHours`, with a `CACHEDIR.TAG` or [other proof that cargo filled it](../../README.md#a-target-cargo-did-not-mark); `target/*/incremental` where incremental builds are off | any busy process in the checkout, or an unreadable process table; a path leading out of its checkout; an unmarked `target/` with files git tracks | `kit.remove`, after reading the project again |
 | `node` | `node_modules` of a linked worktree idle for `idleHours` | any busy process in the worktree | `kit.remove`, after reading the worktree again |
 | `orca` | `orca-record` refs for records whose folder is gone, held | notes, `orca-agent-active`, `orca-terminal-unverifiable`, `close-terminals`, `orca-unreachable` on `git`'s worktrees | `orca worktree rm` on a record; `prepare` closes terminals, `deleted` forgets the record after `git` removed the folder |
 

@@ -829,6 +829,162 @@ describe('a target/ below the top of a checkout', () => {
   })
 })
 
+describe('a target/ cargo did not mark', () => {
+  /** A project git ignores the `target/` of, which cargo filled but did not mark. */
+  function unmarked(hoursOld = 72): { root: string; dir: string } {
+    const root = repo()
+    put(join(root, 'Cargo.toml'), hoursOld, '[package]\n')
+    writeFileSync(join(root, '.gitignore'), '/target\n')
+    const dir = target(root, hoursOld, false)
+    put(join(dir, '.rustc_info.json'), hoursOld, '{}')
+    put(join(dir, 'package', 'a-0.1.0.crate'), hoursOld)
+    return { root, dir }
+  }
+
+  test('is a candidate when cargo filled it, git ignores it and it holds nothing else', async () => {
+    const { root, dir } = unmarked()
+    const plugin = cargoPlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    expect(s.candidates).toEqual([
+      expect.objectContaining({
+        path: dir,
+        costDescription: 'rebuild',
+        why: 'nothing in it changed for 72 hours (threshold 24); it has no CACHEDIR.TAG, but cargo built into it',
+      }),
+    ])
+    expect(s.candidates[0]!.held).toBeUndefined()
+    expect(s.objections).toEqual([])
+    const receipt = await clean(plan(s), [plugin], ctxOf(root))
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  test.each<[string, (at: { root: string; dir: string }) => void, RegExp]>([
+    [
+      'no .rustc_info.json',
+      ({ dir }) => rmSync(join(dir, '.rustc_info.json')),
+      /it has no \.rustc_info\.json/,
+    ],
+    [
+      'no fingerprints',
+      ({ dir }) => rmSync(join(dir, 'debug', '.fingerprint'), { recursive: true }),
+      /no profile in it has a \.fingerprint folder/,
+    ],
+    [
+      'something cargo does not write',
+      ({ dir }) => put(join(dir, 'notes', 'a.md'), 72),
+      /it holds notes, which cargo does not write/,
+    ],
+    [
+      'no ignore rule',
+      ({ root }) => rmSync(join(root, '.gitignore')),
+      /git does not ignore all of it/,
+    ],
+  ])('with %s it is held for review, and runs when picked', async (_, change, why) => {
+    const at = unmarked()
+    change(at)
+    const plugin = cargoPlugin(options())
+    const s = await survey([plugin], ctxOf(at.root))
+    const [row] = s.candidates
+    expect(row).toMatchObject({ path: at.dir, held: true })
+    expect(row!.heldBecause).toMatchObject({
+      title: CARGO_LEGEND['held:unmarked']!.title,
+      why: expect.stringMatching(why),
+    })
+    expect(row!.heldBecause!.todo).toContainEqual(
+      expect.objectContaining({ flag: `--pick ${row!.id}` }),
+    )
+    expect((await clean(plan(s), [plugin], ctxOf(at.root))).steps).toEqual([])
+    expect(existsSync(at.dir)).toBe(true)
+    const picked = await clean(plan(s, { pick: [row!.id] }), [plugin], ctxOf(at.root))
+    expect(picked.status).toBe('complete')
+    expect(existsSync(at.dir)).toBe(false)
+  })
+
+  test('files git tracks as Target/ are in it too, on a disk that ignores case', async () => {
+    const { root } = unmarked()
+    const empty = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
+    sh(root, ['update-index', '--add', '--cacheinfo', `100644,${empty},Target/notes.md`])
+    expect((await cargo(root)).refused).toEqual([
+      expect.objectContaining({ code: 'tracked-files' }),
+    ])
+  })
+
+  test('with files git tracks in it, it is refused even when picked', async () => {
+    const { root, dir } = unmarked()
+    sh(root, ['add', '-f', 'target/package/a-0.1.0.crate'])
+    const plugin = cargoPlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    expect(s.objections).toEqual([
+      expect.objectContaining({
+        level: 'refuse',
+        code: 'tracked-files',
+        reason: 'git tracks files in it, such as target/package/a-0.1.0.crate',
+        explain: expect.objectContaining({ title: CARGO_LEGEND['tracked-files']!.title }),
+      }),
+    ])
+    const receipt = await clean(plan(s, { pick: [s.candidates[0]!.id] }), [plugin], ctxOf(root))
+    expect(receipt.steps).toEqual([])
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  test('with a git that does not answer it is refused', async () => {
+    const { root } = unmarked()
+    const real = spawnRunner('git')
+    const git = {
+      ...real,
+      run: (argv: string[], o: Parameters<CommandRunner['run']>[1]) =>
+        argv.includes('ls-files')
+          ? { exitCode: 128, stdout: '', stderr: 'fatal: index file corrupt' }
+          : real.run(argv, o),
+    } as CommandRunner
+    expect((await cargo(root, { git })).refused).toEqual([
+      expect.objectContaining({ code: 'git-unknown' }),
+    ])
+  })
+
+  test('is no candidate when it is only named target, or has no Cargo.toml beside it', async () => {
+    const root = repo()
+    put(join(root, 'Cargo.toml'), 72)
+    writeFileSync(join(root, '.gitignore'), 'target\n')
+    put(join(root, 'target', 'debug', 'report.csv'), 72)
+    put(join(root, 'target', 'package', 'a.zip'), 72)
+    expect((await cargo(root)).candidates).toEqual([])
+    const { root: other } = unmarked()
+    rmSync(join(other, 'Cargo.toml'))
+    expect((await cargo(other)).candidates).toEqual([])
+  })
+
+  test('is dated by everything in it, not by its fingerprints alone', async () => {
+    const { root, dir } = unmarked()
+    put(join(dir, 'package', 'b-0.1.0.crate'), 2)
+    expect((await cargo(root)).candidates).toEqual([])
+    expect((await cargo(root, { idleHours: 1 })).candidates).toHaveLength(1)
+  })
+
+  test('out of time it is unmeasured, and a process in the checkout refuses it', async () => {
+    const { root } = unmarked()
+    const slow = await cargo(root, { clock: spent() })
+    expect(slow.candidates).toEqual([expect.objectContaining({ unmeasured: true })])
+    const busy = await cargo(root, {
+      probe: probeOf([{ pid: 3, command: 'rustc' } as ProcessHolder]),
+    })
+    expect(busy.refused).toEqual([expect.objectContaining({ code: 'live-process' })])
+  })
+
+  test('delete keeps one git has started to track, or that has gained a stranger, since the survey', async () => {
+    const { root, dir } = unmarked()
+    const plugin = cargoPlugin(options())
+    const [row] = (await survey([plugin], ctxOf(root))).candidates
+    put(join(dir, 'notes', 'a.md'), 72)
+    await expect(plugin.delete!(row!, ctxOf(root))).rejects.toThrow()
+    rmSync(join(dir, 'notes'), { recursive: true })
+    sh(root, ['add', '-f', 'target/debug'])
+    await expect(plugin.delete!(row!, ctxOf(root))).rejects.toThrow(/git tracks files in it/)
+    expect(existsSync(dir)).toBe(true)
+  })
+})
+
 describe('the contract suite', () => {
   test('cargo keeps the contract for a nested project under a folder of checkouts', async () => {
     const root = tmp('workstation-cleaner-dev-')
