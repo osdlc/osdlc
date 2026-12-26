@@ -2212,6 +2212,254 @@
               "lazy": false
             }
           ]
+        },
+        {
+          "name": "a list item of definitions only continues past two blank lines",
+          "input": {
+            "source": "- [a]: /u\n\n\n  x\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lazy table header with spaces before its pipe has an empty cell first",
+          "input": {
+            "source": "> x\n | a |\n> |-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lazy table header with a tab before its pipe matches one more delimiter cell",
+          "input": {
+            "source": "> x\n\t| b |\n> -|-\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "table-header",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "definitions in the paragraph above a table header are definitions",
+          "input": {
+            "source": "[a]: /u\n| a |\n|-|\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "U+0000 may be in a link destination",
+          "input": {
+            "source": "[a]: /u\u0000x\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a self-closing pre tag starts an HTML block",
+          "input": {
+            "source": "<pre/>\nx\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a blank line in a fence that ends with its list item is fenced code",
+          "input": {
+            "source": "+ ```\n\nx\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
         }
       ]
     }

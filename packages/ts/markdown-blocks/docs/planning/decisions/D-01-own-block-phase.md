@@ -73,14 +73,23 @@ fences, HTML tags, definitions, headings, breaks):
 markdown-rs 1.0.0 panicked on 7 of the 3,000 generated documents (5 distinct
 inputs, all at `to_mdast.rs:1817`). One of them is `* ```<x-y>\n\n1. \n`.
 Separately, the commonmark.js comparison over 90,000 more generated documents
-found no difference from our block phase.
+found no difference from our block phase. Those documents did not combine a
+list item of definitions only with two blank lines. The Fable review of the
+pull request did, over about a million documents, and found that case (35 of
+80,000 definition-heavy documents) and a U+0000 in a link destination. Both are
+fixed, and the suite's `classify` section has a case for each.
 
 **GFM tables against cmark-gfm** (the `cmarkgfm` 2025.10.22 binding, with
 `tables` on). Documents were built from table fragments: header and delimiter
 rows, pipes, escaped pipes, quotes, list markers and indentation. They were
 compared on which lines are table headers, delimiter rows and body rows, read
 from cmark-gfm's `data-sourcepos` on `tr` in `thead` and `tbody`. Documents
-where cmark-gfm reports a position of `0:0` were left out. In the two runs
+where cmark-gfm reports a position of `0:0` were left out. It reports one
+whenever paragraph text comes before the header, so that shape was not
+compared. The Fable review compared it by the rendered `th` and `td` text, and
+found two cases there: a lazy header line with spaces before its pipe, now
+fixed, and definitions above a header, a departure
+[SPEC.md](../../../../../conformance/markdown-blocks/SPEC.md) states. In the two runs
 (19,426 and 29,078 documents), 9 documents differed in each. In every one,
 cmark-gfm reports the header one line early when paragraph text comes before
 it in a list item. The rendered `th` text shows the header is the line this
@@ -125,7 +134,8 @@ those parsers' HTML.
   `unicode-id`. Our block phase is about 1,500 lines of TypeScript and 1,900 of Rust,
   and 64 KB of built JavaScript.
 - **Our own is checked against the reference implementations.** It agrees with
-  commonmark.js, the spec author's reference parser, on every document tried.
+  commonmark.js, the spec author's reference parser, on every document tried
+  once the two cases the pull request's review found were fixed.
   It agrees with micromark on every spec example, which the committed test
   runs. Tables were checked against cmark-gfm, and the two twins agreed on
   30,000 generated documents, tables, frontmatter, CRLF and `skill-export`
@@ -135,9 +145,11 @@ those parsers' HTML.
 
 ## Consequences
 
-- The package owns its correctness. The suite's `commonmark` section, the
-  micromark test, and the comparison method above are how it stays right. A
-  new spec version means a new `spec.txt` and a regenerated suite.
+- The package owns its correctness. The suite, the micromark test and the
+  timed tests keep it right. The comparisons above were run once, while the
+  package was written; their scripts are not committed, and this record holds
+  their method and numbers. A new spec version means a new `spec.txt` and a
+  regenerated suite.
 - There are no parser upgrades to track, but no parser fixes come for free
   either.
 - The micromark test is a dev dependency only. Where micromark is known to

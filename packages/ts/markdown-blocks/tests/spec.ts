@@ -40,7 +40,8 @@ const FENCE = '`'.repeat(32)
 
 /** Every example of the spec, with `→` turned back into a tab. */
 export function specExamples(): SpecExample[] {
-  const lines = readFileSync(SPEC_PATH, 'utf8').split('\n')
+  // A checkout with CRLF line endings must find the same examples.
+  const lines = readFileSync(SPEC_PATH, 'utf8').split(/\r?\n/)
   const examples: SpecExample[] = []
   let section = ''
   for (let i = 0; i < lines.length; i++) {
@@ -61,4 +62,11 @@ export function specExamples(): SpecExample[] {
     })
   }
   return examples
+}
+
+/** The spec's version, from its front matter: `version: '0.31.2'`. */
+export function specVersion(): string {
+  const version = /^version: '([^']+)'$/m.exec(readFileSync(SPEC_PATH, 'utf8'))?.[1]
+  if (version === undefined) throw new Error(`${SPEC_PATH} names no version`)
+  return version
 }

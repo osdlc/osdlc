@@ -69,6 +69,12 @@ interface Block {
   lines: number[]
   /** A paragraph's line texts, past their leading spaces and tabs. */
   texts: string[]
+  /**
+   * For each of a paragraph's lines, whether it is a lazy line with spaces or
+   * tabs before its text. cmark-gfm keeps those in the paragraph, so a table
+   * header there that starts with `|` has an empty cell before the pipe.
+   */
+  lazyIndent: boolean[]
   /** How many of a paragraph's lines are link reference definitions so far. */
   consumed: number
   /**
@@ -102,6 +108,7 @@ function newBlock(type: BlockType, parent: Block | null): Block {
     htmlType: 0,
     lines: [],
     texts: [],
+    lazyIndent: [],
     consumed: 0,
     tableTried: false,
   }
@@ -277,8 +284,10 @@ class BlockParser {
   private finalize(block: Block): void {
     this.close(block)
     if (block.type === 'paragraph') {
+      // A paragraph of definitions only still counts as its item's child, as
+      // in commonmark.js, which drops it only once the document is read: a
+      // second blank line after `- [a]: /u` does not end the item.
       this.resolveDefinitions(block)
-      if (block.consumed === block.lines.length) block.parent!.children--
     } else if (block.type === 'code_block' && !block.fenced) {
       // Blank lines after indented code are not part of it.
       for (let i = block.lines.length - 1; i >= 0; i--) {
@@ -330,6 +339,7 @@ class BlockParser {
   private addParagraphLine(block: Block, lazy: boolean): void {
     block.lines.push(this.lineIndex)
     block.texts.push(this.line.slice(this.offset))
+    block.lazyIndent.push(lazy && this.offset > this.contentStart)
     this.record('paragraph', block, lazy)
   }
 
@@ -478,7 +488,6 @@ class BlockParser {
   }
 
   private listItemStart(container: Block): 0 | 1 | 2 {
-    if (this.indented && container.type !== 'list') return 0
     if (this.indent >= CODE_INDENT) return 0
     const s = this.line
     const marker = listMarker(s, this.nextNonspace)
@@ -549,13 +558,16 @@ class BlockParser {
     if (container.lines.length === container.consumed || container.tableTried) return 0
     const cells = delimiterRowCells(this.line, this.nextNonspace)
     if (cells === 0) return 0
-    if (rowCells(container.texts.at(-1)!, 0) !== cells) {
+    const header = container.texts.at(-1)!
+    const indentCell = container.lazyIndent.at(-1)! && header.startsWith('|') ? 1 : 0
+    if (rowCells(header, 0) + indentCell !== cells) {
       container.tableTried = true
       return 0
     }
     this.closeUnmatchedBlocks()
-    const header = container.lines.pop()!
+    const headerLine = container.lines.pop()!
     container.texts.pop()
+    container.lazyIndent.pop()
     if (container.lines.length > container.consumed) {
       this.finalize(container)
     } else {
@@ -564,7 +576,7 @@ class BlockParser {
       this.tip = container.parent!
     }
     const table = this.addChild('table')
-    const record = this.records[header]!
+    const record = this.records[headerLine]!
     record.kind = 'table-header'
     record.block = table
     this.startKind = 'table-delimiter'

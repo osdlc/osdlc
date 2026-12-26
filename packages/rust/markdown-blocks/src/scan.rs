@@ -130,8 +130,6 @@ pub(crate) fn list_marker(s: &[u8], from: usize) -> Option<ListMarker> {
     (next >= s.len() || is_space_or_tab(s[next])).then_some(marker)
 }
 
-// HTML blocks ---------------------------------------------------------------
-
 const RAW_TAGS: [&[u8]; 4] = [b"script", b"pre", b"textarea", b"style"];
 
 const BLOCK_TAGS: [&[u8]; 62] = [
@@ -358,8 +356,6 @@ pub(crate) fn html_block_ends(line: &[u8], kind: u8) -> bool {
     }
 }
 
-// Link reference definitions ------------------------------------------------
-
 /// Spaces and tabs, at most one line ending, then spaces and tabs.
 fn spnl(s: &[u8], from: usize) -> usize {
     let i = skip_space_or_tab(s, from);
@@ -430,7 +426,8 @@ fn link_destination_end(s: &[u8], from: usize) -> Option<usize> {
             }
             depth -= 1;
             i += 1;
-        } else if b <= b' ' || b == 0x7F {
+        } else if (b <= b' ' && b != 0) || b == 0x7F {
+            // The spec reads U+0000 as U+FFFD, which a destination may hold.
             break;
         } else {
             i += 1;
@@ -491,8 +488,6 @@ pub(crate) fn link_reference_definition_end(s: &[u8], from: usize) -> Option<usi
     }
     line_end(s, dest_end)
 }
-
-// GFM tables ----------------------------------------------------------------
 
 /// How many cells the row `s[from..]` has, as cmark-gfm counts them: past an
 /// opening pipe and the spaces after it, each run of text and each pipe that

@@ -5,7 +5,8 @@
 //! The TypeScript package is the family's reference: its generator writes
 //! every `expect`. A case added on either side goes in the suite, never in one
 //! package's own tests. Every section and every case runs here, unless the
-//! case names another platform or skips this language. The suite's files must
+//! case names another platform. A case that skips this language still runs, and
+//! fails when it passes, so the skip goes with the fix. The suite's files must
 //! be exactly [`SECTIONS`], and a case key or input key this test does not
 //! know fails it, whether or not the case runs.
 //!
@@ -118,9 +119,6 @@ fn run(section: &str, input: &Value) -> Value {
 }
 
 fn runs_here(case: &Value) -> bool {
-    if case.get("skip").and_then(|s| s.get("rust")).is_some() {
-        return false;
-    }
     case.get("platforms").is_none_or(|p| {
         p.as_array()
             .expect("platforms is an array")
@@ -183,12 +181,35 @@ fn every_case_conforms() {
                 );
             }
             let expect = case.get("expect").expect("every case has expect");
+            // A skip names a language and says why.
+            let mut skipped = None;
+            for (language, reason) in case
+                .get("skip")
+                .map(|s| s.as_object().expect("skip is an object").clone())
+                .unwrap_or_default()
+            {
+                assert!(
+                    language == "ts" || language == "rust",
+                    "{name}: skip names {language}"
+                );
+                let reason = reason.as_str().unwrap_or_default().trim().to_owned();
+                assert!(!reason.is_empty(), "{name}: a skip without a reason");
+                if language == "rust" {
+                    skipped = Some(reason);
+                }
+            }
             if !runs_here(case) {
                 continue;
             }
             ran += 1;
             let got = run(section, input);
-            if &got != expect {
+            // A skipped case still runs, and fails when it passes, so the skip
+            // goes with the fix.
+            if skipped.is_some() {
+                if &got == expect {
+                    failures.push(format!("{section}: {name} passes; remove its skip"));
+                }
+            } else if &got != expect {
                 failures.push(format!(
                     "{section}: {name}\n  expect {expect}\n  got    {got}"
                 ));

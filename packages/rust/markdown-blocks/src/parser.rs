@@ -81,6 +81,10 @@ struct Block {
     lines: Vec<usize>,
     /// A paragraph's line texts, past their leading spaces and tabs.
     texts: Vec<String>,
+    /// For each of a paragraph's lines, whether it is a lazy line with spaces
+    /// or tabs before its text. cmark-gfm keeps those in the paragraph, so a
+    /// table header there that starts with `|` has an empty cell before the pipe.
+    lazy_indent: Vec<bool>,
     /// How many of a paragraph's lines are link reference definitions so far.
     consumed: usize,
     /// Whether a delimiter row followed this paragraph and did not match its
@@ -105,6 +109,7 @@ impl Block {
             html_type: 0,
             lines: Vec::new(),
             texts: Vec::new(),
+            lazy_indent: Vec::new(),
             consumed: 0,
             table_tried: false,
         }
@@ -366,15 +371,10 @@ impl<'a> BlockParser<'a> {
     fn finalize(&mut self, block: BlockId) {
         self.close(block);
         match self.blocks[block].kind {
-            BlockType::Paragraph => {
-                self.resolve_definitions(block);
-                let b = &self.blocks[block];
-                if b.consumed == b.lines.len()
-                    && let Some(parent) = b.parent
-                {
-                    self.blocks[parent].children -= 1;
-                }
-            }
+            // A paragraph of definitions only still counts as its item's child,
+            // as in commonmark.js, which drops it only once the document is
+            // read: a second blank line after `- [a]: /u` does not end the item.
+            BlockType::Paragraph => self.resolve_definitions(block),
             BlockType::CodeBlock if !self.blocks[block].fenced => {
                 // Blank lines after indented code are not part of it.
                 for &line in self.blocks[block].lines.iter().rev() {
@@ -428,9 +428,11 @@ impl<'a> BlockParser<'a> {
     /// Adds the line, from the current offset, to a paragraph.
     fn add_paragraph_line(&mut self, block: BlockId, lazy: bool) {
         let text = String::from_utf8_lossy(&self.line[self.offset..]).into_owned();
+        let indent = lazy && self.offset > self.content_start;
         let b = &mut self.blocks[block];
         b.lines.push(self.line_index);
         b.texts.push(text);
+        b.lazy_indent.push(indent);
         self.record(LineKind::Paragraph, block, lazy);
     }
 
@@ -629,7 +631,7 @@ impl<'a> BlockParser<'a> {
 
     fn list_item_start(&mut self, container: BlockId) -> Step {
         let container_kind = self.blocks[container].kind;
-        if (self.indented && container_kind != BlockType::List) || self.indent >= CODE_INDENT {
+        if self.indent >= CODE_INDENT {
             return Step::None;
         }
         let s = self.line;
@@ -723,7 +725,10 @@ impl<'a> BlockParser<'a> {
             return Step::None;
         }
         let header_text = b.texts.last().expect("a paragraph line");
-        if row_cells(header_text.as_bytes(), 0) != cells {
+        let indent_cell = usize::from(
+            *b.lazy_indent.last().expect("a paragraph line") && header_text.starts_with('|'),
+        );
+        if row_cells(header_text.as_bytes(), 0) + indent_cell != cells {
             self.blocks[container].table_tried = true;
             return Step::None;
         }
@@ -731,6 +736,7 @@ impl<'a> BlockParser<'a> {
         let b = &mut self.blocks[container];
         let header = b.lines.pop().expect("a paragraph line");
         b.texts.pop();
+        b.lazy_indent.pop();
         if b.lines.len() > b.consumed {
             self.finalize(container);
         } else {

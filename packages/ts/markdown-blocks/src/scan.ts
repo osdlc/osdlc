@@ -123,8 +123,6 @@ export function listMarker(s: string, at: number): ListMarker | null {
   return next >= s.length || isSpaceOrTab(s.charCodeAt(next)) ? marker : null
 }
 
-// HTML blocks --------------------------------------------------------------
-
 const RAW_TAGS = ['script', 'pre', 'textarea', 'style']
 
 const BLOCK_TAGS = new Set([
@@ -342,8 +340,6 @@ export function htmlBlockEnds(line: string, kind: number): boolean {
   }
 }
 
-// Link reference definitions -----------------------------------------------
-
 /** Spaces and tabs, at most one line ending, then spaces and tabs. */
 function spnl(s: string, at: number): number {
   let i = skipSpaceOrTab(s, at)
@@ -399,7 +395,8 @@ function linkDestinationEnd(s: string, at: number): number {
       if (depth === 0) break
       depth--
       i++
-    } else if (code <= 32 || code === 127) {
+    } else if ((code <= 32 && code !== 0) || code === 127) {
+      // The spec reads U+0000 as U+FFFD, which a destination may hold.
       break
     } else {
       i++
@@ -452,8 +449,6 @@ export function linkReferenceDefinitionEnd(s: string, at: number): number {
   }
   return lineEnd(s, destEnd)
 }
-
-// GFM tables ----------------------------------------------------------------
 
 /** The text of `s[at..]` with spaces and tabs off both ends, and the pipe that opens and closes a row. */
 function rowBody(s: string, at: number): { start: number; end: number } {

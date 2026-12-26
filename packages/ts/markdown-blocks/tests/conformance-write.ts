@@ -15,7 +15,7 @@ import { join } from 'node:path'
 
 import { SECTION_FILES, SUITE_DIR, readSuiteFiles, run } from './conformance.ts'
 import type { SectionName, SuiteCase, SuiteFile } from './conformance.ts'
-import { BLOCK_SECTIONS, specExamples } from './spec.ts'
+import { BLOCK_SECTIONS, specExamples, specVersion } from './spec.ts'
 
 const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as {
   version: string
@@ -29,8 +29,7 @@ const commonmark: SuiteFile = {
   referenceVersion: pkg.version,
   sections: {
     commonmark: {
-      description:
-        "Each example of the CommonMark 0.31.2 spec's block-structure sections (Tabs, Precedence, the leaf blocks, the container blocks), with GFM tables and frontmatter off. `expect` holds one entry for each line: its kind, its containers outermost first, `content_start` (an offset into the line, in ASCII characters) and `lazy`.",
+      description: `Each example of the CommonMark ${specVersion()} spec's block-structure sections (Tabs, Precedence, the leaf blocks, the container blocks), with GFM tables and frontmatter off. \`expect\` holds one entry for each line: its kind, its containers outermost first, \`content_start\` (an offset into the line, in ASCII characters) and \`lazy\`.`,
       cases: specExamples()
         .filter((e) => BLOCK_SECTIONS.includes(e.section))
         .map((e) => ({

@@ -1,6 +1,6 @@
 /**
- * What the suite cannot hold: object identity, UTF-16 offsets, and the
- * generator's laziness about its input.
+ * What the suite cannot hold: object identity, UTF-16 offsets, and deep
+ * containers. tests/linear.test.ts times the inputs that were once slow.
  */
 import { expect, test } from 'vitest'
 
@@ -26,10 +26,7 @@ test('a leading byte order mark is not part of the first line', () => {
   expect([first!.start, first!.text, first!.info.kind]).toEqual([1, '# a', 'atx-heading'])
 })
 
-test('deeply nested items stay fast', () => {
+test('every level of deeply nested items is a container', () => {
   const source = Array.from({ length: 1500 }, (_, i) => `${' '.repeat(i * 2)}- a`).join('\n')
-  const started = performance.now()
-  const info = classifyLines(source)
-  expect(info.at(-1)!.containers).toHaveLength(1500)
-  expect(performance.now() - started).toBeLessThan(5000)
+  expect(classifyLines(source).at(-1)!.containers).toHaveLength(1500)
 })

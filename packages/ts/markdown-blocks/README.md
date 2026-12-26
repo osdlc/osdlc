@@ -15,8 +15,10 @@ HTML or frontmatter, and each tends to grow its own rules for it. Those rules
 drift, and a regex per line cannot be right: a setext underline or a table's
 delimiter row is known only from the line after, lazy continuation lines
 depend on what came before, and `* * *` is a thematic break, not a list item.
-This library is one answer for all of them, checked against the CommonMark
-spec's examples, cmark-gfm and the Rust twin.
+This library is one answer for all of them. Its tests check it on the
+CommonMark spec's examples, against micromark, and against the Rust twin, and
+it was compared once with commonmark.js and cmark-gfm while it was written
+([D-01](./docs/planning/decisions/D-01-own-block-phase.md)).
 
 ## Install
 
