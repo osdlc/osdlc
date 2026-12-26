@@ -1,0 +1,126 @@
+---
+id: D-01
+type: decision
+state: accepted
+created: 2026-12-26
+---
+
+# D-01: Our own block phase, not a wrapper over a markdown parser
+
+## Decision
+
+Both twins implement CommonMark's block phase themselves, as commonmark.js
+does it. They depend on no markdown parser. GFM tables follow cmark-gfm's
+rules, and frontmatter and `skill-export` are our own. The TypeScript package
+keeps micromark (through `mdast-util-from-markdown`) as a dev dependency
+only. Its `tests/commonmark.test.ts` checks every CommonMark spec example
+against it.
+
+## Options weighed
+
+The [issue comment](https://github.com/osdlc/osdlc/issues/1671#issuecomment-8102185007)
+listed five options:
+
+- micromark with markdown-rs (crates.io `markdown`);
+- mdast (remark) with comrak;
+- markdown-it, which has no Rust twin;
+- pulldown-cmark, which has no TypeScript twin;
+- our own block phase.
+
+## What was measured
+
+Each parser's output was turned into the same per-line map: each line's leaf
+kind, and for each non-blank line its block quotes and list items, with the
+line each starts on.
+
+- Tree parsers: micromark, markdown-rs and comrak by their node positions,
+  commonmark.js by its source positions.
+- markdown-it by its tokens' `map`.
+- pulldown-cmark by `into_offset_iter`.
+
+Lines that are link reference definitions were left out of every comparison,
+since only some parsers report them. Two maps agree on a document when every
+other line matches.
+
+Three corpora were used. The tables below count, for each pair, how many
+documents the two agree on.
+
+**The CommonMark 0.31.2 spec's block-structure examples** (297, the suite's
+`commonmark` section):
+
+| vs | ours | commonmark.js | micromark | markdown-it | markdown-rs 1.0.0 | comrak 0.53 | pulldown-cmark 0.13 |
+|---|---|---|---|---|---|---|---|
+| ours | – | 297 | 297 | 297 | 297 | 272 | 237 |
+| micromark | 297 | 297 | – | 297 | 297 | 272 | 237 |
+| markdown-rs | 297 | 297 | 297 | 297 | – | 272 | 237 |
+| comrak | 272 | 272 | 272 | 272 | 272 | – | 240 |
+
+**The #1617 differences** (5 documents, the suite's first `classify` cases):
+our block phase, commonmark.js, markdown-it and markdown-rs get all 5.
+micromark misses one: it does not start an ordered list at 2 after indented
+code. comrak misses one: a fence inside an HTML block. pulldown-cmark's map
+matches on 1.
+
+**3,000 generated documents**, built from block markers (`>`, list markers,
+fences, HTML tags, definitions, headings, breaks):
+
+| vs | ours | commonmark.js | micromark | markdown-it | markdown-rs | comrak | pulldown-cmark |
+|---|---|---|---|---|---|---|---|
+| ours | – | 3000 | 2936 | 3000 | 2949 | 2795 | 2771 |
+| micromark | 2936 | 2936 | – | 2936 | 2920 | 2763 | 2733 |
+| markdown-rs | 2949 | 2949 | 2920 | 2949 | – | 2764 | 2732 |
+
+markdown-rs 1.0.0 panicked on 7 of the 3,000 generated documents (5 distinct
+inputs, all at `to_mdast.rs:1817`). One of them is `* ```<x-y>\n\n1. \n`.
+Separately, the commonmark.js comparison over 90,000 more generated documents
+found no difference from our block phase.
+
+The comrak and pulldown-cmark numbers measure line maps read from their
+positions. Part of the gap is how they report positions, not how they parse:
+cmark-gfm also reports some positions off by a line. They are not a judgment of
+those parsers' HTML.
+
+## Why
+
+- **The twin pair that fits best does not agree with itself.** micromark and
+  markdown-rs, one author's port of one design, agree on every spec example,
+  but differ on 80 of 3,000 generated documents (2.7%). Of the 3,000, markdown-rs agrees with commonmark.js on 2,949
+  and micromark on 2,936. The twins must agree byte for byte, so wrapping them would
+  mean patching their differences in two languages. That is what
+  `markdown-contract`'s `code_block_lines` already does to make comrak match
+  mdast, and what the issue set out to end.
+- **markdown-rs panics on valid input, and is quiet.** It has had no release
+  since 1.0.0 (2025-04-23). A panic inside a dependency is not something a
+  wrapper can fix.
+- **A wrapper would still be most of the work.** No parser gives the per-line
+  facts the package exists for: the container stack on every line,
+  `contentStart`, `lazy`, which blank lines belong to a block, table header,
+  delimiter and body rows, frontmatter, and the `skill-export` rules. A
+  wrapper builds those from positions, and the edge cases (lazy lines, blank
+  lines in containers, trailing blank lines after indented code) are where the
+  positions differ.
+- **Weight.** `markdown-link` has no dependencies on purpose, and its `Fences`
+  and lexer are meant to sit on this package. micromark with
+  `mdast-util-from-markdown` and the table and frontmatter extensions is 35 npm
+  packages and 3.3 MB installed. The `markdown` crate is 219 KB packed, plus
+  `unicode-id`. Our block phase is about 1,500 lines of TypeScript and 1,900 of Rust,
+  and 64 KB of built JavaScript.
+- **Our own is checked against the reference implementations.** It agrees with
+  commonmark.js, the spec author's reference parser, on every document tried.
+  It agrees with micromark on every spec example, which the committed test
+  runs. Tables were checked against cmark-gfm, and the two twins agreed on
+  30,000 generated documents, tables, frontmatter, CRLF and `skill-export`
+  included. Where the parsers disagree with one another, the family's
+  [SPEC.md](../../../../conformance/markdown-blocks/SPEC.md) says which one it
+  follows.
+
+## Consequences
+
+- The package owns its correctness. The suite's `commonmark` section, the
+  micromark test, and the comparison method above are how it stays right. A
+  new spec version means a new `spec.txt` and a regenerated suite.
+- There are no parser upgrades to track, but no parser fixes come for free
+  either.
+- The micromark test is a dev dependency only. Where micromark is known to
+  differ from the spec (above), the test does not reach those cases: the spec
+  examples do not hit them.
