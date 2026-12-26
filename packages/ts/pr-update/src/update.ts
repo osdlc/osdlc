@@ -373,9 +373,19 @@ export const result = z.object({
       "Present when git's rerere resolved conflicts in this update with a resolution recorded earlier in this run, by a PR that was pushed or at an earlier stop of this one (in a managed clone only): each path, which no resolver claims. `verify` is the only check of the replayed content.",
     ),
   repaired: z
-    .array(z.object({ kind: z.enum(['conflict', 'verify-failed']), note: z.string() }))
+    .array(
+      z.object({
+        kind: z.enum(['conflict', 'verify-failed']),
+        note: z.string(),
+        mode: z.enum(['new', 'resume', 'handoff']).optional(),
+        session: z.string().optional(),
+        stops: z.number().int().optional(),
+      }),
+    )
     .optional()
-    .describe('Present when the repair command fixed a problem in this update.'),
+    .describe(
+      "Present when a repair fixed a problem in this update. An entry for a rebase stop has `mode`: `new`, a session of its own; `resume`, a session kept for this PR's stops, with the agent's id for it in `session`; or `handoff`, one session that finished the rebase. `stops` is how many stops the entry covers.",
+    ),
   localCheckout: z
     .object({ updated: z.boolean(), detail: z.string() })
     .optional()
@@ -783,6 +793,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     repairOn: effectiveCfg.repair.on,
     onRebaseConflict: effectiveCfg.on_rebase_conflict,
     maxRebaseStops: effectiveCfg.repair.max_rebase_stops,
+    repairSession: effectiveCfg.repair.session,
     submodules: effectiveCfg.submodules,
     confirmPush,
   }

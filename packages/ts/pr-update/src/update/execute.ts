@@ -29,7 +29,8 @@
  * replay, and when the cache is emptied: `./rerere.ts`.
  *
  * With `on_rebase_conflict: repair`, a repository that refuses merges repairs
- * each stop instead, up to a cap, and never falls back to a merge.
+ * each stop instead, up to a cap, and never falls back to a merge. With
+ * `handoff`, one repair finishes the rebase itself (`./handoff.ts`).
  *
  * The caller decides the order. A stack must be updated parent first, because
  * updating a child before its parent is work that has to be redone as soon as
@@ -41,9 +42,9 @@
  * conflict an `apply` run would clear.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import {
   absolutePathEntries,
@@ -80,6 +81,7 @@ import {
 import { trackingRef } from '../tracking-ref.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
+import { checkHandoff, planHandoff } from './handoff.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
 import type {
   ConfirmPush,
@@ -90,6 +92,7 @@ import type {
   RepairKind,
   RepairRequest,
   RepairResult,
+  RepairSessionMode,
   RunVerb,
 } from '../ports.ts'
 import {
@@ -177,10 +180,13 @@ export interface UpdateSettings {
    * What a rebase does when the fixed resolvers cannot clear a stop: `merge`
    * (the default) retries the PR as a merge, `fail` reports it, and `repair`
    * calls `repair` at up to `maxRebaseStops` stops, then reports it.
+   * `handoff` calls it once, to finish the rebase itself.
    */
-  onRebaseConflict?: 'merge' | 'fail' | 'repair' | undefined
-  /** With `onRebaseConflict: 'repair'`, how many stops one rebase may repair. Absent means 3. */
+  onRebaseConflict?: 'merge' | 'fail' | 'repair' | 'handoff' | undefined
+  /** With `onRebaseConflict` `repair` or `handoff`, how many stops one rebase may repair. Absent means 3. */
   maxRebaseStops?: number | undefined
+  /** With `onRebaseConflict: 'repair'`, whether a PR's stops share one session. Absent means `new`. */
+  repairSession?: 'new' | 'resume' | undefined
   /** `pr_update.submodules`; see `submodules` in config.ts. Absent means `auto`. */
   submodules?: 'auto' | 'off' | undefined
   /**
@@ -196,6 +202,12 @@ export interface UpdateSettings {
 export interface Repaired {
   kind: RepairKind
   note: string
+  /** Set for a rebase stop: how the agent was used. */
+  mode?: RepairSessionMode
+  /** The agent's id of the session it kept, with `mode: 'resume'`. */
+  session?: string
+  /** Set for a rebase stop: how many stops this repair covers. */
+  stops?: number
 }
 
 /**
@@ -542,13 +554,17 @@ async function updateOneUnscoped(
   let rebaseRepaired: Repaired[] = []
   const rerere = opts.cache?.on === true
   if (strategy === 'rebase') {
-    const repairing = settings.onRebaseConflict === 'repair'
+    const handoff = settings.onRebaseConflict === 'handoff'
+    const repairing = handoff || settings.onRebaseConflict === 'repair'
     const attempt = await rebaseThroughRungs(git, base, settings, runVerb, opts.worktree, {
-      env: integrationEnv(rerere),
+      env: integrationEnv(rerere, handoff ? HANDOFF_REBASE : []),
       rerere,
       cache: opts.cache,
       repair: repairing ? repairOf(settings, 'conflict', opts.apply) : null,
       maxRepairs: settings.maxRebaseStops ?? 3,
+      // One id for this rebase, so a session is never carried to another PR.
+      session: settings.repairSession === 'resume' ? { id: randomUUID() } : undefined,
+      handoff: handoff ? integrationEnv(rerere, HANDOFF_SESSION) : null,
       target,
       // Each stop replays one commit. More stops than commits means git is
       // not making progress, and the loop would never end.
@@ -634,7 +650,8 @@ function conflictRequest(
  * Generated files tend to conflict on every commit that touches them. Clearing
  * only the first stop would leave exactly those files failing at the second.
  * A stop the resolvers cannot clear is repaired when `limits.repair` is set,
- * for at most `limits.maxRepairs` stops. Otherwise, or past that cap, it
+ * for at most `limits.maxRepairs` stops, or handed over with the rest of the
+ * rebase when `limits.handoff` is ({@link handOver}). Otherwise, or past that cap, it
  * aborts the rebase, leaves the worktree clean, and returns `stuck` for the
  * caller to merge or report.
  */
@@ -655,6 +672,10 @@ async function rebaseThroughRungs(
     upstream?: string | undefined
     repair: Repair | null
     maxRepairs: number
+    /** The session every stop's repair is asked to share (`repair.session: resume`). */
+    session?: { id: string } | undefined
+    /** The git environment of the first stop's repair when it finishes the rebase itself. */
+    handoff: Record<string, string> | null
     target: UpdateTarget
   },
 ): Promise<RebaseAttempt> {
@@ -674,6 +695,7 @@ async function rebaseThroughRungs(
   }
 
   const onto = baseLabel(limits.target, settings.remote)
+  const before = git.resolveRef('HEAD')
   const resolved: PathPlan[] = []
   const replayed: string[] = []
   const repaired: Repaired[] = []
@@ -715,18 +737,51 @@ async function rebaseThroughRungs(
       if (failure !== null) return failed(failure)
       if (needsHuman.length > 0 && limits.repair !== null) {
         const sha = git.resolveRef('REBASE_HEAD')
-        const res = await tryRepair(
-          git,
-          limits.repair,
-          conflictRequest(
-            limits.target,
-            worktree,
-            needsHuman,
-            sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
-          ),
+        const req = conflictRequest(
+          limits.target,
+          worktree,
+          needsHuman,
+          sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
         )
+        if (limits.handoff !== null) {
+          // The session stages only what it is asked to resolve, so what `rebuild` wrote is staged
+          // here, or git would not continue. The conflicted files it gets stay unmerged.
+          const stale = syncSubmodulesToIndex(git, worktree, settings)
+          if (stale !== null) return failed(stale, true)
+          try {
+            stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
+          } catch (e) {
+            return failed(`staging what the resolvers wrote: ${errorLine(e)}`)
+          }
+          const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.handoff)
+          if (!done.ok) {
+            const left = stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
+            // A rebase it finished wrongly is past aborting: put the scratch branch back.
+            if (before !== null) {
+              git.checkout(before, {
+                branch: scratchBranch(worktree),
+                resetBranch: true,
+                force: true,
+                noTrack: true,
+              })
+            }
+            return left
+          }
+          repaired.push({ kind: 'conflict', note: done.note, mode: 'handoff', stops: done.stops })
+          resolved.push(...plans.filter((p) => p.kind !== 'unclaimed'))
+          for (const path of stop.replayed) if (!replayed.includes(path)) replayed.push(path)
+          return { kind: 'done', resolved, replayed, repaired }
+        }
+        const res = await tryRepair(git, limits.repair, { ...req, session: limits.session })
         if (!res.ok) return stuck(needsHuman.map((c) => ({ path: c.path, why: res.reason })))
-        repaired.push({ kind: 'conflict', note: res.note })
+        repaired.push({
+          kind: 'conflict',
+          note: res.note,
+          ...(res.session === undefined
+            ? { mode: 'new' as const }
+            : { mode: 'resume' as const, session: res.session }),
+          stops: 1,
+        })
       }
       const stale = syncSubmodulesToIndex(git, worktree, settings)
       if (stale !== null) return failed(stale, true)
@@ -1124,6 +1179,24 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
 }
 
 /**
+ * Git config of a rebase that may be handed over: the backend that writes the todo list
+ * `planHandoff` reads, and a list of plain picks, whatever the repository's own config says.
+ */
+const HANDOFF_REBASE = [
+  ['rebase.backend', 'merge'],
+  ['rebase.updateRefs', 'false'],
+  ['rebase.rebaseMerges', 'false'],
+] as const
+
+/**
+ * Git config of the session that finishes one. By default git takes the lines of a stopped
+ * commit's message that start with `#` for comments and removes them; `scissors` keeps them. It
+ * also tidies the blank lines and trailing spaces of the messages replayed after the stop, which
+ * git otherwise leaves alone, and cuts a message at a scissors line of its own.
+ */
+const HANDOFF_SESSION = [['commit.cleanup', 'scissors']] as const
+
+/**
  * The environment of the git calls that integrate the base and record a resolution: the rebase
  * and each `--continue`, the merge, its abort and its resolution commit. `targetGitEnv`, which
  * turns rerere off, with rerere turned back on when `rerere` is set, whatever the repository's
@@ -1143,17 +1216,22 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
  * the person's own `rr-cache/` and rerere config are never used, and no `rr-cache/` is made
  * there. A rehearsal records nothing, so it is off everywhere, and may report a conflict that an
  * `--apply` run in a clone clears with a resolution recorded earlier in that run.
+ *
+ * `extra` is git config on top ({@link HANDOFF_REBASE}, {@link HANDOFF_SESSION}).
  */
-function integrationEnv(rerere: boolean): Record<string, string> {
-  return targetGitEnv(
-    process.env,
-    rerere
-      ? [
+function integrationEnv(
+  rerere: boolean,
+  extra: readonly (readonly [key: string, value: string])[] = [],
+): Record<string, string> {
+  return targetGitEnv(process.env, [
+    ...extra,
+    ...(rerere
+      ? ([
           ['rerere.enabled', 'true'],
           ['rerere.autoUpdate', 'false'],
-        ]
-      : [],
-  )
+        ] as const)
+      : []),
+  ])
 }
 
 /**
@@ -1374,6 +1452,19 @@ function dirtyFiles(git: Git, worktree: string): Map<string, string> {
   return out
 }
 
+/**
+ * `git add .` without `left`, each file by name. An exclude pathspec does not do it for a file in
+ * conflict: a recent git (2.56, not 2.43) stages it all the same, conflict markers included. The
+ * names go in batches, since Windows limits the length of a command line.
+ */
+function stageAllBut(git: Git, left: ReadonlySet<string>): void {
+  const paths = git
+    .statusEntries()
+    .filter((e) => e.y !== ' ' && !left.has(e.path))
+    .map((e) => `:(literal)${e.path}`)
+  for (let i = 0; i < paths.length; i += 100) git.add(paths.slice(i, i + 100))
+}
+
 /** Paths whose content differs between two {@link dirtyFiles} snapshots. */
 function touchedSince(before: Map<string, string>, after: Map<string, string>): string[] {
   const touched = [...after].filter(([path, hash]) => before.get(path) !== hash).map(([p]) => p)
@@ -1388,7 +1479,9 @@ async function tryRepair(
   git: Git,
   repair: Repair,
   req: RepairRequest,
-): Promise<{ ok: true; note: string } | { ok: false; reason: string }> {
+): Promise<
+  { ok: true; note: string; session?: string | undefined } | { ok: false; reason: string }
+> {
   const headBefore = git.resolveRef('HEAD')
   const refsBefore = refNames(git)
   const dirtyBefore = dirtyFiles(git, req.worktree)
@@ -1418,7 +1511,7 @@ async function tryRepair(
   const touched = [
     ...new Set([...req.paths, ...touchedSince(dirtyBefore, dirtyFiles(git, req.worktree))]),
   ]
-  if (touched.length === 0) return { ok: true, note: res.note }
+  if (touched.length === 0) return { ok: true, note: res.note, session: res.session }
   // A file that already had marker-like lines at HEAD (a fixture, a doc) is
   // not a conflict the repair left behind. Only a `conflict` repair is
   // responsible for such files. HEAD is the commit before the repair (checked
@@ -1440,7 +1533,82 @@ async function tryRepair(
   if (untracked.length > 0) git.add(untracked, { intentToAdd: true })
   const check = git.diffCheck({ paths: touched })
   if (!check.ok) return rejected(`left \`git diff --check\` errors: ${firstLine(check.output)}`)
-  return { ok: true, note: res.note }
+  return { ok: true, note: res.note, session: res.session }
+}
+
+/**
+ * Put the message of the commit a rebase stopped at back to the commit's own. git wrote it before
+ * the session's `commit.cleanup` applied, so its list of conflicts has no scissors line above it,
+ * and a recent git (2.56, not 2.43) would keep the list in the commit. Later stops are the
+ * session's. It goes in the file `rebase --continue` reads and in the one `git commit` does, and
+ * git writes both, so that a message that is not valid UTF-8 is not decoded on the way.
+ */
+function restoreMessage(git: Git, worktree: string): void {
+  const encoding = git.configGet('i18n.commitEncoding') ?? 'UTF-8'
+  for (const name of ['rebase-merge/message', 'MERGE_MSG']) {
+    const file = resolve(worktree, git.gitPath(name))
+    const how = ['--no-show-signature', `--encoding=${encoding}`, '--format=format:%B']
+    git.rawChecked(['log', '-1', ...how, `--output=${file}`, 'REBASE_HEAD'])
+  }
+}
+
+/**
+ * Give the rebase stopped in `req.worktree` to one repair, which finishes it with git, and accept
+ * the history it leaves only when `checkHandoff` does. `env` is its git environment
+ * (`integrationEnv` with {@link HANDOFF_SESSION}): hooks off, and rerere as for any other stop.
+ */
+async function handOver(
+  git: Git,
+  repair: Repair,
+  req: RepairRequest,
+  maxStops: number,
+  env: Record<string, string>,
+): Promise<{ ok: true; note: string; stops: number } | { ok: false; reason: string }> {
+  let plan: ReturnType<typeof planHandoff>
+  try {
+    plan = planHandoff(git, req.worktree, scratchBranch(req.worktree))
+    if (!('problem' in plan)) restoreMessage(git, req.worktree)
+  } catch (e) {
+    return { ok: false, reason: `the rebase cannot be handed over: ${errorLine(e)}` }
+  }
+  if ('problem' in plan) {
+    return { ok: false, reason: `the rebase cannot be handed over: ${plan.problem}` }
+  }
+  let res: RepairResult
+  try {
+    res = await repair({ ...req, handoff: { maxStops, env: { ...env, GIT_EDITOR: 'true' } } })
+  } catch (e) {
+    return { ok: false, reason: `handoff threw: ${errorLine(e)}` }
+  }
+  const said = res.note === '' ? '' : ` — ${res.note}`
+  if (!res.ok) return { ok: false, reason: `handoff gave up${said}` }
+  let check: ReturnType<typeof checkHandoff>
+  try {
+    // What will be pushed is what is checked and verified, not what the session left beside it.
+    if (!git.repoState().rebasing) {
+      git.resetHard('HEAD')
+      git.clean({ directories: true, nested: true })
+    }
+    check = checkHandoff(git, plan, maxStops, (rev, paths) => {
+      const sizes = markerSizes(git, paths)
+      return paths.filter((p) => {
+        const content = git.showAtRev(rev, p)
+        return content !== null && conflictMarker(sizes.get(p)).test(content)
+      })
+    })
+  } catch (e) {
+    return { ok: false, reason: `handoff could not be checked: ${errorLine(e)}` }
+  }
+  if (!check.ok) return { ok: false, reason: `handoff ${check.why}${said}` }
+  const beside =
+    check.beside.length === 0
+      ? ''
+      : `also changed in the conflicted commits, outside their conflicts: ${check.beside.join(', ')}`
+  return {
+    ok: true,
+    note: [res.note, beside].filter((s) => s !== '').join('; '),
+    stops: check.stops,
+  }
 }
 
 /**

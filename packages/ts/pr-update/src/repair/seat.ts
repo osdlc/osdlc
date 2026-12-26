@@ -73,9 +73,15 @@ export function seatRepair(
 ): Repair {
   const binary = repairBinary(agent)
   const timeoutMs = opts.timeoutSeconds ? opts.timeoutSeconds * 1000 : undefined
+  let saidNoSession = false
   return async (req) => {
+    if (req.session !== undefined && !saidNoSession) {
+      saidNoSession = true
+      deps.notice?.(`repair (${agent}): ${mode} mode opens a new session at each stop`)
+    }
     if (forwardedSignal() !== undefined) return { ok: false, note: `${agent}: interrupted` }
     const prompt = repairPrompt(req)
+    const env = { ...req.handoff?.env, ...seatEnv(agent) }
     const model = opts.model ? { model: opts.model } : {}
     let exitCode: number
     try {
@@ -83,7 +89,7 @@ export function seatRepair(
         const argv = harnessArgv(agent, binary, prompt, {}, model)
         exitCode = (deps.run ?? runInherited)(binary, argv.slice(1), {
           cwd: req.worktree,
-          env: seatEnv(agent),
+          env,
           ...(timeoutMs === undefined ? {} : { timeoutMs }),
         })
       } else {
@@ -101,7 +107,7 @@ export function seatRepair(
           binary,
           prompt,
           title: `pr-update #${req.pr}`,
-          env: seatEnv(agent),
+          env,
           ...(opts.model ? { model: opts.model } : {}),
           focus: false,
           wait: { runId, ...(timeoutMs === undefined ? {} : { timeoutMs }) },

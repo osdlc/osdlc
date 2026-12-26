@@ -112,10 +112,10 @@ export const prUpdateConfigSchema = z
         "Whether `update --apply` uses git's rerere in a managed clone, the only place it is used. On (default), a resolution a resolver or a repair made there is recorded, and a later conflict that is the same in the same run, at a later stop of the rebase or in a sibling PR, is replayed instead of resolved again: sibling PRs that meet one conflict need one resolution. One run at a time holds a clone's cache, through the clone's rerere lock (`pr-update-rerere.lock`), taken without waiting; a run that cannot get it works without rerere. The holder empties `rr-cache/` when it takes the lock, whenever a PR ends without being pushed, and when it lets go, so a replayed resolution was made in this run by a PR that was pushed or by the PR in flight; a killed holder's lock is taken over by a run that empties the cache first, and a cache that cannot be emptied turns rerere off for the run. A replayed path a resolver claims is still rebuilt; any other is reported in the result's `replayed`, and `verify` is its only check. In the project root and a located checkout, pr-update's merges and rebases always run with `rerere.enabled=false`, so your own `rr-cache/` and rerere config are never used and no `rr-cache/` is made there. `false` turns rerere off in clones too. A rehearsal never uses it.",
       ),
     on_rebase_conflict: z
-      .enum(['merge', 'fail', 'repair'])
+      .enum(['merge', 'fail', 'repair', 'handoff'])
       .default('merge')
       .describe(
-        'What a rebase does when it stops on a conflict the automatic rungs (rerere, see `rerere`; lockfile, resolvers, generators) cannot clear. The rungs run at every stop. `merge` (default) aborts the rebase and retries the PR as a merge, which resolves the conflict once and is where `repair` is offered it; the result then reports strategy `merge` with the reason. `fail` reports the PR as a conflict and calls no repair. `repair` calls `repair` (kind `conflict`) at the stop, then continues the rebase, for at most `repair.max_rebase_stops` stops; past that cap, or when a repair fails, it aborts the rebase and reports the PR as a conflict. It never falls back to a merge, so it suits a repository that refuses merge commits. It needs a configured repair with `conflict` in `repair.on`, and a rehearsal never calls it.',
+        'What a rebase does when it stops on a conflict the automatic rungs (rerere, see `rerere`; lockfile, resolvers, generators) cannot clear. The rungs run at every stop. `merge` (default) aborts the rebase and retries the PR as a merge, which resolves the conflict once and is where `repair` is offered it; the result then reports strategy `merge` with the reason. `fail` reports the PR as a conflict and calls no repair. `repair` calls `repair` (kind `conflict`) at the stop, then continues the rebase, for at most `repair.max_rebase_stops` stops; past that cap, or when a repair fails, it aborts the rebase and reports the PR as a conflict. It never falls back to a merge, so it suits a repository that refuses merge commits. `handoff` calls `repair` once, at the first such stop, and lets it finish the rebase itself, running git; the result is pushed only when every commit is there, in order, with its author and message, and only commits that conflicted differ from what git makes, else the PR is reported as a conflict. It works with `repair.agent: claude`, with any agent in an attended `repair.mode`, and with `repair.command`. `repair` and `handoff` need a configured repair with `conflict` in `repair.on`, and a rehearsal never calls it.',
       ),
     lockfile_install: z
       .string()
@@ -204,13 +204,19 @@ export const prUpdateConfigSchema = z
           .describe(
             'Which problems the repair is asked to fix: an unclaimed `conflict`, a failed `verify` step, or both.',
           ),
+        session: z
+          .enum(['new', 'resume'])
+          .default('new')
+          .describe(
+            "With `on_rebase_conflict: repair`, the agent session each stop of one rebase gets. `new` (default) starts one at every stop, which knows nothing of the stops before. `resume` starts one at the PR's first stop and resumes it at the later ones, never for another PR; the agent then keeps its session log on disk, in its own folder. An agent that names no session, an attended `mode` and `command` get a new one each time. Each result's `repaired` says which ran.",
+          ),
         max_rebase_stops: z
           .number()
           .int()
           .min(1)
           .default(3)
           .describe(
-            'With `on_rebase_conflict: repair`, repair at most this many stops in one rebase, then give up and report the PR as a conflict. `guards.max_rebase_commits` bounds the rebase length, so the two together bound the number of agent calls.',
+            'With `on_rebase_conflict: repair`, repair at most this many stops in one rebase, then give up and report the PR as a conflict. With `handoff`, reject a rebase that met more stops than this. `guards.max_rebase_commits` bounds the rebase length, so the two together bound the number of agent calls.',
           ),
       })
       .strict()
@@ -223,7 +229,7 @@ export const prUpdateConfigSchema = z
       })
       .prefault({})
       .describe(
-        'The last rung of the ladder, called once per kind only when nothing deterministic resolved the problem. A conflict repair is offered on a merge (a rebase that needs one is retried as a merge first), or at rebase stops with `on_rebase_conflict: repair`; a verify-failed repair runs for either strategy. Never called in a rehearsal (no `--apply`).',
+        'The last rung of the ladder, called once per kind only when nothing deterministic resolved the problem. A conflict repair is offered on a merge (a rebase that needs one is retried as a merge first), or at rebase stops with `on_rebase_conflict: repair` or `handoff`; a verify-failed repair runs for either strategy. Never called in a rehearsal (no `--apply`).',
       ),
     keep_failed: z
       .boolean()

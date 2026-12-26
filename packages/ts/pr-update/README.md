@@ -728,7 +728,8 @@ as the rebase keeps stopping. The chain:
 2. A stop they cannot clear aborts the rebase, and the PR is retried as a
    merge with the same resolvers. This is `pr_update.on_rebase_conflict`:
    `merge` (the default) retries, `fail` reports the PR as a conflict
-   instead, and `repair` repairs the stop (see below).
+   instead, `repair` repairs the stop, and `handoff` gives the rest of the
+   rebase to one agent (see below).
 3. A merge that still has a conflict goes to `repair`, called once, which edits
    files in the open merge only. By default `repair` is never called during a
    rebase. Repairing each stop of a 20-commit rebase could mean 20 agent calls
@@ -765,11 +766,58 @@ bound the cost. `repaired` gets one entry per stop. It needs a configured repair
 `conflict` in `repair.on`, and a rehearsal never calls it, so a stop it would have
 repaired is reported as a conflict.
 
+An agent can handle the stops of a rebase in three ways:
+
+| Setting | What runs | It knows |
+|---|---|---|
+| `on_rebase_conflict: repair`, `repair.session: new` (default) | A new agent session at each stop | That stop only |
+| `on_rebase_conflict: repair`, `repair.session: resume` | One session for the PR, resumed at each later stop | What it did at the PR's earlier stops |
+| `on_rebase_conflict: handoff` | One session, which finishes the rebase itself | The whole rebase |
+
+Each entry of `repaired` for a rebase stop says which one ran in `mode` (`new`, `resume` or
+`handoff`), the agent's id of a kept session in `session`, and how many stops it covers in
+`stops`, so runs can be compared from `--output json` or `--report`.
+
+**`resume`.** A session is never carried to another PR. It has to stay on disk to be resumed, in
+the agent's own folder (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.cursor/`,
+`~/.pi/agent/sessions/`), and pr-update does not remove it: no agent has a command for that. An
+agent that names no session gets a new one at each stop, with a note, and so do `repair.mode`
+`interactive` and `terminal`. A `repair.command` gets the id in the request's `session`, and
+is recorded as `new`.
+
+**`handoff`.** At the first stop the resolvers cannot clear, one session resolves the files, runs
+`git add` and `git rebase --continue`, and goes on until the rebase is over.
+`repair.timeout_seconds` bounds the whole session. At that first stop the resolvers still
+rebuild the files they claim; at the later ones they do not run. `update` then checks the result,
+and pushes nothing unless all of this holds:
+
+- the rebase is finished, on the branch it started on, and no other ref was created, moved or
+  deleted, by the session or by a fetch meanwhile (another run's scratch branches aside);
+- the commits already replayed are untouched, and every commit that was left is there, in order,
+  with its author and message. One the base already holds, which git drops itself, may be gone; one
+  whose conflict was resolved to nothing, or whose change is there only through an earlier
+  resolution, counts as dropped;
+- a commit that replays without a conflict has exactly the content git gives it;
+- at most `repair.max_rebase_stops` commits met a conflict, and those hold no conflict
+  markers and no `git diff --check` errors that the commit or a resolver did not bring. A file
+  changed in one of them outside its conflicts is allowed, and named in the `repaired` entry's
+  `note`.
+
+In the messages of the commits replayed from the first stop on, git tidies blank lines and trailing
+spaces, and it cuts a stopped commit's message at a scissors line (`# --- >8 ---`) of its own.
+
+Otherwise the branch is put back and the PR is reported as a conflict. `verify` and the push
+follow as usual. It needs git 2.41, and a rebase of plain picks. It works with `repair.agent:
+claude`, which is allowed those git commands and no others that change anything; with any agent in
+`interactive` or `terminal` mode, where you approve what it runs; and with `repair.command`, which
+gets hooks off and no editor in its git environment, and the cap in `PR_UPDATE_MAX_STOPS`. A
+headless `codex`, `cursor` or `pi` cannot run git in a run worktree, so `update --apply` exits `2`.
+
 ### Repair
 
 `repair` is the only step that uses judgement, and it is opt-in. With `repair.agent`,
 `repair.command` or a host's `repair` port, `update --apply` calls it once for whatever the
-resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`), and a failed verify step when `repair.on`
+resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`; `handoff` is called once for the rebase), and a failed verify step when `repair.on`
 lists `verify-failed` (for either strategy). It is async, because an agent run takes minutes.
 `repair.timeout_seconds` kills one that runs too long. The repair only edits files. `update`
 rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors

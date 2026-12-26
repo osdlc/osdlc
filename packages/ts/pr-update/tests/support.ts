@@ -8,8 +8,14 @@ import { mkdirSync, realpathSync, utimesSync } from 'node:fs'
 import { join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { CommandResult, CommandRunner, CommandRunOptions } from '@osdlc/command-seam'
+import {
+  spawnRunner,
+  type CommandResult,
+  type CommandRunner,
+  type CommandRunOptions,
+} from '@osdlc/command-seam'
 import { fakeGitHub, prRow, repoRow, type GhPrJson } from '@osdlc/typed-gh/testing'
+import { Git } from '@osdlc/typed-git'
 
 import type { CliSeams } from '../src/cli.ts'
 import type { Ports } from '../src/ports.ts'
@@ -141,6 +147,16 @@ export function isolatedEnv(
  * folder.
  */
 export const canDenyAccess = process.platform !== 'win32' && process.getuid?.() !== 0
+
+/**
+ * Whether the git here can finish `on_rebase_conflict: handoff`: 2.41 is the first that replays a
+ * commit with the merge attributes of a given one, which the check of the result needs. CI also
+ * runs an older git, where a handoff is refused.
+ */
+export function canHandOver(): boolean {
+  const { major, minor } = new Git('.', { runner: spawnRunner('git') }).version()
+  return major > 2 || (major === 2 && minor >= 41)
+}
 
 /** The worktree paths in `git worktree list --porcelain` output, in Node's form: git prints `C:/x` on Windows. */
 export function worktreePaths(porcelain: string): string[] {

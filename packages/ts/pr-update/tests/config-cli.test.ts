@@ -333,6 +333,26 @@ describe('repair agent presets in config', () => {
     expect((await run(dir, env, 'update', '--repair-command', 'fix-it')).code).toBe(EXIT.ok)
   })
 
+  test('handoff with a headless agent that cannot run git is a usage error', async () => {
+    const { dir, env } = project()
+    writeFileSync(
+      join(dir, PR_UPDATE_CONFIG_FILE_NAME),
+      'pr_update:\n  on_rebase_conflict: handoff\n',
+    )
+    const refused = await run(dir, env, 'update', '--apply', '--repair-agent', 'codex')
+    expect(refused.code).toBe(EXIT.usage)
+    expect(refused.err).toContain('on_rebase_conflict: handoff cannot use codex headless')
+    for (const flags of [
+      ['--repair-agent', 'claude'],
+      ['--repair-agent', 'codex', '--repair-mode', 'terminal'],
+      ['--repair-command', 'fix-it'],
+    ]) {
+      expect((await run(dir, env, 'update', '--apply', ...flags)).code, flags.join(' ')).toBe(
+        EXIT.ok,
+      )
+    }
+  })
+
   test('--repair-mode other than headless with a repair command is a usage error', async () => {
     const { dir, env } = project()
     const res = await run(

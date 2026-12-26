@@ -39,6 +39,20 @@ are in scope.
 - **A repair agent can run tools.** It edits the update worktree. The engine
   rejects a repair that moves HEAD, creates a ref or leaves conflict markers,
   but it does not sandbox the agent.
+- **`on_rebase_conflict: handoff` lets the agent run git.** It is off unless
+  you set it. `claude` is allowed `git add`, `git rm` and `git rebase
+  --continue`, besides editing files and git's read-only commands; in an
+  attended mode you approve what the agent runs; a `repair.command` can run
+  anything, as always. The git it runs has hooks off, and an agent has no host
+  token, so `update` alone pushes. It believes nothing the agent says: it
+  compares the finished history with what git was about to replay, and pushes
+  only when every commit is there, in order, with its author and message, and
+  only commits that conflicted differ from what git makes. What the agent wrote
+  in a commit that conflicted is checked for markers and by `verify`, as with
+  any repair, and the files it changed there outside the conflict are named in
+  the report.
+- **A resumed session stays on disk.** With `repair.session: resume`, the
+  agent's log of the session, which holds the PR's code, stays on your disk.
 - **Recorded resolutions are replayed, in managed clones only, within one
   run.** In `update --apply` in a managed clone, unless `pr_update.rerere` is
   false, git's rerere replays a resolution recorded earlier in the same run
