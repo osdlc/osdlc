@@ -89,12 +89,31 @@ const refDeleted = (text: string) =>
     .some((line) => line.includes("unable to resolve reference '") && /'\r*$/.test(line))
 
 /**
+ * Whether git could not move a new object into the object store:
+ * `unable to write file <path>: Permission denied`. On Windows that is another
+ * process that has the same object's file open, such as a second fetch of the
+ * same commit. A folder this user cannot write fails earlier, with
+ * `insufficient permission for adding an object`.
+ */
+const objectBusy = (text: string) =>
+  text
+    .split('\n')
+    .some(
+      (line) =>
+        line.includes('unable to write file ') &&
+        /objects\/(?:[0-9a-f]{2}|pack)\/[^/]*: Permission denied\r*$/.test(line),
+    )
+
+/**
  * Classify the stderr of a failed fetch, run in the C locale. `lock-contention`
- * is another process that got to a local ref first (it holds the ref's lock, or
- * moved or deleted the ref), which clears in milliseconds; the fetch is retried.
+ * is another process that got to a local ref or object first (it holds the ref's
+ * lock, moved or deleted the ref, or has the object's file open), which clears in
+ * milliseconds; the fetch is retried.
  */
 export function fetchFailure(stderr: string): FetchFailure {
   if (has(stderr, NOT_FOUND_MARKERS)) return 'ref-not-found'
-  if (has(stderr, LOCAL_LOCK_MARKERS) || refDeleted(stderr)) return 'lock-contention'
+  if (has(stderr, LOCAL_LOCK_MARKERS) || refDeleted(stderr) || objectBusy(stderr)) {
+    return 'lock-contention'
+  }
   return 'git-failed'
 }

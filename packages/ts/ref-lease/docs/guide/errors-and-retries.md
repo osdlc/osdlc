@@ -72,4 +72,5 @@ heartbeat should give up at once, a claim may try again, an update re-applies it
 
 The one retry it does do is local: a fetch that collides with another process updating the same
 local ref (a held lock file, or the ref moved or deleted between read and write) waits a few
-milliseconds and tries again.
+milliseconds and tries again. So does one that finds another process has the file of an object it is
+writing open, which on Windows fails the write with `Permission denied`.

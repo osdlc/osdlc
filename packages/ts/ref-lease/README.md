@@ -113,8 +113,8 @@ Any other git failure, such as an unreachable authority or a declined hook, is a
 
 - Each call is one attempt. After a `CasFailed`, read the ref again and decide whether to retry.
   The helpers `claim` and `updateWithRetry` do that for you, up to `attempts` times.
-- A fetch that collides with another local process on a local ref retries a few times with a short
-  backoff. The operations retry nothing else.
+- A fetch that collides with another local process on a local ref or object retries a few times with
+  a short backoff. The operations retry nothing else.
 - `buildLeaseCommit` writes the commit with git plumbing. It touches no index, work tree or branch.
   Pass `parentSha` to chain each write to the one before, so `git log <ref>` is the lease's history.
 - Equal payloads encode to equal bytes (`canonicalJson`), so they give equal blobs on every host.

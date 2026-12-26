@@ -35,7 +35,7 @@ import {
   type CommandRunner,
 } from '../src/index.ts'
 import { mergedEnv } from '../src/sync.ts'
-import { alive, gone, reap } from './support/procs.ts'
+import { alive, gone, reap, reapShellJob } from './support/procs.ts'
 import { BUN, NODE } from './support/runtimes.ts'
 
 const CWD = process.cwd()
@@ -317,7 +317,7 @@ describe('the async runner settles on exit', () => {
       expect(r.neverExited).toBeUndefined()
       expect(pid).toBeGreaterThan(0)
     } finally {
-      reap(pid)
+      reapShellJob(pid)
     }
   }, 10_000)
 
@@ -331,7 +331,7 @@ describe('the async runner settles on exit', () => {
       expect(r.exitCode).toBe(4)
       expect(r.neverExited).toBeUndefined()
     } finally {
-      reap(pid)
+      reapShellJob(pid)
     }
   }, 10_000)
 })

@@ -16,9 +16,9 @@ pub enum PushOutcome {
 pub enum FetchFailure {
     /// The authority has no such ref.
     RefNotFound,
-    /// Another process got to the local ref first: it holds the ref's lock, or
-    /// it moved or deleted the ref during the fetch. It clears in milliseconds:
-    /// retry.
+    /// Another process got to a local ref or object first: it holds the ref's
+    /// lock, it moved or deleted the ref during the fetch, or it has the
+    /// object's file open. It clears in milliseconds: retry.
     LockContention,
     /// git failed for any other reason.
     GitFailed,
@@ -99,12 +99,35 @@ fn ref_deleted(text: &str) -> bool {
     })
 }
 
+/// Whether git could not move a new object into the object store:
+/// `unable to write file <path>: Permission denied`. On Windows that is another
+/// process that has the same object's file open, such as a second fetch of the
+/// same commit. A folder this user cannot write fails earlier, with
+/// `insufficient permission for adding an object`.
+fn object_busy(text: &str) -> bool {
+    text.lines().any(|line| {
+        let Some(path) = line
+            .trim_end_matches('\r')
+            .strip_suffix(": Permission denied")
+        else {
+            return false;
+        };
+        let mut parts = path.rsplitn(3, '/').skip(1);
+        let dir = parts.next().unwrap_or("");
+        let store = parts.next().unwrap_or("");
+        let loose = dir.len() == 2 && dir.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        line.contains("unable to write file ")
+            && (loose || dir == "pack")
+            && store.ends_with("objects")
+    })
+}
+
 /// Classify the stderr of a failed fetch, run in the C locale.
 #[must_use]
 pub fn fetch_failure(stderr: &str) -> FetchFailure {
     if has(stderr, &NOT_FOUND_MARKERS) {
         FetchFailure::RefNotFound
-    } else if has(stderr, &LOCAL_LOCK_MARKERS) || ref_deleted(stderr) {
+    } else if has(stderr, &LOCAL_LOCK_MARKERS) || ref_deleted(stderr) || object_busy(stderr) {
         FetchFailure::LockContention
     } else {
         FetchFailure::GitFailed
