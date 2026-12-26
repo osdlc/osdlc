@@ -7,6 +7,9 @@ on:
       - packages/gh-actions/ts-packages/**
       - .github/workflows/ts-packages-release.yml
       - .github/workflows/ts-packages-test.yml
+      - .github/actions/mise-tools/**
+      - mise.toml
+      - mise.lock
 
 permissions: {}
 
@@ -26,5 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # yq is preinstalled on GitHub's Ubuntu runners.
+      - uses: ./.github/actions/mise-tools
+        with:
+          tools: jq yq node
       - run: packages/gh-actions/ts-packages/test.sh

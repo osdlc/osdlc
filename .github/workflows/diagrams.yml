@@ -1,6 +1,6 @@
 # Checks that the Markdown Ecosystem Plan's committed SVGs match what
 # tools/diagrams writes. The scripts use only the standard library, so the
-# runner's python3 is enough.
+# job needs nothing but Python.
 name: diagrams
 
 on:
@@ -9,12 +9,18 @@ on:
       - 'tools/diagrams/**'
       - 'docs/architecture/img/markdown/**'
       - '.github/workflows/diagrams.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
   push:
     branches: [main]
     paths:
       - 'tools/diagrams/**'
       - 'docs/architecture/img/markdown/**'
       - '.github/workflows/diagrams.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
 
 permissions:
   contents: read
@@ -30,6 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: ./.github/actions/mise-tools
+        with:
+          tools: python
 
       - name: The committed SVGs match the scripts
         run: |

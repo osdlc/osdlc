@@ -19,6 +19,7 @@
     "check:crates": "pnpm --filter '@osdlc/package-checks...' run build && package-checks rust",
     "check:conformance": "pnpm --filter '@osdlc/conformance-suites...' run build && conformance-suites check",
     "check:changelogs": "node scripts/changelog-check.ts",
+    "check:tools": "node scripts/tool-versions-check.ts",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json && tsc -p bench/tsconfig.json",
     "version-packages": "node scripts/changeset-version.ts && pnpm install --lockfile-only && pnpm -r --if-present run stamp-version && pnpm --filter @osdlc/wayfinder --filter '@osdlc/conformance-suites...' run build && pnpm --filter @osdlc/wayfinder run write:config-schema && conformance-suites write --reference ts"
   },

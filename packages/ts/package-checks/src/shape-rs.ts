@@ -19,6 +19,8 @@
  *   - README.md starts `# <name>`, has `## Install` showing `cargo add <name>`
  *     and `## License` naming MIT and Apache. CHANGELOG.md starts `# Changelog`
  *     (release-plz writes it).
+ *   - The stability markers in src/ and README.md's `## Stability` section
+ *     agree, when the crate has markers (stability-rs.ts).
  *
  * A crate that `publish` keeps off crates.io (`false`, or a list without
  * `crates-io`) keeps only the code-health subset: the workspace fields and lints, the name, a description,
@@ -35,6 +37,7 @@ import { parse } from 'smol-toml'
 
 import { OSDLC } from './config.ts'
 import { linesOf, section, showsInstall } from './markdown.ts'
+import { stabilityProblems, type RustSource } from './stability-rs.ts'
 
 /** A parsed TOML table. Fields are read defensively, so values are loosely typed. */
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -202,7 +205,8 @@ export type CrateSettings = Pick<typeof OSDLC, 'license' | 'licenseFiles' | 'rus
 
 /**
  * Every problem with one crate. `readme` and `changelog` are the file texts, or
- * null when the file is absent (layoutProblems reports that).
+ * null when the file is absent (layoutProblems reports that). `sources` are
+ * the Rust files under src/; without them the stability markers are not checked.
  */
 export function crateProblems({
   dirName,
@@ -210,6 +214,7 @@ export function crateProblems({
   entries,
   readme,
   changelog,
+  sources,
   settings = OSDLC,
 }: {
   dirName: string
@@ -217,6 +222,7 @@ export function crateProblems({
   entries: { files: string[]; dirs: string[] }
   readme: string | null
   changelog: string | null
+  sources?: RustSource[]
   settings?: CrateSettings
 }): string[] {
   const published = !isUnpublished(manifest)
@@ -228,6 +234,8 @@ export function crateProblems({
   if (published) {
     problems.push(...publishedManifestProblems(manifest, settings.licenseFiles))
     if (readme !== null) problems.push(...readmeProblems(name, readme, settings.license))
+    if (readme !== null && sources !== undefined)
+      problems.push(...stabilityProblems(readme, sources))
     if (changelog !== null) problems.push(...changelogProblems(changelog))
   }
   return problems
@@ -257,6 +265,16 @@ function memberFolders(rustDir: string, manifest: string): string[] {
     return matches.length > 0 ? matches : [member]
   })
   return [...new Set(folders)]
+}
+
+/** Every `.rs` file under `src`, sorted by path. Empty when there is no such folder. */
+function rustSources(src: string): RustSource[] {
+  return globSync('**/*.rs', { cwd: src })
+    .map((path) => ({
+      path: path.split(sep).join('/'),
+      text: readFileSync(join(src, path), 'utf8'),
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
 }
 
 /**
@@ -315,6 +333,7 @@ export function checkWorkspace(
         entries,
         readme: read('README.md'),
         changelog: read('CHANGELOG.md'),
+        sources: rustSources(join(dir, 'src')),
         settings,
       }),
     })

@@ -213,9 +213,9 @@ input of the workflow under `with:`. Each is one line, except `env`.
 The toolchain is the workspace's `rust-toolchain.toml`, or stable when it has
 none. `CARGO_INCREMENTAL=0` is set for every job. The build cache
 (Swatinem/rust-cache) is saved only on `main`, so the caller needs
-a `push` trigger there for pull requests to find one. The Rust actions come
-from the same osdlc/osdlc commit as the workflow, so the ref after `@` pins
-them too. It needs no secret, so a private repository can call it.
+a `push` trigger there for pull requests to find one. The Rust actions, and
+the `mise.toml` that sets the cargo-nextest version, come from the same
+osdlc/osdlc commit as the workflow, so the ref after `@` pins them too. It needs no secret, so a private repository can call it.
 
 ## Shape
 

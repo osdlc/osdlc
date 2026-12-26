@@ -57,6 +57,9 @@ on:
       - .oxlintrc.complexity.json
       - .github/workflows/reports.yml
       - .github/actions/rust-*/**
+      - .github/actions/mise-tools/**
+      - mise.toml
+      - mise.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -196,6 +199,9 @@ jobs:
           sparse-checkout: |
             /scripts/quality-report.sh
             /.oxlintrc.complexity.json
+            /mise.toml
+            /mise.lock
+            /.github/actions/mise-tools/
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -218,11 +224,13 @@ jobs:
         with:
           version: ${{ steps.env.outputs.pnpm-version }}
 
-      # The pnpm cache needs a lockfile at the root.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # The Node of osdlc/osdlc's mise.toml, for a caller too. The pnpm cache
+      # needs a lockfile at the root.
+      - uses: ./.reports-tools/.github/actions/mise-tools
         with:
-          node-version: '24'
-          cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
+          tools: node
+          directory: .reports-tools
+          pnpm-cache: ${{ hashFiles('pnpm-lock.yaml') != '' }}
 
       # By default install, then build: osdlc's tests resolve the workspace
       # packages through dist/.
@@ -270,6 +278,9 @@ jobs:
           path: .reports-tools
           sparse-checkout: |
             /scripts/quality-report.sh
+            /mise.toml
+            /mise.lock
+            /.github/actions/mise-tools/
             /.github/actions/rust-toolchain/
             /.github/actions/rust-build-cache/
           sparse-checkout-cone-mode: false
@@ -298,9 +309,10 @@ jobs:
           key: coverage
           workspace: ${{ needs.settings.outputs.rust-dir }}
 
-      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+      - uses: ./.reports-tools/.github/actions/mise-tools
         with:
-          tool: cargo-llvm-cov@0.9.1
+          tools: aqua:taiki-e/cargo-llvm-cov
+          directory: .reports-tools
 
       - name: Report
         env:

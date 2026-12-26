@@ -725,6 +725,11 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
 
 ## Working on a library
 
+Run `mise install` at the repository root first. It installs Node, pnpm, Rust
+and the other tools CI uses, at the same versions.
+[docs/developer-tools.md](../docs/developer-tools.md) lists them, and says how
+to change a version.
+
 ### TypeScript
 
 The repository root is a pnpm workspace that holds only `packages/ts/*`.

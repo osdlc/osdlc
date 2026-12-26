@@ -86,6 +86,7 @@ export {
 } from './semver.ts'
 export { npmWorkflow, planText, publish, type PublishOptions } from './publish.ts'
 export * as shapeRs from './shape-rs.ts'
+export * as stabilityRs from './stability-rs.ts'
 export * as shapeTs from './shape-ts.ts'
 export {
   DEFAULT_WORKFLOW,
