@@ -391,7 +391,7 @@ On Windows the folder's access list is read instead of its mode, with the
 Windows PowerShell that ships with it. The owner must be you, or
 Administrators when you are one. No account but you, the system and
 administrators may have write access, to the folder or to what is made in it.
-A refusal names the accounts that have it and the `icacls` command that takes
+A refusal names the accounts that have it and the `icacls` commands that take
 it away. The default clone directory, under your user profile, passes with
 Windows' own permissions. A folder made at the top of a drive does not, since
 Windows lets every signed-in user write there. An exFAT or FAT drive has no

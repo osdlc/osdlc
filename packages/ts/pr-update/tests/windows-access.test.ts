@@ -65,10 +65,10 @@ describe('the rule', () => {
     ['Authenticated Users', 'S-1-5-11'],
     ['Everyone', 'S-1-1-0'],
     ['the account S-1-5-21-1-2-3-1002', 'S-1-5-21-1-2-3-1002'],
-  ])('one %s can write to is refused, with the command that fixes it', (name, sid) => {
+  ])('one %s can write to is refused, with the commands that fix it', (name, sid) => {
     expect(problem({ ...profile, grants: [...profile.grants, { sid, mask: MODIFY }] })).toEqual({
       problem: `C:\\d can be written by ${name}`,
-      fix: `run \`icacls "C:\\d" /inheritance:d /remove:g "*${sid}"\`, or use a folder under your user profile`,
+      fix: `run \`icacls "C:\\d" /inheritance:d\`, then \`icacls "C:\\d" /remove:g "*${sid}"\`, or use a folder under your user profile`,
     })
   })
 
@@ -233,6 +233,11 @@ describe('what cannot be read', () => {
 
 describe.runIf(process.platform === 'win32')('real access lists', () => {
   const icacls = spawnRunner('icacls')
+  /** What the message says to run. */
+  const fix = (dir: string): void => {
+    runChecked(icacls, [dir, '/inheritance:d'], { cwd: scratch })
+    runChecked(icacls, [dir, '/remove:g', `*${USERS}`], { cwd: scratch })
+  }
 
   test('a new folder passes; opened to Users it is refused, until the named fix is run', () => {
     const dir = join(realOr(scratch), "it's a folder ü")
@@ -243,9 +248,10 @@ describe.runIf(process.platform === 'win32')('real access lists', () => {
     runChecked(icacls, [dir, '/grant', `*${USERS}:(OI)(CI)M`], { cwd: scratch })
     const found = foldersProblem(dir, [])
     expect(found?.problem).toBe(`${dir} can be written by Users`)
-    expect(found?.fix).toContain(`icacls "${dir}" /inheritance:d /remove:g "*${USERS}"`)
+    expect(found?.fix).toContain(`\`icacls "${dir}" /inheritance:d\``)
+    expect(found?.fix).toContain(`\`icacls "${dir}" /remove:g "*${USERS}"\``)
 
-    runChecked(icacls, [dir, '/inheritance:d', '/remove:g', `*${USERS}`], { cwd: scratch })
+    fix(dir)
     expect(foldersProblem(dir, [])).toBeNull()
   })
 
@@ -262,7 +268,7 @@ describe.runIf(process.platform === 'win32')('real access lists', () => {
     const dir = join(above, 'dir')
     mkdirSync(dir)
     expect(foldersProblem(dir, [])?.problem).toBe(`${dir} can be written by Users`)
-    runChecked(icacls, [dir, '/inheritance:d', '/remove:g', `*${USERS}`], { cwd: scratch })
+    fix(dir)
     expect(foldersProblem(dir, [])).toBeNull()
   })
 })

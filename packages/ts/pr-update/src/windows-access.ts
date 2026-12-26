@@ -91,11 +91,15 @@ export const writerNames = (sids: readonly string[]): string =>
   sids.map((sid) => NAMES.get(sid) ?? `the account ${sid}`).join(', ')
 
 /**
- * The command that takes `sids`' access away. It reads the same in `cmd.exe` and PowerShell, but
- * for a path that holds what they expand inside double quotes: `%name%`, or `$name` and a backtick.
+ * The commands that take `sids`' access away, in order. The first makes the entries the path
+ * inherits its own, so that the second can remove them. In one command `icacls` leaves those it
+ * inherited. They read the same in `cmd.exe` and PowerShell, but for a path that holds what they
+ * expand inside double quotes: `%name%`, or `$name` and a backtick.
  */
-export const icaclsFix = (path: string, sids: readonly string[]): string =>
-  `icacls "${path}" /inheritance:d /remove:g ${sids.map((sid) => `"*${sid}"`).join(' ')}`
+export const icaclsFix = (path: string, sids: readonly string[]): [string, string] => [
+  `icacls "${path}" /inheritance:d`,
+  `icacls "${path}" /remove:g ${sids.map((sid) => `"*${sid}"`).join(' ')}`,
+]
 
 /** The variable that hands the script its paths, one a line: no path is ever part of the script. */
 const PATHS_ENV = 'PR_UPDATE_ACCESS_PATHS'

@@ -83,7 +83,7 @@ export interface GroupOptions {
 export interface FolderCheckOptions extends GroupOptions {
   /**
    * The fix to name for a folder others can write to. Default: `chmod go-w <dir>`. Not used on
-   * `win32`, whose fix is always an `icacls` command.
+   * `win32`, whose fix is always two `icacls` commands.
    */
   fix?: ((dir: string) => string) | undefined
 }
@@ -154,7 +154,7 @@ function windowsProblem(
   if (others.length === 0) return null
   return {
     problem: `${dir} can be written by ${writerNames(others)}`,
-    fix: `run \`${icaclsFix(dir, others)}\`, or use a folder under your user profile`,
+    fix: `run \`${icaclsFix(dir, others).join('`, then `')}\`, or use a folder under your user profile`,
   }
 }
 
