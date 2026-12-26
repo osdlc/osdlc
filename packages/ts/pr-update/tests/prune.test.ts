@@ -2184,29 +2184,38 @@ describe('every removal passes one check, the same in a dry run', () => {
       ])
       expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
       expect(listed(clone)).toEqual([dead])
-      // A dry run cannot know git will refuse.
-      expect(prune({ allClones: true, dryRun: true }).removed.map((e) => e.path)).toEqual([
-        dead,
-        clone,
+      // A dry run says the same (known problem 34).
+      const dry = prune({ allClones: true, dryRun: true })
+      expect(dry.removed).toEqual([])
+      expect(dry.failed).toEqual([
+        expect.objectContaining({
+          kind: 'worktree',
+          path: dead,
+          reason: expect.stringContaining(`${dead} stays: git would not remove it: it is locked`),
+        }),
       ])
+      expect(dry.skipped).toEqual(r.skipped)
     })
 
-    test('a dead run worktree locked with its folder gone fails the clone, which stays', () => {
+    test('a dead run worktree locked with its folder gone fails on its own, and its clone stays (known problem 24)', () => {
       const clone = makeClone('acme/api', 400)
       const dead = runWorktree(clone, 'acme/api')
       git(clone, 'worktree', 'lock', '--reason', 'on my usb drive', dead)
       rmSync(dead, { recursive: true, force: true })
 
-      const r = prune({ allClones: true })
+      for (const dryRun of [true, false]) {
+        const r = prune({ allClones: true, dryRun })
 
-      expect(r.removed).toEqual([])
-      expect(r.failed).toEqual([
-        expect.objectContaining({
-          kind: 'clone',
-          path: clone,
-          reason: expect.stringContaining(`${dead} stays: git would not remove it`),
-        }),
-      ])
+        expect(r.removed).toEqual([])
+        expect(r.failed).toEqual([
+          expect.objectContaining({
+            kind: 'worktree',
+            path: dead,
+            reason: expect.stringContaining(`${dead} stays: git would not remove it`),
+          }),
+        ])
+        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
+      }
       expect(listed(clone)).toEqual([dead])
       expect(existsSync(clone)).toBe(true)
     })
@@ -2236,14 +2245,77 @@ describe('every removal passes one check, the same in a dry run', () => {
         if (record === 'without') unlinkSync(recordAt(path))
         git(clone, 'worktree', 'lock', '--reason', 'held', path)
 
-        const r = prune(everything)
+        for (const dryRun of [true, false]) {
+          const r = prune({ ...everything, dryRun })
 
-        expect(r.removed).toEqual([])
-        expect(r.failed.map((e) => [e.kind, e.path])).toEqual([[kind, path]])
-        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, skip]])
+          expect(r.removed).toEqual([])
+          expect(r.failed.map((e) => [e.kind, e.path])).toEqual([[kind, path]])
+          expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, skip]])
+        }
         expect(listed(clone)).toEqual([path])
       },
     )
+
+    test.each([0, 1])(
+      'two kept trees of which the one at %i is locked: a dry run names the one that goes first too',
+      (at) => {
+        const clone = makeClone('acme/api', 400)
+        const trees = [keptWorktree(clone, 'acme/api', 7), keptWorktree(clone, 'acme/api', 8)]
+        // In the order git lists them, which is the order they are removed in.
+        const order = listed(clone).filter((p) => trees.includes(p))
+        const locked = order[at]!
+        git(clone, 'worktree', 'lock', '--reason', 'held', locked)
+
+        for (const dryRun of [true, false]) {
+          const r = prune({ ...everything, dryRun })
+          expect(r.removed.map((e) => [e.kind, e.path])).toEqual(
+            order.slice(0, at).map((p) => ['kept', p]),
+          )
+          expect(r.failed.map((e) => [e.kind, e.path])).toEqual([['kept', locked]])
+          expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'kept']])
+        }
+        expect(listed(clone)).toEqual(order.slice(at))
+      },
+    )
+
+    test('a locked dead run worktree with no .git in its folder fails in a dry run too', () => {
+      const clone = makeClone('acme/api', 400)
+      const dead = runWorktree(clone, 'acme/api')
+      git(clone, 'worktree', 'lock', '--reason', 'mine', dead)
+      unlinkSync(join(dead, '.git'))
+
+      for (const dryRun of [true, false]) {
+        const r = prune({ allClones: true, dryRun })
+        // Its folder goes, as one no git directory claims. Its entry in the clone does not.
+        expect(r.removed.map((e) => [e.kind, e.path])).toEqual([['worktree', dead]])
+        expect(r.failed).toEqual([
+          expect.objectContaining({
+            kind: 'worktree',
+            path: dead,
+            reason: expect.stringContaining(`${dead} stays: git would not remove it`),
+          }),
+        ])
+        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
+      }
+    })
+
+    test('a tree another checkout holds locked, at a path the clone lists too, stays in a dry run too', () => {
+      const clone = makeClone('acme/api', 400)
+      const dead = runWorktree(clone, 'acme/api')
+      rmSync(dead, { recursive: true, force: true })
+      const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'api') })
+      checkout.commit('init', { 'a.txt': 'a' })
+      git(checkout.dir, 'worktree', 'add', '-q', '--detach', dead)
+      git(checkout.dir, 'worktree', 'lock', '--reason', 'mine', dead)
+
+      for (const dryRun of [true, false]) {
+        const r = prune({ allClones: true, dryRun })
+        expect(r.removed).toEqual([])
+        expect(r.failed.map((e) => [e.kind, e.path])).toEqual([['worktree', dead]])
+        expect(r.skipped.map((e) => [e.kind, e.path, e.skip])).toEqual([['clone', clone, 'in-use']])
+      }
+      expect(existsSync(dead)).toBe(true)
+    })
 
     /** The `locked` file git keeps for the worktree at `tree` of `clone`. */
     const lockFile = (clone: string, tree: string): string =>
@@ -2260,6 +2332,8 @@ describe('every removal passes one check, the same in a dry run', () => {
         git(clone, 'worktree', 'lock', dead)
         writeFileSync(lockFile(clone, dead), text)
 
+        const dry = prune({ allClones: true, dryRun: true })
+        expect(dry.removed.map((e) => e.path)).toEqual([dead, clone])
         const r = prune({ allClones: true })
 
         expect(r.failed).toEqual([])

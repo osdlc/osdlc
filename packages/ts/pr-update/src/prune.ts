@@ -31,8 +31,8 @@
  *
  * A worktree is removed with `git worktree remove --force` (`removeWorktree`), which git refuses
  * for a locked one: that is reported under `failed`, and its clone stays. Only git's own
- * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run cannot
- * know git will refuse, so it reports such a tree as one it would remove.
+ * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run reads the
+ * lock from git's list instead (`lockedProblem`), and reports the same trees under `failed`.
  *
  * Every removal passes one check first (`mayRemove` in {@link pruneMirror}, with the owner's
  * `git worktree list` and the clone's lock), and a dry run passes it too, so both decide the same
@@ -105,7 +105,12 @@ import {
 } from './run-trees.ts'
 import { scratchBranch, targetGitOptions } from './update/execute.ts'
 import { dropKeptRecord, listKept, type KeptPlace } from './update/kept.ts'
-import { ownedUnder, removeWorktreeOrThrow, type WorktreeRecords } from './update/registrations.ts'
+import {
+  lockedProblem,
+  ownedUnder,
+  removeWorktreeOrThrow,
+  type WorktreeRecords,
+} from './update/registrations.ts'
 
 export {
   RUN_START_MARGIN_MS,
@@ -794,12 +799,19 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     m: Measured,
   ):
     | { left: Left }
-    | { left: null; owner: Owner | null; branch: string | null; lock: string | null } => {
+    | {
+        left: null
+        owner: Owner | null
+        branch: string | null
+        lock: string | null
+        /** Why git will refuse to remove it, asked in a dry run only. */
+        refused: string | null
+      } => {
     const place = mayRemove(m, at.worktrees, ownFolders(at.worktrees))
     if (place !== null) return { left: place }
     const owner = worktreeOwner(m.path)
     if (owner === null || isGone(owner.common)) {
-      return { left: null, owner: null, branch: null, lock: null }
+      return { left: null, owner: null, branch: null, lock: null, refused: null }
     }
     const clone = claimsToBeClone(owner.common)
     const foreign = (reason: string): { left: Left } => ({ left: { skip: 'foreign', reason } })
@@ -818,7 +830,8 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       if (problem.readError !== undefined) throw problem.readError
       return foreign(`its owner ${problem.reason}`)
     }
-    const entry = worktreeAt(gitAt(owner.common, opts.git).worktrees(), m.path)
+    const git = gitAt(owner.common, opts.git)
+    const entry = worktreeAt(git.worktrees(), m.path)
     if (entry === undefined) {
       return foreign(`its owner ${owner.common} does not list it as a worktree`)
     }
@@ -827,6 +840,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       owner,
       branch: entry.branch,
       lock: clone ? cloneLockPath(owner.common) : null,
+      refused: dryRun ? lockedProblem(git, entry) : null,
     }
   }
 
@@ -893,10 +907,11 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         skip(entry, check.left)
         continue
       }
-      const { owner, branch, lock } = check
+      const { owner, branch, lock, refused } = check
       // A clone is changed only under its lock.
       const ran = underLock(lock, () => {
-        if (dryRun) done(entry)
+        if (refused !== null) fail(entry, new Error(refused))
+        else if (dryRun) done(entry)
         else dropRunWorktree(w.path, owner, branch, entry)
       })
       if (!ran) skip(entry, busy(lock!))
@@ -907,7 +922,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
 
   // The run worktrees the walk reported, so a clone's own list below does not report one twice:
   // in a dry run, and in a real one when the walk removed a tree with no owner (no `.git`) whose
-  // clone still lists it.
+  // clone still lists it. A dry run also takes a tree that is not among them as one that stays.
   const reported = new Set(
     report.removed.filter((e) => e.kind === 'worktree').map((e) => realOf.get(e) ?? realOr(e.path)),
   )
@@ -1030,7 +1045,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const inUse: string[] = []
     /** Dead runs' worktrees that stay: the clone stays with them. */
     const stays: string[] = []
-    const dead: (Measured & { branch: string | null })[] = []
+    const dead: (Measured & { branch: string | null; refused: string | null })[] = []
     for (const w of worktrees) {
       if (w.bare) continue
       const run = RUN_NAME.exec(basename(w.path))
@@ -1048,25 +1063,32 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         continue
       }
       if (runTree) {
-        // The walk above removed it, or its folder was gone already. One that is still there
-        // stays, but for a dry run, where the walk removed nothing.
         const tree = measure(w.path)
         const check = checkRunWorktree(tree)
-        const gone = lstatOrNull(w.path) === null
-        const busyOwner =
-          check.left === null && check.lock !== null && dryRun && cloneLockHeld(check.lock)
-        if (check.left !== null || busyOwner || (!gone && !dryRun)) stays.push(w.path)
-        else dead.push({ ...tree, branch: w.branch })
+        const refused = dryRun ? lockedProblem(git, w) : null
+        // A tree still there after the walk stays. In a dry run, which removed nothing, that is one
+        // the walk did not report as removed, one whose clone's lock is held included.
+        const stillThere =
+          lstatOrNull(w.path) !== null && (!dryRun || !reported.has(realOr(w.path)))
+        if (check.left !== null || stillThere) {
+          stays.push(w.path)
+        } else dead.push({ ...tree, branch: w.branch, refused })
       } else inUse.push(w.path)
     }
     for (const d of dead) {
       const again = reported.has(realOr(d.path))
-      if (!dryRun) {
+      const entry: PruneEntry = { kind: 'worktree', path: d.path, repo, bytes: d.bytes }
+      try {
+        if (d.refused !== null) throw new Error(d.refused)
+        if (!dryRun) dropRun(git, d.path, d.branch, records)
+      } catch (e) {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
-        dropRun(git, d.path, d.branch, records)
+        fail(entry, e)
+        stays.push(d.path)
+        continue
       }
       // Reported here only when the walk did not report its folder already.
-      if (!again) done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
+      if (!again) done(entry)
     }
     if (stays.length > 0) {
       leave({
@@ -1143,7 +1165,18 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       }
     }
     if (dryRun) {
-      for (const k of all) done({ kind: 'kept', path: k, repo, bytes: sizeOf(k) })
+      // In the order the removal below takes them, which stops at the first one git refuses.
+      for (const k of all) {
+        const keptEntry: PruneEntry = { kind: 'kept', path: k, repo, bytes: sizeOf(k) }
+        const listed = worktrees.find((w) => w.path === k)
+        const refused = listed === undefined ? null : lockedProblem(git, listed)
+        if (refused !== null) {
+          fail(keptEntry, new Error(refused))
+          leave({ skip: 'kept', reason: `its kept worktree ${k} stays` })
+          return
+        }
+        done(keptEntry)
+      }
       done({ ...entry, bytes })
       return
     }

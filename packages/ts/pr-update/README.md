@@ -545,8 +545,8 @@ pr-update reads no worktree locks of its own, but one. It removes a worktree
 with one `git worktree remove --force`, which git refuses for one locked with
 `git worktree lock`. That worktree is reported under `failed`, with git's
 reason, it and its clone stay, and `prune` exits `1`; run
-`git worktree unlock <path>` to let it go. A dry run cannot know git will
-refuse, so it lists such a worktree as one it would remove. `update` leaves a
+`git worktree unlock <path>` to let it go. A dry run reads the lock from
+git's list, reports the same worktree under `failed`, and exits `1` too. `update` leaves a
 locked worktree of a killed run in place the same way. The one lock read is
 git's own: a `git worktree add` that was killed leaves its worktree locked
 with the reason `initializing`. A run worktree whose run is over, whose lock
@@ -582,7 +582,8 @@ At the end of an `update --apply` that used a clone or made a run worktree in
 the cache, the run prunes the same way, as a bare `mirror prune` would, and
 notes each thing removed, each thing it left for a folder someone else could
 write to or a clone pr-update may not change, each thing it could not remove,
-and the space freed. A pruning that fails does not change the run's exit. A
+and the space freed. The JSON output and `--report` hold all of it under
+`pruned`, in the lists `mirror prune --json` prints. A pruning that fails does not change the run's exit. A
 run that never touched the cache, a run a signal stopped, and a rehearsal
 remove nothing.
 
