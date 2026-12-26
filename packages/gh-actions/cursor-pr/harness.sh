@@ -9,12 +9,23 @@
 # name, not its arguments, so `git push` is not blocked by name; the caller's
 # token (contents: read) is what stops a push. Cursor has no turn limit flag.
 # Skills: cursor has no plugin install, so the craft code-review skill is
-# inlined into the review prompt from this repository's .cursor-plugin pack.
+# inlined into the review prompt from the Cursor packs of osdlc/marketplace.
 
 HARNESS_OFFLINE=1
 
-cursor_skills_dir() {
-  (cd "$GITHUB_ACTION_PATH/../../../.cursor-plugin/packs/craft/skills" && pwd)
+cursor_marketplace="${RUNNER_TEMP:-/tmp}/cursor-pr-marketplace"
+cursor_packs="$cursor_marketplace/.cursor-plugin/packs"
+
+# Clones the marketplace's main, as claude-pr and codex-pr do. CURSOR_MARKETPLACE
+# is the git URL, or a folder in the tests. A skill the repository or the runner
+# already has needs no clone.
+harness_prepare() {
+  if [ -d "$cursor_marketplace" ]; then return 0; fi
+  if [ "$MODE" = run ] && harness_skill_resolve "$SKILL_NAME" > /dev/null; then return 0; fi
+  if ! git clone -q --depth 1 "${CURSOR_MARKETPLACE:-https://github.com/osdlc/marketplace.git}" "$cursor_marketplace" >&2; then
+    echo "Could not clone osdlc/marketplace, which holds the skills. Run the job again."
+    return 1
+  fi
 }
 
 harness_review_intro() {
@@ -22,10 +33,9 @@ harness_review_intro() {
 }
 
 harness_prompt_suffix() {
-  local skills
-  skills="$(cursor_skills_dir)"
+  local skills="$cursor_packs/craft/skills"
   echo "The code-review skill follows. Its sibling skill folders are under $skills"
-  echo "(so <pr-stats-dir> is $skills/pr-stats and the rubric files are in $skills/code-review/references)."
+  echo "(so <pr-stats-dir> is $skills/pr-stats)."
   echo "Run node scripts only with the node command; the change is also in the diff file named above."
   echo
   echo "-----"
@@ -33,14 +43,13 @@ harness_prompt_suffix() {
 }
 
 cursor_skill_dirs() { # plugin ("" for a bare skill name)
-  local pack packs
+  local pack
   echo "$PWD/.cursor/skills"
   echo "${HOME:-/root}/.cursor/skills"
-  packs="$(cd "$GITHUB_ACTION_PATH/../../../.cursor-plugin/packs" 2> /dev/null && pwd)"
   if [ -n "$1" ]; then
-    echo "$packs/$1/skills"
+    echo "$cursor_packs/$1/skills"
   else
-    for pack in "$packs"/*; do echo "$pack/skills"; done
+    for pack in "$cursor_packs"/*; do echo "$pack/skills"; done
   fi
 }
 

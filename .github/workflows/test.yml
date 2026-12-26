@@ -1,7 +1,9 @@
 # The `test` check that the "Protect main" ruleset requires on every pull
-# request. Generated: this file is written by sksizer/dev's
-# scripts/sdlc-mirror/assemble.ts on each release, so edit
-# scripts/sdlc-mirror/templates/product/github/ there, not here.
+# request. The other required checks are in packages-ci.yml and rust-ci.yml.
+#
+# This repository is not a plugin marketplace. osdlc/marketplace is, under the
+# same name, `osdlc`, and Claude Code keeps one marketplace per name: a second
+# one here would replace it for anyone who added both.
 name: test
 
 on:
@@ -16,10 +18,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Validate the published plugin packs
-        run: node scripts/validate.ts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: No marketplace here
+        run: |
+          status=0
+          for f in .claude-plugin/marketplace.json .agents/plugins/marketplace.json .cursor-plugin/marketplace.json; do
+            if [ -e "$f" ]; then
+              echo "::error file=$f::Publish plugins to osdlc/marketplace, not here."
+              status=1
+            fi
+          done
+          exit "$status"
