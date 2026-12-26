@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- **Breaking:** `HarnessId::Grok`, the short id `grok` for the slug
+  `grok-build`. An exhaustive `match` over `HarnessId` needs an arm for it.
+- The file says how a running Grok Build shows in the process table.
+
+## [0.4.0] - 2026-12-06
+
 ### Added
 
 - The Rust twin of `@osdlc/harness-knowledge` 0.3: the compiled knowledge

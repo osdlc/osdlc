@@ -36,7 +36,13 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
-import type { CommandResult, CommandRunner, StreamResult, StreamRunner } from '@osdlc/command-seam'
+import {
+  asAsync,
+  type CommandResult,
+  type CommandRunner,
+  type StreamResult,
+  type StreamRunner,
+} from '@osdlc/command-seam'
 
 import {
   HOST_NAMES,
@@ -230,7 +236,7 @@ import {
 } from '../src/hosts/window.ts'
 import type { JsonValue } from '../src/json.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
-import { listHarnessProcesses } from '../src/processes.ts'
+import { listHarnessProcesses, listHarnessProcessesAsync } from '../src/processes.ts'
 import { hostRegistry } from '../src/index.ts'
 import { sessionIdSlug } from '../src/util.ts'
 
@@ -1268,6 +1274,31 @@ function orcaHandle(input: Obj): Json {
  * the files it reads, and `hosts` built as a host case builds them, on the same script.
  */
 function harnessProcesses(input: Obj): Json {
+  const { w, opts } = harnessMachine(input)
+  try {
+    return w.normalize({ listing: json(listHarnessProcesses(opts)), calls: w.calls })
+  } finally {
+    w.close()
+  }
+}
+
+/** {@link harnessProcesses} by `listHarnessProcessesAsync`, which answers every case the same. */
+export async function harnessProcessesAsync(input: Obj): Promise<Json> {
+  const { w, opts } = harnessMachine(input)
+  try {
+    const listing = await listHarnessProcessesAsync({
+      ...opts,
+      ps: asAsync(opts.ps),
+      lsof: asAsync(opts.lsof),
+    })
+    return w.normalize({ listing: json(listing), calls: w.calls })
+  } finally {
+    w.close()
+  }
+}
+
+/** The scripted machine of a `list_harness_processes` case. The caller closes `w`. */
+function harnessMachine(input: Obj) {
   const w = new World([], Number(input['now'] ?? 1_000_000))
   try {
     const ex = w.expand(input) as Obj
@@ -1277,20 +1308,21 @@ function harnessProcesses(input: Obj): Json {
     const hosts = ((ex['hosts'] ?? []) as Obj[]).map((h) =>
       buildHost(String(h['name']), (h['options'] ?? {}) as Obj, w),
     )
-    const listing = listHarnessProcesses({
+    const opts = {
       hosts,
       envKeys: ex['envKeys'] as string[] | undefined,
       platform: String(ex['platform'] ?? 'darwin') as NodeJS.Platform,
       ps: w.runner('ps'),
       lsof: w.runner('lsof'),
-      readText: (p) => (Object.hasOwn(texts, p) ? (texts[p] ?? null) : null),
-      readLink: (p) => (Object.hasOwn(links, p) ? (links[p] ?? null) : null),
+      readText: (p: string) => (Object.hasOwn(texts, p) ? (texts[p] ?? null) : null),
+      readLink: (p: string) => (Object.hasOwn(links, p) ? (links[p] ?? null) : null),
       home: String(ex['home'] ?? '/home/me'),
       env: (ex['env'] ?? {}) as Record<string, string>,
-    })
-    return w.normalize({ listing: json(listing), calls: w.calls })
-  } finally {
+    }
+    return { w, opts }
+  } catch (e) {
     w.close()
+    throw e
   }
 }
 

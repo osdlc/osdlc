@@ -16,6 +16,7 @@ export const BUILTIN_HARNESSES = [
   'opencode',
   'pi',
   'antigravity',
+  'grok',
 ] as const
 
 /** One of {@link BUILTIN_HARNESSES}. */
@@ -23,7 +24,7 @@ export type BuiltinHarnessId = (typeof BUILTIN_HARNESSES)[number]
 
 /**
  * Other names for the built-in harnesses: spellings seen in other tools
- * (`claude-code`, `codex-cli`, `open-code`) and the binary names that differ
+ * (`claude-code`, `codex-cli`, `open-code`, `grok-build`) and the binary names that differ
  * from the id (`cursor-agent`, `agy`).
  */
 export const HARNESS_ALIASES: Readonly<Record<string, BuiltinHarnessId>> = {
@@ -32,6 +33,7 @@ export const HARNESS_ALIASES: Readonly<Record<string, BuiltinHarnessId>> = {
   'cursor-agent': 'cursor',
   'open-code': 'opencode',
   agy: 'antigravity',
+  'grok-build': 'grok',
 }
 
 /** The built-in id for `name`, which may be an id or an alias; `undefined` for anything else. */

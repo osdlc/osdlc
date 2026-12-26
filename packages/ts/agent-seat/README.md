@@ -157,7 +157,8 @@ not the title it was opened with.
 `list` shows a host's panes. A harness a person started in a plain terminal is
 in no host's listing, and a pane can hold a harness the host did not start.
 `listHarnessProcesses` reads the machine's process table and returns every
-harness process: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
+harness process: Claude Code, Codex, Cursor's agent, OpenCode, Pi
+and Grok Build.
 
 ```ts
 const { processes, complete, hosts: listed } = listHarnessProcesses({
@@ -181,6 +182,20 @@ To find your own sessions again after a restart, set variables of your own in
 const tagged = listHarnessProcesses({ envKeys: ['TOOL_WORK_ID', 'TOOL_ROLE'] })
 for (const p of tagged.processes) console.log(p.pid, p.env?.['TOOL_WORK_ID'])
 ```
+
+`listHarnessProcesses` blocks the event loop while `ps` and `lsof` run.
+`listHarnessProcessesAsync` gives the same listing without that, and takes a
+`signal` that stops the reads. Asking the `hosts` still blocks:
+
+```ts
+const now = await listHarnessProcessesAsync({ signal: AbortSignal.timeout(5_000) })
+if (!now.complete) console.log('not known: the read failed or was stopped')
+```
+
+Cursor's CLI and Grok Build can both be installed as `agent`. Such a process is
+listed when its command line names Cursor's install folder, and is left out
+otherwise. With `allowExec: true` the call **runs the program**, as
+`<program> --help`, to learn which one it is. Without it nothing is run.
 
 On macOS, text shaped like `NAME=` after a space inside another value is read as
 a variable of its own, so a tag is a hint there, not proof. Only names made of
@@ -255,26 +270,29 @@ send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state, except
 that `hcRunArgv` without a `space`, like `hcSpaceId`, resolves the folder on disk.
 
-Orca's and the Herdr app's builders and reply parsers also load on their own, from
-`@osdlc/agent-seat/orca` and `@osdlc/agent-seat/herdr-app`. Those paths import
-neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
+Each host's builders and reply parsers also load on their own, from a sub-path named
+after the host: `@osdlc/agent-seat/orca`, and `/cmux`, `/herdr`, `/herdr-app`, `/otty`,
+`/tmux`, `/wezterm` and `/window`. The other hosts have none: `terminal` runs the command as
+it is, and `vscode` and `jetbrains` talk to a companion. Those paths import neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
 only borrows them does not pay for importing the rest of the package:
 
 ```ts
 import { orcaCloseArgv, orcaSendArgv, parseOrcaTerminalList } from '@osdlc/agent-seat/orca'
 import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
+import { parseTmuxSessions, tmuxListAllArgv } from '@osdlc/agent-seat/tmux'
 
 orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10; 2.5 or -1 throws a RangeError
 orcaCloseArgv(handle, { tab: true }) // closes the tab as well as the terminal
 parseOrcaTerminalList(stdout) // every entry of `orca terminal list --json`, tabId and preview included
 herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
+tmuxListAllArgv() // run `tmux` with it, then parseTmuxSessions(stdout) reads the sessions
 ```
 
 `orcaCreateArgv` with an empty `argv` opens a plain shell (no `--command`), and without a
 `title` Orca names the tab itself. The Orca host itself still refuses an empty `argv`, as
 every host does.
 
-`listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
+`listHarnessProcesses` and `listHarnessProcessesAsync` run `ps` and, on macOS, `lsof`, through
 [`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 
 ### Environment variables
@@ -336,8 +354,9 @@ says why.
   `tmuxIdSessionName`, `tmuxAttachArgv`, `tmuxSwitchClientArgv`, `insideTmux`.
 - `hostCanWait`, to become a declaration on the host.
 - The process listing, which has placed a process in a host's pane on macOS
-  only and reads a file Claude Code does not document: `listHarnessProcesses`, `HarnessProcess`,
-  `HarnessProcessListing`, `ListHarnessProcessesOptions`.
+  only and reads a file Claude Code does not document: `listHarnessProcesses`,
+  `listHarnessProcessesAsync`, `HarnessProcess`, `HarnessProcessListing`,
+  `ListHarnessProcessesOptions`, `AsyncListHarnessProcessesOptions`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
   `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,

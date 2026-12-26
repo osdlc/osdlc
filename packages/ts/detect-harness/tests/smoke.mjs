@@ -30,7 +30,7 @@ try {
 
   const catalog = await detect({ projectRoot: project, home, systemRoot: root, env: { PATH: '' } })
   const claude = catalog.reports.find((r) => r.harness === 'claude')
-  assert.equal(catalog.reports.length, 6)
+  assert.equal(catalog.reports.length, 7)
   assert.equal(claude.status, 'ok')
   assert.deepEqual(
     claude.permissions.rules.map((r) => r.rule),

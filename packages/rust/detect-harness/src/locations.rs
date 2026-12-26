@@ -354,11 +354,11 @@ fn known_agents_skills_dir(harness: &str, fallback: &str) -> String {
         .map_or_else(|| s(fallback), s)
 }
 
-fn table() -> &'static [HarnessLocations; 6] {
+fn table() -> &'static [HarnessLocations; 7] {
     use LocationKind::{Dir, File};
     use LocationRole as R;
     use Scope::{Local, Managed, Project, User};
-    static TABLE: OnceLock<[HarnessLocations; 6]> = OnceLock::new();
+    static TABLE: OnceLock<[HarnessLocations; 7]> = OnceLock::new();
     TABLE.get_or_init(|| {
         let claude_json = || vec![ov("CLAUDE_CONFIG_DIR", Some(".claude.json"))];
         [
@@ -715,13 +715,75 @@ fn table() -> &'static [HarnessLocations; 6] {
                     p(R::Mcp, Project, File, "{project}/.agents/mcp_config.json"),
                 ],
             },
+            HarnessLocations {
+                label: s("Grok Build"),
+                binary: s("grok"),
+                // Every subcommand `grok help` lists but `dashboard`, which opens the
+                // interactive screen.
+                process: signs(
+                    &["grok"],
+                    &[
+                        "agent",
+                        "clone",
+                        "completions",
+                        "doctor",
+                        "du",
+                        "disk-usage",
+                        "export",
+                        "help",
+                        "inspect",
+                        "leader",
+                        "login",
+                        "logout",
+                        "mcp",
+                        "memory",
+                        "models",
+                        "plugin",
+                        "sessions",
+                        "setup",
+                        "trace",
+                        "update",
+                        "usage",
+                        "version",
+                        "v",
+                        "worker",
+                        "worktree",
+                        "wrap",
+                    ],
+                ),
+                process_record: None,
+                app_bundles: vec![],
+                current_env: vec![s("GROK_SESSION_ID")],
+                weak_env: vec![],
+                bases: [(s("config"), base(vec![ov("GROK_HOME", None)], "~/.grok"))]
+                    .into_iter()
+                    .collect(),
+                paths: vec![
+                    p(R::Config, User, File, "{config}/config.toml"),
+                    p(R::Config, Project, File, "{project}/.grok/config.toml"),
+                    p(R::Mcp, User, File, "{config}/config.toml"),
+                    p(R::Mcp, Project, File, "{project}/.grok/config.toml"),
+                    p(R::Hooks, Project, Dir, "{project}/.grok/hooks"),
+                    p(R::Skills, User, Dir, "{config}/skills"),
+                    p(R::Skills, User, Dir, "~/.claude/skills"),
+                    p(R::Skills, Project, Dir, "{project}/.grok/skills"),
+                    p(R::Skills, Project, Dir, "{project}/.agents/skills"),
+                    p(R::Skills, Project, Dir, "{project}/.claude/skills"),
+                    p(R::Instructions, User, Dir, "{config}/rules"),
+                    p(R::Instructions, Project, File, "{project}/AGENTS.md"),
+                    p(R::Instructions, Project, File, "{project}/CLAUDE.md"),
+                    p(R::Instructions, Project, Dir, "{project}/.grok/rules"),
+                    p(R::Credentials, User, File, "{config}/auth.json"),
+                    p(R::Sessions, User, Dir, "{config}/sessions"),
+                ],
+            },
         ]
     })
 }
 
 /// The location table entry of `harness`. Entries are added as harnesses
-/// change. For opencode, pi and Antigravity, [`crate::detect`] reads only the
-/// base folders and sign-in files; their other paths are listed but not read
+/// change. For opencode, pi, Antigravity and Grok Build, [`crate::detect`] reads
+/// only the base folders and sign-in files; their other paths are listed but not read
 /// yet.
 pub fn locations(harness: BuiltinHarness) -> &'static HarnessLocations {
     let i = crate::harnesses::BUILTIN_HARNESSES

@@ -146,11 +146,11 @@ walkdir = "2.5"
 agent-adapt = { path = "agent-adapt", version = "0.19.7" }
 command-seam = { path = "command-seam", version = "0.16.4" }
 config-layers = { path = "config-layers", version = "0.8.7" }
-detect-harness = { path = "detect-harness", version = "0.9.0" }
+detect-harness = { path = "detect-harness", version = "0.10.0" }
 etag-write = { path = "etag-write", version = "0.3.3" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.6" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
-harness-knowledge = { path = "harness-knowledge", version = "0.4.0" }
+harness-knowledge = { path = "harness-knowledge", version = "0.5.0" }
 idle-guard = { path = "idle-guard", version = "0.1.1" }
 markdown-contract = { path = "markdown-contract", version = "0.10.4", default-features = false }
 markdown-corpus = { path = "markdown-corpus", version = "0.7.6" }

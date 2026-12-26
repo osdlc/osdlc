@@ -17,6 +17,7 @@ export const HARNESS_SLUGS = Object.freeze({
   cursor: 'cursor',
   deepseek: 'dsh',
   droid: 'droid',
+  grok: 'grok-build',
   opencode: 'opencode',
   pi: 'pi',
   qwen: 'qwen-code',

@@ -21,8 +21,9 @@ is the latest minor release. Upgrade to it.
   `herdr-app`, `orca`, `otty`, `curl`, `osascript`) as an argument vector through the command runner
   it is given. The `vscode` host runs a small Node.js client the same way, the `jetbrains` host
   runs `git` to find a folder's repository, and `harnessNativeSend` runs `codex queue`.
-  `listHarnessProcesses` runs `ps` and, on macOS, `lsof`, and reads the environments of harness
-  processes and the ones above them. No shell parses the arguments, except where a host must hand one
+  `listHarnessProcesses` and its async form run `ps` and, on macOS, `lsof`, and read the environments of harness
+  processes and the ones above them. With `allowExec`, which is off by default, they also run each
+  program called `agent` that one of your processes was started from, as `<program> --help`. No shell parses the arguments, except where a host must hand one
   command line to a terminal app; that line is quoted for the target shell
   (POSIX `sh`, or PowerShell on Windows).
 - The text a caller sends into a session (`send`) is typed into that session as

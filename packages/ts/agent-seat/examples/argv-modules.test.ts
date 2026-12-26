@@ -1,11 +1,13 @@
 /**
- * Usage examples for `@osdlc/agent-seat/orca` and `@osdlc/agent-seat/herdr-app`: one host's
+ * Usage examples for the sub-paths, such as `@osdlc/agent-seat/orca`: one host's
  * builders and reply parsers, loaded without the rest of the package, for a caller that runs
  * the app's CLI itself.
  */
 import { describe, expect, test } from 'vitest'
 
 import type { JsonValue, OrcaCreateRequest } from '@osdlc/agent-seat'
+import { cmuxCloseArgv, parseCmuxWorkspaces } from '@osdlc/agent-seat/cmux'
+import { herdrPaneRunArgv, parseHerdrPanes } from '@osdlc/agent-seat/herdr'
 import { herdrAppDoArgv, parseHcRunAddress } from '@osdlc/agent-seat/herdr-app'
 import {
   ORCA_SEND_WAIT_SUBMIT_SECS,
@@ -15,6 +17,10 @@ import {
   parseOrcaTerminalList,
   parseOrcaTruncatedTotal,
 } from '@osdlc/agent-seat/orca'
+import { ottyCloseArgv, parseOttyPanes } from '@osdlc/agent-seat/otty'
+import { parseTmuxSessions, tmuxListAllArgv } from '@osdlc/agent-seat/tmux'
+import { parseWeztermList, weztermKillPaneArgv } from '@osdlc/agent-seat/wezterm'
+import { terminalAppArgv, windowShellCommand } from '@osdlc/agent-seat/window'
 
 describe('@osdlc/agent-seat/orca', () => {
   test('an empty argv opens a plain shell, and no title lets Orca name the tab', () => {
@@ -89,5 +95,47 @@ describe('@osdlc/agent-seat/herdr-app', () => {
 
   test('the address of a terminal hc run opened', () => {
     expect(parseHcRunAddress('{"address":"t7"}\n')).toBe('t7')
+  })
+})
+
+describe('the other hosts', () => {
+  test('tmux: list the sessions, and read the reply', () => {
+    expect(tmuxListAllArgv()).toContain('list-sessions')
+    const id = Buffer.from('todo-1').toString('base64url')
+    const [session] = parseTmuxSessions(`sd-a\t0\t${id}\t500\t/dev/ttys004\tclaude\t/work/app\n`)
+    expect(session).toMatchObject({ handle: 'sd-a', sessionId: 'todo-1', cwd: '/work/app' })
+  })
+
+  test('wezterm: find the panes in a folder, and close one', () => {
+    const stdout = JSON.stringify([{ pane_id: 3, cwd: 'file:///work/app/' }])
+    const [pane] = parseWeztermList(stdout, '/work/app', 'linux')
+    expect(weztermKillPaneArgv(pane!.paneId)).toEqual(['cli', 'kill-pane', '--pane-id', '3'])
+  })
+
+  test('herdr: run a command in the first pane', () => {
+    const pane = { pane_id: 'p1', tab_id: 't1', workspace_id: 'w1', cwd: '/work/app' }
+    const [first] = parseHerdrPanes(JSON.stringify({ result: { panes: [pane] } }))
+    expect(herdrPaneRunArgv(first!.paneId, ['make', 'test'])).toEqual([
+      'pane',
+      'run',
+      'p1',
+      'make test',
+    ])
+  })
+
+  test('cmux: close the workspace on a folder', () => {
+    const [found] = parseCmuxWorkspaces('[{"ref":"workspace:2","cwd":"/work/app"}]', '/work/app')
+    expect(cmuxCloseArgv(found!.handle!)).toEqual(['workspace', 'close', 'workspace:2'])
+  })
+
+  test('otty: close the pane on a folder', () => {
+    const [pane] = parseOttyPanes('[{"id":"7","cwd":"/work/app"}]', '/work/app')
+    expect(ottyCloseArgv(pane!)).toEqual(['pane', 'close', '--pane', '7', '--yes'])
+  })
+
+  test('window: open a Terminal.app window on a command', () => {
+    const line = windowShellCommand({ cwd: '/work/app', argv: ['make'], title: 'Build' })
+    expect(line).toBe('cd /work/app && make')
+    expect(terminalAppArgv(line)[0]).toBe('osascript')
   })
 })

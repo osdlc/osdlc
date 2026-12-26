@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "agent-seat"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.22.1",
  "command-seam",
@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "detect-harness"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "command-seam",
  "frontmatter-lossless",
@@ -1818,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "harness-knowledge"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "regex",
  "serde",

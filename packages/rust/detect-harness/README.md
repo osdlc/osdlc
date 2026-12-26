@@ -1,8 +1,8 @@
 # detect-harness
 
 Find the coding-agent harnesses on a machine and in a project, and read what
-each one has configured, from Rust. It knows six harnesses: Claude Code,
-Codex, Cursor, opencode, pi and Antigravity.
+each one has configured, from Rust. It knows seven harnesses: Claude Code,
+Codex, Cursor, opencode, pi, Antigravity and Grok Build.
 
 It is the Rust twin of
 [`@osdlc/detect-harness`](https://www.npmjs.com/package/@osdlc/detect-harness):
@@ -211,6 +211,9 @@ and plugin sources alone.
 Every export of `@osdlc/detect-harness`, `./locations` and `./model` has a
 counterpart. The differences:
 
+- `harnessOfProgram`, `harnessOfProgramAsync` and `isSharedCommand`, which
+  tell Cursor's CLI from Grok Build when both are installed as `agent`, are
+  not here yet.
 - `detect` is synchronous: providers run one after the other, and the
   `--version` probe blocks for at most 3 seconds per harness. The
   TypeScript `AbortSignal` is `command_seam::ProcessGroups` here.

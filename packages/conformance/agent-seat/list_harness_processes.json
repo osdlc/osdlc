@@ -4311,6 +4311,150 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "Grok Build under its own name, and a process called agent left out",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 grok --resume\n  502   500 agent\n  503   500 grok agent stdio\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "503"
+                ],
+                "stdout": "  503 ttys003  grok\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "501 ttys001  Sun Dec  6 07:05:09 2026     grok --resume HOME=/home/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nfcwd\nn/work/a\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "grok",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/a",
+                  "tty": "/dev/ttys001",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "503"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

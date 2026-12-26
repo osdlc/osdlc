@@ -20,7 +20,8 @@ import type { AgentCallSpec } from '../src/spec.js'
 
 const HARNESS: Record<string, string> = Object.fromEntries(
   // droid has no `cli/binary` value in the knowledge file, so its binary check would fail.
-  Object.entries(HARNESS_SLUGS).filter(([adapter]) => adapter !== 'droid'),
+  // grok has no adapter (D-09).
+  Object.entries(HARNESS_SLUGS).filter(([id]) => id !== 'droid' && id !== 'grok'),
 )
 
 /** `--flag=value` as two tokens, so the equals form and the spaced form compare equal. */

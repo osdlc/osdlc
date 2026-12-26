@@ -13,7 +13,7 @@ use crate::query::fact;
 
 /// Short id to knowledge slug. Covers every id in detect-harness's
 /// `BUILTIN_HARNESSES` and every agent-call agent name.
-pub const HARNESS_SLUGS: [(&str, &str); 10] = [
+pub const HARNESS_SLUGS: [(&str, &str); 11] = [
     ("antigravity", "antigravity"),
     ("claude", "claude-code"),
     ("codex", "codex"),
@@ -21,6 +21,7 @@ pub const HARNESS_SLUGS: [(&str, &str); 10] = [
     ("cursor", "cursor"),
     ("deepseek", "dsh"),
     ("droid", "droid"),
+    ("grok", "grok-build"),
     ("opencode", "opencode"),
     ("pi", "pi"),
     ("qwen", "qwen-code"),
@@ -44,6 +45,8 @@ pub enum HarnessId {
     Deepseek,
     /// Droid, slug `droid`.
     Droid,
+    /// Grok Build, slug `grok-build`.
+    Grok,
     /// OpenCode, slug `opencode`.
     Opencode,
     /// pi, slug `pi`.
@@ -54,7 +57,7 @@ pub enum HarnessId {
 
 impl HarnessId {
     /// Every id, in [`HARNESS_SLUGS`] order.
-    pub const ALL: [HarnessId; 10] = [
+    pub const ALL: [HarnessId; 11] = [
         HarnessId::Antigravity,
         HarnessId::Claude,
         HarnessId::Codex,
@@ -62,6 +65,7 @@ impl HarnessId {
         HarnessId::Cursor,
         HarnessId::Deepseek,
         HarnessId::Droid,
+        HarnessId::Grok,
         HarnessId::Opencode,
         HarnessId::Pi,
         HarnessId::Qwen,

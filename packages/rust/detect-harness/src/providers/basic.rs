@@ -1,4 +1,4 @@
-//! The opencode, pi and Antigravity providers: install, folders and sign-in
+//! The opencode, pi, Antigravity and Grok Build providers: install, folders and sign-in
 //! evidence only. Their config, skills and MCP servers are not read yet.
 //!
 //! Sign-in sources:
@@ -8,7 +8,9 @@
 //!     configured providers (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`);
 //!     values are never kept;
 //!   - Antigravity keeps its login in the OS keyring, so there is no offline
-//!     evidence and the answer is always `unknown`.
+//!     evidence and the answer is always `unknown`;
+//!   - Grok Build: `auth.json` exists in its folder (`$GROK_HOME`, else
+//!     `~/.grok`).
 
 use crate::contract::{JsonRead, ProviderContext, ProviderResult};
 use crate::harnesses::BuiltinHarness;
@@ -25,8 +27,8 @@ fn basic(ctx: &ProviderContext, harness: BuiltinHarness, auth: Auth) -> Provider
     }
 }
 
-pub(super) fn opencode(ctx: &ProviderContext) -> ProviderResult {
-    let h = BuiltinHarness::Opencode;
+/// Signed in when the harness's credentials file is there.
+fn with_auth_file(ctx: &ProviderContext, h: BuiltinHarness) -> ProviderResult {
     let files = locate(ctx, h, LocationRole::Credentials)
         .into_iter()
         .map(|l| l.resolved)
@@ -39,6 +41,14 @@ pub(super) fn opencode(ctx: &ProviderContext) -> ProviderResult {
         },
     );
     basic(ctx, h, auth)
+}
+
+pub(super) fn opencode(ctx: &ProviderContext) -> ProviderResult {
+    with_auth_file(ctx, BuiltinHarness::Opencode)
+}
+
+pub(super) fn grok(ctx: &ProviderContext) -> ProviderResult {
+    with_auth_file(ctx, BuiltinHarness::Grok)
 }
 
 /// pi: configured providers are the key names of its auth file.

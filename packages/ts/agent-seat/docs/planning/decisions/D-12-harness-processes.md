@@ -49,6 +49,15 @@ created: 2026-12-06
   The same holds for `sessionId`. The guide says so.
   When a process's environment could not be read, `env` is empty and no other process's stands
   in for it.
+- `listHarnessProcessesAsync` gives the same listing over `readProcessTableAsync` (#1513). The
+  two share everything but the reads. An aborted read lists no process and is not `complete`: a
+  partial list would pass for "not running". A host's `list` stays synchronous, so asking the
+  hosts still blocks.
+- A process called `agent` can be Cursor's CLI, Grok Build or neither. The listing stays
+  read-only: it leaves such a process out unless its command line names Cursor's folder. With
+  `allowExec` it runs the program's `--help` to tell (#1514), as detect-harness's D-02 has a
+  caller opt in to running anything. A program is run only when the process shows its
+  environment, so not another user's.
 - Everything new is experimental.
 
 ## Why

@@ -1,5 +1,5 @@
 /**
- * The opencode, pi and Antigravity providers: install, folders and sign-in
+ * The opencode, pi, Antigravity and Grok Build providers: install, folders and sign-in
  * evidence only. Their config, skills and MCP servers are not read yet.
  *
  * Sign-in sources:
@@ -9,7 +9,8 @@
  *     providers (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`); values are never
  *     kept;
  *   - Antigravity keeps its login in the OS keyring, so there is no offline
- *     evidence and the answer is always `'unknown'`.
+ *     evidence and the answer is always `'unknown'`;
+ *   - Grok Build: `auth.json` exists in its folder (`$GROK_HOME`, else `~/.grok`).
  */
 
 import type { HarnessProvider, ProviderContext, ProviderResult } from '../contract.ts'
@@ -43,10 +44,16 @@ function piAuth(ctx: ProviderContext): Auth {
     : { ...unknownAuth(), providers }
 }
 
-export const opencodeProvider = basic('opencode', (ctx) =>
-  authEvidence(ctx, { files: locate(ctx, 'opencode', 'credentials').map((l) => l.resolved) }),
-)
+/** Signed in when the harness's credentials file is there. */
+const authFile =
+  (id: BuiltinHarnessId) =>
+  (ctx: ProviderContext): Auth =>
+    authEvidence(ctx, { files: locate(ctx, id, 'credentials').map((l) => l.resolved) })
+
+export const opencodeProvider = basic('opencode', authFile('opencode'))
 
 export const piProvider = basic('pi', piAuth)
 
 export const antigravityProvider = basic('antigravity', unknownAuth)
+
+export const grokProvider = basic('grok', authFile('grok'))

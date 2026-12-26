@@ -25,7 +25,7 @@ describe('detect', () => {
       report.mcpServers // env and header values read "<redacted>"
     }
 
-    expect(catalog.reports).toHaveLength(6)
+    expect(catalog.reports).toHaveLength(7)
   })
 
   test('a project with an MCP server: values are redacted, and project mode reads the project only', async () => {

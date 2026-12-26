@@ -11763,6 +11763,54 @@
           }
         },
         {
+          "name": "grok-build cli/process",
+          "input": {
+            "harness": "grok-build",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "grok"
+                ],
+                "helper_args": [
+                  "agent",
+                  "clone",
+                  "completions",
+                  "doctor",
+                  "du",
+                  "disk-usage",
+                  "export",
+                  "help",
+                  "inspect",
+                  "leader",
+                  "login",
+                  "logout",
+                  "mcp",
+                  "memory",
+                  "models",
+                  "plugin",
+                  "sessions",
+                  "setup",
+                  "trace",
+                  "update",
+                  "usage",
+                  "version",
+                  "v",
+                  "worker",
+                  "worktree",
+                  "wrap"
+                ],
+                "note": "A copy started under another name shows under that name, with nothing on the command line that says Grok."
+              },
+              "strength": "strong",
+              "basis": "statements/Grok%20Build/Grok%20Build%20Running%20process.md",
+              "disputed": false
+            }
+          }
+        },
+        {
           "name": "opencode cli/process",
           "input": {
             "harness": "opencode",
@@ -25259,6 +25307,49 @@
           }
         },
         {
+          "name": "grok-build cli/process",
+          "input": {
+            "harness": "grok-build",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "grok"
+              ],
+              "helper_args": [
+                "agent",
+                "clone",
+                "completions",
+                "doctor",
+                "du",
+                "disk-usage",
+                "export",
+                "help",
+                "inspect",
+                "leader",
+                "login",
+                "logout",
+                "mcp",
+                "memory",
+                "models",
+                "plugin",
+                "sessions",
+                "setup",
+                "trace",
+                "update",
+                "usage",
+                "version",
+                "v",
+                "worker",
+                "worktree",
+                "wrap"
+              ],
+              "note": "A copy started under another name shows under that name, with nothing on the command line that says Grok."
+            }
+          }
+        },
+        {
           "name": "opencode cli/process",
           "input": {
             "harness": "opencode",
@@ -25658,6 +25749,16 @@
           }
         },
         {
+          "name": "'grok'",
+          "input": {
+            "name": "grok"
+          },
+          "expect": {
+            "slug": "grok-build",
+            "id": "grok"
+          }
+        },
+        {
           "name": "'opencode'",
           "input": {
             "name": "opencode"
@@ -25715,6 +25816,16 @@
           "expect": {
             "slug": "dsh",
             "id": "deepseek"
+          }
+        },
+        {
+          "name": "'grok-build'",
+          "input": {
+            "name": "grok-build"
+          },
+          "expect": {
+            "slug": "grok-build",
+            "id": "grok"
           }
         },
         {
