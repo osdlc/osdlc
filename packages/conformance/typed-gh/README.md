@@ -85,36 +85,31 @@ beyond the branch rule, `repoView` and `repo_view`, `prReviewThreads` and
 
 ## In both, but not alike
 
-The suite leaves these out because the two do not agree yet. Each needs a
-decision about which one is right, then a fix and a case.
-[osdlc/osdlc#1292](https://github.com/osdlc/osdlc/issues/1292) tracks them:
+The two differ here on purpose, so the suite leaves these out.
+[osdlc/osdlc#1292](https://github.com/osdlc/osdlc/issues/1292) settled them:
 
-- **A placeholder with no repository.** `api` with `{owner}` or `{repo}` and no
-  repository: the package leaves the placeholder for gh to fill from the clone,
-  and the crate refuses the call. The same holds for a `fromTarget` variable,
-  which the package sends as `-F owner={owner}`.
-  [osdlc/osdlc#1274](https://github.com/osdlc/osdlc/pull/1274) changes the package's `api`.
-- **A paged GraphQL query.** The crate refuses a paged query without
-  `pageInfo`, `hasNextPage` or `endCursor`, and fails when the last page says
-  there is a next one. The package checks only for `$endCursor`.
-- **The target.** A `hostname` of `''` means no host to the package, and the
-  crate refuses it. The package takes `o/.` and `o/..` as repositories, which
-  the crate refuses. The crate trims space and drops one `.git`, where the
-  package refuses the space and keeps `.git` in the name.
-- **Classifying a failure.** The crate takes exit code 4 as `not-authenticated`
-  whatever gh printed. The package reads the text only. The package also reads
-  stdout, and the crate reads stderr only.
-- **Reading answers.** Empty stdout from `api` is a `null` body to the package,
-  and unreadable to the crate. Paged REST output whose pages are not arrays is
-  a list of pages to the package, and unreadable to the crate. A GraphQL
-  `errors` that is neither `null` nor a list fails the crate's read only.
-- **The pull request.** A field not asked for is its "not known" value in the
-  package (`UNKNOWN`, `null`, `''`) and `None` in the crate. A bot's login is
-  `dependabot` in the package and `dependabot[bot]` in the crate: the suite
-  compares the crate's `Actor::name`. An empty `headRepositoryOwner` login is
-  `''` in the package and `None` in the crate. A null `baseRefOid` is `null`
-  in the package, and the crate cannot read it. A pull request that does not
-  exist is `null` in the package and a `not-found` error in the crate.
-- **The branch rule.** `parsePrRef` trims space around a name, reads digits
-  as a number and `owner/name#7` as a reference first. The crate's rule takes
-  the name as it is.
+- **A placeholder with no repository.** The crate refuses `{owner}` or `{repo}`
+  with no repository named, and `GraphqlVariable::Owner` and `Repo`: a program
+  that decides something from a read must name what it reads. The package also
+  serves tools that run in a clone. Its clients look the clone's repository and
+  host up first, and its verb functions leave the placeholder for gh.
+- **Paged REST pages that are not arrays.** `api_paginate` gives a `Vec<T>` of
+  rows, so a page that is no list is unreadable. The package's `body` is
+  `unknown`, and holds the pages as they came.
+- **An empty answer to a paged read** is unreadable to the crate, which owes
+  its caller rows, and a `null` body to the package.
+- **A paged GraphQL read with `partial`**, which only the package has, returns
+  a last page that says there is more. Without `partial` both fail.
+- **Fields not asked for.** The package gives every field a "not known" value
+  (`UNKNOWN`, `null`, `''`), its total model. The crate gives `None`.
+- **A bot's login** is `dependabot` in the package, one spelling for the three
+  GitHub uses. It is `dependabot[bot]` in the crate, so that a bot and a user of
+  the same name never compare equal. The suite compares the crate's
+  `Actor::name`.
+- **A null `baseRefOid`.** GitHub's schema says it is never null. The crate
+  cannot read one, and the package, which reads any field subset, gives `null`.
+- **A pull request that does not exist** is `null` in the package and a
+  `not-found` error in the crate, as each language reports a missing thing.
+- **What a person typed.** `parsePrRef` reads that: it trims space, and takes
+  digits as a number and `owner/name#7` as a reference first. The crate's
+  `open_prs_for_branch` takes a branch name from a program, as it is.

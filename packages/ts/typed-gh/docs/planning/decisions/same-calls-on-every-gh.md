@@ -78,6 +78,14 @@ Some of what gh's commands did for free has to be done here:
   and `GH_HOST` takes one. So every call through `gh api`, `api` and
   `graphql` included, sends its host as `GH_HOST`.
 
+The clients' calls that are one `gh api` run (`api` with a placeholder,
+`graphql` with a `fromTarget` variable, `prActivity`, `prReviewThreads`,
+`createReview`, `issueCommentEdit`) look the clone up too, since
+[osdlc/osdlc#1293](https://github.com/osdlc/osdlc/issues/1293). Their verb
+functions stay single runs with an `argv`, and go to gh's default host when
+given no target. A call that names nothing of the clone, such as
+`api('user')`, is not looked up: it has to work outside a clone.
+
 ## Alternatives
 
 - **Probe `gh --version` and choose per release.** Every call would carry two

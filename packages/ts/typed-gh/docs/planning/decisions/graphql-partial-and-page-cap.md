@@ -32,6 +32,10 @@ From [osdlc/osdlc#373](https://github.com/osdlc/osdlc/issues/373).
   could not resolve is `null`, and every error of every page. It is `null` on
   the same terms as the plain form, so a connection that is itself `null`
   gives no nodes at all.
+- Without `partial`, a last page in which any connection says
+  `hasNextPage: true` fails the call, since gh did not read on
+  ([osdlc/osdlc#1292](https://github.com/osdlc/osdlc/issues/1292)). With
+  `partial`, the caller gets the pages and can look.
 - No `maxPages`. `paginate` follows the connection to its end, as gh does.
   A caller that needs a cap, or needs to carry on past a page with errors,
   leaves `paginate` off and passes `$endCursor` itself. The README shows the

@@ -1104,6 +1104,7 @@ function roots(
       if (pr.mergeable === 'CONFLICTING') throw new GraphqlError('Pull request is not mergeable')
       pr.state = 'MERGED'
       pr.mergedAt = at(5000)
+      pr.closedAt = pr.mergedAt
       pr.log.push(`merge:${String(i['mergeMethod'] ?? 'MERGE')}`)
       return { clientMutationId: null, pullRequest: pullObject(world, host, repo, pr) }
     },

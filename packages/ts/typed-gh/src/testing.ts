@@ -274,6 +274,8 @@ export interface GhPrJson {
   reviews: GhReviewJson[]
   statusCheckRollup: (GhCheckRunJson | GhStatusContextJson)[]
   mergedAt: string | null
+  /** Only when asked for. Set for a merged one too. */
+  closedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -307,6 +309,7 @@ export function prRow(overrides: RowOverrides<GhPrJson> = {}): GhPrJson {
       reviews: [],
       statusCheckRollup: [],
       mergedAt: null,
+      closedAt: null,
       createdAt: CREATED_AT,
       updatedAt: UPDATED_AT,
     },

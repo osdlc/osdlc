@@ -142,6 +142,7 @@ describe('prRow', () => {
       comments: [],
       reviews: [],
       mergedAt: null,
+      closedAt: null,
       createdAt: '2024-01-15T09:30:00Z',
       updatedAt: '2024-01-16T14:05:00Z',
     })

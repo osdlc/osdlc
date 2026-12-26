@@ -182,6 +182,12 @@ export interface PullRequest {
   comments: Comment[]
   reviews: Review[]
   mergedAt: string | null
+  /**
+   * When it was closed, merging included, when requested. Null when not asked
+   * for (no default field set asks), or when it is open. Closed with a null
+   * `mergedAt` means closed without merging.
+   */
+  closedAt: string | null
   createdAt: string | null
   updatedAt: string | null
 }

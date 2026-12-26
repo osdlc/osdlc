@@ -74,7 +74,7 @@ describe('Gh — reviews', () => {
         return { exitCode: 0, stdout: JSON.stringify({ html_url: 'https://x/r/1' }), stderr: '' }
       },
     }
-    const url = new Gh('/repo', { runner }).createReview(7, {
+    const url = new Gh({ runner, repo: 'acme/widgets' }).createReview(7, {
       commitId: 'abc',
       body: 'b',
       comments: [{ path: 'a.ts', line: 3, body: 'c' }],
@@ -84,7 +84,7 @@ describe('Gh — reviews', () => {
       'api',
       '--method',
       'POST',
-      'repos/{owner}/{repo}/pulls/7/reviews',
+      'repos/acme/widgets/pulls/7/reviews',
       '--input',
       '-',
     ])
@@ -117,12 +117,12 @@ describe('Gh — review replies', () => {
       { exitCode: 0, stdout: 'not json', stderr: '' },
       json({ html_url: 7 }),
     ])
-    const gh = new Gh('/repo', { runner })
+    const gh = new Gh({ runner, repo: 'acme/widgets' })
     expect(gh.createReview(7, opts)).toBe('')
     expect(gh.createReview(7, opts)).toBe('')
     expect(gh.createReview(7, opts)).toBe('')
     expect(() =>
-      new Gh('/repo', { runner: recorder([FAIL]).runner }).createReview(7, opts),
+      new Gh({ runner: recorder([FAIL]).runner, repo: 'acme/widgets' }).createReview(7, opts),
     ).toThrow(FailureError)
   })
 })
@@ -593,6 +593,9 @@ describe('prMerge and prReviewThreads', () => {
     expect(documentOf(merge)).toContain('mergePullRequest(input:')
     expect(documentOf(merge)).toContain('expectedHeadOid:$head')
     expect(github.prs()[0]?.state).toBe('MERGED')
+    const read = gh.prView(7, { fields: ['mergedAt', 'closedAt'] })
+    expect(read?.closedAt).toBe('2024-01-17T10:00:00Z')
+    expect(read?.closedAt).toBe(read?.mergedAt)
   })
 
   test('prMerge throws when the head moved, and GitHub refuses', () => {
@@ -631,7 +634,7 @@ describe('prMerge and prReviewThreads', () => {
         stderr: '',
       },
     ])
-    const threads = new Gh('/repo', { runner }).prReviewThreads(5)
+    const threads = new Gh({ runner, repo: 'acme/widgets' }).prReviewThreads(5)
     expect(threads).toEqual([
       { isResolved: true, isOutdated: false, lastCommentAuthor: 'a' },
       { isResolved: false, isOutdated: true, lastCommentAuthor: null },
@@ -647,7 +650,7 @@ describe('prMerge and prReviewThreads', () => {
   ])('prReviewThreads is unreadable, not a TypeError, when %s', (_name, reviewThreads) => {
     const stdout = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } })
     const runner: CommandRunner = { run: () => ({ exitCode: 0, stdout, stderr: '' }) }
-    const gh = new Gh('/repo', { runner })
+    const gh = new Gh({ runner, repo: 'acme/widgets' })
     const tried = gh.try.prReviewThreads(5)
     expect(tried.ok === false && tried.error.kind).toBe('unreadable')
     expect(gh.soft.prReviewThreads(5)).toBeNull()
@@ -660,9 +663,11 @@ describe('prMerge and prReviewThreads', () => {
       { exitCode: 0, stdout: '{"data":{"repository":{"pullRequest":null}}}', stderr: '' },
       { exitCode: 0, stdout: threadsPayload([], true), stderr: '' },
     ]) {
-      const { runner } = recorder([r])
-      expect(() => new Gh('/repo', { runner }).prReviewThreads(5)).toThrow()
-      expect(new Gh('/repo', { runner }).soft.prReviewThreads(5)).toBeNull()
+      const { runner, calls } = recorder([r, r])
+      const gh = new Gh({ runner, repo: 'acme/widgets' })
+      expect(() => gh.prReviewThreads(5)).toThrow()
+      expect(gh.soft.prReviewThreads(5)).toBeNull()
+      expect(calls.map((c) => c.slice(0, 2))).toEqual(Array(2).fill(['api', 'graphql']))
     }
   })
 })
@@ -690,6 +695,15 @@ describe('api with headers reads the last header block', () => {
     const r = api('repos/o/r', opts).parse({ exitCode: 0, stdout, stderr: '' })
     expect(r).toMatchObject({ ok: true, status: 200, etag: 'W/"a"', body: [1] })
   })
+})
+
+test('api reads a body holding a long run of spaces in linear time', () => {
+  const body = [{ body: `a${' '.repeat(1_000_000)}b` }]
+  const started = performance.now()
+  const r = api('repos/o/r').parse({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' })
+  expect(r.body).toEqual(body)
+  // Quadratic trimming takes minutes here.
+  expect(performance.now() - started).toBeLessThan(2000)
 })
 
 describe('api keeps the error body when the request fails', () => {

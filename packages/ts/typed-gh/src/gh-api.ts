@@ -15,7 +15,17 @@ import { CommandFailed, type CommandResult } from '@osdlc/command-seam'
 import { FailureError } from '@osdlc/result'
 
 import { classifyGhFailure, type Thing } from './failure.ts'
-import { noSuch, type GhSteps, type GhTarget, type GhVerb, checkTarget, hostOf } from './verbs.ts'
+import {
+  noSuch,
+  type GhSteps,
+  type GhTarget,
+  type GhVerb,
+  checkTarget,
+  hostOf,
+  isData,
+  readGraphqlErrors,
+  repoOf,
+} from './verbs.ts'
 
 /**
  * The repository a call is about, and the host to send it to: `undefined`
@@ -63,8 +73,7 @@ export function locate(
   repo?: string | undefined,
 ): () => Generator<GhVerb<unknown>, Place, unknown> {
   checkTarget(target)
-  if (repo !== undefined) checkTarget({ repo })
-  const slug = repo ?? target?.repo
+  const slug = repoOf({ repo }) ?? repoOf(target)
   if (slug !== undefined) {
     const [owner, name] = slug.split('/') as [string, string]
     const at: Place = { owner, name, host: hostOf(target) }
@@ -80,7 +89,7 @@ export function locate(
 }
 
 /** `gh repo view --json nameWithOwner,url`: the repository of the clone gh runs in. */
-function cloneRepository(): GhVerb<Place | null> {
+export function cloneRepository(): GhVerb<Place | null> {
   return {
     argv: ['repo', 'view', '--json', 'nameWithOwner,url'],
     checked: false,
@@ -164,12 +173,9 @@ function graphqlArgv(document: string, variables: Variables): string[] {
 function dataOf(r: CommandResult): Record<string, unknown> | null {
   const response = jsonOf(r)
   if (response === null) return null
-  const errors = response['errors']
-  if (Array.isArray(errors) && errors.length > 0) return null
+  if (readGraphqlErrors(response['errors']).length > 0) return null
   const data = response['data']
-  return data !== null && typeof data === 'object' && !Array.isArray(data)
-    ? (data as Record<string, unknown>)
-    : null
+  return isData(data) ? data : null
 }
 
 /**

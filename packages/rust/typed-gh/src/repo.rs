@@ -20,11 +20,11 @@ pub struct RepoSlug {
 }
 
 impl RepoSlug {
-    /// `owner/name` as GitHub spells it, once surrounding space and one
+    /// `owner/name` as GitHub spells it, once surrounding ASCII space and one
     /// trailing `.git` are dropped; `None` for anything else. The owner starts
     /// with a letter or digit, so neither part can read as a flag.
     pub fn parse(text: &str) -> Option<RepoSlug> {
-        let text = text.trim();
+        let text = text.trim_ascii();
         let text = text.strip_suffix(".git").unwrap_or(text);
         let (owner, name) = text.split_once('/')?;
         let spelled = |part: &str| {
@@ -72,7 +72,8 @@ pub struct Target {
     /// The repository.
     pub repo: Option<RepoSlug>,
     /// A GitHub host, such as `github.acme.com`. A call with one that is not
-    /// a bare host is refused.
+    /// a bare host is refused. An empty one means none, so a value read from
+    /// config can be passed as it is.
     pub hostname: Option<String>,
 }
 
@@ -92,9 +93,14 @@ impl Target {
         self
     }
 
+    /// The host named, if any: an empty `hostname` names none.
+    pub(crate) fn host(&self) -> Option<&str> {
+        self.hostname.as_deref().filter(|host| !host.is_empty())
+    }
+
     /// Why `hostname` cannot be given to gh, if it cannot.
     pub(crate) fn problem(&self) -> Option<String> {
-        let host = self.hostname.as_deref()?;
+        let host = self.host()?;
         let (name, port) = match host.split_once(':') {
             Some((name, port)) => (name, Some(port)),
             None => (host, None),
@@ -112,7 +118,7 @@ impl Target {
     /// `[host/]owner/name`, the form `--repo` takes.
     pub(crate) fn qualified(&self) -> Option<String> {
         let repo = self.repo.as_ref()?;
-        Some(match &self.hostname {
+        Some(match self.host() {
             Some(host) => format!("{host}/{repo}"),
             None => repo.to_string(),
         })
@@ -197,10 +203,10 @@ mod tests {
             repo: None,
             hostname: Some(host.to_owned()),
         };
-        for good in ["github.com", "ghe.acme.com", "localhost:8080"] {
+        for good in ["github.com", "ghe.acme.com", "localhost:8080", ""] {
             assert_eq!(at(good).problem(), None, "{good}");
         }
-        for bad in ["", "-x", "https://x", "a/b", "x:", "x:y", "a b"] {
+        for bad in [" ", "-x", "https://x", "a/b", "x:", "x:y", "a b"] {
             assert!(at(bad).problem().is_some(), "{bad}");
         }
     }

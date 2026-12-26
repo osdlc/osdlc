@@ -479,6 +479,7 @@ function change(state: State, call: ApiCall): CommandResult {
       }
       pr.state = 'MERGED'
       pr.mergedAt = '2024-01-17T10:00:00Z'
+      pr.closedAt = pr.mergedAt
       break
     case 'enablePullRequestAutoMerge':
       break
@@ -612,6 +613,7 @@ function prNode(state: State): (pr: GhPrJson) => Record<string, unknown> {
       ],
     },
     mergedAt: pr.mergedAt,
+    closedAt: pr.closedAt,
     createdAt: pr.createdAt,
     updatedAt: pr.updatedAt,
   })
@@ -667,6 +669,7 @@ function emptyPr(): GhPrJson {
     reviews: [],
     statusCheckRollup: [],
     mergedAt: null,
+    closedAt: null,
     createdAt: '2024-01-17T10:00:00Z',
     updatedAt: '2024-01-17T10:00:00Z',
   }

@@ -17,7 +17,7 @@ import {
 } from '../src/index.ts'
 
 /** A `Gh` and an `AsyncGh` on fake runners that answer `result`, and the argv each ran. */
-function clients(result: CommandResult, target: { repo?: string; hostname?: string } = {}) {
+function clients(result: CommandResult, target = { repo: 'acme/widgets' }) {
   const seen: string[][] = []
   const sync: CommandRunner = {
     run(argv) {
@@ -658,7 +658,7 @@ describe('prActivity on the clients', () => {
   const answer = paged([page([comment])])
 
   test('both clients run the verb and return the list', async () => {
-    const f = clients(answer, { repo: 'acme/widgets' })
+    const f = clients(answer)
     const want = { rows: [expect.objectContaining({ id: 'IC_1' })], truncated: false }
     expect(f.gh.prActivity(7, { since: '2026-11-01T00:00:00Z' })).toEqual(want)
     expect(await f.agh.prActivity(7, { since: '2026-11-01T00:00:00Z' })).toEqual(want)

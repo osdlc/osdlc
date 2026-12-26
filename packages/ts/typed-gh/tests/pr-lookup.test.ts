@@ -242,6 +242,10 @@ describe('parsePrRef', () => {
       repo: { owner: 'acme', repo: 'widgets' },
       orBranch: null,
     })
+    expect(parsePrRef('acme/widgets.git#7')).toMatchObject({
+      repo: { owner: 'acme', repo: 'widgets' },
+    })
+    expect(parsePrRef('acme/..#7')).toBeNull()
     expect(parsePrRef('-x/widgets#7')).toBeNull()
   })
 

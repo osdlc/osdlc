@@ -200,11 +200,38 @@
           "expect": {
             "pages": null
           }
+        },
+        {
+          "name": "a no-break space before a page is not JSON",
+          "input": {
+            "stdout": " [1]"
+          },
+          "expect": {
+            "pages": null
+          }
+        },
+        {
+          "name": "a no-break space between two pages is not JSON",
+          "input": {
+            "stdout": "{\"a\":1} {\"a\":2}"
+          },
+          "expect": {
+            "pages": null
+          }
+        },
+        {
+          "name": "a form feed before a spliced page is not JSON",
+          "input": {
+            "stdout": "\f[,1]"
+          },
+          "expect": {
+            "pages": null
+          }
         }
       ]
     },
     "classify_failure": {
-      "description": "The kind of a failed gh run, from its exit code and stderr (`stop` for a run that never exited: `timeout` or `signal`), and whether gh refused a flag, command or field it does not have (`tooOld`). Kinds are spelled as both implementations spell them.",
+      "description": "The kind of a failed gh run, from its exit code and stderr, never its stdout (`stop` for a run that never exited: `timeout` or `signal`), and whether gh refused a flag, command or field it does not have (`tooOld`). Kinds are spelled as both implementations spell them.",
       "cases": [
         {
           "name": "bad credentials",
@@ -435,11 +462,132 @@
             "kind": "signal",
             "tooOld": false
           }
+        },
+        {
+          "name": "exit code 4 is gh's own sign-in failure, whatever it says",
+          "input": {
+            "exitCode": 4,
+            "stderr": "something else\n"
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "exit code 4 with nothing on stderr",
+          "input": {
+            "exitCode": 4
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a rate limit with exit code 4",
+          "input": {
+            "exitCode": 4,
+            "stderr": "API rate limit exceeded\n"
+          },
+          "expect": {
+            "kind": "rate-limited",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a flag gh lacks, with exit code 4",
+          "input": {
+            "exitCode": 4,
+            "stderr": "unknown flag: --slurp\n"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": true
+          }
+        },
+        {
+          "name": "what people wrote on stdout says nothing",
+          "input": {
+            "exitCode": 1,
+            "stdout": "[{\"body\":\"HTTP 401: Bad credentials, rate limit exceeded, Not Found\"}]",
+            "stderr": "gh: Server Error (HTTP 502)\n"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a 404 in lower case",
+          "input": {
+            "exitCode": 1,
+            "stderr": "gh: http 404"
+          },
+          "expect": {
+            "kind": "not-found",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "no such thing, in lower case",
+          "input": {
+            "exitCode": 1,
+            "stderr": "could not resolve to a Repository with the name"
+          },
+          "expect": {
+            "kind": "not-found",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "could not resolve to another thing entirely",
+          "input": {
+            "exitCode": 1,
+            "stderr": "could not resolve to all hosts"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a lowercase not found is no 404",
+          "input": {
+            "exitCode": 1,
+            "stderr": "git: not found"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "an unknown flag with no colon",
+          "input": {
+            "exitCode": 1,
+            "stderr": "unknown flag --x"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
+        },
+        {
+          "name": "a refusal after a bare carriage return is not at the start of a line",
+          "input": {
+            "exitCode": 1,
+            "stderr": "x\runknown flag: --y"
+          },
+          "expect": {
+            "kind": "exit",
+            "tooOld": false
+          }
         }
       ]
     },
     "api_command": {
-      "description": "The arguments after `gh` and the variables set for `api` (a REST GET) and `api` with `paginate`: `{owner}` and `{repo}` filled from the named repository, the host in `GH_HOST`. A call that cannot go to gh is refused before anything runs.",
+      "description": "The arguments after `gh` and the variables set for `api` (a REST GET) and `api` with `paginate`: `{owner}` and `{repo}` filled from the named repository, the host in `GH_HOST`. An empty host names none. A repository loses surrounding space and one trailing `.git`. A call that cannot go to gh is refused before anything runs.",
       "cases": [
         {
           "name": "a path as given",
@@ -662,11 +810,162 @@
           "error": {
             "kind": "refused"
           }
+        },
+        {
+          "name": "space around a repository is dropped",
+          "input": {
+            "repo": " o/r\n",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "repos/o/r/issues"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a trailing .git is dropped",
+          "input": {
+            "repo": "o/r.git",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "repos/o/r/issues"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "only one .git is dropped",
+          "input": {
+            "repo": "o/r.git.git",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "repos/o/r.git/issues"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a repository named . is refused",
+          "input": {
+            "repo": "o/.",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a repository named .. is refused",
+          "input": {
+            "repo": "o/..",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a repository that is only .git is refused",
+          "input": {
+            "repo": "o/.git",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "two dots left by a dropped .git are refused",
+          "input": {
+            "repo": "o/...git",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a name that starts with two dots",
+          "input": {
+            "repo": "o/..r",
+            "endpoint": "repos/{owner}/{repo}/issues"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "repos/o/..r/issues"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "an empty host names none",
+          "input": {
+            "repo": "o/r",
+            "hostname": "",
+            "endpoint": "repos/{owner}/{repo}"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "repos/o/r"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a host that is a space is refused",
+          "input": {
+            "hostname": " ",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a no-break space around a repository is refused",
+          "input": {
+            "repo": " o/r",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a byte order mark before a repository is refused",
+          "input": {
+            "repo": "﻿o/r",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a next-line character after a repository is refused",
+          "input": {
+            "repo": "o/r",
+            "endpoint": "user"
+          },
+          "error": {
+            "kind": "refused"
+          }
         }
       ]
     },
     "graphql_command": {
-      "description": "The arguments after `gh` and the variables set for `graphql` and `graphql` with `paginate`. A variable is a string (sent with `-f`), a number, a boolean or null (with `-F`), or `{ \"fromTarget\": \"owner\" | \"repo\" }`, filled from the named repository. `variables` is a list of `[name, value]` pairs, in order. A document with a mutation or subscription, a variable gh would lift into the request, and a paged query without `$endCursor` are refused.",
+      "description": "The arguments after `gh` and the variables set for `graphql` and `graphql` with `paginate`. A variable is a string (sent with `-f`), a number, a boolean or null (with `-F`), or `{ \"fromTarget\": \"owner\" | \"repo\" }`, filled from the named repository. `variables` is a list of `[name, value]` pairs, in order. A document with a mutation or subscription, a variable gh would lift into the request, and a paged query without `$endCursor`, `pageInfo`, `hasNextPage` or `endCursor` are refused.",
       "cases": [
         {
           "name": "a query alone",
@@ -1140,11 +1439,106 @@
           "error": {
             "kind": "refused"
           }
+        },
+        {
+          "name": "an empty host names none",
+          "input": {
+            "query": "{ viewer { login } }",
+            "hostname": ""
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query={ viewer { login } }"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "owner and name lose space and .git",
+          "input": {
+            "repo": " o/r.git ",
+            "query": "query($o: String!, $n: String!) { repository(owner: $o, name: $n) { id } }",
+            "variables": [
+              [
+                "o",
+                {
+                  "fromTarget": "owner"
+                }
+              ],
+              [
+                "n",
+                {
+                  "fromTarget": "repo"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "o=o",
+              "-f",
+              "n=r",
+              "-f",
+              "query=query($o: String!, $n: String!) { repository(owner: $o, name: $n) { id } }"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a paged query without pageInfo is refused",
+          "input": {
+            "query": "query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) {  nodes { name } } } }",
+            "paginate": true
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a paged query without hasNextPage is refused",
+          "input": {
+            "query": "query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) { pageInfo { endCursor } nodes { name } } } }",
+            "paginate": true
+          },
+          "error": {
+            "kind": "refused"
+          }
+        },
+        {
+          "name": "a query without pageInfo is sent when it is not paged",
+          "input": {
+            "query": "query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) {  nodes { name } } } }"
+          },
+          "expect": {
+            "args": [
+              "api",
+              "graphql",
+              "-f",
+              "query=query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) {  nodes { name } } } }"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "name": "a paged query that never reads endCursor is refused",
+          "input": {
+            "query": "query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) { pageInfo { hasNextPage } nodes { name } } } }",
+            "paginate": true
+          },
+          "error": {
+            "kind": "refused"
+          }
         }
       ]
     },
     "api_answer": {
-      "description": "What `api` and `api` with `paginate` read from gh's stdout after a run that exited 0: the body, REST pages joined into one list. Output that does not parse is `unreadable`.",
+      "description": "What `api` and `api` with `paginate` read from gh's stdout after a run that exited 0: the body, REST pages joined into one list. An empty body, as a 204 gives, is null, except with `paginate`. Output that does not parse is `unreadable`.",
       "cases": [
         {
           "name": "an object",
@@ -1264,11 +1658,47 @@
           "error": {
             "kind": "unreadable"
           }
+        },
+        {
+          "name": "an empty body is null",
+          "input": {
+            "stdout": ""
+          },
+          "expect": {
+            "body": null
+          }
+        },
+        {
+          "name": "a body of space is null",
+          "input": {
+            "stdout": " \n"
+          },
+          "expect": {
+            "body": null
+          }
+        },
+        {
+          "name": "a no-break space is not an empty answer",
+          "input": {
+            "stdout": " "
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a form feed before the answer is dropped",
+          "input": {
+            "stdout": "\f{}"
+          },
+          "expect": {
+            "body": {}
+          }
         }
       ]
     },
     "graphql_answer": {
-      "description": "What `graphql` reads from gh's stdout after a run that exited 0: each page's `data`, one entry per page (one without `paginate`). A page with errors, or with no `data` object, is `unreadable`, as is output that does not parse.",
+      "description": "What `graphql` reads from gh's stdout after a run that exited 0: each page's `data`, one entry per page (one without `paginate`). `errors` that are not a list are errors, unless null. A page with errors, or with no `data` object, is `unreadable`, as is output that does not parse, and paged output whose last page says a connection has a next page.",
       "cases": [
         {
           "name": "one answer",
@@ -1390,6 +1820,195 @@
           "input": {
             "paginate": true,
             "stdout": "{\"data\":{\"a\":1}}{\"data\":"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "null errors are none",
+          "input": {
+            "stdout": "{\"data\":{\"viewer\":{\"login\":\"o\"}},\"errors\":null}"
+          },
+          "expect": {
+            "data": [
+              {
+                "viewer": {
+                  "login": "o"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "errors that are a string are unreadable",
+          "input": {
+            "stdout": "{\"data\":{\"viewer\":{\"login\":\"o\"}},\"errors\":\"boom\"}"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "errors that are an object are unreadable",
+          "input": {
+            "stdout": "{\"data\":{\"viewer\":{\"login\":\"o\"}},\"errors\":{\"message\":\"boom\"}}"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "errors that are false are unreadable",
+          "input": {
+            "stdout": "{\"data\":{\"viewer\":{\"login\":\"o\"}},\"errors\":false}"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "errors that are a string, on a page, are unreadable",
+          "input": {
+            "stdout": "{\"data\":{\"viewer\":{\"login\":\"o\"}},\"errors\":\"boom\"}",
+            "paginate": true
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "every page read to the last",
+          "input": {
+            "stdout": "{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\"}]}}}}{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\"}]}}}}",
+            "paginate": true
+          },
+          "expect": {
+            "data": [
+              {
+                "viewer": {
+                  "repositories": {
+                    "pageInfo": {
+                      "hasNextPage": true,
+                      "endCursor": "c"
+                    },
+                    "nodes": [
+                      {
+                        "name": "a"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "viewer": {
+                  "repositories": {
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": "c"
+                    },
+                    "nodes": [
+                      {
+                        "name": "a"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "a last page with a next one is unreadable",
+          "input": {
+            "stdout": "{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\"}]}}}}{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\"}]}}}}",
+            "paginate": true
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a nested connection with more on the last page is unreadable",
+          "input": {
+            "stdout": "{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\", \"issues\": {\"pageInfo\": {\"hasNextPage\": true}, \"nodes\": []}}]}}}}",
+            "paginate": true
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a nested connection read whole",
+          "input": {
+            "stdout": "{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": false, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\", \"issues\": {\"pageInfo\": {\"hasNextPage\": false}, \"nodes\": []}}]}}}}",
+            "paginate": true
+          },
+          "expect": {
+            "data": [
+              {
+                "viewer": {
+                  "repositories": {
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": "c"
+                    },
+                    "nodes": [
+                      {
+                        "name": "a",
+                        "issues": {
+                          "pageInfo": {
+                            "hasNextPage": false
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "a next page is no matter when the read is not paged",
+          "input": {
+            "stdout": "{\"data\": {\"viewer\": {\"repositories\": {\"pageInfo\": {\"hasNextPage\": true, \"endCursor\": \"c\"}, \"nodes\": [{\"name\": \"a\"}]}}}}"
+          },
+          "expect": {
+            "data": [
+              {
+                "viewer": {
+                  "repositories": {
+                    "pageInfo": {
+                      "hasNextPage": true,
+                      "endCursor": "c"
+                    },
+                    "nodes": [
+                      {
+                        "name": "a"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "data that is a list",
+          "input": {
+            "stdout": "{\"data\": []}"
+          },
+          "error": {
+            "kind": "unreadable"
+          }
+        },
+        {
+          "name": "a page whose data is a list",
+          "input": {
+            "stdout": "{\"data\": []}",
+            "paginate": true
           },
           "error": {
             "kind": "unreadable"
@@ -2210,6 +2829,239 @@
             "pr": {
               "number": 7,
               "labels": []
+            }
+          }
+        },
+        {
+          "name": "closed without merging",
+          "input": {
+            "fields": [
+              "number",
+              "state",
+              "mergedAt",
+              "closedAt"
+            ],
+            "node": {
+              "id": "PR_kwDOAAABcd4",
+              "number": 7,
+              "title": "Add retries to fetch",
+              "body": "Retries.",
+              "url": "https://github.com/o/r/pull/7",
+              "state": "CLOSED",
+              "isDraft": false,
+              "author": {
+                "__typename": "User",
+                "login": "octo"
+              },
+              "labels": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "name": "bug",
+                    "color": "d73a4a",
+                    "description": "Something is wrong"
+                  },
+                  {
+                    "name": "ci",
+                    "color": "000000",
+                    "description": ""
+                  }
+                ]
+              },
+              "isCrossRepository": true,
+              "headRepository": null,
+              "headRepositoryOwner": null,
+              "baseRefName": "main",
+              "baseRefOid": "1111111111111111111111111111111111111111",
+              "headRefName": "feature/x",
+              "headRefOid": "2222222222222222222222222222222222222222",
+              "mergeable": "MERGEABLE",
+              "mergeStateStatus": "CLEAN",
+              "reviewDecision": "APPROVED",
+              "mergedAt": null,
+              "closedAt": "2024-01-17T10:00:00Z"
+            }
+          },
+          "expect": {
+            "pr": {
+              "number": 7,
+              "state": "CLOSED",
+              "mergedAt": null,
+              "closedAt": "2024-01-17T10:00:00Z"
+            }
+          }
+        },
+        {
+          "name": "merged, which closes it too",
+          "input": {
+            "fields": [
+              "number",
+              "state",
+              "mergedAt",
+              "closedAt"
+            ],
+            "node": {
+              "id": "PR_kwDOAAABcd4",
+              "number": 7,
+              "title": "Add retries to fetch",
+              "body": "Retries.",
+              "url": "https://github.com/o/r/pull/7",
+              "state": "MERGED",
+              "isDraft": false,
+              "author": {
+                "__typename": "User",
+                "login": "octo"
+              },
+              "labels": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "name": "bug",
+                    "color": "d73a4a",
+                    "description": "Something is wrong"
+                  },
+                  {
+                    "name": "ci",
+                    "color": "000000",
+                    "description": ""
+                  }
+                ]
+              },
+              "isCrossRepository": true,
+              "headRepository": null,
+              "headRepositoryOwner": null,
+              "baseRefName": "main",
+              "baseRefOid": "1111111111111111111111111111111111111111",
+              "headRefName": "feature/x",
+              "headRefOid": "2222222222222222222222222222222222222222",
+              "mergeable": "MERGEABLE",
+              "mergeStateStatus": "CLEAN",
+              "reviewDecision": "APPROVED",
+              "mergedAt": "2024-01-17T10:00:00Z",
+              "closedAt": "2024-01-17T10:00:00Z"
+            }
+          },
+          "expect": {
+            "pr": {
+              "number": 7,
+              "state": "MERGED",
+              "mergedAt": "2024-01-17T10:00:00Z",
+              "closedAt": "2024-01-17T10:00:00Z"
+            }
+          }
+        },
+        {
+          "name": "open, with no time it closed",
+          "input": {
+            "fields": [
+              "number",
+              "state",
+              "mergedAt",
+              "closedAt"
+            ],
+            "node": {
+              "id": "PR_kwDOAAABcd4",
+              "number": 7,
+              "title": "Add retries to fetch",
+              "body": "Retries.",
+              "url": "https://github.com/o/r/pull/7",
+              "state": "OPEN",
+              "isDraft": false,
+              "author": {
+                "__typename": "User",
+                "login": "octo"
+              },
+              "labels": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "name": "bug",
+                    "color": "d73a4a",
+                    "description": "Something is wrong"
+                  },
+                  {
+                    "name": "ci",
+                    "color": "000000",
+                    "description": ""
+                  }
+                ]
+              },
+              "isCrossRepository": true,
+              "headRepository": null,
+              "headRepositoryOwner": null,
+              "baseRefName": "main",
+              "baseRefOid": "1111111111111111111111111111111111111111",
+              "headRefName": "feature/x",
+              "headRefOid": "2222222222222222222222222222222222222222",
+              "mergeable": "MERGEABLE",
+              "mergeStateStatus": "CLEAN",
+              "reviewDecision": "APPROVED",
+              "mergedAt": null,
+              "closedAt": null
+            }
+          },
+          "expect": {
+            "pr": {
+              "number": 7,
+              "state": "OPEN",
+              "mergedAt": null,
+              "closedAt": null
+            }
+          }
+        },
+        {
+          "name": "a head owner with no login",
+          "input": {
+            "fields": [
+              "number",
+              "headRepositoryOwner"
+            ],
+            "node": {
+              "id": "PR_kwDOAAABcd4",
+              "number": 7,
+              "title": "Add retries to fetch",
+              "body": "Retries.",
+              "url": "https://github.com/o/r/pull/7",
+              "state": "OPEN",
+              "isDraft": false,
+              "author": {
+                "__typename": "User",
+                "login": "octo"
+              },
+              "labels": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "name": "bug",
+                    "color": "d73a4a",
+                    "description": "Something is wrong"
+                  },
+                  {
+                    "name": "ci",
+                    "color": "000000",
+                    "description": ""
+                  }
+                ]
+              },
+              "isCrossRepository": true,
+              "headRepository": null,
+              "headRepositoryOwner": {
+                "login": ""
+              },
+              "baseRefName": "main",
+              "baseRefOid": "1111111111111111111111111111111111111111",
+              "headRefName": "feature/x",
+              "headRefOid": "2222222222222222222222222222222222222222",
+              "mergeable": "MERGEABLE",
+              "mergeStateStatus": "CLEAN",
+              "reviewDecision": "APPROVED",
+              "mergedAt": null
+            }
+          },
+          "expect": {
+            "pr": {
+              "number": 7,
+              "headRepositoryOwner": null
             }
           }
         }

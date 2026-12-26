@@ -17,14 +17,14 @@ test('rewrite a comment by its REST id', () => {
     },
   }
 
-  new Gh('/repo', { runner }).issueCommentEdit('4204154439', 'Updated: CI is green.')
+  new Gh({ runner, repo: 'acme/widgets' }).issueCommentEdit('4204154439', 'Updated: CI is green.')
 
   expect(calls).toEqual([
     [
       'api',
       '-X',
       'PATCH',
-      'repos/{owner}/{repo}/issues/comments/4204154439',
+      'repos/acme/widgets/issues/comments/4204154439',
       '-f',
       'body=Updated: CI is green.',
     ],

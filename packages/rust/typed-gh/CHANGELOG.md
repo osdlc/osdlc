@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-25
+
+### Added
+
+- `PullRequest::closed_at`, read when `PrField::ClosedAt` is asked for. It is in
+  `PrField::ALL`.
+
+### Changed
+
+- An empty `Target::hostname` names no host, so a value read from config can be
+  passed as it is. It was refused.
+- `api` reads an empty answer as JSON `null`, as `api_write` does. It was
+  unreadable, and still is for a type `null` cannot be.
+- `graphql_paginate` refuses a query that takes `$endCursor` but never selects
+  `endCursor`, which gh would read one page of. The variable's name passed for
+  the field.
+- `RepoSlug::parse` drops only ASCII space around the text, as the TypeScript
+  twin does.
+
 ### Fixed
 
 - "API rate limit already exceeded", GitHub's words once the limit is spent, is
