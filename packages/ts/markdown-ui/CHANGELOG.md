@@ -9,6 +9,14 @@ The versions before 0.6.0 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-26
+
+### Changed
+
+- f02ac25: the 24 exports whose doc comment was only `@experimental` now have a description, among them `createMdCachedProvider`, `useMarkdownFind` and `useMarkdownCommands`. No code changed.
+- Updated dependencies:
+  - @osdlc/ui@0.16.0
+
 ## [0.7.0] - 2026-12-25
 
 ### Changed
