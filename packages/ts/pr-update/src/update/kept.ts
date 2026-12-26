@@ -372,6 +372,8 @@ export function keptTreeCheck(git: Git, place: KeptPlace, record: KeptRecord): K
 /**
  * Why `record`'s tree may not be removed for the folders it is in, or null. A place with a
  * `root` is checked from it ({@link KeptPlace.rootCheck}); one with none is not.
+ *
+ * @throws when one of them, or its access list, cannot be read (`placeProblem`).
  */
 export function keptFolderProblem(place: KeptPlace, record: KeptRecord): string | null {
   const root = place.root
@@ -381,6 +383,18 @@ export function keptFolderProblem(place: KeptPlace, record: KeptRecord): string 
     folders: { fix: () => `run \`chmod -R go-w ${root}\`` },
   }
   return placeProblem(root, record.path, check.owned, check.folders)
+}
+
+/**
+ * {@link keptFolderProblem}, with the error as the reason when a folder, or its access list,
+ * cannot be read: for a run, which leaves that one tree and goes on with the rest.
+ */
+export function keptFolderStays(place: KeptPlace, record: KeptRecord): string | null {
+  try {
+    return keptFolderProblem(place, record)
+  } catch (e) {
+    return (e as Error).message.split('\n')[0]!
+  }
 }
 
 /** The refusal of `record` in `place`, for `why`. */

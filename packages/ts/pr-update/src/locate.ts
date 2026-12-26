@@ -47,6 +47,7 @@ import {
 } from './folders.ts'
 import type { FoundCheckout, LocateTarget } from './ports.ts'
 import { targetGitOptions } from './update/execute.ts'
+import { readAccessAhead } from './windows-access.ts'
 
 /** Options for {@link standaloneLocate}. */
 export interface StandaloneLocateOptions {
@@ -284,6 +285,7 @@ export function gitDirProblem(
   rule?: StandaloneLocateOptions['rule'],
 ): string | null {
   const check = ownerCheck(rule)
+  readAccessAhead([gitDir, join(gitDir, 'config')])
   return check(gitDir) ?? check(join(gitDir, 'config'))
 }
 

@@ -802,8 +802,26 @@ describe('the folders between the clone directory and a clone', () => {
       expect(
         checkClone(root(), clone, undefined, { platform: 'linux', uid: g + 1, gid: g + 1 }),
       ).toEqual(refused)
-      // No mode check on Windows (and `ownedByMe` passes every file there): NTFS ACLs are not read.
-      expect(checkClone(root(), clone, undefined, { platform: 'win32' })).toBe('clone')
+      // On Windows the mode says nothing: the access list does.
+      const access = (grants: { sid: string; mask: number }[]) => () => ({
+        me: 'S-1-5-21-1-2-3-1001',
+        admin: false,
+        owner: 'S-1-5-21-1-2-3-1001',
+        grants,
+      })
+      expect(checkClone(root(), clone, undefined, { platform: 'win32', access: access([]) })).toBe(
+        'clone',
+      )
+      expect(
+        checkClone(root(), clone, undefined, {
+          platform: 'win32',
+          access: access([{ sid: 'S-1-5-32-545', mask: 0x1301bf }]),
+        }),
+      ).toEqual({
+        foreign: expect.stringContaining(
+          `${root()} can be written by Users, so ${clone} is not used`,
+        ),
+      })
       chmodSync(owner, 0o755)
     },
   )
@@ -1159,6 +1177,28 @@ describe('a clone pr-update did not make, or that is not yours, is not used', ()
     const marker = join(root, MIRROR_MARKER)
     expect(() => checkMirrorDir(root, undefined, ownedAllBut(marker))).toThrow(
       `${marker} belongs to another user, so ${root} is not used`,
+    )
+  })
+
+  test('an owner that cannot be read is told as that, not as another user', () => {
+    const root = join(scratch, 'repos')
+    markMirrorDir(root)
+    const clone = clonePath(root, { host: 'github.com', owner: 'acme', name: 'api' })
+    mkdirSync(clone, { recursive: true })
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    const marker = join(root, MIRROR_MARKER)
+    const fails =
+      (at: string) =>
+      (_: unknown, path: string): boolean => {
+        if (path === at) throw new Error(`the access list of ${path} cannot be read (blocked)`)
+        return true
+      }
+    expect(checkClone(root, clone, fails(clone))).toEqual({
+      foreign: `the access list of ${clone} cannot be read (blocked), so ${clone} is not used`,
+      readError: new Error(`the access list of ${clone} cannot be read (blocked)`),
+    })
+    expect(() => checkMirrorDir(root, undefined, fails(marker))).toThrow(
+      `the clone directory ${root} cannot be checked: the access list of ${marker} cannot be read (blocked)`,
     )
   })
 
