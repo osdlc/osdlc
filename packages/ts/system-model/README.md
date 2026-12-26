@@ -133,8 +133,8 @@ Evidence tiers run from the most direct to the least: `manifest` (1),
 | `@osdlc/system-model/aspect` | `Aspect`, `Evidence`, `EvidenceKind`, `EVIDENCE_TIERS`, `ALL_ASPECTS`, `hasAspect`, `strongestTier` |
 | `@osdlc/system-model/detect` | `createProject`, the task model, the profile and `ToolDef` types |
 | `@osdlc/system-model/builtins` | `builtins`, every built-in tool in report order, and `BUILTIN_TOOL_IDS` |
-| `@osdlc/system-model/node` | bun, pnpm, yarn, npm, `node-scripts`, and the node ecosystem |
-| `@osdlc/system-model/rust` | cargo, cargo aliases, and the rust ecosystem |
+| `@osdlc/system-model/node` | bun, pnpm, yarn, npm, `node-scripts`, the node ecosystem, and `parsePackageJson` |
+| `@osdlc/system-model/rust` | cargo, cargo aliases, the rust ecosystem, and `parseCargo` |
 | `@osdlc/system-model/python` | uv, poetry, pip, the `python` runner, Poe the Poet, PDM, Hatch, and the python ecosystem |
 | `@osdlc/system-model/jvm` | gradle, maven, sbt, and the jvm ecosystem |
 | `@osdlc/system-model/php` | composer and the php ecosystem |
@@ -202,6 +202,43 @@ discovery git call 30 s.
 anywhere above wins over a package manifest. A repository marker is `.git`,
 or a marker a tool flags as a workspace root, such as moon's
 `.moon/workspace.yml`. So a monorepo member resolves to the monorepo.
+
+### One manifest, from its text
+
+`parseCargo` and `parsePackageJson` read a manifest you already have as text,
+such as an old version from `git show`. They read no file. This lists the
+crates a change adds to one `Cargo.toml`:
+
+```ts
+import { parseCargo } from '@osdlc/system-model/rust'
+
+const names = (text: string) => {
+  const { deps = [], workspaceDeps = [], error } = parseCargo(text, 'Cargo.toml')
+  if (error !== undefined) throw new Error(error)
+  // An inherited entry names no new crate: its workspace entry does.
+  const own = deps.filter((dep) => dep.specifierKind !== 'workspace')
+  return new Set([...own, ...workspaceDeps].map((dep) => dep.name))
+}
+const before = names(oldText)
+const added = [...names(newText)].filter((name) => !before.has(name))
+```
+
+Run it on each manifest the change touches, the workspace root's included. A
+crate that another member already uses is still listed. A workspace crate
+counts from the change that declares it in `[workspace.dependencies]`, whether
+or not a member inherits it yet. A member that starts to inherit an existing
+entry adds nothing here.
+
+`deps` holds the top-level dependency tables, then those of each
+`[target.…]` platform. `workspaceDeps` holds `[workspace.dependencies]`.
+`parseCargo` does not resolve an inherited dependency (`x.workspace = true`),
+even when the same file holds `[workspace.dependencies]`: `deps` lists it under
+its key, which is not the crate's name when the workspace renames it. Look the
+key up in the root's `workspaceDeps`, or use `project.detect`, which gives the
+real name.
+
+For text that does not parse, `parseCargo` returns a fact with `error` set.
+`parsePackageJson` throws.
 
 ### Patterns
 
@@ -517,12 +554,20 @@ any release.
 
 The experimental exports of `@osdlc/system-model/detect`:
 
-`CachedCatalog`, `CargoFact`, `DepFact`, `DepFactKind`, `DepFactSpecifierKind`,
+`CachedCatalog`, `CargoFact`, `CargoWorkspaceDepFact`, `DepFact`, `DepFactKind`, `DepFactSpecifierKind`,
 `GemfileFact`, `GoModFact`, `HookDef`, `HookManagerRole`, `ManifestFacts`,
 `PackageJsonFact`, `PackageManagerChoice`, `PackageManagerRole`, `ParamBinding`,
 `PinnedInstall`, `PinnedInstallOptions`, `PinnedSource`, `PyprojectFact`, `RunnerCacheState`,
 `SYNTHESIZED_RUNNERS`, `StaleReason`, `StoringCatalog`, `ToolAction`, `ToolFact`,
 `ToolManagerRole`
+
+The experimental exports of `@osdlc/system-model/node`:
+
+`parsePackageJson`
+
+The experimental exports of `@osdlc/system-model/rust`:
+
+`parseCargo`
 
 The experimental exports of `@osdlc/system-model/groups`:
 

@@ -2,7 +2,7 @@
 
 import { parse as parseToml } from 'smol-toml'
 
-import type { CargoFact, DepFact, DepFactKind } from '../../manifests.ts'
+import type { CargoFact, CargoWorkspaceDepFact, DepFact, DepFactKind } from '../../manifests.ts'
 import type { EcosystemDef } from '../../tool.ts'
 import { isTable, sortedEntries } from '../support/shared.ts'
 
@@ -39,8 +39,13 @@ const CARGO_DEP_TABLES: ReadonlyArray<[string, DepFactKind]> = [
 const WORKSPACE_HEADER = /^[ \t]*\[[ \t]*workspace[ \t]*[.\]]/m
 
 /**
- * Parse `Cargo.toml`. Invalid TOML still yields a fact, with `error` set and
- * `workspace` read from the table headers alone.
+ * Parse the text of a `Cargo.toml`. `path` is only copied to `manifestPath`:
+ * no file is read. Nothing inherited from a workspace is resolved, even when
+ * this file is the workspace root: look an inherited dependency's key up in
+ * `workspaceDeps`. Invalid TOML still yields a fact, with `error` set and `workspace`
+ * read from the table headers alone.
+ *
+ * @experimental
  */
 export function parseCargo(text: string, path: string): CargoFact {
   let doc: Record<string, unknown>
@@ -69,7 +74,8 @@ export function parseCargo(text: string, path: string): CargoFact {
     Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []
   const members = strings(workspace['members'])
   const exclude = strings(workspace['exclude'])
-  const renames = workspaceRenames(workspace['dependencies'])
+  const workspaceDeps = cargoWorkspaceDeps(workspace['dependencies'])
+  const renamed = workspaceDeps.filter((dep) => dep.name !== dep.key)
   const inherited = isTable(workspace['package']) ? workspace['package'] : {}
   return {
     manifestPath: path,
@@ -84,7 +90,10 @@ export function parseCargo(text: string, path: string): CargoFact {
     ...(typeof pkg['description'] === 'string' ? { description: pkg['description'] } : {}),
     ...(members.length > 0 ? { workspaceMembers: members } : {}),
     ...(exclude.length > 0 ? { workspaceExclude: exclude } : {}),
-    ...(renames !== undefined ? { workspaceRenames: renames } : {}),
+    ...(renamed.length > 0
+      ? { workspaceRenames: Object.fromEntries(renamed.map((dep) => [dep.key, dep.name])) }
+      : {}),
+    ...(workspaceDeps.length > 0 ? { workspaceDeps } : {}),
     ...(publishesNowhere(inherited['publish']) ? { workspacePrivate: true } : {}),
     ...(Array.isArray(doc['bin']) && doc['bin'].length > 0 ? { hasBin: true } : {}),
     ...(deps.length > 0 ? { deps } : {}),
@@ -107,29 +116,28 @@ function cargoDeps(level: Record<string, unknown>): DepFact[] {
   return deps
 }
 
-/** The `package = "…"` renames in `[workspace.dependencies]`: key to real crate name. */
-function workspaceRenames(table: unknown): Record<string, string> | undefined {
-  if (!isTable(table)) return undefined
-  const renames = Object.entries(table).flatMap(([key, spec]) =>
-    isTable(spec) && typeof spec['package'] === 'string' ? [[key, spec['package']]] : [],
-  )
-  return renames.length > 0 ? (Object.fromEntries(renames) as Record<string, string>) : undefined
+/** The entries of `[workspace.dependencies]`. */
+function cargoWorkspaceDeps(table: unknown): CargoWorkspaceDepFact[] {
+  if (!isTable(table)) return []
+  return sortedEntries(table).map(([key, spec]) => ({ key, ...cargoSpec(key, spec) }))
 }
 
 function cargoDep(key: string, spec: unknown, kind: DepFactKind): DepFact {
-  if (typeof spec === 'string')
-    return { name: key, kind, specifier: spec, specifierKind: 'registry' }
+  const { name, ...rest } = cargoSpec(key, spec)
+  return { name, kind, ...rest }
+}
+
+/** What one entry of a dependency table points at. */
+function cargoSpec(key: string, spec: unknown): Omit<DepFact, 'kind'> {
+  if (typeof spec === 'string') return { name: key, specifier: spec, specifierKind: 'registry' }
   const t = isTable(spec) ? spec : {}
   // A renamed dependency (`alias = { package = "real" }`) is known by its real name.
   const name = typeof t['package'] === 'string' ? t['package'] : key
-  if (typeof t['path'] === 'string')
-    return { name, kind, specifier: t['path'], specifierKind: 'path' }
-  if (t['workspace'] === true)
-    return { name, kind, specifier: 'workspace', specifierKind: 'workspace' }
-  if (typeof t['git'] === 'string')
-    return { name, kind, specifier: t['git'], specifierKind: 'other' }
+  if (typeof t['path'] === 'string') return { name, specifier: t['path'], specifierKind: 'path' }
+  if (t['workspace'] === true) return { name, specifier: 'workspace', specifierKind: 'workspace' }
+  if (typeof t['git'] === 'string') return { name, specifier: t['git'], specifierKind: 'other' }
   if (typeof t['version'] === 'string') {
-    return { name, kind, specifier: t['version'], specifierKind: 'registry' }
+    return { name, specifier: t['version'], specifierKind: 'registry' }
   }
-  return { name, kind, specifier: '', specifierKind: 'other' }
+  return { name, specifier: '', specifierKind: 'other' }
 }
