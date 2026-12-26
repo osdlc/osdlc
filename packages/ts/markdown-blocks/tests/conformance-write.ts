@@ -50,7 +50,9 @@ for (const [section, file] of Object.entries(SECTION_FILES) as [SectionName, str
   s.cases = s.cases.map((c): SuiteCase => ({
     name: c.name,
     input: c.input,
-    ...run(section, c.input),
+    // A case the reference skips fails here by a wrong value or a throw, so
+    // its expected value is written by hand and kept.
+    ...(c.skip?.['ts'] === undefined ? run(section, c.input) : { expect: c.expect }),
     ...(c.platforms === undefined ? {} : { platforms: c.platforms }),
     ...(c.skip === undefined ? {} : { skip: c.skip }),
   }))

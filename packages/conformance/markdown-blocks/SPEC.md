@@ -43,7 +43,7 @@ follows CommonMark:
   like a bug in it: the same line before any other block is a definition.
 - **A vertical tab or form feed in a delimiter row.** In `| a | b |\n|-|\v-|`
   there is no table: the family takes only spaces and tabs as whitespace in a
-  row, as CommonMark 0.31.2 names only those. cmark-gfm also takes `\v` and
+  row, as CommonMark 0.31.2's block rules use only spaces and tabs. cmark-gfm also takes `\v` and
   `\f`, and reads a table.
 
 ## Where implementations differ
@@ -55,7 +55,6 @@ implementations differ.
 - **A tab after a definition.** `[c]: /u\t` is a link reference definition:
   the spec allows optional spaces or tabs after the destination. cmark-gfm and
   micromark agree; commonmark.js 0.31.2 reads a paragraph.
-
 - **A kind 7 HTML line after a lazy paragraph.** `<x-y>` after `> a` is a lazy
   continuation line, since kind 7 cannot interrupt a paragraph and so the line
   is paragraph continuation text. cmark and micromark start an HTML block.
