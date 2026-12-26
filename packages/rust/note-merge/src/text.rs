@@ -89,27 +89,37 @@ pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: [&Whole; 3]) -> Te
 }
 
 /// Merges by words, or gives `None` when an edit of one side has no unchanged
-/// word, or other mark on the page, between it and an edit of the other.
+/// word, or other mark on the page, between it and an edit of the other. Beside
+/// an edit that splits a paragraph, only a word will do.
 fn merge_words(base: &str, a: &str, b: &str) -> Option<TextMerge> {
     let [base_words, a_words, b_words] = [base, a, b].map(tokens);
     let mut out = TextMerge::default();
     let mut at = 0;
     let mut last: Option<Who> = None;
-    let mut apart = true;
+    // Whether something keeps the next edit apart from the last one of the
+    // other side, and whether that is a word.
+    let (mut apart, mut word_between) = (true, true);
+    let mut last_splits = false;
     for g in groups(&base_words, &a_words, &b_words) {
         let gap = &base_words[at..g.base.start];
         out.push_all(gap);
         at = g.base.end;
         apart |= separates(gap, &g, &a_words, &b_words);
+        word_between |= gap
+            .iter()
+            .any(|token| token.contains(char::is_alphanumeric));
+        let splits = splits_paragraph(&g, &base_words, &a_words, &b_words);
         match g.who {
             Who::Clash => return None,
             Who::Same => {}
             who => {
-                if last.is_some_and(|last| last != who) && !apart {
+                let clear = apart && (word_between || !(splits || last_splits));
+                if last.is_some_and(|last| last != who) && !clear {
                     return None;
                 }
                 last = Some(who);
-                apart = false;
+                last_splits = splits;
+                (apart, word_between) = (false, false);
             }
         }
         out.take(
@@ -136,6 +146,23 @@ fn separates(gap: &[&str], g: &Group, a: &[&str], b: &[&str]) -> bool {
     gap.last() == Some(&"\n")
         && starts_block(&first_line(&a[g.a.start..]))
         && starts_block(&first_line(&b[g.b.start..]))
+}
+
+/// Whether `g` adds or removes a blank line, and so moves text to another
+/// paragraph. Then a full stop is not enough to keep the edit after it apart:
+/// one side ends a paragraph and starts a new one, the other adds a sentence to
+/// the old one, and the sentence would end up in the new one.
+fn splits_paragraph(g: &Group, base: &[&str], a: &[&str], b: &[&str]) -> bool {
+    [
+        base[g.base.clone()].concat(),
+        a[g.a.clone()].concat(),
+        b[g.b.clone()].concat(),
+    ]
+    .iter()
+    .any(|text| {
+        let lines: Vec<&str> = text.split('\n').collect();
+        lines.len() > 2 && lines[1..lines.len() - 1].iter().any(|line| is_space(line))
+    })
 }
 
 /// The lines of a text, each with its line break.

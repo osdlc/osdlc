@@ -123,6 +123,24 @@ fn two_values_of_a_field_clash() {
 }
 
 #[test]
+fn a_sentence_does_not_move_to_a_paragraph_the_other_side_added() {
+    let base = "It writes a line in `x.log`.\n";
+    let ours = "It writes a line in `x.log`. It stops on an error.\n";
+    let theirs = "It writes a line in the log.\n\nA draft is kept for a week.\n";
+    assert_eq!(clash(base, ours, theirs).reason, Reason::BothChanged);
+
+    // With a word between the two edits, each stays in its own paragraph.
+    assert_eq!(
+        merged(
+            "One old thing here.\n",
+            "One new thing here.\n",
+            "One old thing here.\n\nAnother paragraph.\n"
+        ),
+        "One new thing here.\n\nAnother paragraph.\n"
+    );
+}
+
+#[test]
 fn a_deleted_and_an_edited_paragraph_clash() {
     let clash = clash(
         "Top\n\nOld words here.\n\nEnd\n",

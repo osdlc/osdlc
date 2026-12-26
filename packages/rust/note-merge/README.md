@@ -86,7 +86,8 @@ changed, so the two are not mixed. Keep both.
 2. **Body, by lines.** Edits to different lines merge.
 3. **Body, by words, where lines clash.** An unchanged word, or a mark such as
    a comma or a `|`, must be between two edits. White space alone is not
-   enough. A number, a date, a link, a tag and a code span each count as one
+   enough, and a comma or a full stop is not enough beside an edit that splits
+   a paragraph. A number, a date, a link, a tag and a code span each count as one
    word. Fenced code is not merged by words.
 4. **Checks on the merged body.** It is a conflict when a line is there twice
    that each version has once, when a code fence is left open, or when markers
@@ -141,7 +142,9 @@ markers.
 ## What it does not do
 
 - **Meaning.** Two edits can each be right and wrong together, in different
-  sentences. No text merge sees that. The list of changes is there for it.
+  sentences. Or both can say the same thing in other words, and the merged note
+  then says it twice. No text merge sees that. The list of changes is there for
+  it.
 - **Other notes.** A link that no longer leads anywhere, or a rule for a type of
   note, is for the caller to check on the merged text.
 - **Deleted and moved notes,** which are not a question of text.
