@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/system-model-contract",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The next-state contract of a system model: the kind and relation registry, the instance format, and the query, producer, resolver and store ports. The wire graph is @osdlc/system-model.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
