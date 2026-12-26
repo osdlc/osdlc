@@ -71,10 +71,19 @@ for (const [section, file] of Object.entries(SECTION_FILES) as [SectionName, str
     for (const c of cases.filter(runsHere)) {
       const skipped = c.skip?.['ts']
       test(skipped === undefined ? c.name : `${c.name} (skipped: ${skipped})`, () => {
-        const got = run(section, c.input).expect
-        // A skipped case that passes has its fix: remove the skip.
-        if (skipped === undefined) expect(got).toEqual(c.expect)
-        else expect(got, 'the skipped case passes; remove its skip').not.toEqual(c.expect)
+        if (skipped === undefined) {
+          expect(run(section, c.input).expect).toEqual(c.expect)
+          return
+        }
+        // A skipped case fails by a wrong value or by throwing. One that
+        // passes has its fix: remove the skip.
+        let got: unknown
+        try {
+          got = run(section, c.input).expect
+        } catch {
+          return
+        }
+        expect(got, 'the skipped case passes; remove its skip').not.toEqual(c.expect)
       })
     }
   })

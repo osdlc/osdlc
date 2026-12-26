@@ -41,11 +41,20 @@ follows CommonMark:
   line is a link reference definition. cmark-gfm leaves the paragraph it
   splits off the header unresolved and renders `[a]: /u` as text, which looks
   like a bug in it: the same line before any other block is a definition.
+- **A vertical tab or form feed in a delimiter row.** In `| a | b |\n|-|\v-|`
+  there is no table: the family takes only spaces and tabs as whitespace in a
+  row, as CommonMark 0.31.2 names only those. cmark-gfm also takes `\v` and
+  `\f`, and reads a table.
 
 ## Where implementations differ
 
-These are not departures: the family follows the spec's text and
-commonmark.js, and other implementations differ.
+These are not departures: the family follows the spec's text, and
+commonmark.js with it except where a bullet says otherwise, and other
+implementations differ.
+
+- **A tab after a definition.** `[c]: /u\t` is a link reference definition:
+  the spec allows optional spaces or tabs after the destination. cmark-gfm and
+  micromark agree; commonmark.js 0.31.2 reads a paragraph.
 
 - **A kind 7 HTML line after a lazy paragraph.** `<x-y>` after `> a` is a lazy
   continuation line, since kind 7 cannot interrupt a paragraph and so the line
@@ -63,9 +72,6 @@ commonmark.js, and other implementations differ.
 - **An empty item, a line of spaces, then text.** In `-\n  \n  foo`, the item
   ends at the second line, as the spec says and commonmark.js has it, and
   `foo` is a paragraph. cmark keeps `foo` in the item.
-- **A vertical tab or form feed in a delimiter row.** The family takes only
-  spaces and tabs as whitespace in a table row; cmark-gfm also takes `\v` and
-  `\f`.
 - **A blank line in a fence that ends with its list item.** In
   `+ ```\n\nx`, the blank line is fenced code, as cmark and
   commonmark.js have it; micromark's tree ends the code before it.

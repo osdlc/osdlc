@@ -202,14 +202,18 @@ fn every_case_conforms() {
                 continue;
             }
             ran += 1;
-            let got = run(section, input);
             // A skipped case still runs, and fails when it passes, so the skip
-            // goes with the fix.
+            // goes with the fix. It may fail by a wrong value or by panicking.
             if skipped.is_some() {
-                if &got == expect {
+                let got =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(section, input)));
+                if got.is_ok_and(|got| &got == expect) {
                     failures.push(format!("{section}: {name} passes; remove its skip"));
                 }
-            } else if &got != expect {
+                continue;
+            }
+            let got = run(section, input);
+            if &got != expect {
                 failures.push(format!(
                     "{section}: {name}\n  expect {expect}\n  got    {got}"
                 ));

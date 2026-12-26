@@ -2460,6 +2460,60 @@
               "lazy": false
             }
           ]
+        },
+        {
+          "name": "a vertical tab in a delimiter row is not whitespace",
+          "input": {
+            "source": "| a | b |\n|-|\u000b-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a form feed in a delimiter row is not whitespace",
+          "input": {
+            "source": "| a | b |\n|-|\f-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a tab after a definition's destination",
+          "input": {
+            "source": "[c]: /u\t\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
         }
       ]
     }

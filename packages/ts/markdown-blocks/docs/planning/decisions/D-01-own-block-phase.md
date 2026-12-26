@@ -135,7 +135,9 @@ those parsers' HTML.
   and 64 KB of built JavaScript.
 - **Our own is checked against the reference implementations.** It agrees with
   commonmark.js, the spec author's reference parser, on every document tried
-  once the two cases the pull request's review found were fixed.
+  once the two cases the pull request's review found were fixed, except a tab
+  after a definition, where it follows the spec's text and commonmark.js does
+  not (SPEC.md).
   It agrees with micromark on every spec example, which the committed test
   runs. Tables were checked against cmark-gfm, and the two twins agreed on
   30,000 generated documents, tables, frontmatter, CRLF and `skill-export`
