@@ -10,6 +10,8 @@
 #                              (default: .auth_failed == true in the result JSON)
 #   harness_key_exhausted      succeed when $RESULT shows the key's account is out of
 #                              credit, quota or usage (default: .key_exhausted == true)
+#   harness_prepare            (optional) fetch what the prompt of a review or skill run needs;
+#                              on failure print the reason to post and return 1
 #   harness_review_intro BASE  the words after "by running" in the review prompt
 #   harness_skill_ref NAME     (optional) how the harness names a skill; default /NAME
 #   harness_skill_invocation NAME ARGS  (optional) the first line of a skill prompt;
@@ -94,14 +96,23 @@ $fence
   printf '%s\n' "$out"
 }
 
+# prepare: runs harness_prepare, when the harness has one.
+prepare() {
+  local reason
+  if [ "$(type -t harness_prepare)" != function ]; then return 0; fi
+  reason=$(harness_prepare) || refuse "$reason"
+}
+
 skill_title=""
 system_prompt=""
+if [ "$MODE" = review ]; then prepare; fi
 if [ "$MODE" = run ]; then
   parse_run_request
   git rev-parse HEAD > "${RUNNER_TEMP:-/tmp}/$AGENT-pr-head" 2> /dev/null || true
   if [ "$RUN_APPLY" = 1 ]; then
     reason=$("$(dirname "$0")/apply.sh" check) || refuse "$reason"
   fi
+  if [ "$RUN_KIND" = skill ]; then prepare; fi
   if [ "$RUN_KIND" = skill ] && [ "$(type -t harness_skill_resolve)" = function ]; then
     SKILL_FILE=$(harness_skill_resolve "$SKILL_NAME") || refuse "$SKILL_FILE"
     export SKILL_FILE

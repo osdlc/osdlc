@@ -7,6 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-26
+
+### Changed
+
+- a2c1a7d: the 118 exports whose doc comment was only `@experimental` now have a description, among them `useContextKeys`, `useAccess`, `useContributions` and `useSettings`. The panel and capture guides have working links and the component names of `@osdlc/ui`, such as `DsCaptureBar`. No code changed.
+- Updated dependencies:
+  - @osdlc/ui@0.16.0
+
+### Security
+
+- dea9346: the web access settings no longer turn sharing or admin access back on from a window that shows old settings. The section reads the settings again before each change and when its window gets focus. If another window changed them, it sends only a change that turns something off.
+
+  - The form and its off switch stay when the network interfaces cannot be listed. A failed load can be tried again, and a stored address that is gone can be unticked.
+  - When the current settings cannot be read, turning sharing or admin access off turns both off and sets the server to listen on this device only. When a change fails and cannot be checked, the section shows the error and a button to try again, not switches that may be wrong.
+  - `WebAccessClient` has an optional `readOnly`, which the HTTP client sets, so a viewer in a browser gets no form that always fails.
+  - An access answer with no permission list denies everything instead of throwing.
+  - Only a viewer who can change the settings sees the text of a start error.
+  - The README's security checklist says who may hold `manageSharing` and `terminal`. `SECURITY.md` says what the frame checks and what it leaves to the host.
+
 ## [0.12.3] - 2026-12-25
 
 ### Changed
