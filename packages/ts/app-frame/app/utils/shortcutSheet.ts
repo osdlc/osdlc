@@ -6,11 +6,19 @@
 import type { ShortcutDecl, WindowCommand } from '../composables/useContributions'
 import {
   otherRuntime,
+  resolveChords,
   resolveKeybinding,
   type KeybindingEnv,
   type KeybindingRuntime,
 } from './keybinding'
 import { chordIdentity, pickBinding } from './keybindingPick'
+import {
+  commandChords,
+  entriesByPress,
+  keybindingEntries,
+  namesShift,
+  pickSpelled,
+} from './keybindingRegistry'
 import { parseWhen, type ContextValue, type WhenExpression } from './when'
 
 /**
@@ -19,7 +27,7 @@ import { parseWhen, type ContextValue, type WhenExpression } from './when'
  * @experimental
  */
 export interface SheetRow {
-  /** Stable across rebuilds: a command id or `<module>/<row id>`. */
+  /** Stable across rebuilds: a command id or `<module>/<row id>`, with the chord on a second row. */
   key: string
   title: string
   chords: readonly string[]
@@ -46,7 +54,7 @@ export interface SheetGroup {
  * @experimental
  */
 export interface ShortcutSheet {
-  /** What a press would run right now, one row per chord, grouped by where it works. */
+  /** What a press would run right now, grouped by where it works. */
   active: SheetGroup[]
   /** Everything else, grouped by where it works. */
   elsewhere: SheetGroup[]
@@ -162,24 +170,26 @@ function toGroups(groups: Map<string, SheetRow[]>): SheetGroup[] {
  * Build the shortcuts panel: what each chord would run now, and what the other
  * rows need. Commands that share a chord are judged as the dispatcher judges
  * them, and a row that would work here but for another one says which one takes
- * its chord. A command with no chord here is left out, unless the other runtime
- * has one.
+ * its chord. The chords of a command share a row where the same is true of
+ * them. A command with no chord here is left out, unless the other runtime has
+ * one and the person did not choose the command's chords.
  *
  * @experimental
  */
 export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   const other = otherRuntime(input.env.runtime)
   const otherChord = (command: WindowCommand): SheetRow['otherRuntime'] => {
-    if (!command.keybindingMap) return undefined
+    // The person's own chords hold in both runtimes.
+    if (!command.keybindingMap || command.defaultKeybindings) return undefined
     const chord = resolveKeybinding(command.keybindingMap, { ...input.env, runtime: other })
     if (chord === undefined || chord === command.keybinding) return undefined
     return { runtime: other, chord }
   }
-  const rowFor = (command: WindowCommand): SheetRow => {
+  const rowFor = (command: WindowCommand, chord?: string): SheetRow => {
     const row: SheetRow = {
       key: command.id,
       title: command.title,
-      chords: command.keybinding ? [command.keybinding] : [],
+      chords: chord === undefined ? [] : [chord],
     }
     const elsewhere = otherChord(command)
     if (elsewhere) row.otherRuntime = elsewhere
@@ -192,14 +202,8 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   const latest = new Map<string, WindowCommand>()
   for (const command of input.commands) latest.set(command.id, command)
 
-  const byChord = new Map<string, WindowCommand[]>()
-  for (const command of latest.values()) {
-    if (!command.keybinding) continue
-    const id = chordIdentity(command.keybinding)
-    const list = byChord.get(id)
-    if (list) list.push(command)
-    else byChord.set(id, [command])
-  }
+  const identity = (chord: string) => chordIdentity(chord, input.env.os)
+  const byChord = entriesByPress(keybindingEntries([...latest.values()]), input.env.os)
 
   const press = {
     editable: Boolean(input.snapshot('inputFocus')),
@@ -209,22 +213,20 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   const active = new Map<string, SheetRow[]>()
   const elsewhere = new Map<string, SheetRow[]>()
   const place = (into: Map<string, SheetRow[]>, label: string, row: SheetRow) => {
-    const rows = into.get(label)
-    if (rows) rows.push(row)
-    else into.set(label, [row])
+    const rows = into.get(label) ?? []
+    into.set(label, rows)
+    const same = rows.filter((other) => other.key === row.key)
+    const twin = same.find((other) => other.note === row.note)
+    // Another chord of a command already listed here joins its row.
+    if (twin) twin.chords = [...new Set([...twin.chords, ...row.chords])]
+    else rows.push(same.length > 0 ? { ...row, key: `${row.key} ${row.chords.join(' ')}` } : row)
   }
   /** The group a command's `when` puts it under; `undefined` when no heading is known. */
   const labelOf = (when: string | undefined) =>
     when === undefined ? GLOBAL : clauseContext(parseWhen(when), input.names)
 
   // A display-only row's chords resolved for this runtime; a map may leave none.
-  const shortcutChords = (shortcut: ShortcutDecl): string[] => {
-    const binding = shortcut.keybinding
-    const chords = Array.isArray(binding)
-      ? (binding as readonly string[])
-      : [resolveKeybinding(binding as Exclude<typeof binding, readonly string[]>, input.env)]
-    return chords.filter((chord): chord is string => chord !== undefined)
-  }
+  const shortcutChords = (shortcut: ShortcutDecl) => resolveChords(shortcut.keybinding, input.env)
   // A display-only row whose `when` holds (or that has none, as with commands)
   // belongs to a handler that runs before the dispatcher (the editor's own
   // keymap), so it takes its chords first.
@@ -234,7 +236,7 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
   for (const shortcut of input.shortcuts) {
     if (!holding(shortcut)) continue
     for (const chord of shortcutChords(shortcut)) {
-      const id = chordIdentity(chord)
+      const id = identity(chord)
       if (!takenBy.has(id)) takenBy.set(id, shortcut.title)
     }
   }
@@ -249,31 +251,33 @@ export function buildShortcutSheet(input: SheetInput): ShortcutSheet {
 
   for (const [chord, candidates] of byChord) {
     const taker = takenBy.get(chord)
-    const winner = taker === undefined ? pickBinding(candidates, press) : undefined
-    for (const command of candidates) {
-      const row = rowFor(command)
+    const shiftHeld = candidates.some(namesShift)
+    const winner = taker === undefined ? pickSpelled(candidates, shiftHeld, press) : undefined
+    for (const entry of candidates) {
+      const { command } = entry
+      const row = rowFor(command, entry.keybinding)
       const label = labelOf(command.when)
       if (taker !== undefined) {
         // The display-only row handles the chord first, so the command does not run here.
-        const shadowed = pickBinding([command], press) === command
+        const shadowed = pickBinding([entry], press) === entry
         if (shadowed) row.note = `Taken here by ${taker}`
         placeByContext(command, row, shadowed)
         continue
       }
-      if (command === winner) {
+      if (entry === winner) {
         place(active, label ?? OTHER, row)
         continue
       }
       // Its own context would hold, but another command takes the chord.
-      const shadowed = winner !== undefined && pickBinding([command], press) === command
-      if (shadowed) row.note = `Taken here by ${winner.title}`
+      const shadowed = winner !== undefined && pickBinding([entry], press) === entry
+      if (shadowed) row.note = `Taken here by ${winner.command.title}`
       placeByContext(command, row, shadowed)
     }
   }
 
   // Unbound here but bound on the other runtime: listed for that hint alone.
   for (const command of latest.values()) {
-    if (command.keybinding) continue
+    if (commandChords(command).length > 0) continue
     const row = rowFor(command)
     if (row.otherRuntime) placeByContext(command, row, false)
   }

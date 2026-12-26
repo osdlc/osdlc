@@ -98,6 +98,10 @@ function resetStatus(): void {
   alternatives.value = 0
 }
 
+const COMMAND_MODE = 'shell.commandPaletteCommands'
+const windowCommands = useWindowCommands()
+const commandModeHint = useCommandHint(COMMAND_MODE)
+
 /**
  * The bar's default hints plus the two ways to commands, which  requires
  * the surface to show. Restated rather than imported: cross-layer imports of a
@@ -114,17 +118,20 @@ const hints = computed(() => [
   ...(provider.value ? [{ keys: '⇥', label: 'fields' }] : []),
   ...(alternatives.value > 1 ? [{ keys: '↑↓', label: 'alternatives' }] : []),
   { keys: '⎋', label: 'clear' },
-  { keys: ['>', chordHint('mod+shift+p', os.value)], label: 'commands' },
+  {
+    keys: ['>', ...(commandModeHint.value ? [commandModeHint.value] : [])],
+    label: 'commands',
+  },
 ])
 
 /**
- * ⇧⌘P anywhere in the surface, the bar's input included. The same chord binds
- * `shell.commandPaletteCommands` (`plugins/command-palette.client.ts`), which the
- * dispatcher also runs on this press when focus is outside a text control; that
- * second `switchToCommands` changes nothing.
+ * The chord of `shell.commandPaletteCommands` (⇧⌘P unless the person changed it,
+ * `plugins/command-palette.client.ts`) anywhere in the surface, the bar's input
+ * included. The dispatcher also runs that command on this press when focus is
+ * outside a text control; that second `switchToCommands` changes nothing.
  */
 function isCommandsChord(event: KeyboardEvent): boolean {
-  return matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })
+  return pressesCommand(event, findCommand(windowCommands.value, COMMAND_MODE), os.value)
 }
 
 function onKeydown(event: KeyboardEvent): void {

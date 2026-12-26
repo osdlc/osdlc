@@ -24,6 +24,16 @@ describe('chordIdentity', () => {
 
   test('different chords have different identities', () => {
     expect(chordIdentity('mod+k')).not.toBe(chordIdentity('mod+shift+k'))
+    expect(chordIdentity('mod+/')).not.toBe(chordIdentity('mod+?'))
+  })
+
+  test.each([
+    ['mod+?', 'mod+shift+/'],
+    ['mod+shift+?', 'mod+shift+/'],
+    ['mod+shift+%', 'mod+shift+5'],
+    ['mod+shift+|', 'mod+shift+\\'],
+  ])('%s and %s are one press on a US keyboard', (a, b) => {
+    expect(chordIdentity(a)).toBe(chordIdentity(b))
   })
 })
 

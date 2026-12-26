@@ -34,13 +34,12 @@ import {
  *
  * @experimental
  */
-export interface KeyHandlerDeps {
-  commands(): readonly ChordCommand[]
+export interface KeyHandlerDeps<C extends ChordCommand = ChordCommand> {
+  /** The command the frame would run for this press with a terminal focused. */
+  pick(event: KeyboardEvent): C | undefined
   config(): KeyPolicyConfig
-  matches(event: KeyboardEvent, chord: string): boolean
-  holds(when: string): boolean
   /** Run an app command directly (the dispatcher will not). */
-  run(commandId: string): void
+  run(command: C): void
   mac(): boolean
   hasSelection(): boolean
   /** Perform a platform chord: send bytes, copy the selection or paste. */
@@ -52,23 +51,23 @@ export interface KeyHandlerDeps {
  *
  * @experimental
  */
-export function createKeyHandler(deps: KeyHandlerDeps): (event: KeyboardEvent) => boolean {
+export function createKeyHandler<C extends ChordCommand>(
+  deps: KeyHandlerDeps<C>,
+): (event: KeyboardEvent) => boolean {
   return (event) => {
     if (event.isComposing) return true
     const effects = event.type === 'keydown'
     const route = routeChord(event, {
-      commands: deps.commands(),
+      pick: deps.pick,
       config: deps.config(),
       mac: deps.mac(),
-      matches: deps.matches,
-      holds: deps.holds,
     })
 
     if (route.side === 'app') {
       if (effects && !route.dispatcher) {
         event.preventDefault()
         event.stopPropagation()
-        deps.run(route.command.id)
+        deps.run(route.command)
       }
       return false
     }

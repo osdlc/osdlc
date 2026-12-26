@@ -147,6 +147,7 @@ describe('raising an open surface window', () => {
       }),
       useShellWindow: () => shellWindow,
       usePlatform: () => ({ commands: [] }),
+      useHiddenSettings: () => ({ value: [] }),
       followSurfaceQuery,
       registerSurface,
       ownSurface,

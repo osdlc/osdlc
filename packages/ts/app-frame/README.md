@@ -68,7 +68,7 @@ Runnable versions of these snippets are in [`examples/`](./examples/). The test 
 ## What it does
 
 - **Module registry.** `registerModule` adds a module and `unregister()` on its handle removes it. A module can have `setup`, services that other modules inject, and a state that follows its dependencies.
-- **Commands and keybindings.** A command has a `keybinding` and a `when` clause over context keys such as `activeModule == 'notes'`. The frame picks one command per key press.
+- **Commands and keybindings.** A command has a `keybinding` and a `when` clause over context keys such as `activeModule == 'notes'`. The frame picks one command per key press. A command can have several chords, a person can change them in Settings, and `findChordConflicts` finds chords two commands claim. See [docs/guide/keybindings.md](./docs/guide/keybindings.md).
 - **Panes and panels.** A panel goes in the left, right or bottom region. The user can move it, resize it and detach it into its own window. See [docs/guide/panels.md](./docs/guide/panels.md).
 - **Settings, context menus and deep links.** A module declares each. The frame draws the settings page and the menus and routes the links.
 - **Chrome.** A title bar, document tabs, a status strip, notifications, a help page and a shortcut sheet.

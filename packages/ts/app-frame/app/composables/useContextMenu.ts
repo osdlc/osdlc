@@ -1,3 +1,4 @@
+import { findCommand } from '../utils/keybindingRegistry'
 import { reactive, toRaw } from 'vue'
 import {
   permitted,
@@ -187,6 +188,11 @@ function openFor(targetType: string, subject: unknown, x: number, y: number) {
     return chord ? chordHint(chord, os) : undefined
   }
   const items = contextMenuItemsFor(targetType, subject)
+  const commands = items.some((item) => item.command) ? useWindowCommands().value : []
+  const rowHint = (item: ContextMenuItemDecl) => {
+    const command = item.command === undefined ? undefined : findCommand(commands, item.command)
+    return hintFor(command ? command.keybinding : item.keybinding)
+  }
   const groups = contextMenuGroupsFor(targetType, subject)
 
   activeItems = items
@@ -204,7 +210,7 @@ function openFor(targetType: string, subject: unknown, x: number, y: number) {
         key: item.id,
         label: typeof item.label === 'function' ? item.label(subject) : item.label,
         intent: item.intent,
-        trailingHint: hintFor(item.keybinding),
+        trailingHint: rowHint(item),
       })),
     })
   }

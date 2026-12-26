@@ -15,12 +15,12 @@ import { usePanelRegion } from '@osdlc/app-frame/app/composables/usePanelRegion'
 import { useKeybindings } from '@osdlc/app-frame/app/composables/useKeybindings'
 import { resolveWindowCommands } from '@osdlc/app-frame/app/composables/useShellWindow'
 import { provideAccess } from '@osdlc/app-frame/app/composables/useAccess'
-import { parseWhen } from '@osdlc/app-frame/app/utils/when'
+import { keybindingEntries } from '@osdlc/app-frame/app/utils/keybindingRegistry'
 import { registerTabSource, TAB_COMMANDS } from '@osdlc/app-frame/app/composables/useTabSources'
 import { ALL_PERMISSIONS } from '@osdlc/app-frame/app/utils/access'
-import { matchChord } from '@osdlc/ui/app/utils/chords'
 import TerminalLayoutPanel from '../app/components/TerminalPanel.vue'
 import TerminalSettings from '../app/components/TerminalSettings.vue'
+import { terminalCommandPicker } from '../app/utils/pickTerminalCommand.ts'
 import { createWsTransport, type TerminalTransport } from '@osdlc/terminal-vue/core'
 import {
   createTerminalModule,
@@ -144,11 +144,12 @@ function inFrame(on: 'web' | 'desktop') {
           select: (id) => region.select(id),
           toggle: () => region.toggle(),
         }),
-        commands: windowCommands,
-        holds: (when, overrides) => parseWhen(when).evaluate((k) => overrides[k] ?? keys.get(k)),
+        pickCommand: terminalCommandPicker(
+          () => keybindingEntries(windowCommands()),
+          () => (mac ? 'mac' : 'windows'),
+          (key) => keys.get(key),
+        ),
         mac: () => mac,
-        matches: (e, chord) =>
-          matchChord(e, chord, mac ? 'mac' : 'windows', { allowEditable: true }),
         windowKey: () => 'story',
         tabSource: (source) =>
           registerTabSource({

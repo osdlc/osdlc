@@ -223,14 +223,15 @@ Linux and Windows Ctrl+W reaches the shell (delete word). Add `shell.closeTab` t
 `commandsToSkipShell` there to give it to the app.
 
 `mod` is Cmd on macOS and Ctrl elsewhere, where Ctrl chords are the shell's readline keys. So the
-defaults differ by platform: the splits follow iTerm2, Ghostty and Warp on macOS, and the rest follow
-VS Code:
+defaults differ by platform: on macOS the splits answer both iTerm2, Ghostty and Warp's chord and
+VS Code's, and the rest follow VS Code. Where the frame lets a person change shortcuts, the terminal
+follows the changed ones:
 
 | Command | macOS | Linux, Windows |
 |---|---|---|
 | `terminal.toggle` | `` ctrl+` `` | `` ctrl+` `` |
-| `terminal.split` (right) | `cmd+d` | `ctrl+shift+5` |
-| `terminal.splitDown` | `cmd+shift+d` | no chord: `ctrl+d` is the shell's end of input |
+| `terminal.split` (right) | `cmd+d`, `cmd+\` | `ctrl+shift+5` |
+| `terminal.splitDown` | `cmd+shift+d`, `cmd+shift+\` | no chord: `ctrl+d` is the shell's end of input |
 | `terminal.clear` | `cmd+k` | no chord: `ctrl+k` stays the shell's kill-line |
 | `terminal.find` | `cmd+f` | `ctrl+f`, as in VS Code |
 | copy, paste | `cmd+c`, `cmd+v` (the browser's own) | `ctrl+shift+c`, `ctrl+shift+v` |

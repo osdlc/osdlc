@@ -27,7 +27,17 @@ function matches(e: KeyboardEvent, chord: string): boolean {
   )
 }
 
-const commands: ChordCommand[] = [
+type BoundCommand = ChordCommand & { keybinding: string }
+
+/** The frame's selection, as a host hands it in: newest first, a holding `when` beats none. */
+const pickFrom =
+  (list: readonly BoundCommand[], held = true) =>
+  (e: KeyboardEvent): BoundCommand | undefined => {
+    const bound = list.toReversed().filter((c) => matches(e, c.keybinding))
+    return (held ? bound.find((c) => c.when) : undefined) ?? bound.find((c) => !c.when)
+  }
+
+const commands: BoundCommand[] = [
   { id: 'shell.commandPalette', keybinding: 'mod+k' },
   { id: 'shell.commandPaletteCommands', keybinding: 'mod+shift+p' },
   { id: 'notes.save', keybinding: 'mod+s' },
@@ -39,7 +49,7 @@ const press = (init: KeyboardEventInit) =>
   new KeyboardEvent('keydown', { cancelable: true, bubbles: true, ...init })
 
 const route = (e: KeyboardEvent, c = config(), list = commands, held = true) =>
-  routeChord(e, { commands: list, config: c, mac: true, matches, holds: () => held })
+  routeChord(e, { pick: pickFrom(list, held), config: c, mac: true })
 
 describe('the skip set', () => {
   test('defaults hold the palette, pane toggles, settings, tab and terminal commands', () => {
@@ -88,10 +98,10 @@ describe('the skip set', () => {
 
 describe('routeChord', () => {
   test('ctrl+w (shell.closeTab) is the shell off macOS, the app with the override', () => {
-    const list: ChordCommand[] = [{ id: 'shell.closeTab', keybinding: 'ctrl+w' }]
+    const list: BoundCommand[] = [{ id: 'shell.closeTab', keybinding: 'ctrl+w' }]
     const e = press({ key: 'w', ctrlKey: true })
     const r = (c: KeyPolicyConfig, mac: boolean) =>
-      routeChord(e, { commands: list, config: c, mac, matches, holds: () => true })
+      routeChord(e, { pick: pickFrom(list), config: c, mac })
     expect(r(config(), false).side).toBe('shell')
     expect(r(config(), true).side).toBe('app')
     expect(r(config({ commandsToSkipShell: ['shell.closeTab'] }), false).side).toBe('app')
@@ -131,10 +141,8 @@ describe('createKeyHandler: a keystroke reaches exactly one side', () => {
     const run = vi.fn()
     const perform = vi.fn()
     const handler = createKeyHandler({
-      commands: () => commands,
+      pick: pickFrom(commands),
       config: () => c,
-      matches,
-      holds: () => true,
       run,
       mac: () => true,
       hasSelection: () => false,
@@ -157,7 +165,9 @@ describe('createKeyHandler: a keystroke reaches exactly one side', () => {
     const e = press({ key: 'p', metaKey: true, shiftKey: true })
     const stop = vi.spyOn(e, 'stopPropagation')
     expect(handler(e)).toBe(false)
-    expect(run).toHaveBeenCalledExactlyOnceWith('shell.commandPaletteCommands')
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'shell.commandPaletteCommands' }),
+    )
     expect(stop).toHaveBeenCalled()
     expect(e.defaultPrevented).toBe(true)
   })
@@ -197,10 +207,8 @@ describe('createKeyHandler: a keystroke reaches exactly one side', () => {
   test('non-mac ctrl+shift+c with no selection is consumed, not sent to the shell', () => {
     const perform = vi.fn()
     const handler = createKeyHandler({
-      commands: () => commands,
+      pick: pickFrom(commands),
       config: () => config(),
-      matches,
-      holds: () => true,
       run: vi.fn(),
       mac: () => false,
       hasSelection: () => false,

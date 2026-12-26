@@ -18,6 +18,7 @@
 // window is a form, not a shell.
 import SettingsSurface from '../components/SettingsSurface.vue'
 import HelpSurface from '../components/HelpSurface.vue'
+import { KEYBINDINGS_SECTION_ID } from '../composables/useKeybindingOverrides'
 import { isDesktopRuntime } from '../utils/runtime'
 
 export default defineNuxtPlugin(() => {
@@ -90,6 +91,16 @@ export default defineNuxtPlugin(() => {
         void router.push('/settings')
       },
     })
+    // A product can hide the section (`appConfig.shell.hiddenSettings`).
+    if (!useHiddenSettings().value.includes(KEYBINDINGS_SECTION_ID)) {
+      usePlatform().commands.push({
+        id: 'shell.openKeyboardShortcuts',
+        title: 'Settings: Change keyboard shortcuts',
+        run: () => {
+          void router.push(`/settings?section=${KEYBINDINGS_SECTION_ID}`)
+        },
+      })
+    }
   }
 
   // The verb behind the native Help menu item and every info button. It

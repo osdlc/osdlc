@@ -43,14 +43,14 @@ const props = withDefaults(
     dots?: readonly PathSegmentDot[]
     placeholder?: string
     recent?: readonly SearchRecent[]
-    /** Chord hint shown as a whisper. Purely presentational. */
+    /** Chord hint shown as a whisper. Omit and it is the palette's own chord. */
     hint?: string
   }>(),
   {
     dots: undefined,
     placeholder: 'Search the current scope…',
     recent: () => [],
-    hint: '⌘K',
+    hint: undefined,
   },
 )
 
@@ -73,6 +73,8 @@ const dots = computed<readonly PathSegmentDot[]>(() =>
 )
 
 const paletteOpen = useCommandPaletteOpen()
+const paletteHint = useCommandHint('shell.commandPalette')
+const shownHint = computed(() => props.hint ?? paletteHint.value)
 const query = ref('')
 
 const instance = getCurrentInstance()
@@ -122,7 +124,9 @@ function onEnter(event: KeyboardEvent) {
       type="button"
       class="shell-search__ghost"
       data-shell-search-trigger
-      :title="`Search — hover to expand · ${hint} commands`"
+      :title="
+        shownHint ? `Search — hover to expand · ${shownHint} commands` : 'Search — hover to expand'
+      "
       aria-label="Search"
       @click="openPalette()"
     >
@@ -130,7 +134,7 @@ function onEnter(event: KeyboardEvent) {
       <!-- 6.5px / -2.5px are the launcher's own dot numbers, one step down
            from the path's 7px / -3px. -->
       <ShellScopeDots v-if="dots.length" :dots="dots" :size="6.5" :overlap="2.5" />
-      <span class="shell-search__hint">{{ hint }}</span>
+      <span v-if="shownHint" class="shell-search__hint">{{ shownHint }}</span>
     </button>
 
     <div class="shell-search__fly" data-shell-search-flyout>
@@ -143,8 +147,8 @@ function onEnter(event: KeyboardEvent) {
         @keydown.enter="onEnter"
       />
       <div class="shell-search__hints">
-        <span>
-          <b>⌘K</b>
+        <span v-if="shownHint">
+          <b>{{ shownHint }}</b>
           commands
         </span>
         <span>

@@ -41,6 +41,7 @@ const plugin = (await import('../app/plugins/surfaces.client')).default as unkno
 let pushed: string[]
 let commands: CommandContribution[]
 let windowContext: ShellWindowContext
+let hidden: string[]
 
 const surfaceWindow = (item: string): ShellWindowContext => ({
   id: shellWindowId('surface', item),
@@ -53,6 +54,8 @@ beforeEach(() => {
   resetSurfaces()
   pushed = []
   commands = []
+  hidden = []
+  globals.useHiddenSettings = () => ({ value: hidden })
   globals.useRouter = () => ({ push: async (to: string) => pushed.push(to) })
   globals.usePlatform = () => ({ commands })
   globals.registerSurface = registerSurface
@@ -82,6 +85,16 @@ describe('surface verbs', () => {
   test('the help window opens Settings', async () => {
     expect(await runIn(surfaceWindow('shell.help'), 'shell.openSettings')).toBe(true)
     expect(pushed).toEqual(['/settings'])
+  })
+
+  test('the shortcuts verb opens its section, and is absent where a product hides it', async () => {
+    const main: ShellWindowContext = { id: 'main', mode: 'workbench' }
+    expect(await runIn(main, 'shell.openKeyboardShortcuts')).toBe(true)
+    expect(pushed).toEqual(['/settings?section=shell.keybindings'])
+    resetSurfaces()
+    commands = []
+    hidden = ['shell.keybindings']
+    expect(await runIn(main, 'shell.openKeyboardShortcuts')).toBe(false)
   })
 
   test('a detached-view window opens both', async () => {

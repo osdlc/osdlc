@@ -184,10 +184,10 @@ describe('the commands', () => {
     expect(plugin).toContain("capture.open({ mode: 'commands' })")
   })
 
-  test('the surface answers ⇧⌘P itself while the bar has focus', () => {
-    expect(shellCapture).toContain(
-      "matchChord(event, 'mod+shift+p', os.value, { allowEditable: true })",
-    )
+  test('the surface answers the command’s own chords while the bar has focus', () => {
+    // How a press matches is `pressesCommand`'s, tested in `keybindingRegistry.test.ts`.
+    expect(shellCapture).toContain("COMMAND_MODE = 'shell.commandPaletteCommands'")
+    expect(shellCapture).toContain('pressesCommand(event, findCommand(')
     expect(shellCapture).toContain('capture.switchToCommands()')
   })
 })

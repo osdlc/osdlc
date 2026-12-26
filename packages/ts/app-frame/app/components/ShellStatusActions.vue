@@ -14,11 +14,14 @@
  * add a box to whichever region hosts them.
  */
 const paletteOpen = useCommandPaletteOpen()
+const paletteHint = useCommandHint('shell.commandPalette')
 const { toggleTheme } = useDsTheme()
 </script>
 
 <template>
-  <button type="button" class="shell-status-action" @click="paletteOpen = true">⌘K commands</button>
+  <button type="button" class="shell-status-action" @click="paletteOpen = true">
+    {{ paletteHint ? `${paletteHint} commands` : 'Commands' }}
+  </button>
   <button
     type="button"
     class="shell-status-action"

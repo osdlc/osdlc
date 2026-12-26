@@ -63,7 +63,8 @@ import {
   type CommandContribution,
   type WindowCommand,
 } from './useContributions'
-import { keybindingEnv, resolveKeybinding, type KeybindingEnv } from '../utils/keybinding'
+import { isChords, keybindingEnv, resolveChords, type KeybindingEnv } from '../utils/keybinding'
+import { useKeybindingOverrides, type KeybindingOverrides } from './useKeybindingOverrides'
 import { isDesktopRuntime } from '../utils/runtime'
 import { withQuery } from '../utils/withQuery'
 import { parseWhen } from '../utils/when'
@@ -313,26 +314,39 @@ export function commandVisibleInWindow(
 }
 
 /**
- * A command with its chord resolved for `env`. A plain-string binding passes through as is.
+ * A command with its chords resolved for `env`. `override` holds the chords
+ * the person chose for it, which replace the declared ones in every runtime
+ * and OS; an empty list leaves the command unbound.
  *
  * @experimental
  */
 export function resolveCommandKeybinding(
   command: CommandContribution,
   env: KeybindingEnv,
+  override?: readonly string[],
 ): WindowCommand {
   const binding = command.keybinding
-  if (binding === undefined || typeof binding === 'string') return command as WindowCommand
+  if (override === undefined && (binding === undefined || typeof binding === 'string')) {
+    return command as WindowCommand
+  }
   const { keybinding: _, ...rest } = command
-  const chord = resolveKeybinding(binding, env)
-  return { ...rest, ...(chord !== undefined ? { keybinding: chord } : {}), keybindingMap: binding }
+  const declared = resolveChords(binding, env)
+  const chords = override ?? declared
+  return {
+    ...rest,
+    ...(chords.length > 0 ? { keybinding: chords[0] } : {}),
+    ...(chords.length > 1 ? { keybindings: chords } : {}),
+    ...(binding !== undefined && !isChords(binding) ? { keybindingMap: binding } : {}),
+    ...(override !== undefined ? { defaultKeybindings: declared } : {}),
+  }
 }
 
 /**
  * The commands one window offers: the globals its mode admits, then that
  * window's own, all filtered to what the viewer is permitted, each with its
- * chord resolved for `env`. Pure over its inputs, so the two-windows-in-one-realm
- * case is a unit test rather than a manual exercise.
+ * chords resolved for `env` and replaced by the person's own where `overrides`
+ * has them. Pure over its inputs, so the two-windows-in-one-realm case is a
+ * unit test rather than a manual exercise.
  *
  * @experimental
  */
@@ -340,21 +354,28 @@ export function resolveWindowCommands(
   global: readonly CommandContribution[],
   ctx: ShellWindowContext,
   env: KeybindingEnv,
+  overrides: KeybindingOverrides = {},
 ): WindowCommand[] {
   return [
     ...global.filter((command) => commandVisibleInWindow(command, ctx.mode)),
     ...windowScopedCommands(ctx.id),
   ]
     .filter((command) => permitted(command.requires))
-    .map((command) => resolveCommandKeybinding(command, env))
+    .map((command) =>
+      resolveCommandKeybinding(
+        command,
+        env,
+        Object.hasOwn(overrides, command.id) ? overrides[command.id] : undefined,
+      ),
+    )
 }
 
 /**
  * THE accessor every dispatch surface (palette, keybindings, menu bridge…)
  * reads. Reading `usePlatform().commands` directly is the bug this exists to
  * prevent: it would put a workbench-only verb on a focused window's ⌘K, and a
- * focused window's own verb on the workbench's. It is also the one place a chord is
- * resolved for this runtime and OS, so every surface reads the same string.
+ * focused window's own verb on the workbench's. It is also the one place chords are
+ * resolved for this runtime, OS and person, so every surface reads the same ones.
  *
  * @experimental
  */
@@ -362,8 +383,9 @@ export function useWindowCommands(): ComputedRef<WindowCommand[]> {
   const platform = useContributions()
   const ctx = useShellWindow()
   const { os } = useDsOs()
+  const { overrides } = useKeybindingOverrides()
   return computed(() =>
-    resolveWindowCommands(platform.commands, ctx.value, keybindingEnv(os.value)),
+    resolveWindowCommands(platform.commands, ctx.value, keybindingEnv(os.value), overrides.value),
   )
 }
 
