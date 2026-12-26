@@ -219,9 +219,13 @@ impl Corpus {
     }
 
     /// Brings both caches up to date for named changed paths, without a walk.
+    /// The two share one listing of each folder on the paths.
     pub fn apply_changes(&self, vfs: &dyn Vfs, rels: &[String]) {
-        self.links.apply_changes(vfs, &self.root, rels);
-        self.frontmatter.apply_changes(vfs, &self.root, rels);
+        // The index's apply starts before the listings are read, so nothing
+        // it takes from them can replace what a later apply or sweep read.
+        let index_apply = self.frontmatter.start_apply();
+        let listings = self.links.apply_changes_sharing(vfs, &self.root, rels);
+        index_apply.run(vfs, &self.root, rels, listings);
     }
 
     /// What either cache could not read, under a walk that reports errors:
@@ -311,8 +315,11 @@ mod tests {
     use markdown_vault_fs::walk::{Errors, Hide, Visibility};
     use vfs_seam::MemVfs;
 
+    use std::rc::Rc;
+
     use super::*;
     use crate::links::EdgeKind;
+    use crate::links::hooks::{StatHook, mid_apply};
 
     fn corpus_fs() -> MemVfs {
         let d = MemVfs::new();
@@ -370,6 +377,70 @@ mod tests {
             .get("status")
             .cloned();
         assert_eq!(status.as_ref().and_then(|s| s.as_str()), Some("done"));
+    }
+
+    #[test]
+    fn apply_changes_lists_each_folder_once_for_both_caches() {
+        let d = options_fs();
+        let v = Corpus::load(&d, "/v", LoadOptions::default());
+        d.insert("/v/Notes/Alpha.md", "---\nstatus: done\n---\n[[Home]]\n")
+            .unwrap();
+        let vfs = StatHook::after(&d, PathBuf::from("/v/none"), || {});
+        v.apply_changes(
+            &vfs,
+            &["Notes/Alpha.md", "Notes/Home.md", "Private/Diary.md"].map(String::from),
+        );
+        assert_eq!(
+            *vfs.listed.borrow(),
+            ["/v", "/v/Notes", "/v/Private"].map(PathBuf::from)
+        );
+        // Both caches took the change.
+        assert_eq!(v.backlinks("Notes/Home.md").total, 1);
+        let note = v.note("Notes/Alpha.md").unwrap();
+        assert_eq!(
+            note.frontmatter.get("status").and_then(|s| s.as_str()),
+            Some("done")
+        );
+    }
+
+    /// Applies `Notes/Alpha.md` through a file system whose first listing of
+    /// `Notes` fails, running `later` after the graph has read that listing
+    /// and before the index uses it.
+    fn apply_with_an_outdated_listing(later: impl FnOnce(&Corpus, &MemVfs) + 'static) -> Corpus {
+        let d = Rc::new(options_fs());
+        let v = Rc::new(Corpus::load(&*d, "/v", LoadOptions::default()));
+        let (held, dd) = (Rc::clone(&v), Rc::clone(&d));
+        mid_apply(move || later(&held, &dd));
+        let vfs = StatHook::unreadable_once(&*d, PathBuf::from("/v/Notes"));
+        v.apply_changes(&vfs, &["Notes/Alpha.md".to_string()]);
+        drop(vfs);
+        Rc::into_inner(v).expect("the hook ran and let go of the corpus")
+    }
+
+    #[test]
+    fn a_shared_listing_does_not_undo_a_sweep_that_landed_after_it() {
+        let v = apply_with_an_outdated_listing(|v, d| {
+            v.frontmatter()
+                .refresh_now(d, &FixedClock::new(0), v.root());
+        });
+        assert!(v.note("Notes/Alpha.md").is_some());
+    }
+
+    #[test]
+    fn a_graph_retry_lists_again_after_a_sweep_overtook_it() {
+        let v = apply_with_an_outdated_listing(|v, d| {
+            v.links().refresh_now(d, &FixedClock::new(0), v.root());
+        });
+        assert!(v.paths().contains(&"Notes/Alpha.md".to_string()));
+        assert!(v.note("Notes/Alpha.md").is_some());
+    }
+
+    #[test]
+    fn a_shared_listing_does_not_undo_a_later_apply() {
+        apply_with_an_outdated_listing(|v, _| {
+            // A later apply waits, so it lands after this batch.
+            assert!(v.frontmatter().is_applying());
+        });
     }
 
     #[test]

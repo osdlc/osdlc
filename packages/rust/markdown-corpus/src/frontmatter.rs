@@ -39,9 +39,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use markdown_vault_fs::walk::{Admission, Errors, WalkError, WalkOptions, is_note};
+use markdown_vault_fs::walk::{Admission, Errors, Listings, WalkError, WalkOptions, is_note};
 use vfs_seam::{Clock, Vfs, VfsError};
 use yaml_splice::Mapping;
 
@@ -466,45 +466,27 @@ impl FrontmatterIndex {
     /// [`Self::apply_change`] for each of `rels`, reading the excluded files
     /// once ([`WalkOptions::admissions`]).
     pub(crate) fn apply_changes(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
-        let mut notes: Vec<String> = rels.iter().filter(|rel| is_note(rel)).cloned().collect();
-        // The admissions read the file system, so they are taken under the
-        // apply lock: an apply that read a note before another apply must
-        // not install after it.
-        let _apply = self.apply_lock.lock().unwrap();
-        let mut respelled = false;
-        let mut attempt = 1;
-        loop {
-            let installed = {
-                let state = self.state.lock().unwrap();
-                // Another corpus: nothing below applies, so skip the listings.
-                if state.for_vault.as_deref() != Some(vault_dir) {
-                    return;
-                }
-                state.installed
-            };
-            if notes.is_empty() {
-                break;
-            }
-            let last = attempt == MAX_TRIES;
-            let mut overtaken = Vec::new();
-            for (rel, admission) in self.walk.admissions(vfs, vault_dir, &notes) {
-                respelled |= admission == Admission::Respelled;
-                if !self.apply_admitted(vfs, vault_dir, rel, admission, installed, last) {
-                    overtaken.push(rel.clone());
-                }
-            }
-            notes = overtaken;
-            attempt += 1;
+        self.start_apply()
+            .run(vfs, vault_dir, rels, Listings::default());
+    }
+
+    /// Takes the apply lock and notes which walk is behind the index. Folder
+    /// listings read from here on are safe to pass to [`IndexApply::run`]. The
+    /// lock is held until then: an apply that read a note before another
+    /// apply must not install after it.
+    pub(crate) fn start_apply(&self) -> IndexApply<'_> {
+        let lock = self.apply_lock.lock().unwrap();
+        IndexApply {
+            index: self,
+            installed: self.state.lock().unwrap().installed,
+            _lock: lock,
         }
-        // A respelled note is there by the disk's spelling, which only a walk
-        // finds, and the excluded files can move any note. Marked after the
-        // batch, so the rest of it still applies.
-        if respelled || rels.iter().any(|rel| self.walk.reads_rules_from(rel)) {
-            let mut state = self.state.lock().unwrap();
-            if state.for_vault.as_deref() == Some(vault_dir) {
-                mark_stale_locked(&mut state);
-            }
-        }
+    }
+
+    /// Whether an apply holds the apply lock now.
+    #[cfg(test)]
+    pub(crate) fn is_applying(&self) -> bool {
+        self.apply_lock.try_lock().is_err()
     }
 
     /// [`Self::apply_change`] for a note, given what the walk makes of it.
@@ -618,6 +600,72 @@ impl FrontmatterIndex {
         state.unreadable = Arc::default();
         state.walked_at = None;
         state.generation += 1;
+    }
+}
+
+/// One batch of applies under way. See [`FrontmatterIndex::start_apply`].
+pub(crate) struct IndexApply<'a> {
+    index: &'a FrontmatterIndex,
+    /// [`IndexState::installed`] before anything was read for this batch.
+    installed: u64,
+    _lock: MutexGuard<'a, ()>,
+}
+
+impl IndexApply<'_> {
+    /// [`FrontmatterIndex::apply_change`] for each of `rels`, using the
+    /// folder listings already in `listings`. They must have been read since
+    /// this apply started.
+    pub(crate) fn run(
+        mut self,
+        vfs: &dyn Vfs,
+        vault_dir: &Path,
+        rels: &[String],
+        mut listings: Listings,
+    ) {
+        let index = self.index;
+        let mut notes: Vec<String> = rels.iter().filter(|rel| is_note(rel)).cloned().collect();
+        let mut respelled = false;
+        let mut attempt = 1;
+        loop {
+            {
+                let state = index.state.lock().unwrap();
+                // Another corpus: nothing below applies, so skip the listings.
+                if state.for_vault.as_deref() != Some(vault_dir) {
+                    return;
+                }
+                if state.installed != self.installed {
+                    // That walk may have listed a folder later than `listings` did.
+                    self.installed = state.installed;
+                    listings = Listings::default();
+                }
+            }
+            if notes.is_empty() {
+                break;
+            }
+            let last = attempt == MAX_TRIES;
+            let mut overtaken = Vec::new();
+            for (rel, admission) in
+                index
+                    .walk
+                    .admissions_sharing(vfs, vault_dir, &notes, &mut listings)
+            {
+                respelled |= admission == Admission::Respelled;
+                if !index.apply_admitted(vfs, vault_dir, rel, admission, self.installed, last) {
+                    overtaken.push(rel.clone());
+                }
+            }
+            notes = overtaken;
+            attempt += 1;
+        }
+        // A respelled note is there by the disk's spelling, which only a walk
+        // finds, and the excluded files can move any note. Marked after the
+        // batch, so the rest of it still applies.
+        if respelled || rels.iter().any(|rel| index.walk.reads_rules_from(rel)) {
+            let mut state = index.state.lock().unwrap();
+            if state.for_vault.as_deref() == Some(vault_dir) {
+                mark_stale_locked(&mut state);
+            }
+        }
     }
 }
 
