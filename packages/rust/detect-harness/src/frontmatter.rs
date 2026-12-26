@@ -123,62 +123,6 @@ fn raw_fields(raw: &str) -> Json {
     out
 }
 
-/// A mapping key as the `yaml` package names it: a null key is `""`, a
-/// float that JSON cannot hold is `Infinity`, `-Infinity` or `NaN`, any
-/// other scalar is its JavaScript `String`.
-fn yaml_key(key: serde_yaml::Value) -> String {
-    use serde_yaml::Value as Y;
-    match key {
-        Y::Null => String::new(),
-        Y::Number(n) if n.as_f64().is_some_and(|f| !f.is_finite()) => {
-            let f = n.as_f64().unwrap_or(f64::NAN);
-            if f.is_nan() {
-                "NaN".into()
-            } else if f > 0.0 {
-                "Infinity".into()
-            } else {
-                "-Infinity".into()
-            }
-        }
-        Y::Tagged(tagged) => yaml_key(tagged.value),
-        other => match yaml_to_json(other) {
-            Value::String(s) => s,
-            other => js_string(&other),
-        },
-    }
-}
-
-/// A YAML value as the JSON JavaScript's `yaml` package would give: mapping
-/// keys as strings, integral numbers as integers.
-fn yaml_to_json(value: serde_yaml::Value) -> Value {
-    use serde_yaml::Value as Y;
-    match value {
-        Y::Null => Value::Null,
-        Y::Bool(b) => Value::Bool(b),
-        Y::Number(n) => {
-            let number = if let Some(i) = n.as_i64() {
-                Some(serde_json::Number::from(i))
-            } else if let Some(u) = n.as_u64() {
-                Some(serde_json::Number::from(u))
-            } else {
-                n.as_f64().and_then(serde_json::Number::from_f64)
-            };
-            // `js_ordered` below makes it the number JavaScript would hold.
-            number.map_or(Value::Null, Value::Number)
-        }
-        Y::String(s) => Value::String(s),
-        Y::Sequence(items) => Value::Array(items.into_iter().map(yaml_to_json).collect()),
-        Y::Mapping(map) => {
-            let mut out = Json::new();
-            for (k, v) in map {
-                out.insert(yaml_key(k), yaml_to_json(v));
-            }
-            Value::Object(out)
-        }
-        Y::Tagged(tagged) => yaml_to_json(tagged.value),
-    }
-}
-
 /// Parse the leading front matter block into an object, or `None` when it is
 /// absent or not a mapping. An empty block yields `{}`. Values are the raw
 /// YAML types, uncoerced.
@@ -197,11 +141,11 @@ pub fn parse_frontmatter(text: &str) -> Option<Json> {
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let data: serde_yaml::Value = match serde_yaml::from_str(&text) {
+    let data = match yaml_splice::read::to_json(&text) {
         Ok(v) => v,
         Err(_) => return Some(raw_fields(raw)),
     };
-    match js_ordered(yaml_to_json(data)) {
+    match js_ordered(data) {
         Value::Null => Some(Json::new()),
         Value::Object(map) => Some(map),
         _ => None,

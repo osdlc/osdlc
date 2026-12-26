@@ -15,77 +15,12 @@
 //!   `frontmatter/enum` / `unknown-key` / `type` / `required` findings with the same id
 //!   selection and position attribution as the TS plane.
 
-use std::sync::OnceLock;
-
-use regex::Regex;
-
 use crate::finding::{Finding, SourcePos};
 use crate::registry::{Ctx, FindingSpec};
 use crate::schema::{
     Issue, IssueKind, PathSeg, Schema, description_along_path, format_key_path, type_name,
 };
 use crate::tree::DocTree;
-
-// ── YAML → the TS `toJS()` value shape ────────────────────────────────────────────────
-
-/// Project a `serde_yaml::Value` to the `serde_json::Value` the TS `yaml` package's
-/// `toJS()` would produce: scalars keep their resolved types (a date-looking plain
-/// scalar is already a *string* in both engines — neither resolves timestamps), map
-/// keys stringify, and a non-finite float (which JSON cannot carry) becomes `null`.
-pub(crate) fn yaml_to_json(v: serde_yaml::Value) -> serde_json::Value {
-    match v {
-        serde_yaml::Value::Null => serde_json::Value::Null,
-        serde_yaml::Value::Bool(b) => serde_json::Value::Bool(b),
-        serde_yaml::Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                serde_json::Value::Number(i.into())
-            } else if let Some(u) = n.as_u64() {
-                serde_json::Value::Number(u.into())
-            } else {
-                n.as_f64()
-                    .and_then(serde_json::Number::from_f64)
-                    .map_or(serde_json::Value::Null, serde_json::Value::Number)
-            }
-        }
-        serde_yaml::Value::String(s) => serde_json::Value::String(s),
-        serde_yaml::Value::Sequence(items) => {
-            serde_json::Value::Array(items.into_iter().map(yaml_to_json).collect())
-        }
-        serde_yaml::Value::Mapping(map) => {
-            let mut out = serde_json::Map::new();
-            for (k, val) in map {
-                out.insert(yaml_key_to_string(&k), yaml_to_json(val));
-            }
-            serde_json::Value::Object(out)
-        }
-        // serde_yaml only keeps a local (`!`-prefixed) tag; the core `!!` tags resolve
-        // as usual. The TS `yaml` package cannot resolve a local tag on a scalar and
-        // falls back to the string tag, so the scalar is its text. serde_yaml has
-        // already resolved that text, so a re-spelled scalar (`0x10`) is approximate.
-        serde_yaml::Value::Tagged(t) => match t.value {
-            serde_yaml::Value::String(s) => serde_json::Value::String(s),
-            serde_yaml::Value::Bool(b) => serde_json::Value::String(b.to_string()),
-            serde_yaml::Value::Number(n) => serde_json::Value::String(n.to_string()),
-            serde_yaml::Value::Null => serde_json::Value::String(String::new()),
-            other => yaml_to_json(other),
-        },
-    }
-}
-
-/// A mapping key as the string property name `toJS()` would produce.
-fn yaml_key_to_string(k: &serde_yaml::Value) -> String {
-    match k {
-        serde_yaml::Value::String(s) => s.clone(),
-        serde_yaml::Value::Bool(b) => b.to_string(),
-        // JS `String(n)`: `1.0` and `1e3` keys are `1` and `1000`, not serde's `1.0`.
-        serde_yaml::Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), crate::js::num),
-        // JS writes a null key (`~:`) as the empty string.
-        serde_yaml::Value::Null => String::new(),
-        other => serde_yaml::to_string(other)
-            .map(|s| s.trim_end().to_string())
-            .unwrap_or_default(),
-    }
-}
 
 // ── The key-path → line index (the TS CST `lineForPath`, over block YAML) ────────────
 
@@ -140,8 +75,12 @@ fn quoted_end(content: &str) -> Option<usize> {
 /// The property name of a key as written, quotes included: the name it has in the parsed
 /// data, so `1.0` is `1` and `"a\tb"` holds a tab.
 fn key_name(written: &str) -> String {
-    serde_yaml::from_str::<serde_yaml::Value>(written)
-        .map_or_else(|_| written.to_string(), |v| yaml_key_to_string(&v))
+    // Read as the key of a one-pair mapping, which is what gives it its name.
+    match yaml_splice::read::to_json(&format!("{written} : 0\n")) {
+        Ok(serde_json::Value::Object(map)) => map.keys().next().cloned(),
+        _ => None,
+    }
+    .unwrap_or_else(|| written.to_string())
 }
 
 /// A `key:`-shaped head of a mapping line: the key as written and the value remainder,
@@ -184,7 +123,7 @@ fn skip_deeper(lines: &[Line], idx: &mut usize, indent: usize) {
     }
 }
 
-/// How deep the block index goes: serde_yaml's own limit, past which it refuses the YAML.
+/// How deep the block index goes: past it a node is a scalar with no lines of its own.
 const MAX_DEPTH: usize = 128;
 
 /// Parse the lines from `idx` at exactly `indent` into a node (map, seq, or scalar).
@@ -318,62 +257,22 @@ fn line_for_path(root: &LineNode, path: &[PathSeg]) -> Option<u32> {
     line
 }
 
-/// The line of the first repeated key in any block mapping, which the TS `yaml`
-/// package reports as `DUPLICATE_KEY`.
-fn duplicate_key_line(node: &LineNode) -> Option<u32> {
-    let mut best: Option<u32> = None;
-    let mut keep = |l: Option<u32>| {
-        if let Some(l) = l {
-            best = Some(best.map_or(l, |b| b.min(l)));
-        }
-    };
-    match node {
-        LineNode::Map(pairs) => {
-            for (i, (key, line, child)) in pairs.iter().enumerate() {
-                if pairs[..i].iter().any(|(k, _, _)| k == key) {
-                    keep(Some(*line));
-                }
-                keep(duplicate_key_line(child));
-            }
-        }
-        LineNode::Seq(items) => {
-            for (_, child) in items {
-                keep(duplicate_key_line(child));
-            }
-        }
-        LineNode::Scalar => {}
-    }
-    best
-}
-
-fn location_suffix() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r" at line \d+ column \d+").expect("static regex"))
-}
-
 /// A frontmatter YAML error: its 1-based line within `raw` and its message.
 pub(crate) struct YamlError {
     pub(crate) line: u32,
     pub(crate) message: String,
 }
 
-/// The `frontmatter/yaml` error for a block serde_yaml rejected: its line within
-/// `raw` and its message. The line is serde_yaml's, except for a duplicate key, which
-/// is placed on the repeated key as the TS engine does.
-pub(crate) fn yaml_error(raw: &str, err: &serde_yaml::Error) -> YamlError {
-    let message = location_suffix()
-        .replace_all(&err.to_string(), "")
-        .into_owned();
+/// The `frontmatter/yaml` error for a block that does not parse: its line within `raw`
+/// and its message. A repeated key is placed on the repeat, as the TS engine does.
+pub(crate) fn yaml_error(raw: &str, err: &yaml_splice::read::ReadError) -> YamlError {
     let last_line = raw.lines().count().max(1) as u32;
-    let mut line = err.location().map_or(1, |l| l.line() as u32);
-    if message.starts_with("duplicate entry")
-        && let Some(dup) = line_tree(raw).as_ref().and_then(duplicate_key_line)
-    {
-        line = dup;
-    }
+    let line = err
+        .line()
+        .map_or(1, |l| u32::try_from(l).unwrap_or(u32::MAX));
     YamlError {
         line: line.clamp(1, last_line),
-        message,
+        message: err.message().to_string(),
     }
 }
 
@@ -556,10 +455,9 @@ mod tests {
     // scalar stays a STRING (YAML 1.2 core has no timestamp), keys stringify.
     #[test]
     fn yaml_projects_to_the_ts_tojs_value_shape() {
-        let v: serde_yaml::Value =
-            serde_yaml::from_str("id: D-0001\ncount: 3\nratio: 1.5\nwhen: 2024-01-02\nflag: true\nnothing: null\nrelated: [a, b]").unwrap();
+        let v = yaml_splice::read::to_json("id: D-0001\ncount: 3\nratio: 1.5\nwhen: 2024-01-02\nflag: true\nnothing: null\nrelated: [a, b]").unwrap();
         assert_eq!(
-            yaml_to_json(v),
+            v,
             json!({
                 "id": "D-0001",
                 "count": 3,
@@ -576,12 +474,12 @@ mod tests {
     // stringify as JS `String(n)` does.
     #[test]
     fn tagged_scalars_and_number_keys_project_as_tojs_does() {
-        let v: serde_yaml::Value = serde_yaml::from_str(
+        let v = yaml_splice::read::to_json(
             "code: !local 42\nflag: !local true\nname: !local x\nlist: !local [1]\n1.0: a\n2.5: b\n7: c\ntrue: d\n~: e",
         )
         .unwrap();
         assert_eq!(
-            yaml_to_json(v),
+            v,
             json!({
                 "code": "42",
                 "flag": "true",
@@ -598,8 +496,8 @@ mod tests {
 
     #[test]
     fn a_null_key_is_the_empty_string() {
-        let v: serde_yaml::Value = serde_yaml::from_str("~: a").unwrap();
-        assert_eq!(yaml_to_json(v), serde_json::json!({ "": "a" }));
+        let v = yaml_splice::read::to_json("~: a").unwrap();
+        assert_eq!(v, serde_json::json!({ "": "a" }));
     }
 
     #[test]
@@ -625,7 +523,7 @@ mod tests {
     #[test]
     fn yaml_errors_carry_a_line_and_a_message_without_the_location() {
         let err = |raw: &str| {
-            let e = serde_yaml::from_str::<serde_yaml::Value>(raw).unwrap_err();
+            let e = yaml_splice::read::to_json(raw).unwrap_err();
             yaml_error(raw, &e)
         };
         // A duplicate key is placed on the repeat, as the TS `yaml` package does.
@@ -681,7 +579,7 @@ mod tests {
         assert_eq!(line_in(raw, &path(0, 0)), Some(1));
         assert_eq!(line_in(raw, &path(0, 1)), Some(2));
         assert_eq!(line_in(raw, &path(1, 0)), Some(4));
-        // Deeper than serde_yaml reads: no line, and no stack overflow.
+        // Deeper than the index goes: no line, and no stack overflow.
         let deep = "- ".repeat(100_000);
         assert_eq!(line_in(&deep, &path(0, 0)), None);
     }

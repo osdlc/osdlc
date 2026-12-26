@@ -37,11 +37,24 @@ cargo add yaml-splice
 ### Cargo features
 
 - `serde_json` (on by default): `impl From<&serde_json::Value> for Value`,
-  for a program that gets its values as JSON. Nothing else in the crate uses
-  `serde_json`. To build without it:
+  for a program that gets its values as JSON. To build without it:
 
   ```toml
   yaml-splice = { version = "0.5", default-features = false }
+  ```
+
+- `read`: `yaml_splice::read::to_json`, which reads a whole document as a
+  `serde_json::Value`, for a program that only reads. It gives what the npm
+  `yaml` package's `parse` gives, apart from the differences its docs list.
+  It adds `serde` and [`serde-saphyr`](https://crates.io/crates/serde-saphyr).
+
+  ```toml
+  yaml-splice = { version = "0.5", features = ["read"] }
+  ```
+
+  ```rust,ignore
+  let doc = yaml_splice::read::to_json("title: Report\ndraft: yes\n")?;
+  assert_eq!(doc["draft"], "yes");
   ```
 
 ## Quick start
@@ -327,6 +340,9 @@ as YAML says.
 Unstable, may change in any 0.x minor release:
 
 - `parse`: the span-keeping parser.
+- `read`: the JSON reader behind the `read` feature.
+- `read::ReadError`: its error.
+- `read::to_json`: its one function.
 - `render`: the value emitter.
 - `splice`: the older single-key splice functions.
 - `value::js_float_to_string`: JavaScript-style float formatting.

@@ -6,7 +6,7 @@
 //! body root's `requires:` / `forbids:` as one document text rule. Custom rules cannot
 //! be written in YAML.
 
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::body_v2::compile_body_v2;
 use super::errors::DeclarativeError;
@@ -33,7 +33,7 @@ pub fn load_contract(yaml_text: &str) -> Result<Contract, DeclarativeError> {
 /// Build a [`Contract`] from a `{ description?, frontmatter?, body? }` mapping with no
 /// envelope, as an inline config contract is written. An `mcVersion` other than 2 and
 /// any other key are rejected.
-pub fn compile_contract_object(raw: &serde_yaml::Mapping) -> Result<Contract, DeclarativeError> {
+pub fn compile_contract_object(raw: &Map<String, Value>) -> Result<Contract, DeclarativeError> {
     if let Some(v) = raw.get("mcVersion")
         && v.as_f64() != Some(2.0)
     {
@@ -43,10 +43,9 @@ pub fn compile_contract_object(raw: &serde_yaml::Mapping) -> Result<Contract, De
         )));
     }
     for key in raw.keys() {
-        if !key.as_str().is_some_and(|k| CONTRACT_KEYS.contains(&k)) {
+        if !CONTRACT_KEYS.contains(&key.as_str()) {
             return Err(DeclarativeError::InvalidDocument(format!(
-                "contract: unknown key '{}'",
-                super::yaml::scalar_string(key)
+                "contract: unknown key '{key}'"
             )));
         }
     }
@@ -72,7 +71,7 @@ pub fn compile_contract_object(raw: &serde_yaml::Mapping) -> Result<Contract, De
         contract.body = Some(compile_body_v2(body, "body")?);
         // The body root's `requires:` / `forbids:` become one document rule. As in TS,
         // its findings take the contract's description as their hint, not the body's.
-        if let Value::Mapping(body_map) = body
+        if let Value::Object(body_map) = body
             && let Some(doc_rule) = compile_body_text_rule(body_map, "body")?
         {
             contract.rules.push(doc_rule);
@@ -266,8 +265,8 @@ mod tests {
     #[test]
     fn a_contract_mapping_is_closed_and_inline_versions_must_be_2() {
         let msg = |yaml: &str| {
-            let raw: serde_yaml::Mapping = serde_yaml::from_str(yaml).unwrap();
-            match compile_contract_object(&raw) {
+            let raw = yaml_splice::read::to_json(yaml).unwrap();
+            match compile_contract_object(raw.as_object().unwrap()) {
                 Err(e) => e.to_string(),
                 Ok(_) => panic!("expected a DeclarativeError for {yaml}"),
             }
@@ -278,8 +277,7 @@ mod tests {
             msg("description: 3\n"),
             "contract: description must be a string"
         );
-        let raw: serde_yaml::Mapping =
-            serde_yaml::from_str("mcVersion: 2.0\nbody:\n  sections: []\n").unwrap();
-        assert!(compile_contract_object(&raw).is_ok());
+        let raw = yaml_splice::read::to_json("mcVersion: 2.0\nbody:\n  sections: []\n").unwrap();
+        assert!(compile_contract_object(raw.as_object().unwrap()).is_ok());
     }
 }

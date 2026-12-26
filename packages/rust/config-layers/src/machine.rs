@@ -1197,8 +1197,7 @@ mod tests {
                 "1_000", "0b11", "0B11", "0O17", "0X1f", "-0x1f", "+0b1", "0x1_F", "tRue", "nUll",
                 "-.nan", ".iNf",
             ] {
-                // Which of these it misreads depends on the serde-saphyr release: 2.2
-                // reads `0B11` as the string.
+                // Which of these it misreads depends on the serde-saphyr release.
                 let quoted = if misread(text) {
                     format!("\"{text}\"")
                 } else {

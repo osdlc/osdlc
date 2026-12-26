@@ -241,7 +241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   no error. A null key (`~: x`) is an error.
 - **Non-finite numbers and merge keys.** `.inf`, `-.inf`, `.nan` and numbers
   that overflow, such as `1e999`, read as strings, since JSON cannot hold
-  them. `<<` is an ordinary key and is not merged, as in `serde_yaml`.
+  them. `<<` is an ordinary key and is not merged.
 - **Parser limits stay at the library defaults.** `serde-saphyr` caps events,
   aliases and anchors far above any real config file. This also stops a file
   you did not write from using up memory through nested aliases.

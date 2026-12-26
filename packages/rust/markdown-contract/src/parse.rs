@@ -31,7 +31,6 @@ use comrak::{Arena, Options};
 
 use crate::dialect::{extract_trailing_anchor, is_standalone_anchor};
 use crate::finding::SourcePos;
-use crate::frontmatter::yaml_to_json;
 use crate::js;
 use crate::tree::{BlockNode, DocTree, Frontmatter, ListItem, ListMarker, SectionNode};
 
@@ -116,7 +115,7 @@ pub fn parse_document(source: &str) -> DocTree {
     let split = split_frontmatter(source);
     let root = with_body(source, &split, build_tree);
     let frontmatter = split.raw.map(|raw| {
-        let data = frontmatter_yaml(&raw).ok().map(yaml_to_json);
+        let data = frontmatter_yaml(&raw).ok();
         Frontmatter {
             data,
             raw,
@@ -134,11 +133,13 @@ pub fn parse_document(source: &str) -> DocTree {
 /// Read a frontmatter block's `raw` text as YAML. `raw` ends before the line break in front of
 /// the closing fence, which a block scalar (`|`) on the last line keeps, so it is put back.
 /// After a blank last line it is not, as the TS `yaml` package reads `raw`.
-pub(crate) fn frontmatter_yaml(raw: &str) -> Result<serde_yaml::Value, serde_yaml::Error> {
+pub(crate) fn frontmatter_yaml(
+    raw: &str,
+) -> Result<serde_json::Value, yaml_splice::read::ReadError> {
     if raw.ends_with('\n') {
-        serde_yaml::from_str(raw)
+        yaml_splice::read::to_json(raw)
     } else {
-        serde_yaml::from_str(&format!("{raw}\n"))
+        yaml_splice::read::to_json(&format!("{raw}\n"))
     }
 }
 

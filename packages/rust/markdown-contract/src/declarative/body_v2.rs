@@ -16,7 +16,7 @@
 //! unknown key. Table `cells` and list `items` compile through [`super::schema_v2`];
 //! `requires:` / `forbids:` through [`super::text`].
 
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 use super::schema_v2::compile_schema_v2;
@@ -100,7 +100,7 @@ fn err(msg: String) -> DeclarativeError {
 }
 
 fn check_keys(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     allowed: &[&str],
     path: &str,
 ) -> Result<(), DeclarativeError> {
@@ -108,7 +108,7 @@ fn check_keys(
 }
 
 fn description_of(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     path: &str,
 ) -> Result<Option<String>, DeclarativeError> {
     yaml::description_of(map, path, err)
@@ -117,7 +117,7 @@ fn description_of(
 /// Compile a v2 `body:` mapping into a body grammar. The root's `requires:` /
 /// `forbids:` are the loader's to attach (they compile to a doc-scoped rule).
 pub(super) fn compile_body_v2(node: &Value, path: &str) -> Result<SectionSeq, DeclarativeError> {
-    let Value::Mapping(map) = node else {
+    let Value::Object(map) = node else {
         return Err(err(format!(
             "{path}: must be a mapping with a 'sections' list"
         )));
@@ -133,7 +133,7 @@ pub(super) fn compile_body_v2(node: &Value, path: &str) -> Result<SectionSeq, De
 }
 
 /// Parse a level's `order` / `additionalSections`.
-fn level_opts(map: &serde_yaml::Mapping, path: &str) -> Result<LevelOpts, DeclarativeError> {
+fn level_opts(map: &Map<String, Value>, path: &str) -> Result<LevelOpts, DeclarativeError> {
     let mut opts = LevelOpts::default();
     if let Some(order) = map.get("order") {
         opts.order = match order.as_str() {
@@ -181,8 +181,8 @@ fn assert_no_key_collision(specs: &[Spec], path: &str) -> Result<(), Declarative
 }
 
 /// Compile a `sections:` list (required) into specs, running the key-collision guard.
-fn compile_sections(map: &serde_yaml::Mapping, path: &str) -> Result<Vec<Spec>, DeclarativeError> {
-    let Some(Value::Sequence(nodes)) = map.get("sections") else {
+fn compile_sections(map: &Map<String, Value>, path: &str) -> Result<Vec<Spec>, DeclarativeError> {
+    let Some(Value::Array(nodes)) = map.get("sections") else {
         return Err(err(format!("{path}.sections must be a list of nodes")));
     };
     let specs: Vec<Spec> = nodes
@@ -196,7 +196,7 @@ fn compile_sections(map: &serde_yaml::Mapping, path: &str) -> Result<Vec<Spec>, 
 
 fn compile_node(node: &Value, path: &str) -> Result<Spec, DeclarativeError> {
     let kinds = NODE_SELECTORS.join(" / ");
-    let Value::Mapping(map) = node else {
+    let Value::Object(map) = node else {
         return Err(err(format!(
             "{path}: a body node must be a mapping ({kinds})"
         )));
@@ -204,7 +204,7 @@ fn compile_node(node: &Value, path: &str) -> Result<Spec, DeclarativeError> {
     let selectors: Vec<&str> = NODE_SELECTORS
         .iter()
         .copied()
-        .filter(|k| map.get(k).is_some())
+        .filter(|k| map.contains_key(*k))
         .collect();
     match selectors.as_slice() {
         ["gap"] => {
@@ -236,10 +236,10 @@ fn compile_node(node: &Value, path: &str) -> Result<Spec, DeclarativeError> {
 /// Compile a `gap: { min?, max? }` node. A gap admits no `description`, as in TS.
 /// The bounds count sections, so a fractional or negative bound is rejected (TS
 /// accepts any number there).
-fn compile_gap(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+fn compile_gap(map: &Map<String, Value>, path: &str) -> Result<Spec, DeclarativeError> {
     let g = match map.get("gap") {
         None | Some(Value::Null) => return Ok(Spec::Gap(GapSpec::default())),
-        Some(Value::Mapping(g)) => g,
+        Some(Value::Object(g)) => g,
         Some(_) => {
             return Err(err(format!(
                 "{path}.gap must be a mapping ({{ min?, max? }}) or empty"
@@ -248,11 +248,8 @@ fn compile_gap(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, Declarativ
     };
     let gap_path = format!("{path}.gap");
     for key in g.keys() {
-        if !matches!(key.as_str(), Some("min" | "max")) {
-            return Err(err(format!(
-                "{gap_path}: unknown key '{}'",
-                yaml::scalar_string(key)
-            )));
+        if !matches!(key.as_str(), "min" | "max") {
+            return Err(err(format!("{gap_path}: unknown key '{}'", key)));
         }
     }
     let bound = |key: &str| -> Result<Option<usize>, DeclarativeError> {
@@ -274,7 +271,7 @@ fn compile_gap(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, Declarativ
 }
 
 /// Compile a `oneOf: [...]` node.
-fn compile_one_of(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+fn compile_one_of(map: &Map<String, Value>, path: &str) -> Result<Spec, DeclarativeError> {
     let names = match strings(map, "oneOf") {
         Some(n) if !n.is_empty() => n,
         _ => {
@@ -294,9 +291,9 @@ fn compile_one_of(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, Declara
 
 /// Compile an `anyOrder: [...]` node: a non-empty list of section nodes, each at most
 /// once.
-fn compile_any_order(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+fn compile_any_order(map: &Map<String, Value>, path: &str) -> Result<Spec, DeclarativeError> {
     let members = match map.get("anyOrder") {
-        Some(Value::Sequence(list)) if !list.is_empty() => list
+        Some(Value::Array(list)) if !list.is_empty() => list
             .iter()
             .enumerate()
             .map(|(i, m)| compile_any_order_member(m, &format!("{path}.anyOrder[{i}]")))
@@ -316,7 +313,7 @@ fn compile_any_order(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, Decl
 /// Compile one member of an `anyOrder` list: a section node with `minContains` 0 or 1
 /// and `maxContains` 1.
 fn compile_any_order_member(node: &Value, path: &str) -> Result<AnyOrderMember, DeclarativeError> {
-    let Value::Mapping(map) = node else {
+    let Value::Object(map) = node else {
         return Err(err(format!(
             "{path}: an anyOrder member must be a section node (a mapping)"
         )));
@@ -324,7 +321,7 @@ fn compile_any_order_member(node: &Value, path: &str) -> Result<AnyOrderMember, 
     let other: Vec<&str> = NODE_SELECTORS
         .iter()
         .copied()
-        .filter(|k| *k != "section" && map.get(k).is_some())
+        .filter(|k| *k != "section" && map.contains_key(*k))
         .collect();
     if !other.is_empty() || map.get("section").is_none() {
         let got = if other.is_empty() {
@@ -354,7 +351,7 @@ fn compile_any_order_member(node: &Value, path: &str) -> Result<AnyOrderMember, 
 }
 
 /// Compile a `section: <name>` node (with optional `aliases`).
-fn compile_section_node(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+fn compile_section_node(map: &Map<String, Value>, path: &str) -> Result<Spec, DeclarativeError> {
     let SectionSpec { names, opts } = section_spec(map, path)?;
     finish_slot(
         map,
@@ -365,7 +362,7 @@ fn compile_section_node(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, D
 }
 
 /// A section node's `section`, `aliases` and options, with no occurrence applied.
-fn section_spec(map: &serde_yaml::Mapping, path: &str) -> Result<SectionSpec, DeclarativeError> {
+fn section_spec(map: &Map<String, Value>, path: &str) -> Result<SectionSpec, DeclarativeError> {
     let Some(name) = map.get("section").and_then(Value::as_str) else {
         return Err(err(format!(
             "{path}.section must be a heading name (string)"
@@ -389,7 +386,7 @@ fn section_spec(map: &serde_yaml::Mapping, path: &str) -> Result<SectionSpec, De
 /// Apply the occurrence recipe to a section/oneOf slot and build the final spec,
 /// wrapping it `optional` when the window admits zero.
 fn finish_slot(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     path: &str,
     build: impl FnOnce(Option<SectionOpts>) -> Spec,
     mut opts: Option<SectionOpts>,
@@ -422,7 +419,7 @@ fn finish_slot(
 /// (`minContains` 1, `maxContains` unbounded), validated as non-negative integers with
 /// `maxContains ≥ 1` and `maxContains ≥ minContains`.
 fn occurrence(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     path: &str,
 ) -> Result<Option<(usize, Option<usize>)>, DeclarativeError> {
     let min_v = map.get("minContains");
@@ -470,7 +467,7 @@ fn occurrence_bound(v: &Value, key: &str, path: &str) -> Result<usize, Declarati
 /// (`sections` with `order` / `additionalSections` on the node). `label` names the slot
 /// in text-rule messages: the section name, or a oneOf's first name.
 fn section_opts(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     path: &str,
     label: &str,
 ) -> Result<Option<SectionOpts>, DeclarativeError> {
@@ -501,7 +498,7 @@ fn section_opts(
         any = true;
     } else if let Some(key) = ["order", "additionalSections"]
         .into_iter()
-        .find(|k| map.get(k).is_some())
+        .find(|k| map.contains_key(*k))
     {
         return Err(err(format!(
             "{path}: '{key}' requires a nested 'sections' list on the node"
@@ -524,7 +521,7 @@ fn section_opts(
 
 /// The nested level: `sections` / `order` / `additionalSections` read off the section
 /// node. The node's own `description` covers the level, so none is stored here.
-fn nested_level(map: &serde_yaml::Mapping, path: &str) -> Result<SectionSeq, DeclarativeError> {
+fn nested_level(map: &Map<String, Value>, path: &str) -> Result<SectionSeq, DeclarativeError> {
     Ok(SectionSeq {
         opts: level_opts(map, path)?,
         specs: compile_sections(map, path)?,
@@ -535,17 +532,16 @@ fn nested_level(map: &serde_yaml::Mapping, path: &str) -> Result<SectionSeq, Dec
 // ── Content leaves ────────────────────────────────────────────────────────────────────
 
 /// A single-key mapping whose key is a leaf keyword — a leaf, not a named-leaf record.
-fn is_leaf_map(map: &serde_yaml::Mapping) -> bool {
+fn is_leaf_map(map: &Map<String, Value>) -> bool {
     map.len() == 1
         && map
             .keys()
             .next()
-            .and_then(Value::as_str)
-            .is_some_and(|k| LEAF_KEYS.contains(&k))
+            .is_some_and(|k| LEAF_KEYS.contains(&k.as_str()))
 }
 
 fn compile_content(content: &Value, path: &str) -> Result<SectionContent, DeclarativeError> {
-    let Value::Mapping(map) = content else {
+    let Value::Object(map) = content else {
         return Err(err(format!(
             "{path}: must be a leaf (table/list/code/maxWords) or a named-leaf map"
         )));
@@ -556,10 +552,7 @@ fn compile_content(content: &Value, path: &str) -> Result<SectionContent, Declar
     // A record of `^anchor`-named leaves.
     let mut entries = Vec::with_capacity(map.len());
     for (name, leaf) in map {
-        let Some(name) = name.as_str() else {
-            return Err(err(format!("{path}: named-leaf keys must be strings")));
-        };
-        let Value::Mapping(leaf_map) = leaf else {
+        let Value::Object(leaf_map) = leaf else {
             return Err(err(format!(
                 "{path}.{name}: a leaf must be a single-key mapping (table | list | code | maxWords)"
             )));
@@ -572,7 +565,7 @@ fn compile_content(content: &Value, path: &str) -> Result<SectionContent, Declar
     Ok(SectionContent::Anchored(entries))
 }
 
-fn compile_leaf(map: &serde_yaml::Mapping, path: &str) -> Result<LeafSpec, DeclarativeError> {
+fn compile_leaf(map: &Map<String, Value>, path: &str) -> Result<LeafSpec, DeclarativeError> {
     if map.len() != 1 {
         return Err(err(format!(
             "{path}: a leaf must be a single-key mapping (table | list | code | maxWords)"
@@ -580,24 +573,21 @@ fn compile_leaf(map: &serde_yaml::Mapping, path: &str) -> Result<LeafSpec, Decla
     }
     let (key, cfg) = map.iter().next().expect("len == 1");
     match key.as_str() {
-        Some("maxWords") => {
+        "maxWords" => {
             let n = num(map, "maxWords", path, err)?.expect("the leaf's only key");
             Ok(LeafSpec::max_words(n))
         }
-        Some("code") => code_leaf(cfg, path),
-        Some("table") => table_leaf(cfg, path),
-        Some("list") => list_leaf(cfg, path),
-        other => Err(err(format!(
-            "{path}: unknown leaf '{}'",
-            other.unwrap_or("?")
-        ))),
+        "code" => code_leaf(cfg, path),
+        "table" => table_leaf(cfg, path),
+        "list" => list_leaf(cfg, path),
+        other => Err(err(format!("{path}: unknown leaf '{other}'"))),
     }
 }
 
 fn code_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
     let map = match cfg {
         Value::Null => return Ok(LeafSpec::code_with(CodeConfig::default())),
-        Value::Mapping(map) => map,
+        Value::Object(map) => map,
         _ => return Err(err(format!("{path}.code must be a mapping"))),
     };
     let code_path = format!("{path}.code");
@@ -609,7 +599,7 @@ fn code_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
 }
 
 fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
-    let Value::Mapping(map) = cfg else {
+    let Value::Object(map) = cfg else {
         return Err(err(format!("{path}.table must be a mapping")));
     };
     check_keys(
@@ -650,15 +640,12 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
         }
     };
     if let Some(cells) = map.get("cells") {
-        let Value::Mapping(cells) = cells else {
+        let Value::Object(cells) = cells else {
             return Err(err(format!(
                 "{path}.table.cells must be a mapping of column → schema"
             )));
         };
         for (col, schema) in cells {
-            let Some(col) = col.as_str() else {
-                return Err(err(format!("{path}.table.cells keys must be column names")));
-            };
             out.cells.push((
                 col.to_string(),
                 compile_schema_v2(schema, &format!("{path}.table.cells.{col}"))?,
@@ -671,7 +658,7 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
 /// The list leaf: `items` (checkbox or a schema), `minItems`, `ordered`, `orNone` and
 /// `label`.
 fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
-    let Value::Mapping(map) = cfg else {
+    let Value::Object(map) = cfg else {
         return Err(err(format!("{path}.list must be a mapping")));
     };
     check_keys(
@@ -707,7 +694,7 @@ fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
 /// and table.
 fn leaf_options(
     mut leaf: LeafSpec,
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     path: &str,
 ) -> Result<LeafSpec, DeclarativeError> {
     leaf.label = label(map, path)?;
@@ -718,7 +705,7 @@ fn leaf_options(
 
 /// A leaf's `label`: a string that is not empty once read as a label (see
 /// [`crate::slots::select_key`]).
-fn label(map: &serde_yaml::Mapping, path: &str) -> Result<Option<String>, DeclarativeError> {
+fn label(map: &Map<String, Value>, path: &str) -> Result<Option<String>, DeclarativeError> {
     match map.get("label") {
         None => Ok(None),
         Some(Value::String(s)) if !crate::slots::select_key(s, ':').is_empty() => {
@@ -732,7 +719,7 @@ fn label(map: &serde_yaml::Mapping, path: &str) -> Result<Option<String>, Declar
 
 /// A leaf's `orNone`: `true` (the word `None`) or a non-empty list of words, none empty
 /// once read as an `orNone` word (see [`crate::slots::select_key`]).
-fn or_none(map: &serde_yaml::Mapping, path: &str) -> Result<Option<Vec<String>>, DeclarativeError> {
+fn or_none(map: &Map<String, Value>, path: &str) -> Result<Option<Vec<String>>, DeclarativeError> {
     let Some(v) = map.get("orNone") else {
         return Ok(None);
     };
@@ -761,7 +748,7 @@ mod tests {
     use super::*;
 
     fn body(yaml: &str) -> Result<SectionSeq, DeclarativeError> {
-        let v: Value = serde_yaml::from_str(yaml).unwrap();
+        let v: Value = yaml_splice::read::to_json(yaml).unwrap();
         compile_body_v2(&v, "body")
     }
 

@@ -236,13 +236,12 @@ there is a host, but not whether the host and port are valid.
 - No `read`, `inferConfig`, `migrate` or command-line tool.
 - `load_config` takes a resolver for the contract files it names, so it does
   no I/O; `load_config_file` (with `native`) reads them from disk.
-- Frontmatter YAML is parsed with `serde_yaml`, not the `yaml` package. A
+- Frontmatter and contract YAML is parsed with `serde-saphyr`, not the `yaml` package. A
   document whose frontmatter does not parse gets one `frontmatter/yaml`
   finding, where the TypeScript package can report several. Its message text
   differs, and its line can differ in cases the suite does not cover. A few
-  values are read differently: `007` is a string here and the number 7 there,
-  `0b1` is a number here and a string there, and an integer over 64 bits or a
-  tab after a list's `-` is an error here.
+  values are read differently: `0b1` is a number here and a string there, and a
+  list or a mapping as a key, or a `!!timestamp` tag, is an error here.
 - A frontmatter finding on a value inside a flow collection (`{a: 1}`,
   `[1, 2]`) has no line, and unknown keys in a flow mapping are reported in
   sorted order rather than document order.
