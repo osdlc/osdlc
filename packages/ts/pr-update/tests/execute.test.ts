@@ -41,6 +41,7 @@ import type { Generator, PushPreview, Repair, RepairRequest, RepairResult } from
 import { toResult } from '../src/update.ts'
 import { NothingDetectedError } from '../src/detect.ts'
 import { claimProcessLock } from '../src/process-lock.ts'
+import { runTreeLive } from '../src/run-trees.ts'
 import { takeRerere } from '../src/update/rerere.ts'
 import { targetGitEnv } from '../src/update/execute.ts'
 import { ownedUnder, removeWorktree } from '../src/update/registrations.ts'
@@ -2050,6 +2051,7 @@ describe('the executor against real git', () => {
         )
         expect(results.map((r) => r.outcome.status)).toEqual(['failed'])
         expect(calls).toEqual(['added'])
+        expect(runTreeLive(wtRoot)).toBe(false)
       })
 
       test('a run whose clone lock cannot be let go lets go of the rerere lock too', async () => {

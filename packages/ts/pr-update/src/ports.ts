@@ -17,8 +17,11 @@
 
 import type { CommandResult } from '@osdlc/command-seam'
 
-/** Runs one shell verb in `cwd`. Tests inject a fake instead of a subprocess. */
-export type RunVerb = (verb: string, cwd: string) => CommandResult
+/**
+ * Runs one shell verb in `cwd`. Tests inject a fake instead of a subprocess. A promise keeps the
+ * host's event loop free while the verb runs; a plain result blocks it for that long.
+ */
+export type RunVerb = (verb: string, cwd: string) => CommandResult | Promise<CommandResult>
 
 /**
  * A host-supplied rebuild step for the paths it claims. It runs after
@@ -28,8 +31,11 @@ export interface Generator {
   /** Shown in reports and failure reasons. */
   name: string
   claims: (path: string) => boolean
-  /** Rebuild every claimed artifact in `worktree`. A non-zero exit fails the update. */
-  run: (worktree: string) => CommandResult
+  /**
+   * Rebuild every claimed artifact in `worktree`. A non-zero exit fails the update. May return a
+   * promise, as {@link RunVerb} may.
+   */
+  run: (worktree: string) => CommandResult | Promise<CommandResult>
 }
 
 /** Which verb list a `verify` setting other than `none` names. */
@@ -240,6 +246,18 @@ export interface TargetHome {
   lease?: BranchLease | undefined
 }
 
+/** See {@link Ports.locate}. */
+export type Locate = (repo: string, target?: LocateTarget) => string | FoundCheckout | null
+
+/**
+ * The ports `runUpdate` takes: {@link Ports}, whose `locate` may also return a promise, so a host
+ * can look a checkout up without blocking its event loop. `runSurvey` returns its report, not a
+ * promise, so it needs the plain `locate` of {@link Ports}.
+ */
+export type UpdatePorts = Omit<Ports, 'locate'> & {
+  locate: (...args: Parameters<Locate>) => ReturnType<Locate> | Promise<ReturnType<Locate>>
+}
+
 export interface Ports {
   /**
    * Resolve `owner/name` to a local checkout, or null when this machine has
@@ -254,7 +272,7 @@ export interface Ports {
    * `update` runs in the checkout it returns. Its run worktree and kept
    * worktrees go where {@link targetHome} says.
    */
-  locate: (repo: string, target?: LocateTarget) => string | FoundCheckout | null
+  locate: Locate
   /**
    * Where `update` keeps the run worktrees, kept worktrees, failed-attempt
    * record and lease of each repository it updates, the project root

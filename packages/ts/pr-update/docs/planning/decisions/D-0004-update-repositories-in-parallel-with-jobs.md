@@ -2,26 +2,26 @@
 type: decision
 schema_version: '2'
 id: D-0004
-title: Update repositories in parallel with --jobs, one child process per repository
+title: Update repositories in parallel with --jobs, in one process
 state: open/proposed
 created: '2026-11-19'
-last_reviewed: '2026-11-19'
+last_reviewed: '2026-12-25'
 tags:
   - pr-update
   - concurrency
   - cli
 ---
-# Update repositories in parallel with --jobs, one child process per repository
+# Update repositories in parallel with --jobs, in one process
 
 ## Summary
 
-`update --jobs <n>` (and `pr_update.jobs`, default `1`) should update up to `n`
-repositories at once. `runUpdate` cannot do that in process, because its git, verify and
-lease calls are all synchronous: wrapping the per-repository loop in
-`Promise.all` would still run one repository at a time. The proposal is that
-the standalone CLI runs each repository as a child `pr-update update --repo
-<r> --output json`, at most `n` at a time, and merges their reports. Library hosts
-keep calling `runUpdate` once per repository themselves.
+`update --jobs <n>` (and `pr_update.jobs`, default `1`) updates up to `n`
+repositories at once, in one process. The 2026-11-19 proposal was one child
+process per repository, because the engine was synchronous. Its update steps
+have since become asynchronous
+([#1340](https://github.com/osdlc/osdlc/issues/1340)), without the break to
+host ports that ruled that way out, so the plain loop with a limit now works
+and is chosen instead.
 
 ^summary
 
@@ -32,7 +32,7 @@ fetches, verify runs and repair calls. Repositories share no state: the
 attempts store is per-repository files or compare-and-swap refs, and the
 lease is a compare-and-swap ref, so parallel repositories need no new locking.
 
-What the code does today:
+What the code did when this was first written, before #1340:
 
 - `runUpdate` loops `for (const [repo, ...] of groups)` and awaits
   `updateAll` for each. Within a repository the PRs stay sequential, parent
@@ -64,7 +64,7 @@ Smallest diff, about 30 lines. Fails criterion 1: the synchronous calls block
 the event loop, so only the repair agent and verb resolution overlap. It would
 look like parallelism and give almost none.
 
-### B. Make the executor asynchronous
+### B. Make the executor asynchronous (chosen 2026-12-25)
 
 Move `updateAll`, `execute.ts`, the verify runner, `Lease`, `AttemptStore` and
 `Generator`/`Resolver` seams to promises, on `AsyncGit` and
@@ -74,7 +74,13 @@ port, a breaking change to the public API, and touches most of
 `update/*.ts` plus its tests (well over 600 lines of non-test code). It could
 be worth doing for its own sake, but not as the way to get `--jobs`.
 
-### C. One child process per repository (proposed)
+What changed: a host port that may return a promise still accepts one that does
+not, so widening `RunVerb`, `Generator.run` and `locate` breaks no host that
+supplies them. `Lease` and `AttemptStore` stay synchronous, since each call is
+short. The diff is large but mechanical: the git calls of `execute.ts` are
+awaited, in the same order.
+
+### C. One child process per repository (the 2026-11-19 proposal)
 
 The CLI, when `jobs > 1`, runs the survey as today, then spawns at most `jobs`
 children of its own binary, each `update --repo <r> --pr <selectors> --jobs 1
@@ -103,29 +109,41 @@ without being simpler.
 `jobs` stays `1`. A host that wants parallelism calls `runUpdate` once per
 repository from its own processes.
 
-## Decision (proposed)
+## Decision (proposed 2026-12-25)
 
-Option C, behind `--jobs`, as a separate PR once the owner accepts the
-trade-offs below. Until then the issue stays open. Defaults and config key as the
-issue states: `jobs` default `1`, `--jobs` beats `pr_update.jobs`, and
-`--confirm-push` with `jobs > 1` is a usage error, not a silent downgrade, so
-the user does not lose the prompt without noticing.
+Option B, then a loop over the repositories with a limit of `jobs`.
+
+- `--jobs` beats `pr_update.jobs`; the default is `1`.
+- `--confirm-push` and `repair.mode: interactive` read the terminal, so a run
+  with either uses `1` and says so in a note, as the issue asks. The first
+  proposal made `--confirm-push` with `--jobs` a usage error. With the note
+  the prompt is not lost, and a configured `pr_update.jobs` does not make
+  `--confirm-push` fail.
+- Text and JSON are written when the run ends, in the order of the
+  repositories, so output does not interleave. Notes go to stderr as they
+  happen.
+- An error that ends the run (the project root's lease, say) starts no further
+  repository or PR. The repositories under way finish the PR they are on and
+  remove their worktrees first.
+- A forwarded signal starts no further PR in any repository, as before. The PRs
+  under way get up to 5 seconds to finish and clean up, then the process exits.
+  A run cut off there can leave a run worktree, which the next run clears, a
+  lease, which expires, and a verify or push still running, unless the signal
+  reached it too, as Ctrl-C in a terminal does.
+- Repositories served from one git directory are updated one after another, since
+  they share its refs and the run's scratch branch. With any `jobs`, they take
+  their turn together, at the place of the first. The report keeps `--repo` order.
 
 ## Consequences
 
-- No change to `Ports`, `UpdateOutcome` or the JSON shape.
-- A repository is surveyed once by the parent and once by its child. The
-  parent's survey could pass its rows to the child instead, which needs a
-  hidden flag or an input file; left out of the first version.
-- Test seams do not cross the process boundary, so the fan-out is tested with a
-  fake child command, and the merge is tested as a pure function.
-- Option B stays open as its own issue if a host wants in-process concurrency.
-
-## Open questions
-
-- Is a double survey acceptable for the first version, or must the child take
-  the parent's rows?
-- Should `--jobs` with a non-standalone `CliSeams` (an embedding host that
-  injects runners) be refused, or fall back to `1` with a note?
-- Does command-seam's async runner forward the signal to a child's process
-  group on every platform, including Windows? Check before building C.
+- One survey, and every host seam and test double works as it does with one
+  repository.
+- The survey, its fetches and the making of clones still read one repository
+  at a time, and block the event loop. So do the attempt record, the lease, and
+  the keeping and removing of worktrees, which are short.
+- A repair in `terminal` mode waits for its session in one blocking call, so
+  the other repositories pause until it ends.
+- A host that supplies no `UpdateEnv.gitAsync`, or a `runVerb` that returns no
+  promise, gets correct runs and little overlap.
+- Options C and D would run the survey in parallel too. They stay open if the
+  survey turns out to be what a large run waits for.

@@ -43,13 +43,14 @@ import { join } from 'node:path'
 
 import { z } from 'zod'
 
-import { forwardedSignal } from '@osdlc/command-seam'
+import { asAsync, forwardedSignal, type AsyncCommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 
 import {
   describeOutcome,
   errorLine,
   tally,
+  targetAsyncGit,
   targetGitOptions,
   updateAll,
   type CloneLock,
@@ -61,10 +62,10 @@ import {
   SCOPE_SHAPE,
   SurveyUsageError,
   hostKey,
+  locatedTargets,
   prKey,
   repoEntry,
   selectorLabel,
-  surveyTargets,
   surveyWithTargets,
   withoutCheckout,
   type ManagedClones,
@@ -81,6 +82,7 @@ import type {
   Ports,
   TargetCheckout,
   TrustTarget,
+  UpdatePorts,
 } from './ports.ts'
 import { CLONE_MARKER, claimsToBeClone, treeOwnerProblem } from './mirror.ts'
 import { realOr } from './real-path.ts'
@@ -331,6 +333,14 @@ export const input = z.object({
     .describe(
       'Remove every kept worktree of the surveyed repositories before the run. Needs --apply; the run then goes on as usual.',
     ),
+  jobs: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      "Update up to this many repositories at once; absent defers to `pr_update.jobs`. One repository's PRs are always updated one after another, parent first. `confirmPush` forces 1. In a host without `gitAsync`, or whose `runVerb` returns no promise, those steps still run one at a time.",
+    ),
   strategy: z
     .enum(['rebase', 'merge'])
     .optional()
@@ -465,7 +475,7 @@ export const output = z.object({
     .literal(true)
     .optional()
     .describe(
-      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
+      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. A repository that a signal kept from starting sets it too, with no worktree made. The CLI's pruning after the run reads it.",
     ),
   repos: z
     .array(repoEntry)
@@ -554,8 +564,16 @@ export type UpdateArgs = z.infer<typeof input>
 export type UpdateOutput = z.infer<typeof output>
 
 /** Everything a run needs beyond the args and the config. */
-export interface UpdateEnv extends SurveyEnv {
-  ports: Ports
+export interface UpdateEnv extends Omit<SurveyEnv, 'ports'> {
+  ports: UpdatePorts
+  /**
+   * Runs git for each PR's update: `worktree add`, checkout, rebase or merge, commit and push.
+   * Set it, such as to command-seam's `spawnRunnerAsync('git', { absolutePathOnly: true })`, to
+   * keep the event loop free while they run. Absent, they run through `git`, which blocks it, so
+   * a host's own `git` runner is never bypassed. The survey, its fetches included, and the run's
+   * bookkeeping always use `git`.
+   */
+  gitAsync?: AsyncCommandRunner | undefined
   /**
    * The trust gate for a target other than the project root: null when the run may start its
    * commands (resolvers, lockfile install, verify, repair) in that target's worktrees, else the
@@ -606,7 +624,11 @@ export class UpdateUsageError extends SurveyUsageError {
  *
  * @throws UpdateUsageError without `apply`, or with no port and no terminal.
  */
-function bindConfirmPush(args: UpdateArgs, ports: Ports, dryRun: boolean): ConfirmPush | undefined {
+function bindConfirmPush(
+  args: UpdateArgs,
+  ports: Pick<Ports, 'confirmPush'>,
+  dryRun: boolean,
+): ConfirmPush | undefined {
   if (args.confirmPush !== true) return undefined
   if (!args.apply) throw new UpdateUsageError('--confirm-push needs --apply')
   if (dryRun) return undefined
@@ -642,7 +664,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     throw new UpdateUsageError('--discard-kept needs --apply')
   const effectiveCfg = applyStrategyOverride(env.cfg, args.strategy)
   const writes = wantsWrite(args, env.dryRun)
-  const resolved = surveyTargets(args, env)
+  const resolved = await locatedTargets(args, env)
   // Before anything is cloned or fetched, so an untrusted target costs no download: it is left
   // with no checkout, and its PRs are skipped with the gate's reason (`unserved`).
   if (env.targetTrust !== undefined) {
@@ -806,15 +828,20 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   for (const [repo, group] of groups) if (group.targets.length === 0) groups.delete(repo)
   // Those a broken record or `settleKept` took out. One the trust gate refused holds no lock.
   releaseIdle()
-  const results: UpdateResult[] = []
   let madeTargetWorktree = false
-  for (const [repo, { path, remote, targets: group }] of groups) {
+  const updateGroup = async (
+    [repo, { path, remote, targets: group }]: readonly [string, Group],
+    ending: () => boolean,
+  ): Promise<{ results: UpdateResult[]; left: SkippedPr[] }> => {
+    // Its own list, joined in repository order below: repositories may finish in any order.
+    const left: SkippedPr[] = []
     const at = served.get(repo)!
     const git = gitOf(path, env)
     // `<run>` last: a later run reads the pid of a killed one from it.
     const worktreeRoot = join(at.worktrees, runId)
     // `updateAll` makes it, or tries to, for any PR left, before it asks for a lease, so even a
-    // run whose every lease is refused wrote there.
+    // run whose every lease is refused wrote there. After a signal it makes none, but then nothing
+    // reads the flag: the CLI skips its prune.
     if (writes && group.length > 0) madeTargetWorktree = true
     const verifyVerbs =
       verify === 'detect'
@@ -831,60 +858,88 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     // Only in a managed clone, whose `rr-cache/` is pr-update's (`integrationEnv` in
     // update/execute.ts).
     const rerere = effectiveCfg.rerere && at.target?.source === 'clone'
-    results.push(
-      ...(await updateAll(
-        git,
-        group,
-        { ...settings, lease, remote, verifyVerbs, rerere },
-        env.ports.runVerb,
-        {
-          apply: writes,
-          worktreeRoot,
-          ...(keepFailed ? { keepFailed: { place: at.kept } } : {}),
-          records: at.records,
-          // Only a target's own lease: the project root's ends the run on an error.
-          skipOnLeaseError: at.target !== null && at.lease !== undefined,
-          ...(at.target?.source === 'clone' && env.clones !== undefined
-            ? { lock: cloneLock(env.clones, path) }
-            : {}),
-          onSkip: (s) => skipped.push(s),
-          // A rehearsal cannot repair, so `writes` keeps it from recording anything. Recorded as
-          // each PR finishes, so a run killed part-way (a job timeout) keeps what it
-          // learned about the PRs it had already done. Once the host is signalled nothing more is
-          // recorded: the last PR may have failed only because it was stopped, and a recorded
-          // failure would skip that PR on the next run.
-          onResult: (r) => {
-            if (writes && attempts !== undefined && forwardedSignal() === undefined) {
-              recordAttempt(attempts, r)
-            }
-            // An error from this target's own record, during this PR, is reported on it.
-            const why = routed?.broken.get(r.repo)
-            if (why !== undefined && !shown.has(r.repo)) {
-              r.recordError = why
-              shown.add(r.repo)
-            }
-          },
-          prepare: (target, done) => {
-            // A record that failed part-way through the run leaves the rest of its PRs out. Read
-            // again after `restackTarget`, whose look-up of the child's new key can fail too:
-            // the routed store then answers "no record", which must not let the child run.
-            const broken = routed?.broken.get(target.repo)
-            const next = broken ?? restackTarget(target, done, writes, policy)
-            const why = routed?.broken.get(target.repo)
-            const ready = why ?? next
-            if (typeof ready !== 'string') return ready
-            if (why !== undefined) shown.add(target.repo)
-            skipped.push({
-              repo: target.repo,
-              number: target.number,
-              head: target.head,
-              reason: ready,
-            })
-            return null
-          },
+    const results = await updateAll(
+      git,
+      group,
+      { ...settings, lease, remote, verifyVerbs, rerere },
+      env.ports.runVerb,
+      {
+        apply: writes,
+        worktreeRoot,
+        gitAsync: targetAsyncGit(path, env.gitAsync ?? asAsync(env.git)),
+        ...(keepFailed ? { keepFailed: { place: at.kept } } : {}),
+        records: at.records,
+        // Only a target's own lease: the project root's ends the run on an error.
+        skipOnLeaseError: at.target !== null && at.lease !== undefined,
+        ...(at.target?.source === 'clone' && env.clones !== undefined
+          ? { lock: cloneLock(env.clones, path) }
+          : {}),
+        onSkip: (s) => left.push(s),
+        // A rehearsal cannot repair, so `writes` keeps it from recording anything. Recorded as
+        // each PR finishes, so a run killed part-way (a job timeout) keeps what it
+        // learned about the PRs it had already done. Once the host is signalled nothing more is
+        // recorded: the last PR may have failed only because it was stopped, and a recorded
+        // failure would skip that PR on the next run.
+        onResult: (r) => {
+          if (writes && attempts !== undefined && forwardedSignal() === undefined) {
+            recordAttempt(attempts, r)
+          }
+          // An error from this target's own record, during this PR, is reported on it.
+          const why = routed?.broken.get(r.repo)
+          if (why !== undefined && !shown.has(r.repo)) {
+            r.recordError = why
+            shown.add(r.repo)
+          }
         },
-      )),
+        prepare: (target, done) => {
+          // Another repository's error is ending the run: no further PR starts.
+          if (ending()) return null
+          // A record that failed part-way through the run leaves the rest of its PRs out. Read
+          // again after `restackTarget`, whose look-up of the child's new key can fail too:
+          // the routed store then answers "no record", which must not let the child run.
+          const broken = routed?.broken.get(target.repo)
+          const next = broken ?? restackTarget(target, done, writes, policy)
+          const why = routed?.broken.get(target.repo)
+          const ready = why ?? next
+          if (typeof ready !== 'string') return ready
+          if (why !== undefined) shown.add(target.repo)
+          left.push({
+            repo: target.repo,
+            number: target.number,
+            head: target.head,
+            reason: ready,
+          })
+          return null
+        },
+      },
     )
+    return { results, left }
+  }
+  // One repository's PRs share a worktree and a stack order, so they stay one after another.
+  // So do repositories served from one git directory (a fork's checkout that serves its upstream
+  // too): they share its refs, its config and the run's scratch branch. The others share nothing,
+  // so up to `jobs` lanes go at once. A prompt has the terminal to itself. A host may build its
+  // config without the schema, so without `jobs`.
+  const jobs = confirmPush === undefined ? (args.jobs ?? effectiveCfg.jobs ?? 1) : 1
+  const lanes = new Map<string, [string, Group][]>()
+  for (const entry of groups) {
+    const key = served.get(entry[0])!.kept.gitDir ?? entry[1].path
+    const lane = lanes.get(key)
+    if (lane === undefined) lanes.set(key, [entry])
+    else lane.push(entry)
+  }
+  const finished = new Map<string, Awaited<ReturnType<typeof updateGroup>>>()
+  await upTo(jobs, [...lanes.values()], async (lane, ending) => {
+    for (const entry of lane) {
+      if (ending()) return
+      finished.set(entry[0], await updateGroup(entry, ending))
+    }
+  })
+  const results: UpdateResult[] = []
+  for (const repo of groups.keys()) {
+    const done = finished.get(repo)!
+    results.push(...done.results)
+    skipped.push(...done.left)
   }
 
   const local = new Map<string, LocalCheckout>()
@@ -926,6 +981,34 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
       notFound: notFound.length,
     },
   }
+}
+
+/**
+ * `run` over `items`, at most `limit` at once, started in order. When one throws, no other
+ * starts, and `ending` tells those under way. Once they have settled, so each has cleaned up
+ * after itself, the first error is thrown.
+ */
+async function upTo<T>(
+  limit: number,
+  items: readonly T[],
+  run: (item: T, ending: () => boolean) => Promise<void>,
+): Promise<void> {
+  let next = 0
+  let failed: { error: unknown } | undefined
+  const ending = (): boolean => failed !== undefined
+  const worker = async (): Promise<void> => {
+    while (!ending() && next < items.length) {
+      const item = items[next]!
+      next += 1
+      try {
+        await run(item, ending)
+      } catch (error) {
+        failed ??= { error }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  if (failed !== undefined) throw failed.error
 }
 
 /** `updateAll`'s hold on the managed clone at `path`, through the run's {@link ManagedClones}. */

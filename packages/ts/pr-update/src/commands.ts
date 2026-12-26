@@ -28,7 +28,12 @@ import {
   outcome,
   type CommandContext,
 } from '@osdlc/cli-tool/command'
-import { forwardedExitCode, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
+import {
+  forwardedExitCode,
+  spawnRunner,
+  spawnRunnerAsync,
+  type CommandRunner,
+} from '@osdlc/command-seam'
 import { describe, type Failure } from '@osdlc/result'
 import { Git, sshAliasResolver, type SshAliasResolver } from '@osdlc/typed-git'
 import { CONFIG_INVALID_EXIT, ConfigInvalidError, type ConfigFileSpec } from '@osdlc/config-layers'
@@ -61,6 +66,7 @@ import {
   repoFailuresOf,
   runSurvey,
   type PrSelector,
+  type SurveyEnv,
 } from './survey.ts'
 import { EXIT_UNTRUSTED, targetTrustGate, untrustedMessage, withoutRepairChoice } from './trust.ts'
 import {
@@ -175,6 +181,25 @@ function parseIntFlag(name: string, raw: string): number {
   const n = Number(raw)
   if (!Number.isInteger(n)) throw new UsageError(`--${name} must be an integer, got '${raw}'`)
   return n
+}
+
+/**
+ * How many repositories `update` works on at once: `--jobs`, else the configured count, but 1,
+ * with a note, when something in `terminal` is on, since each prompt needs the terminal to itself.
+ *
+ * @throws UsageError when `--jobs` is not a whole number from 1.
+ */
+function jobsOf(
+  flag: string | undefined,
+  configured: number,
+  terminal: Readonly<Record<string, boolean>>,
+): { count: number; note?: string } {
+  const count = flag === undefined ? configured : parseIntFlag('jobs', flag)
+  if (count < 1) throw new UsageError(`--jobs must be 1 or more, got '${flag}'`)
+  const why = Object.keys(terminal).find((name) => terminal[name])
+  return count === 1 || why === undefined
+    ? { count }
+    : { count: 1, note: `jobs: 1, not ${count}: ${why} needs the terminal` }
 }
 
 /** `--pr` values: a PR number (every repository) or `owner/name#N` (one repository). */
@@ -302,7 +327,7 @@ function runEnv(
   remote = 'origin',
   notice: (line: string) => void = () => {},
   mirror: MirrorRun = { apply: false },
-): UpdateEnv & { clones: StandaloneClones } {
+): UpdateEnv & SurveyEnv & { clones: StandaloneClones } {
   const git = gitRunner(seams)
   const gh = seams.gh ?? spawnRunner('gh', { absolutePathOnly: true })
   const projectRoot = ctx.cwd
@@ -334,6 +359,10 @@ function runEnv(
     projectRoot,
     dryRun: false,
     git,
+    // A replaced git runner serves the updates too.
+    ...(seams.git === undefined
+      ? { gitAsync: spawnRunnerAsync('git', { absolutePathOnly: true }) }
+      : {}),
     gh,
     codeHost: selectedCodeHostFor({
       projectRoot,
@@ -665,6 +694,11 @@ export function updateCommand(seams: CliSeams) {
         valueName: 'mode',
         help: "How the repair agent runs. headless (default) is unattended; interactive runs the agent's own CLI in this terminal (needs a terminal); terminal opens it in a detached tmux session and waits. Beats repair.mode in config. Needs a repair agent.",
       },
+      jobs: {
+        kind: 'string',
+        valueName: 'n',
+        help: "Update up to this many repositories at once; default pr_update.jobs, else 1. One repository's PRs are still updated one after another. --confirm-push and an interactive repair need the terminal, so a run with either uses 1.",
+      },
       strategy: {
         kind: 'enum',
         choices: ['rebase', 'merge'] as const,
@@ -767,6 +801,11 @@ export function updateCommand(seams: CliSeams) {
       ) {
         throw new UsageError('repair mode interactive needs a terminal on stdin, stdout and stderr')
       }
+      const jobs = jobsOf(flags.jobs, layers.merged.pr_update.jobs, {
+        '--confirm-push': flags.confirmPush && flags.apply,
+        'repair mode interactive': flags.apply && agent !== null && mode === 'interactive',
+      })
+      if (jobs.note !== undefined) ctx.note(jobs.note)
       const ask = terminalAsker(seams)
       const base = runEnv(
         ctx,
@@ -817,6 +856,7 @@ export function updateCommand(seams: CliSeams) {
             ...(branch !== undefined ? { branch } : {}),
             trust: flags.trust === true,
             retryFailed: flags.retryFailed,
+            jobs: jobs.count,
             ...(flags.restack !== undefined ? { restack: flags.restack } : {}),
             ...(flags.keepFailed !== undefined ? { keepFailed: flags.keepFailed } : {}),
             ...(flags.discardKept ? { discardKept: true } : {}),

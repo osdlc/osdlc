@@ -225,6 +225,14 @@ export const prUpdateConfigSchema = z
       .describe(
         'The last rung of the ladder, called once per kind only when nothing deterministic resolved the problem. A conflict repair is offered on a merge (a rebase that needs one is retried as a merge first), or at rebase stops with `on_rebase_conflict: repair`; a verify-failed repair runs for either strategy. Never called in a rehearsal (no `--apply`).',
       ),
+    jobs: z
+      .number()
+      .int()
+      .min(1)
+      .default(1)
+      .describe(
+        "How many repositories `update` works on at once, when a run covers several (`--repo`). 1 (the default) updates them one after another. One repository's PRs are always updated one after another, parent first. The survey before the updates, its fetches included, reads one repository at a time whatever this says. `--jobs` overrides it for one run. `--confirm-push` and `repair.mode: interactive` need the terminal, so a run with either uses 1.",
+      ),
     keep_failed: z
       .boolean()
       .default(false)
