@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/ui",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "A Nuxt layer of intent-driven Vue components that route colour, spacing and type through semantic design tokens, so a theme is a token swap and not a component fork. Built on Nuxt UI.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
