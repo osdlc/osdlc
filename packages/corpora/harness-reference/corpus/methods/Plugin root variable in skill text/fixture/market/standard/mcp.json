@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "rootvar-standard": { "type": "stdio", "command": "true", "args": ["${PLUGIN_ROOT}/a.txt"] }
+  }
+}

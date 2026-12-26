@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "rootvar-native": { "type": "stdio", "command": "true", "args": ["${PLUGIN_ROOT}/a.txt"] }
+  }
+}
