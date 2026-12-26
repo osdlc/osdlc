@@ -73,8 +73,9 @@ rest, so these come from the reference alone:
 - the containers of blank lines.
 
 The hand-written `classify` cases cover each of them, and their answers were
-read case by case. During development the reference was also compared once
-with commonmark.js, cmark and cmark-gfm on generated documents. That
+read case by case. During development the reference was also compared once:
+with commonmark.js on generated documents, with cmark-gfm on generated tables,
+and with cmark on the cases where those parsers disagree. That
 comparison is not a test here; the TypeScript package's
 `docs/planning/decisions/D-01-own-block-phase.md` records it. A test in the
 TypeScript package fails when `commonmark.json` no longer matches the

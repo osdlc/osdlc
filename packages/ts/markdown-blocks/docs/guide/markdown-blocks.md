@@ -147,7 +147,8 @@ line's kind can depend on the lines after it.
 
 The package's tests check `'commonmark'` against micromark on every example
 of the CommonMark spec. During development it was also compared, once, with
-commonmark.js, cmark and cmark-gfm on generated documents; the package's
+commonmark.js on generated documents, with cmark-gfm on generated tables, and
+with cmark on the cases where those parsers disagree. The package's
 [D-01](../planning/decisions/D-01-own-block-phase.md) records how and the
 numbers. Where those parsers differ, it does this:
 

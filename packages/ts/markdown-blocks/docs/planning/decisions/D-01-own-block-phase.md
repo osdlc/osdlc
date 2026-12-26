@@ -75,6 +75,25 @@ inputs, all at `to_mdast.rs:1817`). One of them is `* ```<x-y>\n\n1. \n`.
 Separately, the commonmark.js comparison over 90,000 more generated documents
 found no difference from our block phase.
 
+**GFM tables against cmark-gfm** (the `cmarkgfm` 2025.10.22 binding, with
+`tables` on). Documents were built from table fragments: header and delimiter
+rows, pipes, escaped pipes, quotes, list markers and indentation. They were
+compared on which lines are table headers, delimiter rows and body rows, read
+from cmark-gfm's `data-sourcepos` on `tr` in `thead` and `tbody`. Documents
+where cmark-gfm reports a position of `0:0` were left out. In the two runs
+(19,426 and 29,078 documents), 9 documents differed in each. In every one,
+cmark-gfm reports the header one line early when paragraph text comes before
+it in a list item. The rendered `th` text shows the header is the line this
+package names.
+
+**cmark**, through the same binding, was not run over generated documents. It
+decided only the cases where the others disagreed. For each case
+[SPEC.md](../../../../../conformance/markdown-blocks/SPEC.md) lists, it agrees
+with this package, except the kind 7 line after a lazy paragraph:
+- cmark agrees on empty items after an interruption.
+- cmark agrees on a blank line in a fence that ends with its list item.
+- cmark agrees on `<pre/>`.
+
 The comrak and pulldown-cmark numbers measure line maps read from their
 positions. Part of the gap is how they report positions, not how they parse:
 cmark-gfm also reports some positions off by a line. They are not a judgment of
@@ -111,7 +130,7 @@ those parsers' HTML.
   runs. Tables were checked against cmark-gfm, and the two twins agreed on
   30,000 generated documents, tables, frontmatter, CRLF and `skill-export`
   included. Where the parsers disagree with one another, the family's
-  [SPEC.md](../../../../conformance/markdown-blocks/SPEC.md) says which one it
+  [SPEC.md](../../../../../conformance/markdown-blocks/SPEC.md) says which one it
   follows.
 
 ## Consequences
