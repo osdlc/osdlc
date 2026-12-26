@@ -155,6 +155,11 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
         let sides = format!("{ours}\n{theirs}");
         let known = words(&sides);
         for word in words(&merged.text).keys() {
+            // An empty value that is written into the other side's front matter
+            // is spelled out.
+            if *word == "null" {
+                continue;
+            }
             assert!(known.contains_key(word), "{word:?} is new\n{}", context());
         }
 
@@ -204,6 +209,91 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
         }
     }
     // The test means nothing if nearly everything clashes.
+    assert!(merges > 5_000, "only {merges} merges");
+}
+
+/// The line of each numbered word that is there once.
+fn lines_of(text: &str) -> HashMap<&str, (usize, &str)> {
+    let once = places(text);
+    let mut out = HashMap::new();
+    for (at, line) in text.lines().enumerate() {
+        for word in line.split(|c: char| !c.is_alphanumeric()) {
+            if once.contains_key(word) {
+                out.insert(word, (at, line));
+            }
+        }
+    }
+    out
+}
+
+/// A list of short lines, and what people do to one: tick, reword, add a
+/// sentence, add a line, remove a line, move a line.
+#[test]
+fn words_stay_on_the_line_they_were_written_on() {
+    let rules = FieldRules::default();
+    let mut random = Random(7);
+    let line = |random: &mut Random| {
+        let start = random.pick(&["- [ ] ", "- [x] ", "- ", "", "# ", "> ", "1. ", ""]);
+        let end = random.pick(&[".", "", ". Then go."]);
+        let gap = random.pick(&["\n", "\n", "\n\n"]);
+        format!("{start}Call {}{end}{gap}", random.word())
+    };
+    let mut merges = 0;
+    for round in 0..30_000 {
+        let base: Vec<String> = (0..1 + random.below(4))
+            .map(|_| line(&mut random))
+            .collect();
+        let mut sides = [base.clone(), base.clone()];
+        for side in &mut sides {
+            for _ in 0..1 + random.below(2) {
+                let at = random.below(side.len() + 1);
+                if at == side.len() || random.below(3) == 0 {
+                    side.insert(at, line(&mut random));
+                    continue;
+                }
+                match random.below(5) {
+                    0 => side[at] = side[at].replace("[ ]", "[x]"),
+                    1 => side[at] = side[at].replace("Call", &random.word()),
+                    2 => {
+                        let end = side[at].trim_end().len();
+                        side[at].insert_str(end, &format!(" Ask {}.", random.word()));
+                    }
+                    3 => drop(side.remove(at)),
+                    _ => {
+                        let moved = side.remove(at);
+                        let to = random.below(side.len() + 1);
+                        side.insert(to, moved);
+                    }
+                }
+            }
+        }
+        let [base, ours, theirs] = [base.concat(), sides[0].concat(), sides[1].concat()];
+        let Outcome::Merged(merged) = merge_notes(Some(&base), &ours, &theirs, &rules) else {
+            continue;
+        };
+        merges += 1;
+        let [b, o, t, m] = [&base, &ours, &theirs, &merged.text].map(|text| lines_of(text));
+        for (side, other) in [(&o, &t), (&t, &o)] {
+            // Words of this side on lines that the other side left as they were.
+            let free = |word: &&&str| match (b.get(**word), other.get(**word)) {
+                (Some((_, old)), Some((_, now))) => old == now,
+                (old, now) => old.is_none() && now.is_none(),
+            };
+            for x in side.keys().filter(free) {
+                for y in side.keys().filter(free) {
+                    let (Some(now_x), Some(now_y)) = (m.get(x), m.get(y)) else {
+                        continue;
+                    };
+                    assert_eq!(
+                        side[x].0 == side[y].0,
+                        now_x.0 == now_y.0,
+                        "round {round}: {x} and {y}\n{base:?}\n{ours:?}\n{theirs:?}\n{:?}",
+                        merged.text
+                    );
+                }
+            }
+        }
+    }
     assert!(merges > 5_000, "only {merges} merges");
 }
 

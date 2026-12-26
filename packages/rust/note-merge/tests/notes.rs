@@ -153,27 +153,91 @@ fn a_sentence_does_not_move_to_a_line_the_other_side_added() {
             "- Call the plumber. Ask about the boiler.\n",
             "- Call Sam.\n- Buy paint.\n",
         ),
-        (
-            "- Call the plumber.",
-            "- Ask. Call the plumber.",
-            "- Buy paint.\n- Call the plumber.",
-        ),
     ] {
         let clash = clash(base, ours, theirs);
         assert_eq!(clash.reason, Reason::BothChanged, "{base:?}");
     }
 }
 
+/// Merging line 1 by itself would put the new item under "Intro.".
 #[test]
-fn a_line_stays_under_its_sentence_when_the_other_side_splits_the_paragraph() {
-    assert_eq!(
-        merged(
-            "Intro. Details here.\n\nOther text.\nLast line\n",
-            "Intro.\n\nDetails here.\n\nOther text. Last line\n",
-            "Intro. Details here.\n- More details.\n\nOther text.\nLast line\n",
-        ),
-        "Intro.\n\nDetails here.\n- More details.\n\nOther text. Last line\n"
+fn a_line_added_under_a_sentence_that_the_other_side_moved_clashes() {
+    let clash = clash(
+        "Intro. Details here.\n\nOther text.\nLast line\n",
+        "Intro.\n\nDetails here.\n\nOther text. Last line\n",
+        "Intro. Details here.\n- More details.\n\nOther text.\nLast line\n",
     );
+    assert_eq!(clash.reason, Reason::BothChanged);
+}
+
+/// A line that one side kept stays itself, whatever that side did beside it.
+#[test]
+fn an_edit_stays_on_its_line_when_the_other_side_changes_the_lines_beside_it() {
+    for (base, ours, theirs, both) in [
+        (
+            "- [ ] Pay rent\n- [ ] Call Sam\n",
+            "- [ ] Call Sam\n- [ ] Buy paint\n",
+            "- [ ] Pay rent\n- [x] Call Sam\n",
+            "- [x] Call Sam\n- [ ] Buy paint\n",
+        ),
+        (
+            "- [x] Pay rent.\n- Call Sam.\n",
+            "- Call Sam.\n- Buy paint.\n",
+            "- [x] Pay rent.\n- Call Sam. Ask about the boiler.\n",
+            "- Call Sam. Ask about the boiler.\n- Buy paint.\n",
+        ),
+        (
+            "- [ ] Pay rent\n- [ ] Call Sam\n",
+            "- [ ] Call Sam\n",
+            "- [ ] Pay rent\n- [x] Call Sam\n",
+            "- [x] Call Sam\n",
+        ),
+        (
+            "- Call Sam.\n\n- Old task\n",
+            "- Call Sam. Ask about the boiler.\n\n- Old task\n",
+            "- Buy paint.\n- Call Sam.\n\n",
+            "- Buy paint.\n- Call Sam. Ask about the boiler.\n\n",
+        ),
+        (
+            "# Shopping\n- eggs\n",
+            "# Groceries\n- eggs\n",
+            "Updated today.\n# Shopping\n- eggs\n",
+            "Updated today.\n# Groceries\n- eggs\n",
+        ),
+        (
+            "- [ ] Call Sam\n",
+            "- [x] Call Sam\n",
+            "## Today\n- [ ] Call Sam\n",
+            "## Today\n- [x] Call Sam\n",
+        ),
+        (
+            "- Call Sam\n",
+            "- Phone Sam\n",
+            "- Buy paint\n- Call Sam\n",
+            "- Buy paint\n- Phone Sam\n",
+        ),
+    ] {
+        assert_eq!(merged(base, ours, theirs), both);
+    }
+}
+
+#[test]
+fn text_added_at_one_place_clashes_beside_another_edit_too() {
+    for (base, ours, theirs) in [
+        (
+            "Intro.\n",
+            "Intro.\n\nPara A here.\n",
+            "Intro text.\n\nPara B there.\n",
+        ),
+        ("Intro\n", "Intro\n\n- a\n", "Intro text\n\n# B\n"),
+        (
+            "- Call Sam. Today.\n\n",
+            "\n- Buy paint. White.\n",
+            "- Call Sam. Today. Ask about the boiler.\n\n",
+        ),
+    ] {
+        clashes(Some(base), ours, theirs);
+    }
 }
 
 #[test]
@@ -233,6 +297,13 @@ fn marks_that_end_a_part_and_new_blocks_keep_edits_apart() {
             "Pay 150, then go.",
             "Pay 100, now go.",
             "Pay 150, now go.",
+        ),
+        ("Q3, Q4", "Q2, Q4", "Q3, Q5", "Q2, Q5"),
+        (
+            "Some text\n> quoted words",
+            "Some prose\n> quoted words",
+            "Some text\n> cited words",
+            "Some prose\n> cited words",
         ),
         ("| a | b |", "| x | b |", "| a | y |", "| x | y |"),
         (
@@ -640,7 +711,7 @@ fn a_merge_says_what_came_from_where() {
             (Side::Both, 3, "tags: [a]", "tags: [a, b, c]"),
             (Side::Ours, 5, "two", "2"),
             (Side::Theirs, 5, "four", "4"),
-            (Side::Theirs, 7, "Old", "New"),
+            (Side::Theirs, 7, "Old\n", "New\n"),
         ]
     );
 }

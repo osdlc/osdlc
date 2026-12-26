@@ -22,10 +22,15 @@ pub(crate) fn is_space(token: &str) -> bool {
     token.chars().all(char::is_whitespace)
 }
 
-/// Whether a piece is or holds a word that a reader sees. The target of a link
-/// is not: it belongs to the text before it.
+/// Whether a piece is or holds a word that a reader sees. The target of a link,
+/// an HTML tag and the mark of a footnote are not: they belong to the text
+/// beside them. Nor is a mark such as a dash.
 pub(crate) fn is_word_token(token: &str) -> bool {
-    !token.starts_with("](") && token.contains(is_word)
+    let is_mark = |c| matches!(c, '\u{2010}'..='\u{206f}' | '\u{3000}'..='\u{303f}');
+    !token.starts_with("](")
+        && !token.starts_with("[^")
+        && !token.starts_with('<')
+        && token.contains(|c| is_word(c) && !is_mark(c))
 }
 
 fn piece(rest: &str, first: char) -> usize {
@@ -39,6 +44,8 @@ fn piece(rest: &str, first: char) -> usize {
     if let Some(len) = code_span(line)
         .or_else(|| wikilink(line))
         .or_else(|| link_target(line))
+        .or_else(|| footnote(line))
+        .or_else(|| html_tag(line))
         .or_else(|| url(line))
     {
         return len;
@@ -105,6 +112,21 @@ fn code_span(line: &str) -> Option<usize> {
 fn wikilink(line: &str) -> Option<usize> {
     line.starts_with("[[")
         .then(|| line.find("]]").map(|end| end + 2))
+        .flatten()
+}
+
+/// `[^1]`, the mark of a footnote.
+fn footnote(line: &str) -> Option<usize> {
+    let len = line.find(']')? + 1;
+    (line.starts_with("[^") && !line[..len].contains(char::is_whitespace)).then_some(len)
+}
+
+/// `<b>`, `</b>`, `<img src="a.png">` or `<https://example.com>`.
+fn html_tag(line: &str) -> Option<usize> {
+    let name = line.strip_prefix('<')?;
+    let name = name.strip_prefix('/').unwrap_or(name);
+    name.starts_with(|c: char| c.is_ascii_alphabetic())
+        .then(|| line.find('>').map(|end| end + 1))
         .flatten()
 }
 
@@ -181,6 +203,10 @@ mod tests {
             "[[Some note#Part|shown]]",
             "](a (b) c.md)",
             "https://example.com/a?b=c&d=e",
+            "[^1]",
+            "<mark>",
+            "</a>",
+            "<img src=\"a b.png\">",
             "東京都。",
             "**",
             "café",

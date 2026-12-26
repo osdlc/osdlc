@@ -38,9 +38,9 @@ pub(crate) struct Group {
 
 /// One replaced run: `base` in the base became `side` in the changed text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Edit {
-    base: Range<usize>,
-    side: Range<usize>,
+pub(crate) struct Edit {
+    pub base: Range<usize>,
+    pub side: Range<usize>,
 }
 
 /// Gives each distinct piece a number. `diffy` compares lines, so a list of
@@ -63,7 +63,7 @@ impl<'a> Numbers<'a> {
 }
 
 /// The edits that turn `base` into `side`, in order. No two of them touch.
-fn edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
+pub(crate) fn edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
     let mut numbers = Numbers::default();
     let (from, to) = (numbers.lines(base), numbers.lines(side));
     if from == to {
@@ -104,12 +104,85 @@ fn edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
     out
 }
 
+/// The pieces of some lines of the base and of one side, and the edits between
+/// them. `lines` are the edits by line, and only inside each of those are the
+/// pieces compared: a line that the side kept stays matched to itself, however
+/// much the line beside it looks like it.
+pub(crate) fn edits_inside<'a>(
+    base: (&[&'a str], Range<usize>),
+    side: (&[&'a str], Range<usize>),
+    lines: &[Edit],
+    cut: impl Fn(&'a str) -> Vec<&'a str>,
+) -> (Vec<&'a str>, Vec<&'a str>, Vec<Edit>) {
+    let pieces =
+        |lines: &[&'a str]| -> Vec<&'a str> { lines.iter().copied().flat_map(&cut).collect() };
+    let (mut base_out, mut side_out) = (Vec::new(), Vec::new());
+    let mut out = Vec::new();
+    let mut at = base.1.start;
+    let inside = |edit: &&Edit| edit.base.start >= base.1.start && edit.base.end <= base.1.end;
+    let inside_side = |edit: &&Edit| edit.side.start >= side.1.start && edit.side.end <= side.1.end;
+    for line in lines.iter().filter(inside).filter(inside_side) {
+        let kept = pieces(&base.0[at..line.base.start]);
+        base_out.extend(&kept);
+        side_out.extend(&kept);
+        at = line.base.end;
+        let old = pieces(&base.0[line.base.clone()]);
+        let new = pieces(&side.0[line.side.clone()]);
+        let (from, to) = (base_out.len(), side_out.len());
+        out.extend(edits(&old, &new).into_iter().map(|e| Edit {
+            base: from + e.base.start..from + e.base.end,
+            side: to + e.side.start..to + e.side.end,
+        }));
+        base_out.extend(old);
+        side_out.extend(new);
+    }
+    let kept = pieces(&base.0[at..base.1.end]);
+    base_out.extend(&kept);
+    side_out.extend(&kept);
+    slide_to_lines(&base_out, &side_out, &mut out);
+    (base_out, side_out, out)
+}
+
+/// Moves each edit that only adds or only removes to where it is whole lines,
+/// if it can be read so. A diff may give a line added below another as
+/// `line break, line` or as `line, line break`, and both sides must give the
+/// same place for the same thing.
+fn slide_to_lines(base: &[&str], side: &[&str], edits: &mut [Edit]) {
+    for i in 0..edits.len() {
+        let before = if i == 0 { 0 } else { edits[i - 1].base.end + 1 };
+        let after = edits.get(i + 1).map_or(base.len(), |e| e.base.start - 1);
+        let edit = &edits[i];
+        let (text, range) = match (edit.base.is_empty(), edit.side.is_empty()) {
+            (true, false) => (side, edit.side.clone()),
+            (false, true) => (base, edit.base.clone()),
+            _ => continue,
+        };
+        let at_line = |start: usize| start == 0 || text[start - 1] == "\n";
+        let back = (0..=edit.base.start.saturating_sub(before))
+            .take_while(|n| *n == 0 || text[range.start - n] == text[range.end - n])
+            .find(|n| at_line(range.start - n));
+        let ahead = (0..=after.saturating_sub(edit.base.end))
+            .take_while(|n| *n == 0 || text[range.start + n - 1] == text[range.end + n - 1])
+            .find(|n| at_line(range.start + n));
+        let edit = &mut edits[i];
+        let shift = |range: &Range<usize>, back: usize, ahead: usize| {
+            range.start - back + ahead..range.end - back + ahead
+        };
+        let (back, ahead) = match (back, ahead) {
+            (_, Some(ahead)) => (0, ahead),
+            (Some(back), None) => (back, 0),
+            (None, None) => continue,
+        };
+        edit.base = shift(&edit.base, back, ahead);
+        edit.side = shift(&edit.side, back, ahead);
+    }
+}
+
 /// The edits of both sides in base order, those that touch as one group.
 ///
 /// Two edits touch when no unchanged piece is between them. That includes two
 /// insertions at one place, whose order nobody can know.
-pub(crate) fn groups(base: &[&str], a: &[&str], b: &[&str]) -> Vec<Group> {
-    let (edits_a, edits_b) = (edits(base, a), edits(base, b));
+pub(crate) fn groups(edits_a: &[Edit], edits_b: &[Edit], a: &[&str], b: &[&str]) -> Vec<Group> {
     let (mut next_a, mut next_b) = (edits_a.iter().peekable(), edits_b.iter().peekable());
     // Where the last edit taken from each side ended, in the base and in that
     // side. Past it the two run in step.
@@ -166,7 +239,7 @@ mod tests {
 
     fn found(base: &str, a: &str, b: &str) -> Vec<(Who, String, String, String)> {
         let (base, a, b) = (chars(base), chars(a), chars(b));
-        groups(&base, &a, &b)
+        groups(&edits(&base, &a), &edits(&base, &b), &a, &b)
             .into_iter()
             .map(|g| {
                 (

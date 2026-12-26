@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::edits::{Group, Side, Who, groups};
+use crate::edits::{Edit, Group, Side, Who, edits, edits_inside, groups};
 use crate::tokens::{is_space, is_word_token, starts_block, tokens};
 
 /// One edit that is in the merged text.
@@ -49,50 +49,43 @@ pub(crate) type Whole = Vec<bool>;
 /// lines.
 pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: [&Whole; 3]) -> TextMerge {
     let pieces = [base, a, b].map(lines);
-    let pieces = [&pieces[0][..], &pieces[1][..], &pieces[2][..]];
+    let [base, a, b] = [&pieces[0][..], &pieces[1][..], &pieces[2][..]];
+    let sides = [(a, edits(base, a)), (b, edits(base, b))];
+    let groups = groups(&sides[0].1, &sides[1].1, a, b);
     let mut out = TextMerge::default();
     let mut at = 0;
-    for run in runs(groups(pieces[0], pieces[1], pieces[2]), pieces[0], whole) {
-        let all = joined(&run);
-        out.push_all(&pieces[0][at..all.base.start]);
-        at = all.base.end;
-        match merge_group(&all, pieces, whole) {
-            Ok(part) => out.append(part),
-            Err(clash) => {
-                // Name the clashes one by one where they are clashes alone.
-                let before = out.clashes.len();
-                let alone = run.iter().map(|g| merge_group(g, pieces, whole));
-                out.clashes.extend(alone.filter_map(Result::err));
-                if out.clashes.len() == before {
-                    out.clashes.push(clash);
-                }
-            }
+    for (i, g) in groups.iter().enumerate() {
+        out.push_all(&base[at..g.base.start]);
+        at = g.base.end;
+        let [old, by_a, by_b] =
+            [(base, &g.base), (a, &g.a), (b, &g.b)].map(|(lines, range)| Piece {
+                line: range.start + 1,
+                text: lines[range.clone()].concat(),
+            });
+        if g.who != Who::Clash {
+            out.take(g.who, &old.text, &by_a.text, &by_b.text);
+            continue;
+        }
+        let near: Vec<&Group> = [i.checked_sub(1), Some(i + 1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|i| groups.get(i))
+            .filter(|other| only_blank_lines_between(base, g, other))
+            .collect();
+        let words = by_words(g, whole)
+            .then(|| merge_words(base, &sides, g, &near))
+            .flatten();
+        match words {
+            Some(words) => out.append(words),
+            None => out.clashes.push(TextClash {
+                base: old,
+                a: by_a,
+                b: by_b,
+            }),
         }
     }
-    out.push_all(&pieces[0][at..]);
+    out.push_all(&base[at..]);
     out
-}
-
-/// Merges one group of lines.
-fn merge_group(
-    g: &Group,
-    pieces: [&[&str]; 3],
-    whole: [&Whole; 3],
-) -> Result<TextMerge, TextClash> {
-    let [base, a, b] =
-        [(pieces[0], &g.base), (pieces[1], &g.a), (pieces[2], &g.b)].map(|(lines, range)| Piece {
-            line: range.start + 1,
-            text: lines[range.clone()].concat(),
-        });
-    if g.who != Who::Clash {
-        let mut out = TextMerge::default();
-        out.take(g.who, &base.text, &a.text, &b.text);
-        return Ok(out);
-    }
-    by_words(g, whole)
-        .then(|| merge_words(&base.text, &a.text, &b.text))
-        .flatten()
-        .ok_or(TextClash { base, a, b })
 }
 
 /// Whether a group has no line that only merges as a line.
@@ -103,40 +96,15 @@ fn by_words(g: &Group, whole: [&Whole; 3]) -> bool {
         .all(|(range, whole)| !whole.iter().skip(range.start).take(range.len()).any(|w| *w))
 }
 
-/// Puts a clash and the edits that only blank lines keep from it in one run, to
-/// merge by words together. A person who splits a paragraph makes several edits
-/// by line, and each alone looks like text removed here and added there.
-fn runs(groups: Vec<Group>, base: &[&str], whole: [&Whole; 3]) -> Vec<Vec<Group>> {
-    let mut out: Vec<Vec<Group>> = Vec::new();
-    for g in groups {
-        if let Some(run) = out.last_mut() {
-            let last = joined(run);
-            let both = joined(&[last.clone(), g.clone()]);
-            let near = base[last.base.end..g.base.start]
-                .iter()
-                .all(|l| is_space(l));
-            if near && (last.who == Who::Clash || g.who == Who::Clash) && by_words(&both, whole) {
-                run.push(g);
-                continue;
-            }
-        }
-        out.push(vec![g]);
-    }
-    out
-}
-
-/// The groups of one run, which is not empty, as one group.
-fn joined(run: &[Group]) -> Group {
-    let mut all = run[0].clone();
-    for g in &run[1..] {
-        all = Group {
-            who: Who::Clash,
-            base: all.base.start..g.base.end,
-            a: all.a.start..g.a.end,
-            b: all.b.start..g.b.end,
-        };
-    }
-    all
+fn only_blank_lines_between(base: &[&str], x: &Group, y: &Group) -> bool {
+    let (first, second) = if x.base.start < y.base.start {
+        (x, y)
+    } else {
+        (y, x)
+    };
+    base[first.base.end..second.base.start]
+        .iter()
+        .all(|line| is_space(line))
 }
 
 /// What the unchanged pieces between two edits say about them.
@@ -147,14 +115,60 @@ enum Gap {
     None,
     /// A mark that ends a part of a sentence or a table cell.
     Mark,
-    /// A word, or the start of a block.
+    /// The start of a block.
+    Block,
+    /// A word.
     Word,
 }
 
 /// Merges by words, or gives `None` when an edit of one side is not clearly
-/// apart from an edit of the other.
-fn merge_words(base: &str, a: &str, b: &str) -> Option<TextMerge> {
-    let [base_words, a_words, b_words] = [base, a, b].map(tokens);
+/// apart from an edit of the other. `sides` holds the lines and the edits by
+/// line of each side, and `near` the groups that only blank lines keep from
+/// `g`.
+fn merge_words(
+    base: &[&str],
+    sides: &[(&[&str], Vec<Edit>); 2],
+    g: &Group,
+    near: &[&Group],
+) -> Option<TextMerge> {
+    let [(base_words, a_words, edits_a), (_, b_words, edits_b)] =
+        [(&sides[0], &g.a), (&sides[1], &g.b)].map(|((lines, edits), range)| {
+            edits_inside(
+                (base, g.base.clone()),
+                (lines, range.clone()),
+                edits,
+                tokens,
+            )
+        });
+    for (side, edits, lines) in [
+        (Side::A, &edits_a, sides[0].0),
+        (Side::B, &edits_b, sides[1].0),
+    ] {
+        let moved_to = |other: &&Group| {
+            let range = match side {
+                Side::A => &other.a,
+                Side::B => &other.b,
+            };
+            let (old, new) = (
+                tokens_of(&base[other.base.clone()]),
+                tokens_of(&lines[range.clone()]),
+            );
+            edits.iter().any(|edit| {
+                let text = trimmed(&base_words[edit.base.clone()]);
+                text.iter().any(|token| is_word_token(token)) && has(&new, text) && !has(&old, text)
+            })
+        };
+        let all = match side {
+            Side::A => &sides[0].1,
+            Side::B => &sides[1].1,
+        };
+        // The other side's edit was made in or beside text that is now
+        // elsewhere.
+        if near.iter().any(moved_to) || moves_a_line(base, lines, all, &g.base) {
+            return None;
+        }
+    }
+
     let mut out = TextMerge::default();
     let mut at = 0;
     let mut last: Option<Who> = None;
@@ -162,12 +176,23 @@ fn merge_words(base: &str, a: &str, b: &str) -> Option<TextMerge> {
     // The edits since the last word between two of them: whose they are, and
     // whether one splits or joins lines.
     let (mut by_a, mut by_b, mut moves) = (false, false, false);
-    for g in groups(&base_words, &a_words, &b_words) {
-        let gap = gap(&base_words, at..g.base.start, &g, &a_words, &b_words);
+    // Whether the last edit added or removed whole lines.
+    let mut whole_lines = false;
+    for g in groups(&edits_a, &edits_b, &a_words, &b_words) {
+        let mut gap = gap(&base_words, at..g.base.start, &g, &a_words, &b_words);
+        // After whole lines, the next edit is in another block when one starts
+        // here for both sides.
+        if whole_lines && block_after(&base_words, at, &g, &a_words, &b_words) {
+            gap = gap.max(Gap::Block);
+        }
+        whole_lines = is_whole_lines(&g, &base_words, &a_words, &b_words);
         out.push_all(&base_words[at..g.base.start]);
         at = g.base.end;
         apart = apart.max(gap);
-        if gap == Gap::Word {
+        // Lines added just after an edit that itself ends in a new line: which
+        // of the two comes first is not known.
+        let both_add = moves && whole_lines && g.base.is_empty();
+        if gap == Gap::Word || (gap == Gap::Block && !both_add) {
             (by_a, by_b, moves) = (false, false, false);
         }
         match g.who {
@@ -206,18 +231,7 @@ fn gap(base: &[&str], range: Range<usize>, g: &Group, a: &[&str], b: &[&str]) ->
     let mut most = Gap::None;
     for at in range.clone() {
         let found = match base[at] {
-            "\n" => {
-                let kept = base[at + 1..range.end].concat();
-                let starts = |side: &[&str], from: usize| {
-                    let line = kept.clone() + &side[from..].concat();
-                    starts_block(line.split('\n').next().unwrap_or(""))
-                };
-                if starts(a, g.a.start) && starts(b, g.b.start) {
-                    Gap::Word
-                } else {
-                    Gap::None
-                }
-            }
+            "\n" if block_after(base, at + 1, g, a, b) => Gap::Block,
             token if is_word_token(token) => Gap::Word,
             token if token.starts_with(['.', ',', ';', ':', '!', '?', '|']) => {
                 if token == "," && in_number(base, at) {
@@ -234,13 +248,68 @@ fn gap(base: &[&str], range: Range<usize>, g: &Group, a: &[&str], b: &[&str]) ->
     most
 }
 
+/// Whether a block starts at `from`, the start of a line before `g`, for both
+/// sides.
+fn block_after(base: &[&str], from: usize, g: &Group, a: &[&str], b: &[&str]) -> bool {
+    let kept = base[from..g.base.start].concat();
+    let before = base[..from.saturating_sub(1)]
+        .rsplit(|token| *token == "\n")
+        .next();
+    let in_quote = before.is_some_and(|line| line.concat().trim_start().starts_with('>'));
+    [&a[g.a.start..], &b[g.b.start..]].iter().all(|side| {
+        let text = kept.clone() + &side.concat();
+        let line = text.split('\n').next().unwrap_or("");
+        starts_block(line) || (!in_quote && line.trim_start().starts_with('>'))
+    })
+}
+
+/// Whether a side moved a line out of `range` of the base, or into it: one edit
+/// takes the line out, and another puts the same line in.
+fn moves_a_line(base: &[&str], side: &[&str], edits: &[Edit], range: &Range<usize>) -> bool {
+    let shared = |old: &[&str], new: &[&str]| {
+        old.iter()
+            .map(|line| line.trim())
+            .any(|line| !line.is_empty() && new.iter().any(|new| new.trim() == line))
+    };
+    let inside = |edit: &&Edit| edit.base.start >= range.start && edit.base.end <= range.end;
+    edits.iter().filter(inside).any(|here| {
+        edits.iter().filter(|there| *there != here).any(|there| {
+            shared(&base[here.base.clone()], &side[there.side.clone()])
+                || shared(&base[there.base.clone()], &side[here.side.clone()])
+        })
+    })
+}
+
+fn tokens_of<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    lines.iter().copied().flat_map(tokens).collect()
+}
+
+fn trimmed<'a, 'b>(mut text: &'b [&'a str]) -> &'b [&'a str] {
+    while let [first, rest @ ..] = text {
+        if !is_space(first) {
+            break;
+        }
+        text = rest;
+    }
+    while let [rest @ .., last] = text {
+        if !is_space(last) {
+            break;
+        }
+        text = rest;
+    }
+    text
+}
+
+fn has(text: &[&str], part: &[&str]) -> bool {
+    text.windows(part.len()).any(|window| window == part)
+}
+
 /// Whether the comma at `at` is between two numbers, as in `May 5, 2026`.
 fn in_number(base: &[&str], at: usize) -> bool {
-    let digits = |token: Option<&&str>| {
-        token.is_some_and(|token| token.contains(|c: char| c.is_ascii_digit()))
-    };
-    digits(base[..at].iter().rev().find(|token| !is_space(token)))
-        && digits(base[at + 1..].iter().find(|token| !is_space(token)))
+    let before = base[..at].iter().rev().find(|token| !is_space(token));
+    let after = base[at + 1..].iter().find(|token| !is_space(token));
+    before.is_some_and(|token| token.ends_with(|c: char| c.is_ascii_digit()))
+        && after.is_some_and(|token| token.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Whether the `]` at `at` ends the box of a task: `- [ ]` or `- [x]`.
@@ -257,17 +326,19 @@ fn ends_task_box(base: &[&str], at: usize) -> bool {
 /// Whether `g` splits a line or joins two, and so moves the text beside it.
 /// Adding or removing whole lines moves nothing.
 fn moves_text(g: &Group, base: &[&str], a: &[&str], b: &[&str]) -> bool {
-    let texts = [
-        base[g.base.clone()].concat(),
-        a[g.a.clone()].concat(),
-        b[g.b.clone()].concat(),
-    ];
+    let line_break = [&base[g.base.clone()], &a[g.a.clone()], &b[g.b.clone()]]
+        .iter()
+        .any(|text| text.contains(&"\n"));
+    line_break && !is_whole_lines(g, base, a, b)
+}
+
+/// Whether `g` starts at the start of a line, and is whole lines on each side.
+fn is_whole_lines(g: &Group, base: &[&str], a: &[&str], b: &[&str]) -> bool {
     let at_start = g.base.start == 0 || base[g.base.start - 1] == "\n";
-    let at_end = base.get(g.base.end).is_none_or(|next| *next == "\n");
-    let whole = |ends: fn(&str) -> bool| texts.iter().all(|text| text.is_empty() || ends(text));
-    let whole_lines = (at_start && whole(|text| text.ends_with('\n')))
-        || (at_end && whole(|text| text.starts_with('\n')));
-    !whole_lines && texts.iter().any(|text| text.contains('\n'))
+    at_start
+        && [&base[g.base.clone()], &a[g.a.clone()], &b[g.b.clone()]]
+            .iter()
+            .all(|text| text.last().is_none_or(|last| *last == "\n"))
 }
 
 /// The lines of a text, each with its line break.
