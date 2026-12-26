@@ -1,11 +1,16 @@
 <script setup lang="ts">
 /**
  * The terminal's settings section: font, cursor, scrollback, renderer, default
- * profile, `macOptionIsMeta`, the keyboard policy, link activation and what
- * closing a detached window does. Stored per device (see `core/settings.ts`).
+ * profile, `macOptionIsMeta`, the keyboard policy, link activation, what an
+ * exited shell's pane does and what closing a detached window does. Stored per device (see `core/settings.ts`).
  */
 import { onBeforeUnmount, ref, shallowRef } from 'vue'
-import type { DetachedClose, LinkActivation, TerminalSettings } from '@osdlc/terminal-vue/core'
+import type {
+  CloseOnExit,
+  DetachedClose,
+  LinkActivation,
+  TerminalSettings,
+} from '@osdlc/terminal-vue/core'
 import { useTerminalRuntime } from '@osdlc/terminal-vue/module'
 
 const { controller } = useTerminalRuntime()
@@ -123,6 +128,18 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
       >
         <option value="modClick">Cmd/Ctrl-click</option>
         <option value="click">Click</option>
+      </select>
+    </label>
+    <label>
+      When a shell exits
+      <select
+        :value="settings.closeOnExit"
+        data-testid="terminal-close-on-exit"
+        @change="set({ closeOnExit: ($event.target as HTMLSelectElement).value as CloseOnExit })"
+      >
+        <option value="onCleanExit">Close its pane, unless it failed</option>
+        <option value="always">Always close its pane</option>
+        <option value="never">Keep its pane open</option>
       </select>
     </label>
     <label>

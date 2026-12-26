@@ -16,6 +16,12 @@ export type DetachedClose = 'redock' | 'background' | 'kill'
  * @experimental
  */
 export type LinkActivation = 'modClick' | 'click'
+/**
+ * When a pane closes because its shell exited: `onCleanExit` (exit code 0), `always` or `never`.
+ *
+ * @experimental
+ */
+export type CloseOnExit = 'onCleanExit' | 'always' | 'never'
 
 /**
  * The terminal's settings: font, cursor, scrollback, renderer, keyboard policy, links and detach behaviour.
@@ -39,6 +45,8 @@ export interface TerminalSettings extends KeyPolicyConfig {
    * (`module/detach.ts`, `framePolicy`).
    */
   detachedClose: DetachedClose
+  /** Whether a pane closes when its shell exits. Drawing how the shell ended in one that stays is the panel's job. */
+  closeOnExit: CloseOnExit
 }
 
 /**
@@ -58,6 +66,7 @@ export const DEFAULT_SETTINGS: TerminalSettings = {
   sendKeybindingsToShell: false,
   linkActivation: 'modClick',
   detachedClose: 'redock',
+  closeOnExit: 'onCleanExit',
 }
 
 const clampInt = (v: unknown, min: number, max: number, fallback: number): number =>
@@ -93,6 +102,7 @@ export function normalizeSettings(raw: unknown): TerminalSettings {
     sendKeybindingsToShell: bool('sendKeybindingsToShell', d.sendKeybindingsToShell),
     linkActivation: oneOf('linkActivation', ['modClick', 'click'], d.linkActivation),
     detachedClose: oneOf('detachedClose', ['redock', 'background', 'kill'], d.detachedClose),
+    closeOnExit: oneOf('closeOnExit', ['onCleanExit', 'always', 'never'], d.closeOnExit),
   }
 }
 

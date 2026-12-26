@@ -344,7 +344,35 @@ export async function createTerminalView(
   // hold and release their own.
   let fitHolds = 0
   let fitWanted = false
+  /**
+   * The element has not held one size yet. A panel that is opening can be a few
+   * pixels wide for a moment, and a fit then gives the PTY two columns: the shell
+   * wraps its first prompt there, and one that does not redraw leaves it so. No
+   * fit runs until the element has one size in two animation frames. A hidden page
+   * gets no frames and shows no panel opening, so it does not wait.
+   */
+  let settling = !document.hidden
+  let settleFrame = 0
+  let settleSize = ''
+  const settle = () => {
+    settleFrame = 0
+    if (disposed) return
+    const size = `${el.clientWidth}x${el.clientHeight}`
+    // No size yet (a hidden tab): the observer starts this again.
+    if (el.clientWidth === 0 || el.clientHeight === 0) {
+      settleSize = ''
+      return
+    }
+    if (size === settleSize) {
+      settling = false
+      fit()
+      return
+    }
+    settleSize = size
+    settleFrame = requestAnimationFrame(settle)
+  }
   const fit = () => {
+    if (settling) return
     if (fitHolds > 0) {
       fitWanted = true
       return
@@ -367,6 +395,10 @@ export async function createTerminalView(
     }
   }
   const observer = new ResizeObserver(() => {
+    if (settling) {
+      if (!settleFrame) settleFrame = requestAnimationFrame(settle)
+      return
+    }
     if (fitFrame) cancelAnimationFrame(fitFrame)
     fitFrame = requestAnimationFrame(() => {
       fitFrame = 0
@@ -437,7 +469,8 @@ export async function createTerminalView(
   }
 
   acquireWebgl()
-  fit()
+  if (settling) settleFrame = requestAnimationFrame(settle)
+  else fit()
 
   return {
     ...sink,
@@ -508,6 +541,7 @@ export async function createTerminalView(
       disposed = true
       observer.disconnect()
       if (fitFrame) cancelAnimationFrame(fitFrame)
+      if (settleFrame) cancelAnimationFrame(settleFrame)
       if (notifyFrame) cancelAnimationFrame(notifyFrame)
       el.removeEventListener('keydown', onKeydown, true)
       term.dispose()

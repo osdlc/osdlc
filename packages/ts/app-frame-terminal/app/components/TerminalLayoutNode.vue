@@ -37,13 +37,23 @@ function onReady() {
   release()
   const v = view.value.view
   const c = view.value.client
+  // A session drawn again (its split collapsed around it because a neighbour
+  // exited) must not take the keyboard from an editor; a new one is to be typed in.
+  const mayFocus = !props.controller.wasAttached(sessionId) || focusIsOurs()
   if (c) stop.push(props.controller.registerClient(sessionId, c))
   if (v) stop.push(props.controller.registerView(sessionId, v))
-  if (props.activeLeaf === props.node.id && props.tabActive) v?.focus()
+  if (props.activeLeaf === props.node.id && props.tabActive && mayFocus) v?.focus()
 }
 
-function onExit(_info: ExitInfo) {
-  if (props.node.kind === 'leaf') props.controller.report(props.node.sessionId, { exited: true })
+/** The shell ended: the pane closes, or stays and says how it ended (`closeOnExit`). */
+async function onExit(info: ExitInfo) {
+  if (props.node.kind !== 'leaf') return
+  const v = view.value?.view
+  if (await props.controller.sessionExited(props.node.sessionId, info)) return
+  // The pane was split, or left, while the host was asked: this view is gone.
+  if (view.value?.view !== v) return
+  const how = info.signal ? `ended by ${info.signal}` : `exited with code ${info.code ?? 'unknown'}`
+  v?.write(new TextEncoder().encode(`\r\n\x1b[2m[${how}]\x1b[0m\r\n`), () => {})
 }
 
 function onReport(patch: { title?: string; cwd?: string }) {

@@ -8,6 +8,7 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import {
   TerminalClient,
+  type ExitInfo,
   type TerminalTransport,
   type TerminalViewOptions,
 } from '@osdlc/terminal-vue/core'
@@ -127,7 +128,7 @@ export const FakeTerminalView = defineComponent({
       const c = new TerminalClient({
         transport: props.transport,
         sessionId,
-        sink: v as never,
+        sink: Object.assign(v, { exited: (info: ExitInfo) => emit('exit', info) }) as never,
         onClose: () => {
           if (mine === generation) emit('error', new Error('the terminal connection closed'))
         },

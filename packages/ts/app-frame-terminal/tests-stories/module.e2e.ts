@@ -7,7 +7,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openStory, preparePage } from '@osdlc/story-harness/playwright'
 import { startDevServer, type DevServer } from './devServer.ts'
-import { bufferText, expectBufferToContain } from './helpers.ts'
+import { bufferText, expectBufferToContain, expectPrompt } from './helpers.ts'
 
 let server: DevServer
 test.beforeAll(async () => {
@@ -51,8 +51,7 @@ test('ctrl+` opens the panel with a terminal, echo works, mod+k clears, mod+shif
   await expect.poll(() => panelVisible(page)).toBe(true)
   // The terminal took focus, so typing reaches the shell.
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
-  // Typing before the shell has drawn its prompt garbles the line editor.
-  await expectBufferToContain(page, '$ ')
+  await expectPrompt(page)
 
   await page.keyboard.type('echo hi-$((40 + 2))')
   await page.keyboard.press('Enter')
@@ -75,8 +74,7 @@ test('ctrl+c reaches the shell: it interrupts a running command', async ({ page,
   await openFrame(page, baseURL)
   await page.keyboard.press('Control+Backquote')
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
-  // Typing before the shell has drawn its prompt garbles the line editor.
-  await expectBufferToContain(page, '$ ')
+  await expectPrompt(page)
   await page.keyboard.type('sleep 60')
   await page.keyboard.press('Enter')
   // ctrl+c reaches the foreground process group, so wait until `sleep` is it:
@@ -103,8 +101,7 @@ test('a reload reattaches the sessions with their earlier output', async ({ page
   await openFrame(page, baseURL)
   await page.keyboard.press('Control+Backquote')
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused()
-  // Typing before the shell has drawn its prompt garbles the line editor.
-  await expectBufferToContain(page, '$ ')
+  await expectPrompt(page)
   await page.keyboard.type('echo before-reload')
   await page.keyboard.press('Enter')
   await expectBufferToContain(page, 'before-reload')

@@ -33,6 +33,7 @@ import {
 } from '../app/composables/useFrameBus'
 import {
   DETACH_ACK_TIMEOUT_MS,
+  LOST_WINDOW_POLL_MS,
   createDetachedView,
   createViewHost,
   resetDetachedView,
@@ -363,7 +364,10 @@ describe('detach and dock between two windows', () => {
   let openResult: 'created' | 'failed'
   let measurements: DetachMeasurement[]
 
-  const setup = (policy?: PanelContribution['onWindowClose']) => {
+  const setup = (
+    policy?: PanelContribution['onWindowClose'],
+    windowClosed?: (id: string) => boolean | undefined,
+  ) => {
     panelMain = demoPanel(store, { onWindowClose: policy })
     panelDetached = demoPanel(detachedStore, { onWindowClose: policy })
     const [mainBus, detachedBus] = linkedBuses()
@@ -374,6 +378,7 @@ describe('detach and dock between two windows', () => {
         opened.push(options)
         return openResult
       },
+      windowClosed,
       now: () => 1000,
       onMeasurement: (m) => measurements.push(m),
     })
@@ -469,6 +474,81 @@ describe('detach and dock between two windows', () => {
     // Docking twice does nothing.
     view.dock()
     expect(closeWindow).toHaveBeenCalledTimes(1)
+  })
+
+  test('only "Move Back" says the panel was moved back, not a window closed by hand', async () => {
+    const { host, boot } = setup()
+    const moved: string[] = []
+    host.onMovedBack((id) => moved.push(id))
+    await host.detach('demo.terminal')
+    const first = boot().view
+    first.reportPainted()
+    first.unload()
+    expect(moved).toEqual([])
+    expect(host.isHidden('demo.terminal')).toBe(false)
+  })
+
+  describe('a detached window that goes without a word', () => {
+    const lose = async (states: Array<boolean | undefined>) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      let closed: boolean | undefined = states[0]
+      const ctx = setup(undefined, () => closed)
+      const moved: string[] = []
+      ctx.host.onMovedBack((id) => moved.push(id))
+      await ctx.host.detach('demo.terminal')
+      const { view } = ctx.boot()
+      view.reportPainted()
+      store.text = ''
+      for (const state of states.slice(1)) {
+        closed = state
+        vi.advanceTimersByTime(LOST_WINDOW_POLL_MS)
+      }
+      return { ...ctx, moved, view }
+    }
+
+    test('gives its panel back with the state it left with', async () => {
+      const { host, moved } = await lose([false, false, true, true])
+      expect(store.text).toBe('ls -la')
+      expect(host.canDetach('demo.terminal')).toBe(true)
+      expect(moved).toEqual(['demo.terminal'])
+    })
+
+    test('is given one more check for its last message to arrive', async () => {
+      const { host, moved, view } = await lose([false, true])
+      expect(host.isHidden('demo.terminal')).toBe(true)
+      detachedStore.text = 'late'
+      view.dock()
+      vi.advanceTimersByTime(LOST_WINDOW_POLL_MS * 3)
+      expect(store.text).toBe('late')
+      expect(moved).toEqual(['demo.terminal'])
+    })
+
+    test('is not taken as lost when one check was wrong', async () => {
+      const { host, moved } = await lose([false, true, false, true])
+      expect(host.isHidden('demo.terminal')).toBe(true)
+      expect(moved).toEqual([])
+    })
+
+    test('is not looked for once the host is disposed', async () => {
+      const { host } = await lose([false])
+      expect(vi.getTimerCount()).toBe(1)
+      host.dispose()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    test('is not raised, which would open a blank window in its place', async () => {
+      const { host } = await lose([false, true])
+      expect(await host.detach('demo.terminal')).toBe('unavailable')
+      expect(opened).toHaveLength(1)
+      vi.advanceTimersByTime(LOST_WINDOW_POLL_MS)
+      expect(store.text).toBe('ls -la')
+    })
+
+    test('is not looked for when its handle never said it was open', async () => {
+      const { host } = await lose([undefined, true, true, true])
+      expect(host.isHidden('demo.terminal')).toBe(true)
+    })
   })
 
   test('the measurement is first paint minus the detach start', async () => {
@@ -1138,6 +1218,8 @@ describe('the region, the commands and a second context over BroadcastChannel', 
     remote.reportPainted()
     await vi.waitFor(() => expect(region.panels.value.map((p) => p.id)).toEqual(['demo.problems']))
     expect(region.activeId.value).toBe('demo.problems')
+    // Another tab is chosen while the panel is out; Move Back still shows the panel.
+    region.select('demo.problems')
 
     store.text = 'edited elsewhere'
     remote.dock()
@@ -1146,6 +1228,7 @@ describe('the region, the commands and a second context over BroadcastChannel', 
     )
     // `restore` ran in the main window with the detached window's serialized state.
     expect(store.text).toBe('edited elsewhere')
+    expect(region.activeId.value).toBe('demo.terminal')
     scope.stop()
   })
 

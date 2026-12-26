@@ -19,3 +19,8 @@ export async function expectBufferToContain(
     .poll(() => bufferText(page), { timeout, message: `terminal output to contain ${needle}` })
     .toContain(needle)
 }
+
+/** Wait for the shell's prompt (`$`, or `#` for root): typing before it garbles the line editor. */
+export async function expectPrompt(page: Page): Promise<void> {
+  await expect.poll(() => bufferText(page), { timeout: 15_000 }).toMatch(/[$#]\s/)
+}

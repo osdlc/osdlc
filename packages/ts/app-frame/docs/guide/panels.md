@@ -62,6 +62,12 @@ the sub-view itself.
   window: Tauri `emitTo` on desktop, `BroadcastChannel` in a browser.
 - **Ordering.** The main window drops the panel only when the new window reports `detached`
   after its first paint. A window that never acknowledges is rolled back after 10 s.
+- **Moving back.** "Move Back to Main Window" returns the panel with its final state and shows it:
+  the region selects its tab and opens if it was collapsed.
+- **A lost window.** A browser can drop the last message of a detached window that closes. The main
+  window checks the windows it opened, and within about two seconds takes the panel back with the
+  state it left with, whatever `onWindowClose` says. After a reload of the main window it has no
+  handle to check.
 - **Closing the window.** `dock` returns the panel with its final state. `close` discards the
   state, and the panel returns to the region rendered fresh (`restore` is not called).
 - **Closing the main window.** Detached windows stay open; nothing docks or closes them.

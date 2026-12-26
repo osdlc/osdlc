@@ -164,6 +164,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** A view whose element has settled at its size: the first fit has run. */
+const settledView: typeof createTerminalView = async (...args) => {
+  const view = await createTerminalView(...args)
+  runFrames()
+  runFrames()
+  return view
+}
+
 const fit = () => (FakeTerminal.last.addons[0] as FakeFit).fits
 
 describe('renderer', () => {
@@ -406,7 +414,7 @@ describe('live options', () => {
 
 describe('following the host size', () => {
   it('does not report the size it was told: only its own fitted size reaches onResize', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
     // The host's size is adopted silently: echoing it would hide this view's real size.
@@ -422,7 +430,7 @@ describe('following the host size', () => {
 
 describe('reporting the fitted size', () => {
   it('reports the element size after adopting a host size that happens to equal it', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const f = FakeTerminal.last.addons[0] as FakeFit
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
@@ -450,7 +458,7 @@ describe('reporting the fitted size', () => {
     class Fit extends FakeFit {
       override proposed = { ...proposed }
     }
-    const view = await createTerminalView(el, {
+    const view = await settledView(el, {
       deps: { ...deps, FitAddon: Fit } as unknown as XtermDeps,
     })
     const seen: string[] = []
@@ -473,13 +481,15 @@ describe('reporting the fitted size', () => {
     Object.defineProperty(box, 'clientWidth', { value: 800 })
     Object.defineProperty(box, 'clientHeight', { value: 400 })
     ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 30 }
-    view.fit()
+    for (const cb of resizeCallbacks) cb()
+    runFrames()
+    runFrames()
     expect(seen).toEqual(['100x30'])
     view.dispose()
   })
 
   it('does not report merely because a host resize arrived', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const f = FakeTerminal.last.addons[0] as FakeFit
     const seen: string[] = []
     view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
@@ -497,7 +507,7 @@ describe('reporting the fitted size', () => {
 
 describe('holding the fit', () => {
   it('counts overlapping holds: one attach releasing leaves the other held', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const before = fit()
     view.holdFit?.(true) // first attach
     view.holdFit?.(true) // a session switch starts a second
@@ -512,7 +522,7 @@ describe('holding the fit', () => {
   })
 
   it('defers a fit asked for while held, and runs it once on release', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const before = fit()
     view.holdFit?.(true)
     view.fit()
@@ -527,9 +537,94 @@ describe('holding the fit', () => {
   })
 })
 
+describe('the first fit', () => {
+  /** An element whose size the test sets, observed by the view. */
+  const opening = (width: number) => {
+    const box = document.createElement('div')
+    const size = { width }
+    Object.defineProperty(box, 'clientWidth', { get: () => size.width })
+    Object.defineProperty(box, 'clientHeight', { get: () => (size.width ? 400 : 0) })
+    const set = (next: number) => {
+      size.width = next
+      for (const cb of resizeCallbacks) cb()
+    }
+    return { box, set }
+  }
+
+  it('waits until an opening element holds one size, and reports only that size', async () => {
+    const { box, set } = opening(20)
+    const view = await createTerminalView(box, { deps })
+    const f = FakeTerminal.last.addons[0] as FakeFit
+    const seen: string[] = []
+    view.onResize(({ cols, rows }) => seen.push(`${cols}x${rows}`))
+    f.proposed = { cols: 2, rows: 24 }
+    runFrames()
+    // What a view asks for once attached does not get past it either.
+    view.fit()
+    view.claimSize?.()
+    set(400)
+    f.proposed = { cols: 50, rows: 24 }
+    runFrames()
+    expect(f.fits).toBe(0)
+    set(800)
+    f.proposed = { cols: 100, rows: 24 }
+    runFrames()
+    runFrames()
+    expect(seen).toEqual(['100x24'])
+    // From here on each resize is fitted in its own frame, as a divider drag needs.
+    f.proposed = { cols: 90, rows: 24 }
+    set(700)
+    runFrames()
+    expect(seen).toEqual(['100x24', '90x24'])
+    view.dispose()
+  })
+
+  it('waits for an element that has no size yet, without asking for frames', async () => {
+    const { box, set } = opening(0)
+    const view = await createTerminalView(box, { deps })
+    runFrames()
+    expect(frames).toHaveLength(0)
+    set(800)
+    runFrames()
+    runFrames()
+    expect(fit()).toBe(1)
+    view.dispose()
+  })
+
+  it('stays held while a snapshot is parsed, and runs once on release', async () => {
+    const view = await createTerminalView(el, { deps })
+    const seen: unknown[] = []
+    view.onResize((size) => seen.push(size))
+    ;(FakeTerminal.last.addons[0] as FakeFit).proposed = { cols: 100, rows: 24 }
+    view.holdFit?.(true)
+    runFrames()
+    runFrames()
+    expect(fit()).toBe(0)
+    view.holdFit?.(false)
+    expect(fit()).toBe(1)
+    expect(seen).toHaveLength(1)
+    view.dispose()
+  })
+
+  it('does not run after dispose', async () => {
+    const view = await createTerminalView(el, { deps })
+    runFrames()
+    view.dispose()
+    runFrames()
+    expect(fit()).toBe(0)
+  })
+
+  it('does not wait in a hidden page, which gets no frames', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const view = await createTerminalView(el, { deps })
+    expect(fit()).toBe(1)
+    view.dispose()
+  })
+})
+
 describe('fit', () => {
   it('fits once at open and once per frame however many resizes arrive', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     expect(fit()).toBe(1)
     for (let i = 0; i < 5; i++) resizeCallbacks[0]!()
     expect(fit()).toBe(1)
@@ -539,6 +634,7 @@ describe('fit', () => {
   })
 
   it('does not fit an element with no size', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true) // no first-fit wait
     const empty = document.createElement('div')
     const view = await createTerminalView(empty, { deps })
     expect(fit()).toBe(0)
@@ -546,7 +642,7 @@ describe('fit', () => {
   })
 
   it('does not fit after dispose, even for a frame already queued', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     resizeCallbacks[0]!()
     view.dispose()
     runFrames()
@@ -556,7 +652,7 @@ describe('fit', () => {
 
 describe('metrics', () => {
   it('measures parse time per write from when the parser was free', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     const done = vi.fn()
     now = 100
     view.write(new Uint8Array(1000), done)
@@ -575,7 +671,7 @@ describe('metrics', () => {
   })
 
   it('measures keydown to echo painted', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     now = 1000
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
     now = 1004
@@ -608,7 +704,7 @@ describe('metrics', () => {
   })
 
   it('does not count a modifier press or stale output as an echo', async () => {
-    const view = await createTerminalView(el, { deps })
+    const view = await settledView(el, { deps })
     now = 1000
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
     view.write(new Uint8Array(1), () => {})

@@ -473,6 +473,16 @@ export async function closeShellWindow(id: string): Promise<void> {
 }
 
 /**
+ * Whether a browser window {@link openShellWindow} opened has been closed. Undefined
+ * for a window this page holds no handle to: on the desktop, or after a reload.
+ *
+ * @experimental
+ */
+export function browserWindowClosed(id: string): boolean | undefined {
+  return browserWindows.get(id)?.closed
+}
+
+/**
  * Open (or raise) a window.
  *
  * Domain-free: it takes an id, a URL and a title. the host's binding is what

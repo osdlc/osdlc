@@ -31,7 +31,7 @@ import type { TerminalViewHandle } from '../core/view.ts'
 import { layoutFromParams, layoutParams, PANEL_INSTANCE, tabInstanceKey } from './detach.ts'
 import { resolveProfileId } from './profile.ts'
 import { TerminalHttpError } from '../core/ws-transport.ts'
-import type { Profile, SessionInfo, TerminalTransport } from '../core/transport.ts'
+import type { ExitInfo, Profile, SessionInfo, TerminalTransport } from '../core/transport.ts'
 import type {
   DidOpenEvent,
   OpenedTerminal,
@@ -154,6 +154,13 @@ export interface TerminalController {
    * tab, the shown tab to its right (else its left) becomes active.
    */
   kill(sessionId?: string): Promise<void>
+  /**
+   * The shell of a session drawn here exited. As the `closeOnExit` setting says,
+   * its pane closes the way `kill` closes one (the host forgets the session, an
+   * emptied tab goes on the reopen stack), or it stays, marked exited. Resolves
+   * to whether the pane closed; never rejects.
+   */
+  sessionExited(sessionId: string, exit: ExitInfo): Promise<boolean>
   /** Kill every session in the tab `tabId`, as `kill` does for one. Never rejects. */
   closeTab(tabId: string): Promise<void>
   /**
@@ -177,6 +184,11 @@ export interface TerminalController {
   /** The panel attached a client to a session. Returns the unregister. */
   registerClient(sessionId: string, client: TerminalClient): () => void
   registerView(sessionId: string, view: TerminalViewHandle): () => void
+  /**
+   * Whether this session was drawn here before, or came back from another window,
+   * so drawing it is not opening it.
+   */
+  wasAttached(sessionId: string): boolean
   /** The view of the focused terminal, for clear, select-all and find. */
   activeView(): TerminalViewHandle | undefined
   report(sessionId: string, patch: Partial<SessionMeta>): void
@@ -222,6 +234,8 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
   const metas = new Map<string, SessionMeta>()
   const clients = new Map<string, TerminalClient>()
   const views = new Map<string, TerminalViewHandle>()
+  /** Sessions a client here has attached to, or another window handed back; see `wasAttached`. */
+  const attachedOnce = new Set<string>()
   const waiters = new Map<string, Array<() => void>>()
   const listeners = new Set<() => void>()
   const openListeners = new Set<(e: DidOpenEvent) => void>()
@@ -389,7 +403,10 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const target = neighbourAfterClose(rest, keptBefore)
       if (target) next = activateTab(next, target.id)
     }
-    for (const id of ids) metas.delete(id)
+    for (const id of ids) {
+      metas.delete(id)
+      attachedOnce.delete(id)
+    }
     setLayout(next)
   }
 
@@ -608,7 +625,11 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const incoming = layoutFromParams(params)
       if (options.detached) {
         setLayout(incoming)
-      } else if (instanceKey === PANEL_INSTANCE) {
+        return void learnSessions(sessionIds(incoming))
+      }
+      // One split off in the other window was never drawn here, but is not new.
+      for (const id of sessionIds(incoming)) attachedOnce.add(id)
+      if (instanceKey === PANEL_INSTANCE) {
         const opened = openedWhilePanelOut(incoming)
         setLayout(
           opened.tabs.length === 0
@@ -663,6 +684,8 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const info = (await transport.list()).find((s) => s.id === sessionId && s.exit === null)
       if (!info || findSession(layout, sessionId)) return
       metas.set(info.id, { title: info.title, cwd: info.cwd, exited: false })
+      // Asked for by name, as `open` is: its view takes the keyboard.
+      attachedOnce.delete(sessionId)
       setLayout(addTab(layout, sessionId))
     },
     open,
@@ -679,6 +702,15 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
       const id = sessionId ?? activeLeaf(layout)?.sessionId
       if (!id) return
       if (await end(id)) dropSessions(new Set([id]))
+    },
+    async sessionExited(sessionId, exit) {
+      controller.report(sessionId, { exited: true })
+      const { closeOnExit } = settings.get()
+      const clean = exit.code === 0 && exit.signal === null
+      if (closeOnExit === 'never' || (closeOnExit === 'onCleanExit' && !clean)) return false
+      if (!(await end(sessionId))) return false
+      if (!disposed) dropSessions(new Set([sessionId]))
+      return true
     },
     async closeTab(tabId) {
       const tab = layout.tabs.find((t) => t.id === tabId)
@@ -724,6 +756,7 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
     activateLeaf: (leafId) => setLayout(activateLeaf(layout, leafId)),
     registerClient(sessionId, client) {
       clients.set(sessionId, client)
+      attachedOnce.add(sessionId)
       for (const w of waiters.get(sessionId) ?? []) w()
       waiters.delete(sessionId)
       return () => {
@@ -736,6 +769,7 @@ export function createTerminalController(options: ControllerOptions): TerminalCo
         if (views.get(sessionId) === view) views.delete(sessionId)
       }
     },
+    wasAttached: (sessionId) => attachedOnce.has(sessionId),
     activeView() {
       const id = activeLeaf(layout)?.sessionId
       return id ? views.get(id) : undefined
