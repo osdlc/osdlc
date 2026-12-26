@@ -34,3 +34,4 @@ that replaces it.
 - [D-09](decisions/D-09-more-built-in-agents.md): More built-in agents
 - [D-10](decisions/D-10-native-transcripts.md): Reading an agent's own
   transcript (proposed; experimental exports)
+- [D-11](decisions/D-11-locked-read-only.md): A locked read-only posture

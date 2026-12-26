@@ -12,6 +12,7 @@ use crate::adapters::shared::{
 use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProcessOutput};
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role, Usage};
 use crate::js::{self, as_num, as_str, get, parse_json_lines};
+use crate::locked::refuse_locked;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
 
@@ -695,6 +696,7 @@ impl AgentAdapter for DeepseekAdapter {
     command_methods!("deepseek");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("deepseek", spec)?;
         Ok(plan_deepseek(&self.command, spec))
     }
 

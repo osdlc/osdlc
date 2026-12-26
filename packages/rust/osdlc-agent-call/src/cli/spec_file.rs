@@ -74,7 +74,7 @@ const RUN_KEYS: [&str; 7] = [
     "prompt",
     "context",
 ];
-const PERMISSION_KEYS: [&str; 4] = ["mode", "allowTools", "denyTools", "tools"];
+const PERMISSION_KEYS: [&str; 5] = ["mode", "allowTools", "denyTools", "tools", "locked"];
 
 fn usage(message: impl Into<String>) -> UsageError {
     UsageError::new(message)
@@ -280,6 +280,12 @@ pub fn parse_spec_text(text: &str, ext: &str) -> Result<RunFile, UsageError> {
         }
         if let Some(v) = p.get("tools") {
             permissions.tools = Some(string_list(v, "run.permissions.tools")?);
+        }
+        if let Some(v) = p.get("locked") {
+            permissions.locked = Some(
+                v.as_bool()
+                    .ok_or_else(|| usage("run.permissions.locked must be true or false"))?,
+            );
         }
         out.permissions = Some(permissions);
     }

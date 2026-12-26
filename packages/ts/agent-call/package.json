@@ -61,7 +61,7 @@
     "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
-    "test:live": "AGENT_CALL_LIVE=1 vitest run tests/live.test.ts",
+    "test:live": "AGENT_CALL_LIVE=1 vitest run tests/live",
     "coverage": "vitest run --coverage",
     "smoke": "node tests/smoke.mjs",
     "prepublishOnly": "npm run clean && npm run build",

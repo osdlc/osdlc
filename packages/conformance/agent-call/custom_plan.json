@@ -1280,6 +1280,26 @@
               ]
             }
           }
+        },
+        {
+          "name": "locked is refused",
+          "input": {
+            "options": {
+              "name": "mine"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "mine: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
         }
       ]
     }

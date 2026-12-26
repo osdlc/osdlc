@@ -38,6 +38,16 @@ const envNameFolder =
   (name: string): string =>
     win ? name.toUpperCase() : name
 
+/** Whether a name is in `entries`, where an entry that ends in `*` is a prefix. */
+function envNameMatcher(
+  entries: readonly string[],
+  fold: (name: string) => string,
+): (name: string) => boolean {
+  const names = new Set(entries.map(fold))
+  const prefixes = entries.filter((e) => e.endsWith('*')).map((e) => fold(e.slice(0, -1)))
+  return (name) => names.has(fold(name)) || prefixes.some((p) => fold(name).startsWith(p))
+}
+
 /**
  * The child process environment, built in the order documented on
  * `AgentCallSpec.inheritEnv` (`./spec.ts`).
@@ -56,12 +66,13 @@ export function buildChildEnv(
 ): NodeJS.ProcessEnv {
   const fold = envNameFolder(win)
   const inherit = spec.inheritEnv
-  const keep = inherit === undefined || inherit === 'all' ? undefined : new Set(inherit.map(fold))
-  const drop = new Set((spec.unsetEnv ?? []).map(fold))
+  const keep =
+    inherit === undefined || inherit === 'all' ? undefined : envNameMatcher(inherit, fold)
+  const drop = envNameMatcher(spec.unsetEnv ?? [], fold)
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(parent)) {
-    if (keep !== undefined && !keep.has(fold(key))) continue
-    if (drop.has(fold(key))) continue
+    if (keep !== undefined && !keep(key)) continue
+    if (drop(key)) continue
     env[key] = value
   }
   for (const [key, value] of Object.entries(plannedEnv)) {

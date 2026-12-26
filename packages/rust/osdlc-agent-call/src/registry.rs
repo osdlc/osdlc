@@ -151,6 +151,7 @@ fn probe_version(command: &[String]) -> Option<String> {
             on_output: None,
             on_spawn: None,
             groups: command_seam::ProcessGroups::new(),
+            runner: None,
         },
     );
     (raw.exit_code == Some(0) && !raw.timed_out).then(|| version_line(&raw.stdout))

@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use command_seam::ProcessGroups;
+use command_seam::{CommandRunner, ProcessGroups};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +15,7 @@ use crate::conversation::Conversation;
 use crate::env::{WINDOWS, child_env, missing_path_reason};
 use crate::failure::{ClassifyOptions, FailureCause, FailureOutput};
 use crate::js;
-use crate::plan::{PlannedCall, TMP_TOKEN};
+use crate::plan::{PlannedCall, TMP_TOKEN, plan_call};
 use crate::project_files::{Restore, apply_project_file};
 use crate::spawn::{CancelToken, SpawnOptions, spawn_collect};
 use crate::spec::AgentCallSpec;
@@ -180,6 +180,22 @@ pub struct CallOptions<'a> {
     /// call starts no agent and returns reason `spawn-failed`. Default: a
     /// fresh handle of the call's own.
     pub groups: Option<ProcessGroups>,
+    /// Runs the agent's process in place of a [`SpawnRunner`](command_seam::SpawnRunner),
+    /// for a host that has a runner of its own or a test that starts nothing.
+    /// It gets the whole argv: the binary as an absolute path (a bare name is
+    /// still looked up on the child's `PATH`, and `spawn-failed` when it is
+    /// not there; a binary given as a path is passed as given), then the
+    /// arguments with the temp-file paths filled in. The run options hold the
+    /// child's environment, stdin, working directory, timeout, output cap and
+    /// process group. A runner bound to a binary is refused with
+    /// `spawn-failed`.
+    ///
+    /// `on_output`, `on_spawn` and `cancel` during a run need a runner that
+    /// has its own [`run_observed`](CommandRunner::run_observed). With one that
+    /// has not, `on_output` gets each stream once when the run ends, and
+    /// `timeout_ms` holds only if the runner honours
+    /// [`RunOptions::timeout`](command_seam::RunOptions::timeout).
+    pub runner: Option<&'a dyn CommandRunner>,
 }
 
 impl fmt::Debug for CallOptions<'_> {
@@ -190,6 +206,7 @@ impl fmt::Debug for CallOptions<'_> {
             .field("on_output", &self.on_output.is_some())
             .field("on_spawn", &self.on_spawn.is_some())
             .field("groups", &self.groups.is_some())
+            .field("runner", &self.runner.is_some())
             .finish()
     }
 }
@@ -265,7 +282,7 @@ pub fn call_agent(
     options: CallOptions<'_>,
 ) -> Result<AgentResult, CallAgentError> {
     let max_output_bytes = output_cap(spec.max_output_bytes)?;
-    let planned = adapter.plan(spec)?;
+    let planned = plan_call(adapter, spec)?;
     let capture = options.capture_conversation;
     let raw = execute(&planned, spec, max_output_bytes, options)?;
     Ok(assemble_result(
@@ -510,6 +527,7 @@ fn execute(
         mut on_output,
         mut on_spawn,
         groups,
+        runner,
         ..
     } = options;
     let started = Instant::now();
@@ -525,6 +543,7 @@ fn execute(
             on_output: on_output.as_mut().map(|f| f.as_mut() as _),
             on_spawn: on_spawn.as_mut().map(|f| f.as_mut() as _),
             groups: groups.unwrap_or_default(),
+            runner,
         },
     );
     raw.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

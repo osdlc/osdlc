@@ -9,6 +9,7 @@ use crate::adapters::shared::{
 use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProcessOutput};
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role, Usage};
 use crate::js::{self, as_num, as_str, get, items, parse_json_lines};
+use crate::locked::refuse_locked;
 use crate::plan::{CapabilityNote, PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::reset::iso_from_ms;
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
@@ -623,6 +624,7 @@ impl AgentAdapter for PiAdapter {
     command_methods!("pi");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("pi", spec)?;
         Ok(plan_pi(&self.command, spec))
     }
 

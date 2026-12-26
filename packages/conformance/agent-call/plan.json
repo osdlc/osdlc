@@ -59429,6 +59429,1339 @@
               "effort": "max"
             }
           }
+        },
+        {
+          "name": "claude: locked",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          }
+        },
+        {
+          "name": "codex: locked",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "codex: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "antigravity: locked",
+          "input": {
+            "agent": "antigravity",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "antigravity: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "opencode: locked",
+          "input": {
+            "agent": "opencode",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "opencode: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "copilot: locked",
+          "input": {
+            "agent": "copilot",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "copilot: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "pi: locked",
+          "input": {
+            "agent": "pi",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "pi: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "qwen: locked",
+          "input": {
+            "agent": "qwen",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "qwen: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "droid: locked",
+          "input": {
+            "agent": "droid",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "droid: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "cursor: locked",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "cursor: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "deepseek: locked",
+          "input": {
+            "agent": "deepseek",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "deepseek: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
+        },
+        {
+          "name": "claude: locked with fewer tools",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": [
+                  "Read"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked with no tools",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": []
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              ""
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": []
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked with deny rules, dirs, schema and prompts",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "denyTools": [
+                  "Read(./.git/**)",
+                  "Read(.env)"
+                ]
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ],
+                "files": [
+                  "a.ts"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "systemPrompt": "s",
+              "session": {
+                "persist": false,
+                "id": "i"
+              },
+              "budgetUsd": 1,
+              "limits": {
+                "maxTurns": 3
+              },
+              "model": "m",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--model",
+              "m",
+              "--effort",
+              "high",
+              "--system-prompt",
+              "s",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob",
+              "--disallowedTools",
+              "Read(./.git/**),Read(.env)",
+              "--add-dir",
+              "/data",
+              "--json-schema",
+              "{\"type\":\"object\"}",
+              "--session-id",
+              "i",
+              "--no-session-persistence",
+              "--max-budget-usd",
+              "1",
+              "--max-turns",
+              "3"
+            ],
+            "stdin": "<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- a.ts\n\nJudge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "effort",
+                "support": "native",
+                "detail": "--effort"
+              },
+              {
+                "field": "systemPrompt",
+                "support": "native",
+                "detail": "--system-prompt"
+              },
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              },
+              {
+                "field": "permissions.denyTools",
+                "support": "native",
+                "detail": "--disallowedTools"
+              },
+              {
+                "field": "context.dirs",
+                "support": "native",
+                "detail": "--add-dir"
+              },
+              {
+                "field": "output.schema",
+                "support": "native",
+                "detail": "--json-schema"
+              },
+              {
+                "field": "session.persist",
+                "support": "native",
+                "detail": "--no-session-persistence"
+              },
+              {
+                "field": "budgetUsd",
+                "support": "native",
+                "detail": "--max-budget-usd"
+              },
+              {
+                "field": "limits.maxTurns",
+                "support": "native",
+                "detail": "--max-turns"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "denyTools": [
+                  "Read(./.git/**)",
+                  "Read(.env)"
+                ]
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ],
+                "files": [
+                  "a.ts"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "systemPrompt": "s",
+              "session": {
+                "persist": false,
+                "id": "i"
+              },
+              "budgetUsd": 1,
+              "limits": {
+                "maxTurns": 3
+              },
+              "model": "m",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "claude: locked with an empty strict mcp set",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "mcp": {
+                "servers": {},
+                "strict": true
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--mcp-config",
+              "__AGENT_CALL_TMP__/mcp.json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [
+              {
+                "name": "mcp.json",
+                "content": "{\"mcpServers\":{}}"
+              }
+            ],
+            "notes": [
+              {
+                "field": "mcp.servers",
+                "support": "native",
+                "detail": "--mcp-config"
+              },
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "mcp": {
+                "servers": {},
+                "strict": true
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked with empty lists",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "allowTools": []
+              },
+              "plugins": {
+                "dirs": [],
+                "disable": []
+              },
+              "extraArgs": [],
+              "session": {
+                "continueLast": false
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "plugins",
+                "support": "native",
+                "detail": "--plugin-dir / --settings enabledPlugins"
+              },
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "allowTools": []
+              },
+              "plugins": {
+                "dirs": [],
+                "disable": []
+              },
+              "extraArgs": [],
+              "session": {
+                "continueLast": false
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked false is not locked",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "locked": false
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--permission-mode",
+              "plan"
+            ],
+            "stdin": "p",
+            "env": {},
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "approximated",
+                "detail": "read-only mapped to --permission-mode plan (analysis only, no mutations)"
+              }
+            ],
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "locked": false
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked without a mode",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked needs permissions.mode 'read-only'"
+          }
+        },
+        {
+          "name": "claude: locked with mode bypass",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "bypass",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked needs permissions.mode 'read-only'"
+          }
+        },
+        {
+          "name": "claude: locked with mode edits",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "edits",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked needs permissions.mode 'read-only'"
+          }
+        },
+        {
+          "name": "claude: locked with a shell",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": [
+                  "Read",
+                  "Bash"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked allows only the tools Read, Grep, Glob, not \"Bash\""
+          }
+        },
+        {
+          "name": "claude: locked with a quoted tool name",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "tools": [
+                  "a\"b\n"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked allows only the tools Read, Grep, Glob, not \"a\\\"b\\n\""
+          }
+        },
+        {
+          "name": "claude: locked with allowTools",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true,
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with permissions.allowTools"
+          }
+        },
+        {
+          "name": "claude: locked with an mcp server",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "mcp": {
+                "servers": {
+                  "x": {
+                    "command": "x"
+                  }
+                }
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with mcp.servers"
+          }
+        },
+        {
+          "name": "claude: locked with a plugin dir",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "plugins": {
+                "dirs": [
+                  "d"
+                ],
+                "disable": []
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with plugins"
+          }
+        },
+        {
+          "name": "claude: locked with a disabled plugin",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "a@b"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with plugins"
+          }
+        },
+        {
+          "name": "claude: locked with resume",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "session": {
+                "resume": "i"
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with session.resume"
+          }
+        },
+        {
+          "name": "claude: locked with continueLast",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "session": {
+                "continueLast": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with session.continueLast"
+          }
+        },
+        {
+          "name": "claude: locked with extraArgs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "extraArgs": [
+                "--dangerously-skip-permissions"
+              ]
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot be combined with extraArgs"
+          }
+        },
+        {
+          "name": "claude: locked pins the variable that loads instruction files from context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "A": "1",
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob",
+              "--add-dir",
+              "/data"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "A": "1",
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              },
+              {
+                "field": "context.dirs",
+                "support": "native",
+                "detail": "--add-dir"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "A": "1",
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              },
+              "context": {
+                "dirs": [
+                  "/data"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked drops that variable in another case, which Windows takes for the same one",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
+                "A": "1",
+                "claude_code_additional_directories_claude_md": "1"
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob"
+            ],
+            "stdin": "Judge this.",
+            "env": {
+              "A": "1",
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
+                "A": "1",
+                "claude_code_additional_directories_claude_md": "1"
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: not locked leaves that variable alone",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json"
+            ],
+            "stdin": "p",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+            },
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked reads context files in cwd and context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "../data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/repo/b.ts",
+                  "/data/c.ts",
+                  "..x/d.ts"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "agent": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--restricted",
+              "--setting-sources",
+              "",
+              "--settings",
+              "{\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true},\"autoMemoryEnabled\":false,\"disableAllHooks\":true}",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--permission-mode",
+              "dontAsk",
+              "--tools",
+              "Read,Grep,Glob",
+              "--add-dir",
+              "../data"
+            ],
+            "stdin": "Relevant files (read them before answering):\n- a.ts\n- /repo/b.ts\n- /data/c.ts\n- ..x/d.ts\n\nJudge this.",
+            "env": {
+              "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+            },
+            "cwd": "/repo",
+            "outputFormat": "json",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.locked",
+                "support": "native",
+                "detail": "--restricted, with no setting sources, hooks, MCP servers or skills"
+              },
+              {
+                "field": "permissions.mode",
+                "support": "native",
+                "detail": "read-only: only the tools that read files, under --permission-mode dontAsk"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "native",
+                "detail": "--tools"
+              },
+              {
+                "field": "context.dirs",
+                "support": "native",
+                "detail": "--add-dir"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              }
+            ],
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "../data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/repo/b.ts",
+                  "/data/c.ts",
+                  "..x/d.ts"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "claude: locked refuses a context file outside cwd and context.dirs",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "cwd": "/repo",
+              "context": {
+                "dirs": [
+                  "/data"
+                ],
+                "files": [
+                  "a.ts",
+                  "/database/c.ts"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot read the context.files entry \"/database/c.ts\": it is outside cwd and context.dirs"
+          }
+        },
+        {
+          "name": "claude: locked refuses a context file that climbs out of cwd",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              },
+              "context": {
+                "files": [
+                  "sub/../../x.ts"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "claude: permissions.locked cannot read the context.files entry \"sub/../../x.ts\": it is outside cwd and context.dirs"
+          }
         }
       ]
     }

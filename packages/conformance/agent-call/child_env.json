@@ -1917,6 +1917,248 @@
             "path": "/opt/bin",
             "Lang": "y"
           }
+        },
+        {
+          "name": "inherit by prefix",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "LC_*"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/bin",
+            "LC_ALL": "a",
+            "LC_TIME": "t"
+          }
+        },
+        {
+          "name": "inherit by prefix, windows",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "lc_*"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/bin",
+            "LC_ALL": "a",
+            "LC_TIME": "t",
+            "lc_x": "l"
+          }
+        },
+        {
+          "name": "a trailing underscore is a name, not a prefix",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "LC_",
+                "_"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": false
+          },
+          "expect": {
+            "_": "u"
+          }
+        },
+        {
+          "name": "a star in the middle is not a pattern",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "L*_ALL",
+                "PATH"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/bin"
+          }
+        },
+        {
+          "name": "a lone star is every name",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "*"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/bin",
+            "LC_ALL": "a",
+            "LC_TIME": "t",
+            "lc_x": "l",
+            "LCD": "d",
+            "AWS_KEY": "k",
+            "AWS_REGION": "r",
+            "_": "u"
+          }
+        },
+        {
+          "name": "unset by prefix",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "AWS_*"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/bin",
+            "LC_ALL": "a",
+            "LC_TIME": "t",
+            "lc_x": "l",
+            "LCD": "d",
+            "_": "u"
+          }
+        },
+        {
+          "name": "unset by prefix, windows",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "aws_*"
+              ]
+            },
+            "plannedEnv": {},
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/bin",
+            "LC_ALL": "a",
+            "LC_TIME": "t",
+            "lc_x": "l",
+            "LCD": "d",
+            "_": "u"
+          }
+        },
+        {
+          "name": "inherit and unset by prefix, one set again",
+          "input": {
+            "parent": {
+              "PATH": "/bin",
+              "LC_ALL": "a",
+              "LC_TIME": "t",
+              "lc_x": "l",
+              "LCD": "d",
+              "AWS_KEY": "k",
+              "AWS_REGION": "r",
+              "_": "u"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "AWS_*",
+                "PATH"
+              ],
+              "unsetEnv": [
+                "AWS_K*"
+              ]
+            },
+            "plannedEnv": {
+              "AWS_KEY": "n"
+            },
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/bin",
+            "AWS_REGION": "r",
+            "AWS_KEY": "n"
+          }
         }
       ]
     }

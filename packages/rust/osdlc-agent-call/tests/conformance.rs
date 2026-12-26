@@ -33,14 +33,14 @@ use osdlc_agent_call::{
     CallOptions, CancelToken, CapabilityNote, ClassifyOptions, ClaudeLaunchFlags,
     ClaudeSessionFlags, CommandOptions, Conversation, CursorAdapterOptions, CustomAdapterOptions,
     EFFORT_LEVELS, FailureOutput, InteractiveError, InteractiveSpec, KeyRing, ModelChoice,
-    OpencodeAdapterOptions, OutputFormat, ParseOptions, PlanError, PluginSpec, PromptVia,
-    RawProcessOutput, RuleKind, TMP_TOKEN, TemplateAdapterOptions, TemplateError, adapter_for,
-    assistant_text, call_agent, call_with_keys, child_env, classify_failure, claude_hook_settings,
-    claude_plugin_argv, claude_resume_argv, claude_resume_flag, claude_session_argv,
-    cursor_adapter, custom_adapter, env_policy_lines, has_interactive_argv, interactive_argv,
-    map_cursor_tool, missing_path_reason, model_args, model_args_refusal, opencode_adapter,
-    parse_key_list, parse_output, session_id_from_argv, template_adapter, template_refusal,
-    tool_calls,
+    OpencodeAdapterOptions, OutputFormat, ParseOptions, PlanError, PlannedCall, PluginSpec,
+    PromptVia, RawProcessOutput, RuleKind, TMP_TOKEN, TemplateAdapterOptions, TemplateError,
+    adapter_for, assistant_text, call_agent, call_with_keys, child_env, classify_failure,
+    claude_hook_settings, claude_plugin_argv, claude_resume_argv, claude_resume_flag,
+    claude_session_argv, cursor_adapter, custom_adapter, env_policy_lines, has_interactive_argv,
+    interactive_argv, map_cursor_tool, missing_path_reason, model_args, model_args_refusal,
+    opencode_adapter, parse_key_list, parse_output, session_id_from_argv, template_adapter,
+    template_refusal, tool_calls,
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -113,6 +113,15 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
 
 fn from<T: serde::de::DeserializeOwned>(value: &Value) -> T {
     serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("cannot read {value}: {e}"))
+}
+
+/// A plan, or the refusal of a locked spec. No other case fails to plan here.
+fn planned(plan: Result<PlannedCall, PlanError>) -> Outcome {
+    match plan {
+        Ok(planned) => Ok(to_json(&planned)),
+        Err(e @ PlanError::LockedRefused { .. }) => err("locked_refused", e),
+        Err(e) => panic!("unexpected {e}"),
+    }
 }
 
 fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
@@ -243,7 +252,7 @@ fn usage(e: osdlc_agent_call::cli::UsageError) -> (String, String) {
 #[allow(clippy::too_many_lines, reason = "one arm per section")]
 fn run(section: &str, input: &Value) -> Outcome {
     match section {
-        "plan" => Ok(to_json(&adapter(input).plan(&spec(input)).expect("plans"))),
+        "plan" => planned(adapter(input).plan(&spec(input))),
 
         "parse_result" => {
             let a = adapter(input);
@@ -358,6 +367,7 @@ fn run(section: &str, input: &Value) -> Outcome {
                 Ok(a) => match a.plan(&spec(input)) {
                     Ok(planned) => Ok(to_json(&planned)),
                     Err(e @ PlanError::TemplateRefused { .. }) => err("template_refused", e),
+                    Err(e @ PlanError::LockedRefused { .. }) => err("locked_refused", e),
                     Err(e) => panic!("unexpected {e}"),
                 },
             }
@@ -378,9 +388,7 @@ fn run(section: &str, input: &Value) -> Outcome {
             if let Some(via) = options.get("promptVia") {
                 built.prompt_via = from::<PromptVia>(via);
             }
-            Ok(to_json(
-                &custom_adapter(built).plan(&spec(input)).expect("plans"),
-            ))
+            planned(custom_adapter(built).plan(&spec(input)))
         }
 
         "interactive_argv" => {

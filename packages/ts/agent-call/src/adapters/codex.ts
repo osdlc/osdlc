@@ -5,6 +5,7 @@ import {
   type ConversationMessage,
   type Usage,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import {
@@ -44,6 +45,7 @@ export function codexAdapter(options: CodexAdapterOptions = {}): AgentAdapter {
     binary,
     command,
     plan(spec) {
+      refuseLocked('codex', spec)
       return planCodex(command, spec)
     },
     parseResult(planned, raw) {

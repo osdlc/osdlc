@@ -62,6 +62,22 @@ export interface PermissionSpec {
    * that is not in this set is still not offered. Each agent has its own tool names.
    */
   tools?: string[] | undefined
+  /**
+   * Hold a `read-only` call to a locked-down posture, for an agent that judges
+   * text or a repository you do not trust. The agent has only the tools that
+   * read files, and reads only the working directory and `context.dirs`. No
+   * user, project or local settings, hooks, MCP servers, plugins, skills or
+   * instruction files are loaded, and a call that would ask is denied.
+   *
+   * It is a security boundary, so it is never approximated. Planning throws
+   * for an agent that cannot express it (only claude can), without
+   * `mode: 'read-only'`, and for a field that would loosen it: `allowTools`, a
+   * `tools` entry other than `Read`, `Grep` and `Glob`, `mcp.servers`,
+   * `plugins`, `session.resume`, `session.continueLast` and `extraArgs`. It also
+   * throws for a `context.files` entry outside `cwd` and `context.dirs`, which
+   * the agent could not read.
+   */
+  locked?: boolean | undefined
 }
 
 /** What the agent should know about beyond the prompt: files, directories, free text. */
@@ -181,7 +197,9 @@ export interface AgentCallSpec {
    * Which of the parent's environment variables the agent process inherits.
    * `'all'` (the default) keeps every one. A list keeps only the named ones.
    * The list does not add the basics a CLI needs, so spread `BASELINE_ENV`
-   * into it and add the agent's own key.
+   * into it and add the agent's own key. An entry that ends in `*` keeps every
+   * name that starts with what comes before it: `LC_*` keeps `LC_ALL` and
+   * `LC_TIME`.
    *
    * The environment is built in this order, a later step winning: parent,
    * this filter, `unsetEnv`, `env`, then the variables the adapter sets for a
@@ -193,8 +211,9 @@ export interface AgentCallSpec {
   inheritEnv?: 'all' | readonly string[] | undefined
   /**
    * Names the agent process must not inherit, such as `GH_TOKEN` and
-   * `GITHUB_TOKEN`. See `inheritEnv` for the order: an explicit `env` value
-   * can set a removed name again.
+   * `GITHUB_TOKEN`. An entry that ends in `*` is a prefix, as in `inheritEnv`.
+   * See `inheritEnv` for the order: an explicit `env` value can set a removed
+   * name again.
    */
   unsetEnv?: readonly string[] | undefined
   /**

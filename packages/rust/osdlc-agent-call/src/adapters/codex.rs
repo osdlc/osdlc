@@ -11,6 +11,7 @@ use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProc
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role, Usage};
 use crate::failure::{ClassifyOptions, FailureCause, FailureOutput};
 use crate::js::{self, as_num, as_str, get, or, parse_json_lines};
+use crate::locked::refuse_locked;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
 
@@ -584,6 +585,7 @@ impl AgentAdapter for CodexAdapter {
     command_methods!("codex");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("codex", spec)?;
         Ok(plan_codex(&self.command, spec))
     }
 

@@ -33,6 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   value that is not an id for that CLI (a pi session file name is not one).
   Experimental. The crate moves to 0.17.0 with it.
 
+- `PermissionSpec::locked`, as `@osdlc/agent-call` 0.20's `permissions.locked`: a
+  read-only call held to a locked-down posture, for an agent that judges text or
+  a repository you do not trust. An agent that cannot hold to it (only claude
+  can), a field that would loosen it, and a context file the agent could not
+  read, are each `PlanError::LockedRefused`. The crate moves to 0.20.0 with it.
+- `inherit_env` and `unset_env` entries that end in `*` are prefixes, such as
+  `LC_*`.
+- `CallOptions::runner`: run a call on a `command_seam::CommandRunner` of the
+  caller's own.
+
 ### Changed
 
 - **Breaking:** `ClaudeLaunchFlags::harness_session_id` is now

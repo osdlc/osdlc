@@ -12,6 +12,7 @@ use crate::adapters::shared::{
 use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProcessOutput};
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role};
 use crate::js::{self, as_num, as_str, get, parse_json_lines};
+use crate::locked::refuse_locked;
 use crate::models::is_below_low;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::reset::iso_from_ms;
@@ -416,6 +417,7 @@ impl AgentAdapter for DroidAdapter {
     command_methods!("droid");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("droid", spec)?;
         Ok(plan_droid(&self.command, spec))
     }
 

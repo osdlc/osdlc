@@ -1,6 +1,7 @@
 import { classifyClaude, failureClassifier } from './failure.js'
 import type { Conversation } from '../conversation.js'
 import { isBelowLow } from '../models.js'
+import { checkLocked, isLocked, lockedEnv, LOCKED_TOOLS } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat, PluginSpec } from '../spec.js'
 import { claudeStyleConversation, parseClaudeStyle } from './claude-style.js'
@@ -18,13 +19,25 @@ import type { AgentAdapter, ParsedOutput, RawProcessOutput } from './types.js'
 
 const MCP_CONFIG_FILE = 'mcp.json'
 
+/**
+ * The settings of a locked call, its only ones besides the machine's managed
+ * policy. `--restricted` keeps the file tools in the working directories. The
+ * first key states the same rule as a permission. The other two turn off auto
+ * memory and hooks, which the setting sources do not cover.
+ */
+const LOCKED_SETTINGS = JSON.stringify({
+  permissions: { blockReadsOutsideWorkingDirectories: true },
+  autoMemoryEnabled: false,
+  disableAllHooks: true,
+})
+
 /** Options for {@link claudeAdapter}. */
 export interface ClaudeAdapterOptions extends CommandOptions {}
 
 /**
  * Claude Code (`claude -p`). It has flags for tool rules, system prompts,
  * structured output, sessions and budget. `read-only` and `full-auto` are
- * approximated.
+ * approximated, unless `permissions.locked` is set, which it holds to exactly.
  */
 export function claudeAdapter(options: ClaudeAdapterOptions = {}): AgentAdapter {
   const command = commandPrefix(options, 'claude')
@@ -78,6 +91,8 @@ export function claudePluginArgv(plugins: PluginSpec): string[] {
 }
 
 function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCall {
+  checkLocked('claude', spec)
+  const locked = isLocked(spec)
   const notes: CapabilityNote[] = []
   const tempFiles: TempFile[] = []
   const argv = [...command, '-p']
@@ -117,7 +132,7 @@ function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCal
     })
     argv.push('--mcp-config', `${TMP_TOKEN}/${MCP_CONFIG_FILE}`)
     note(notes, 'mcp.servers', 'native', '--mcp-config')
-    if (spec.mcp.strict === true) argv.push('--strict-mcp-config')
+    if (spec.mcp.strict === true && !locked) argv.push('--strict-mcp-config')
   }
 
   if (spec.plugins !== undefined) {
@@ -135,7 +150,24 @@ function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCal
   }
 
   const permissions = spec.permissions
-  applyPermissionMode(argv, notes, permissions?.mode, {
+  if (locked) {
+    argv.push('--restricted', '--setting-sources', '', '--settings', LOCKED_SETTINGS)
+    argv.push('--strict-mcp-config', '--disable-slash-commands')
+    argv.push('--permission-mode', 'dontAsk')
+    note(
+      notes,
+      'permissions.locked',
+      'native',
+      '--restricted, with no setting sources, hooks, MCP servers or skills',
+    )
+    note(
+      notes,
+      'permissions.mode',
+      'native',
+      'read-only: only the tools that read files, under --permission-mode dontAsk',
+    )
+  }
+  applyPermissionMode(argv, notes, locked ? undefined : permissions?.mode, {
     'read-only': {
       argv: ['--permission-mode', 'plan'],
       support: 'approximated',
@@ -158,9 +190,10 @@ function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCal
       detail: '--dangerously-skip-permissions',
     },
   })
-  if (permissions?.tools !== undefined) {
+  const tools = permissions?.tools ?? (locked ? LOCKED_TOOLS : undefined)
+  if (tools !== undefined) {
     // One comma list; `--tools` also takes `""` for no tools at all.
-    argv.push('--tools', permissions.tools.join(','))
+    argv.push('--tools', tools.join(','))
     note(notes, 'permissions.tools', 'native', '--tools')
   }
   if (permissions?.allowTools !== undefined && permissions.allowTools.length > 0) {
@@ -215,7 +248,7 @@ function planClaude(command: readonly string[], spec: AgentCallSpec): PlannedCal
     agent: 'claude',
     argv,
     stdin,
-    env: { ...spec.env },
+    env: locked ? lockedEnv(spec.env ?? {}) : { ...spec.env },
     cwd: spec.cwd,
     outputFormat: format,
     tempFiles,

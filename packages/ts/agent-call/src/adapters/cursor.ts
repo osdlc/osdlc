@@ -6,6 +6,7 @@ import {
   type Part,
   type Usage,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import {
   note,
   TMP_TOKEN,
@@ -81,6 +82,7 @@ export function cursorAdapter(options: CursorAdapterOptions = {}): AgentAdapter 
     binary,
     command,
     plan(spec) {
+      refuseLocked('cursor', spec)
       return planCursor(command, options.trustWorkspace === true, spec)
     },
     parseResult(planned, raw) {
