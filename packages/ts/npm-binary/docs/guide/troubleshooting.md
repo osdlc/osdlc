@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 sidebar:
-  order: 3
+  order: 4
 description: The errors users can hit with a launcher-plus-platform-packages tool, their causes and fixes.
 ---
 

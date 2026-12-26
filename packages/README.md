@@ -457,8 +457,9 @@ Developed here, in this repository:
 - `packages/ts/npm-binary` (`@osdlc/npm-binary` on npm, ships a compiled
   binary through npm as one launcher package plus one `os`/`cpu`-gated package
   per platform: platform names, the two `package.json` shapes, a
-  dependency-free Node launcher, platform-first publishing and cargo's target
-  directory)
+  dependency-free Node launcher, platform-first publishing, cargo's target
+  directory, and the release steps around them, from the version check to the
+  Homebrew formula)
 - `packages/ts/repo-cleaner` (`@osdlc/repo-cleaner` on npm, a tool and library
   that finds the branches, worktrees and remote branches that have been merged
   and can go away, with the evidence and the command for each, and applies an

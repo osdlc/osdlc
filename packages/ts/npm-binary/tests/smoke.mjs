@@ -17,7 +17,9 @@ import {
   NPM_PLATFORMS,
   platformManifest,
   platformPackageName,
+  releaseAssetName,
   renderLauncher,
+  RUST_PLATFORMS,
 } from '@osdlc/npm-binary'
 
 const product = {
@@ -48,5 +50,10 @@ const js = renderLauncher(product, NPM_PLATFORMS)
 assert.ok(js.startsWith('#!/usr/bin/env node'))
 assert.doesNotMatch(js, /\{\{\w+\}\}/)
 assert.match(js, /const BINARY = "tool"/)
+
+assert.equal(
+  releaseAssetName(product, RUST_PLATFORMS[0], '1.0.0'),
+  'tool-1.0.0-aarch64-apple-darwin',
+)
 
 console.log('npm-binary smoke: OK')
