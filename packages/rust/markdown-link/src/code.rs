@@ -220,6 +220,9 @@ struct OpenFence {
 /// under [`CodeRules::CommonMark`] the block quotes and list items around
 /// it.
 ///
+/// It does not know raw HTML blocks or HTML comments: a fence line inside one
+/// opens a fence here, though [`strip_code`] ignores it.
+///
 /// # Examples
 ///
 /// ```
@@ -1606,6 +1609,16 @@ mod tests {
         assert_eq!(fence_run(b"    ```"), None);
         assert_eq!(fence_run(b"``"), None);
         assert_eq!(fence_run(b"text ```"), None);
+    }
+
+    #[test]
+    fn fences_under_none_find_no_fence() {
+        let mut fences = Fences::new(CodeRules::None);
+        let kinds: Vec<FenceLine> = ["```", "code", "```"]
+            .iter()
+            .map(|line| fences.line(line.as_bytes()))
+            .collect();
+        assert_eq!(kinds, vec![FenceLine::Outside; 3]);
     }
 
     #[test]

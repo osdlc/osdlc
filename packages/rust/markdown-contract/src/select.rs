@@ -36,7 +36,9 @@
 //!
 //! The same rules back [`crate::DocTree::section_by_heading_path`],
 //! [`crate::DocTree::section_by_selector`] and
-//! [`crate::DocTree::block_range_by_id`].
+//! [`crate::DocTree::block_range_by_id`]. The TypeScript package has these
+//! functions as `selectHeading`, `selectHeadingPath`, `selectBlock`,
+//! `selectFragment`, their `*Range` forms (UTF-16 offsets) and `atxHeading`.
 //!
 //! ```
 //! use markdown_contract::{parse_document, select};
@@ -209,7 +211,8 @@ fn select_heading_path(
         for deeper in ancestry.iter_mut().skip(level) {
             *deeper = None;
         }
-        if wanted.last() != Some(&text) {
+        // A heading with no text ends sections but is never selected.
+        if text.is_empty() || wanted.last() != Some(&text) {
             continue;
         }
         if wanted.len() > 1 {
@@ -397,6 +400,20 @@ mod tests {
     fn a_heading_ending_in_a_hash_is_not_selected_by_its_hashless_prefix() {
         let body = "## Learn C#\n\nbody\n\n## Next\n";
         assert!(heading(body, "Learn C").is_none());
+    }
+
+    #[test]
+    fn a_heading_with_no_text_is_never_selected() {
+        let body = "##  \n\nx\n\n## B\n";
+        assert!(heading(body, "").is_none());
+        assert!(heading(body, "  ").is_none());
+        assert!(heading_path(body, &[""]).is_none());
+        assert!(fragment(body, Some("")).is_none());
+        // It still ends the section above it.
+        assert_eq!(
+            heading("## A\n\na\n\n##  \n\nx\n", "A").unwrap(),
+            "## A\n\na"
+        );
     }
 
     #[test]

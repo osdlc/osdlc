@@ -2099,6 +2099,757 @@
         }
       ]
     },
+    "fences": {
+      "description": "Classify each line of `source`, split at `\\n`, with one `Fences` scan per rule set (`Fences::line` / `Fences.line`). `expect.commonmark` gives each line's `marker`, `inside` or `outside` and its content start in characters (`content_start` / `contentStart`), under the CommonMark rules. `expect.skill_export` gives each line's kind under the skill-export rules, whose content start is always 0.",
+      "cases": [
+        {
+          "name": "a fence opens and closes outside every container",
+          "input": {
+            "source": "text\n```rust\n[[x]]\n```\ntext"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "marker",
+              "inside",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a longer run closes a fence and a shorter one does not",
+          "input": {
+            "source": "````\n```\n````\nafter"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "marker",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a tilde fence is not closed by backticks",
+          "input": {
+            "source": "~~~\n```\n~~~\nafter"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "marker",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a run with text after it closes a fence only under skill-export",
+          "input": {
+            "source": "```\na\n``` x\n```\nb"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "inside",
+              "marker",
+              "marker",
+              "inside"
+            ]
+          }
+        },
+        {
+          "name": "a backtick in a backtick fence's info string opens one only under skill-export",
+          "input": {
+            "source": "``` a`b\ncode\n```\nafter"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "inside",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a run indented four spaces opens no fence",
+          "input": {
+            "source": "    ```\ncode\n```"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "marker"
+            ]
+          }
+        },
+        {
+          "name": "a fence in a list item closes on a line of the item",
+          "input": {
+            "source": "- ```\n  code\n  ```\n- after"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "marker",
+                2
+              ],
+              [
+                "outside",
+                2
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "marker",
+              "inside"
+            ]
+          }
+        },
+        {
+          "name": "a fence in a list item ends with the item",
+          "input": {
+            "source": "- ```\n  ## not a heading\n## a heading"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a blank line continues the list item a fence is in",
+          "input": {
+            "source": "- ```\n  a\n\n  b\nc"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a fence in a block quote ends with the quote",
+          "input": {
+            "source": "> ```\n> a\n\n```\nb\n```\n^a"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "marker",
+              "inside",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a blank line ends a block quote and its fence",
+          "input": {
+            "source": "> ```\n\n> a"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                2
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                2
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a block quote in a list item holds a fence",
+          "input": {
+            "source": "- > ```\n  > code\n  > ```\n  > after"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                4
+              ],
+              [
+                "inside",
+                4
+              ],
+              [
+                "marker",
+                4
+              ],
+              [
+                "outside",
+                4
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a wide ordered marker takes its fence to column four",
+          "input": {
+            "source": "10. item\n    ```\n    code\n    ```"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                4
+              ],
+              [
+                "marker",
+                4
+              ],
+              [
+                "inside",
+                4
+              ],
+              [
+                "marker",
+                4
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "an ordered item that starts at 2 opens a fence after indented code",
+          "input": {
+            "source": "    code\n\n2. ```\n   x ^a"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                3
+              ],
+              [
+                "inside",
+                3
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "an ordered item that starts at 2 does not interrupt a paragraph",
+          "input": {
+            "source": "para\n2. ```\ncode"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a lazy continuation line ends the list item",
+          "input": {
+            "source": "- a\nlazy\n\n  ```\n  x\n\nafter ^a"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                2
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "inside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "marker",
+              "inside",
+              "inside",
+              "inside"
+            ]
+          }
+        },
+        {
+          "name": "a fence closes before the next one opens",
+          "input": {
+            "source": "```\na\n```\n\n```\nb\n```\n^a"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "inside",
+              "marker",
+              "outside",
+              "marker",
+              "inside",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "a tab-indented fence in a list item",
+          "input": {
+            "source": "- a\n\t```\n\tcode\n\t```\nafter"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                2
+              ],
+              [
+                "marker",
+                1
+              ],
+              [
+                "inside",
+                1
+              ],
+              [
+                "marker",
+                1
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "outside",
+              "outside",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "an item with nothing on its marker line ends at a blank line",
+          "input": {
+            "source": "-\n\n  ```\n  code"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                1
+              ],
+              [
+                "outside",
+                0
+              ],
+              [
+                "marker",
+                2
+              ],
+              [
+                "inside",
+                2
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside",
+              "marker",
+              "inside"
+            ]
+          }
+        },
+        {
+          "name": "CRLF lines",
+          "input": {
+            "source": "```\r\na\r\n```\r\nb"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "marker",
+                0
+              ],
+              [
+                "inside",
+                0
+              ],
+              [
+                "marker",
+                0
+              ],
+              [
+                "outside",
+                0
+              ]
+            ],
+            "skill_export": [
+              "marker",
+              "inside",
+              "marker",
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "text two tabs past a block quote marker starts after the marker",
+          "input": {
+            "source": ">\t\tx"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                1
+              ]
+            ],
+            "skill_export": [
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "text two tabs past a list marker starts after the marker",
+          "input": {
+            "source": "-\t\tx"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                1
+              ]
+            ],
+            "skill_export": [
+              "outside"
+            ]
+          }
+        },
+        {
+          "name": "text past nested markers and a tab starts after the last marker",
+          "input": {
+            "source": "- > \t^y\n- >\t\tfoo"
+          },
+          "expect": {
+            "commonmark": [
+              [
+                "outside",
+                3
+              ],
+              [
+                "outside",
+                3
+              ]
+            ],
+            "skill_export": [
+              "outside",
+              "outside"
+            ]
+          }
+        }
+      ]
+    },
     "inner": {
       "description": "Parse a wikilink body `inner` (`embed` true reads it as an embed). `expect` is null when there is no link; else `target`, `heading`, `alias`, `target_at` (characters before the target in `inner`) and, when set, `block` and `size`.",
       "cases": [

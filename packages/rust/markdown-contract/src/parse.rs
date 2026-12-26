@@ -74,7 +74,7 @@ pub fn split_frontmatter(source: &str) -> FrontmatterSplit {
         body: source.to_string(),
     };
     // micromark skips a leading U+FEFF, so a BOM does not hide the frontmatter.
-    let md = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let md = without_bom(source);
     let Some(open_end) = opening_fence_end(md) else {
         return whole();
     };
@@ -104,6 +104,18 @@ pub fn split_frontmatter(source: &str) -> FrontmatterSplit {
         idx = line_term_end;
     }
     whole()
+}
+
+/// `text` without a leading byte order mark. micromark skips one; comrak does not, so
+/// the body is stripped of it before comrak parses it.
+fn without_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+/// How many lines of `source` come before `body`, a suffix of it: the frontmatter's.
+fn lines_before(source: &str, body: &str) -> u32 {
+    let prefix = &source[..source.len() - body.len()];
+    prefix.bytes().filter(|&b| b == b'\n').count() as u32
 }
 
 // ── parse_document — the public entry point ─────────────────────────────────────────
@@ -148,16 +160,213 @@ fn with_body<T>(
     split: &FrontmatterSplit,
     f: impl for<'a> FnOnce(&'a AstNode<'a>, &Cx) -> T,
 ) -> T {
-    // `body` is a suffix of `source`; the lines before it shift every body sourcepos.
-    let prefix_len = source.len() - split.body.len();
-    let line_offset = source[..prefix_len].bytes().filter(|&b| b == b'\n').count() as u32;
+    // The lines before the body shift every body sourcepos.
+    let line_offset = lines_before(source, &split.body);
     // Skip a BOM here, as comrak does, so that its byte columns count from the text it reads.
     // Byte ranges still count from the start of `split.body`, BOM included.
-    let body = split.body.strip_prefix('\u{feff}').unwrap_or(&split.body);
+    let body = without_bom(&split.body);
     let base = split.body.len() - body.len();
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, body, &gfm_options());
     f(root, &Cx::new(body, line_offset, base))
+}
+
+/// Every source line of a code block in `source`, opening fence through closing fence,
+/// code nested in lists, block quotes and footnotes included. Lines count from the top
+/// of `source`, frontmatter included, as every `pos.line` does. The tree keeps only
+/// the code blocks directly under a heading, so this parses the body again.
+///
+/// The lines are the ones mdast gives the TypeScript package's code nodes, which comrak's
+/// sourcepos does not always give. Indented code ends at its last line that is not blank,
+/// or at a blank line after it that is still indented as code, unless the code is
+/// one line right under a block quote. A fence that is never
+/// closed runs to the last line that stays in its containers, blank lines and the empty
+/// one after a final line break included, and one line more when the next line starts a
+/// list item, a block quote or a footnote definition.
+pub(crate) fn code_block_lines(source: &str) -> std::collections::BTreeSet<u32> {
+    let split = split_frontmatter(source);
+    let line_offset = lines_before(source, &split.body);
+    // comrak and mdast also end a line at a lone `\r`.
+    let body = without_bom(&split.body)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let lines: Vec<&str> = body.split('\n').collect();
+
+    let arena = Arena::new();
+    let root = comrak::parse_document(&arena, &body, &gfm_options());
+    let mut out = std::collections::BTreeSet::new();
+    for node in root.descendants() {
+        let NodeValue::CodeBlock(cb) = &node.data.borrow().value else {
+            continue;
+        };
+        let sp = node.data.borrow().sourcepos;
+        let start = sp.start.line;
+        let containers = containers_of(node);
+        // The lines after `start` that stay in its containers, with their numbers.
+        let inside = (start + 1..)
+            .zip(&lines[start..])
+            .map_while(|(number, line)| {
+                after_containers(line, &containers).map(|(indent, text)| (number, indent, text))
+            });
+        let end = if !cb.fenced {
+            // Right under a block quote, mdast leaves out the blank lines after code of one
+            // line.
+            let after_quote = start > 1
+                && after_containers(lines[start - 2], &containers)
+                    .is_some_and(|(indent, text)| indent <= 3 && text.starts_with('>'));
+            let mut end = start;
+            for (number, indent, text) in
+                inside.take_while(|&(_, indent, text)| text.is_empty() || indent >= 4)
+            {
+                let left_out = after_quote && text.is_empty() && end == start;
+                if indent >= 4 && !left_out {
+                    end = number;
+                }
+            }
+            end
+        } else if cb.closed {
+            sp.end.line
+        } else {
+            let end = inside.last().map_or(start, |(number, ..)| number);
+            // mdast ends the code after the line break before a new container, on the next
+            // line.
+            let next = lines.get(end);
+            end + usize::from(next.is_some_and(|next| starts_container(next, &containers)))
+        };
+        out.extend((start..=end.max(start)).map(|line| line as u32 + line_offset));
+    }
+    out
+}
+
+/// A block around a code block that takes the start of each of its lines.
+#[derive(Clone, Copy, PartialEq)]
+enum Container {
+    /// a block quote, which takes `>` and one column of whitespace after it
+    Quote,
+    /// a list item, which takes this many columns of indent
+    Item(usize),
+    /// a footnote definition, which takes four columns of indent, or none of a blank line
+    Footnote,
+}
+
+/// The containers around `node`, outermost first.
+fn containers_of<'a>(node: &'a AstNode<'a>) -> Vec<Container> {
+    let mut out: Vec<Container> = node
+        .ancestors()
+        .skip(1)
+        .filter_map(|a| match &a.data.borrow().value {
+            NodeValue::BlockQuote => Some(Container::Quote),
+            NodeValue::Item(item) => Some(Container::Item(item.marker_offset + item.padding)),
+            // A task item keeps no indent of its own; its list has the first item's.
+            NodeValue::TaskItem(_) => match a.parent()?.data.borrow().value {
+                NodeValue::List(list) => Some(Container::Item(list.marker_offset + list.padding)),
+                _ => None,
+            },
+            NodeValue::FootnoteDefinition(_) => Some(Container::Footnote),
+            _ => None,
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
+/// `line` past the containers it continues: the columns of indent left, the text after
+/// them, and how many of `containers` it continues.
+fn split_containers<'l>(line: &'l str, containers: &[Container]) -> (usize, &'l str, usize) {
+    // `text` starts at column `col`; the containers so far took the columns up to `base`.
+    let skip_space = |text: &'l str, mut col: usize| {
+        let rest = text.trim_start_matches([' ', '\t']);
+        for byte in text[..text.len() - rest.len()].bytes() {
+            col += if byte == b'\t' { 4 - col % 4 } else { 1 };
+        }
+        (rest, col)
+    };
+    let (mut text, mut col) = skip_space(line, 0);
+    let (mut base, mut matched) = (0, 0);
+    for container in containers {
+        match *container {
+            Container::Quote => {
+                let Some(after) = text.strip_prefix('>').filter(|_| col <= base + 3) else {
+                    break;
+                };
+                base = col + 1 + usize::from(after.starts_with([' ', '\t']));
+                (text, col) = skip_space(after, col + 1);
+            }
+            // A blank line continues an item or a footnote definition whatever its indent.
+            Container::Footnote if text.is_empty() => {}
+            Container::Item(columns) if text.is_empty() || col >= base + columns => {
+                base += columns;
+            }
+            Container::Footnote if col >= base + 4 => base += 4,
+            Container::Item(_) | Container::Footnote => break,
+        }
+        matched += 1;
+    }
+    (col.saturating_sub(base), text, matched)
+}
+
+/// The indent and text of `line` inside `containers`, or `None` when it leaves one.
+fn after_containers<'l>(line: &'l str, containers: &[Container]) -> Option<(usize, &'l str)> {
+    let (indent, text, matched) = split_containers(line, containers);
+    (matched == containers.len()).then_some((indent, text))
+}
+
+/// Whether `line`, past the `containers` it continues, starts a list item (`-`, `+`, `*`,
+/// or up to nine digits and `.` or `)`, then whitespace or the line's end), a block quote
+/// (`>`) or a footnote definition (`[^label]:`). A thematic break such as `* * *` is not a
+/// list item: CommonMark reads it first.
+fn starts_container(line: &str, containers: &[Container]) -> bool {
+    let (indent, rest, _) = split_containers(line, containers);
+    if indent > 3 {
+        return false;
+    }
+    if rest.starts_with('>') || starts_footnote_definition(rest) {
+        return true;
+    }
+    if is_thematic_break(rest) {
+        return false;
+    }
+    let after_marker = match rest.strip_prefix(['-', '+', '*']) {
+        Some(after) => after,
+        None => {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            match rest[digits..].strip_prefix(['.', ')']) {
+                Some(after) if (1..=9).contains(&digits) => after,
+                _ => return false,
+            }
+        }
+    };
+    after_marker.is_empty() || after_marker.starts_with([' ', '\t', '\r'])
+}
+
+/// Whether `rest`, a line with its indent removed, starts a footnote definition: `[^`, a
+/// label with no whitespace or bare bracket, then `]:`.
+fn starts_footnote_definition(rest: &str) -> bool {
+    let Some(label) = rest.strip_prefix("[^") else {
+        return false;
+    };
+    let mut escaped = false;
+    for (i, c) in label.char_indices() {
+        match c {
+            _ if c.is_ascii_whitespace() => return false,
+            '[' | ']' if escaped => escaped = false,
+            '[' => return false,
+            ']' => return i > 0 && label[i + 1..].starts_with(':'),
+            _ => escaped = c == '\\' && !escaped,
+        }
+    }
+    false
+}
+
+/// Whether `rest`, a line with its indent removed, is a thematic break: three or more of
+/// one of `*`, `-` or `_`, with only spaces or tabs between and after them.
+fn is_thematic_break(rest: &str) -> bool {
+    let rest = rest.trim_end_matches(['\r', '\n']);
+    let Some(mark) = rest.chars().next().filter(|c| matches!(c, '*' | '-' | '_')) else {
+        return false;
+    };
+    rest.chars().all(|c| c == mark || c == ' ' || c == '\t')
+        && rest.chars().filter(|&c| c == mark).count() >= 3
 }
 
 // ── comrak projection ────────────────────────────────────────────────────────────────

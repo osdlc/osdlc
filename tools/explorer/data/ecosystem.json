@@ -2061,10 +2061,10 @@
         "target": "packages/ts/markdown-contract"
       },
       "status": "published",
-      "version": "0.8.2",
+      "version": "0.10.4",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-contract",
       "published": {
-        "npm": "0.8.2",
+        "npm": "0.10.4",
         "crates": null
       },
       "twin": "markdown-contract-rs",
@@ -2100,11 +2100,11 @@
         "target": "packages/rust/markdown-contract"
       },
       "status": "published",
-      "version": "0.4.5",
+      "version": "0.10.3",
       "registry": "https://crates.io/crates/markdown-contract",
       "published": {
         "npm": null,
-        "crates": "0.4.5"
+        "crates": "0.10.3"
       },
       "twin": "markdown-contract",
       "purpose": "The Rust twin of @osdlc/markdown-contract.",
@@ -2143,7 +2143,7 @@
         "crates": null
       },
       "twin": null,
-      "purpose": "An old markdown-contract release that the dev repo kept as a tarball. It is gone: sksizer/dev commit 48b62783 (2026-11-08) removed it, and sdlc and determined take @osdlc/markdown-contract ^0.7.6 from npm.",
+      "purpose": "An old markdown-contract release that the dev repo kept as a tarball. It is gone: sksizer/dev commit 48b62783 (2026-11-08) removed it, and sdlc and determined take @osdlc/markdown-contract ^0.10 from npm.",
       "notes": [
         "It was also vendored at solutions/determined/vendor/markdown-contract-0.2.1.tgz. Its npm name, markdown-contract, is not on npm.",
         "The record stays so that links to it still resolve."

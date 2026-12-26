@@ -11,7 +11,7 @@ path_present: vendor/markdown-contract-0.2.1.tgz
 
 An old markdown-contract release that the dev repo kept as a tarball. It is gone: sksizer/dev
 commit 48b62783 (2026-11-08) removed it, and sdlc and determined take @osdlc/markdown-contract
-^0.7.6 from npm.
+^0.10 from npm.
 
 ## Notes
 

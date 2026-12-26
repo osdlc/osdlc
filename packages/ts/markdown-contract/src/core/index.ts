@@ -44,10 +44,31 @@ export {
 } from './finding-view.js'
 
 // Read the parse tree.
-export { blocksOfKind, findSection, sectionForLine, sectionSpans, sectionsAt } from './navigate.js'
+export {
+  blockById,
+  blocksOfKind,
+  findSection,
+  sectionForLine,
+  sectionSpans,
+  sectionsAt,
+} from './navigate.js'
 export type { SectionSpan } from './navigate.js'
 export { codeBlockLines, tableRowLines } from './block-lines.js'
 export { rawTableRow, rawTableRows } from './table-source.js'
+
+// Select part of a note the way an Obsidian link fragment does.
+export {
+  atxHeading,
+  selectBlock,
+  selectBlockRange,
+  selectFragment,
+  selectFragmentRange,
+  selectHeading,
+  selectHeadingPath,
+  selectHeadingPathRange,
+  selectHeadingRange,
+} from './select.js'
+export type { AtxHeading, BodyRange } from './select.js'
 
 export type {
   AnyOrderMember,

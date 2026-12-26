@@ -50,6 +50,7 @@ test('the built ./core graph imports no Node built-in', () => {
   expect([...bare].sort()).toEqual(
     [
       '@osdlc/gfm-table',
+      '@osdlc/markdown-link',
       'remark-frontmatter',
       'remark-gfm',
       'remark-parse',

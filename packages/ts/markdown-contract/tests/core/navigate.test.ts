@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  blockById,
   blocksOfKind,
   findSection,
   sectionForLine,
@@ -119,5 +120,16 @@ describe('blocksOfKind — narrowed block accessor', () => {
     expect(blocksOfKind(notes, 'paragraph')).toHaveLength(1)
     // Recursive: Notes' paragraph plus the Sub subsection's paragraph.
     expect(blocksOfKind(notes, 'paragraph', { recursive: true })).toHaveLength(2)
+  })
+})
+
+describe('blockById — the block bound to a ^id', () => {
+  test("finds a block in a section's own blocks or its subsections, depth first", () => {
+    const { root } = parse('## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n## B\n\n^three\n')
+    expect(blockById(root, 'one')?.kind).toBe('paragraph')
+    expect(blockById(root, 'two')?.kind).toBe('list')
+    // `^three` alone after a heading binds to the section, not to a block.
+    expect(blockById(root, 'three')).toBeUndefined()
+    expect(root.sections[1]!.anchors).toEqual(['three'])
   })
 })

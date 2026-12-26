@@ -1,7 +1,7 @@
 /**
  * Helpers over the section tree (`DocTree.root` and its nested `SectionNode`s). They find a
  * section by name, list sections at a depth, map a source line to its section, compute a
- * section's body lines, and collect blocks of one kind.
+ * section's body lines, collect blocks of one kind, and find the block bound to a `^id`.
  *
  * Nothing here parses or changes the tree.
  */
@@ -108,4 +108,21 @@ export function blocksOfKind<K extends BlockNode['kind']>(
   }
   visit(section)
   return out
+}
+
+/**
+ * The first block bound to `^id`, in `section` or any section below it, depth first: a
+ * section's own blocks before its subsections'. Only a block of a leaf kind carries an anchor;
+ * an id bound to a section is in `SectionNode.anchors`, not on a block.
+ *
+ * For example, `blockById(tree.root, 'summary')`.
+ */
+export function blockById(section: SectionNode, id: string): BlockNode | undefined {
+  const own = section.blocks.find((b) => b.anchor === id)
+  if (own !== undefined) return own
+  for (const child of section.sections) {
+    const found = blockById(child, id)
+    if (found !== undefined) return found
+  }
+  return undefined
 }
