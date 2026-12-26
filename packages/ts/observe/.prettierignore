@@ -1,3 +1,5 @@
 node_modules/
 dist/
 coverage/
+# Generated, one rule on a line.
+src/secret-rules.json

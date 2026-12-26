@@ -1,6 +1,6 @@
 [package]
 name = "agent-observe"
-version = "0.6.0"
+version = "0.7.0"
 # Held back from release-plz until its owner publishes the first release from
 # their machine and adds the crate's trusted publisher on crates.io
 # (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
@@ -18,6 +18,7 @@ keywords = ["observability", "jsonl", "agent", "session", "redaction"]
 categories = ["development-tools", "filesystem"]
 include = [
   "src/**/*.rs",
+  "data/**/*",
   "examples/**/*.rs",
   "README.md",
   "CHANGELOG.md",
@@ -26,6 +27,8 @@ include = [
 ]
 
 [dependencies]
+# The secret rules' keywords, looked up in one pass over a text. `regex` uses it too.
+aho-corasick = { workspace = true }
 command-seam = { workspace = true }
 etag-write = { workspace = true }
 getrandom = { workspace = true }

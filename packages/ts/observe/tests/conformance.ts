@@ -183,13 +183,11 @@ export const INPUT_KEYS: Record<string, { required: string[]; optional: string[]
   redact: { required: ['text'], optional: REDACTOR },
   redact_json: { required: ['value'], optional: REDACTOR },
   redacted_line: { required: ['line'], optional: REDACTOR },
+  secret_rules: { required: ['dotted'], optional: [] },
   redactor_create: { required: ['extraPatterns'], optional: [] },
   redact_pattern_problem: { required: ['regex'], optional: [] },
   merge_redactions: { required: ['into', 'from'], optional: [] },
 }
-
-/** The sections whose results can depend on the secret rule set (secretlint here). */
-export const RULE_SET_SECTIONS = new Set(['redact', 'redact_json', 'redacted_line'])
 
 /**
  * Throws unless `section` is one this implementation runs and `raw` holds the
@@ -222,12 +220,6 @@ class CaseError extends Error {
   }
 }
 
-/** How a run treats the secret rule set. */
-export interface RunOptions {
-  /** Run the redactor with an empty rule set in place of secretlint. */
-  noRuleSet?: boolean
-}
-
 const strictModel = defineSessionModel({
   harness: z.enum(['alpha', 'beta']),
   host: z.enum(['tmux', 'wezterm']),
@@ -256,7 +248,7 @@ function probe(input: Record<string, unknown>): MachineProbe {
   }
 }
 
-function redactorOptions(input: Record<string, unknown>, opts: RunOptions): RedactorOptions {
+function redactorOptions(input: Record<string, unknown>): RedactorOptions {
   const lint = input['lint']
   const options: RedactorOptions = {
     env: (input['env'] as Record<string, string> | undefined) ?? {},
@@ -269,7 +261,7 @@ function redactorOptions(input: Record<string, unknown>, opts: RunOptions): Reda
     }
   } else if (Array.isArray(lint)) {
     options.lint = async () => lint as RedactionRange[]
-  } else if (lint === null || opts.noRuleSet === true) {
+  } else if (lint === null) {
     options.lint = async () => []
   }
   return options
@@ -324,11 +316,7 @@ function lifecyclePorts(input: Record<string, unknown>): {
   return { ports, emitted, onEnd }
 }
 
-async function value(
-  section: string,
-  input: Record<string, unknown>,
-  opts: RunOptions,
-): Promise<unknown> {
+async function value(section: string, input: Record<string, unknown>): Promise<unknown> {
   switch (section) {
     case 'envelope_parse': {
       const parsed = LogEnvelopeSchema.safeParse(input['line'])
@@ -561,15 +549,19 @@ async function value(
       }
     }
     case 'redact': {
-      const redactor = createRedactor(redactorOptions(input, opts))
+      const redactor = createRedactor(redactorOptions(input))
       return await redactor.redact(input['text'] as string)
     }
+    case 'secret_rules': {
+      const text = (input['dotted'] as string).replaceAll('\u00B7', '')
+      return await createRedactor({ env: {} }).redact(text)
+    }
     case 'redact_json': {
-      const redactor = createRedactor(redactorOptions(input, opts))
+      const redactor = createRedactor(redactorOptions(input))
       return await redactor.redactJson(input['value'])
     }
     case 'redacted_line': {
-      const redactor = createRedactor(redactorOptions(input, opts))
+      const redactor = createRedactor(redactorOptions(input))
       const dir = tempDir()
       try {
         const path = join(dir, 'lines.jsonl')
@@ -747,14 +739,10 @@ function interactive(input: Record<string, unknown>): unknown {
 }
 
 /** Runs one case's input through this package. */
-export async function run(
-  section: string,
-  input: Record<string, unknown>,
-  opts: RunOptions = {},
-): Promise<Outcome> {
+export async function run(section: string, input: Record<string, unknown>): Promise<Outcome> {
   checkInput(section, input)
   try {
-    return { expect: await value(section, input, opts) }
+    return { expect: await value(section, input) }
   } catch (err) {
     if (err instanceof CaseError) return { error: { kind: err.kind } }
     throw err

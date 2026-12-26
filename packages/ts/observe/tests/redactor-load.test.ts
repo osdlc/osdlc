@@ -2,9 +2,9 @@ import { expect, test, vi } from 'vitest'
 
 const gh = 'ghp_aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5'
 
-test('a failed secretlint load fails that call closed and is retried on the next', async () => {
+test('a failed load of the secret rules fails that call closed and is retried on the next', async () => {
   let fail = true
-  vi.doMock('@secretlint/core', async (importOriginal) => {
+  vi.doMock('../src/secret-rules.json', async (importOriginal) => {
     if (fail) throw new Error('EMFILE: too many open files')
     return importOriginal()
   })
@@ -17,6 +17,6 @@ test('a failed secretlint load fails that call closed and is retried on the next
     redactions: { 'redactor-error': 1 },
   })
   fail = false
-  expect((await r.redact(`see ${gh}`)).text).toBe('see [REDACTED:github]')
-  vi.doUnmock('@secretlint/core')
+  expect((await r.redact(`see ${gh}`)).text).toBe('see [REDACTED:github-pat]')
+  vi.doUnmock('../src/secret-rules.json')
 })

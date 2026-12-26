@@ -25,12 +25,13 @@ try {
   const file = join(dir, 'log.jsonl')
   appendJsonl(file, { n: 1 })
   assert.deepEqual(readJsonl(file), [{ n: 1 }])
-  // Loads secretlint from the installed dependencies: a secret only it finds.
+  // Loads the secret rules from the package: a secret only they find.
   const redactor = createRedactor({ env: {} })
-  const secret = 'postgres://app:s3cr3t-pa55@db.internal/prod'
+  // Joined, so no key-shaped literal sits in the source.
+  const secret = `see ${['gl', 'pat-'].join('')}aB3dE5gH7jK9mN1pQ3sT`
   await appendRedactedJsonl(file, { kind: 'x', note: secret }, redactor)
   const [, line] = readJsonl(file)
-  assert.equal(line.note, '[REDACTED:database-connection-string]')
+  assert.equal(line.note, 'see [REDACTED:gitlab-pat]')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

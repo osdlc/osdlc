@@ -77,9 +77,10 @@ wrote.
   the launcher sets.
 - **`ulid`, `ulidx`.** `newSortableId` uses the ULID layout with a prefix, so
   the package needs no ULID dependency.
-- **secretlint** finds secrets by their shape and is built to lint files. The
-  redactor runs its recommended preset as one of four passes, and adds rules for
-  what a log line holds that a file seldom does: `Authorization` and cookie
+- **betterleaks, gitleaks and secretlint** find secrets by their shape and are
+  built to scan files. The redactor runs betterleaks' rules, in an engine of its
+  own, as one of four passes, and adds rules for what a log line holds that a
+  file seldom does: `Authorization` and cookie
   headers, `key=value` assignments, JSON keys named like secrets, and the values
   of secret-named environment variables.
 - **`fast-redact` and pino's `redact` option** blank the values at paths you
@@ -108,10 +109,12 @@ ESM only. Node.js 22 or later. `zod` 4 is a peer dependency:
 the session model takes your own zod schemas, so both must come from one zod.
 The runtime dependencies are `@osdlc/command-seam`, which runs `ps`, `ioreg`,
 `reg` and `git` without a shell, `@osdlc/etag-write`, which writes the
-session record atomically, `@osdlc/tiered-dirs`, which resolves the home
-and cache directories the machine-id cache lives under, and
-`@secretlint/core` with `@secretlint/secretlint-rule-preset-recommend`, which
-the redactor loads on the first text that could hold a secret.
+session record atomically, and `@osdlc/tiered-dirs`, which resolves the home
+and cache directories the machine-id cache lives under.
+
+The redactor's secret rules are data from
+[betterleaks](https://github.com/betterleaks/betterleaks), under the MIT
+license, which ships as `LICENSE-betterleaks`.
 
 ## Entry points
 
@@ -347,8 +350,8 @@ const redactor = createRedactor({ env: { DEPLOY_TOKEN: 'dk-7f3a9c2e11b4' } })
 const { text, redactions } = await redactor.redact(
   'curl -H "Authorization: Bearer dk-7f3a9c2e11b4" https://example.com',
 )
-// text: 'curl -H "Authorization: Bearer [REDACTED:auth-scheme]" https://example.com'
-// redactions: { 'auth-scheme': 1 }
+// text: 'curl -H "Authorization: Bearer [REDACTED:curl-auth-header]" https://example.com'
+// redactions: { 'curl-auth-header': 1 }
 ```
 
 ```ts
@@ -369,11 +372,12 @@ const redactions = await appendRedactedJsonl(
   redactor,
 )
 // The envelope's keys are kept; `output` becomes
-// 'connecting to [REDACTED:database-connection-string]'.
+// 'connecting to postgres://app:[REDACTED:generic-credential-uri]@db.internal/prod'.
 ```
 
-What it finds: secretlint's recommended preset (cloud, chat, package-registry
-and payment provider keys, private keys, connection strings, basic auth),
+What it finds: the shapes in betterleaks' rules (the keys and tokens of some 200
+cloud, chat, package-registry, payment and AI providers, private keys, URL
+credentials),
 PEM and PGP private keys, JWTs, provider API keys, URL passwords, `Authorization`
 and cookie headers, bearer tokens, a value assigned to a secret-named key
 (`DB_PASSWORD=...`, `DB_PASS=...`, `"api_key": "..."`; under a password-like
@@ -464,8 +468,9 @@ see each other's sessions must agree on them.
   `LogSource`, `AgentStatus`, `HookHarness` and `HookEnvelopeField` are closed
   unions: a new value is a breaking change (a minor version while 0.x).
 - **Redaction markers.** A redacted span reads `[REDACTED:<rule>]`. The rule ids
-  are the secretlint rule names without their `@secretlint/secretlint-rule-`
-  prefix; the built-in rules `private-key`, `jwt`, `provider-key`,
+  are the ids of the secret rules in `src/secret-rules.json`, most of them
+  betterleaks' ids (`github-pat`, `aws-access-token`); the built-in rules
+  `private-key`, `jwt`, `provider-key`,
   `connection-password`, `auth-scheme`, `auth-digest`, `cookie`, `bearer`,
   `assigned-secret` and `high-entropy`; `env:<NAME>`; `custom:<id>`; and
   `redactor-error`.
@@ -524,7 +529,7 @@ const result = await runHeadlessSession(ports, async (onSpawn) => {
   `identity` argument is `false`.
 - Commands (`ps`, `ioreg`, `reg`, `git`) run with argument arrays and no shell.
 - The redactor never returns or logs what it matched, only counts. It fails
-  closed: if secretlint cannot load or a pass throws, the whole string is
+  closed: if the secret rules cannot load or a pass throws, the whole string is
   replaced. No built-in regex nests an unbounded quantifier, and each is tested
   to finish a hostile 100 KiB input quickly. An `extraPatterns` regex is checked for the common
   catastrophic shapes when the redactor is built, but it is yours and runs

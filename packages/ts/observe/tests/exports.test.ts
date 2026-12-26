@@ -187,11 +187,11 @@ test('the runtime exports of the hook entry are its functions and constants, no 
   )
 })
 
-test('importing the redact entry does not load secretlint', async () => {
+test('importing the redact entry does not load the secret rules', async () => {
   // The lazy load is what keeps `@osdlc/observe/redact` cheap for a config loader.
   const source = readFileSync(join(PACKAGE_DIR, 'src', 'redactor.ts'), 'utf-8')
-  expect(source).not.toMatch(/^import [^\n]*'@secretlint\//m)
-  expect(source).toContain("import('@secretlint/core')")
+  expect(source).not.toMatch(/^import [^\n]*secret-rules\.json/m)
+  expect(source).toContain("import('./secret-rules.json'")
 })
 
 test('the internal helpers are not exported from any entry', () => {
@@ -334,13 +334,11 @@ test('the README imports the published names', () => {
   expect(blocks).toContain(`from '${PACKAGE_NAME}/hook'`)
 })
 
-test('zod is a peer dependency; command-seam, etag-write, tiered-dirs and secretlint are runtime ones', () => {
+test('zod is a peer dependency; command-seam, etag-write and tiered-dirs are runtime ones', () => {
   expect(Object.keys((MANIFEST['dependencies'] as object | undefined) ?? {})).toEqual([
     '@osdlc/command-seam',
     '@osdlc/etag-write',
     '@osdlc/tiered-dirs',
-    '@secretlint/core',
-    '@secretlint/secretlint-rule-preset-recommend',
   ])
   expect(MANIFEST['peerDependencies']).toEqual({ zod: '^4' })
   expect(MANIFEST['optionalDependencies']).toBeUndefined()

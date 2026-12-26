@@ -2,12 +2,8 @@
 //! JSON before a log writer puts it on disk.
 //!
 //! The passes, the merge rule and failing closed follow the TypeScript twin
-//! (decision D-09 there), with one pass left to the caller: the provider-key
-//! rule set. The twin runs secretlint's recommended preset first; which rule
-//! set this crate will ship (gitleaks' rules or a secretlint port) is not
-//! decided, so a redactor here runs a rule set only when one is given through
-//! [`SecretRules`]. Without one, [`Redactor::has_secret_rules`] is `false`
-//! and the other passes still run.
+//! (decision D-09 there). The first pass is the secret rules, which both read
+//! from the same file (`secret_rules.rs`).
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -17,6 +13,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::pattern::redact_pattern_problem;
+use super::secret_rules::ShippedRules;
 use crate::js::{self, WS};
 
 /// Text that has passed [`Redactor::redact`]. Only the redactor makes one,
@@ -138,8 +135,8 @@ pub type SecretRulesError = Box<dyn std::error::Error + Send + Sync>;
 
 /// The secret-rule pass: provider keys, tokens and other shapes a rule set
 /// knows, found in a text. The analogue of the TypeScript twin's `lint`
-/// option, which stands in for secretlint there. This crate ships no rule
-/// set yet; see the crate README.
+/// option. A redactor runs the rules this crate ships unless
+/// [`RedactorOptions::secret_rules`] gives others.
 ///
 /// Return each match as a [`RedactionRange`] over `text` in UTF-8 bytes,
 /// with the id to report (`[REDACTED:<id>]`). An offset past the end of the
@@ -186,7 +183,7 @@ pub struct RedactorOptions {
     /// Extra patterns, reported as `custom:<id>`. Obviously catastrophic
     /// shapes are rejected at creation; see [`redact_pattern_problem`].
     pub extra_patterns: Vec<ExtraPattern>,
-    /// The secret-rule pass. `None`: no rule set runs.
+    /// Rules to run in place of the ones this crate ships. `None` runs those.
     pub secret_rules: Option<Box<dyn SecretRules>>,
 }
 
@@ -231,7 +228,7 @@ impl RedactorOptions {
         self
     }
 
-    /// Runs `rules` as the secret-rule pass.
+    /// Runs `rules` as the secret-rule pass, in place of the ones this crate ships.
     #[must_use]
     pub fn secret_rules(mut self, rules: impl SecretRules + 'static) -> Self {
         self.secret_rules = Some(Box::new(rules));
@@ -473,7 +470,7 @@ static GROUP_RULES: LazyLock<Vec<GroupRule>> = LazyLock::new(|| {
             Trim::None,
             Check::None,
         ),
-        // Provider API keys the preset's strict shapes can miss.
+        // Provider API keys the secret rules' strict shapes can miss.
         GroupRule::new(
             "provider-key",
             &format!(
@@ -661,7 +658,8 @@ fn is_digits(v: &str) -> bool {
     !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn shannon_entropy(s: &str) -> f64 {
+/// Shannon entropy of `s`, in bits for each character.
+pub(super) fn shannon_entropy(s: &str) -> f64 {
     let mut freq: Vec<(char, u32)> = Vec::new();
     for ch in s.chars() {
         match freq.iter_mut().find(|(c, _)| *c == ch) {
@@ -1082,7 +1080,7 @@ fn merge_ranges(mut ranges: Vec<RedactionRange>) -> Vec<RedactionRange> {
 pub struct Redactor {
     env_values: Vec<(String, String)>,
     custom: Vec<(String, Regex)>,
-    secret_rules: Option<Box<dyn SecretRules>>,
+    secret_rules: Box<dyn SecretRules>,
 }
 
 impl fmt::Debug for Redactor {
@@ -1093,8 +1091,7 @@ impl fmt::Debug for Redactor {
                 "custom",
                 &self.custom.iter().map(|(r, _)| r).collect::<Vec<_>>(),
             )
-            .field("secret_rules", &self.secret_rules.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -1137,16 +1134,8 @@ impl Redactor {
         Ok(Self {
             env_values,
             custom,
-            secret_rules: opts.secret_rules,
+            secret_rules: opts.secret_rules.unwrap_or_else(|| Box::new(ShippedRules)),
         })
-    }
-
-    /// Whether a secret-rule pass runs. `false` for a redactor built without
-    /// [`RedactorOptions::secret_rules`]: provider keys are then caught only
-    /// by the built-in rules (JWTs, `sk-` and AWS access key ids), by
-    /// secret-named environment values and by extra patterns.
-    pub fn has_secret_rules(&self) -> bool {
-        self.secret_rules.is_some()
     }
 
     /// Replaces each secret in `text` with `[REDACTED:<rule>]`. When a pass
@@ -1163,26 +1152,18 @@ impl Redactor {
     }
 
     fn try_redact(&self, text: &str) -> Option<RedactedText> {
-        let mut ranges = match &self.secret_rules {
-            Some(rules) => {
-                let mut found = rules.ranges(text).ok()?;
-                // As a JavaScript slice reads them: an offset past the end is the end.
-                for r in &mut found {
-                    r.start = r.start.min(text.len());
-                    r.end = r.end.min(text.len());
-                }
-                let valid = found.iter().all(|r| {
-                    r.start <= r.end
-                        && text.is_char_boundary(r.start)
-                        && text.is_char_boundary(r.end)
-                });
-                if !valid {
-                    return None;
-                }
-                found
-            }
-            None => Vec::new(),
-        };
+        let mut ranges = self.secret_rules.ranges(text).ok()?;
+        // As a JavaScript slice reads them: an offset past the end is the end.
+        for r in &mut ranges {
+            r.start = r.start.min(text.len());
+            r.end = r.end.min(text.len());
+        }
+        let valid = ranges.iter().all(|r| {
+            r.start <= r.end && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
+        });
+        if !valid {
+            return None;
+        }
         builtin_ranges(text, &mut ranges);
         for (value, rule) in &self.env_values {
             for (at, _) in text.match_indices(value.as_str()) {

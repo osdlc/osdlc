@@ -10942,7 +10942,7 @@
       ]
     },
     "redact": {
-      "description": "Text redacted by the built-in rules, the PEM pass, env values and custom patterns: the text with [REDACTED:<rule>] markers and the count per rule. lint replaces the secret rule set: null for none, \"throw\" for one that fails, or the ranges it reports.",
+      "description": "Text redacted by the secret rules, the built-in rules, the PEM pass, env values and custom patterns: the text with [REDACTED:<rule>] markers and the count per rule. lint replaces the secret rule set: null for none, \"throw\" for one that fails, or the ranges it reports.",
       "cases": [
         {
           "name": "plain prose is kept",
@@ -10994,9 +10994,9 @@
             "text": "id AKIAABCDEFGHIJKLMNOP done"
           },
           "expect": {
-            "text": "id [REDACTED:provider-key] done",
+            "text": "id [REDACTED:aws-access-token] done",
             "redactions": {
-              "provider-key": 1
+              "aws-access-token": 1
             }
           }
         },
@@ -11006,13 +11006,10 @@
             "text": "postgres://user:hunter2pass@db.local:5432/app"
           },
           "expect": {
-            "text": "[REDACTED:database-connection-string]",
+            "text": "postgres://user:[REDACTED:generic-credential-uri]@db.local:5432/app",
             "redactions": {
-              "database-connection-string": 1
+              "generic-credential-uri": 1
             }
-          },
-          "skip": {
-            "rust": "the secret rule set is not chosen yet (gitleaks or a secretlint port)"
           }
         },
         {
@@ -11666,13 +11663,10 @@
             "text": "mysql://admin:Sup3rS3cretPassw0rd@host/db"
           },
           "expect": {
-            "text": "[REDACTED:database-connection-string]",
+            "text": "mysql://admin:[REDACTED:generic-credential-uri]@host/db",
             "redactions": {
-              "database-connection-string": 1
+              "generic-credential-uri": 1
             }
-          },
-          "skip": {
-            "rust": "the secret rule set is not chosen yet (gitleaks or a secretlint port)"
           }
         },
         {
@@ -13874,6 +13868,5715 @@
           "expect": {
             "result": {
               "a": 1
+            }
+          }
+        }
+      ]
+    },
+    "secret_rules": {
+      "description": "One made-up sample for each secret rule, redacted by every pass. dotted is the text with a middle dot (U+00B7) after every 8 characters: take the dots out. A rule's case is named after it. Another rule's range may hide its id in the result.",
+      "cases": [
+        {
+          "name": "1password-secret-key",
+          "input": {
+            "dotted": "A3-QF56G·R-QI8ODV·-M8QEW-C·QRV6-CCH·QG-DVH2U·"
+          },
+          "expect": {
+            "text": "[REDACTED:1password-secret-key]",
+            "redactions": {
+              "1password-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "1password-service-account-token",
+          "input": {
+            "dotted": "ops_eyJT·g7q1W8Kq·N4XOJl1O·8qlHUN1V·2ZDDE7qm·MNJpAYAT·6kXzPQqI·AScNVXiP·xwzxf6n6·JAdeqPRr·qG2CDh2k·motHRJbn·ZsSNyghP·FF6F5xhY·1FU3B5cG·tfOBQ74B·mN6wO21T·NTxOHrlV·TqVbL6CD·pGvbrhRH·1vQvm5KL·ptn5D8QP·W2laaBIn·cOaAHBtm·dWz0wT6V·DzHtx5Lh·0pvWMGnk·nNjGWRTe·5MsnDOOB·YILthW9N·u83je1yK·QGb9awy1·o4J=="
+          },
+          "expect": {
+            "text": "[REDACTED:1password-service-account-token]",
+            "redactions": {
+              "1password-service-account-token": 1
+            }
+          }
+        },
+        {
+          "name": "abuseipdb-api-key.1",
+          "input": {
+            "dotted": "AbUSeIPd·bI7'\t\",\"·\re3B5Bca·DAe9d2e6·DAaa49EB·328b82cB·6DddeaAE·D2a7aaCd·DfF6f0Ed·42AdB9cA·546de0b3·EBBa050F·2\r"
+          },
+          "expect": {
+            "text": "AbUSeIPdbI7'\t\",\"\r[REDACTED:abuseipdb-api-key.1]\r",
+            "redactions": {
+              "abuseipdb-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "adafruit-api-key",
+          "input": {
+            "dotted": "aDafRuiT·m'\"'||=\n·`W2CW9ty·smAJ2XLz·bNASmTwj·QJ6Hrp9t·K "
+          },
+          "expect": {
+            "text": "aDafRuiTm'\"'||=\n`[REDACTED:adafruit-api-key] ",
+            "redactions": {
+              "adafruit-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "adobe-client-secret",
+          "input": {
+            "dotted": "p8e-6joo·A0n5CeGI·B5zq27AY·u0U1g6nF·ZqPS\""
+          },
+          "expect": {
+            "text": "[REDACTED:adobe-client-secret]\"",
+            "redactions": {
+              "adobe-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "age-secret-key",
+          "input": {
+            "dotted": "AGE-SECR·ET-KEY-1·8XUSZHCN·XEXRW5NL·H5GLXELS·LH5DH9JN·L0EJYXGN·4SNUT06U·NDT9EE5F·03"
+          },
+          "expect": {
+            "text": "[REDACTED:age-secret-key]",
+            "redactions": {
+              "age-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "aikido-ci-token",
+          "input": {
+            "dotted": "AIK_CI_K·IfhDbzUw·HxPmdNs3·nGO2t"
+          },
+          "expect": {
+            "text": "[REDACTED:aikido-ci-token]",
+            "redactions": {
+              "aikido-ci-token": 1
+            }
+          }
+        },
+        {
+          "name": "aikido-client-secret",
+          "input": {
+            "dotted": "AIK_SECR·ET_4JhI3·TpgZJuc9·BvkCxQ6o·cyY18xmD·buIGT4jB·Zx3xAcJR·AzhO4Ega·wywwTAOK·1eB\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:aikido-client-secret]\\n",
+            "redactions": {
+              "aikido-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "airtable-api-key",
+          "input": {
+            "dotted": "naMe \t =· 'aIRTAB·LE\" \t\n\"V·AlUE  =>·\t \tCqYIk·0tKTMR1d·dUmi"
+          },
+          "expect": {
+            "text": "naMe \t = 'aIRTABLE\" \t\n\"VAlUE  =>\t \t[REDACTED:airtable-api-key]",
+            "redactions": {
+              "airtable-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "airtable-oauth-token",
+          "input": {
+            "dotted": "AirtabLe·||\tXydCi·P94kRlXg·jp7mb.V1·.wTi21aQ·vCX.ae0c·2C3F540D·Ca2b4C30·\t"
+          },
+          "expect": {
+            "text": "AirtabLe||\t[REDACTED:airtable-oauth-token]\t",
+            "redactions": {
+              "airtable-oauth-token": 1
+            }
+          }
+        },
+        {
+          "name": "airtable-personnal-access-token",
+          "input": {
+            "dotted": "airtable· patOt6i·9VZYIqyk·qP.2d69d·1a7a156f·55f04db8·aeb265e4·d701a460·d6f05442·07e61d4b·8c583463·ff9"
+          },
+          "expect": {
+            "text": "airtable [REDACTED:airtable-personnal-access-token]",
+            "redactions": {
+              "airtable-personnal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "aiven-auth-token",
+          "input": {
+            "dotted": "aiVEN ja·1Z4jTvDM·Dszn7jk7·CtVPcrn8·SNafo2IR·jtK2Gm2f·fxXv5gf2·j3AA5Msf·lAD8NEWY·otrmTVwc·amaOXX8e·uRjUclBP·zDqfHfUy·UN7p3RlM·0DGBUAug·QFKzqBXe·zkM0dZh3·LYvSeyc4·ic7W200v·Ab8k5aCo·zf3ZMVFw·JMWeDwlX·TuywT3Ue·xtfLCsO6·chNy5LZj·fs20S3oi·PbphVhpP·DhYFObmb·IK1bQUjt·Fw3cLZyB·xMEDF1xt·LfZoTWmK·xYXdzGas·1D22omOu·io5J3yxX·WWP04c3t·uInHijcC·21ydNYyP·CuRuRsPw·u1zkZ0Ad·kKFFepd0·mr4ayB5J·Faj0CZuq·R6eg1BJe·lNISnAnv·Kc5Nl1bB·Ko94GxPy·1y'"
+          },
+          "expect": {
+            "text": "aiVEN [REDACTED:aiven-auth-token]'",
+            "redactions": {
+              "aiven-auth-token": 1
+            }
+          }
+        },
+        {
+          "name": "algolia-api-key",
+          "input": {
+            "dotted": "aLGOlIa6·Db\n\r||\"\r·\rz4DXmij·7yjGiTlY·ayY3uP1C·VzKV6D77·p"
+          },
+          "expect": {
+            "text": "aLGOlIa6Db\n\r||\"\r\r[REDACTED:algolia-api-key]",
+            "redactions": {
+              "algolia-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "alibaba-secret-key",
+          "input": {
+            "dotted": "alibaba ·secretk\n·\n::=7YnT·IC4ZEyZI·nh4UXYUB·zDmb9qVh·dm\\r"
+          },
+          "expect": {
+            "text": "alibaba secretk\n\n:[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "alibaba-sts-access-key-secret",
+          "input": {
+            "dotted": "alIYuND7·5\t\t\r=>\"=·7dJleTkn·zQCa2J6l·Gto3VlbH·ARYQk5f"
+          },
+          "expect": {
+            "text": "alIYuND75\t\t\r=>\"=[REDACTED:alibaba-sts-access-key-secret]",
+            "redactions": {
+              "alibaba-sts-access-key-secret": 1
+            }
+          }
+        },
+        {
+          "name": "alibaba-sts-security-token",
+          "input": {
+            "dotted": "key\r ||\"·\"CaisInH·7Ws8hZBd·EEUpRz6v·38bk "
+          },
+          "expect": {
+            "text": "key\r ||\"\"[REDACTED:alibaba-sts-security-token] ",
+            "redactions": {
+              "alibaba-sts-security-token": 1
+            }
+          }
+        },
+        {
+          "name": "amplitude-secret-key",
+          "input": {
+            "dotted": "amPLITUD·e\r\r\racCe·SSG\r197f·C2Fbc1Ab·8C11e63c·A9411E18·6FE1"
+          },
+          "expect": {
+            "text": "amPLITUDe\r\r\racCeSSG\r[REDACTED:amplitude-secret-key]",
+            "redactions": {
+              "amplitude-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "anthropic-admin-api-key",
+          "input": {
+            "dotted": "sk-ant-a·dmin01-2·JyjYXNwL·5UOtCPk3·Mb3TrNam·gbVqtUmO·yxYx1btN·5eumJb5V·118OKWvW·7zPnl74y·RzZ3nzQb·NMccrQE4·P3JNAB5t·dNK3AA\\'·"
+          },
+          "expect": {
+            "text": "[REDACTED:anthropic-admin-api-key]\\'",
+            "redactions": {
+              "anthropic-admin-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "anthropic-api-key",
+          "input": {
+            "dotted": "sk-ant-a·pi03-UUn·Qm8AbuQg·63q0WSjt·SzbMaJlB·xOgDhSyy·t0QquAkm·ij2UBwL7·k0Q0zCPa·IMJ4sEpk·mNeOXbNs·TVgjUTQd·1XCaGYzg·iWAA"
+          },
+          "expect": {
+            "text": "[REDACTED:anthropic-api-key]",
+            "redactions": {
+              "anthropic-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "anthropic-oauth-access-token",
+          "input": {
+            "dotted": "sk-ant-o·at01-t0u·QgEtczle·Q3qHfdgq·5uKfOG5E·RGNsBNAC·BXRQRe5d·wvkOAWqj·pEyqkuk6·1WXB0AY0·hGSa51DL·3780i4mI·T1XdKv2Y·\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:anthropic-oauth-access-token]\\r",
+            "redactions": {
+              "anthropic-oauth-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "anthropic-oauth-refresh-token",
+          "input": {
+            "dotted": "sk-ant-o·rt01-rD3·cIRtSAOr·MmcWwh0n·YSGvZTsV·YH0n2QjL·IBnh6ivd·uBudkelc·yM8z2cyT·C6VbkbPN·TLhjYULb·vnGV2eou·QTeKqfCv·wm6DvX\\n·"
+          },
+          "expect": {
+            "text": "[REDACTED:anthropic-oauth-refresh-token]\\n",
+            "redactions": {
+              "anthropic-oauth-refresh-token": 1
+            }
+          }
+        },
+        {
+          "name": "apify-api-token",
+          "input": {
+            "dotted": "apify_ap·i_OuJBYa·MfC5PuxF·rhOhSr4S·iVkS0Ram·JXmGn"
+          },
+          "expect": {
+            "text": "[REDACTED:apify-api-token]",
+            "redactions": {
+              "apify-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "apollo-api-key.1",
+          "input": {
+            "dotted": "ApOLLOrD·\t\r':::=\r·\" eSGekx·I1kwckQU·q5h8wg7c·'"
+          },
+          "expect": {
+            "text": "ApOLLOrD\t\r':::=\r\" [REDACTED:apollo-api-key.1]'",
+            "redactions": {
+              "apollo-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "artifactory-api-key",
+          "input": {
+            "dotted": "AKCpF0NC·98vUDVZs·wjlhqzSU·FkRmbTQd·FN9LxgQY·n0fuqKBb·GQRGec6G·aEsqJTm5·qrGNs2wb·P"
+          },
+          "expect": {
+            "text": "[REDACTED:artifactory-api-key]",
+            "redactions": {
+              "artifactory-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "artifactory-reference-token",
+          "input": {
+            "dotted": "cmVmdCQ0·yT6YopXF·jFZnq1AR·e178WrrO·V6wqvHRv·vdM51R2R·yGlmHaFz·nkPvYeSX·"
+          },
+          "expect": {
+            "text": "[REDACTED:artifactory-reference-token]",
+            "redactions": {
+              "artifactory-reference-token": 1
+            }
+          }
+        },
+        {
+          "name": "asaas-api-token",
+          "input": {
+            "dotted": "$aact_hm·lg_QsJl6·ugJgKtEn·9tllyZe0·v"
+          },
+          "expect": {
+            "text": "[REDACTED:asaas-api-token]",
+            "redactions": {
+              "asaas-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "asana-client-id",
+          "input": {
+            "dotted": "AsAnAS\r:·19487499·92485146·\\R"
+          },
+          "expect": {
+            "text": "AsAnAS\r:[REDACTED:asana-client-id]\\R",
+            "redactions": {
+              "asana-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "asana-client-secret",
+          "input": {
+            "dotted": "NAmE\":\t\t·\t'aSana:·d:T\"\t\t ,·  vAlue\t·\t\t: \t \"d·bsC0mPUE·Xq7kHTTP·oD6MQmuE·crfUfbb"
+          },
+          "expect": {
+            "text": "NAmE\":\t\t\t'aSana:d:T\"\t\t ,  vAlue\t\t\t: \t \"[REDACTED:asana-client-secret]",
+            "redactions": {
+              "asana-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "assemblyai-api-key",
+          "input": {
+            "dotted": "keY \t= a·SsEMbLYA·i:c'\t\n\"v·aLue\t=>N·J4ytbwSS·KupdULfz·1W5lQqTZ·Trs0Uue ·"
+          },
+          "expect": {
+            "text": "keY \t= aSsEMbLYAi:c'\t\n\"vaLue\t=>[REDACTED:assemblyai-api-key] ",
+            "redactions": {
+              "assemblyai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "atlassian-api-token",
+          "input": {
+            "dotted": "ATATAsL3·pK80WU7Z·Vph66fPC·HIGdiSE9·1itab0pp·cuiKqqBp·3JDaqboy·3k5hGwDT·tzvY6DR7·t2LYJ6gc·RTatb20e·zT7m7GZY·DYtqRjGM·5qWNgBCp·BT9JfpaY·TxIBMeXZ· "
+          },
+          "expect": {
+            "text": "[REDACTED:atlassian-api-token] ",
+            "redactions": {
+              "atlassian-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "auth0-client-secret.1",
+          "input": {
+            "dotted": "aUTh0CLI·ENtSECre·tZ4:=\"PH·vGvxtwlZ·q9lQP2yp·HoVebAFu·BSqb5pqQ·Ue8pAZAU·RPia04To·0NKVsd6N·P8KWT36K·)"
+          },
+          "expect": {
+            "text": "aUTh0CLIENtSECretZ4:=\"[REDACTED:auth0-client-secret.1])",
+            "redactions": {
+              "auth0-client-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "authress-service-client-access-key",
+          "input": {
+            "dotted": "SCAutH_n·xggB.qoC·Qp.aCc_P·uMCaVqso·s.dQjRYO·kuZffnLm·oX5FoDm0·pUjdtb8m·5"
+          },
+          "expect": {
+            "text": "[REDACTED:authress-service-client-access-key]",
+            "redactions": {
+              "authress-service-client-access-key": 1
+            }
+          }
+        },
+        {
+          "name": "aws-access-token",
+          "input": {
+            "dotted": "A3T45NSS·VYJOGGBB·CZRO"
+          },
+          "expect": {
+            "text": "[REDACTED:aws-access-token]",
+            "redactions": {
+              "aws-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "aws-amazon-bedrock-api-key-long-lived",
+          "input": {
+            "dotted": "ABSKDXQk·q42WSnLB·3NSDbLbJ·xCEuWLHT·ZVXzSIrR·YQJ250pm·FQCuOzer·YU3fLdqh·JxZMWRGN·JT9DMF24·HR6pyfkE·j2811a8I·DYq49XRG·rxBLlktj·rLp=\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:aws-amazon-bedrock-api-key-long-lived]\\\"",
+            "redactions": {
+              "aws-amazon-bedrock-api-key-long-lived": 1
+            }
+          }
+        },
+        {
+          "name": "aws-amazon-bedrock-api-key-short-lived",
+          "input": {
+            "dotted": "bedrock-·api-key-·YmVkcm9j·ay5hbWF6·b25hd3Mu·Y29t"
+          },
+          "expect": {
+            "text": "[REDACTED:aws-amazon-bedrock-api-key-short-lived]",
+            "redactions": {
+              "aws-amazon-bedrock-api-key-short-lived": 1
+            }
+          }
+        },
+        {
+          "name": "aws-secret-access-key",
+          "input": {
+            "dotted": "keyWY\n\n ·,=bCQvyL·EdmsSmYG·ESq8Ggpu·dRwN2Yil·V9ThvkUC·wb"
+          },
+          "expect": {
+            "text": "keyWY\n\n ,=[REDACTED:aws-secret-access-key]",
+            "redactions": {
+              "aws-secret-access-key": 1
+            }
+          }
+        },
+        {
+          "name": "azure-ad-client-secret",
+          "input": {
+            "dotted": "vQ28Q~P6·Wlknvwo5·IHWrKkNx·nBDbmAA3·VxorQ"
+          },
+          "expect": {
+            "text": "[REDACTED:azure-ad-client-secret]",
+            "redactions": {
+              "azure-ad-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "azure-app-configuration-connection-string",
+          "input": {
+            "dotted": "enDPoINT·=HttPs:/·/wzF2N5D·R.azCOnf·ig.io;id·=hdOSWY;·secreT=u·uVtrGONB·kaqFDDlz·N0TYF1BE·qwi1FhLN·Uxj1"
+          },
+          "expect": {
+            "text": "enDPoINT=HttPs://wzF2N5DR.azCOnfig.io;id=hdOSWY;secreT=[REDACTED:azure-app-configuration-connection-string]",
+            "redactions": {
+              "azure-app-configuration-connection-string": 1
+            }
+          }
+        },
+        {
+          "name": "azure-servicebus-connection-string",
+          "input": {
+            "dotted": "endPoiNt·=Sb://Hy·ObGZGP.S·ERviCEbu·S.WiNDow·S.NEt/;s·haReDaCc·eSskeyNA·me=NZ;Sh·ARedACce·sskeY=4x·zdeOx0bJ·zTQVmK1S·XYNvSeNO·E7JxY3Ud·k;ENtITY·PaTh=qiZ·W"
+          },
+          "expect": {
+            "text": "[REDACTED:azure-servicebus-connection-string]",
+            "redactions": {
+              "azure-servicebus-connection-string": 1
+            }
+          }
+        },
+        {
+          "name": "azure-storage-account-key",
+          "input": {
+            "dotted": "AccOuNTK·EY   abq·bOrj4rsj·UEGdtRaJ·22zhS6Ez·LWAoOfq0·nh2HEdCC·iEcj5cxj·o18jS6AN·nHYZy0sJ·ymFpAWBC·DCsf25Fj·5bR=="
+          },
+          "expect": {
+            "text": "AccOuNTKEY   [REDACTED:azure-storage-account-key]",
+            "redactions": {
+              "azure-storage-account-key": 1
+            }
+          }
+        },
+        {
+          "name": "beamer-api-token",
+          "input": {
+            "dotted": "bEaMerC\t·' ?=''b_·nhXVM4DF·fkmkPeC1·F0KiQ5I7·LKSDjwDF·x5vzNwud·mSsP\\r"
+          },
+          "expect": {
+            "text": "bEaMerC\t' ?=''[REDACTED:beamer-api-token]\\r",
+            "redactions": {
+              "beamer-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "bitbucket-client-id",
+          "input": {
+            "dotted": "bITBUcKE·t :\r'I90·R06MmliI·REflHaXo·HF6zziwi·bIaNo'"
+          },
+          "expect": {
+            "text": "bITBUcKEt :\r'[REDACTED:bitbucket-client-id]'",
+            "redactions": {
+              "bitbucket-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "bitbucket-client-secret",
+          "input": {
+            "dotted": "nAmE'\t: · \t\"bITBU·CKetPV'\t· , VAlUe· \t=  'jC·3T7bg8Pg·xlhYZxds·fj7nL2ji·rTzZwlTS·BXVv73yp·MWeWb8Mq·GincllJi·RUMQM1"
+          },
+          "expect": {
+            "text": "nAmE'\t:  \t\"bITBUCKetPV'\t , VAlUe \t=  '[REDACTED:bitbucket-client-secret]",
+            "redactions": {
+              "bitbucket-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "bitbucket-data-center-token",
+          "input": {
+            "dotted": "BBDC-pFI·eUIbDmip·3kBOagCL·9M5x9i6t·xDuoX12j·J42dfxYL·2UQDt4cS·5qyY`"
+          },
+          "expect": {
+            "text": "[REDACTED:bitbucket-data-center-token]`",
+            "redactions": {
+              "bitbucket-data-center-token": 1
+            }
+          }
+        },
+        {
+          "name": "bitly-access-token",
+          "input": {
+            "dotted": "bItlY\n\rs·ecRETJ7B·480bcd90·6d2B21A2·CCddF1E9·ba9a4Fcb·7b202d"
+          },
+          "expect": {
+            "text": "bItlY\n\rsecRETJ[REDACTED:bitly-access-token]",
+            "redactions": {
+              "bitly-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "bitrise-access-token",
+          "input": {
+            "dotted": "BITrISE_·perSOnAl·-__tOkEn· '\r= lje·e5tONgMJ·yEkRaDOY·rc5rVzWc·5e0aw5dC·UvvdCNoW·UA4yDs38·gDXldmnu·1zf\""
+          },
+          "expect": {
+            "text": "BITrISE_perSOnAl-__tOkEn '\r= [REDACTED:bitrise-access-token]\"",
+            "redactions": {
+              "bitrise-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "bittrex-access-key",
+          "input": {
+            "dotted": "  \"BItTr·eXM\t  :\t·  \n clIe·NT\t: \r\n\t·\t\t \"SecR·EtVaLue\"·  =>\t \t\r·\n\t`WcEsN·fU7M4u29·0DUQaNZ6·XDPxLGMK·Jss\\\""
+          },
+          "expect": {
+            "text": "  \"BItTreXM\t  :\t  \n clIeNT\t: \r\n\t\t\t \"SecREtVaLue\"  =>\t \t\r\n\t`[REDACTED:bittrex-access-key]\\\"",
+            "redactions": {
+              "bittrex-access-key": 1
+            }
+          }
+        },
+        {
+          "name": "box-api-access-token",
+          "input": {
+            "dotted": "box_ BoX·>\t\nrwrQs·7IPAPu0M·sWhGFF9N·x4E0l4xv·lEm;"
+          },
+          "expect": {
+            "text": "box_ BoX>\t\n[REDACTED:box-api-access-token];",
+            "redactions": {
+              "box-api-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "brave-search-api-key",
+          "input": {
+            "dotted": "BSAgo4v7·E7ACVwcr·iosms1pZ·vC2X"
+          },
+          "expect": {
+            "text": "[REDACTED:brave-search-api-key]",
+            "redactions": {
+              "brave-search-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "browserstack-access-key.1",
+          "input": {
+            "dotted": "brOwSErS·tacK_KEY·Zlm\t\"\n>8·ZPhWrsLF·ppOD33xF·514\\`"
+          },
+          "expect": {
+            "text": "brOwSErStacK_KEYZlm\t\"\n>[REDACTED:browserstack-access-key.1]\\`",
+            "redactions": {
+              "browserstack-access-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "buildkite-service-token",
+          "input": {
+            "dotted": "bkpat_bz·IniObAz5·yduLVTKl·th1KEDub·LK1dJ42e·SwEQ22lC·22uqrsNE·vLmF$"
+          },
+          "expect": {
+            "text": "[REDACTED:buildkite-service-token]$",
+            "redactions": {
+              "buildkite-service-token": 1
+            }
+          }
+        },
+        {
+          "name": "buildkite-user-access-token",
+          "input": {
+            "dotted": "bkua_som·yjli231b·yihg6649·gu0ny81t·tdx2ovca·4a8x9zvm·0ugsjwz1·5n"
+          },
+          "expect": {
+            "text": "[REDACTED:buildkite-user-access-token]",
+            "redactions": {
+              "buildkite-user-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "cal-api-key",
+          "input": {
+            "dotted": "cal_live·_42ba091·4be5f504·3799d557·e68c75ba·5"
+          },
+          "expect": {
+            "text": "[REDACTED:cal-api-key]",
+            "redactions": {
+              "cal-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "canadian-digital-service-notify-api-key",
+          "input": {
+            "dotted": "ApIKeY-v·1\t GCNTf·y-9YpZUh·eCoSJqeL·oE10wpCQ·6-535aeE·ac-bf7A-·8DDb-d5a·2-83140f·34b84A-d·6dafaa4-·c665-caF·E-a60d-C·4382864d·3E6"
+          },
+          "expect": {
+            "text": "[REDACTED:canadian-digital-service-notify-api-key]",
+            "redactions": {
+              "canadian-digital-service-notify-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "canva-client-secret",
+          "input": {
+            "dotted": "cnvcaLIs·AIq9F4aZ·If8frlRV·mnwaeQUD·qP5XgV5i·z52mZzE1·uwKAHT5c·"
+          },
+          "expect": {
+            "text": "[REDACTED:canva-client-secret]",
+            "redactions": {
+              "canva-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "cartesia-api-key.1",
+          "input": {
+            "dotted": "sk_car_1·zKoMkalh·UAoPRh1Z·9LC\\`"
+          },
+          "expect": {
+            "text": "[REDACTED:cartesia-api-key.1]\\`",
+            "redactions": {
+              "cartesia-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "cerebras-api-key",
+          "input": {
+            "dotted": "Csk-0f0S·JRzgGN9j·k3YSqDll·tQUlRLBZ·s7rAs2YS·F3n3pirh·j2Ld"
+          },
+          "expect": {
+            "text": "[REDACTED:cerebras-api-key]",
+            "redactions": {
+              "cerebras-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "checkout-secret-key",
+          "input": {
+            "dotted": "cHEcKoUt·Tq\t?=sK_·E782Edcf·-4a0b-Df·a9-0e0D-·FE0C7b0A·Bb3A'"
+          },
+          "expect": {
+            "text": "cHEcKoUtTq\t?=[REDACTED:checkout-secret-key]'",
+            "redactions": {
+              "checkout-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "circleci-personal-token",
+          "input": {
+            "dotted": "CCIPAT_2·CsguPsZM·08xN345l·6WGxy_oq·m6ynj86u·pgyemh7j·zludbkpn·29z9x48x·3sacl8"
+          },
+          "expect": {
+            "text": "[REDACTED:circleci-personal-token]",
+            "redactions": {
+              "circleci-personal-token": 1
+            }
+          }
+        },
+        {
+          "name": "circleci-project-token",
+          "input": {
+            "dotted": "KEy=\t\t\"c·IRcLEci8·D'\n\t vaL·uE' => \"·3becccfA·cE4b2BEE·9d0Cf613·bCCD4fFF·4866cF1c·"
+          },
+          "expect": {
+            "text": "KEy=\t\t\"cIRcLEci8D'\n\t vaLuE' => \"[REDACTED:circleci-project-token]",
+            "redactions": {
+              "circleci-project-token": 1
+            }
+          }
+        },
+        {
+          "name": "cisco-meraki-api-key",
+          "input": {
+            "dotted": "MERAKIF2·\"',87bfa·044950a8·59b4304b·8f44f5e8·bb436a84·3b3\\\""
+          },
+          "expect": {
+            "text": "MERAKIF2\"',[REDACTED:cisco-meraki-api-key]\\\"",
+            "redactions": {
+              "cisco-meraki-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "civo-api-key",
+          "input": {
+            "dotted": "NAme=>\tC·IVO:5E:N·\t\"VaLuE ·=\t\t 75Jn·OjeeHR4r·5yfiQVWS·OrtSQP03·IXY6gPwm·kKWO2Diz·LT1Ykc\\r·"
+          },
+          "expect": {
+            "text": "NAme=>\tCIVO:5E:N\t\"VaLuE =\t\t [REDACTED:civo-api-key]\\r",
+            "redactions": {
+              "civo-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "clerk-secret-key",
+          "input": {
+            "dotted": "cLerK7||· Sk_TESt·_DCbYBET·WtMP5rpf·M7G3FXs6·rqJNlHvp·A\\r"
+          },
+          "expect": {
+            "text": "cLerK7|| [REDACTED:clerk-secret-key]\\r",
+            "redactions": {
+              "clerk-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "clickhouse-cloud-api-secret-key",
+          "input": {
+            "dotted": "4b1dtkxm·0FpjEEM3·iDYjOOOr·i4GAlhkD·j0JCH8Zu·pK"
+          },
+          "expect": {
+            "text": "[REDACTED:clickhouse-cloud-api-secret-key]",
+            "redactions": {
+              "clickhouse-cloud-api-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "clickup-personal-api-token",
+          "input": {
+            "dotted": "cLICKUpN·\"\r'=`\tpK·_2088953·8_fg4TiQ·aVMsvLbd·dk54UsLw·ma1M5BEZ·r7\\R"
+          },
+          "expect": {
+            "text": "cLICKUpN\"\r'=`\t[REDACTED:clickup-personal-api-token]\\R",
+            "redactions": {
+              "clickup-personal-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "clojars-api-token",
+          "input": {
+            "dotted": "cLojARS_·PmZFTTXN·5GNBLa9q·2HmSUd8H·bhrKN1Ie·UC84bw2G·f4buIreU·g4Yd4Ci7·b0ur"
+          },
+          "expect": {
+            "text": "[REDACTED:clojars-api-token]",
+            "redactions": {
+              "clojars-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "cloudflare-api-key.1",
+          "input": {
+            "dotted": "ClOuDflA·RECe\n > · litcAty·9wvEETxT·f3AP2cD6·1nKkLpeO·FX7zHrqk·A"
+          },
+          "expect": {
+            "text": "ClOuDflARECe\n >  [REDACTED:cloudflare-api-key.1]",
+            "redactions": {
+              "cloudflare-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "cloudflare-api-key.2",
+          "input": {
+            "dotted": "cfat_Zwb·M7A2ku1n·BqqoFFLO·WqEZ237n·iJS2ihwU·a2emk6d7·e9063\r"
+          },
+          "expect": {
+            "text": "[REDACTED:cloudflare-api-key.2]\r",
+            "redactions": {
+              "cloudflare-api-key.2": 1
+            }
+          }
+        },
+        {
+          "name": "cloudflare-global-api-key",
+          "input": {
+            "dotted": "cloUdfLa·reERO\t\r:·\rdB1f743·CCcdDa0d·fBaF60Af·d42b8883·eB18DF`"
+          },
+          "expect": {
+            "text": "cloUdfLareERO\t\r:\r[REDACTED:cloudflare-global-api-key]`",
+            "redactions": {
+              "cloudflare-global-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "cloudflare-origin-ca-key",
+          "input": {
+            "dotted": "v1.0-2a3·76ec0fc9·5bea5085·e03eb-71·fee1e734·c8345a3a·5112d780·7e9ba853·4f4c10c4·56b95961·4d512f1f·3d8fa6cb·2a9eda32·5ca6d720·0f8f431b·1fd015fc·5f18de18·4993abb5·e45dd84a·1844801a·9f38b54f·e6437994·\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:cloudflare-origin-ca-key]\\r",
+            "redactions": {
+              "cloudflare-origin-ca-key": 1
+            }
+          }
+        },
+        {
+          "name": "cloudinary-api-secret",
+          "input": {
+            "dotted": "cLoUdInA·rYPRivAt·E\rZ\rWKoi·VsgEXCDM·0DIccrZt·S2dvhf94·YhHz"
+          },
+          "expect": {
+            "text": "cLoUdInArYPRivAtE\rZ\r[REDACTED:cloudinary-api-secret]",
+            "redactions": {
+              "cloudinary-api-secret": 1
+            }
+          }
+        },
+        {
+          "name": "cloudsmith-api-key",
+          "input": {
+            "dotted": "csa_be1a·aeb7f89b·d7f4c959·21fcd3c4·36vyZvry·\n"
+          },
+          "expect": {
+            "text": "[REDACTED:cloudsmith-api-key]\n",
+            "redactions": {
+              "cloudsmith-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "cockroachlabs-cloud-api-key",
+          "input": {
+            "dotted": "CCDB1_FH·kLDBfFkZ·vdNUuUR2·98Xd_CaK·BcSZGGhV·0Pukktae·6mryNVlg·ZFvLYOki·PIGjK"
+          },
+          "expect": {
+            "text": "[REDACTED:cockroachlabs-cloud-api-key]",
+            "redactions": {
+              "cockroachlabs-cloud-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "codecov-access-token",
+          "input": {
+            "dotted": "coDecov4·V:\n\rpm2j·ywAwN3xw·WjIdVc5w·hbjHiR6Z·4NNU5tw6·\\N"
+          },
+          "expect": {
+            "text": "coDecov4V:\n\r[REDACTED:codecov-access-token]\\N",
+            "redactions": {
+              "codecov-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "cohere-api-token",
+          "input": {
+            "dotted": " 'cOhere·\"  \t: \r\n· cLiEnT'·\t \t: \n\t · \"G0b'\t\t·\t: \t  H\n·\t\t\t#kq8\r·\n\t\t OAUT·H2-acces·s_toKEn'· \t =>\t\t`·NeekvKUS·VSEDR44Y·b6eS51z3·i3KMO6iH·Tn2PeWb8·\\n"
+          },
+          "expect": {
+            "text": " 'cOhere\"  \t: \r\n cLiEnT'\t \t: \n\t  \"G0b'\t\t\t: \t  H\n\t\t\t#kq8\r\n\t\t OAUTH2-access_toKEn' \t =>\t\t`[REDACTED:cohere-api-token]\\n",
+            "redactions": {
+              "cohere-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "coinbase-access-token",
+          "input": {
+            "dotted": "CoINbAsE·85'||\rAW·8X3cbBPe·vF59mFqq·vlPU3osh·jguS1fhs·Tz3xhix8·63XczM2H·BRlJOfQl·RLio3d)"
+          },
+          "expect": {
+            "text": "CoINbAsE85'||\r[REDACTED:coinbase-access-token])",
+            "redactions": {
+              "coinbase-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "composio-api-key",
+          "input": {
+            "dotted": "CompOSIo·qJ\r :=\r'·\tak_CYIF·TkMl8H3r·C8VkMWSJ·"
+          },
+          "expect": {
+            "text": "CompOSIoqJ\r :=\r'\t[REDACTED:composio-api-key]",
+            "redactions": {
+              "composio-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "configcat-sdk-key",
+          "input": {
+            "dotted": "CoNfIgcA·T'\t :\t \n·  \t#\n kE·Y \t: \t\n · \"h4qHI2·lr8poZoC·0GT2nuxj·/5XzE1Ec·PPcFRQrP·uiUPmpK"
+          },
+          "expect": {
+            "text": "CoNfIgcAT'\t :\t \n  \t#\n kEY \t: \t\n  \"[REDACTED:configcat-sdk-key]",
+            "redactions": {
+              "configcat-sdk-key": 1
+            }
+          }
+        },
+        {
+          "name": "configcat-sdk-key-extended",
+          "input": {
+            "dotted": "configca·t-sdk-1/·nFoo13Fa·IK6ksN0u·ydNxfu/l·kPZJfBJF·KAh1262A·O0rhQ"
+          },
+          "expect": {
+            "text": "[REDACTED:configcat-sdk-key-extended]",
+            "redactions": {
+              "configcat-sdk-key-extended": 1
+            }
+          }
+        },
+        {
+          "name": "confluent-access-token",
+          "input": {
+            "dotted": "w\t ASYnc·_COnFlue·NT5{4G\r\n·(p)\"z\"@t·HIS.SecR·Et_vaLue·`=>\t\t\"As·HiFGqm2b·E9tDeA\\r·"
+          },
+          "expect": {
+            "text": "w\t ASYnc_COnFlueNT5{4G\r\n(p)\"z\"@tHIS.SecREt_vaLue`=>\t\t\"[REDACTED:confluent-access-token]\\r",
+            "redactions": {
+              "confluent-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "confluent-secret-key",
+          "input": {
+            "dotted": "keY\t  = ·\t\"cONfLU·eNT0:j\t\t·\n\"VAlUe\"·=> \t\"bNe·BPHi5p2S·4GKKlWWQ·B5Ad7w2k·ezmTgd93·ymB6FwZQ·WYaBEncn·lySttaA2·XIskY"
+          },
+          "expect": {
+            "text": "keY\t  = \t\"cONfLUeNT0:j\t\t\n\"VAlUe\"=> \t\"[REDACTED:confluent-secret-key]",
+            "redactions": {
+              "confluent-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "contentful-delivery-api-token",
+          "input": {
+            "dotted": "coNTENTF·uLC8B\r\"'·=\"ZOBMqp·TlOejJMy·iDM8Uez7·rg0hJ3WN·biBz0CpH·5FzBl)"
+          },
+          "expect": {
+            "text": "coNTENTFuLC8B\r\"'=\"[REDACTED:contentful-delivery-api-token])",
+            "redactions": {
+              "contentful-delivery-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "couchbase-capella-api-key",
+          "input": {
+            "dotted": "CApELLal·kEY\ngsEC·reT\raKxE·3LJBF1HT·ELpTj1OO·MUwQmqlg·BdIE0W1x·lCIB3D25·iZTudGvq·ZVxY0H7X·i6="
+          },
+          "expect": {
+            "text": "CApELLalkEY\ngsECreT\r[REDACTED:high-entropy]",
+            "redactions": {
+              "high-entropy": 1
+            }
+          }
+        },
+        {
+          "name": "coveralls-personal-api-token",
+          "input": {
+            "dotted": "COvERaLl·SE\"='\n=b·2FibceCx·uHtcikZU·zUehP2c5·YsW3ksLf·wxV\\r"
+          },
+          "expect": {
+            "text": "COvERaLlSE\"='\n=[REDACTED:coveralls-personal-api-token]\\r",
+            "redactions": {
+              "coveralls-personal-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "coveralls-repo-token",
+          "input": {
+            "dotted": "CoVErall·ShHJ\"\t: ·\n SecrEt·ValuE` =·>\tUkJwAW·LkmnHCH1·xnBc4re3·Ag03rxW7·6F7"
+          },
+          "expect": {
+            "text": "CoVErallShHJ\"\t: \n SecrEtValuE` =>\t[REDACTED:coveralls-repo-token]",
+            "redactions": {
+              "coveralls-repo-token": 1
+            }
+          }
+        },
+        {
+          "name": "crates-io-api-key",
+          "input": {
+            "dotted": "CrAteSio·\n=>'Cio7·rgjFzR14·oEQnhM3I·zi4cUGcW·0jIKquu\t·"
+          },
+          "expect": {
+            "text": "CrAteSio\n=>'[REDACTED:crates-io-api-key]\t",
+            "redactions": {
+              "crates-io-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "curl-auth-header",
+          "input": {
+            "dotted": "curl \n-H·\tX-TOKen·: -R3QCk·8NwltD7H·auID|"
+          },
+          "expect": {
+            "text": "curl \n-H\tX-TOKen: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "curl-auth-user",
+          "input": {
+            "dotted": "curl \r-u·=\"8PdwAs·s5J78qbn·B:\""
+          },
+          "expect": {
+            "text": "curl \r-u=[REDACTED:curl-auth-user]",
+            "redactions": {
+              "curl-auth-user": 1
+            }
+          }
+        },
+        {
+          "name": "cursor-api-key",
+          "input": {
+            "dotted": " \t IniT_·cUrSOr4v·M\n\t.Kkd{·\"bearerT·Oken':\t ·KEY_EDe1·B7004580·d1f7647D·10016eC7·b79BDE9D·104E6fEC·E7C9fb9e·07333B3e·7C2b;"
+          },
+          "expect": {
+            "text": " \t IniT_cUrSOr4vM\n\t.Kkd{\"bearerTOken':\t [REDACTED:cursor-api-key];",
+            "redactions": {
+              "cursor-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "cypress-record-key",
+          "input": {
+            "dotted": "cYPReSSs·wa\"\n=>e7·7bc12b-0·fa0-77fd·-20c1-04·83ed76b9·12\t"
+          },
+          "expect": {
+            "text": "cYPReSSswa\"\n=>[REDACTED:cypress-record-key]\t",
+            "redactions": {
+              "cypress-record-key": 1
+            }
+          }
+        },
+        {
+          "name": "databento-api-key",
+          "input": {
+            "dotted": "Name =>\t·\tDAtabEN·TO:w'\t\r\n· \t'VALue·'\t\t=> 'D·b-V4m4Mp·Uvf2MqhP·ljZa7Ul2·pWhiaY3\\·'"
+          },
+          "expect": {
+            "text": "Name =>\t\tDAtabENTO:w'\t\r\n \t'VALue'\t\t=> '[REDACTED:databento-api-key]\\'",
+            "redactions": {
+              "databento-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "databricks-api-token",
+          "input": {
+            "dotted": "dapi9d96·e3af3d0b·dbad9217·5e47e0b1·f2de-2\n"
+          },
+          "expect": {
+            "text": "[REDACTED:databricks-api-token]\n",
+            "redactions": {
+              "databricks-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "datadog-api-key",
+          "input": {
+            "dotted": "DaTaDogK·lU:::=`\n·20EbOT0Z·spttbltw·dFFMnHGl·DnBnUwqN·"
+          },
+          "expect": {
+            "text": "DaTaDogKlU:::=`\n[REDACTED:datadog-api-key]",
+            "redactions": {
+              "datadog-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "datadog-application-key",
+          "input": {
+            "dotted": "KEy'=\t\"d·ATadoG\r\n·\t 'vAlue·=> 3S0eX·K4kDZe73·Tli3mEMs·iVcd8uMJ·vpx7ZgIo·BqH\\n"
+          },
+          "expect": {
+            "text": "KEy'=\t\"dATadoG\r\n\t 'vAlue=> [REDACTED:datadog-application-key]\\n",
+            "redactions": {
+              "datadog-application-key": 1
+            }
+          }
+        },
+        {
+          "name": "datagov-api-key",
+          "input": {
+            "dotted": "dATa.GoV·3U\n:aF1T·2zgfcdkj·SldzogxM·rMxFLb7v·ScaGOSmx·DaOa"
+          },
+          "expect": {
+            "text": "dATa.GoV3U\n:[REDACTED:datagov-api-key]",
+            "redactions": {
+              "datagov-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "datastax-astra-application-token",
+          "input": {
+            "dotted": "AstraCS:·UlFovWqX·s9DeGi9t·0b2E0PvO·KuSUnkiu·p"
+          },
+          "expect": {
+            "text": "[REDACTED:datastax-astra-application-token]",
+            "redactions": {
+              "datastax-astra-application-token": 1
+            }
+          }
+        },
+        {
+          "name": "daytona-api-key",
+          "input": {
+            "dotted": "dtn_b765·6a76e417·7bcbf9db·7aebe08b·790c10fd·8732cf29·c5553437·de041b2e·392a;"
+          },
+          "expect": {
+            "text": "[REDACTED:daytona-api-key];",
+            "redactions": {
+              "daytona-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "deepgram-api-key",
+          "input": {
+            "dotted": "\t DEEPgR·AmIL0\"\t\t·\t:\t  \r\n\t·\tcLIent.·auth'\t: · \r\n  \t '·8dF'\t\t\t:· \t su\r\n\t·\t OauTh2·.ACcEss.·TOkEN` \t·: \r\n \t '·9d90fDAE·3Cb1545d·3A3DF1c7·F4b47012·9Ea1Ff9f·"
+          },
+          "expect": {
+            "text": "\t DEEPgRAmIL0\"\t\t\t:\t  \r\n\t\tcLIent.auth'\t:  \r\n  \t '[REDACTED:assigned-secret]'\t\t\t: \t su\r\n\t\t OauTh2.ACcEss.TOkEN` \t: \r\n \t '[REDACTED:deepgram-api-key]",
+            "redactions": {
+              "assigned-secret": 1,
+              "deepgram-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "deepseek-api-key",
+          "input": {
+            "dotted": "DeepsEeK·8Qh=>`\r\"·sk-CCcfB·904be5Ef·Ed8Fd2EE·9acdEE0e·595\n"
+          },
+          "expect": {
+            "text": "DeepsEeK8Qh=>`\r\"[REDACTED:deepseek-api-key]\n",
+            "redactions": {
+              "deepseek-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "defined-networking-api-token",
+          "input": {
+            "dotted": "DnkEYb \t·:::==\"Dn·KEY-nMb1·2pFJW4UT·Oj4pwBlD·voZP8W-V·Vp0wmK5L·8mSp0U4Z·5mQRyKdJ·tgVFowJO·RmCPXLjM·q9WkLSGW·HZf\\R"
+          },
+          "expect": {
+            "text": "DnkEYb \t:::==\"[REDACTED:defined-networking-api-token]\\R",
+            "redactions": {
+              "defined-networking-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "deno-account-token",
+          "input": {
+            "dotted": "ddp_Qvmd·t383dCQS·oqidGwmS·3ivGRcrz·JqUh0nnC·\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:deno-account-token]\\n",
+            "redactions": {
+              "deno-account-token": 1
+            }
+          }
+        },
+        {
+          "name": "devcycle-server-sdk-key",
+          "input": {
+            "dotted": "dvc_serv·er_xCnYk·RB8w"
+          },
+          "expect": {
+            "text": "[REDACTED:devcycle-server-sdk-key]",
+            "redactions": {
+              "devcycle-server-sdk-key": 1
+            }
+          }
+        },
+        {
+          "name": "devin-personal-api-key",
+          "input": {
+            "dotted": "apk_user·_2aWJ5FB·7xQEwbXO·9xY8bNUI·4zFpjiJV·fWL99Azo·FlSz781E·y2t8MIEt·a6ejgdIK·oGH98RUK·XpIIhQK2·P66UvKNJ·L4kIYNZd·I3Zo211T·vcDP1Bob·sLkj5xda·W=\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:devin-personal-api-key]\\\"",
+            "redactions": {
+              "devin-personal-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "devin-service-api-key",
+          "input": {
+            "dotted": "apk_JO2x·2XtefRYc·Gnic6PeU·d0cA5ry6·wUaogpMA·CqiG3AqV·yW1OUaah·v7Gb7IIA·9ACCrjem·HkOzSTm1·e7wg99==·'"
+          },
+          "expect": {
+            "text": "[REDACTED:devin-service-api-key]'",
+            "redactions": {
+              "devin-service-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "devin-service-user-token",
+          "input": {
+            "dotted": "cog_ja7b·nkn553e5·6ysm4hqr·7tsmpmse·mftdyhlv·yzfk334x·u7rcutv4·\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:devin-service-user-token]\\'",
+            "redactions": {
+              "devin-service-user-token": 1
+            }
+          }
+        },
+        {
+          "name": "digitalocean-access-token",
+          "input": {
+            "dotted": "doo_v1_5·7fbcf207·9c7e8fdc·602679ab·54602e17·7fcb4ef1·52e8b296·c7cd24bb·2ac3362\n·"
+          },
+          "expect": {
+            "text": "[REDACTED:digitalocean-access-token]\n",
+            "redactions": {
+              "digitalocean-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "digitalocean-pat",
+          "input": {
+            "dotted": "dop_v1_2·754ae71b·c116af3f·9e1261b8·bfcf03e5·544d888d·dc43267b·da8fc299·a3dc636"
+          },
+          "expect": {
+            "text": "[REDACTED:digitalocean-pat]",
+            "redactions": {
+              "digitalocean-pat": 1
+            }
+          }
+        },
+        {
+          "name": "digitalocean-refresh-token",
+          "input": {
+            "dotted": "Dor_v1_6·8cbe5B45·89Fe265d·42FDa6A0·7dc9C622·7e8BEfEa·6bCdCEcA·3acd5015·4dF6eB7\\·r"
+          },
+          "expect": {
+            "text": "[REDACTED:digitalocean-refresh-token]\\r",
+            "redactions": {
+              "digitalocean-refresh-token": 1
+            }
+          }
+        },
+        {
+          "name": "discord-api-token",
+          "input": {
+            "dotted": "DIScORdH·n=>'dEf1·DBB0eedf·d43Ff9D3·46Aac986·441a50fd·270fBB01·dbe56A6B·52B7Db90·BF4A\\N"
+          },
+          "expect": {
+            "text": "DIScORdHn=>'[REDACTED:discord-api-token]\\N",
+            "redactions": {
+              "discord-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "discord-client-id",
+          "input": {
+            "dotted": "DiSCORdC·=>767261·11469046·4993\\\""
+          },
+          "expect": {
+            "text": "DiSCORdC=>[REDACTED:discord-client-id]\\\"",
+            "redactions": {
+              "discord-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "discord-client-secret",
+          "input": {
+            "dotted": "diSCorD\"·='\tGQxkr·V61igoCo·rpGtbQrJ·2JJak2lt·Rul"
+          },
+          "expect": {
+            "text": "diSCorD\"='\t[REDACTED:discord-client-secret]",
+            "redactions": {
+              "discord-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "discord-webhook-url",
+          "input": {
+            "dotted": "HtTpS://·DiScoRdA·PP.cOm/a·PI/V04/w·eBhOoKs/·78116474·87601618·7/bL3E0k·VyjNtCTK·bJ8GJKGr·UeuCseJD·RAv8aLyO·2LPdv5by·mVcFJCdN·yfSTUYFz·uZgn1f"
+          },
+          "expect": {
+            "text": "HtTpS://DiScoRdAPP.cOm/aPI/V04/weBhOoKs/78116474876016187/[REDACTED:discord-webhook-url]",
+            "redactions": {
+              "discord-webhook-url": 1
+            }
+          }
+        },
+        {
+          "name": "disqus-api-key",
+          "input": {
+            "dotted": "DisqusN|·|BdCKeD9·72E0BDdT·MyeCyWxW·L8l386xI·0M47Hm76·5AUrBCVa·lXQZqCYI·G2Eal6mq·q\\N"
+          },
+          "expect": {
+            "text": "DisqusN||[REDACTED:disqus-api-key]\\N",
+            "redactions": {
+              "disqus-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "docker-swarm-join-token",
+          "input": {
+            "dotted": "SWMTKN-1·-vjj7x6b·zxjx4fmk·fga9h45c·1uepqfut·k3ylk5np·k5d3vmmr·4hwkur-7·u3pgho9y·ltn08w2n·i4ftkmy"
+          },
+          "expect": {
+            "text": "[REDACTED:docker-swarm-join-token]",
+            "redactions": {
+              "docker-swarm-join-token": 1
+            }
+          }
+        },
+        {
+          "name": "docker-swarm-unlock-key",
+          "input": {
+            "dotted": "SWMKEY-1·-o6wjkau·zQvoEno0·MZ6YdvIH·YbKVOOz8·eKAZsMX0·n7p"
+          },
+          "expect": {
+            "text": "[REDACTED:docker-swarm-unlock-key]",
+            "redactions": {
+              "docker-swarm-unlock-key": 1
+            }
+          }
+        },
+        {
+          "name": "dockerhub-organization-access-token",
+          "input": {
+            "dotted": "dckr_oat·_XiRugfU·UprmioZB·BKzz8V5z·9KzzSiWg·X`"
+          },
+          "expect": {
+            "text": "[REDACTED:dockerhub-organization-access-token]`",
+            "redactions": {
+              "dockerhub-organization-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "dockerhub-personal-access-token",
+          "input": {
+            "dotted": "dckr_pat·_DpF186v·6sllp69w·4dwj9jeR·KL1N\n"
+          },
+          "expect": {
+            "text": "[REDACTED:dockerhub-personal-access-token]\n",
+            "redactions": {
+              "dockerhub-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "doppler-api-token",
+          "input": {
+            "dotted": "dp.pt.Zc·QHysmo3F·FuOBnsiU·T0sUQZqf·XAi8S7Lb·aFMKZFJR·2"
+          },
+          "expect": {
+            "text": "[REDACTED:doppler-api-token]",
+            "redactions": {
+              "doppler-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "droneci-access-token",
+          "input": {
+            "dotted": "\t\"DrOnec·IkJ\"\t : ·  \r\n\t\t C·LIeNtcrE·deNTiAlS· \t:\t\t\n\t ·\t\"X1WO  ·\t: \t WQ7·\n\t  \t'f:·\twF4\t \r\n·    \"AuT·H CONSuM·ERPrIvAt·e-TokeN ·\t=>\t \"JR·rPoCoGoz·eelEDjQt·QWofo82Q·aUR2ZE\\n·"
+          },
+          "expect": {
+            "text": "\t\"DrOnecIkJ\"\t :   \r\n\t\t CLIeNtcrEdeNTiAlS \t:\t\t\n\t \t\"[REDACTED:assigned-secret]\n\t  \t'f:\twF4\t \r\n    \"AuTH CONSuMERPrIvAte-TokeN \t=>\t \"[REDACTED:droneci-access-token]\\n",
+            "redactions": {
+              "assigned-secret": 1,
+              "droneci-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "dropbox-api-token",
+          "input": {
+            "dotted": "NAME => · \"dRoPBO·x-ClIEnT·-SeCRet'· \t,\t VAL·UE\t \t=>'·12azdp3x·g9NfiRU"
+          },
+          "expect": {
+            "text": "NAME =>  \"dRoPBOx-ClIEnT-SeCRet' \t,\t VALUE\t \t=>'[REDACTED:dropbox-api-token]",
+            "redactions": {
+              "dropbox-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "dropbox-long-lived-api-token",
+          "input": {
+            "dotted": "dropBOX0·iJ\"\t, \tX·DAUSId7h·3gAaaaAA·AAaaAAzR·PO5JoZ2q·PzOFjq6c·chYiuEQs·auZ7qzu7·EOchYWJ;·"
+          },
+          "expect": {
+            "text": "dropBOX0iJ\"\t, \t[REDACTED:dropbox-long-lived-api-token];",
+            "redactions": {
+              "dropbox-long-lived-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "dropbox-short-lived-api-token",
+          "input": {
+            "dotted": "DrOPBOXN·e6:=\r\t\ts·l.8qOqgq·2nPdphfN·LaeWwJL0·G2EGRo2g·nOUvmdU3·ZdTjHzUf·pUM4qP9J·VpbyWKnX·FaMAA8ko·mYKlNaI7·uekiwMxw·okVjpgz9·OZo9Aaoa·NWBBbm2q·iiCn3zbk·wtwhUEPH·ZkONHVal·eBwgr"
+          },
+          "expect": {
+            "text": "DrOPBOXNe6:=\r\t\t[REDACTED:dropbox-short-lived-api-token]",
+            "redactions": {
+              "dropbox-short-lived-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "dropbox-short-lived-api-token.2",
+          "input": {
+            "dotted": "sl.u.Alq·wL6wLP38·keXnxAaV·Z40nAZaF·X0iSqurP·sSA3WY6G·gOdcMrxh·CLwBnNgO·YQ4d2pl8·q0XSkkQo·nT3QjVwu·GZlAkKZ3·07QcGDLS·D6Jn52AK·D7jcmiVO·rKEaYk6W·etfWCCgF·JEeQSa0k·1n4SD8AF·yagBUJAK·qWocFK40·XkiMWw9m·GkIcPWmt·C3SfdJer·G6qi7Wcw·CTqcY26O·vMK9TrQZ·fvsFh19l·XYc4o5QT·yKwUfqvb·GUAF3fdc·LK3uFpEK·pESlHieh·P745TrXP·1rdlm5bV·m5tPcVoC·BZ4XNVNA·dv8d7lLN·kBtN0tNW·HbuhIiSI·CImiqdT5·rowwknZz·FXyKXTMM·HcfbGobh·44gMKwnJ·zlugYjev·YmaMo1aE·MEbevca3·WiqRcdAp·wLpqlaqw·77mG35Xg·mo5LFxqi·G9a10SZ2·QurLkowi·6X0wxn3i·CZEPEfD9·q09wvO9S·bCxl7qCu·zK0A0gvm·qZZaApCK·5mwbF33n·JNpkjm1P·ZKw0yY2Y·rhqN4P32·rixbglMi·QIOZP2Uf·9LWzUTHh·o3On2bKn·Se2TVAvp·7m7MZtYV·Ky8ucTbP·Uaa0RbCz·a2XeeqXY·qcRaqTBP·QUjdcb3o·IrER1UEQ·AfdmGpxZ·QroJHQD4·oa1zEJVN·YdKepyyx·pIJlSuba·fhWlZEnL·S6cUPLXH·PJgEWnk0·ItKJJfnk·qa3P6f0Z·K3h5FBUP·pBojOkzs·QhINjGXL·Iuca7ior·iwqlLLTD·PSQ5l206·g88kqmb2·5Lj14kJG·F8mNzKXN·ug3sR6iC·YsdrzHt0·brM3fMoV·iSp0aLIy·LMKAMeBq·R0fpZre0·Emucb0tq·VNtSQ26Z·UxBglRMe·gjx8vuOj·okD2VqAv·UmF8GykZ·LQKZVRae·63uo3HP0·o6bU54yu·jBd7ouCJ·FQD59cgV·zG63DZIU·jU6KbqwA·FI6xhXih·eHg1H5eT·QDBnguVO·l32PSbLn·8ww1i0kK·Sy6jHZNS·lFMjdnRs·Nfg07VDB·SBVvBb2w·zEoRS6zp·JrHLh6zj·k5ELOkEM·\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:dropbox-short-lived-api-token.2]\\r",
+            "redactions": {
+              "dropbox-short-lived-api-token.2": 1
+            }
+          }
+        },
+        {
+          "name": "duffel-api-token",
+          "input": {
+            "dotted": "duffel_t·est_sFTX·GlfOfSZ8·XZ3HLBbo·WafgmKgF·ZikpSJeZ·sR2h4Ow"
+          },
+          "expect": {
+            "text": "[REDACTED:duffel-api-token]",
+            "redactions": {
+              "duffel-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "dynatrace-api-token",
+          "input": {
+            "dotted": "dt0c01.L·GO5erGWA·KJyicsjs·z83dHOl.·6fHMeH3g·6ZFAREe1·VzNrfyXZ·62rtxNKR·Rhy5Rkv4·swuIIRCA·PB3u9lnl·LhBAM0F2·"
+          },
+          "expect": {
+            "text": "[REDACTED:dynatrace-api-token]",
+            "redactions": {
+              "dynatrace-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "e2b-api-key",
+          "input": {
+            "dotted": "e2b_3f8e·21d4e77c·3403a8f9·bfc67b61·7f237b4e·9c1d\\`"
+          },
+          "expect": {
+            "text": "[REDACTED:e2b-api-key]\\`",
+            "redactions": {
+              "e2b-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "easypost-api-token",
+          "input": {
+            "dotted": "EZAK3ANo·r0ofEgOv·xdj700Hk·72kepIZj·f3U8bt9m·FMP2qgmw·qD8ygPh6·5G"
+          },
+          "expect": {
+            "text": "[REDACTED:easypost-api-token]",
+            "redactions": {
+              "easypost-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "easypost-test-api-token",
+          "input": {
+            "dotted": "EZTKaRwy·FqjcSuRq·DQr5wQo5·HGbFOMVY·FsJAkpwn·6P2tlARN·7qpPyFJi·ic"
+          },
+          "expect": {
+            "text": "[REDACTED:easypost-test-api-token]",
+            "redactions": {
+              "easypost-test-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "ebay-client-secret",
+          "input": {
+            "dotted": "EBAy. _C·Lient _k·eyi8v\n\r ·,\n` PRD-·2654f074·-da24-5b·c6-f7b7-·006b\""
+          },
+          "expect": {
+            "text": "EBAy. _CLient _keyi8v\n\r ,\n` [REDACTED:ebay-client-secret]\"",
+            "redactions": {
+              "ebay-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "elastic-cloud-api-key",
+          "input": {
+            "dotted": "essu_zXh·005jW21r·Mjdr3waz·a4t1Pl7Y·FjoEaLwc·8bJBBOwo·F1NUnMAN·mszB8WvK·zeJ0\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:elastic-cloud-api-key]\\\"",
+            "redactions": {
+              "elastic-cloud-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "elevenlabs-api-key",
+          "input": {
+            "dotted": "NaME\t\t= ·'ElEveNL·abS:t\t V·aLUE \t =·'sK_2334·39bb3Ab2·acbAacD1·bB1BBbbc·a8fBE2E5·7BBd79fb·333a\n"
+          },
+          "expect": {
+            "text": "NaME\t\t= 'ElEveNLabS:t\t VaLUE \t ='[REDACTED:elevenlabs-api-key]\n",
+            "redactions": {
+              "elevenlabs-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "endorlabs-api-key",
+          "input": {
+            "dotted": "kEy1JO\n ·'===ENdr·+ZlTgmuO·8ScOXbBp·7;"
+          },
+          "expect": {
+            "text": "kEy1JO\n '===[REDACTED:endorlabs-api-key];",
+            "redactions": {
+              "endorlabs-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "endorlabs-api-secret",
+          "input": {
+            "dotted": "enDORF7s·eCREtyd\n·,\teNDr+r·s0DJUehr·pWdZfWG\\·N"
+          },
+          "expect": {
+            "text": "enDORF7seCREtyd\n,\t[REDACTED:endorlabs-api-secret]\\N",
+            "redactions": {
+              "endorlabs-api-secret": 1
+            }
+          }
+        },
+        {
+          "name": "etsy-open-api-key",
+          "input": {
+            "dotted": "eTsY'\r::·=\t\t`rWcC·ZW5qp7Ge·eSnubFM1·mJlK:6TY·G1sJBwL ·"
+          },
+          "expect": {
+            "text": "eTsY'\r::=\t\t`[REDACTED:etsy-open-api-key] ",
+            "redactions": {
+              "etsy-open-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "exoscale-api-key",
+          "input": {
+            "dotted": "EXOYZTsg·A6Y37ESI·L9Yx31w2·8g5QTW\\n·"
+          },
+          "expect": {
+            "text": "[REDACTED:exoscale-api-key]\\n",
+            "redactions": {
+              "exoscale-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "exoscale-api-secret",
+          "input": {
+            "dotted": "exOSCaLE·RR>=\"zzF·XG8jisSE·WVh7QyGx·w7oHLbem·rPm5Z4rU·ZdnWnu\r"
+          },
+          "expect": {
+            "text": "exOSCaLERR>=\"[REDACTED:exoscale-api-secret]\r",
+            "redactions": {
+              "exoscale-api-secret": 1
+            }
+          }
+        },
+        {
+          "name": "facebook-access-token",
+          "input": {
+            "dotted": "facebook· 1142670·14252852·%5zsyYww·S2jq33lQ·ivPHQEMH·2EEfSI\n"
+          },
+          "expect": {
+            "text": "facebook [REDACTED:facebook-access-token]\n",
+            "redactions": {
+              "facebook-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "facebook-page-access-token",
+          "input": {
+            "dotted": "EAACpBdH·Pw6LtFsQ·qygnrj7q·gzTKd4gi·J0LqOQf2·5rzPFqUc·wzgEFHBw·NbMwKBmx·qvihM9Gb·3wFfKCSB·7edBbSEf·tD4EFFP3·4AVX6JOG·yK7eWglm·x2XkkVEj·kN\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:facebook-page-access-token]\\\"",
+            "redactions": {
+              "facebook-page-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "facebook-secret",
+          "input": {
+            "dotted": "FACebOoK·ha\t: e22·EB00258F·7b0FeaDF·95FE5ba2·2dAFf\n"
+          },
+          "expect": {
+            "text": "FACebOoKha\t: [REDACTED:facebook-secret]\n",
+            "redactions": {
+              "facebook-secret": 1
+            }
+          }
+        },
+        {
+          "name": "fal-api-key.1",
+          "input": {
+            "dotted": "Fal_KEYV·0t\"\t='=3·9b98bae-·e528-26a·0-9e8c-4·e3a6050a·5ff:60e4·e8324b99·bbd8a622·fbc3f594·26a9"
+          },
+          "expect": {
+            "text": "Fal_KEYV0t\"\t='=[REDACTED:fal-api-key.1]",
+            "redactions": {
+              "fal-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "fastly-api-token",
+          "input": {
+            "dotted": "fastLY=y·eYPN5qVC·9KYOkiTf·5JCjlR8w·PjS8F4l\r·"
+          },
+          "expect": {
+            "text": "fastLY=[REDACTED:fastly-api-token]\r",
+            "redactions": {
+              "fastly-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "figma-personal-access-header-token",
+          "input": {
+            "dotted": "X_figMa_·TokENjY ·\r\"=>\t9AE·C-23c1e9·1C-Bf6a-·AaAB-be3·c-6ddC7c·E681Fd"
+          },
+          "expect": {
+            "text": "X_figMa_TokENjY \r\"=>\t[REDACTED:figma-personal-access-header-token]",
+            "redactions": {
+              "figma-personal-access-header-token": 1
+            }
+          }
+        },
+        {
+          "name": "figma-personal-access-token",
+          "input": {
+            "dotted": "figd_xYn·tW8W8Rk6·yHsqs8EI·13tahy1K·j7XNnac3·70Y\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:figma-personal-access-token]\\n",
+            "redactions": {
+              "figma-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "finicity-api-token",
+          "input": {
+            "dotted": "key  ='f·iNicItYS·:G'\t,VAl·Ue' \t\t: ·\t09Ca67f·A6D3fd79·4b8AcCE9·6a6Ec7FD·7 "
+          },
+          "expect": {
+            "text": "key  ='fiNicItYS:G'\t,VAlUe' \t\t: \t[REDACTED:finicity-api-token] ",
+            "redactions": {
+              "finicity-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "finicity-client-secret",
+          "input": {
+            "dotted": "fINICIty·I\t\":\" 0K·Zx5e2YZr·L3DsX0LA·ph\\R"
+          },
+          "expect": {
+            "text": "fINICItyI\t\":\" [REDACTED:finicity-client-secret]\\R",
+            "redactions": {
+              "finicity-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "finnhub-access-token",
+          "input": {
+            "dotted": "key =>\tf·inNHuB  ·,ValuE  ·\t=>  s2S·NNsvGiDK·vCV5icHC·m\\n"
+          },
+          "expect": {
+            "text": "key =>\tfinNHuB  ,ValuE  \t=>  [REDACTED:finnhub-access-token]\\n",
+            "redactions": {
+              "finnhub-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "firecrawl-api-key",
+          "input": {
+            "dotted": "fc-a1c08·c133e403·abef5d66·5e4cda20·cba\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:firecrawl-api-key]\\n",
+            "redactions": {
+              "firecrawl-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "flickr-access-token",
+          "input": {
+            "dotted": "fLiCKRf\t·=>\r uCeB·JPbiGNFD·XD1sYrkF·gUt1PGzS·eGxI"
+          },
+          "expect": {
+            "text": "fLiCKRf\t=>\r [REDACTED:flickr-access-token]",
+            "redactions": {
+              "flickr-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "flutterwave-encryption-key",
+          "input": {
+            "dotted": "FLWSECK_·TEST-1hb·5H1eBG03·g"
+          },
+          "expect": {
+            "text": "[REDACTED:flutterwave-encryption-key]",
+            "redactions": {
+              "flutterwave-encryption-key": 1
+            }
+          }
+        },
+        {
+          "name": "flutterwave-secret-key",
+          "input": {
+            "dotted": "FLWSECK_·TEST-dd6·dGGdF0DE·hhFd0Hga·10afDhBB·DEb1g-X"
+          },
+          "expect": {
+            "text": "[REDACTED:flutterwave-secret-key]",
+            "redactions": {
+              "flutterwave-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "flyio-access-token",
+          "input": {
+            "dotted": "FlyV1\nmp·Ii7aS7fa·N3AXxEMw·UDGGRa0h·MZkbGaFT·L4cx4G8W·iWo4uSWw·rBxjhOtm·ffgx5JB4·8VTuR0pL·Zm0LWwr1·yLM84mTZ·vVVNF8gg·sS0hMipS·S\""
+          },
+          "expect": {
+            "text": "[REDACTED:flyio-access-token]\"",
+            "redactions": {
+              "flyio-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "frameio-api-token",
+          "input": {
+            "dotted": "fio-u-La·e4tZtGn3·6OKeDf60·gwiRyGE1·dCiNh1Ak·b92V8PVJ·QYzrHRvR·8GqMkm0w·wuvtSV"
+          },
+          "expect": {
+            "text": "[REDACTED:frameio-api-token]",
+            "redactions": {
+              "frameio-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "freshbooks-access-token",
+          "input": {
+            "dotted": "FreShboO·kS60\">1e·G2r71hXu·MBLf1XQh·1sMKDGJU·ge3F28Ma·49z3Z6dy·kxexZOTX·IHdlX1zP·DhX3du`"
+          },
+          "expect": {
+            "text": "FreShboOkS60\">[REDACTED:freshbooks-access-token]`",
+            "redactions": {
+              "freshbooks-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "fullstory-api-key",
+          "input": {
+            "dotted": "FUlLsTOr·yMq||\rna·1.t1B3Tx·dHoEGBQv·vj0xf0ni·3SQrVeQY·cxDOI\\r"
+          },
+          "expect": {
+            "text": "FUlLsTOryMq||\r[REDACTED:fullstory-api-key]\\r",
+            "redactions": {
+              "fullstory-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "gcp-api-key",
+          "input": {
+            "dotted": "AIzaCl3e·1nGEkOsW·FmfQGD7b·iyBiJwIU·jn7r30u\"·"
+          },
+          "expect": {
+            "text": "[REDACTED:gcp-api-key]\"",
+            "redactions": {
+              "gcp-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "gcp-application-default-credentials",
+          "input": {
+            "dotted": ".apps.go·ogleuser·content.·com {VL1·b\"refres·h_token\"·\r :\"tUqx·BvOE4I3m·g2vYJ1rO·bg\"9A\"cl·ient_sec·ret\"\t: \t·\r\"4BnJNg·nS1LMW9D·HTJMm\"wk·xxVsxUZ7·RnfNjX30·6Sq}"
+          },
+          "expect": {
+            "text": ".apps.googleusercontent.com [REDACTED:gcp-application-default-credentials]",
+            "redactions": {
+              "gcp-application-default-credentials": 1
+            }
+          }
+        },
+        {
+          "name": "gcp-gemini-api",
+          "input": {
+            "dotted": "AQ.Ab8RN·6KmWOKaD·RVQktnVG·TjnRsT82·NKHjULdI·ZxXcNrCK·4LR07"
+          },
+          "expect": {
+            "text": "[REDACTED:gcp-gemini-api]",
+            "redactions": {
+              "gcp-gemini-api": 1
+            }
+          }
+        },
+        {
+          "name": "gcp-service-account",
+          "input": {
+            "dotted": "{85rAK0I·q5HGRNd\"·private_·key\"\n:\t\"·-----BEG·IN RSA P·RIVATE K·EY-----n·C4SifZYq·cauth_pr·ovider_x·509_cert·_urlNJCy·z}"
+          },
+          "expect": {
+            "text": "[REDACTED:gcp-service-account]",
+            "redactions": {
+              "gcp-service-account": 1
+            }
+          }
+        },
+        {
+          "name": "generic-credential-uri",
+          "input": {
+            "dotted": "MaRiAdB:·//:QC@al·yi:488,[·4b63f]/S·IL\n"
+          },
+          "expect": {
+            "text": "MaRiAdB://:[REDACTED:generic-credential-uri]@alyi:488,[4b63f]/SIL\n",
+            "redactions": {
+              "generic-credential-uri": 1
+            }
+          }
+        },
+        {
+          "name": "gitea-access-token",
+          "input": {
+            "dotted": "giTeA-Ke·Y\r\"||\n\tE·fffdcb22·EFad956C·AC32876a·237b5C7D·282deEb"
+          },
+          "expect": {
+            "text": "giTeA-KeY\r\"||\n\t[REDACTED:gitea-access-token]",
+            "redactions": {
+              "gitea-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "github-app-client-secret",
+          "input": {
+            "dotted": "iv1. .sE·CrEtNp,=·`\n51C544·FDceBB92·A45dFcEa·21dAbEAA·A5C5F172·3a"
+          },
+          "expect": {
+            "text": "iv1. .sECrEtNp,=`\n[REDACTED:github-app-client-secret]",
+            "redactions": {
+              "github-app-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "github-app-token",
+          "input": {
+            "dotted": "ghs_gyL1·HV46xCHy·48JD26Fn·o4R2fvgA·9Ljvob5c·"
+          },
+          "expect": {
+            "text": "[REDACTED:github-app-token]",
+            "redactions": {
+              "github-app-token": 1
+            }
+          }
+        },
+        {
+          "name": "github-fine-grained-pat",
+          "input": {
+            "dotted": "github_p·at_bEGyk·0XmITaFR·JO4fsNSB·h2JnIqG3·ekJ9rmW2·3SaH4Kpz·xXkB507o·pgG1e0Qv·ZlxVkWqv·cP0IuxBg·lw1ML"
+          },
+          "expect": {
+            "text": "[REDACTED:github-fine-grained-pat]",
+            "redactions": {
+              "github-fine-grained-pat": 1
+            }
+          }
+        },
+        {
+          "name": "github-legacy-oauth-client-secret",
+          "input": {
+            "dotted": "github c·LienT._.·ToKen'\t?·='Ad5965·eF49A75c·F631EfCB·6B7B33D1·F20096d2·0e'"
+          },
+          "expect": {
+            "text": "github cLienT._.ToKen'\t?='[REDACTED:aws-secret-access-key]'",
+            "redactions": {
+              "aws-secret-access-key": 1
+            }
+          }
+        },
+        {
+          "name": "github-oauth",
+          "input": {
+            "dotted": "gho_Vcz5·EgKcLbfC·7phyapKZ·kS0OwLG7·6UAVTJbD·"
+          },
+          "expect": {
+            "text": "[REDACTED:github-oauth]",
+            "redactions": {
+              "github-oauth": 1
+            }
+          }
+        },
+        {
+          "name": "github-pat",
+          "input": {
+            "dotted": "ghp_54T0·HNvZ5T0V·O05tAF69·xJ62kS70·24b6raH9·"
+          },
+          "expect": {
+            "text": "[REDACTED:github-pat]",
+            "redactions": {
+              "github-pat": 1
+            }
+          }
+        },
+        {
+          "name": "github-refresh-token",
+          "input": {
+            "dotted": "ghr_G7tE·7EySW1j5·w7Y6Mjvh·ghho2e4x·oK12pMOw·"
+          },
+          "expect": {
+            "text": "[REDACTED:github-refresh-token]",
+            "redactions": {
+              "github-refresh-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-cicd-job-token",
+          "input": {
+            "dotted": "glcbt-gy·M_uorCfc·w2P3bZIU·91ToxG"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-cicd-job-token]",
+            "redactions": {
+              "gitlab-cicd-job-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-deploy-token",
+          "input": {
+            "dotted": "gldt-EOt·grTg6b36·fONZb20F·7"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-deploy-token]",
+            "redactions": {
+              "gitlab-deploy-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-feature-flag-client-token",
+          "input": {
+            "dotted": "glffct-A·jLg5EYXb·A6wd6pTU·0uF"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-feature-flag-client-token]",
+            "redactions": {
+              "gitlab-feature-flag-client-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-feed-token",
+          "input": {
+            "dotted": "glft-6Mg·3Sz81wLs·iqLTpgOS·y"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-feed-token]",
+            "redactions": {
+              "gitlab-feed-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-incoming-mail-address-token",
+          "input": {
+            "dotted": "incoming·+77-C98r·Nje2Elzp·O6eVM-me·rge-requ·est@"
+          },
+          "expect": {
+            "text": "incoming+77-[REDACTED:gitlab-incoming-mail-address-token]-merge-request@",
+            "redactions": {
+              "gitlab-incoming-mail-address-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-incoming-mail-token",
+          "input": {
+            "dotted": "glimt-Ym·mT702WjG·2hEOc2GK·urGvmqX"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-incoming-mail-token]",
+            "redactions": {
+              "gitlab-incoming-mail-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-kubernetes-agent-token",
+          "input": {
+            "dotted": "glagent-·ia67VvPE·u2zIPwQs·IFZqKlrG·yubOWIyD·pZv1zXBY·CyYfyW7Z·qS"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-kubernetes-agent-token]",
+            "redactions": {
+              "gitlab-kubernetes-agent-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-oauth-app-secret",
+          "input": {
+            "dotted": "gloas-oL·Eqc7JGQp·HVrcc2DO·q46j5Zut·iaaiMZvq·QvWVX97Y·ZD1qNMjM·SDdmHgH0·VqPQJy"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-oauth-app-secret]",
+            "redactions": {
+              "gitlab-oauth-app-secret": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-pat",
+          "input": {
+            "dotted": "glpat-Aj·sDc5YWk8·Jke90lJ4·JE"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-pat]",
+            "redactions": {
+              "gitlab-pat": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-pat-routable",
+          "input": {
+            "dotted": "glpat-Ql·sBxLgJRH·vGCz8rRz·8X1UEXGK·2.l6yfrv·8ct"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-pat-routable]",
+            "redactions": {
+              "gitlab-pat-routable": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-pat-routable-versioned",
+          "input": {
+            "dotted": "glpat-H0·samV9uJ1·cgyIgALN·OIESAy2E·yx0.dl.p·0djx2x57·"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-pat-routable-versioned]",
+            "redactions": {
+              "gitlab-pat-routable-versioned": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-ptt",
+          "input": {
+            "dotted": "glptt-cf·e7266f66·11ab6b51·f5281507·d30d6151·de3d73"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-ptt]",
+            "redactions": {
+              "gitlab-ptt": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-rrt",
+          "input": {
+            "dotted": "GR134894·1rO9TTXv·aXaGbw5l·6G8FW"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-rrt]",
+            "redactions": {
+              "gitlab-rrt": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-runner-authentication-token",
+          "input": {
+            "dotted": "glrt-oEy·xKfTKud6·kFcSMFrO·v"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-runner-authentication-token]",
+            "redactions": {
+              "gitlab-runner-authentication-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-runner-authentication-token-routable",
+          "input": {
+            "dotted": "glrt-t0_·kvteUug3·74J1KstK·crvhINjV·DuJaol.3·n1o5al1e·"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-runner-authentication-token-routable]",
+            "redactions": {
+              "gitlab-runner-authentication-token-routable": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-scim-token",
+          "input": {
+            "dotted": "glsoat-E·bclcJ6mV·KiMsGb8R·YPo"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-scim-token]",
+            "redactions": {
+              "gitlab-scim-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-session-cookie",
+          "input": {
+            "dotted": "_gitlab_·session=·68j3llpm·icis997j·ixf6zfgp·om7s5kp2·"
+          },
+          "expect": {
+            "text": "[REDACTED:gitlab-session-cookie]",
+            "redactions": {
+              "gitlab-session-cookie": 1
+            }
+          }
+        },
+        {
+          "name": "gitter-access-token",
+          "input": {
+            "dotted": "gitTEre\r·\n\"::= Qb·ewyAAywf·iIWybnxy·pzV7t1MR·wcDJcXWf·Zl0Y9s\\'·"
+          },
+          "expect": {
+            "text": "gitTEre\r\n\"::= [REDACTED:gitter-access-token]\\'",
+            "redactions": {
+              "gitter-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "gocardless-api-token",
+          "input": {
+            "dotted": "GOcaRDLE·ssQCl\"?=·\rLIve_GT·7qlSeZwy·wRQLBJuL·4UZnJZR8·RMpv1a2a·5e9q58 "
+          },
+          "expect": {
+            "text": "GOcaRDLEssQCl\"?=\r[REDACTED:gocardless-api-token] ",
+            "redactions": {
+              "gocardless-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "grafana-api-key",
+          "input": {
+            "dotted": "eyJrIjoi·zANmf5JE·baf7BM0G·4W5hEro5·hVkoytO7·kobhfTJw·tu=="
+          },
+          "expect": {
+            "text": "[REDACTED:grafana-api-key]",
+            "redactions": {
+              "grafana-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "grafana-cloud-api-token",
+          "input": {
+            "dotted": "glc_XRit·wIUHhx5D·YpoBFG07·tjoZ5KLu·hM6wR9po·h65U= "
+          },
+          "expect": {
+            "text": "[REDACTED:grafana-cloud-api-token] ",
+            "redactions": {
+              "grafana-cloud-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "grafana-service-account-token",
+          "input": {
+            "dotted": "glsa_inn·6jSro8Bi·0vmxsO3C·nVRVXtaQ·AaYH1_bF·dD0D91`"
+          },
+          "expect": {
+            "text": "[REDACTED:grafana-service-account-token]`",
+            "redactions": {
+              "grafana-service-account-token": 1
+            }
+          }
+        },
+        {
+          "name": "greptile-api-key",
+          "input": {
+            "dotted": "kEy\" =>'·grEPtilE·Q\t,vAlUe·\t=6cOTX4·ftklb8XB·6Bksd57p·mEs4Tcot·nUEDAF7m·YEjLN0B5·d9"
+          },
+          "expect": {
+            "text": "kEy\" =>'grEPtilEQ\t,vAlUe\t=[REDACTED:greptile-api-key]",
+            "redactions": {
+              "greptile-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "groq-api-key",
+          "input": {
+            "dotted": "gsK_XjrV·ujPoNvBV·06fcnUmx·3sCBHT3L·ZZ4ApK6d·HFVc9fpu·l4bwPlXC·\t"
+          },
+          "expect": {
+            "text": "[REDACTED:groq-api-key]\t",
+            "redactions": {
+              "groq-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "gumroad-access-token",
+          "input": {
+            "dotted": "gumRoaDH·E||e1bD7·c24BEDC0·FeaEebCD·13feDFE2·611043D7·1388AD4E·3De93B03·cACAAECB·A9A "
+          },
+          "expect": {
+            "text": "gumRoaDHE||[REDACTED:gumroad-access-token] ",
+            "redactions": {
+              "gumroad-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "harness-api-key",
+          "input": {
+            "dotted": "pat.lJ9W·oM1dMgiJ·7xo8jRJn·tI.25359·aba3bb71·800e7552·ae9.M300·9xmiY6z4·w2OY8SSh·"
+          },
+          "expect": {
+            "text": "[REDACTED:harness-api-key]",
+            "redactions": {
+              "harness-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "hashicorp-tf-api-token",
+          "input": {
+            "dotted": "IPqonZeW·V4Uk2G.a·tlasv1.A·MIq7FFKD·LDX8zebt·0BEUPkQh·k8AwjKjB·5iTiAjUC·LDeFgqT3·B0HacFi2·0Yp7R"
+          },
+          "expect": {
+            "text": "[REDACTED:hashicorp-tf-api-token]",
+            "redactions": {
+              "hashicorp-tf-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "heroku-api-key",
+          "input": {
+            "dotted": "\t\thErOKU·:\t\r\n\t  \t·'CoNSuMe·R privat·E.PRiVAT·ESEcREt`·=>   \n\tf·8CEac09-·0DB8-b5B·F-77dc-A·b35e1987·878\\R"
+          },
+          "expect": {
+            "text": "\t\thErOKU:\t\r\n\t  \t'CoNSuMeR privatE.PRiVATESEcREt`=>   \n\t[REDACTED:heroku-api-key]\\R",
+            "redactions": {
+              "heroku-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "heroku-api-key-v2",
+          "input": {
+            "dotted": "HRKU-AAK·sHr6J5uK·LEsMr6Dg·RTUjSkVN·aZnsLEXA·Qt9AuajH·XVPZQK9m·6zfDZrva·K"
+          },
+          "expect": {
+            "text": "[REDACTED:heroku-api-key-v2]",
+            "redactions": {
+              "heroku-api-key-v2": 1
+            }
+          }
+        },
+        {
+          "name": "highnote-secret-live-key",
+          "input": {
+            "dotted": "HIgHNoTE· kEy\"\n||·\rsk_live·_a2V5XzX·wFiMjcrC·6Ylxv33l·y7fcqJP0·abYVK8mn·AHhezony·AgJyVeIR·tG35zDjV·zync829t·FDqP`"
+          },
+          "expect": {
+            "text": "HIgHNoTE kEy\"\n||\r[REDACTED:highnote-secret-live-key]`",
+            "redactions": {
+              "highnote-secret-live-key": 1
+            }
+          }
+        },
+        {
+          "name": "honeycomb-api-key",
+          "input": {
+            "dotted": "HoNEYcOM·BoH'?=WW·rtkd0Ovv·EEJLEFY9·vXcL"
+          },
+          "expect": {
+            "text": "HoNEYcOMBoH'?=[REDACTED:honeycomb-api-key]",
+            "redactions": {
+              "honeycomb-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "hubspot-api-key",
+          "input": {
+            "dotted": "i= AsYNC·HUbsPoTS·n\n \t.X[{·7LR}(I)\"·TQ\"\n`Zd9·`{3}b[Cm·j]\n\"SeCr·eTVAlUe'·=> D1B3b·E18-80e2·-4ACc-9c·cb-24B34·cE6a8a8`·"
+          },
+          "expect": {
+            "text": "i= AsYNCHUbsPoTSn\n \t.X[{7LR}(I)\"TQ\"\n`Zd9`{3}b[Cmj]\n\"SeCreTVAlUe'=> [REDACTED:hubspot-api-key]`",
+            "redactions": {
+              "hubspot-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "huggingface-access-token",
+          "input": {
+            "dotted": "hf_xYaxD·hWqWQgzN·gdQGYxZs·aJPfxpeh·KduBu'"
+          },
+          "expect": {
+            "text": "[REDACTED:huggingface-access-token]'",
+            "redactions": {
+              "huggingface-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "huggingface-organization-api-token",
+          "input": {
+            "dotted": "api_org_·hhtHKXgW·qVroEWcr·pZrJkGki·dzeRUwiB·xi\t"
+          },
+          "expect": {
+            "text": "[REDACTED:huggingface-organization-api-token]\t",
+            "redactions": {
+              "huggingface-organization-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "hunter-api-key.1",
+          "input": {
+            "dotted": "HUNtER\r:·062f195c·4be30739·11c81d04·d144ce58·adae3703·\\r"
+          },
+          "expect": {
+            "text": "HUNtER\r:[REDACTED:hunter-api-key.1]\\r",
+            "redactions": {
+              "hunter-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "ibm-cloud-user-api-key",
+          "input": {
+            "dotted": "ibm Bx'?·=5TWT2CM·UzrQFSe0·1hkQOHy1·02FBoxaH·PKxm6HTF·T9bpw)"
+          },
+          "expect": {
+            "text": "ibm Bx'?=[REDACTED:ibm-cloud-user-api-key])",
+            "redactions": {
+              "ibm-cloud-user-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "influxdb-api-token",
+          "input": {
+            "dotted": "INflUxDb·H_apiKey·\"\n=q86UL·jPzsOxhn·5ABEkSTw·EDSE3Z6K·5bSsJHzF·ISwvNPsy·ixw1viiw·YeIl8Vgt·dIKISnkv·G4j8iQNO·4SUWMLgD·FXfSEgQM·vLsOGZtO·"
+          },
+          "expect": {
+            "text": "INflUxDbH_apiKey\"\n=[REDACTED:influxdb-api-token]",
+            "redactions": {
+              "influxdb-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "infomaniak-api-token",
+          "input": {
+            "dotted": "infOMAnI·aK'\"\",=\r·MQKr91ye·P1HDSsBo·kOzkZMYi·oEvrEpbL·5ICClGji·AbrYink0·zOSlPKFq·jv4RfD"
+          },
+          "expect": {
+            "text": "infOMAnIaK'\"\",=\r[REDACTED:infomaniak-api-token]",
+            "redactions": {
+              "infomaniak-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "infracost-api-token",
+          "input": {
+            "dotted": "ico-JoZx·b9VlD02M·8uZ9MTxg·rler2FLj·bthA "
+          },
+          "expect": {
+            "text": "[REDACTED:infracost-api-token] ",
+            "redactions": {
+              "infracost-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "infura-api-key",
+          "input": {
+            "dotted": "INFUrAD|·| \n=7eeF·aE6FE2A6·c201693c·1651A0AE·a8FE "
+          },
+          "expect": {
+            "text": "INFUrAD|| \n=[REDACTED:infura-api-key] ",
+            "redactions": {
+              "infura-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "instantly-api-key.1",
+          "input": {
+            "dotted": "INStANtL·y \n==\"=d·gBu5unHs·0nH17lX1·rSez7vIs·LyaisH4n·EFVjogck·NpZrBkXI·BwlEyAFM·SdO4X1RU·H==\\n"
+          },
+          "expect": {
+            "text": "INStANtLy \n==\"=[REDACTED:instantly-api-key.1]\\n",
+            "redactions": {
+              "instantly-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "intercom-api-key",
+          "input": {
+            "dotted": "\"INTErco·m: \t #mo·\n  \t'aUT·H:\t\t\r\n\r\n·\t PriVaT·EseCReT'·\t =>\t\t\r\n· \"RhwSQ9·QZZR0JNR·uKxw7b5Z·kgo0UsjR·VNFXems5·k6q2c76k·RAfKMidz·SS6KvI\r"
+          },
+          "expect": {
+            "text": "\"INTErcom: \t #mo\n  \t'aUTH:\t\t\r\n\r\n\t [REDACTED:assigned-secret]'\t =>\t\t\r\n \"[REDACTED:intercom-api-key]\r",
+            "redactions": {
+              "assigned-secret": 1,
+              "intercom-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "intra42-client-secret",
+          "input": {
+            "dotted": "s-s4t2ud·-64f35F3·aD454f1c·8d0FCFc6·DeFa7001·0fEb73DF·0eF0b5a0·3B0e3Adb·8A1976Eb·a"
+          },
+          "expect": {
+            "text": "[REDACTED:intra42-client-secret]",
+            "redactions": {
+              "intra42-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "ionic-personal-access-token",
+          "input": {
+            "dotted": "ionic io·n_YeyhWs·DojadNuG·2lblAHPz·kniYB8y8·5iJW8mkN·D8t6\\r"
+          },
+          "expect": {
+            "text": "ionic [REDACTED:ionic-personal-access-token]\\r",
+            "redactions": {
+              "ionic-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "jina-ai-api-key",
+          "input": {
+            "dotted": "jina_ieg·r7R09XGi·puYzAhZV·AUUeHkzo·jcgh9YXL·8zhbTzf3·NW4IweUV·dMYowCsw·6"
+          },
+          "expect": {
+            "text": "[REDACTED:jina-ai-api-key]",
+            "redactions": {
+              "jina-ai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "jumpcloud-api-key",
+          "input": {
+            "dotted": "juMPclOu·d \r'=\"nC·Jpyc33SH·DpOYEomz·VRi19QQF·2XFwx5Z0·8A2hGv\""
+          },
+          "expect": {
+            "text": "juMPclOud \r'=\"[REDACTED:jumpcloud-api-key]\"",
+            "redactions": {
+              "jumpcloud-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "jwt",
+          "input": {
+            "dotted": "eyj eyNm·B5wLDPh1·rt5TnsgU·.eyN2Scu·7RkrHArM·ybTYl384·o3kV2hLD·1bia51nU·MY."
+          },
+          "expect": {
+            "text": "eyj [REDACTED:jwt]",
+            "redactions": {
+              "jwt": 1
+            }
+          }
+        },
+        {
+          "name": "jwt-base64",
+          "input": {
+            "dotted": "ZXlKbGJt·TWlPaUMk·rHuyiNoe·fjauew97·vvWzDgjH·Nrgy2GpN·dw0tmTVl·gAwJ08x1·tUx445zt·mZ=="
+          },
+          "expect": {
+            "text": "[REDACTED:jwt-base64]",
+            "redactions": {
+              "jwt-base64": 1
+            }
+          }
+        },
+        {
+          "name": "kagi-api-key",
+          "input": {
+            "dotted": "kAgI\n:\t'·0p27Ui5e·6sI.5U29·T7LZXFSM·wwdd5QqR·CvxpLAJY·00bjAlbz·ZedNvsl\\·N"
+          },
+          "expect": {
+            "text": "kAgI\n:\t'[REDACTED:kagi-api-key]\\N",
+            "redactions": {
+              "kagi-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "kimi-api-key",
+          "input": {
+            "dotted": " \t\t_kiMi·b\n\t::c[(·fPj)oPti·Ons(opTs·.\"sECRET· VAlue'\t·=>\t \tsK-·gccyEjNN·BCFJTI62·UkDHCiXG·en00qhOe·xINJDzSz·3X06eIPo·"
+          },
+          "expect": {
+            "text": " \t\t_kiMib\n\t::c[(fPj)oPtiOns(opTs.\"sECRET VAlue'\t=>\t \t[REDACTED:kimi-api-key]",
+            "redactions": {
+              "kimi-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "klaviyo-api-key",
+          "input": {
+            "dotted": "NaMe \t:\t· 'klaviY·o:a:Lh\"\t·\t\"VaLue ·\t= \t pk_·XswDs4Lj·T6NnvVpe·ybxnGGIT·jWWUP9UI·33`"
+          },
+          "expect": {
+            "text": "NaMe \t:\t 'klaviYo:a:Lh\"\t\t\"VaLue \t= \t [REDACTED:klaviyo-api-key]`",
+            "redactions": {
+              "klaviyo-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "kraken-access-token",
+          "input": {
+            "dotted": "kRaKENA:·38dsh0Cz·cdWUPOCY·vtp38qfX·2COsCPQS·XMdmytXq·H6Iuaw34·Z2wNDRdP·S4SVmTGz·7kJ17AQ6·J0TAHAsU·kM2\\N"
+          },
+          "expect": {
+            "text": "kRaKENA:[REDACTED:kraken-access-token]\\N",
+            "redactions": {
+              "kraken-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "kucoin-access-token",
+          "input": {
+            "dotted": "kUcoiN>\"·669BeaDb·44560cd9·Cd6D6320·"
+          },
+          "expect": {
+            "text": "kUcoiN>\"[REDACTED:kucoin-access-token]",
+            "redactions": {
+              "kucoin-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "kucoin-secret-key",
+          "input": {
+            "dotted": "kucoiN ,·=9Bb3d50·A-52a4-2·95A-5d9d·-F7C45d5·6A67A`"
+          },
+          "expect": {
+            "text": "kucoiN ,=[REDACTED:kucoin-secret-key]`",
+            "redactions": {
+              "kucoin-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "labelbox-api-key",
+          "input": {
+            "dotted": "lbx_AdIm·bKMWzIzo·97WDSmJl·PxcgBiXf·Ul2tQirG·o1eClHk)·"
+          },
+          "expect": {
+            "text": "[REDACTED:labelbox-api-key])",
+            "redactions": {
+              "labelbox-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "labelbox-recursion-api-key",
+          "input": {
+            "dotted": "rma_tJVR·UbadKGvf·TXQRcQ2A·QJozxS0j·S8Pk8RAm·TYaDZzM\\·\""
+          },
+          "expect": {
+            "text": "[REDACTED:labelbox-recursion-api-key]\\\"",
+            "redactions": {
+              "labelbox-recursion-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "langchain-langsmith-personal-access-token",
+          "input": {
+            "dotted": "lsv2_pt_·cBE6EED5·9A47FAc8·9Cd780FB·DeACdBEb·_EafAF6F·E16"
+          },
+          "expect": {
+            "text": "[REDACTED:langchain-langsmith-personal-access-token]",
+            "redactions": {
+              "langchain-langsmith-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "langchain-langsmith-service-key",
+          "input": {
+            "dotted": "lsv2_sk_·4F4bBb61·ecd31771·fcE0fFe4·f35A84bf·_4Bf1720·cc3"
+          },
+          "expect": {
+            "text": "[REDACTED:langchain-langsmith-service-key]",
+            "redactions": {
+              "langchain-langsmith-service-key": 1
+            }
+          }
+        },
+        {
+          "name": "langfuse-secret-key.1",
+          "input": {
+            "dotted": "sk-lf-9e·64fba2-e·b84-9f1b·-cf6f-cb·b534efa7·4d\t"
+          },
+          "expect": {
+            "text": "[REDACTED:langfuse-secret-key.1]\t",
+            "redactions": {
+              "langfuse-secret-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "lark-app-secret",
+          "input": {
+            "dotted": "lARKSuIt·E'\r:=\"'Z·ewDuIyzI·ixrAxCqh·K2W53c63·ykA6duS`·"
+          },
+          "expect": {
+            "text": "lARKSuItE'\r:=\"'[REDACTED:lark-app-secret]`",
+            "redactions": {
+              "lark-app-secret": 1
+            }
+          }
+        },
+        {
+          "name": "launchdarkly-access-token",
+          "input": {
+            "dotted": "KeY =>La·UNCHDaRk·Ly\"\t\t \tv·ALUe'\t =·>PNqmB0Z·2N3a6dz0·rPfF3JAy·J7Jqromw·GyHwRCQu·z\\N"
+          },
+          "expect": {
+            "text": "KeY =>LaUNCHDaRkLy\"\t\t \tvALUe'\t =>[REDACTED:launchdarkly-access-token]\\N",
+            "redactions": {
+              "launchdarkly-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "lichess-personal-access-token",
+          "input": {
+            "dotted": "lip_HhT2·nYrA52PT·sfJYtI;"
+          },
+          "expect": {
+            "text": "[REDACTED:lichess-personal-access-token];",
+            "redactions": {
+              "lichess-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "lighton-paradigm-api-key",
+          "input": {
+            "dotted": "Key'\t=  ·\"lighTOn·Y'  \t\"va·lUE=\tetD·uJLwGzRd·EWBqxjbJ·ZO6MyGuf·PfSX3VXh·pDKONL0"
+          },
+          "expect": {
+            "text": "Key'\t=  \"lighTOnY'  \t\"valUE=\t[REDACTED:lighton-paradigm-api-key]",
+            "redactions": {
+              "lighton-paradigm-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "linear-api-key",
+          "input": {
+            "dotted": "lin_api_·FausItt0·hPcld7xK·e3FbkhZj·6Or6EMdE·wt5G0nev·"
+          },
+          "expect": {
+            "text": "[REDACTED:linear-api-key]",
+            "redactions": {
+              "linear-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "linear-client-secret",
+          "input": {
+            "dotted": "lINear||·= \"0A5b0·a6bc758c·5546Cf2B·fBFDe765·D53\\R"
+          },
+          "expect": {
+            "text": "lINear||= \"[REDACTED:linear-client-secret]\\R",
+            "redactions": {
+              "linear-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "linkedin-client-id",
+          "input": {
+            "dotted": "liNKEd_i·N3qW?= \r·NP7B5INK·frTuIG\\n·"
+          },
+          "expect": {
+            "text": "liNKEd_iN3qW?= \r[REDACTED:linkedin-client-id]\\n",
+            "redactions": {
+              "linkedin-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "linkedin-client-secret",
+          "input": {
+            "dotted": "lInKEDIN·o5L=>\n\t\n·S9nw9qjP·IEXHABAP·\t"
+          },
+          "expect": {
+            "text": "lInKEDINo5L=>\n\t\n[REDACTED:linkedin-client-secret]\t",
+            "redactions": {
+              "linkedin-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "llama-cloud-api-key.1",
+          "input": {
+            "dotted": "llx-b235·fOc6SXx6·GE2SiHe2·gMZyF0Gv·q3hEz4qB·VF5Zrep0·\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:llama-cloud-api-key.1]\\n",
+            "redactions": {
+              "llama-cloud-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "lob-api-key",
+          "input": {
+            "dotted": "keY\" = \t·LOB'\t\n\"V·aLUe\": \t·'tEST_D7·c7B2B75e·Ad52D3Af·8cA6f8F2·4EFd639F·4\\r"
+          },
+          "expect": {
+            "text": "keY\" = \tLOB'\t\n\"VaLUe\": \t'[REDACTED:lob-api-key]\\r",
+            "redactions": {
+              "lob-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "looker-client-id",
+          "input": {
+            "dotted": "lookeR2d·=\r\nK0quu·HAOBw8Gk·If49aHz\n·"
+          },
+          "expect": {
+            "text": "lookeR2d=\r\n[REDACTED:looker-client-id]\n",
+            "redactions": {
+              "looker-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "looker-client-secret",
+          "input": {
+            "dotted": "LoOkErNq·' \n:::= ·=IVXJZtg·pAt4KfzE·Z82SLU0d·0"
+          },
+          "expect": {
+            "text": "LoOkErNq' \n:::= =[REDACTED:looker-client-secret]",
+            "redactions": {
+              "looker-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "mailchimp-api-key",
+          "input": {
+            "dotted": "MaiLChim·PJOz\t==f·60803d5F·F5c922df·beb16CAc·6A8BD44-·Us59\\`"
+          },
+          "expect": {
+            "text": "MaiLChimPJOz\t==[REDACTED:mailchimp-api-key]\\`",
+            "redactions": {
+              "mailchimp-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "mailersend-api-token",
+          "input": {
+            "dotted": "mlsn.hCq·UWpQXQxK·8DVkauL3·08ozwogJ·FO5k1\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:mailersend-api-token]\\\"",
+            "redactions": {
+              "mailersend-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "mailgun-private-api-token",
+          "input": {
+            "dotted": "Key' \t\t=·mAilGUn9·'\r\n \t Va·luE=\t\"KE·y-8ecAaE·792Bb728·FFb5d1F3·1DFd9B83·da\\n"
+          },
+          "expect": {
+            "text": "Key' \t\t=mAilGUn9'\r\n \t ValuE=\t\"[REDACTED:mailgun-private-api-token]\\n",
+            "redactions": {
+              "mailgun-private-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "mailgun-pub-key",
+          "input": {
+            "dotted": " MaIlgUn·ro' \t :\t· \n\t  \tcO·NsuMeR_C·lIeNT_se·cRET`\t\t ·=\t  PuBk·EY-5AeE2·50c646Fb·eA2d58aF·EfA26EBB·FEd;"
+          },
+          "expect": {
+            "text": " MaIlgUnro' \t :\t \n\t  \tcONsuMeR_ClIeNT_secRET`\t\t =\t  [REDACTED:mailgun-pub-key];",
+            "redactions": {
+              "mailgun-pub-key": 1
+            }
+          }
+        },
+        {
+          "name": "mailgun-signing-key",
+          "input": {
+            "dotted": "KeY\t\t =\t·\t 'MAiLG·UN:I:c:o·\t\t 'vALu·e\t = \t '·fb94g85B·9cECg10A·edfg0BHh·5089b077·-e22f1Da·b-2g14c9·9a\\N"
+          },
+          "expect": {
+            "text": "KeY\t\t =\t\t 'MAiLGUN:I:c:o\t\t 'vALue\t = \t '[REDACTED:mailgun-signing-key]\\N",
+            "redactions": {
+              "mailgun-signing-key": 1
+            }
+          }
+        },
+        {
+          "name": "mapbox-api-token",
+          "input": {
+            "dotted": "pk.eyJ1I·joizrJxL·46oURuHo·bdGVD.6Z·IzBlCO8Z·k2YDE1JS·in2A~"
+          },
+          "expect": {
+            "text": "[REDACTED:mapbox-api-token]~",
+            "redactions": {
+              "mapbox-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "mapbox-secret-token",
+          "input": {
+            "dotted": "sk.eyJ1I·joi1yRkO·Zn2pZAA7·AkMG.24w·GlpDcBp4·8pY0EmfI·vkg"
+          },
+          "expect": {
+            "text": "[REDACTED:mapbox-secret-token]",
+            "redactions": {
+              "mapbox-secret-token": 1
+            }
+          }
+        },
+        {
+          "name": "maptiler-api-key",
+          "input": {
+            "dotted": "NAmE\t :m·AP_tILer·:Q:oz'\r\n·\t 'VAlUE·\"\t\t =>\t\t· yv5llaZ·JGOCVVF0·oo0QM'"
+          },
+          "expect": {
+            "text": "NAmE\t :mAP_tILer:Q:oz'\r\n\t 'VAlUE\"\t\t =>\t\t [REDACTED:maptiler-api-key]'",
+            "redactions": {
+              "maptiler-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "maptiler-api-key-url",
+          "input": {
+            "dotted": "mApTilER·.COM?key·=HR792LT·ziiISgML·ywleg "
+          },
+          "expect": {
+            "text": "mApTilER.COM?key=[REDACTED:maptiler-api-key-url] ",
+            "redactions": {
+              "maptiler-api-key-url": 1
+            }
+          }
+        },
+        {
+          "name": "mattermost-access-token",
+          "input": {
+            "dotted": "\t  maTTE·rmostHtT·  :\t #fl·\n  \t\t`BE·arer-Tok·eN`=>\r\n ·`qKaXcIv·TaJaLQIE·W2VyepO1·fQW"
+          },
+          "expect": {
+            "text": "\t  maTTErmostHtT  :\t #fl\n  \t\t`BEarer-TokeN`=>\r\n `[REDACTED:mattermost-access-token]",
+            "redactions": {
+              "mattermost-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "maxmind-license-key",
+          "input": {
+            "dotted": "0cxG7T_3·WhkYFkNx·Tyo7mAhL·LjZMAUoc·Jf3A_mmk·\n"
+          },
+          "expect": {
+            "text": "[REDACTED:maxmind-license-key]\n",
+            "redactions": {
+              "maxmind-license-key": 1
+            }
+          }
+        },
+        {
+          "name": "mem0-api-key.1",
+          "input": {
+            "dotted": "Mem0\t\t\"=·>``\nm0-g·9D1DzHE8·Z4qGX5jc·9IgmMKXe·\n"
+          },
+          "expect": {
+            "text": "Mem0\t\t\"=>``\n[REDACTED:mem0-api-key.1]\n",
+            "redactions": {
+              "mem0-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "mercury-production-api-token",
+          "input": {
+            "dotted": "mercury_·producti·on_wskfg·_TBGsB3E·JTKgeYkR·oUxBnImV·iw02WmUx·FXprTWdR·5KQ_yruc·rem\\`"
+          },
+          "expect": {
+            "text": "[REDACTED:mercury-production-api-token]\\`",
+            "redactions": {
+              "mercury-production-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "mergify-application-key",
+          "input": {
+            "dotted": "mergify_·applicat·ion_key_·16I0m6S2·7NWZHLLB·tS4cxJxI·M281FExf·HhaPCWON·W"
+          },
+          "expect": {
+            "text": "[REDACTED:mergify-application-key]",
+            "redactions": {
+              "mergify-application-key": 1
+            }
+          }
+        },
+        {
+          "name": "messagebird-api-token",
+          "input": {
+            "dotted": "mEsSAGE-·biRdEtQ ·?=`' 8C2·AWi92XCX·wpmk7ZSB·hDL7gn\\N·"
+          },
+          "expect": {
+            "text": "mEsSAGE-biRdEtQ ?=`' [REDACTED:messagebird-api-token]\\N",
+            "redactions": {
+              "messagebird-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "messagebird-client-id",
+          "input": {
+            "dotted": "MEsSaGe-·BiRD\t\n> · Aa09AF5·D-BddF-a·fB0-E8eB·-eFEA9F5·9A248\\\""
+          },
+          "expect": {
+            "text": "MEsSaGe-BiRD\t\n>  [REDACTED:messagebird-client-id]\\\"",
+            "redactions": {
+              "messagebird-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "microsoft-teams-webhook",
+          "input": {
+            "dotted": "https://·nm7qp6lk·r9fze4pf·f.webhoo·k.office·.com/web·hookb2/f·n7fo0tu-·urvh-ej1·8-3pne-5·bfqj42h2·elg@eoqt·y07v-7ex·m-yn0t-y·cz0-825z·m186k6c9·/Incomin·gWebhook·/45r522n·5uf1b8xw·2fv5mr5j·o5tff8na·w/1ahj43·6g-li06-·6f91-pwi·q-w7sd90·tl4iuc"
+          },
+          "expect": {
+            "text": "[REDACTED:microsoft-teams-webhook]",
+            "redactions": {
+              "microsoft-teams-webhook": 1
+            }
+          }
+        },
+        {
+          "name": "midtrans-production-server-client-key",
+          "input": {
+            "dotted": "MiDTRaNs·Z0V\r||\nm·iD-servE·r-8kDmDa·1uyI"
+          },
+          "expect": {
+            "text": "MiDTRaNsZ0V\r||\n[REDACTED:midtrans-production-server-client-key]",
+            "redactions": {
+              "midtrans-production-server-client-key": 1
+            }
+          }
+        },
+        {
+          "name": "minimax-api-key",
+          "input": {
+            "dotted": "sK-APi-n·6Ti8a65M·THKYCetM·UBap7etW·GGaTyWlh·bPcYdWIG·xl5AcZJE·8teRxD9M·sGly1mtx·GMSlGqs6·PsPqST3s·yPBPh1Qb·43md9MSM·Ft6vkWNM·3cpK4Npf·qfigUz\\N·"
+          },
+          "expect": {
+            "text": "[REDACTED:minimax-api-key]\\N",
+            "redactions": {
+              "minimax-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "miro-access-token",
+          "input": {
+            "dotted": "miro eyJ·taXJvTSv·IH6qLEH3·w_mQcvez·9zbqd8l0·OmwsWQaT·O;"
+          },
+          "expect": {
+            "text": "miro [REDACTED:miro-access-token];",
+            "redactions": {
+              "miro-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "miro-client-secret",
+          "input": {
+            "dotted": "MIrO \t\n?·=aZBofAt·oPiLcLSu·sXXZc5pv·mxfg2Pm8·Z\t"
+          },
+          "expect": {
+            "text": "MIrO \t\n?=[REDACTED:miro-client-secret]\t",
+            "redactions": {
+              "miro-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "mistral-api-key",
+          "input": {
+            "dotted": "KEY'  =>· \"mIstRA·L:p:j\t\r\n·\t\"vAlUE\t·=>\tGpVvj·61lfMmlR·ttB4dW6l·WASgnCQ5·02i"
+          },
+          "expect": {
+            "text": "KEY'  => \"mIstRAL:p:j\t\r\n\t\"vAlUE\t=>\t[REDACTED:mistral-api-key]",
+            "redactions": {
+              "mistral-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "monday-api-token.1",
+          "input": {
+            "dotted": "\t  mONdA·y{c(\r\nt[·Lv]X[ELh·]\"q\"\r\n{w·a}\r\nsEcr·etvAlUe\t·  :\t  'e·yJ5ILgHG·JzwP7Du.·eyJQ3Tim·TGnBABav·AbLFiLyR·CHQterJd·EG4tYK2t·u9H7FzRv·utpvZm.t·vzSQ5Ozv·aNu7anvR·flfWPi\t"
+          },
+          "expect": {
+            "text": "\t  mONdAy{c(\r\nt[Lv]X[ELh]\"q\"\r\n{wa}\r\nsEcretvAlUe\t  :\t  '[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "mongodb-atlas-service-account-secret",
+          "input": {
+            "dotted": "mdb_sa_s·k_hjwCzo·0psYsGHc·xtnnN86C·zwYgUFWX·pi4NjK9o·fs\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:mongodb-atlas-service-account-secret]\\r",
+            "redactions": {
+              "mongodb-atlas-service-account-secret": 1
+            }
+          }
+        },
+        {
+          "name": "mongodb-connection-string",
+          "input": {
+            "dotted": "mongodb:·//RVYoo:·HflL@Ljq·cMfCJh3t·oSyQCiG9·GT:67,gA·QxH8BnUp·cO71tkMi·K\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:mongodb-connection-string]\\r",
+            "redactions": {
+              "mongodb-connection-string": 1
+            }
+          }
+        },
+        {
+          "name": "mux-access-token-secret.1",
+          "input": {
+            "dotted": "mUXTOKen·key5p\t\n|·|Qc8vOvr·xWg5BI0x·HBMTuNDj·unL4DBO8·mQM7tat3·2EMAS93y·6JH3wtsQ·B6fLfh6u·Tu5vfEYe·86qv\r"
+          },
+          "expect": {
+            "text": "mUXTOKenkey5p\t\n||[REDACTED:mux-access-token-secret.1]\r",
+            "redactions": {
+              "mux-access-token-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "neon-api-key",
+          "input": {
+            "dotted": "napi_UZU·D9Ose90m·8hDH6NU1·0sY4Ta3M·ZHCVzYHx·1ZhyCkk4·jiIP9zQ5·a3SvPo4i·0l0HR`"
+          },
+          "expect": {
+            "text": "[REDACTED:neon-api-key]`",
+            "redactions": {
+              "neon-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "netlify-access-token",
+          "input": {
+            "dotted": "\t'NEtLif·Y9tO\t\t\t:·\t\n\n  \r\n ·\t\t`xSeCR·Et.aUThP·riVatEKe·Y \t\t=>'z·Ub54fjR3·zAt184Cb·ZSUqFbPi·98TCUm9I·BF5nJfSU·gv\\'"
+          },
+          "expect": {
+            "text": "\t'NEtLifY9tO\t\t\t:\t\n\n  \r\n \t\t`xSeCREt.aUThPriVatEKeY \t\t=>'[REDACTED:netlify-access-token]\\'",
+            "redactions": {
+              "netlify-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "new-relic-browser-api-token",
+          "input": {
+            "dotted": "neWRelIc·J\"\n\r>=NR·js-eeCA3·d7ba3e4e·DeEb2E"
+          },
+          "expect": {
+            "text": "neWRelIcJ\"\n\r>=[REDACTED:new-relic-browser-api-token]",
+            "redactions": {
+              "new-relic-browser-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "new-relic-insert-key",
+          "input": {
+            "dotted": "New-rELi·CV \t':=n·RIi-iEDN·mEjC5pBm·pbFQOsVU·IBrGQCj2·JyWB)"
+          },
+          "expect": {
+            "text": "New-rELiCV \t':=[REDACTED:new-relic-insert-key])",
+            "redactions": {
+              "new-relic-insert-key": 1
+            }
+          }
+        },
+        {
+          "name": "new-relic-user-api-id",
+          "input": {
+            "dotted": "NeW-reLI·C?= 4dsa·vwFrrCpq·mxyZCjwP·CurzWiRY·xmm5XbrU·Xg54XtXF·DvOBuIlM·tTUmqIzl·vtEg;"
+          },
+          "expect": {
+            "text": "NeW-reLIC?= [REDACTED:new-relic-user-api-id];",
+            "redactions": {
+              "new-relic-user-api-id": 1
+            }
+          }
+        },
+        {
+          "name": "new-relic-user-api-key",
+          "input": {
+            "dotted": "keY \t=>\"·NeW-ReLi·c:p\t\t\t v·aluE\t=>\t·\tNRAk-mS·EOM3ez1R·a56KtJqE·yW5BaXOF·f"
+          },
+          "expect": {
+            "text": "keY \t=>\"NeW-ReLic:p\t\t\t valuE\t=>\t\t[REDACTED:new-relic-user-api-key]",
+            "redactions": {
+              "new-relic-user-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "ngrok-api-key.1",
+          "input": {
+            "dotted": "nGROk_aG·eNtsEcRE·tp \"||26·tJLDftdW·2sZcUe5f·sEtT2EoG·0_4gYlqv·qv7kJniG·sqsiZaw\\·n"
+          },
+          "expect": {
+            "text": "nGROk_aGeNtsEcREtp \"||[REDACTED:ngrok-api-key.1]\\n",
+            "redactions": {
+              "ngrok-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "notion-api-token",
+          "input": {
+            "dotted": "ntn_8990·5236021q·2r9YjMt1·S1DDJark·rBbdKFzE·VLdY8trk·M6\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:notion-api-token]\\'",
+            "redactions": {
+              "notion-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "npm-access-token",
+          "input": {
+            "dotted": "npM_MEE7·3nR3nULo·O4JxlFwt·q7ubItkV·1mPlXWRw·\\R"
+          },
+          "expect": {
+            "text": "[REDACTED:npm-access-token]\\R",
+            "redactions": {
+              "npm-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "nuget-api-key",
+          "input": {
+            "dotted": "OY2GzoHS·OIVIXWRB·v2BaLiCD·jSquR6AH·r7fCjmYG·JrlmVY"
+          },
+          "expect": {
+            "text": "[REDACTED:nuget-api-key]",
+            "redactions": {
+              "nuget-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "nvidia-api-key",
+          "input": {
+            "dotted": "NVApi-0b·mY2HMLqv·AgExLu9w·Cg9mjR7b·628UPYBZ·1Qv71FsK·fEpeqJyQ·t3qENuzB·434F\r"
+          },
+          "expect": {
+            "text": "[REDACTED:nvidia-api-key]\r",
+            "redactions": {
+              "nvidia-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "nx-cloud-access-token",
+          "input": {
+            "dotted": "nXCLOudC·5F||7X4o·TQe9zcyZ·rTyqG420·JaHb3KEW·3AwCvs7W·jp9PSI8m·EWUfP6vp·rwVw\""
+          },
+          "expect": {
+            "text": "nXCLOudC5F||[REDACTED:nx-cloud-access-token]\"",
+            "redactions": {
+              "nx-cloud-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "nylas-api-key.1",
+          "input": {
+            "dotted": "nyk_u6mh·kcrH8ojf·3Mdtkiv9·rEQcrhJu·4jAEnsiB·h3x7XkYx·seUxS2EQ·g0o3dOLM·4AIHrbu ·"
+          },
+          "expect": {
+            "text": "[REDACTED:nylas-api-key.1] ",
+            "redactions": {
+              "nylas-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "nytimes-access-token",
+          "input": {
+            "dotted": "neWYORKt·IMesDl\"'·\t?=a1HYy·eJ69wCu1·anjWLJQK·Gsy4nF3e·v70\\N"
+          },
+          "expect": {
+            "text": "neWYORKtIMesDl\"'\t?=[REDACTED:nytimes-access-token]\\N",
+            "redactions": {
+              "nytimes-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "octopus-deploy-api-key",
+          "input": {
+            "dotted": "API-97YP·3071NIH4·WAHUSB4N·9ONF0E"
+          },
+          "expect": {
+            "text": "[REDACTED:octopus-deploy-api-key]",
+            "redactions": {
+              "octopus-deploy-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "okta-access-token",
+          "input": {
+            "dotted": "OKTA7FW|·|= 00yW3·ooJqmbM2·9hkUmyYn·HkumyUiK·99n49ARZ·6B5tt\\n"
+          },
+          "expect": {
+            "text": "OKTA7FW||= [REDACTED:okta-access-token]\\n",
+            "redactions": {
+              "okta-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "ollama-api-key",
+          "input": {
+            "dotted": "nAme\" : ·\t\"oLlAma·a\t\t ,\t V·alUE=>Dc·CF6491EE·0bEA5bD9·d1A10dF1·B1eFCF.c·mU8nfihG·qjte0era·RHej4gJ\\·n"
+          },
+          "expect": {
+            "text": "nAme\" : \t\"oLlAmaa\t\t ,\t ValUE=>[REDACTED:ollama-api-key]\\n",
+            "redactions": {
+              "ollama-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "onesignal-rich-authentication-token",
+          "input": {
+            "dotted": "os_v2_or·g_nf5mql·3wnlyra6·p2ds72zb·s3gbvb7g·m4bkdtqi·5mll62eg·hse7v5np·lt6z5ykl·l3tu3nen·mf4wd2yz·akf6r5ha·cdpn2hta·5wgumhgv·3"
+          },
+          "expect": {
+            "text": "[REDACTED:onesignal-rich-authentication-token]",
+            "redactions": {
+              "onesignal-rich-authentication-token": 1
+            }
+          }
+        },
+        {
+          "name": "onfido-live-api-token-ca",
+          "input": {
+            "dotted": "api_live·_ca.43K4·pBJw88Ud·kUXEWZMi·7bR\n"
+          },
+          "expect": {
+            "text": "[REDACTED:onfido-live-api-token-ca]\n",
+            "redactions": {
+              "onfido-live-api-token-ca": 1
+            }
+          }
+        },
+        {
+          "name": "onfido-live-api-token-eu",
+          "input": {
+            "dotted": "api_live·.CfiEKyJ·LFjzcrx2·fum3BoTf·\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:onfido-live-api-token-eu]\\'",
+            "redactions": {
+              "onfido-live-api-token-eu": 1
+            }
+          }
+        },
+        {
+          "name": "onfido-live-api-token-us",
+          "input": {
+            "dotted": "api_live·_us.ZZW1·iQQU6MAU·LyU58PcO·K)"
+          },
+          "expect": {
+            "text": "[REDACTED:onfido-live-api-token-us])",
+            "redactions": {
+              "onfido-live-api-token-us": 1
+            }
+          }
+        },
+        {
+          "name": "openai-api-key",
+          "input": {
+            "dotted": "sk-proj-·JKkxghse·6V9UBQWl·0ySST3Bl·bkFJnjSf·6ULthYXL·HG9xNyi0·U2F4JIdv·EDu13mas·GGw1aBZi·MmTvnGAu·oAYOEiNj·g48B59fj·nzdprC'"
+          },
+          "expect": {
+            "text": "[REDACTED:openai-api-key]'",
+            "redactions": {
+              "openai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "openrouter-api-key",
+          "input": {
+            "dotted": "SK-oR-v1·-D61ABBE·9e74524a·9a03dcFd·d716aFc6·aDdda8Df·cBfC7cd8·AC5Fb9F5·67CAC2A9·0\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:openrouter-api-key]\\'",
+            "redactions": {
+              "openrouter-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "openshift-user-token",
+          "input": {
+            "dotted": "sha256~d·mPgKP2iG·vz5jGPMn·8UG2vTw9·1FFXwSqs·MHe0X7sc·U8{"
+          },
+          "expect": {
+            "text": "[REDACTED:openshift-user-token]{",
+            "redactions": {
+              "openshift-user-token": 1
+            }
+          }
+        },
+        {
+          "name": "openweather-api-key",
+          "input": {
+            "dotted": "NAme  = ·\t \"PYOWm·:4Xm   \r·\n vaLUe ·=>\t\t yil·xjxuvajv·mfojm4fv·d5q8jcn4·5hkbn\n"
+          },
+          "expect": {
+            "text": "NAme  = \t \"PYOWm:4Xm   \r\n vaLUe =>\t\t [REDACTED:openweather-api-key]\n",
+            "redactions": {
+              "openweather-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "opsgenie-api-key.1",
+          "input": {
+            "dotted": "key\"  = · \toPsGeN·IE:ay:T\r·\nvALuE  · =>\t3bDa·b9dF-ccf·d-B3Ae-F·0b9-61df·bcEF5c54·\\\""
+          },
+          "expect": {
+            "text": "key\"  =  \toPsGeNIE:ay:T\r\nvALuE   =>\t[REDACTED:opsgenie-api-key.1]\\\"",
+            "redactions": {
+              "opsgenie-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "ovh-application-secret",
+          "input": {
+            "dotted": "ovh ApPS·ECRet'>b·LeLQ3gkS·z7arzLNn·wHlqewqD·2j3v01z\\·R"
+          },
+          "expect": {
+            "text": "ovh ApPSECRet'>[REDACTED:ovh-application-secret]\\R",
+            "redactions": {
+              "ovh-application-secret": 1
+            }
+          }
+        },
+        {
+          "name": "ovh-consumer-key",
+          "input": {
+            "dotted": "ovh CoNs·umER_kEY·NF7\t\r||\r·=\"IWg10R·bbPyoN1s·zhwSpETG·kf2O9Tvz·Wk)"
+          },
+          "expect": {
+            "text": "ovh CoNsumER_kEYNF7\t\r||\r=\"[REDACTED:ovh-consumer-key])",
+            "redactions": {
+              "ovh-consumer-key": 1
+            }
+          }
+        },
+        {
+          "name": "paddle-live-api-key",
+          "input": {
+            "dotted": "pdl_live·_apikey_·l1kmb9xs·cngj61sb·gkbtsbm7·zo_1Bo4P·3E3tan02·8RQ7rRsT·T_1jo\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:paddle-live-api-key]\\r",
+            "redactions": {
+              "paddle-live-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "pagerduty-authorization-token.1",
+          "input": {
+            "dotted": "naME\t\t=>·'pagerDu·TY,vaLUe·\" :\"u+TP·OMSGmsTV·16QwnojK·\\\""
+          },
+          "expect": {
+            "text": "naME\t\t=>'pagerDuTY,vaLUe\" :\"[REDACTED:pagerduty-authorization-token.1]\\\"",
+            "redactions": {
+              "pagerduty-authorization-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "paypal-client-secret.1",
+          "input": {
+            "dotted": "PaypaL_C·LIEntsec·RET8Om\"\"·||WVEYVr·gZDQvV72·FreI6TGf·MsLcOWux·htp4D3uA·TZ0BxuWz·WE4TRzvP·PuGOOUWO·gqJqwedn·Kq4K6HTi·8L\\r"
+          },
+          "expect": {
+            "text": "PaypaL_CLIEntsecRET8Om\"\"||[REDACTED:paypal-client-secret.1]\\r",
+            "redactions": {
+              "paypal-client-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "perplexity-api-key",
+          "input": {
+            "dotted": "pplx-pry·01trBEF7·5yfvBhJj·WZEcjzIT·gsvxFgFL·ybqzS6NM·cDlZg"
+          },
+          "expect": {
+            "text": "[REDACTED:perplexity-api-key]",
+            "redactions": {
+              "perplexity-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "persona-production-api-key",
+          "input": {
+            "dotted": "persona_·producti·on_ghdvp·g54422bm·58ptiibv·mt\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:persona-production-api-key]\\n",
+            "redactions": {
+              "persona-production-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "pinecone-api-key.1",
+          "input": {
+            "dotted": "_pINecoN·e toKen\t·\r\t,' 70b·cCa10-9A·eB-c1b6-·8Fe0-1c3·0d4A9d8a·B\t"
+          },
+          "expect": {
+            "text": "_pINecoNe toKen\t\r\t,' [REDACTED:pinecone-api-key.1]\t",
+            "redactions": {
+              "pinecone-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "pinecone-api-key.2",
+          "input": {
+            "dotted": "pcsk_BRI·FE_MrIXr·ILntyRYN·D9KZIMQb·oZmXqVm2·4WgCfMID·5GFgTQAP·wAxbjm2O·5ofoxq7z·0m\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:pinecone-api-key.2]\\'",
+            "redactions": {
+              "pinecone-api-key.2": 1
+            }
+          }
+        },
+        {
+          "name": "pinterest-access-token",
+          "input": {
+            "dotted": "pina_LZ9·Swx68Kz9·xf3KgfQl·GwGy'"
+          },
+          "expect": {
+            "text": "[REDACTED:pinterest-access-token]'",
+            "redactions": {
+              "pinterest-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "plaid-api-token",
+          "input": {
+            "dotted": "KEY' \t\t=· \t\t\"pLAI·Du:xQ\"\t · \n VAluE·'\t\t='acc·eSs-deVe·LoPmeNT-·b741EdAf·-490C-AD·a4-d1Da-·CD0F3a89·3599\""
+          },
+          "expect": {
+            "text": "KEY' \t\t= \t\t\"pLAIDu:xQ\"\t  \n VAluE'\t\t='[REDACTED:plaid-api-token]\"",
+            "redactions": {
+              "plaid-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "plaid-client-id",
+          "input": {
+            "dotted": "KeY \t=>'·plaIDclI·eNT ID\" ·   valuE·\" :xTl5j·c9KarmLy·VJ9FApMd·NNv\""
+          },
+          "expect": {
+            "text": "KeY \t=>'plaIDclIeNT ID\"    valuE\" :[REDACTED:plaid-client-id]\"",
+            "redactions": {
+              "plaid-client-id": 1
+            }
+          }
+        },
+        {
+          "name": "plaid-secret-key",
+          "input": {
+            "dotted": "namE =\t · \"PlAID:·5a\" \t \r\n· \t VALUe·\"\t\t:\tJQY·sJSpPCJr·efAz86zF·5j68DKNz·YQi"
+          },
+          "expect": {
+            "text": "namE =\t  \"PlAID:5a\" \t \r\n \t VALUe\"\t\t:\t[REDACTED:plaid-secret-key]",
+            "redactions": {
+              "plaid-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "planetscale-api-token",
+          "input": {
+            "dotted": "pscale_t·kn_ZWZEC·DM58IvHc·FeGlZieb·DF9mKcnY·RZNRO\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:planetscale-api-token]\\'",
+            "redactions": {
+              "planetscale-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "planetscale-oauth-token",
+          "input": {
+            "dotted": "pscale_o·auth_xzn·Lr4o7uQw·FmKPAQKU·y2kmxIfc·3wTcU\""
+          },
+          "expect": {
+            "text": "[REDACTED:planetscale-oauth-token]\"",
+            "redactions": {
+              "planetscale-oauth-token": 1
+            }
+          }
+        },
+        {
+          "name": "planetscale-password",
+          "input": {
+            "dotted": "PSCaLE_p·w_qjaUFp·NLzUwCK6·l9nfvCv6·Wy8K8l0D·tb9Xi"
+          },
+          "expect": {
+            "text": "[REDACTED:planetscale-password]",
+            "redactions": {
+              "planetscale-password": 1
+            }
+          }
+        },
+        {
+          "name": "plivo-auth-token",
+          "input": {
+            "dotted": "pLIVO_ t·Oken3I'=·\t=SnLMp8·eymWURLg·sAPOvNLj·RwdXzGsk·wW3A4mpB·Fe"
+          },
+          "expect": {
+            "text": "pLIVO_ tOken3I'=\t[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "polar-oauth-access-token",
+          "input": {
+            "dotted": "polar_at·_OtIz3Ju·djm4RNtt·iBtZse"
+          },
+          "expect": {
+            "text": "[REDACTED:polar-oauth-access-token]",
+            "redactions": {
+              "polar-oauth-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "polar-organization-access-token",
+          "input": {
+            "dotted": "polar_oa·t_5bvDP1·cMIZzLfn·UNHm1bv2· "
+          },
+          "expect": {
+            "text": "[REDACTED:polar-organization-access-token] ",
+            "redactions": {
+              "polar-organization-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "polar-personal-access-token",
+          "input": {
+            "dotted": "polar_pa·t_GJNiG0·VIrGz2tt·vZua3q3'·"
+          },
+          "expect": {
+            "text": "[REDACTED:polar-personal-access-token]'",
+            "redactions": {
+              "polar-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "polymarket-api-key",
+          "input": {
+            "dotted": "poLYTvKe·YN'\t\t,07·6c09d1-b·0ac-c905·-c244-11·2940cb33·26"
+          },
+          "expect": {
+            "text": "poLYTvKeYN'\t\t,[REDACTED:polymarket-api-key]",
+            "redactions": {
+              "polymarket-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "polymarket-api-secret",
+          "input": {
+            "dotted": "pOlySeCR·EtgRf=>U·kM58JHZI·svg3MFKz·BJ5sH6x3·JaSKsMmD·QbseKOlr·3weyxI="
+          },
+          "expect": {
+            "text": "pOlySeCREtgRf=[REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "polymarket-passphrase",
+          "input": {
+            "dotted": "POLyrLpa·SSphrAsE·s\"\"\n||` ·14nr1Lpa·Ep"
+          },
+          "expect": {
+            "text": "POLyrLpaSSphrAsEs\"\"\n||` [REDACTED:polymarket-passphrase]",
+            "redactions": {
+              "polymarket-passphrase": 1
+            }
+          }
+        },
+        {
+          "name": "polymarket-private-key",
+          "input": {
+            "dotted": "pOlYzvpr·IvAteKEy·kK\r=`'\r0·x1C57d8f·F08cb1fe·adA5da02·8DA8D1C7·F11340E9·8F3C5d78·2b57f328·03f9f6d3·0"
+          },
+          "expect": {
+            "text": "pOlYzvprIvAteKEykK\r=`'\r[REDACTED:polymarket-private-key]",
+            "redactions": {
+              "polymarket-private-key": 1
+            }
+          }
+        },
+        {
+          "name": "posthog-personal-api-key",
+          "input": {
+            "dotted": "PHX_5mRq·Xn05gNXR·4Nz0oA4w·3viqfwCr·a9lvQgZC·y1WEwYPB·'"
+          },
+          "expect": {
+            "text": "[REDACTED:posthog-personal-api-key]'",
+            "redactions": {
+              "posthog-personal-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "postman-api-token",
+          "input": {
+            "dotted": "PMAK-e4a·0E1343C6·B644B8dE·8Da5b-bd·bBA2Dc2a·c9CA63cE·54012a45·448708cd·\t"
+          },
+          "expect": {
+            "text": "[REDACTED:postman-api-token]\t",
+            "redactions": {
+              "postman-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "postmark-api-token.1",
+          "input": {
+            "dotted": "POstmaRK·'||\"\n2BB·7d11A-97·eB-d2bC-·08e7-eD2·88D7cc33·E"
+          },
+          "expect": {
+            "text": "POstmaRK'||\"\n[REDACTED:postmark-api-token.1]",
+            "redactions": {
+              "postmark-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "prefect-api-token",
+          "input": {
+            "dotted": "pnu_nbsa·nJWb5ddQ·WVsVDQPx·xGXH7RX7·cq5EEs7Z· "
+          },
+          "expect": {
+            "text": "[REDACTED:prefect-api-token] ",
+            "redactions": {
+              "prefect-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "private-key",
+          "input": {
+            "dotted": "-----bEg·INcQpriv·aTe Key-·----    ·        ·        ·        ·        ·        ·        ·        ·        ·        ·        ·KEy-----·"
+          },
+          "expect": {
+            "text": "[REDACTED:private-key]",
+            "redactions": {
+              "private-key": 1
+            }
+          }
+        },
+        {
+          "name": "privateai-api-token",
+          "input": {
+            "dotted": "PrIVATe-·AI?==90r·vywrsoxp·rxi3u9gu·1n83fbgm·kvwkb\r"
+          },
+          "expect": {
+            "text": "PrIVATe-AI?==[REDACTED:privateai-api-token]\r",
+            "redactions": {
+              "privateai-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "proof-full-access-api-key",
+          "input": {
+            "dotted": "prf_rmF5·YzTK7xBi·WJtuO0IK·N)"
+          },
+          "expect": {
+            "text": "[REDACTED:proof-full-access-api-key])",
+            "redactions": {
+              "proof-full-access-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "pulumi-api-token",
+          "input": {
+            "dotted": "pul-d439·8385820b·dfb6963f·1b3ef05b·ca412a96·f129\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:pulumi-api-token]\\r",
+            "redactions": {
+              "pulumi-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "pypi-upload-token",
+          "input": {
+            "dotted": "pypi-AgE·IcHlwaS5·vcmcu9D1·xl0hlAcp·TE4gOzgp·fGoxCg8v·oYhOF1qZ·XEDyE7Q9·zaUaH65F·7"
+          },
+          "expect": {
+            "text": "[REDACTED:pypi-upload-token]",
+            "redactions": {
+              "pypi-upload-token": 1
+            }
+          }
+        },
+        {
+          "name": "rainforest-pay-production-api-key",
+          "input": {
+            "dotted": "RaInFOre·St-pAYke·Y||  \tap·ikey_12c·0c3da363·c39ca10f·531894c0·5b206c83·1e2a14bf·125f47c3·8e265f36·8ddc8"
+          },
+          "expect": {
+            "text": "RaInFOreSt-pAYkeY||  \t[REDACTED:rainforest-pay-production-api-key]",
+            "redactions": {
+              "rainforest-pay-production-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "ramp-client-secret",
+          "input": {
+            "dotted": "ramp_sec·_81HiYZr·S3JXY0GM·tgcH5syH·TYzZJ7KY·v632qt0L·xVzhmHMH·u\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:ramp-client-secret]\\n",
+            "redactions": {
+              "ramp-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "rapidapi-access-token",
+          "input": {
+            "dotted": " \t[raPId·apii3b ]·\t \t#oKk\r·\n(yKz)\"o·6t\"\"2\"\n'·'(\r\ntHIs·.oAUTh2A·CcESSTok·EN`:\t 'E·4WMDZOd0·pZ3bqV4W·SkPzLBLa·P1Vtt7sD·BJg0wvWb·Dl4jSm6Q·K"
+          },
+          "expect": {
+            "text": " \t[raPIdapii3b ]\t \t#oKk\r\n(yKz)\"o6t\"\"2\"\n''(\r\ntHIs.oAUTh2ACcESSTokEN`:\t '[REDACTED:rapidapi-access-token]",
+            "redactions": {
+              "rapidapi-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "razorpay-key-secret.1",
+          "input": {
+            "dotted": "RaZorPAy·_kEySEcR·Et,\n\t 4s·mrpYF2nj·sSnP6bVL·IV5Bh5\\r·"
+          },
+          "expect": {
+            "text": "RaZorPAy_kEySEcREt,\n\t [REDACTED:razorpay-key-secret.1]\\r",
+            "redactions": {
+              "razorpay-key-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "readme-api-token",
+          "input": {
+            "dotted": "rdme_zf2·9jlpii8i·kj7bv3vx·jsz90kly·9dectymj·go8zw1wo·677caz2q·dq9yqe34·1vbb6oyc·wvt\\n"
+          },
+          "expect": {
+            "text": "[REDACTED:readme-api-token]\\n",
+            "redactions": {
+              "readme-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "redirect-pizza-api-token.1",
+          "input": {
+            "dotted": "rpa_2atn·kDHunYPz·6ZbF8jWx·WKxmEFwd·Yw "
+          },
+          "expect": {
+            "text": "[REDACTED:redirect-pizza-api-token.1] ",
+            "redactions": {
+              "redirect-pizza-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "render-api-key",
+          "input": {
+            "dotted": "rnd_CLzl·ZGmAu7M6·Gfq1Kc9a·vPvvMp6O·\\\""
+          },
+          "expect": {
+            "text": "[REDACTED:render-api-key]\\\"",
+            "redactions": {
+              "render-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "replicate-api-token",
+          "input": {
+            "dotted": "R8_1fAaj·HcVwkXSP·R5DBCoD8·OMzEIdLR·QwYg8VK7·\r"
+          },
+          "expect": {
+            "text": "[REDACTED:replicate-api-token]\r",
+            "redactions": {
+              "replicate-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "resend-api-key.1",
+          "input": {
+            "dotted": "resend r·e_t3D6ju·dX_sRdah·hxkKUZZx·EQ9GMYNs·Ly7;"
+          },
+          "expect": {
+            "text": "resend [REDACTED:resend-api-key.1];",
+            "redactions": {
+              "resend-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "retell-api-key.1",
+          "input": {
+            "dotted": "RETElL2Z· \"||=\rke·y_b2f58c·f72518c5·789f57c9·3acaca\\n·"
+          },
+          "expect": {
+            "text": "RETElL2Z \"||=\r[REDACTED:retell-api-key.1]\\n",
+            "redactions": {
+              "retell-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "rootly-api-key.1",
+          "input": {
+            "dotted": "rootly_8·206e97a0·296c8cfa·6bb3d785·731e04d3·5e2ba937·1ef13b61·bf8f96f2·b20a274\\·\""
+          },
+          "expect": {
+            "text": "[REDACTED:rootly-api-key.1]\\\"",
+            "redactions": {
+              "rootly-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "rubygems-api-token",
+          "input": {
+            "dotted": "rubygems·_fcde83b·1fcae86b·68bd72b6·d901f02a·a4dec6a5·cc41b5c0·e)"
+          },
+          "expect": {
+            "text": "[REDACTED:rubygems-api-token])",
+            "redactions": {
+              "rubygems-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "runpod-api-key.1",
+          "input": {
+            "dotted": "rpa_NIL7·294O64KQ·2RSY1IKD·Q7AI5S8S·J301R0YX·JHQR7rtW·Gr"
+          },
+          "expect": {
+            "text": "[REDACTED:runpod-api-key.1]",
+            "redactions": {
+              "runpod-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "salesforce-access-token.1",
+          "input": {
+            "dotted": "salesfor·ce.com 0·0TsDRHTi·ssz4iV!1·zAqJ8RQy·64C689fr·oIySwkzt·6S59BcGp·eTSu7kGP·oAdDszSg·tVxcs6Nz·AsIe093U·RKfxtlbB·ATxu70l'·"
+          },
+          "expect": {
+            "text": "salesforce.com [REDACTED:salesforce-access-token.1]'",
+            "redactions": {
+              "salesforce-access-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "samsara-api-token.1",
+          "input": {
+            "dotted": "samsara_·api_5K2b·ZHLWVRCE·13DGOW83·CVVQIz"
+          },
+          "expect": {
+            "text": "[REDACTED:samsara-api-token.1]",
+            "redactions": {
+              "samsara-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "scaleway-secret-key",
+          "input": {
+            "dotted": "SCALEWAy·u3seCrEt·=>'ba84C·E91-416c·-CbbC-C4·ee-AfcF5·F8a3Aca\\·r"
+          },
+          "expect": {
+            "text": "SCALEWAyu3seCrEt=>'[REDACTED:scaleway-secret-key]\\r",
+            "redactions": {
+              "scaleway-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "scalingo-api-token",
+          "input": {
+            "dotted": "tk-us-kW·b4Tk00Pk·6KoVwy8x·h6uV2lG2·h9MHngsT·ZsEOlXww·m7blG3"
+          },
+          "expect": {
+            "text": "[REDACTED:scalingo-api-token]",
+            "redactions": {
+              "scalingo-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "scalr-api-access-token.1",
+          "input": {
+            "dotted": "sCAlr Ap·i- SECrE·Tmi\">\r`e·yJhbGciO·iJIUzI1N·iIsInR5c·CI6IkpXV·CJ9.eyJp·c3MiOiJ1·c2VyIiwi·anRpIjoi·YXQt8wiT·NqrSnct5·suxAEXYD·.m0vuYGJ·DkM9FCC1·b66dz9Z3·Ls8ACpWM·p622CYIx·fCxU"
+          },
+          "expect": {
+            "text": "sCAlr Api- SECrETmi\">\r`[REDACTED:jwt]",
+            "redactions": {
+              "jwt": 1
+            }
+          }
+        },
+        {
+          "name": "segment-public-api-token.1",
+          "input": {
+            "dotted": "sgp_yRa3·WSBWuOnZ·sztWNhq7·08feodgf·oEvHUCVP·vf7TNl3k·tIxbQCID·brc39sxT·wXni`"
+          },
+          "expect": {
+            "text": "[REDACTED:segment-public-api-token.1]`",
+            "redactions": {
+              "segment-public-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "sendbird-access-id",
+          "input": {
+            "dotted": "SENdbIrD·\r\"||'DEA·FD2e4-fE·ab-f5f5-·8FA6-71C·c67f3fD6·e"
+          },
+          "expect": {
+            "text": "SENdbIrD\r\"||'[REDACTED:sendbird-access-id]",
+            "redactions": {
+              "sendbird-access-id": 1
+            }
+          }
+        },
+        {
+          "name": "sendbird-access-token",
+          "input": {
+            "dotted": "sENdbirD·0H4\n\t\r?=·=Cc4d0f6·2edDDE48·F3a105BC·9CB3207e·0eB8B41a·E\t"
+          },
+          "expect": {
+            "text": "sENdbirD0H4\n\t\r?==[REDACTED:sendbird-access-token]\t",
+            "redactions": {
+              "sendbird-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "sendgrid-api-token",
+          "input": {
+            "dotted": "SG.k8wdC·i4EJMzVB·DV8fXhPD·BhRLoX61·L0Xa8igD·AdXoAOGV·UbmF1S48·1VPyJXXT·hjsNW\r"
+          },
+          "expect": {
+            "text": "[REDACTED:sendgrid-api-token]\r",
+            "redactions": {
+              "sendgrid-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "sendinblue-api-token",
+          "input": {
+            "dotted": "xkeysib-·8f5B56f4·Ac02dAE0·6ebE58EA·BddEa15b·8D9bAf4f·91cC9eb2·00Fb12fC·d50c20Ec·-V5DcU6e·1u0iO0N7·O"
+          },
+          "expect": {
+            "text": "[REDACTED:sendinblue-api-token]",
+            "redactions": {
+              "sendinblue-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "sentry-access-token",
+          "input": {
+            "dotted": "SeNTRYo\r·\t :\n\"\n20·78D35269·2c2a05b8·8193CBAa·7f28Df61·38EFBb1c·e74eBb2C·Ef2f283b·afb4Fc\\\"·"
+          },
+          "expect": {
+            "text": "SeNTRYo\r\t :\n\"\n[REDACTED:sentry-access-token]\\\"",
+            "redactions": {
+              "sentry-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "sentry-org-token",
+          "input": {
+            "dotted": "sntrys_e·yJpYXQiO·iLDqEQ2K·4ZcmVnaW·9uX3VybC·I6BKvLgM·VcQ2Sjc=·_eiWy6ym·nGn6AnbE·I80cPDhY·kIvoJnCf·LSjV1O8r·wVn5"
+          },
+          "expect": {
+            "text": "[REDACTED:sentry-org-token]",
+            "redactions": {
+              "sentry-org-token": 1
+            }
+          }
+        },
+        {
+          "name": "sentry-user-token",
+          "input": {
+            "dotted": "sntryu_9·b454611a·ec71c290·177b7b75·28333fbf·ff4fd7be·03aba71c·2dbf27b8·a372b6e\\·r"
+          },
+          "expect": {
+            "text": "[REDACTED:sentry-user-token]\\r",
+            "redactions": {
+              "sentry-user-token": 1
+            }
+          }
+        },
+        {
+          "name": "settlemint-application-access-token",
+          "input": {
+            "dotted": "sm_aat_K·aFNooeUT·G3Zm8aN\\·`"
+          },
+          "expect": {
+            "text": "[REDACTED:settlemint-application-access-token]\\`",
+            "redactions": {
+              "settlemint-application-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "settlemint-personal-access-token",
+          "input": {
+            "dotted": "sm_pat_3·HXxWoPiQ·fSTIX4U\\·r"
+          },
+          "expect": {
+            "text": "[REDACTED:settlemint-personal-access-token]\\r",
+            "redactions": {
+              "settlemint-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "settlemint-service-access-token",
+          "input": {
+            "dotted": "sm_sat_6·kWql6FFx·HcuAx7d\\·'"
+          },
+          "expect": {
+            "text": "[REDACTED:settlemint-service-access-token]\\'",
+            "redactions": {
+              "settlemint-service-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "shippo-api-token",
+          "input": {
+            "dotted": "shippo_l·ive_7d6B·65Fea87b·27B15B5B·d4B7Ef9D·087AE7ad·0EdA"
+          },
+          "expect": {
+            "text": "[REDACTED:shippo-api-token]",
+            "redactions": {
+              "shippo-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "shopify-access-token",
+          "input": {
+            "dotted": "shpat_3D·41F0d1ff·Ca8f79b1·84A4f0D8·2Ba5fE"
+          },
+          "expect": {
+            "text": "[REDACTED:shopify-access-token]",
+            "redactions": {
+              "shopify-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "shopify-custom-access-token",
+          "input": {
+            "dotted": "shpca_EB·9C7bdEB9·D8542B48·EA5579eD·D3fb73"
+          },
+          "expect": {
+            "text": "[REDACTED:shopify-custom-access-token]",
+            "redactions": {
+              "shopify-custom-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "shopify-private-app-access-token",
+          "input": {
+            "dotted": "shppa_d7·519dAAFD·Fd4Dbdf5·CB6AefF2·A3e95a"
+          },
+          "expect": {
+            "text": "[REDACTED:shopify-private-app-access-token]",
+            "redactions": {
+              "shopify-private-app-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "shopify-shared-secret",
+          "input": {
+            "dotted": "shpss_f7·BF3Ed5Ba·6dfBecB5·FfD21CCA·AeBB69"
+          },
+          "expect": {
+            "text": "[REDACTED:shopify-shared-secret]",
+            "redactions": {
+              "shopify-shared-secret": 1
+            }
+          }
+        },
+        {
+          "name": "sidekiq-secret",
+          "input": {
+            "dotted": "BUNDLe_G·ems__CON·TriBSys_·_CoMPP\"\"·\t=\r'\r9Cf·20D6e:19·Cd7bcD\t"
+          },
+          "expect": {
+            "text": "BUNDLe_Gems__CONTriBSys__CoMPP\"\"\t=\r'\r[REDACTED:sidekiq-secret]\t",
+            "redactions": {
+              "sidekiq-secret": 1
+            }
+          }
+        },
+        {
+          "name": "sidekiq-sensitive-url",
+          "input": {
+            "dotted": "gems.con·tribsys.·com HtTP·S://a96F·cb7A:279·55B1B@eN·TErprISE·QContRIb·SysvcOm"
+          },
+          "expect": {
+            "text": "gems.contribsys.com HtTPS://[REDACTED:sidekiq-sensitive-url]@eNTErprISEQContRIbSysvcOm",
+            "redactions": {
+              "sidekiq-sensitive-url": 1
+            }
+          }
+        },
+        {
+          "name": "slack-app-token",
+          "input": {
+            "dotted": "XAPp-8-s·VRO5g9o2·Ie2jlidX·m-828422·-nmTzdKU·gGB"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-app-token]",
+            "redactions": {
+              "slack-app-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-bot-token",
+          "input": {
+            "dotted": "xoxb-931·15939819·-2158775·09926X"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-bot-token]",
+            "redactions": {
+              "slack-bot-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-config-access-token",
+          "input": {
+            "dotted": "xoxe.xox·b- XOXET·XoxB-9-3·OtG4tXgV·Vb7rHWr5·TFGSyZ19·mTiP0jDy·94XHB2XD·3quVKaXd·nSaQYSxt·0yC0JiWd·AgRuzK8S·ae2Dikc5·qK5Ke26W·mEXL9jfr·pSkQi6US·pfa48D3R·n4LL8g34·lF45mgpQ·kA8MpuE8·ZNNrxnxR·xY4zQXhE·IYrMnGsW·IV"
+          },
+          "expect": {
+            "text": "xoxe.xoxb- [REDACTED:slack-config-access-token]",
+            "redactions": {
+              "slack-config-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-config-refresh-token",
+          "input": {
+            "dotted": "XOxe-6-U·n4LZrRkN·4pdvHKRh·g60OnvnG·AxBDa49W·uqBDbkqx·zrYLsU6L·uORPcpFl·S6mtM2b3·93hDAJCC·gXh7XA1Y·njP2wpd0·FlbfB0Nf·eMzhm0xA·DUu5YBRM·DgjNUnee·pXHZQTIq·NLDTn0oY·dxD49nIL·9"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-config-refresh-token]",
+            "redactions": {
+              "slack-config-refresh-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-legacy-bot-token",
+          "input": {
+            "dotted": "xoxb-114·88121-9v·UZ1gaMZO·qNxYBsgA·2jM"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-legacy-bot-token]",
+            "redactions": {
+              "slack-legacy-bot-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-legacy-token",
+          "input": {
+            "dotted": "xoxo-5-5·66266721·80536780·280675-0·118599-f·AF1288dF·25Ad0B1a·c"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-legacy-token]",
+            "redactions": {
+              "slack-legacy-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-legacy-workspace-token",
+          "input": {
+            "dotted": "xoxa-7-Y·5jEQI4l0·eC"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-legacy-workspace-token]",
+            "redactions": {
+              "slack-legacy-workspace-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-session-cookie",
+          "input": {
+            "dotted": "xoxd-qen·C7bAUFDY·Mg5anDmW·Bx1RbP87·KQPHJIs7·4Lra37TD·7fOZXMXs·CxrklLvx·NCcJ3eD2·3ztyBjWO·IjBmoH1J·kk9ij0iv·ZUU5vFBt·PBCkUFTW·nbt6Wa1i·a==\t"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-session-cookie]\t",
+            "redactions": {
+              "slack-session-cookie": 1
+            }
+          }
+        },
+        {
+          "name": "slack-session-token",
+          "input": {
+            "dotted": "xoxc-557·70719574·7-050953·970616-4·91200243·1-9bff62·733d1e96·60ce2860·abdf3e6a·abc6d3bf·613ec882·ab7747db·b4def1ca·d8"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-session-token]",
+            "redactions": {
+              "slack-session-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-user-token",
+          "input": {
+            "dotted": "xoxe-464·42861334·45-73124·0093058-·04020514·980-uUUJ·wDOOAPgh·pbpZhUK1·eSXbGLCH·D8"
+          },
+          "expect": {
+            "text": "[REDACTED:slack-user-token]",
+            "redactions": {
+              "slack-user-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-webhook-url",
+          "input": {
+            "dotted": "hooks.sl·ack.com ·hooksisl·ackicom/·workflow·s/tGpIWE·I9ZXe4rr·RaiNh93p·1PRrWaTP·zHVefagZ·yFP2RyDw·"
+          },
+          "expect": {
+            "text": "hooks.slack.com [REDACTED:slack-webhook-url]",
+            "redactions": {
+              "slack-webhook-url": 1
+            }
+          }
+        },
+        {
+          "name": "snowflake-programmatic-access-token.1",
+          "input": {
+            "dotted": "snowflak·e sf-tok·eNCj\n'\",·'  a7N7c·urWQ9QCF·flEv9b7d·lYWELJE4·kWL8vAM3·iY93EkQD·BljVgUXr·4U1bs5w0·UBNC884D·xKgvmQ65·xc0mhfLz·okdbJHrO·Jv2q9rAl·I"
+          },
+          "expect": {
+            "text": "snowflake sf-tokeNCj\n'\",'  [REDACTED:snowflake-programmatic-access-token.1]",
+            "redactions": {
+              "snowflake-programmatic-access-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "snyk-api-token",
+          "input": {
+            "dotted": "sNyK-oau·TH-keYTX·8\n'\"=>0f·b70Fa4-A·7aa-3F50·-9C84-bd·5e4e9b88·D0\\N"
+          },
+          "expect": {
+            "text": "sNyK-oauTH-keYTX8\n'\"=>[REDACTED:snyk-api-token]\\N",
+            "redactions": {
+              "snyk-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "sonar-api-token",
+          "input": {
+            "dotted": "soNAr-Lo·GInzwy\t\"·\n:=\n=uRD·HfJmqqnu·fmKZaEQE·LiPcAQH4·EDaEpLvg·P1WO4\\n"
+          },
+          "expect": {
+            "text": "soNAr-LoGInzwy\t\"\n:=\n=[REDACTED:sonar-api-token]\\n",
+            "redactions": {
+              "sonar-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "sourcegraph-access-token",
+          "input": {
+            "dotted": "SgP_loCa·l_dA3dc0·74D57C0d·0F123c23·87BF5B7d·DeE68B41·AF\r"
+          },
+          "expect": {
+            "text": "[REDACTED:sourcegraph-access-token]\r",
+            "redactions": {
+              "sourcegraph-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "square-access-token",
+          "input": {
+            "dotted": "EAAAGXM0·D8XWpTid·laWRXNNB·Ar\t"
+          },
+          "expect": {
+            "text": "[REDACTED:square-access-token]\t",
+            "redactions": {
+              "square-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "squarespace-access-token",
+          "input": {
+            "dotted": "SQUArEsp·aCePy'\"\r·>018dDbf·1-b9AC-b·AE8-E7Fe·-22CECA1·F2f94\n"
+          },
+          "expect": {
+            "text": "SQUArEspaCePy'\"\r>[REDACTED:squarespace-access-token]\n",
+            "redactions": {
+              "squarespace-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "sslmate-api-key.1",
+          "input": {
+            "dotted": "SsLmATE-·-keY\t\t::·=\"''Fzoe·mXbrahyi·3oZxxROj·pMZgZ1pv·HqGqxLHM·\\`"
+          },
+          "expect": {
+            "text": "SsLmATE--keY\t\t::=\"''[REDACTED:sslmate-api-key.1]\\`",
+            "redactions": {
+              "sslmate-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "stability-ai-api-key",
+          "input": {
+            "dotted": "naME'=>s·TABilITy·:5' ,\t  ·VAlUE'\t\t·=\t  'sK-·WeXuc9VZ·pcgi7Z70·Fbjavv47·UTG0TXiH·j3VuE79J·aEmuX3CF·\\n"
+          },
+          "expect": {
+            "text": "naME'=>sTABilITy:5' ,\t  VAlUE'\t\t=\t  '[REDACTED:stability-ai-api-key]\\n",
+            "redactions": {
+              "stability-ai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "stripe-access-token",
+          "input": {
+            "dotted": "rk_prod_·sbB6KcGs·la`"
+          },
+          "expect": {
+            "text": "[REDACTED:stripe-access-token]`",
+            "redactions": {
+              "stripe-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "sumologic-access-id",
+          "input": {
+            "dotted": "SumoT\r\r>·sui6s1KS·qaauZc"
+          },
+          "expect": {
+            "text": "SumoT\r\r>[REDACTED:sumologic-access-id]",
+            "redactions": {
+              "sumologic-access-id": 1
+            }
+          }
+        },
+        {
+          "name": "sumologic-access-token",
+          "input": {
+            "dotted": "key\"\t=>S·UMO:B\t\r\n·\"VALUe' · =>\tAJEO·fv7xzlmQ·nvd3OHCn·ujpxU2BD·keIBOSMn·ugkgorxM·2hVurlGt·T08wzyFi·Whgx\\N"
+          },
+          "expect": {
+            "text": "key\"\t=>SUMO:B\t\r\n\"VALUe'  =>\t[REDACTED:sumologic-access-token]\\N",
+            "redactions": {
+              "sumologic-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "supabase-management-token",
+          "input": {
+            "dotted": "sbp_l9rc·0xjrgn95·zufgq9hs·klbtd0bw·1wga89cs·ssmz\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:supabase-management-token]\\'",
+            "redactions": {
+              "supabase-management-token": 1
+            }
+          }
+        },
+        {
+          "name": "supabase-project-api-key",
+          "input": {
+            "dotted": "sb_secre·t_UHbzFL·TlmJkfOS·hNpm311w·tylQBZU5·0\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:supabase-project-api-key]\\'",
+            "redactions": {
+              "supabase-project-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "tableau-personal-access-token.1",
+          "input": {
+            "dotted": "tableau ·F0k6Tzry·mPnTTAKD·QAvMym==·:CVIUmpN·E3mvKMk3·YCrF5Lqx·uW3KoKDI·2"
+          },
+          "expect": {
+            "text": "tableau [REDACTED:tableau-personal-access-token.1]",
+            "redactions": {
+              "tableau-personal-access-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-api-key.1",
+          "input": {
+            "dotted": "tskey-ap·i-kIKP6s·CNTRL-No·q2iJgdWC·RNRmJE0i·MfZknliZ·jd0"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-api-key.1]",
+            "redactions": {
+              "tailscale-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-auth-key",
+          "input": {
+            "dotted": "tskey-au·th-kzO2F·OS9CNTRL·-xSLEwAv·92dhikTz·xfUN6k8J·3rqAY"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-auth-key]",
+            "redactions": {
+              "tailscale-auth-key": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-key",
+          "input": {
+            "dotted": "tskey-kz·HFWGxCNT·RL-TOOCY·pqlzndyt·dE35tTtt·W"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-key]",
+            "redactions": {
+              "tailscale-key": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-oauth-client-secret",
+          "input": {
+            "dotted": "tskey-cl·ient-klw·ZjCNTRL-·s7rBEEhq·w2SpkLeH·r1ZwHIbz·CO4f"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-oauth-client-secret]",
+            "redactions": {
+              "tailscale-oauth-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-scim-key",
+          "input": {
+            "dotted": "tskey-sc·im-j24lX·G4e-ukw4·KxMD6jtO·Ju1sLfgE·pAYI3jPF·s2G"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-scim-key]",
+            "redactions": {
+              "tailscale-scim-key": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-webhook-secret",
+          "input": {
+            "dotted": "tskey-we·bhook-kZ·l4VCQ4CN·TRL-kvBr·MaVkqVXI·bWbX89z9·kJVZqN5S·od"
+          },
+          "expect": {
+            "text": "[REDACTED:tailscale-webhook-secret]",
+            "redactions": {
+              "tailscale-webhook-secret": 1
+            }
+          }
+        },
+        {
+          "name": "tavily-api-key",
+          "input": {
+            "dotted": "tvly-i7V·uSI-tFlI·q9LPtWCe·Jxi1Idzt·UUn0ygEj·TnO1iRPl·wdLMme\n"
+          },
+          "expect": {
+            "text": "[REDACTED:tavily-api-key]\n",
+            "redactions": {
+              "tavily-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "telegram-bot-api-token",
+          "input": {
+            "dotted": "NAme\t='T·EleGrn:Y·:E\" \t \n ·\tVAluE' · \t=>'931·18:AZjUD·ByGSKBDU·QZebOOVe·nKoAuzeR·SAXXPH\\\"·"
+          },
+          "expect": {
+            "text": "NAme\t='TEleGrn:Y:E\" \t \n \tVAluE'  \t=>'[REDACTED:telegram-bot-api-token]\\\"",
+            "redactions": {
+              "telegram-bot-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "telnyx-api-v2-key.1",
+          "input": {
+            "dotted": "TeLnYX_ ·.api_sec·RET \n\t=>·\tKEYmDk1·WkkDm8DY·UhGWnQ8A·CTCtXF4Y·XVA7CiES·IzpkhA1V·R9L8fEkO·Twq\t"
+          },
+          "expect": {
+            "text": "TeLnYX_ .api_secRET \n\t=>\t[REDACTED:telnyx-api-v2-key.1]\t",
+            "redactions": {
+              "telnyx-api-v2-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "temporal-cloud-api-key.1",
+          "input": {
+            "dotted": "eyJcHEqc·qVrjCZrl·0KbC61Mz·PfRsfERS·VwI.HrnY·2NvdW50X·2lkJc4In·RlbXBvcm·FsLmlvIC·JrZXlfaW·QiOiWpks·DqkzZRIh·uUsT4vtC·2V.2h4jT·U9EF3Ex9·B1VGenFw·s6h5rHbS·tCiMtfr"
+          },
+          "expect": {
+            "text": "[REDACTED:temporal-cloud-api-key.1]",
+            "redactions": {
+              "temporal-cloud-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "thunderstore-api-token.1",
+          "input": {
+            "dotted": "tss_0Jws·AY5L3pmQ·KgTnLVdW·sS\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:thunderstore-api-token.1]\\'",
+            "redactions": {
+              "thunderstore-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "togetherai-api-key",
+          "input": {
+            "dotted": "TGp_V1_1·nSP9Y4hW·ur23DhVq·Sshfr9zr·PmrVTVoD·1JrqIa29·ah'"
+          },
+          "expect": {
+            "text": "[REDACTED:togetherai-api-key]'",
+            "redactions": {
+              "togetherai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "travisci-access-token",
+          "input": {
+            "dotted": "TrAVIs5\n· ||\"\"`Ou·zRrkLsXM·TVJZBUdY·tYir"
+          },
+          "expect": {
+            "text": "TrAVIs5\n ||\"\"`[REDACTED:travisci-access-token]",
+            "redactions": {
+              "travisci-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "tuist-api-token",
+          "input": {
+            "dotted": "tuist_rB·nFCE3Q-o·MDV-JAYY·-cnsj-PM·KJqEccpv·x5_WSg66·miFSVd\\'·"
+          },
+          "expect": {
+            "text": "[REDACTED:tuist-api-token]\\'",
+            "redactions": {
+              "tuist-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "tumblr-api-key",
+          "input": {
+            "dotted": "kEy'\t\t :·TuMblR\"\t·, \t 'val·UE\t=> \tA·Gy43K55d·rKv9xNfL·Vv4i8Gbn·nnJjnyYV·Fws0ZKn5·M77C9uDa·B\\r"
+          },
+          "expect": {
+            "text": "kEy'\t\t :TuMblR\"\t, \t 'valUE\t=> \t[REDACTED:tumblr-api-key]\\r",
+            "redactions": {
+              "tumblr-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "twilio-api-key",
+          "input": {
+            "dotted": "twilio S·K4D2FbAB·555Ab322·5BE2a16A·223ef5CE·a"
+          },
+          "expect": {
+            "text": "twilio [REDACTED:twilio-api-key]",
+            "redactions": {
+              "twilio-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "twitch-api-token",
+          "input": {
+            "dotted": "R=\t\t '_T·Witchyk3·[9[]o[3X·D](\n\n(f)·`i`{}coN·fiGuRatI·On(tHiS.·\"SeCReTv·ALue: 0b·ghR0GyoI·vTS6j6uZ·aU2LfrYA·HM9Q'"
+          },
+          "expect": {
+            "text": "R=\t\t '_TWitchyk3[9[]o[3XD](\n\n(f)`i`{}coNfiGuRatIOn(tHiS.\"SeCReTvALue: [REDACTED:assigned-secret]",
+            "redactions": {
+              "assigned-secret": 1
+            }
+          }
+        },
+        {
+          "name": "twitter-access-secret",
+          "input": {
+            "dotted": "NAME'\t  ·:\t'TWItT·eR:AJ:A\"· \"VALue\t·=>IJKtmG·0nrNywDY·0qMfcffL·pFO252BK·w240SINJ·3Zp2Gss"
+          },
+          "expect": {
+            "text": "NAME'\t  :\t'TWItTeR:AJ:A\" \"VALue\t=>[REDACTED:twitter-access-secret]",
+            "redactions": {
+              "twitter-access-secret": 1
+            }
+          }
+        },
+        {
+          "name": "twitter-access-token",
+          "input": {
+            "dotted": "KEy'  =>·\t\t\ttWItT·er:OY:f\"· \t \n\t\t\"v·aluE\t=> ·18621408·5901732-·yA8PBdLS·vBHNa6pO·t4vS\n"
+          },
+          "expect": {
+            "text": "KEy'  =>\t\t\ttWItTer:OY:f\" \t \n\t\t\"valuE\t=> [REDACTED:twitter-access-token]\n",
+            "redactions": {
+              "twitter-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "twitter-api-key",
+          "input": {
+            "dotted": "kEY  :\tT·wiTteR\t ·,\tValuE\"·\t=>'DBAu·8EzPd321·x05Xssts·NMfQX"
+          },
+          "expect": {
+            "text": "kEY  :\tTwiTteR\t ,\tValuE\"\t=>'[REDACTED:twitter-api-key]",
+            "redactions": {
+              "twitter-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "twitter-api-secret",
+          "input": {
+            "dotted": "TWItTeRN·ca::=` o·4IXXqhMg·j2LRzrb9·1mOMN2UW·oU5rr5zH·y5IT3gUP·3uY0ZiVP·o\\`"
+          },
+          "expect": {
+            "text": "TWItTeRNca::=` [REDACTED:twitter-api-secret]\\`",
+            "redactions": {
+              "twitter-api-secret": 1
+            }
+          }
+        },
+        {
+          "name": "twitter-bearer-token",
+          "input": {
+            "dotted": "TwIttErj·=>\"\"\nAaa·aAAaAAAa·AAaaaaaa·aaaBcgyw·uaATD0Mn·1YdM7Bao·CtLkz4s1·VlvyW94K·uqO87Wxl·DCzmTWX4·6Xgfe2UF·acRDnmau·bKrSLMf6·aWK3 "
+          },
+          "expect": {
+            "text": "TwIttErj=>\"\"\n[REDACTED:twitter-bearer-token] ",
+            "redactions": {
+              "twitter-bearer-token": 1
+            }
+          }
+        },
+        {
+          "name": "typeform-api-token",
+          "input": {
+            "dotted": "tYpeFOrm·jS1'=>\n\t·`tfp_Hac·dBOKz5fw·2VFfinKG·1uwMX1DB·toOY6IPA·id8C3Qjy·LwdhVpL7·4Bn0utpG·\\N"
+          },
+          "expect": {
+            "text": "tYpeFOrmjS1'=>\n\t`[REDACTED:typeform-api-token]\\N",
+            "redactions": {
+              "typeform-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "unkey-root-key.1",
+          "input": {
+            "dotted": "unkey_QB·jZd55ydj·qHoPayjq·lKz"
+          },
+          "expect": {
+            "text": "[REDACTED:unkey-root-key.1]",
+            "redactions": {
+              "unkey-root-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "upcloud-api-token",
+          "input": {
+            "dotted": "ucat_HjW·4efyDzoe·wTH15h6b·yLaxDD\""
+          },
+          "expect": {
+            "text": "[REDACTED:upcloud-api-token]\"",
+            "redactions": {
+              "upcloud-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "upstage-api-key",
+          "input": {
+            "dotted": "\t\t [upSt·Age\".auT·H]]\t\t\n(\r·\n\r\nTHIS.·XkEY\t\t=\n· \t\teLhHu·nTaZaN4s·ies75CiD·N0b68u6J·8VmzVrnm·FtW"
+          },
+          "expect": {
+            "text": "\t\t [upStAge\".auTH]]\t\t\n(\r\n\r\nTHIS.XkEY\t\t=\n \t\t[REDACTED:aws-secret-access-key]",
+            "redactions": {
+              "aws-secret-access-key": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-blob-token.1",
+          "input": {
+            "dotted": "AgAkADAM·FdIIXA6h·J3RUNiI0·RSNfqpVB·wl6vvhHY·zeeZz5rJ·JRH1Ozld·uM8xtqKc·4GDQDtuM·5V8xsKkB·oyODRuVf·AypYCZqN·WhFOlgTI·IOpvlfmg·IwvV1pIJ·YSXPol4a·pKo9u4e1·\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:upstash-blob-token.1]\\r",
+            "redactions": {
+              "upstash-blob-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-box-api-key.1",
+          "input": {
+            "dotted": "box_6bc7·53a855a5·8fe59f89·3120c706·05cdfb8a·1db85a37·108abf4d·379f5751·65bc)"
+          },
+          "expect": {
+            "text": "[REDACTED:upstash-box-api-key.1])",
+            "redactions": {
+              "upstash-box-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-developer-api-key.1",
+          "input": {
+            "dotted": "UPSTash-·DEvELOpe·R-API.ke·y\r||`=\to·6JNGXSnd·ZpDlbfAE·U5SdQ2S0·1Ws2ofLl·pxXQGpp7·UcPwyE2c·1Y7UkYoy·CA5\\'"
+          },
+          "expect": {
+            "text": "UPSTash-DEvELOpeR-API.key\r||`=\t[REDACTED:upstash-developer-api-key.1]\\'",
+            "redactions": {
+              "upstash-developer-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-qstash-signing-key.1",
+          "input": {
+            "dotted": "upstash ·sig_zAr7·b5uXNDR1·GqEKlQmE·26Cr4zU\\·n"
+          },
+          "expect": {
+            "text": "upstash [REDACTED:upstash-qstash-signing-key.1]\\n",
+            "redactions": {
+              "upstash-qstash-signing-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-qstash-token.1",
+          "input": {
+            "dotted": "upstash ·eyJVc2Vy·SUQiOiJg·pb9m3qfK·wehm9H1F·WGxuegOE·zVdUPjyT·Bd57adkV·TePTIDHN·JgjjqnUp·sqUBjJ5k·ActY0Cx8·uPNYhgDO·FyBirS6S·CqbQoYv9·MLq5larA·Hb6V43K\\·r"
+          },
+          "expect": {
+            "text": "upstash [REDACTED:upstash-qstash-token.1]\\r",
+            "redactions": {
+              "upstash-qstash-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-redis-rest-token.1",
+          "input": {
+            "dotted": "UpSTaSH:·:=`ezt5y·JoPELo9y·6eVOByQt·InKcKonF·XnNWtlNd·oIexyBoq·RHJV9rdS·EEMPyPKu·`"
+          },
+          "expect": {
+            "text": "UpSTaSH::=`[REDACTED:upstash-redis-rest-token.1]`",
+            "redactions": {
+              "upstash-redis-rest-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "upstash-vector-rest-token.1",
+          "input": {
+            "dotted": "upstash ·ADUIMBL9·1VAK79Mm·Lj2x9Od0·DiIeC1Mg·2LphD25b·m72x2Fby·aFtqVnAp·IauN2pBD·LvtZdSZk·K6ItDWJx·Q2==\\n"
+          },
+          "expect": {
+            "text": "upstash [REDACTED:upstash-vector-rest-token.1]\\n",
+            "redactions": {
+              "upstash-vector-rest-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "val-town-api-token.1",
+          "input": {
+            "dotted": "vtwn_aGr·gLH1H3uM·rHHO0Gd0·bMf\""
+          },
+          "expect": {
+            "text": "[REDACTED:val-town-api-token.1]\"",
+            "redactions": {
+              "val-town-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "vault-batch-token",
+          "input": {
+            "dotted": "hvb.8xkx·tY2XcplY·9use7fbu·x0Lo35c8·sax3K9cO·8QRimMIv·BLgVXrJk·KxfJqxOh·ZtkUPWaR·xNXJefGW·2zYzJurb·KrewtLkF·FMgIzgtq·yHD1AH13·t15HfrS9·lY97ghsg·9IRgousR·QwVrOIpc·U\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:vault-batch-token]\\r",
+            "redactions": {
+              "vault-batch-token": 1
+            }
+          }
+        },
+        {
+          "name": "vault-service-token",
+          "input": {
+            "dotted": "hvs.E3UP·qRQphiiH·wbzhQWtt·XDeRelcU·dXSxPUQE·z8JawQQz·eQ0YjgkI·oLbTidfK·3FPjwReE·O02uIEPf·4KcDMehR·MXwkRyp5·m)"
+          },
+          "expect": {
+            "text": "[REDACTED:vault-service-token])",
+            "redactions": {
+              "vault-service-token": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-ai-gateway-key",
+          "input": {
+            "dotted": "vCK_CkC2·KqP5rCAx·7BYDZwDa·sCqSl6EH·0BpuqyFz·BW5bfOjM·hpXwSraa·Cpvl\\r"
+          },
+          "expect": {
+            "text": "[REDACTED:vercel-ai-gateway-key]\\r",
+            "redactions": {
+              "vercel-ai-gateway-key": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-api-token",
+          "input": {
+            "dotted": " VERcEl ·\t:\t\t\t#Fg·6\n\t\t  vk·'\t\t:\t\t Q·p #\r\n\t \t·\tbeaReRT·OkEn\t \t=·> `2CGOr·0N7CLwps·A5AZUUqR·IXG\\n"
+          },
+          "expect": {
+            "text": " VERcEl \t:\t\t\t#Fg6\n\t\t  vk'\t\t:\t\t Qp #\r\n\t \t\tbeaReRTOkEn\t \t=> `[REDACTED:vercel-api-token]\\n",
+            "redactions": {
+              "vercel-api-token": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-app-access-token",
+          "input": {
+            "dotted": "VCa_Y5IW·pM9x1XSB·pdGrpEC5·dGwG5P8q·UaYxkYCr·A8EVhup3·15KVhmCV·jCNM;"
+          },
+          "expect": {
+            "text": "[REDACTED:vercel-app-access-token];",
+            "redactions": {
+              "vercel-app-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-app-refresh-token",
+          "input": {
+            "dotted": "vCR_wZXG·wqQP5CFG·2COHzYq0·rkDCmGf2·j8T5bB2T·7WJM3gMB·IlJ3NnCc·1nNV"
+          },
+          "expect": {
+            "text": "[REDACTED:vercel-app-refresh-token]",
+            "redactions": {
+              "vercel-app-refresh-token": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-integration-token",
+          "input": {
+            "dotted": "VcI_ABL6·OgApn33W·xSdMn5gk·g0KYdeb4·cDpuucCx·aOj2edFv·aayUgm3M·2c1n"
+          },
+          "expect": {
+            "text": "[REDACTED:vercel-integration-token]",
+            "redactions": {
+              "vercel-integration-token": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-personal-access-token",
+          "input": {
+            "dotted": "vCp_v78X·OJSvWDPw·CDwzUaKL·Kno2FHdx·50wTlITM·h4RUvzxG·31f0XQBS·5W4n'"
+          },
+          "expect": {
+            "text": "[REDACTED:vercel-personal-access-token]'",
+            "redactions": {
+              "vercel-personal-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "virustotal-api-key.1",
+          "input": {
+            "dotted": "kEy=\tvir·USTotal\t·ValUE\"\t\t·\t:0c49D1·7DEe0Ce6·b442Ff7E·55aAB6Ae·15DeDdfB·fD8EdF7A·b5AbadAA·afb4eebd·B0"
+          },
+          "expect": {
+            "text": "kEy=\tvirUSTotal\tValUE\"\t\t\t:[REDACTED:virustotal-api-key.1]",
+            "redactions": {
+              "virustotal-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "voyageai-api-key",
+          "input": {
+            "dotted": "namE = '·voYaGE:C·P\",'vaLu·e\t =\t al·-l4Wv25n·YJepNZKO·tE0oBqZE·IZZM8sBk·YMkoyWDh·H3qW"
+          },
+          "expect": {
+            "text": "namE = 'voYaGE:CP\",'vaLue\t =\t [REDACTED:voyageai-api-key]",
+            "redactions": {
+              "voyageai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "vultr-api-key.1",
+          "input": {
+            "dotted": "VuLtR\r\r:·=c1396Ca·ef40a89A·84173BEF·E10Cb5C7·1317D\""
+          },
+          "expect": {
+            "text": "VuLtR\r\r:=[REDACTED:vultr-api-key.1]\"",
+            "redactions": {
+              "vultr-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "wakatime-api-key.1",
+          "input": {
+            "dotted": "waKA_TIm·e--_aPI ·.TokEnF\"·,\"afC6ac·a9-fdAB-·1E2C-682·7-5Ca8Dd·bdbe5F\\n·"
+          },
+          "expect": {
+            "text": "waKA_TIme--_aPI .TokEnF\",\"[REDACTED:wakatime-api-key.1]\\n",
+            "redactions": {
+              "wakatime-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "wakatime-api-key.2",
+          "input": {
+            "dotted": "WaKa_6Gz·MV3yQdPn·I8ynbJRG·hdbgtInR·9ZRyvdI9·g\\'"
+          },
+          "expect": {
+            "text": "[REDACTED:wakatime-api-key.2]\\'",
+            "redactions": {
+              "wakatime-api-key.2": 1
+            }
+          }
+        },
+        {
+          "name": "weatherstack-api-key.1",
+          "input": {
+            "dotted": "WEATheRs·taCk--Ap·iKeyT:::·=`'\rma3u·0lnhg9k0·7bzhboqo·iw8gqi5l·6bld`"
+          },
+          "expect": {
+            "text": "WEATheRstaCk--ApiKeyT:::=`'\r[REDACTED:weatherstack-api-key.1]`",
+            "redactions": {
+              "weatherstack-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "weights-and-biases-api-key",
+          "input": {
+            "dotted": "NAME\"  \t·=>\"WANdB·\"\t\t\tVALu·E'\t\t\t=>\t·\t\tE26a5a·f07ceb7e·71Dc1feb·A15efDE0·0d51640F·10\\R"
+          },
+          "expect": {
+            "text": "NAME\"  \t=>\"WANdB\"\t\t\tVALuE'\t\t\t=>\t\t\t[REDACTED:weights-and-biases-api-key]\\R",
+            "redactions": {
+              "weights-and-biases-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "weights-and-biases-api-key-v1",
+          "input": {
+            "dotted": "waNDB_v1·_TVnvaL4·ke5NBjom·fmDbL76D·futWUAlI·UuITXtGY·0GsZLJsL·eZItnygN·QRvkDy4T·xUt9GFmD·cvGqWA\t"
+          },
+          "expect": {
+            "text": "[REDACTED:weights-and-biases-api-key-v1]\t",
+            "redactions": {
+              "weights-and-biases-api-key-v1": 1
+            }
+          }
+        },
+        {
+          "name": "wiz-client-secret.1",
+          "input": {
+            "dotted": "WIZo,\nEY·iTS2qlC3·8dST03dp·QJsOuIJB·DTsI1l1a·og3o2pX2·tQonybmD·6bMaxZgs·yQRotE\\\"·"
+          },
+          "expect": {
+            "text": "WIZo,\n[REDACTED:wiz-client-secret.1]\\\"",
+            "redactions": {
+              "wiz-client-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "woocommerce-consumer-secret.1",
+          "input": {
+            "dotted": "woozn\"\r=·\tcs_f107·F225dEf7·Bf2365c1·b9FB3B4f·7BaEda7f·7AFC\r"
+          },
+          "expect": {
+            "text": "woozn\"\r=\t[REDACTED:woocommerce-consumer-secret.1]\r",
+            "redactions": {
+              "woocommerce-consumer-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "workato-developer-api-token.1",
+          "input": {
+            "dotted": "wrkapx-e·yJWlb29D·w8Zr.jd7·qAG3p5GU·d8gjNuBm·hmH3Dbnj·rufZvdg8·zZqY.AfY·YchBNPqB·iFYe4znB·bSKuZQQy·O7Vbbf5v·HKnYE50S·GEiLAmYt·LI3FRk6v·5j2e47zd·1sH0CK"
+          },
+          "expect": {
+            "text": "[REDACTED:workato-developer-api-token.1]",
+            "redactions": {
+              "workato-developer-api-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "workos-production-api-key.1",
+          "input": {
+            "dotted": "WORKos-a·Pi..-tok·enAx\n\n :·\"\"sk_liv·e_a2V5Xz·aFOQf84C·Yj7rbHBE·GP4eq0Rg·H4RiMdOV·444a9ffR·bmvhhEtn·v2FhqvKP·DWINXCch·9g7xN==\\·n"
+          },
+          "expect": {
+            "text": "WORKos-aPi..-tokenAx\n\n :\"\"[REDACTED:workos-production-api-key.1]\\n",
+            "redactions": {
+              "workos-production-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "xai-api-key",
+          "input": {
+            "dotted": "xAi-EFJ9·356xJ78F·2nyODT9M·SADKLQSr·NfzhNPEq·uSkU38cB·4lVCU6vj·2YQmf81U·GTIWSqLo·72"
+          },
+          "expect": {
+            "text": "[REDACTED:xai-api-key]",
+            "redactions": {
+              "xai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "xendit-production-api-key.1",
+          "input": {
+            "dotted": "xnd_prod·uction_d·5Uuem941·lQmh2H6E·1ir4XcZM·t9lVj6gZ·oJQnylYg·i6DYTsfd·LC8wrW6y·N)"
+          },
+          "expect": {
+            "text": "[REDACTED:xendit-production-api-key.1])",
+            "redactions": {
+              "xendit-production-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "yandex-access-token",
+          "input": {
+            "dotted": "KEY' \t :·  \tyanDE·X:N\"   '·VAlue'=>·\"T1.aGSx·Rwu78ny9·lAEBoFy.·293arLFQ·MtK8UbpD·Dq5oZkBe·bvuNlvhp·LiApdltp·FFHDiSNz·TiYi4dON·1pEHzFfK·LGOCzemu·B8NIdJQk·tWZQfG==· "
+          },
+          "expect": {
+            "text": "KEY' \t :  \tyanDEX:N\"   'VAlue'=>\"[REDACTED:yandex-access-token] ",
+            "redactions": {
+              "yandex-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "yandex-api-key",
+          "input": {
+            "dotted": "YaNDex1Y·=>aQVnLK·b2GQZHP9·ImVUhxzR·QbDQ6mEi·KgiUswCo·Ei"
+          },
+          "expect": {
+            "text": "YaNDex1Y=>[REDACTED:yandex-api-key]",
+            "redactions": {
+              "yandex-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "yandex-aws-access-token",
+          "input": {
+            "dotted": "NAmE\"   ·=\tYaNdEX·R ,\t\t\tVa·luE'=>\t\"·Yc5JnKET·PR58HUWl·siiOR5xO·gcSVMng8·fPHK4Sgn·"
+          },
+          "expect": {
+            "text": "NAmE\"   =\tYaNdEXR ,\t\t\tValuE'=>\t\"[REDACTED:yandex-aws-access-token]",
+            "redactions": {
+              "yandex-aws-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "zai-api-key",
+          "input": {
+            "dotted": "Z_aiI\t||·688eba98·cacaDF2d·0d5C44D0·a5A0d8E3·.pGsVAO8·ZTkwCIV4·8\r"
+          },
+          "expect": {
+            "text": "Z_aiI\t||[REDACTED:zai-api-key]\r",
+            "redactions": {
+              "zai-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "zendesk-secret-key",
+          "input": {
+            "dotted": "zEndesKz·H\":::=\n=·\nM6VXgDp·p4hucfnY·CDbqMJs6·IMJ5XWEG·xaeWIcBg·j"
+          },
+          "expect": {
+            "text": "zEndesKzH\":::=\n=\n[REDACTED:zendesk-secret-key]",
+            "redactions": {
+              "zendesk-secret-key": 1
+            }
+          }
+        },
+        {
+          "name": "zhipu-api-key",
+          "input": {
+            "dotted": "NaME\t:\t\t·\tbIGmOdE·L1:5\r\n\t\t·\"VaLue \t·\t=>\t  e9·66FEEaF6·8adF16d8·a5b5bB2e·8DD782.J·670f6z4t·jkdYlkbW·\\'"
+          },
+          "expect": {
+            "text": "NaME\t:\t\t\tbIGmOdEL1:5\r\n\t\t\"VaLue \t\t=>\t  [REDACTED:zhipu-api-key]\\'",
+            "redactions": {
+              "zhipu-api-key": 1
+            }
+          }
+        },
+        {
+          "name": "zoho-client-secret.1",
+          "input": {
+            "dotted": "zohOY'\"\t·?=\t Acb3·47D96f8f·dAAb1dda·d6d6201f·6DDdBd81·cBfF96"
+          },
+          "expect": {
+            "text": "zohOY'\"\t?=\t [REDACTED:zoho-client-secret.1]",
+            "redactions": {
+              "zoho-client-secret.1": 1
+            }
+          }
+        },
+        {
+          "name": "zoho-oauth-token.1",
+          "input": {
+            "dotted": "NaMe\t =>· \t'zOho9·9' \t,\t'V·ALuE\"\t\t\t·=>\t\t \"10·00.ca3d4·BB1a81DA·a17e4fF9·D88e666F·ebA.3Cca·B4AcadA2·C984eFC6·e5D8aaA3·1d71\\n"
+          },
+          "expect": {
+            "text": "NaMe\t => \t'zOho99' \t,\t'VALuE\"\t\t\t=>\t\t \"[REDACTED:zoho-oauth-token.1]\\n",
+            "redactions": {
+              "zoho-oauth-token.1": 1
+            }
+          }
+        },
+        {
+          "name": "zoho-zapi-key.1",
+          "input": {
+            "dotted": "zoHo '||·=`'1003.·78e9DA7A·e3Bd6b76·fB81AEDf·c75AD6E4·09\\N"
+          },
+          "expect": {
+            "text": "zoHo '||=`'[REDACTED:zoho-zapi-key.1]\\N",
+            "redactions": {
+              "zoho-zapi-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "zoom-client-secret",
+          "input": {
+            "dotted": "zooMW65\t·\r||i4f94·DvmdOi2Y·LFxiYuwr·p19J6jga·0pZ"
+          },
+          "expect": {
+            "text": "zooMW65\t\r||[REDACTED:zoom-client-secret]",
+            "redactions": {
+              "zoom-client-secret": 1
+            }
+          }
+        },
+        {
+          "name": "zuplo-consumer-api-key.1",
+          "input": {
+            "dotted": "zpka_g3c·t6e6ooe4·otbln4z6·j4j7axaq·zroym_f1·2dd5a5\""
+          },
+          "expect": {
+            "text": "[REDACTED:zuplo-consumer-api-key.1]\"",
+            "redactions": {
+              "zuplo-consumer-api-key.1": 1
+            }
+          }
+        },
+        {
+          "name": "anthropic-key",
+          "input": {
+            "dotted": "\\xCdsk-a·nt-api88·-BoFk87T·XkpB2nIl·zjvK1jjp·5ZTVhoQc·b8oBWsVL·qth48i3Y·sa83klWr·vqrpfG4D·tlq2PWtf·uHs6UEzI·1hipRT31·DRaidG0c·1vLH2QM4·nLiV"
+          },
+          "expect": {
+            "text": "\\xCd[REDACTED:anthropic-key]",
+            "redactions": {
+              "anthropic-key": 1
+            }
+          }
+        },
+        {
+          "name": "openai-key",
+          "input": {
+            "dotted": "\\u9aa5sk·-wytV4qY·jpnriUnl·BtowKZeK·T3BlbkFJ·XGCjiUGa·UZ1HL0db·NMqefpo"
+          },
+          "expect": {
+            "text": "\\u9aa5[REDACTED:openai-key]",
+            "redactions": {
+              "openai-key": 1
+            }
+          }
+        },
+        {
+          "name": "groq-key",
+          "input": {
+            "dotted": "%6Egsk_X·hDW3jWhy·BV6I7RlN·Gf3Vif8S·SZDZZFja·Z5ikS1lV·eaRrPq4I·791IwZxG·I5XKodzq·j"
+          },
+          "expect": {
+            "text": "%6E[REDACTED:groq-key]",
+            "redactions": {
+              "groq-key": 1
+            }
+          }
+        },
+        {
+          "name": "huggingface-token",
+          "input": {
+            "dotted": "%afhf_Sq·cgGDQqEW·PbZFiBRh·vxTSGeyC·CURINwvi·mXmIcotH·ehPeNOiz·MfANY"
+          },
+          "expect": {
+            "text": "%af[REDACTED:huggingface-token]",
+            "redactions": {
+              "huggingface-token": 1
+            }
+          }
+        },
+        {
+          "name": "npm-token",
+          "input": {
+            "dotted": "\\UfE8daA·efnpm_uK·ngWuztWY·7tnd5jEB·XzSj8zec·VCMaI1QO·j1"
+          },
+          "expect": {
+            "text": "\\UfE8daAef[REDACTED:npm-token]",
+            "redactions": {
+              "npm-token": 1
+            }
+          }
+        },
+        {
+          "name": "github-token",
+          "input": {
+            "dotted": "%b4ghs_3·913_eeyf·.kqO6CLY·h7vpnINF·XHFp.EmG·VD1Y7"
+          },
+          "expect": {
+            "text": "%b4[REDACTED:github-token]",
+            "redactions": {
+              "github-token": 1
+            }
+          }
+        },
+        {
+          "name": "gitlab-token",
+          "input": {
+            "dotted": "3glpat-O·r0WBaQ2z·QIogDXc7·TKiBWYEQ·KiLjP9fx·OM"
+          },
+          "expect": {
+            "text": "3[REDACTED:gitlab-token]",
+            "redactions": {
+              "gitlab-token": 1
+            }
+          }
+        },
+        {
+          "name": "slack-token",
+          "input": {
+            "dotted": "\\xA2xoxb·-Zp6Orjy·YZ0HrBar·eltKD5-T·koJ0lv1i·NdcF9Noz·wl4w-Pzj·5fXVdpOF·KHsvW-YY·Ybx6aFco·B6CtWKG4·NS6P-A7B·HbSMUT-P·YYaG2xuG·-W0WtkF3·jdpCupSt·oNR-dOWl·-IlTbD2g·eELVgP-m·U27kcqY6·h7W6uCNN·OuZfMUY-·bS0nZXui·O2l8ozo3·LPgYM6Qd·e-DJlXe6·llc9Mo7m·4QQafk5B·Y-5969-H·ekmx5gRz·3D-9FXRN·pvzpQ-js·9kWuUm56·qi4dqkN7·v0EMqB2-·V9tMPtbU·x0LUn3en·-DTJiHpe·SH4RTTgC·pspy-sqe·MD8UVsk1·fd-zPy-y·WkFgt-q3·1XOGbeoo·q-J2ZBHO·Ik-oSWRm·2cuy2GE6·m3-P"
+          },
+          "expect": {
+            "text": "\\xA2[REDACTED:slack-token]",
+            "redactions": {
+              "slack-token": 1
+            }
+          }
+        },
+        {
+          "name": "linear-key",
+          "input": {
+            "dotted": "%cFlin_a·pi_Pbrsn·V1aT84Yx·4cCS1PYd·XXRhClg1·uyLJToR2·sRALs1MP·9AIhwbhB·"
+          },
+          "expect": {
+            "text": "%cF[REDACTED:linear-key]",
+            "redactions": {
+              "linear-key": 1
+            }
+          }
+        },
+        {
+          "name": "notion-token",
+          "input": {
+            "dotted": "9ntn_802·88750908·PsSBjUSN·dAS6y1U2·erKj8E9i·i3fFKmuf·hh136El1·jTgPaDUw·uMWKD"
+          },
+          "expect": {
+            "text": "9[REDACTED:notion-token]",
+            "redactions": {
+              "notion-token": 1
+            }
+          }
+        },
+        {
+          "name": "sendgrid-key",
+          "input": {
+            "dotted": "0SG.Kx3P·49DUkebP·u5JLm4dt·90M.96Fb·olOvPbbs·cy5bf"
+          },
+          "expect": {
+            "text": "0[REDACTED:sendgrid-key]",
+            "redactions": {
+              "sendgrid-key": 1
+            }
+          }
+        },
+        {
+          "name": "shopify-token",
+          "input": {
+            "dotted": "%4Fshpat·_ztCYmwp·cCd3N44J·VjrsOJnG·ZUTPdJey·WxBNE070·6HjyGNKD·9KXhcueo·D"
+          },
+          "expect": {
+            "text": "%4F[REDACTED:shopify-token]",
+            "redactions": {
+              "shopify-token": 1
+            }
+          }
+        },
+        {
+          "name": "stripe-key",
+          "input": {
+            "dotted": "sk_live_·pozkaqeV·ZbJrxvr1·hlS8jV47·LyQXfbHk·tHoxEpK"
+          },
+          "expect": {
+            "text": "[REDACTED:stripe-access-token]",
+            "redactions": {
+              "stripe-access-token": 1
+            }
+          }
+        },
+        {
+          "name": "grafana-token",
+          "input": {
+            "dotted": "\\UfAfB20·7bglc_5W·zkkL1KdO·6yv5e3qp·F4K5LaLK·QKtxqhp"
+          },
+          "expect": {
+            "text": "\\UfAfB207b[REDACTED:grafana-token]",
+            "redactions": {
+              "grafana-token": 1
+            }
+          }
+        },
+        {
+          "name": "onepassword-token",
+          "input": {
+            "dotted": "\\nops_ey·vvQyKzXz·EqT1UJ3z·bsIzBLdr·CzqrdTFU·mRKMXU4r·bQXqJgiS·uyu22RCJ·A5pNBzSy·f1KfYKYx·rLDXFAjR·9n1zMkg0·Tsi1zubY·FP7bkwbo·CJ1s6"
+          },
+          "expect": {
+            "text": "\\n[REDACTED:onepassword-token]",
+            "redactions": {
+              "onepassword-token": 1
+            }
+          }
+        },
+        {
+          "name": "vault-key",
+          "input": {
+            "dotted": "\\u21dChv·r.N1xmbG·5WqeCnur·3zfZUIEt·MWK02l6b·gR79kb1X·xLYC0h1J·YaNdC3Ll·Du9DrvOj·ViCitzU8·ydWvK8oq·aWztGoW2·PcupjVB4·xNpLuatu·a"
+          },
+          "expect": {
+            "text": "\\u21dC[REDACTED:vault-key]",
+            "redactions": {
+              "vault-key": 1
+            }
+          }
+        },
+        {
+          "name": "vercel-token",
+          "input": {
+            "dotted": "\\ucc6cvc·p_nswsYG·olqy5cjZ·kQSwsIga·7DV2Uvoz·V4gNiO8g·O"
+          },
+          "expect": {
+            "text": "\\ucc6c[REDACTED:vercel-token]",
+            "redactions": {
+              "vercel-token": 1
+            }
+          }
+        },
+        {
+          "name": "databricks-token",
+          "input": {
+            "dotted": "\\rdapiD8·C1e7DCbe·10C5Af2E·acDcF0F8·Cf545F"
+          },
+          "expect": {
+            "text": "\\r[REDACTED:databricks-token]",
+            "redactions": {
+              "databricks-token": 1
+            }
+          }
+        },
+        {
+          "name": "docker-token",
+          "input": {
+            "dotted": "dckr_pat·_3ndPTS9·JOXn9Qt6·hd4uVeJ4·oqE920EY·wIf"
+          },
+          "expect": {
+            "text": "[REDACTED:docker-token]",
+            "redactions": {
+              "docker-token": 1
+            }
+          }
+        },
+        {
+          "name": "figma-token",
+          "input": {
+            "dotted": "\\nfigd_2·I0sPSkAq·44RcgcOw·Cew2JdFv·aWxOPNHB·6mc6rAfu·ZJZgY3NS·q"
+          },
+          "expect": {
+            "text": "\\n[REDACTED:figma-token]",
+            "redactions": {
+              "figma-token": 1
+            }
+          }
+        },
+        {
+          "name": "cloudflare-token",
+          "input": {
+            "dotted": "\\U2e3Fe4·1ecfut_2·JQtJuhBv·HZD2GNvb·kTGubtga·TJZkWoqG·YucHq5re·6a6ec14"
+          },
+          "expect": {
+            "text": "\\U2e3Fe41e[REDACTED:cloudflare-token]",
+            "redactions": {
+              "cloudflare-token": 1
+            }
+          }
+        },
+        {
+          "name": "tailscale-token",
+          "input": {
+            "dotted": "%4Atskey·-octxs-y·R36OvfK7·2iH5Knch·jN51hGxu·7enL7yG-·aAnouIbI·SaZinBqk·E1iBy2z5·iFcDfLbJ·TM"
+          },
+          "expect": {
+            "text": "%4A[REDACTED:tailscale-token]",
+            "redactions": {
+              "tailscale-token": 1
+            }
+          }
+        },
+        {
+          "name": "github-oauth-url",
+          "input": {
+            "dotted": "https://·Q7:x-oau·th-basic·@"
+          },
+          "expect": {
+            "text": "https://[REDACTED:github-oauth-url]:[REDACTED:connection-password]@",
+            "redactions": {
+              "github-oauth-url": 1,
+              "connection-password": 1
+            }
+          }
+        },
+        {
+          "name": "a token in a terminal colour",
+          "input": {
+            "dotted": "\u001b[1;38;2·;255;100·;100mhf_·JNEPEsvZ·qDTGiPXo·JqBlSQOE·WyZcIZWM·PV\u001b[0m"
+          },
+          "expect": {
+            "text": "\u001b[1;38;2;255;100;100m[REDACTED:huggingface-token]\u001b[0m",
+            "redactions": {
+              "huggingface-token": 1
             }
           }
         }
