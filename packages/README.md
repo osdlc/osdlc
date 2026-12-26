@@ -119,7 +119,7 @@ the standard.
   `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
   `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
-  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
+  `harness-knowledge`, `intersect`, `markdown-blocks`, `markdown-contract`, `markdown-corpus`,
   `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-gh`,
   `typed-git` and
   `yaml-splice` are there.
@@ -202,6 +202,9 @@ Developed here, in this repository:
 - `packages/rust/idle-guard` (`idle-guard` on crates.io: idle-exit for a
   long-running server, with busy tokens, an idle timer, a tower layer and a
   clean shutdown routine)
+- `packages/rust/markdown-blocks` (`markdown-blocks`, the Rust twin of
+  `@osdlc/markdown-blocks`: the block kind and containers of every markdown
+  line; not on crates.io yet)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -314,6 +317,11 @@ Developed here, in this repository:
   integration that publishes a corpus-schema corpus as a static site: a page
   for each type with filters and search, a page for each record, the corpus
   as JSON files, and Vue composables and components for pages of your own)
+- `packages/ts/markdown-blocks` (`@osdlc/markdown-blocks` on npm once
+  published, one per-line block map for markdown: the block kind of every
+  line, the block quotes and list items around it and where its text starts,
+  by CommonMark's block phase with GFM tables and frontmatter, and a filtered
+  line generator; the `markdown-blocks` crate is its Rust twin)
 - `packages/ts/markdown-link` (`@osdlc/markdown-link` on npm, wikilink and
   relative markdown link parsing with spans, and the code lexer that keeps
   links in code out; the TypeScript implementation of the parsing half of the
@@ -685,7 +693,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
    - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
-     `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
+     `osdlc-agent-call`, `agent-seat`, `agent-observe`, `typed-gh` and `markdown-blocks`, until their owner
      publishes each one's first release from their machine (rule 3).
 
 #### Versions and breaking changes

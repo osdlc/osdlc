@@ -118,6 +118,14 @@
       { "language": "rust", "dir": "packages/rust/glob-intersect", "name": "glob-intersect" }
     ]
   },
+  "markdown-blocks": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/markdown-blocks conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/markdown-blocks", "name": "@osdlc/markdown-blocks" },
+      { "language": "rust", "dir": "packages/rust/markdown-blocks", "name": "markdown-blocks" }
+    ]
+  },
   "markdown-contract": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/markdown-contract conformance:write",

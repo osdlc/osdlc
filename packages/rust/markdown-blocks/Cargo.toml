@@ -1,0 +1,36 @@
+[package]
+name = "markdown-blocks"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "One per-line block map for markdown: the block kind of every line, the block quotes and list items around it, and where its text starts. CommonMark's block phase with GFM tables and frontmatter, no inline parsing, and a filtered line iterator on top. No dependencies. The Rust twin of @osdlc/markdown-blocks."
+license.workspace = true
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/markdown-blocks"
+readme = "README.md"
+keywords = ["markdown", "commonmark", "gfm", "parser", "lines"]
+categories = ["parser-implementations", "text-processing"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+# Held back until its owner publishes the first release: the crate is new to
+# crates.io, and the owner publishes it by hand (packages/README.md, crates.io
+# rules 3 and 7). Remove this line, and its entry in release-plz.toml, in a
+# pull request of its own once it is out.
+publish = false
+
+[dependencies]
+
+# tests/conformance.rs only: it reads packages/conformance/markdown-blocks/,
+# the suite the TypeScript package (packages/ts/markdown-blocks) runs too. The
+# crate parses no JSON at runtime.
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
