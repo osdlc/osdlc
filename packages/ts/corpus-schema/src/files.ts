@@ -2,8 +2,9 @@
  * The file patterns of `x-files`: which files a type's folder may hold besides its records.
  *
  * A pattern is made of parts joined by `/`. In a part, `*` matches any run of characters and `?`
- * matches one character; neither matches `/`. A part that is `**` matches any number of path
- * parts, none included. Every other character matches itself, with the same case.
+ * matches one character; neither matches `/`. `{n}` matches a number: one or more of the digits 0 to
+ * 9. A part that is `**` matches any number of path parts, none included. Every other character
+ * matches itself, with the same case.
  *
  * A pattern with no `/` matches a file's name, at any depth. A pattern with a `/`, or `**` alone,
  * matches the file's whole path.
@@ -25,12 +26,18 @@ export function filePatternProblem(pattern: string): string | undefined {
   return undefined
 }
 
+/** What each wildcard matches, as a regular expression. */
+const WILDCARDS = new Map([
+  ['*', '[^/]*'],
+  ['?', '[^/]'],
+  ['{n}', '[0-9]+'],
+])
+
 /** One part of a pattern, as a test of one part of a path. */
 function partMatcher(part: string): (name: string) => boolean {
-  const source = [...part]
-    .map((ch) =>
-      ch === '*' ? '[^/]*' : ch === '?' ? '[^/]' : ch.replace(/[\\^$.|+()[\]{}]/, '\\$&'),
-    )
+  const source = part
+    .split(/(\{n\}|[*?])/)
+    .map((piece) => WILDCARDS.get(piece) ?? piece.replace(/[\\^$.|+()[\]{}]/g, '\\$&'))
     .join('')
   const re = new RegExp(`^${source}$`, 'u')
   return (name) => re.test(name)
@@ -42,6 +49,7 @@ function partMatcher(part: string): (name: string) => boolean {
  * @example
  * fileMatcher('*.sql')('a/b/query.sql') // true: a name, at any depth
  * fileMatcher('results/*.csv')('results/counts.csv') // true
+ * fileMatcher('item-{n}.md')('item-12.md') // true, and false for item-draft.md
  * fileMatcher('results/*.csv')('old/results/counts.csv') // false: a path, from the folder
  */
 export function fileMatcher(pattern: string): FileMatcher {

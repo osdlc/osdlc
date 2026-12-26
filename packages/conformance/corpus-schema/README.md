@@ -53,8 +53,10 @@ reaches.
 `corpora/schema-*` cover `_schema/`: where a type and its other files sit, a schema file left
 outside it, and `x-abstract` for a type with no type folder, in one corpus and in a parent.
 
-`corpora/files-*` cover `x-files`: the two lists and their patterns, a list that is absent or
-empty, a chain of types that each have a list, and values that are not two lists of patterns.
+`corpora/files-*` cover `x-files`: the lists and their patterns, a list that is absent or
+empty, a chain of types that each have a list, and values that are not lists of patterns.
+`corpora/files-number` covers `{n}`, `corpora/files-schema` entries that give a file's data a
+schema, and `corpora/files-no-record` folders with no record.
 
 Each root file is named after its corpus: the case's folder name, the nested folder's name, or the
 package name without its scope for a corpus that is a package.

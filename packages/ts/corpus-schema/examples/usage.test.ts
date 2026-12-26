@@ -38,6 +38,7 @@ import {
   type PackageUrl,
   packageUrl,
   type Problem,
+  type ProblemCode,
   type RecordLink,
   type RecordReference,
   recordSkeleton,
@@ -51,6 +52,7 @@ import {
   syncCorpus,
   type TypeRef,
   validateCorpus,
+  type ValidationProblem,
 } from '@osdlc/corpus-schema'
 
 let dir = ''
@@ -78,7 +80,7 @@ describe('reading a corpus', () => {
     // The README's ts block, as written. The Vitest alias resolves the package name from any folder.
     const readme = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8')
     const blocks = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] as string)
-    expect(blocks).toHaveLength(2)
+    expect(blocks).toHaveLength(3)
     put('readme.ts', blocks[0] as string)
     const { check } = (await import(join(dir, 'readme.ts'))) as {
       check: (folder: string) => string[]
@@ -150,6 +152,28 @@ describe('reading a corpus', () => {
     const { errors } = validateCorpus(join(dir, 'c'))
     expect(errors).toHaveLength(1)
     expect(errors[0]).toMatch(/^c\.corpus-schema\.md: /)
+  })
+
+  test('problems hold each error and warning as data, with a code to match on', () => {
+    put('c/c.corpus-schema.md', '---\ncorpus-schema: 0\nextra: 1\n---\nSee [gone](gone.md).\n')
+    const { errors, problems } = validateCorpus(join(dir, 'c'))
+    const broken: ProblemCode = 'link_broken'
+    const link = problems.find((p) => p.code === broken) as ValidationProblem
+    expect(link).toMatchObject({ severity: 'error', file: 'c.corpus-schema.md', field: 'body' })
+    expect(`${link.file}: ${link.field}: ${link.message}`).toBe(errors[0])
+    expect(problems.map((p) => p.code)).toEqual([broken, 'root_key_unknown'])
+  })
+
+  test('the README example runs: the files with a problem of one kind', async () => {
+    const readme = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8')
+    const blocks = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1])
+    put('readme.ts', blocks[1] as string)
+    const { filesWith } = (await import(join(dir, 'readme.ts'))) as {
+      filesWith: (root: string, code: ProblemCode) => string[]
+    }
+    put('c/c.corpus-schema.md', '---\ncorpus-schema: 0\n---\nSee [gone](gone.md).\n')
+    expect(filesWith(join(dir, 'c'), 'link_broken')).toEqual(['c.corpus-schema.md'])
+    expect(filesWith(join(dir, 'c'), 'link_absolute')).toEqual([])
   })
 })
 
@@ -243,7 +267,7 @@ describe('loading a corpus as data', () => {
   test('the README example runs: what a record refers to, and what refers to it', async () => {
     const root = readingList()
     const readme = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8')
-    const block = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] as string)[1]
+    const block = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] as string)[2]
     put('readme.ts', block as string)
     const { neighbours } = (await import(join(dir, 'readme.ts'))) as {
       neighbours: (root: string, type: string, id: string) => string[]
@@ -359,6 +383,10 @@ describe('writing records', () => {
     )
     expect(recordSkeleton(join(dir, 'c'), 'claims')).toEqual({
       status: '<draft | accepted>',
+      strength: 2,
+    })
+    expect(recordSkeleton(join(dir, 'c'), 'claims', { status: 'draft' })).toEqual({
+      status: 'draft',
       strength: 2,
     })
     const options: NewRecordOptions = { values: { status: 'accepted' } }

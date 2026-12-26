@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from 'vitest'
 import { newRecord, recordSkeleton } from '../src/index.ts'
 import { scratch } from './corpora.ts'
 
-const { put, root, report, at } = scratch('skeleton')
+const { put, root, org, report, at } = scratch('skeleton')
 
 const CLAIMS = `type: object
 required: [id, status, claim, evidence]
@@ -714,5 +714,164 @@ properties:
       () => newRecord(at('c'), 'y', 'A', { folder: true }),
       /yaml is not in the corpus's formats/,
     )
+  })
+})
+
+describe('if, then and else', () => {
+  const STEPS = `type: object
+required: [step]
+properties:
+  step: { enum: [build, test, ship] }
+allOf:
+  - if: { properties: { step: { const: build } } }
+    then:
+      required: [artifact]
+      properties: { artifact: { type: string, default: out.zip } }
+  - if: { properties: { step: { const: test } }, required: [step] }
+    then:
+      required: [suite]
+      properties: { suite: { type: object, required: [passed], properties: { passed: { type: integer } } } }
+    else:
+      required: [owner]
+`
+  beforeEach(() => {
+    root('c')
+    put('c/_schema/steps/steps.schema.yaml', STEPS)
+  })
+
+  test('the branch a given value settles is in the skeleton', () => {
+    assert.deepEqual(recordSkeleton(at('c'), 'steps', { step: 'build' }), {
+      step: 'build',
+      artifact: 'out.zip',
+      owner: '',
+    })
+    assert.deepEqual(recordSkeleton(at('c'), 'steps', { step: 'test' }), {
+      step: 'test',
+      suite: { passed: 0 },
+    })
+  })
+
+  test('an if on a value not known adds no branch', () => {
+    assert.deepEqual(recordSkeleton(at('c'), 'steps'), { step: '<build | test | ship>' })
+  })
+
+  test("a type's own const settles an if of the type it builds on", () => {
+    put(
+      'c/_schema/builds/builds.schema.yaml',
+      'x-extends: steps\nproperties:\n  step: { const: build }\n',
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'builds'), {
+      step: 'build',
+      artifact: 'out.zip',
+      owner: '',
+    })
+  })
+
+  test('a branch can settle another, and an if can sit in a nested object', () => {
+    put(
+      'c/_schema/runs/runs.schema.yaml',
+      `type: object
+required: [kind]
+if: { properties: { kind: { const: a } } }
+then:
+  required: [mode]
+  properties: { mode: { const: fast } }
+  if: { properties: { mode: { const: fast } } }
+  then: { required: [at] }
+properties:
+  at:
+    type: object
+    required: [host]
+    if: { properties: { host: { const: local } } }
+    then: { required: [port], properties: { port: { type: integer } } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'runs', { kind: 'a', at: { host: 'local' } }), {
+      kind: 'a',
+      mode: 'fast',
+      at: { host: 'local', port: 0 },
+    })
+  })
+
+  test('an if on a value that may be no object adds no branch', () => {
+    put(
+      'c/_schema/claims/claims.schema.yaml',
+      `type: object
+required: [source, tags]
+properties:
+  source:
+    if: { type: string }
+    then: { minLength: 1 }
+    else: { type: object, required: [url] }
+  tags:
+    type: array
+    minItems: 1
+    items: { if: { type: string }, else: { type: object, required: [name] } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'claims'), { source: '', tags: [''] })
+    assert.deepEqual(recordSkeleton(at('c'), 'claims', { source: { title: 'T' } }), {
+      source: { url: '', title: 'T' },
+      tags: [''],
+    })
+  })
+
+  test('an if on an optional field with no value given adds no branch, at any depth', () => {
+    const kinds = `if: { properties: { kind: { const: a } } }
+    then: { required: [alpha] }
+    else: { required: [beta] }`
+    put(
+      'c/_schema/kinds/kinds.schema.yaml',
+      `type: object
+required: [part]
+allOf:
+  - ${kinds}
+  - if: { properties: { part: { properties: { kind: { const: a } } } } }
+    then: { required: [gamma] }
+properties: { part: { type: object } }
+`,
+    )
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds'), { part: {} })
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds', { part: {} }), { part: {} })
+    assert.deepEqual(recordSkeleton(at('c'), 'kinds', { kind: 'b' }), {
+      part: {},
+      beta: '',
+      kind: 'b',
+    })
+  })
+
+  test('the given values are not changed', () => {
+    const values = { step: 'test', suite: { name: 's' } }
+    const got = recordSkeleton(at('c'), 'steps', values)
+    assert.deepEqual(got, { step: 'test', suite: { passed: 0, name: 's' } })
+    assert.deepEqual(values, { step: 'test', suite: { name: 's' } })
+  })
+
+  test('newRecord fills the branch its values settle, and the record is valid', () => {
+    newRecord(at('c'), 'steps', 'One', { values: { step: 'test', suite: { passed: 3 } } })
+    assert.deepEqual(report().errors, [])
+    assert.deepEqual(report().records.get('steps')?.get('One'), {
+      step: 'test',
+      suite: { passed: 3 },
+    })
+  })
+})
+
+describe('a type uses gives, with no folder yet', () => {
+  beforeEach(() => {
+    org()
+    root('c', { extends: { org: '../org' }, uses: 'org/*' })
+  })
+
+  test('has a skeleton, and newRecord makes its folder', () => {
+    assert.deepEqual(report().errors, [])
+    assert.deepEqual(recordSkeleton(at('c'), 'principles'), { statement: '' })
+    assert.equal(newRecord(at('c'), 'principles', 'Be Brief'), 'principles/Be Brief.md')
+    assert.deepEqual([...(report().records.get('principles')?.keys() ?? [])], ['Be Brief'])
+  })
+
+  test('is not one whose name another folder has', () => {
+    put('c/Principles/notes.txt', '')
+    assert.throws(() => recordSkeleton(at('c'), 'principles'), /no such type/)
   })
 })

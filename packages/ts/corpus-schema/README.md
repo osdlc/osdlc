@@ -88,13 +88,20 @@ A type's schema can say more about its records:
 ### Other files
 
 By default a type folder may hold any file besides its records. `x-files` in the type's schema
-limits them, with one list for the files a record folder owns and one for the rest:
+limits them, with one list for the files a record folder owns, one for the files of a folder that
+holds no record, and one for the rest:
 
 ```yaml
 # _schema/methods/methods.schema.yaml
 x-files:
   type: ["README.md", "*.png"]
-  record: ["*.sql", "*.py", "results/*.csv"]
+  record:
+    - "*.sql"
+    - "results/*.csv"
+    - { files: "run-{n}.md", schema: { $ref: "#/$defs/run" } }
+  no-record: ["failure.md", "index.md"]
+$defs:
+  run: { type: object, required: [status] }
 ```
 
 With this schema, `methods/Survey/query.sql` and `methods/Survey/results/counts.csv` pass, and
@@ -107,12 +114,18 @@ methods/Survey/notes.txt: (file): matches no pattern in x-files.record of type m
 - `record` covers every file under a record folder but its record file. `type` covers the files
   no record folder owns: those in a `_` folder, the type folder's own `x-record-file`, and files
   that are not `.md`, `.yaml` or `.json`.
-- A list that is present allows only what it names, and `[]` allows nothing. A list that is
-  absent leaves its level free.
-- In a pattern, `*` matches any characters but `/`, `?` matches one, and `**` as a whole part
-  matches any number of folders. A pattern with no `/` matches a file name at any depth. A
-  pattern with a `/` matches a path: from the record folder for `record`, from the type folder
-  for `type`.
+- A list that is present allows only what it names, and `[]` allows nothing. A `type` or `record`
+  list that is absent leaves its level free.
+- An entry with `files` and `schema` also checks the data of the files it matches: the frontmatter
+  of a `.md` file, or the whole of a `.yaml` or `.json` one. A `$ref` points into the type's own
+  schema file.
+- `no-record` accepts a folder whose record was never written, such as one a failed run left:
+  `methods/Pilot/` holding only `failure.md` is no error. The folder may hold only files the list
+  names. Without the list, each `.md`, `.yaml` and `.json` file there is read as a record.
+- In a pattern, `*` matches any characters but `/`, `?` matches one, `{n}` matches a number, and
+  `**` as a whole part matches any number of folders. A pattern with no `/` matches a file name at any depth. A
+  pattern with a `/` matches a path: from the record folder for `record`, from the folder
+  itself for `no-record`, from the type folder for `type`.
 - A type built on another with `x-extends` or `uses` can only narrow: a file must pass the list
   of every type up the chain.
 - It only allows files. It does not require one to exist.
@@ -323,10 +336,29 @@ folder outside every corpus cannot be read. `validateCorpus(root, { fix })` chec
 returns a `CorpusReport`. Every problem it finds is a line in the report, never a throw. A report
 holds `root`, `name` (the `<name>` of the root file), `identity` and `version` (the package's, when the corpus is one), `id` and
 `level` (the level the root file states), `records` (valid records by type, then id, each record's
-`Data`), `files` (the corpus-relative path of each of those records), `errors`, `warnings` and
-`fixed`.
+`Data`), `files` (the corpus-relative path of each of those records), `errors`, `warnings`,
+`problems` and `fixed`.
 
-`recordSkeleton(root, type)` returns the frontmatter `new` starts from, as `Data`, and
+`problems` holds each error and warning as data, a `ValidationProblem`, so a caller can match on
+its `code` and not on wording:
+
+```ts
+import { type ProblemCode, validateCorpus } from '@osdlc/corpus-schema'
+
+/** The files of the corpus at `root` with a problem of the kind `code`. */
+export function filesWith(root: string, code: ProblemCode): string[] {
+  const { problems } = validateCorpus(root)
+  return [...new Set(problems.filter((p) => p.code === code).map((p) => p.file))]
+}
+```
+
+A problem has `severity`, `code`, `file`, `field`, `path` (the field's place in the file's data),
+`message`, and for a value that fails a schema the JSON Schema `keyword` it fails. The guide lists
+every [code](docs/guide/corpus-schema.md#problem-codes).
+
+`recordSkeleton(root, type, values)` returns the frontmatter `new` starts from, as `Data`. `values`
+are the fields already known: they are in the result, and they pick the `then` or `else` of each
+`if` in the schema, so a type that routes its fields by a `kind` gives the fields of that kind.
 `newRecord(root, type, id, { folder, values })` writes the record and returns its path relative to
 the corpus. It throws, one problem a line, and writes nothing, when the id or `values` are refused.
 Use them to build an `add` command of your own.
@@ -393,6 +425,7 @@ CorpusModel
   name, root, rootFile, id, level, identity, version
   extends, references   prefix -> corpus key
   errors, warnings      the lines validateCorpus reports
+  problems              the same, each as data with a stable code
   types[]               CorpusType, by name
     name, dir, origin   origin: 'local', 'extends' (x-extends) or 'uses'
     abstract            whether the schema says x-abstract: true
@@ -532,6 +565,8 @@ release.
 The experimental exports, which may change in any release:
 
 - `runRules`, `Problem` and `RulesReport`, while profile rules are new
+- `ValidationProblem`, `ProblemCode` and the problems in a report or a model, while the codes are
+  new. A code that changes or goes is marked as breaking
 - `recordSkeleton`, `newRecord` and `NewRecordOptions`, while the verb that writes them is new
 - `generateTypes`, while the generated types' shape settles
 - `npmPackageUrl`, `packageUrl` and `PackageUrl`, while the spec's Identity section is new

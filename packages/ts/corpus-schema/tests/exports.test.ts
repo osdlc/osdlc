@@ -68,6 +68,7 @@ test('the entry point exports these names', () => {
       'packageUrl',
       'PackageUrl',
       'Problem',
+      'ProblemCode',
       'RecordLink',
       'RecordReference',
       'recordSkeleton',
@@ -81,6 +82,7 @@ test('the entry point exports these names', () => {
       'syncCorpus',
       'TypeRef',
       'validateCorpus',
+      'ValidationProblem',
     ].sort(),
   )
 })

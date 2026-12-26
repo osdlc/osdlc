@@ -1,0 +1,5 @@
+type: object
+x-files:
+  record:
+    - { files: "a.md", schema: { $ref: "#/$defs/absent" } }
+    - { files: "b.md", schema: { properties: { to: { type: string, x-ref: steps } } } }

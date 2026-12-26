@@ -1,0 +1,4 @@
+type: object
+required: [title]
+x-files:
+  no-record: ["failure.md", "/bad"]

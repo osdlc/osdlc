@@ -896,7 +896,7 @@
           }
         },
         {
-          "name": "an x-files value that is not two lists of patterns is an error, and so is one below the root",
+          "name": "an x-files value that is not lists of patterns is an error, and so is one below the root",
           "input": {
             "corpus": "corpora/files-bad-value"
           },
@@ -914,6 +914,78 @@
               "_schema/b/b.schema.yaml: x-files.record.7",
               "_schema/b/b.schema.yaml: x-files.type",
               "_schema/c/c.schema.yaml: properties.part"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "{n} in an x-files pattern matches a number, and any other brace itself",
+          "input": {
+            "corpus": "corpora/files-number"
+          },
+          "expect": {
+            "errors": [
+              "steps/review/7.txt: (file)",
+              "steps/review/item-.md: (file)",
+              "steps/review/item-draft.md: (file)",
+              "steps/review/run-x/log-1-2.txt: (file)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "an x-files entry with a schema checks the data of the files it matches",
+          "input": {
+            "corpus": "corpora/files-schema"
+          },
+          "expect": {
+            "errors": [
+              "child/review/item-1.md: at",
+              "child/review/item-1.md: by",
+              "child/review/item-1.md: status",
+              "steps/_shared/bad.json: unit",
+              "steps/review/data/b.json: rows",
+              "steps/review/data/c.csv: (file)",
+              "steps/review/item-2.md: status",
+              "steps/review/item-3.md: status",
+              "steps/review/item-4.md: (data)",
+              "steps/review/item-5.md: extra"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "an x-files entry that is not a pattern with a schema is an error",
+          "input": {
+            "corpus": "corpora/files-schema-bad"
+          },
+          "expect": {
+            "errors": [
+              "_schema/entries/entries.schema.yaml: x-files.record.0.schema",
+              "_schema/entries/entries.schema.yaml: x-files.record.1.files",
+              "_schema/entries/entries.schema.yaml: x-files.record.2.files",
+              "_schema/entries/entries.schema.yaml: x-files.record.3.title",
+              "_schema/runs/runs.schema.yaml: x-files.no-record.1",
+              "_schema/steps/steps.schema.yaml: x-files.record.0.schema",
+              "_schema/steps/steps.schema.yaml: x-files.record.1.schema.properties.to",
+              "runs/test/other.md: title"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "x-files.no-record accepts a folder that holds only the files it names, and no record",
+          "input": {
+            "corpus": "corpora/files-no-record"
+          },
+          "expect": {
+            "errors": [
+              "child/test/index.md: title",
+              "plain/build/failure.md: title",
+              "steps/deploy/failure.md: title",
+              "steps/deploy/other.md: title",
+              "steps/test/failure.md: reason",
+              "wide/test/index.md: title"
             ],
             "warnings": []
           }

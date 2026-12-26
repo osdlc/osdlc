@@ -71,6 +71,13 @@ const property = (schema: Data, name: string): unknown => {
 const requiredBy = (schema: Data): string[] =>
   Array.isArray(schema['required']) ? schema['required'].map(String) : []
 
+/** Whether `schema` describes the fields of an object. */
+const describesFields = (schema: Data): boolean => 'properties' in schema || 'required' in schema
+
+/** Whether the skeleton of a value with `schema` is an object. */
+const isObjectSchema = (schema: Data): boolean =>
+  schema['type'] === 'object' || describesFields(schema)
+
 /** The rules each type gives the value one step down, whose schemas `under` takes from a schema. */
 const step = (rules: Rules[], under: (schema: Data) => unknown): Rules[] =>
   rules.map(({ schemas, root }) => ({
@@ -139,15 +146,16 @@ function exact(node: unknown, root: Data, seen: Data[] = []): boolean {
 /**
  * Whether `value` fits `node`, its branches and the fields an object holds. `more` names fields an
  * object gets as well, their values not known. With `whole` it must have every required field, and
- * with `sure` no rule may hang on a value not known. `seen` holds the schemas on the way, so a
- * recursive one ends.
+ * with `sure` no rule may hang on a value not known. With `known` a field that a schema describes
+ * and `value` does not hold counts as not known too, where `sure` takes it as absent. `seen` holds
+ * the schemas on the way, so a recursive one ends.
  */
 function accepts(
   value: unknown,
   node: unknown,
   root: Data,
   more: string[] = [],
-  how: 'partly' | 'whole' | 'sure' = 'partly',
+  how: 'partly' | 'whole' | 'sure' | 'known' = 'partly',
   seen: Data[] = [],
 ): boolean {
   if (node === false) return false
@@ -167,10 +175,11 @@ function accepts(
     const field = (name: string): boolean => {
       const under = property(s, name)
       if (Object.hasOwn(value, name)) return accepts(value[name], under, root, [], how)
-      return under !== false && how !== 'sure'
+      return under !== false && how !== 'sure' && how !== 'known'
     }
     return (
       (how === 'partly' || requiredBy(s).every((name) => names.includes(name))) &&
+      (how !== 'known' || Object.keys(asMap(s['properties'])).every((n) => names.includes(n))) &&
       names.every((name) => (Object.hasOwn(asMap(s['properties']), name) ? field(name) : !closed))
     )
   })
@@ -230,11 +239,10 @@ function possible(node: unknown, root: Data, rules: Rules[], depth = 0): boolean
  * fields the branch itself requires included. Of those the first that takes a value the types
  * state, which is a `const`, a `default`, an `enum` value or what an object holds, in that order,
  * and then rather a branch that asks for no further field. Else the first that is not only `null`,
- * else the first.
+ * else the first. `done` holds the schemas read already, and gets those read here.
  */
-function choose(rules: Rules[]): void {
-  const describesObject = (): boolean =>
-    rules.some((r) => r.schemas.some((s) => 'properties' in s || 'required' in s))
+function choose(rules: Rules[], done: Set<Data>): void {
+  const describesObject = (): boolean => rules.some((r) => r.schemas.some(describesFields))
   const stated = (): unknown[] => {
     const all = rules.flatMap((r) => r.schemas)
     return [
@@ -266,7 +274,6 @@ function choose(rules: Rules[]): void {
     return from.find((b) => !onlyNull(b)) ?? from[0]
   }
   for (const { schemas, root } of rules) {
-    const done = new Set<Data>()
     // The list grows while it is read, as a branch can hold branches.
     for (const s of schemas) {
       if (done.has(s)) continue
@@ -277,10 +284,38 @@ function choose(rules: Rules[]): void {
 }
 
 /**
- * An object with every required field, in schema order, the furthest type's first, then every other
- * key of a type's `default` object. Such a key is its type's `default` for that field.
+ * Add to each type's schemas the `then` or the `else` of every `if` in them that is settled by what
+ * is known of the object: `values`, and the `const` and `default` of the fields it gets. An `if`
+ * that hangs on a value not known, or holds a keyword `accepts` does not check, adds neither. Nor
+ * does one on a value that may be no object: `values` is undefined and no rule describes one.
+ * `done` holds the schemas whose `if` is settled. Returns whether it added any schema.
  */
-function object(rules: Rules[], depth: number): Data {
+function route(rules: Rules[], values: Data | undefined, done: Set<Data>): boolean {
+  if (values === undefined && !rules.some((r) => r.schemas.some(isObjectSchema))) return false
+  let added = false
+  for (const { schemas, root } of rules)
+    // The list grows while it is read, as a branch can hold an `if`.
+    for (const s of schemas) {
+      if (!('if' in s) || done.has(s) || !exact(s['if'], root)) continue
+      const known = merge(held(rules), structuredClone(values ?? {}))
+      const more = rules.flatMap((r) => r.schemas.flatMap(requiredBy))
+      const passes = (how: 'partly' | 'known'): boolean => accepts(known, s['if'], root, more, how)
+      const taken = passes('known') ? 'then' : passes('partly') ? undefined : 'else'
+      if (taken === undefined) continue
+      done.add(s)
+      const branch = parts(s[taken], root)
+      schemas.push(...branch)
+      added ||= branch.length > 0
+    }
+  return added
+}
+
+/**
+ * An object with every required field, in schema order, the furthest type's first, then every other
+ * key of a type's `default` object. Such a key is its type's `default` for that field. `values` are
+ * the object's fields known beforehand, if any are.
+ */
+function object(rules: Rules[], depth: number, values: Data = {}): Data {
   const out: Data = {}
   const stated = defaults(rules).map(asMap)
   if (depth >= MAX_DEPTH)
@@ -294,7 +329,8 @@ function object(rules: Rules[], depth: number): Data {
     const field = step(rules, (s) => property(s, name))
     for (const [i, own] of stated.entries())
       if (Object.hasOwn(own, name)) field[i]?.schemas.unshift({ default: own[name] })
-    set(out, name, build(field, depth + 1))
+    const known = Object.hasOwn(values, name) ? values[name] : undefined
+    set(out, name, build(field, depth + 1, plain(known) ? known : undefined))
   }
   return out
 }
@@ -306,17 +342,24 @@ function object(rules: Rules[], depth: number): Data {
  * that every type allows, those the nearest one names first and `null` last, else of the one it
  * names. So a type that only requires, describes or narrows a field leaves its value to the types
  * it builds on. An object holds the required fields of every type and the keys of each `default`
- * object, each chosen the same way.
+ * object, each chosen the same way. `values`, the fields of an object known beforehand, only settle
+ * which `if` branches apply. They are undefined when it is not known that the value is an object.
  */
-function build(rules: Rules[], depth: number): unknown {
-  choose(rules)
+function build(rules: Rules[], depth: number, values?: Data): unknown {
+  const chosen = new Set<Data>()
+  const routed = new Set<Data>()
+  // A branch of one kind can hold, or settle, one of the other.
+  do choose(rules, chosen)
+  while (route(rules, values, routed))
   const everywhere = rules.flatMap((r) => r.schemas)
   const fitsAll = (value: unknown): boolean => everywhere.every((s) => fits(value, s))
   for (const key of ['const', 'default'])
     for (const s of everywhere) {
       const value = s[key]
       if (value === undefined || !fitsAll(value)) continue
-      return key === 'default' && plain(value) ? object(rules, depth) : structuredClone(value)
+      return key === 'default' && plain(value)
+        ? object(rules, depth, values)
+        : structuredClone(value)
     }
   for (const { enum: values } of everywhere) {
     const left = Array.isArray(values) ? values.filter(fitsAll) : []
@@ -332,8 +375,7 @@ function build(rules: Rules[], depth: number): unknown {
       everywhere.every((s) => allows(s, t)),
     )
     const type = named.length === 0 ? undefined : (allowed ?? named[0])
-    if (type === 'object' || schemas.some((p) => 'properties' in p || 'required' in p))
-      return object(rules, depth)
+    if (type === 'object' || schemas.some(describesFields)) return object(rules, depth, values)
     if (type === 'array') {
       const min = Math.max(0, ...everywhere.map((p) => Number(p['minItems'] ?? 0)))
       return min > 0 && depth < MAX_DEPTH
@@ -354,24 +396,24 @@ function build(rules: Rules[], depth: number): unknown {
   return ''
 }
 
-/** The loaded corpus at `root` and the type `name` in it. Throws when the corpus cannot be used. */
+/** The loaded corpus at `root` and the type `name` in it, or that `uses` gives with no folder yet. Throws when the corpus cannot be used. */
 function find(root: string, name: string): { c: Corpus; type: Type } {
   const c = load(root)
   if (c.fatal.length > 0) throw new Error(c.fatal.join('\n'))
-  const type = c.types.get(name)
+  const type = c.types.get(name) ?? c.folderless.get(name)
   if (type === undefined)
     throw new Error(
-      `${name}: no such type in ${c.name}; its types: ${[...c.types.keys()].join(', ') || 'none'}`,
+      `${name}: no such type in ${c.name}; its types: ${[...c.types.keys(), ...c.folderless.keys()].join(', ') || 'none'}`,
     )
   return { c, type }
 }
 
 /** See `recordSkeleton`. */
-function skeleton(type: Type): Data {
+function skeleton(type: Type, values: Data): Data {
   const rules = chain(type).flatMap(({ schema }) =>
     schema === undefined ? [] : [{ schemas: parts(schema, schema), root: schema }],
   )
-  const data = build(rules, 0)
+  const data = build(rules, 0, values)
   return plain(data) ? data : {}
 }
 
@@ -380,13 +422,19 @@ function skeleton(type: Type): Data {
  * field of the type and of each type it extends or uses, in schema order, furthest type first. A
  * field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty string,
  * number, boolean or list, and a required object is built out the same way. The keys of a `default`
- * object are in it too. It is a template, not a valid record. Throws when the corpus has an error
- * in its root file or the type is unknown.
+ * object are in it too. It is a template, not a valid record.
+ *
+ * `values` holds the fields already known, such as the field that says which kind of record it is.
+ * They are in the result, over the skeleton, and with the schemas' own `const` and `default` values
+ * they settle each `if`: the fields its `then` or `else` requires are in the result too. An `if` on
+ * a field whose value is not known adds none.
+ *
+ * Throws when the corpus has an error in its root file or the type is unknown.
  *
  * @experimental
  */
-export function recordSkeleton(root: string, type: string): Data {
-  return skeleton(find(root, type).type)
+export function recordSkeleton(root: string, type: string, values: Data = {}): Data {
+  return merge(skeleton(find(root, type).type, values), structuredClone(values))
 }
 
 /**
@@ -490,7 +538,9 @@ export function newRecord(
 
   // `id` leads in key order, and the record's id overrides any id the skeleton built.
   const declaresId = types.some((u) => 'id' in asMap(u.schema?.['properties']))
-  const data: Data = declaresId ? { id: recordId, ...skeleton(t) } : skeleton(t)
+  const known = { ...options.values, ...(declaresId ? { id: recordId } : {}) }
+  const built = skeleton(t, known)
+  const data: Data = declaresId ? { id: recordId, ...built } : built
   if (declaresId) data['id'] = recordId
   if (options.values !== undefined) {
     const stated = options.values['id']

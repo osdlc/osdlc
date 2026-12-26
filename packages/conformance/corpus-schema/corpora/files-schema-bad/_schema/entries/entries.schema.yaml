@@ -1,0 +1,7 @@
+type: object
+x-files:
+  record:
+    - { files: "a.md" }
+    - { schema: { type: object } }
+    - { files: "/b.md", schema: { type: object } }
+    - { files: "c.md", schema: { type: object }, title: C }

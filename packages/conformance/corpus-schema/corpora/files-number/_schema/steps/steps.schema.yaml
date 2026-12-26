@@ -1,0 +1,3 @@
+type: object
+x-files:
+  record: ["item-{n}.md", "run-{n}/log-{n}-{n}.txt", "{x}.txt"]
