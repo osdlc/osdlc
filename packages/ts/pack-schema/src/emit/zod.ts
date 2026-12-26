@@ -80,6 +80,8 @@ export type ZodMessages = {
 export interface ZodOptions {
   /** How refs are written. Default: the kind's `document.links`; `id` for a record. */
   links?: Links
+  /** Admit a project before a ref's id. Default: the kind's `document.crossProject`; false for a record. */
+  crossProject?: boolean
   /** Spell ref patterns with capture groups; see `RefPatternOptions.capture`. */
   capture?: boolean
   /** Named types' schemas in place of the built ones, by qualified name, wherever used. */
@@ -118,7 +120,12 @@ export function emitZod(ir: Ir, name: string, options: ZodOptions = {}): z.ZodOb
   const messages = options.messages ?? {}
   const foreign = foreignKey(ir)
   const pattern = (s: Spec) =>
-    s.ref ? refPattern(ir, s.ref, links, { capture: options.capture ?? false }) : s.pattern
+    s.ref
+      ? refPattern(ir, s.ref, links, {
+          capture: options.capture ?? false,
+          crossProject: options.crossProject ?? kind?.document.crossProject,
+        })
+      : s.pattern
   const unique = messages.unique ?? (() => 'must not repeat an item')
   const native = options.zodNative === true
   const re = native ? (source: string) => new RegExp(source) : regex

@@ -50,6 +50,7 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
   const def = findKind(ir, kind)
   if (!def) throw new Error(`unknown kind '${kind}'`)
   const { links = def.document.links, defaults = true, descriptions = true } = options
+  const { crossProject } = def.document
   const describe = (d: string | undefined) =>
     descriptions && d !== undefined ? { description: d } : {}
   const defs: Record<string, JsonSchema> = {}
@@ -89,7 +90,11 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
     else if ('const' in s) out.const = s.const
     else if (s.list) Object.assign(out, { type: 'array', items: spec(s.list) })
     else if (s.map) Object.assign(out, { type: 'object', additionalProperties: spec(s.map) })
-    else if (s.ref) Object.assign(out, { type: 'string', pattern: refPattern(ir, s.ref, links) })
+    else if (s.ref)
+      Object.assign(out, {
+        type: 'string',
+        pattern: refPattern(ir, s.ref, links, { crossProject }),
+      })
     for (const k of CONSTRAINTS) if (s[k] !== undefined) out[k] = s[k]
     if (s.unique) out.uniqueItems = true
     return out

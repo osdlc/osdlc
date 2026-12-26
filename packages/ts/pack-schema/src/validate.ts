@@ -81,7 +81,7 @@ export function createValidator<K = Record<string, unknown>>(
         value,
         issues: [{ path: '', message: `unknown kind '${kind}'`, rule: 'kind' }],
       }
-    const ctx: Ctx = { ir, links: def.document.links, issues: [], memo }
+    const ctx = newCtx(ir, memo, def.document.links, def.document.crossProject)
     const out = record(ctx, def, value, '')
     return ctx.issues.length
       ? { ok: false, value: out, issues: ctx.issues }
@@ -90,45 +90,66 @@ export function createValidator<K = Record<string, unknown>>(
 }
 
 /**
- * The issues of one value against one spec, refs encoded as `links` says.
+ * The issues of one value against one spec, refs encoded as `links` says, and with a project
+ * before the id admitted when `crossProject` is set.
  *
  * @experimental
  */
-export function checkValue(ir: Ir, spec: Spec, value: unknown, links: Links = 'id'): Issue[] {
-  const ctx: Ctx = { ir, links, issues: [], memo: newMemo(ir) }
+export function checkValue(
+  ir: Ir,
+  spec: Spec,
+  value: unknown,
+  links: Links = 'id',
+  crossProject = false,
+): Issue[] {
+  const ctx = newCtx(ir, newMemo(ir), links, crossProject)
   check(ctx, spec, value, '')
   return ctx.issues
 }
 
 /** `value`, which `spec` admits, with the defaults of the records in it filled as the validator does. */
 export function fillDefaults(ir: Ir, spec: Spec, value: unknown, links: Links): unknown {
-  return check({ ir, links, issues: [], memo: newMemo(ir) }, spec, value, '')
+  return check(newCtx(ir, newMemo(ir), links), spec, value, '')
 }
 
 interface Ctx {
   ir: Ir
+  /** The ref encoding to check against: `links` and `crossProject`, as in `DocumentSpec`. */
   links: Links
+  crossProject: boolean
+  /** The ref patterns of that encoding, by spec. */
+  refs: Map<Spec, RegExp>
   issues: Issue[]
   memo: Memo
 }
 
 /** What a validator works out once per spec, or once per IR, rather than once per value. */
 interface Memo {
-  refs: Record<Links, Map<Spec, RegExp>>
+  /** Each ref encoding's patterns, by spec; the encoding is keyed `<links>:<crossProject>`. */
+  refs: Map<string, Map<Spec, RegExp>>
   enums: Map<Spec, Set<unknown>>
   /** A key `<pack>.<prop>` whose pack is not loaded: an augment this reader lacks. */
   foreign: (key: string) => boolean
 }
 
 const newMemo = (ir: Ir): Memo => ({
-  refs: { id: new Map(), wikilink: new Map() },
+  refs: new Map(),
   enums: new Map(),
   foreign: foreignKey(ir),
 })
 
-function once<V>(map: Map<Spec, V>, spec: Spec, make: () => V): V {
-  let v = map.get(spec)
-  if (v === undefined) map.set(spec, (v = make()))
+const newCtx = (ir: Ir, memo: Memo, links: Links, crossProject = false): Ctx => ({
+  ir,
+  links,
+  crossProject,
+  refs: once(memo.refs, `${links}:${crossProject}`, () => new Map()),
+  issues: [],
+  memo,
+})
+
+function once<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let v = map.get(key)
+  if (v === undefined) map.set(key, (v = make()))
   return v
 }
 
@@ -201,8 +222,8 @@ function check(ctx: Ctx, spec: Spec, value: unknown, path: string): unknown {
       )
   } else if (spec.ref) {
     const targets = spec.ref
-    const re = once(ctx.memo.refs[ctx.links], spec, () =>
-      regex(refPattern(ctx.ir, targets, ctx.links)),
+    const re = once(ctx.refs, spec, () =>
+      regex(refPattern(ctx.ir, targets, ctx.links, { crossProject: ctx.crossProject })),
     )
     if (typeof v !== 'string' || !re.test(v))
       fail(

@@ -179,6 +179,7 @@ get a key of its own.
 | `folder`    | the folder a corpus keeps these documents in: the type folder of the [corpus-schema profile](#corpus-schema-profile). Lowercase letters, digits, `-` and `_`. Default `type` |
 | `recordFile` | the file that holds a record kept in a folder of its own, such as `README.md` for `D-0001-a-slug/README.md`: corpus-schema's `x-record-file`. A file name ending `.md`, `.yaml` or `.json`. Unset, a record folder's file is named after the folder |
 | `links`     | how a ref is written: `id` (the default), the bare id, or `wikilink`, `[[<id>]]` or `[[<id>-<slug>]]`                                                                                                                                                                                      |
+| `crossProject` | whether a ref may name a record of another project, as `<project>:<id>`: `[[dev:S-0001]]` under `wikilink`. Default false |
 | `body`      | `order` (`strict`: sections in declared order, or `none`), `allowUnknown` (whether other sections may appear) and `sections` (a name, or `{ name, optional, aliases }`). Carried, not checked                                                                                              |
 
 ### Refs and relations
@@ -189,6 +190,18 @@ alternates the target kinds' `id` patterns, or admits any id for `'*'` or a targ
 none. A kind a ref targets must give its `id` pattern as `^…$` with no other top-level `^`, `$` or
 `|` (`^(?:A|B)-\d+$`, not `^A-\d+$|^B-\d+$`). A ref takes no string constraints: its pattern is
 built.
+
+A model may span several projects, each with its own records. A kind that sets
+`document.crossProject` may point into another one: the id follows the project's name and a `:`,
+`[[dev:S-0001]]` or `[[dev:S-0001-use-the-seam]]`, and bare `dev:S-0001` under `links: id`. The id
+is checked against the ref's kinds as any other. A project's name is any text without `:`, a line
+break, a tab or wikilink syntax (`[`, `]`, `|`, `#`), and with no space at either end, since a project may be named after a folder.
+The harness checks only the form: whether the project and the record exist is for the store that
+holds them. `refTarget` reads a stored value as `{ id, project? }` and `refValue` writes one.
+
+A ref to `*`, or to a kind with no `id` pattern, says nothing about an id's form. So in a kind that
+sets `crossProject`, what stands before the first `:` of such a ref is read as the project, even
+where some kind's own ids hold a `:`.
 
 Every ref a kind holds, itself or as list items or map values, through aliases, implies a relation
 in `ir.relations`. It is named `<kind>.<prop>` (`base.note.about`), or `<pack>.<relation>` when the
@@ -301,6 +314,7 @@ profile carries only what corpus-schema can check, and the pack keeps the rest.
 | the kind's `id` pattern                 | `x-id-pattern`, as it is. corpus-schema takes as the id the longest part of a file name it matches: the whole name, or a part ending before a `-`, so `<id>-<slug>.md` has the id `<id>` |
 | `document.recordFile`                   | `x-record-file`                                                                                   |
 | a ref, or a list of refs, through aliases | `x-ref` on the property or its `items`: the target's type, or a list of types for several; `x-ref-form` is `document.links` (`id` or `wikilink`). The pattern stays beside it |
+| `document.crossProject`                 | the ref's pattern admits `<project>:` before the id; `x-ref` and `x-ref-form` are as for any ref. corpus-schema has no form for a ref into another project, so it reports one as naming nothing, and the profile's README says so |
 | a ref to a kind of a required pack      | `x-ref: <pack>/<folder>`                                                                          |
 | `requires`                              | `extends` in the root file: `<pack>: '@osdlc/corpus-profile-<pack>'` (`parent` names another package) |
 | `strict`                                | `additionalProperties: false`, with another pack's `<pack>.<prop>` keys still allowed            |
@@ -349,8 +363,8 @@ acme 0.1.0 -> 0.1.1: needs a minor bump, 0.2.0 or later; 0.1.1 is too small
 
 | Level      | Needs                              | Such as                                                                                                                                                                                                 |
 | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a relation given its first props; a default set, changed or removed; `extends` or a document binding changed; a required pack added or its range narrowed |
-| `addition` | a minor release                    | a declaration, optional prop, enum value or ref target added; a pattern, bound or rule removed or loosened; a kind's `version` changed                                                                 |
+| `breaking` | a major release; minor while 0.x   | a declaration, prop, enum value or ref target removed or renamed; a prop made required; a pattern changed; a bound tightened; a rule added; a relation given its first props; a default set, changed or removed; `extends` or a document binding changed, except `crossProject` set; a required pack added or its range narrowed |
+| `addition` | a minor release                    | a declaration, optional prop, enum value or ref target added; a pattern, bound or rule removed or loosened; `document.crossProject` set; a kind's `version` changed                                                                 |
 | `patch`    | a patch release                    | a description, `meta` or a rule's message changed; declarations put in another order                                                                                                                    |
 
 A change the command cannot show to be harmless is breaking. It does not compare two patterns, for
@@ -431,6 +445,7 @@ constraints zod has no method for dropped.
 | Option     | Means                                                                                                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `links`    | how refs are written; default the kind's `document.links`, `id` for a record                                                                                                                     |
+| `crossProject` | whether a ref may have a project before its id; default the kind's `document.crossProject`, false for a record |
 | `capture`  | spell ref patterns with capture groups, `(A\|B)` and `(-slug)?`, for messages that quote them                                                                                                    |
 | `types`    | schemas in place of named types, by qualified name                                                                                                                                               |
 | `props`    | per prop: a function given the built base schema, whose result still takes the pack's `default`, `optional` and `description`; or `{ schema }`, given the whole built schema, to replace it as is |
@@ -472,7 +487,7 @@ Constants: `ANY_KIND`, `BUILTIN_TYPES`.
 | `.`         | `createValidator(ir, options)`, `ValidatorOptions`, `Validate`, `Result`, `Issue`              | validate a value against a kind                           |
 | `.`         | `checkValue(ir, spec, value)`                                                                  | check one value against one spec                          |
 | `.`         | `evaluateRule`, `ruleOf`, `ruleMessage`, `describeWhere`, `RuleBody`, `RuleFailure`, `RuleName` | evaluate and word one rule                                |
-| `.`         | `refPattern`, `refId`, `idPattern`, `idInner`, `wikilink`, `parseWikilink`, `RefPatternOptions` | build and read the stored form of a ref                   |
+| `.`         | `refPattern`, `refTarget`, `refValue`, `refId`, `idPattern`, `idInner`, `wikilink`, `parseWikilink`, `PROJECT_SOURCE`, `RefTarget`, `RefPatternOptions` | build and read the stored form of a ref                   |
 | `.`         | `emitTypes(ir, pack)`                                                                          | TypeScript source                                         |
 | `.`         | `emitJsonSchema(ir, kind, options)`, `JsonSchema`, `JsonSchemaOptions`                         | JSON Schema 2020-12 for one kind                          |
 | `.`         | `emitCorpusProfile(ir, pack, options)`, `CorpusProfile`, `CorpusProfileOptions`, `CORPUS_SCHEMA_VERSION`, `folderOf` | the files of a corpus-schema profile            |
@@ -495,7 +510,7 @@ The experimental exports of `@osdlc/pack-schema`:
 `Pack`, `Prop`, `RecordDecl`, `RelationDecl`, `Rule`, `Scalar`, `SchemaError`, `Section`, `Spec`,
 `Where`, `AliasDef`, `EnumDef`, `Ir`, `KindDef`, `RecordDef`, `RelationDef`, `enumValues`,
 `findKind`, `fits`, `localName`, `refSpec`, `idInner`, `idPattern`, `parseWikilink`, `refId`,
-`refPattern`, `wikilink`, `RefPatternOptions`, `describeWhere`, `evaluateRule`, `ruleMessage`,
+`refPattern`, `refTarget`, `refValue`, `PROJECT_SOURCE`, `RefTarget`, `wikilink`, `RefPatternOptions`, `describeWhere`, `evaluateRule`, `ruleMessage`,
 `ruleOf`, `RuleBody`, `RuleFailure`, `RuleName`, `loadPack`, `nodeResolver`, `LoadOptions`,
 `LoadResult`, `Resolver`, `compile`, `mustCompile`, `CompileResult`, `createValidator`,
 `checkValue`, `Issue`, `Result`, `Validate`, `ValidatorOptions`, `emitTypes`, `emitJsonSchema`,

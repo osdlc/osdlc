@@ -1,8 +1,9 @@
 /**
  * Refs as a markdown store writes them. In the model a ref holds an id; under a kind's
- * `document.links: wikilink` the stored value is `[[<id>]]` or `[[<id>-<slug>]]`. Everything
- * the harness knows about that encoding is here: the validator, the emitters and a consumer
- * that reads ids out of stored values all build on these.
+ * `document.links: wikilink` the stored value is `[[<id>]]` or `[[<id>-<slug>]]`. Under
+ * `document.crossProject` the id may follow the name of the project that holds the record:
+ * `<project>:<id>`. Everything the harness knows about that encoding is here: the validator,
+ * the emitters and a consumer that reads ids out of stored values all build on these.
  */
 import { type Ir, type KindDef, type Links } from './ir.ts'
 import { isAlias } from './names.ts'
@@ -13,6 +14,15 @@ import { regex } from './values.ts'
 const ANY_ID = '[^\\s\\[\\]|]+'
 /** The optional `-slug` after an id in a wikilink. */
 const SLUG = '-[a-z0-9]+(?:-[a-z0-9]+)*'
+/**
+ * The source of the pattern a project's name matches, as before the `:` of a cross-project ref.
+ * Loose, because a project may be named after a folder or a remote, spaces and all: any text
+ * without `:`, a line break, a tab or wikilink syntax, and with no space at either end.
+ *
+ * @experimental
+ */
+export const PROJECT_SOURCE =
+  '[^:\\s\\[\\]|#](?:[^:\\r\\n\\t\\v\\f\\u2028\\u2029\\[\\]|#]*[^:\\s\\[\\]|#])?'
 
 /**
  * A kind's `id` pattern, through aliases, or undefined when it declares none.
@@ -65,6 +75,8 @@ export interface RefPatternOptions {
    * quote the pattern may want this spelling.
    */
   capture?: boolean
+  /** Admit `<project>:` before the id, as a kind's `document.crossProject` does. */
+  crossProject?: boolean | undefined
 }
 
 /** The id part of a ref to `targets`: the target kinds' id patterns, alternated. */
@@ -80,8 +92,9 @@ function idSource(ir: Ir, targets: string[], open: string): string {
 
 /**
  * The pattern a ref to `targets` must match: the bare id, or `[[<id>(-slug)?]]` under
- * `wikilink`. The id alternates the target kinds' `id` patterns; each is `^…$` with no
- * top-level alternation (compile checks), so its inside embeds as is.
+ * `wikilink`; with `crossProject`, `<project>:` may come before the id. The id alternates the
+ * target kinds' `id` patterns; each is `^…$` with no top-level alternation (compile checks), so
+ * its inside embeds as is.
  *
  * @experimental
  */
@@ -92,7 +105,8 @@ export function refPattern(
   options: RefPatternOptions = {},
 ): string {
   const open = options.capture ? '(' : '(?:'
-  return refSource(idSource(ir, targets, open), links, open)
+  const project = options.crossProject ? `(?:${PROJECT_SOURCE}:)?` : ''
+  return refSource(project + idSource(ir, targets, open), links, open)
 }
 
 /** The bare id, or `[[<id>(-slug)?]]`, its slug group opened with `open`. */
@@ -117,13 +131,59 @@ export function parseWikilink(value: string): string | undefined {
 export const wikilink = (target: string): string => `[[${target}]]`
 
 /**
- * The id a stored ref value names, or undefined when it is not a ref to `targets`. Under
- * `wikilink` the slug is dropped: `[[S-0001-use-the-seam]]` names `S-0001`. A ref to `*`, or
- * to a kind without an `id` pattern, cannot tell an id from a slug and returns the whole target.
+ * The record a ref names: its id, and its project when the ref names one.
  *
  * @experimental
  */
-export function refId(ir: Ir, targets: string[], value: string, links: Links): string | undefined {
-  const id = `(?<id>${idSource(ir, targets, '(?:')})`
-  return regex(refSource(id, links, '(?:')).exec(value)?.groups?.id
+export interface RefTarget {
+  id: string
+  project?: string | undefined
+}
+
+/**
+ * The record a stored ref value names, or undefined when it is not a ref to `targets`. Under
+ * `wikilink` the slug is dropped: `[[S-0001-use-the-seam]]` names `S-0001`. With `crossProject`,
+ * `[[dev:S-0001]]` names `S-0001` of the project `dev`. A ref to `*`, or to a kind without an
+ * `id` pattern, cannot tell an id from a slug and returns the whole target as the id; with
+ * `crossProject`, what comes before its first `:` is read as the project.
+ *
+ * @experimental
+ */
+export function refTarget(
+  ir: Ir,
+  targets: string[],
+  value: string,
+  links: Links,
+  options: Pick<RefPatternOptions, 'crossProject'> = {},
+): RefTarget | undefined {
+  const project = options.crossProject ? `(?:(?<project>${PROJECT_SOURCE}):)?` : ''
+  const id = `${project}(?<id>${idSource(ir, targets, '(?:')})`
+  const found = regex(refSource(id, links, '(?:')).exec(value)?.groups
+  return found && { id: found.id!, project: found.project }
+}
+
+/**
+ * The id a stored ref value names, as `refTarget` reads it.
+ *
+ * @experimental
+ */
+export function refId(
+  ir: Ir,
+  targets: string[],
+  value: string,
+  links: Links,
+  options: Pick<RefPatternOptions, 'crossProject'> = {},
+): string | undefined {
+  return refTarget(ir, targets, value, links, options)?.id
+}
+
+/**
+ * The value a ref to `target` is stored as: its id, after `<project>:` when it names a project,
+ * and inside `[[…]]` under `wikilink`.
+ *
+ * @experimental
+ */
+export function refValue(target: RefTarget, links: Links): string {
+  const id = target.project === undefined ? target.id : `${target.project}:${target.id}`
+  return links === 'wikilink' ? wikilink(id) : id
 }

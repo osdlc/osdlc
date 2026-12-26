@@ -10,13 +10,17 @@ import {
   loadPack,
   mustCompile,
   parseWikilink,
+  PROJECT_SOURCE,
   refId,
   refPattern,
+  refTarget,
+  refValue,
   ruleMessage,
   ruleOf,
   wikilink,
   type Issue,
   type RefPatternOptions,
+  type RefTarget,
   type Result,
   type RuleBody,
   type RuleFailure,
@@ -88,4 +92,18 @@ test('ids and wikilinks: the pattern of a ref and the value inside a link', () =
   expect(parseWikilink('[[N-0001-a-slug]]')).toBe('N-0001-a-slug')
   expect(parseWikilink('N-0001')).toBeUndefined()
   expect(refId(ir, ['notes.note'], '[[N-0001-a-slug]]', 'wikilink')).toBe('N-0001')
+})
+
+test('a ref into another project: read and write its project and id', () => {
+  const crossProject = { crossProject: true }
+  const target: RefTarget | undefined = refTarget(
+    ir,
+    ['notes.note'],
+    '[[garden:N-0001-a-slug]]',
+    'wikilink',
+    crossProject,
+  )
+  expect(target).toEqual({ project: 'garden', id: 'N-0001' })
+  expect(refValue(target!, 'wikilink')).toBe('[[garden:N-0001]]')
+  expect(new RegExp(`^${PROJECT_SOURCE}$`, 'u').test('garden')).toBe(true)
 })
