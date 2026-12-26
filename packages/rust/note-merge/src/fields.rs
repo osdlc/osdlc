@@ -90,7 +90,8 @@ pub struct FieldMerge {
 ///
 /// A field changed on one side takes that side's value. The same change on
 /// both is taken once. Two different changes follow the field's rule. A field
-/// that one side removed and the other changed is a clash.
+/// that one side removed and the other changed is a clash, unless its rule is
+/// [`FieldRule::Set`]: then the items the other side added are kept.
 ///
 /// With no base, nothing says which side changed what. A field with a value on
 /// one side only, or the same value on both, is taken. Two different values

@@ -22,6 +22,12 @@ pub(crate) fn is_space(token: &str) -> bool {
     token.chars().all(char::is_whitespace)
 }
 
+/// Whether a piece is or holds a word that a reader sees. The target of a link
+/// is not: it belongs to the text before it.
+pub(crate) fn is_word_token(token: &str) -> bool {
+    !token.starts_with("](") && token.contains(is_word)
+}
+
 fn piece(rest: &str, first: char) -> usize {
     if first == '\n' {
         return 1;
@@ -130,12 +136,13 @@ fn url(line: &str) -> Option<usize> {
 }
 
 /// Whether `line` starts a block: a blank line, a list item, a heading, a
-/// quote, a table row or a code fence. The end of the text counts too. A line
-/// break before one of these separates two edits. One inside a paragraph does
-/// not: `100\ndollars` is one phrase.
+/// table row or a code fence. The end of the text counts too. A line break
+/// before one of these separates two edits. One inside a paragraph does not:
+/// `100\ndollars` is one phrase. Nor does a plain line of a quote, which may go
+/// on from the line before.
 pub(crate) fn starts_block(line: &str) -> bool {
-    let line = line.trim_start();
-    if line.is_empty() || line.starts_with(['#', '>', '|']) {
+    let line = line.trim_start_matches(|c: char| c == '>' || c.is_whitespace());
+    if line.is_empty() || line.starts_with(['#', '|']) {
         return true;
     }
     if line.starts_with("```") || line.starts_with("~~~") {
@@ -197,11 +204,11 @@ mod tests {
     #[test]
     fn blocks_are_known_by_their_first_line() {
         for block in [
-            "", "- a", "  * a", "12. a", "# a", "> a", "| a |", "```", "-",
+            "", "- a", "  * a", "12. a", "# a", "> - a", ">", "| a |", "```", "-",
         ] {
             assert!(starts_block(block), "{block:?}");
         }
-        for text in ["a", "-a", "12 a", "1.5 a", "**a**"] {
+        for text in ["a", "-a", "12 a", "1.5 a", "**a**", "> a"] {
             assert!(!starts_block(text), "{text:?}");
         }
     }

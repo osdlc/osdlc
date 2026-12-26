@@ -141,6 +141,130 @@ fn a_sentence_does_not_move_to_a_paragraph_the_other_side_added() {
 }
 
 #[test]
+fn a_sentence_does_not_move_to_a_line_the_other_side_added() {
+    for (base, ours, theirs) in [
+        (
+            "It writes a line in `x.log`.\n",
+            "It writes a line in `x.log`. It stops on an error.\n",
+            "It writes a line in the log.\n- A draft is kept for a week.\n",
+        ),
+        (
+            "- Call the plumber.\n",
+            "- Call the plumber. Ask about the boiler.\n",
+            "- Call Sam.\n- Buy paint.\n",
+        ),
+        (
+            "- Call the plumber.",
+            "- Ask. Call the plumber.",
+            "- Buy paint.\n- Call the plumber.",
+        ),
+    ] {
+        let clash = clash(base, ours, theirs);
+        assert_eq!(clash.reason, Reason::BothChanged, "{base:?}");
+    }
+}
+
+#[test]
+fn a_line_stays_under_its_sentence_when_the_other_side_splits_the_paragraph() {
+    assert_eq!(
+        merged(
+            "Intro. Details here.\n\nOther text.\nLast line\n",
+            "Intro.\n\nDetails here.\n\nOther text. Last line\n",
+            "Intro. Details here.\n- More details.\n\nOther text.\nLast line\n",
+        ),
+        "Intro.\n\nDetails here.\n- More details.\n\nOther text. Last line\n"
+    );
+}
+
+#[test]
+fn marks_that_belong_to_a_word_do_not_keep_edits_apart() {
+    for (base, ours, theirs) in [
+        (
+            "Pay **100** dollars",
+            "Pay **150** dollars",
+            "Pay **100** euros",
+        ),
+        ("Pay *100* dollars", "Pay *150* dollars", "Pay *100* euros"),
+        (
+            "Pay \"100\" dollars",
+            "Pay \"150\" dollars",
+            "Pay \"100\" euros",
+        ),
+        ("Pay (100) dollars", "Pay (150) dollars", "Pay (100) euros"),
+        (
+            "Pay [100](a.md) dollars",
+            "Pay [150](a.md) dollars",
+            "Pay [100](a.md) euros",
+        ),
+        (
+            "> Pay 100\n> dollars now",
+            "> Pay 150\n> dollars now",
+            "> Pay 100\n> euros now",
+        ),
+        (
+            "Meet on May 5, 2026",
+            "Meet on May 6, 2026",
+            "Meet on May 5, 2027",
+        ),
+        (
+            "Call +1 (555) 123-4567",
+            "Call +1 (666) 123-4567",
+            "Call +1 (555) 999-4567",
+        ),
+        (
+            "Tagged #home today",
+            "Tagged #work today",
+            "Filed #home today",
+        ),
+    ] {
+        assert_eq!(
+            clash(base, ours, theirs).reason,
+            Reason::BothChanged,
+            "{base:?}"
+        );
+    }
+}
+
+#[test]
+fn marks_that_end_a_part_and_new_blocks_keep_edits_apart() {
+    for (base, ours, theirs, both) in [
+        (
+            "Pay 100, then go.",
+            "Pay 150, then go.",
+            "Pay 100, now go.",
+            "Pay 150, now go.",
+        ),
+        ("| a | b |", "| x | b |", "| a | y |", "| x | y |"),
+        (
+            "- [ ] Call Sam",
+            "- [x] Call Sam",
+            "- [ ] Phone Sam",
+            "- [x] Phone Sam",
+        ),
+        (
+            "- one\n- two\n",
+            "- 1\n- two\n",
+            "- one\n* two\n",
+            "- 1\n* two\n",
+        ),
+        (
+            "> - one\n> - two",
+            "> - 1\n> - two",
+            "> - one\n> - 2",
+            "> - 1\n> - 2",
+        ),
+        (
+            "- one\n",
+            "- 1\n",
+            "- one\n- two\n- three\n",
+            "- 1\n- two\n- three\n",
+        ),
+    ] {
+        assert_eq!(merged(base, ours, theirs), both);
+    }
+}
+
+#[test]
 fn a_deleted_and_an_edited_paragraph_clash() {
     let clash = clash(
         "Top\n\nOld words here.\n\nEnd\n",
@@ -516,7 +640,7 @@ fn a_merge_says_what_came_from_where() {
             (Side::Both, 3, "tags: [a]", "tags: [a, b, c]"),
             (Side::Ours, 5, "two", "2"),
             (Side::Theirs, 5, "four", "4"),
-            (Side::Theirs, 7, "Old\n", "New\n"),
+            (Side::Theirs, 7, "Old", "New"),
         ]
     );
 }

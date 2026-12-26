@@ -110,6 +110,21 @@ fn words(text: &str) -> HashMap<&str, usize> {
     out
 }
 
+fn numbered(word: &str) -> bool {
+    word.strip_prefix('w')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// The place in the order of each numbered word that is there once.
+fn places(text: &str) -> HashMap<&str, usize> {
+    let counts = words(text);
+    text.split(|c: char| !c.is_alphanumeric())
+        .enumerate()
+        .filter(|(_, word)| numbered(word) && counts.get(word) == Some(&1))
+        .map(|(at, word)| (word, at))
+        .collect()
+}
+
 #[test]
 fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
     let rules = FieldRules::default();
@@ -146,11 +161,12 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
         // Follow each numbered word that no version repeats. (Which of two
         // equal words an edit removed is a guess for any diff.)
         let [b, o, t, m] = [&base, &ours, &theirs, &merged.text].map(|text| words(text));
-        let numbered = |word: &&&str| {
-            word.strip_prefix('w')
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-        };
-        for word in b.keys().chain(o.keys()).chain(t.keys()).filter(numbered) {
+        for word in b
+            .keys()
+            .chain(o.keys())
+            .chain(t.keys())
+            .filter(|word| numbered(word))
+        {
             let count = |of: &HashMap<&str, usize>| of.get(word).copied().unwrap_or(0);
             let now = count(&m);
             let fits = match (count(&b), count(&o), count(&t)) {
@@ -166,6 +182,25 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
                 _ => true,
             };
             assert!(fits, "{word:?} is there {now} times\n{}", context());
+        }
+
+        // Two numbered words of one side stay in its order, unless the other
+        // side has both and so may have moved one.
+        let [o, t, m] = [&ours, &theirs, &merged.text].map(|text| places(text));
+        for (side, other) in [(&o, &t), (&t, &o)] {
+            for (x, at_x) in side {
+                for (y, at_y) in side {
+                    let (Some(now_x), Some(now_y)) = (m.get(x), m.get(y)) else {
+                        continue;
+                    };
+                    let moved = other.contains_key(x) && other.contains_key(y);
+                    assert!(
+                        moved || (at_x < at_y) == (now_x < now_y),
+                        "{x} and {y} changed places\n{}",
+                        context()
+                    );
+                }
+            }
         }
     }
     // The test means nothing if nearly everything clashes.

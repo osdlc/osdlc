@@ -84,11 +84,13 @@ changed, so the two are not mixed. Keep both.
    The result must read back as exactly the merged fields, with every comment
    from both sides. If no text does, that is a conflict.
 2. **Body, by lines.** Edits to different lines merge.
-3. **Body, by words, where lines clash.** An unchanged word, or a mark such as
-   a comma or a `|`, must be between two edits. White space alone is not
-   enough, and a comma or a full stop is not enough beside an edit that splits
-   a paragraph. A number, a date, a link, a tag and a code span each count as one
-   word. Fenced code is not merged by words.
+3. **Body, by words, where lines clash.** Two edits must have an unchanged word
+   between them, a new block such as a list item, or a mark that ends a part: a
+   comma, a full stop or a `|`. White space is not enough, and neither is a mark
+   that belongs to a word: with `**100** dollars`, `**150** dollars` and
+   `**100** euros` clash. Beside an edit that splits or joins lines, only a word
+   or a new block will do. A number, a date such as `2026-12-26`, a link target
+   and a code span each count as one word. Fenced code is not merged by words.
 4. **Checks on the merged body.** It is a conflict when a line is there twice
    that each version has once, when a code fence is left open, or when markers
    of an earlier conflict are still there.
