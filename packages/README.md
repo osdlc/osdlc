@@ -387,6 +387,10 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
+- `packages/ts/calendar-layout` (`@osdlc/calendar-layout`, not on npm yet: where
+  events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
+  overlapping events with a "+N" fold, month and all-day bars, the current-time
+  line and paging between views; no framework, no markup)
 - `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
