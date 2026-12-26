@@ -1,7 +1,8 @@
 /**
  * The `node` plugin: `node_modules` in linked worktrees nobody is working in.
  *
- * Detected when a swept checkout has a `package.json`. A linked worktree's
+ * Detected when a swept checkout has a `package.json`, or a target is in
+ * no repository. A linked worktree's
  * `node_modules` is a candidate when no process works in the worktree and its
  * newest file outside `node_modules`, `.git` and `target` is older than the
  * threshold. The primary checkout's `node_modules` is never a row.
@@ -17,15 +18,14 @@ import {
   artifactLegend,
   artifactPlugin,
   artifactRow,
-  checkoutsOf,
   inside,
   refusedRow,
   unreadableRow,
   type ArtifactOptions,
-  type Checkout,
   type Env,
   type Row,
 } from './artifacts.ts'
+import { anyCheckout, type Checkout } from './checkouts.ts'
 import { hoursText } from './helpers.ts'
 import { idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
@@ -82,7 +82,7 @@ export function nodePlugin(opts: ArtifactOptions = {}, kit?: Kit): Plugin {
     artifactPlugin(
       NODE_PLUGIN,
       opts,
-      (env) => checkoutsOf(env).some((c) => existsSync(join(c.path, NODE_PROJECT.marker))),
+      (env) => anyCheckout(env, (c) => existsSync(join(c.path, NODE_PROJECT.marker))),
       rowOrThrow,
       kit,
     ),

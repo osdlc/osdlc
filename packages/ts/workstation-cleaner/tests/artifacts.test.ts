@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { asAsync, type CommandRunner } from '@osdlc/command-seam'
+import { asAsync, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import type { ProcessHolder, ProcessProbe } from '@osdlc/repo-cleaner'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture } from '@osdlc/typed-git/testing'
@@ -183,7 +183,7 @@ describe('cargo plugin', () => {
     expect((await cargo(root)).candidates).toEqual([])
   })
 
-  test('a target/ without CACHEDIR.TAG is never a candidate', async () => {
+  test('a target/ with neither a CACHEDIR.TAG nor a Cargo.toml beside it is never a candidate', async () => {
     const root = repo()
     target(root, 100, false)
     expect((await cargo(root)).candidates).toEqual([])
@@ -540,7 +540,303 @@ describe('a folder too slow to measure (D11)', () => {
   })
 })
 
+/** A repository at `path`, its folders made, with one commit. */
+function repoAt(path: string): string {
+  mkdirSync(path, { recursive: true })
+  makeGitFixture({ dir: path, initialBranch: 'main' })
+  sh(path, ['commit', '--allow-empty', '-m', 'initial'])
+  return path
+}
+
+/** A project in `dir`, with a `target/` cargo marked, `hoursOld`. */
+function crate(dir: string, hoursOld = 48): string {
+  put(join(dir, 'Cargo.toml'), hoursOld, '[package]\n')
+  return target(dir, hoursOld)
+}
+
+const paths = (s: { candidates: readonly { path?: string | undefined }[] }): string[] =>
+  s.candidates.map((c) => c.path!).sort()
+
+/** A clock a minute later at every read, so every time budget is over at once. */
+const spent = (): (() => number) => {
+  let t = 0
+  return () => (t += 60_000)
+}
+
+describe('a target that is a folder of checkouts', () => {
+  test('every checkout under it is swept: by owner, nested in another, and linked in or outside it', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const app = repoAt(join(root, 'owner', 'app'))
+    const nested = repoAt(join(app, 'app'))
+    const hidden = join(nested, '.worktrees', 'topic')
+    sh(nested, ['worktree', 'add', '-q', hidden, '-b', 'topic'])
+    const elsewhere = linked(app)
+    const other = repoAt(join(root, 'other', 'lib'))
+    const all = [app, nested, hidden, elsewhere, other].map((dir) => crate(dir))
+    const s = await cargo(root)
+    expect(paths(s)).toEqual(all.sort())
+    expect(s.refused).toEqual([])
+    expect(s.warnings).toEqual([])
+    // Each row names its own checkout, whose processes refuse it.
+    expect(s.candidates.find((c) => c.path === join(nested, 'target'))!.evidence.checkout).toBe(
+      nested,
+    )
+    // The nested clone alone gives its own worktrees too.
+    expect(paths(await cargo(nested))).toEqual(
+      [join(hidden, 'target'), join(nested, 'target')].sort(),
+    )
+  })
+
+  test('clean removes what it found there, in a worktree outside the target too', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const app = repoAt(join(root, 'owner', 'app'))
+    const dirs = [crate(app), crate(linked(app))]
+    const plugin = cargoPlugin(options())
+    const receipt = await clean(plan(await survey([plugin], ctxOf(root))), [plugin], ctxOf(root))
+    expect(receipt.status).toBe('complete')
+    expect(dirs.map((d) => existsSync(d))).toEqual([false, false])
+  })
+
+  test('one that leads to no checkout is warned of, once for every plugin', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    mkdirSync(join(root, 'notes'))
+    const missing = join(root, 'gone')
+    const s = await survey([cargoPlugin(options()), nodePlugin(options())], {
+      ...ctxOf(root),
+      targets: [root, missing],
+    })
+    expect(s.candidates).toEqual([])
+    expect(s.warnings).toEqual([
+      `cargo: no git checkout was found under the target ${root}`,
+      `cargo: the target ${missing} is not a folder that can be read; nothing in it was swept`,
+    ])
+  })
+
+  test('it is said with no cargo on PATH too, but not of the folder a run with no targets is in', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const plugins = () => [
+      cargoPlugin(options(fakeCargo({ present: false }))),
+      nodePlugin(options()),
+    ]
+    expect((await survey(plugins(), ctxOf(root))).warnings).toHaveLength(1)
+    const here = { ...ctxOf(root), targetsGiven: false }
+    expect(await survey(plugins(), here)).toMatchObject({ plugins: [], warnings: [] })
+    const dir = crate(repoAt(join(root, 'app')))
+    expect(paths(await survey(plugins(), here))).toEqual([dir])
+  })
+
+  test('a checkout below the depth limit is not found, and the warning names where the search stopped', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const near = crate(repoAt(join(root, 'a', 'b', 'near')))
+    const far = crate(repoAt(join(root, 'a', 'b', 'c', 'far')))
+    const s = await cargo(root)
+    expect(paths(s)).toEqual([near])
+    expect(s.warnings).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^cargo: a checkout under the target ${root} may be missing: .*${join(root, 'a', 'b', 'c')}, more than 3 levels down`,
+        ),
+      ),
+    ])
+    expect(paths(await cargo(join(root, 'a', 'b', 'c')))).toEqual([far])
+  })
+
+  test('a search that runs out of time says so', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    crate(repoAt(join(root, 'app')))
+    expect((await cargo(root, { clock: spent() })).warnings).toEqual([
+      `cargo: no git checkout was found under the target ${root}; the search ran out of time`,
+    ])
+    const app = join(root, 'app')
+    const s = await cargo(app, { clock: spent() })
+    expect(paths(s)).toEqual([join(app, 'target')])
+    expect(s.warnings).toEqual([
+      expect.stringMatching(new RegExp(`^cargo: the search of ${app} .* ran out of time`)),
+    ])
+  })
+
+  test('a repository git does not answer for is warned of and does not stop the others', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const [stuck, fine] = [repoAt(join(root, 'a')), repoAt(join(root, 'b'))]
+    const dirs = [crate(stuck), crate(fine)]
+    const real = spawnRunner('git')
+    const limits: Array<number | undefined> = []
+    const git = {
+      ...real,
+      run: (argv: string[], o: Parameters<CommandRunner['run']>[1]) => {
+        // typed-git asks the version once, with its own limit.
+        if (argv[0] !== '--version') limits.push(o?.timeoutMs)
+        return o?.cwd === stuck
+          ? { exitCode: 124, stdout: '', stderr: 'timed out' }
+          : real.run(argv, o)
+      },
+    } as CommandRunner
+    const s = await cargo(root, { git })
+    // Its own checkout is still swept; only the worktrees it may have are not known.
+    expect(paths(s)).toEqual(dirs)
+    expect(s.warnings).toEqual([
+      expect.stringMatching(new RegExp(`^cargo: the worktrees of ${stuck} could not be listed`)),
+    ])
+    // Every question has a time limit of its own.
+    expect(new Set(limits)).toEqual(new Set([10_000]))
+  })
+
+  test('each survey searches again, so a checkout made since is found', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const first = crate(repoAt(join(root, 'a')))
+    const plugin = cargoPlugin(options())
+    const ctx = ctxOf(root)
+    expect(paths(await survey([plugin], ctx))).toEqual([first])
+    const second = crate(repoAt(join(root, 'b')))
+    expect(paths(await survey([plugin], ctx))).toEqual([first, second])
+  })
+
+  test('ignored checkouts are left out, and agent folders and live processes still refuse', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const [kept, agents, busy] = ['kept', 'agents', 'busy'].map((n) => repoAt(join(root, n)))
+    for (const dir of [kept!, agents!, busy!]) crate(dir)
+    const probe: ProcessProbe = {
+      alive: () => true,
+      holders: (path) => (path === busy ? [{ pid: 7, command: 'cargo' } as ProcessHolder] : []),
+    }
+    const s = await survey([cargoPlugin(options({ probe }))], {
+      ...ctxOf(root),
+      ignore: [kept!],
+      agentFolders: [agents!],
+    })
+    expect(paths(s)).toEqual([join(agents!, 'target'), join(busy!, 'target')])
+    expect(s.objections.map((o) => [o.candidate, o.level, o.code])).toEqual([
+      [`artifact:${join(agents!, 'target')}`, 'refuse', 'agent-worktree'],
+      [`artifact:${join(busy!, 'target')}`, 'refuse', 'live-process'],
+    ])
+  })
+
+  test('node still proposes only idle linked worktrees, never a primary checkout or a submodule', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const app = repoAt(join(root, 'owner', 'app'))
+    const nested = repoAt(join(app, 'clone'))
+    const lib = repoAt(join(tmp('workstation-cleaner-lib-'), 'lib'))
+    sh(app, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'sub'])
+    const [idle, recent] = [join(root, 'idle'), join(root, 'recent')]
+    sh(app, ['worktree', 'add', '-q', idle, '-b', 'idle'])
+    sh(app, ['worktree', 'add', '-q', recent, '-b', 'recent'])
+    for (const dir of [app, nested, join(app, 'sub'), idle, recent]) {
+      put(join(dir, 'package.json'), 72, '{}')
+      put(join(dir, 'node_modules', 'a', 'index.js'), 72)
+    }
+    put(join(recent, 'src.ts'), 1)
+    const s = await node(root)
+    expect(paths(s)).toEqual([join(idle, 'node_modules')])
+    // Cargo builds a submodule's target/ again like any other.
+    const sub = crate(join(app, 'sub'))
+    expect(paths(await cargo(root))).toEqual([sub])
+  })
+})
+
+describe('a target/ below the top of a checkout', () => {
+  test('beside any Cargo.toml it is a candidate, and clean removes it alone', async () => {
+    const root = repo()
+    const dir = crate(join(root, 'packages', 'rust'))
+    const recent = crate(join(root, 'tools', 'gen'), 1)
+    const plugin = cargoPlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    expect(s.candidates).toEqual([
+      expect.objectContaining({
+        path: dir,
+        evidence: expect.objectContaining({ kind: 'cargo-target', checkout: root }),
+      }),
+    ])
+    const receipt = await clean(plan(s), [plugin], ctxOf(root))
+    expect(receipt.status).toBe('complete')
+    expect([dir, recent, join(root, 'packages', 'rust', 'Cargo.toml')].map(existsSync)).toEqual([
+      false,
+      true,
+      true,
+    ])
+  })
+
+  test('none is looked for in node_modules, .git, a dot folder or another target/, nor without a Cargo.toml', async () => {
+    const root = repo()
+    for (const dir of ['node_modules/a', '.git/a', '.cache/a', 'target/package/a']) {
+      crate(join(root, dir))
+    }
+    target(join(root, 'data'), 48)
+    expect((await cargo(root)).candidates).toEqual([])
+  })
+
+  test('one that leads outside the checkout is refused; one that leads to another in it is that one', async () => {
+    const root = repo()
+    const outside = target(tmp('workstation-cleaner-out-'), 48)
+    const real = crate(join(root, 'a'))
+    for (const [name, to] of [
+      ['b', outside],
+      ['c', real],
+    ] as const) {
+      put(join(root, name, 'Cargo.toml'), 48)
+      symlinkSync(to, join(root, name, 'target'))
+    }
+    const s = await cargo(root)
+    expect(paths(s)).toEqual([real, join(root, 'b', 'target')])
+    expect(s.refused.map((o) => [o.candidate, o.code])).toEqual([
+      [`artifact:${join(root, 'b', 'target')}`, 'outside-roots'],
+      [`artifact:${join(root, 'b', 'target')}`, 'outside-checkout'],
+    ])
+    expect(s.warnings).toEqual([])
+  })
+
+  test('a target inside a repository gives what is inside the target', async () => {
+    const root = repo()
+    const inside = crate(join(root, 'packages', 'rust'))
+    crate(join(root, 'tools'))
+    expect(paths(await cargo(join(root, 'packages')))).toEqual([inside])
+  })
+
+  test('its Cargo.toml detects cargo without cargo on PATH', async () => {
+    const root = repo()
+    const dir = crate(join(root, 'packages', 'rust'))
+    expect(paths(await cargo(root, fakeCargo({ present: false })))).toEqual([dir])
+  })
+
+  test('delete keeps one whose Cargo.toml went since the survey', async () => {
+    const root = repo()
+    const dir = crate(join(root, 'packages', 'rust'))
+    const plugin = cargoPlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    rmSync(join(root, 'packages', 'rust', 'Cargo.toml'))
+    await expect(plugin.delete!(s.candidates[0]!, ctxOf(root))).rejects.toThrow(
+      /no longer a candidate/,
+    )
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  test('its incremental/ asks cargo in the project, with no toolchain installed for it', async () => {
+    const root = repo()
+    const project = join(root, 'packages', 'rust')
+    const dir = crate(project, 1)
+    put(join(dir, 'debug', 'incremental', 'work'), 1)
+    const asked: unknown[] = []
+    const s = await cargo(root, {
+      runner: () =>
+        asAsync({
+          run: (_argv: string[], o: { cwd?: string; env?: Record<string, string> }) => {
+            asked.push([o.cwd, o.env?.RUSTUP_AUTO_INSTALL])
+            return { exitCode: 0, stdout: 'build.incremental = false\n', stderr: '' }
+          },
+        } as unknown as CommandRunner),
+    })
+    expect(paths(s)).toEqual([join(dir, 'debug', 'incremental')])
+    expect(asked).toEqual([[project, '0']])
+  })
+})
+
 describe('the contract suite', () => {
+  test('cargo keeps the contract for a nested project under a folder of checkouts', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const dir = crate(join(repoAt(join(root, 'owner', 'app')), 'packages', 'rust'))
+    expect(await contractSuite(cargoPlugin(options()), ctxOf(root))).toEqual([])
+    expect(existsSync(dir)).toBe(true)
+  })
+
   test('cargo keeps the contract, with cargo itself faked', async () => {
     const root = repo()
     writeFileSync(join(root, 'Cargo.toml'), '[package]\n')
@@ -670,10 +966,17 @@ describe('the kit is all they use', () => {
 
   test('cargo, node and what they share import nothing private of workstation-cleaner', () => {
     expect(imports('cargo.ts')).toEqual(expect.arrayContaining(['./artifacts.ts', './kit.ts']))
-    for (const file of ['cargo.ts', 'node.ts', 'artifacts.ts']) {
+    for (const file of ['cargo.ts', 'node.ts', 'artifacts.ts', 'checkouts.ts']) {
       const own = imports(file).filter((i) => i.startsWith('.'))
       // `./explain.ts` is public: `./plugin.ts` exports what they use of it.
-      const shared = ['./kit.ts', './types.ts', './artifacts.ts', './helpers.ts', './explain.ts']
+      const shared = [
+        './kit.ts',
+        './types.ts',
+        './artifacts.ts',
+        './checkouts.ts',
+        './helpers.ts',
+        './explain.ts',
+      ]
       expect(own.filter((i) => !shared.includes(i))).toEqual([])
     }
     for (const file of ['cargo.ts', 'node.ts']) {
@@ -682,7 +985,7 @@ describe('the kit is all they use', () => {
   })
 
   test('what they take from the kit, a code plugin can import from the package', () => {
-    for (const file of ['cargo.ts', 'node.ts', 'artifacts.ts']) {
+    for (const file of ['cargo.ts', 'node.ts', 'artifacts.ts', 'checkouts.ts']) {
       const text = readFileSync(join(src, file), 'utf8')
       const names = /^import \{([^}]*)\} from '\.\/kit\.ts'$/m
         .exec(text)![1]!

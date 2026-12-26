@@ -57,7 +57,8 @@ It runs only when a person runs it.
 | `src/config.ts` | The config file and the three folders (see [Files](#files)). |
 | `src/ignore.ts` | The machine-wide `ignore` list. |
 | `src/git.ts` | The `git` plugin over repo-cleaner's `candidatesOf` and `removeCandidate`. |
-| `src/artifacts.ts`, `src/cargo.ts`, `src/node.ts` | Build caches: `cargo` and `node` over the shared walk in `artifacts.ts`. |
+| `src/checkouts.ts` | The checkouts the targets lead to, searched once a survey for `cargo`, `node` and the descriptors' `project` entries, and the folders in each that hold a `Cargo.toml`. |
+| `src/artifacts.ts`, `src/cargo.ts`, `src/node.ts` | Build caches: `cargo` and `node`, with the rows and the removal they share in `artifacts.ts`. |
 | `src/orca.ts` | The `orca` plugin. |
 | `src/vscode.ts` | The `vscode` and `cursor` plugins, one code over each editor's folders. |
 | `src/docker.ts`, `src/ollama.ts`, `src/agent-history.ts`, `src/jetbrains.ts`, `src/toolchains.ts` | The `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins. |
@@ -105,7 +106,8 @@ flowchart LR
    misshapen (both or neither of a path and a ref, a path with an `at`), one
    with an unknown `costDescription`, and the second of two with the same id or
    the same real path (the earlier plugin's stands, D1). Candidates in an
-   `ignore` folder, or holding one, are left out.
+   `ignore` folder, or holding one, are left out. `ctx.warn` adds a warning,
+   such as a target that leads to no checkout.
 4. **roots.** Each plugin names the folders it may delete in besides the
    targets: a path, or `{ path, self: true }` when the folder itself may be a
    candidate. The core leaves out, with a warning, an entry that is neither and
@@ -138,7 +140,7 @@ Plugins run one at a time, in the order given. Every hook may return a
 promise. Each call has a limit and its own `ctx.signal`, which is aborted
 when the limit passes (D2). The limit is the plugin's own for that hook when
 it sets one in `limits` (`git`, `cargo` and `node` give `discover` 10
-minutes), else 30 seconds, or 10 minutes for `delete`. An answer past the
+minutes, and `cargo` and `node` `detect` as well), else 30 seconds, or 10 minutes for `delete`. An answer past the
 limit is dropped, except `delete`'s, which counts: it has deleted by then.
 
 ## Rules every plugin is held to
@@ -242,9 +244,9 @@ run has bound removes nothing, so a plugin's `delete` is tested through
 `survey` and `clean`, or `contractSuite`.
 
 `cargo.ts` and `node.ts` import nothing from workstation-cleaner but the kit, the
-types, `helpers.ts` and their shared `artifacts.ts`. `artifacts.ts` is not built as an
-outside plugin would be: it imports `@osdlc/path-guard`, `@osdlc/typed-git`
-and `@osdlc/command-seam`, and calls the core's own `attachKit`, none of which
+types, `helpers.ts`, `explain.ts` and their shared `artifacts.ts` and `checkouts.ts`. Those two are not built as an
+outside plugin would be: they import `@osdlc/path-guard`, `@osdlc/typed-git`
+and `@osdlc/command-seam`, and `artifacts.ts` calls the core's own `attachKit`, none of which
 the public plugin entry (k-public-api) will offer.
 
 ## The plugins
@@ -252,7 +254,7 @@ the public plugin entry (k-public-api) will offer.
 | Plugin | Proposes | Objects | Deletes with |
 | --- | --- | --- | --- |
 | `git` | worktrees (paths) and local branches (refs, `at` the repository), from repo-cleaner's sweep | repo-cleaner's blockers as `refuse`, its risks as `protest` | repo-cleaner's `removeCandidate`; with the [`archive` option](../../README.md#the-git-plugin), an archive push first |
-| `cargo` | `target/` with a `CACHEDIR.TAG`, idle for `idleHours`; `target/*/incremental` where incremental builds are off | a build running in the checkout, or an unreadable process table; a path leading out of its checkout | `kit.remove`, after reading the checkout again |
+| `cargo` | `target/` at the top of a checkout or beside a `Cargo.toml` in it, idle for `idleHours`, with a `CACHEDIR.TAG`; `target/*/incremental` where incremental builds are off | any busy process in the checkout, or an unreadable process table; a path leading out of its checkout | `kit.remove`, after reading the project again |
 | `node` | `node_modules` of a linked worktree idle for `idleHours` | any busy process in the worktree | `kit.remove`, after reading the worktree again |
 | `orca` | `orca-record` refs for records whose folder is gone, held | notes, `orca-agent-active`, `orca-terminal-unverifiable`, `close-terminals`, `orca-unreachable` on `git`'s worktrees | `orca worktree rm` on a record; `prepare` closes terminals, `deleted` forgets the record after `git` removed the folder |
 
@@ -329,7 +331,7 @@ roots and checks `inUse.processes` with `kit.running({ name })`.
 | --- | --- | --- |
 | Built-in plugins | `git`, `cargo`, `node`, `orca`, in that order | the eleven of `BUILT_IN_PLUGINS`, in its order: `git`, `cargo`, `node`, `vscode`, `cursor`, `orca`, `docker`, `ollama`, `agent-history`, `jetbrains`, `toolchains`. Order decides which plugin keeps a duplicate candidate |
 | `detect` | does this plugin apply? | may also answer `{ active, note }` (owner's decision) |
-| `ctx` | `ctx.signal` | also `targetsGiven` (owner's decision) |
+| `ctx` | `ctx.signal` | also `targetsGiven` (owner's decision), and `warn` in `discover` |
 | `roots` | folders the plugin may delete inside | also `{ path, self: true }`, where the folder itself may be a candidate. The core checks any plugin's root ([one run](#one-run), step 4), where the design checks only descriptor paths (owner's decision) |
 | `kit.run`, `kit.running` | `kit.run(argv)`, `kit.running(name)` | `kit.run` requires `opts.signal`; `kit.running` requires `ctx` and takes a program's name, as a string or `{ name }` (owner's decision), or `{ in: folder }` |
 | `kit.idle` | how long since anything changed | returns `{ unmeasured: false, newestMs, hours }` or `{ unmeasured: true }` |

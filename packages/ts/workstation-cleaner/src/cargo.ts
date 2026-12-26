@@ -3,13 +3,15 @@
  * `target/*\/incremental` directories left by a checkout that has incremental
  * builds off.
  *
- * Detected when `cargo` is on PATH or a swept checkout has a `Cargo.toml`. A
- * `target/` counts only with a `CACHEDIR.TAG`, the marker cargo writes. Its
- * idle time is the age of the newest file under `target/*\/.fingerprint/`.
+ * Detected when `cargo` is on PATH, a swept checkout has a `Cargo.toml`, or a
+ * target is in no repository. It looks at the `target/` at the top of each
+ * checkout and beside each `Cargo.toml` in it, and counts one only with a
+ * `CACHEDIR.TAG`, the marker cargo writes. Its idle time is the age of the newest
+ * file under `target/*\/.fingerprint/`.
  * Settings: `plugins.cargo.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
  */
 
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { z } from 'zod'
@@ -18,17 +20,16 @@ import {
   artifactLegend,
   artifactPlugin,
   artifactRow,
-  checkoutsOf,
   inside,
   refusedRow,
   unreadableRow,
   type ArtifactOptions,
-  type Checkout,
   type Env,
   type Row,
 } from './artifacts.ts'
-import { hoursText } from './helpers.ts'
-import { idleHoursSetting, present, type Kit } from './kit.ts'
+import { anyCheckout, type Checkout } from './checkouts.ts'
+import { hoursText, yieldToLimit } from './helpers.ts'
+import { idleHoursSetting, present, type Kit, type Running } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 
 /** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
@@ -55,6 +56,8 @@ export async function incrementalOff(env: Env, checkout: string): Promise<boolea
   try {
     const out = await env.kit.run(['cargo', 'config', 'get', 'build.incremental'], {
       cwd: checkout,
+      // A checkout that pins a toolchain this machine lacks must not make rustup install it.
+      env: { RUSTUP_AUTO_INSTALL: '0' },
       signal: env.ctx.signal,
     })
     return out.ok && /=\s*false\s*$/m.test(out.stdout)
@@ -76,24 +79,29 @@ const profileDirs = (target: string): string[] =>
       : subdirs(d).filter((p) => existsSync(join(p, '.fingerprint'))),
   )
 
-async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
-  const { kit, idleHours: threshold } = env
-  const target = join(checkout.path, CARGO_PROJECT.dir)
-  if (!present(target)) return []
-  const safeTarget = inside(checkout.path, CARGO_PROJECT.dir)
-  if (safeTarget === null) return [refusedRow(kit, 'cargo-target', target, checkout.path)]
-  if (!existsSync(join(safeTarget, 'CACHEDIR.TAG'))) return []
+/** Whether `path` is a file, a link to one included. */
+const isFile = (path: string): boolean => present(path) && !lstatSync(path).isDirectory()
 
-  const held = kit.running({ in: checkout.path }, env.ctx)
-  const profiles = profileDirs(safeTarget)
+/** A `target/` being judged: `path`, in `checkout`, and what works in that checkout. */
+interface Target {
+  path: string
+  checkout: string
+  held: Running
+}
+
+/** The rows of a `target/` cargo marked as its own, for the project in the folder `project`. */
+async function markedRows(env: Env, project: string, t: Target): Promise<Row[]> {
+  const { kit, idleHours: threshold } = env
+  const { held, checkout, path: target } = t
+  const profiles = profileDirs(target)
   let last
   try {
     last = kit.idle(profiles.map((p) => join(p, '.fingerprint')))
   } catch (err) {
-    const fingerprints = join(safeTarget, '*', '.fingerprint')
-    return [unreadableRow(kit, 'cargo-target', safeTarget, checkout.path, fingerprints, err)]
+    const fingerprints = join(target, '*', '.fingerprint')
+    return [unreadableRow(kit, 'cargo-target', target, checkout, fingerprints, err)]
   }
-  const facts = { kind: 'cargo-target' as const, path: safeTarget, checkout: checkout.path, held }
+  const facts = { kind: 'cargo-target' as const, path: target, checkout, held }
   if (last.unmeasured) {
     return [
       artifactRow(env, {
@@ -114,12 +122,13 @@ async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
       }),
     ]
   }
-  if (!(await incrementalOff(env, checkout.path))) return []
+  const incremental = profiles.map((p) => join(p, 'incremental')).filter(present)
+  if (incremental.length === 0 || !(await incrementalOff(env, project))) return []
   const rows: Row[] = []
-  for (const profile of profiles) {
-    const dir = inside(checkout.path, relative(checkout.path, join(profile, 'incremental')))
+  for (const path of incremental) {
+    const dir = inside(checkout, relative(checkout, path))
     if (dir === null) {
-      rows.push(refusedRow(kit, 'cargo-incremental', join(profile, 'incremental'), checkout.path))
+      rows.push(refusedRow(kit, 'cargo-incremental', path, checkout))
       continue
     }
     if (!present(dir)) continue
@@ -127,14 +136,14 @@ async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
     try {
       since = kit.idle(dir)
     } catch (err) {
-      rows.push(unreadableRow(kit, 'cargo-incremental', dir, checkout.path, dir, err))
+      rows.push(unreadableRow(kit, 'cargo-incremental', dir, checkout, dir, err))
       continue
     }
     rows.push(
       artifactRow(env, {
         kind: 'cargo-incremental',
         path: dir,
-        checkout: checkout.path,
+        checkout,
         idle: !since.unmeasured && since.hours !== null && since.hours >= threshold,
         ...(since.unmeasured ? { unmeasured: true } : { hours: since.hours }),
         why: 'incremental builds are off for this checkout',
@@ -145,19 +154,53 @@ async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
   return rows
 }
 
-/** The `cargo` plugin on `kit`, or on a kit built from `opts`. Idle `target/` directories, and `incremental` directories where incremental builds are off. Settings: `idleHours`. */
+/** The rows of the `target/` in `project`, the checkout itself or a folder below it. */
+async function projectRows(env: Env, checkout: Checkout, project: string): Promise<Row[]> {
+  const target = join(project, CARGO_PROJECT.dir)
+  if (!present(target)) return []
+  const top = project === checkout.path
+  if (!top && !isFile(join(project, CARGO_PROJECT.marker))) return []
+  const path = inside(checkout.path, relative(checkout.path, target))
+  if (path === null) return [refusedRow(env.kit, 'cargo-target', target, checkout.path)]
+  // Below the top, a link that stays inside leads to a folder found where it is.
+  if (!top && lstatSync(target).isSymbolicLink()) return []
+  const t = {
+    path,
+    checkout: checkout.path,
+    held: env.kit.running({ in: checkout.path }, env.ctx),
+  }
+  return existsSync(join(path, 'CACHEDIR.TAG')) ? markedRows(env, project, t) : []
+}
+
+async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
+  const rows: Row[] = []
+  for (const project of checkout.projects) {
+    if (!present(join(project, CARGO_PROJECT.dir))) continue
+    await yieldToLimit(env.ctx)
+    try {
+      rows.push(...(await projectRows(env, checkout, project)))
+    } catch {
+      // A target/ that cannot be read may hide recent work: no row for it.
+    }
+  }
+  return rows
+}
+
+/** The `cargo` plugin on `kit`, or on a kit built from `opts`. Idle `target/` directories beside a `Cargo.toml`, and `incremental` directories where incremental builds are off. Settings: `idleHours`. */
 export function cargoPlugin(opts: ArtifactOptions = {}, kit?: Kit): Plugin {
-  return builtIn(
-    artifactPlugin(
-      CARGO_PLUGIN,
-      opts,
-      (env) =>
-        env.kit.onPath('cargo') ||
-        checkoutsOf(env).some((c) => existsSync(join(c.path, CARGO_PROJECT.marker))),
-      rowsOrThrow,
-      kit,
-    ),
+  const plugin = artifactPlugin(
+    CARGO_PLUGIN,
+    opts,
+    (env) =>
+      env.kit.onPath('cargo') ||
+      anyCheckout(
+        env,
+        (c) => c.projects.length > 1 || existsSync(join(c.path, CARGO_PROJECT.marker)),
+      ),
+    rowsOrThrow,
+    kit,
   )
+  return builtIn(plugin)
 }
 
 /** The `cargo` plugin as the command line builds it. */

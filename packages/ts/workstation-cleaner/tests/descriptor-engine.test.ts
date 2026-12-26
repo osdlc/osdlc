@@ -236,6 +236,33 @@ function dotnetCheckout(home: string): string {
   return repo
 }
 
+describe('a target that is a folder of checkouts', () => {
+  test('gives the build folders of each checkout under it', async () => {
+    const b = build('dotnet', DOTNET_PROJECT)
+    const repo = dotnetCheckout(b.home)
+    const s = await survey([b.plugin], ctxOf({ targets: [join(b.home, 'dev')] }))
+    expect(s.candidates.map((c) => c.path)).toEqual([
+      b.folder('nuget'),
+      join(repo, 'bin'),
+      join(repo, 'obj'),
+    ])
+    expect(s.objections).toEqual([])
+    expect(s.warnings).toEqual([])
+  })
+
+  test('with none under it is warned of', async () => {
+    const b = build('dotnet', DOTNET_PROJECT)
+    mkdirSync(join(b.home, 'dev'))
+    const s = await survey(
+      [b.plugin],
+      ctxOf({ targets: [join(b.home, 'dev')], targetsGiven: true }),
+    )
+    expect(s.warnings).toEqual([
+      `dotnet: no git checkout was found under the target ${join(b.home, 'dev')}`,
+    ])
+  })
+})
+
 describe('the contract suite', () => {
   const examples = { UV, HUGGING_FACE, PIP_PER_OS, PNPM_TIER_1, DOTNET_PROJECT, PNPM_PRUNE }
 

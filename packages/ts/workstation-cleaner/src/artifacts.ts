@@ -1,7 +1,7 @@
 /**
- * What the `cargo` and `node` plugins share: finding the checkouts a run
- * covers, containing a path inside its checkout, and removing one artifact
- * directory under the same checks that listed it. Idle time, processes, sizes
+ * What the `cargo` and `node` plugins share: containing a path inside its
+ * checkout, and removing one artifact directory under the same checks that
+ * listed it. The checkouts come from `./checkouts.ts`. Idle time, processes, sizes
  * and the removal itself go through the plugin kit, as a code plugin's would.
  *
  * A candidate is `artifact:<absolute path>`; its evidence is built in
@@ -13,8 +13,7 @@
 
 import type { CommandRunner } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { Git } from '@osdlc/typed-git'
-
+import { checkoutAt, checkoutsOf, type Checkout } from './checkouts.ts'
 import {
   fromLegend,
   shellQuote,
@@ -34,7 +33,6 @@ import {
 } from './helpers.ts'
 import {
   attachKit,
-  coveredBy,
   idleHoursOr,
   pluginKit,
   present,
@@ -62,12 +60,6 @@ export const ARTIFACT_COSTS: Readonly<Record<ArtifactKind, CostDescription>> = {
   'node-modules': 're-download',
 }
 
-/** A checkout a run covers: a repository's primary checkout or one of its linked worktrees. */
-export interface Checkout {
-  path: string
-  primary: boolean
-}
-
 /** What an artifact plugin is built with beyond the kit's own options; every field has a default. */
 export interface ArtifactOptions extends KitOptions {
   /** Idle hours before an artifact is a candidate (default {@link DEFAULT_IDLE_HOURS}); 0 makes every artifact a candidate. */
@@ -89,30 +81,6 @@ export interface Env {
 /** The env of one hook call, with `idleHours` as {@link idleHoursOr} takes it. */
 export function envOf(kit: Kit, opts: Pick<ArtifactOptions, 'idleHours' | 'git'>, ctx: Ctx): Env {
   return { kit, git: opts.git, idleHours: idleHoursOr(opts.idleHours), ctx }
-}
-
-/**
- * The checkouts of every repository among the run's targets, primary first; a
- * target that is not a repository adds none. Bare, missing and ignored worktrees are left out.
- */
-export function checkoutsOf(env: Env): Checkout[] {
-  const seen = new Set<string>()
-  const out: Checkout[] = []
-  for (const target of env.ctx.targets) {
-    let trees
-    try {
-      trees = new Git(target, { runner: env.git }).worktrees()
-    } catch {
-      continue
-    }
-    for (const [i, tree] of trees.entries()) {
-      if (tree.bare || seen.has(tree.path) || !present(tree.path)) continue
-      if (coveredBy(tree.path, env.ctx.ignore ?? []) !== undefined) continue
-      seen.add(tree.path)
-      out.push({ path: tree.path, primary: i === 0 })
-    }
-  }
-  return out
 }
 
 /**
@@ -312,7 +280,7 @@ export function refusedRow(kit: Kit, kind: ArtifactKind, path: string, checkout:
 
 /**
  * Remove the directory `c` names, if its checkout's rows still hold it
- * unrefused: `rowsOf` is read again for that checkout alone, unsized, and the
+ * unrefused: `rowsOf` is read again for the project it is in alone, unsized, and the
  * kit reads the process table fresh for this call, so idle time and holders
  * are checked now ({@link checkAgain}); one the plan had as idle that is now
  * held or unmeasured is kept. `kit.remove` then checks containment again and that the directory is gone
@@ -327,7 +295,7 @@ export async function removeArtifact(
 ): Promise<DeleteResult> {
   const { path, checkout } = c.evidence as { path: string; checkout: string }
   if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
-  const where = checkoutsOf(env).find((x) => x.path === checkout)
+  const where = await checkoutAt(env, checkout, path)
   const rows = where === undefined ? [] : await rowsOf({ ...env, unsized: true }, where)
   checkAgain(
     c,
@@ -361,12 +329,12 @@ export function artifactPlugin(
   const plugin: Plugin = {
     name,
     legend: artifactLegend(name),
-    limits: { discover: DISCOVER_LIMIT_MS },
+    limits: { detect: DISCOVER_LIMIT_MS, discover: DISCOVER_LIMIT_MS },
     detect: (ctx) => detect(envOf(kit, opts, ctx)),
     async discover(ctx) {
       const env = envOf(kit, opts, ctx)
       const found: Row[] = []
-      for (const c of checkoutsOf(env)) {
+      for (const c of await checkoutsOf(env)) {
         await yieldToLimit(ctx)
         found.push(...(await rowsOf(env, c)))
       }

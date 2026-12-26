@@ -1,0 +1,11 @@
+---
+"@osdlc/workstation-cleaner": minor
+---
+
+Changed: a target may be a folder of checkouts for every plugin, and `cargo` finds more `target/` folders.
+
+- `cargo`, `node` and a descriptor's `project` entries now search a target that is not itself a checkout, so `"targets": ["~/dev/repos"]` sweeps every repository below it, up to three levels down, with each repository's worktrees and the clones nested in it. Before, such a target gave those plugins nothing and no warning. If you already have one, `cargo` and `node` list rows they did not list before, under the same checks; look at `status` before your next `clean`. `plugins.node.enabled: false` leaves `node`'s out.
+- A target that leads to no checkout, a search that stopped at its depth or time limit, and a repository git does not answer for are now warnings. Each question to git has a 10 second limit, so one stuck repository does not hold up the rest.
+- `cargo` finds the `target/` beside any `Cargo.toml` in a checkout, such as `packages/rust/target`, not only the one at its top.
+- `cargo config get`, asked to see whether incremental builds are off, no longer lets rustup install the toolchain a checkout pins.
+- Added: `ctx.warn(text)` in a plugin's `discover`, which adds a line to the run's warnings.
