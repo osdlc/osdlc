@@ -18,6 +18,7 @@ use crate::guard::{
 };
 use crate::interfaces::interfaces;
 use crate::permissions::RouteRule;
+use crate::tls::Tls;
 use crate::token::Token;
 
 /// How long `stop` waits for in-flight requests before it closes their
@@ -67,6 +68,9 @@ pub enum ServeError {
 
 /// `http://<ip>:<port>/?token=<token>`. An IPv6 address is bracketed. A
 /// [`Token`] needs no escaping, so the link carries it as written.
+///
+/// The link is plain HTTP. For a server given [`ServeOptions::tls`], use
+/// [`ServerHandle::share_urls_for`], which knows the scheme.
 pub fn share_url(addr: SocketAddr, token: &Token) -> String {
     format!("http://{addr}/?token={token}")
 }
@@ -79,6 +83,8 @@ pub struct ServerHandle {
     host_ips: HostIps,
     /// [`ServeOptions::public_hosts`] as [`normalize_public_host`] keeps them.
     public_names: Vec<String>,
+    /// Whether the server speaks TLS, so its links are `https://`.
+    tls: bool,
     state: Arc<GuardState>,
     conns: Arc<Connections>,
     stop_tx: watch::Sender<bool>,
@@ -102,9 +108,13 @@ impl ServerHandle {
             None => self
                 .share_addrs()
                 .iter()
-                .map(|a| format!("http://{a}/"))
+                .map(|a| format!("{}://{a}/", self.scheme()))
                 .collect(),
         }
+    }
+
+    fn scheme(&self) -> &'static str {
+        if self.tls { "https" } else { "http" }
     }
 
     /// The addresses a peer can open: each bound address, a wildcard one
@@ -139,7 +149,7 @@ impl ServerHandle {
     pub fn share_urls_for(&self, token: &Token) -> Vec<String> {
         self.share_addrs()
             .iter()
-            .map(|a| share_url(*a, token))
+            .map(|a| format!("{}://{a}/?token={token}", self.scheme()))
             .collect()
     }
 
@@ -255,6 +265,13 @@ pub struct ServeOptions {
     pub admin_public_only: bool,
     /// See [`GuardState::with_cookie_max_age`]. `None` keeps a session cookie.
     pub cookie_max_age: Option<Duration>,
+    /// Serve HTTPS with this certificate, on every listen address. The share
+    /// links are then `https://`, the share cookies carry `Secure`, and an
+    /// `Origin` must be `https://` too. Plain HTTP is not answered. `None`
+    /// serves plain HTTP.
+    ///
+    /// **Experimental.**
+    pub tls: Option<Tls>,
 }
 
 /// Bind every listen address and serve `router` behind [`guard`].
@@ -399,6 +416,9 @@ async fn serve_with_ips(
     if let Some(age) = opts.cookie_max_age {
         state = state.with_cookie_max_age(age);
     }
+    if opts.tls.is_some() {
+        state = state.with_tls();
+    }
     let wildcards: Vec<SocketAddr> = addrs
         .iter()
         .copied()
@@ -424,6 +444,7 @@ async fn serve_with_ips(
             let mut rx = stop_rx.clone();
             let listener = CutListener {
                 inner: listener,
+                tls: opts.tls.clone(),
                 conns: conns.clone(),
             };
             tokio::spawn(async move {
@@ -442,6 +463,7 @@ async fn serve_with_ips(
         addrs,
         host_ips,
         public_names,
+        tls: opts.tls.is_some(),
         state,
         conns,
         stop_tx,

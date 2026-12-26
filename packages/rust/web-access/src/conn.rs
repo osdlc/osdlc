@@ -24,8 +24,10 @@ use axum::extract::connect_info::Connected;
 use axum::http::request::Parts;
 use axum::serve::{IncomingStream, Listener};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
+
+use crate::tls::{Tls, Transport};
 
 /// One accepted connection.
 pub(crate) struct Conn {
@@ -135,6 +137,8 @@ impl Connected<IncomingStream<'_, CutListener>> for Peer {
 /// A [`TcpListener`] that registers each connection it accepts.
 pub(crate) struct CutListener {
     pub(crate) inner: TcpListener,
+    /// Serve TLS with this certificate, else plain HTTP.
+    pub(crate) tls: Option<Tls>,
     pub(crate) conns: Arc<Connections>,
 }
 
@@ -146,7 +150,9 @@ impl Listener for CutListener {
         let (io, addr) = Listener::accept(&mut self.inner).await;
         let conn = self.conns.register();
         let stream = CutStream {
-            io,
+            // The handshake runs as the connection is read, not here, so a
+            // client that stalls in it does not hold up the next accept.
+            io: Transport::new(io, self.tls.as_ref()),
             read_cut: Box::pin(fired(conn.cut.subscribe())),
             write_cut: Box::pin(fired(conn.cut.subscribe())),
             conn,
@@ -172,7 +178,7 @@ async fn fired(mut cut: watch::Receiver<bool>) {
 /// Reads and writes poll separate signals, so each keeps its own waker. A
 /// connection split into a reader task and a writer task then wakes both.
 pub(crate) struct CutStream {
-    io: TcpStream,
+    io: Transport,
     read_cut: CutSignal,
     write_cut: CutSignal,
     conn: Arc<Conn>,
@@ -232,7 +238,13 @@ impl AsyncWrite for CutStream {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.io).poll_shutdown(cx)
+        let this = &mut *self;
+        // Closing TLS writes a last record, which waits while the peer reads
+        // nothing. Once cut, skip it: dropping the stream closes the socket.
+        if check(&this.conn, &mut this.write_cut, cx).is_err() {
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut this.io).poll_shutdown(cx)
     }
 }
 
@@ -285,6 +297,8 @@ mod tests {
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+    use tokio::net::TcpStream;
+
     use super::*;
 
     async fn accept_one(l: &mut CutListener) -> (TcpStream, CutStream) {
@@ -296,6 +310,7 @@ mod tests {
     fn listener(l: TcpListener) -> CutListener {
         CutListener {
             inner: l,
+            tls: None,
             conns: Arc::default(),
         }
     }
@@ -383,5 +398,38 @@ mod tests {
     #[test]
     fn no_signal_never_reports_a_cut() {
         assert!(!ConnectionCut(None).is_cut());
+    }
+
+    #[cfg(feature = "tls")]
+    #[tokio::test]
+    async fn a_cut_ends_a_tls_close_that_waits_on_a_peer_that_reads_nothing() {
+        use tokio::io::AsyncWriteExt as _;
+
+        let (tls, client) = crate::tls::tests::cert();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let mut cl = listener(l);
+        cl.tls = Some(tls);
+        let tcp = TcpStream::connect(addr).await.unwrap();
+        let (mut server, _) = cl.accept().await;
+        let name = rustls::pki_types::ServerName::from(addr.ip());
+        // A write drives the server's side of the handshake.
+        let (peer, wrote) = tokio::join!(client.connect(name, tcp), server.write_all(b"x"));
+        let _peer = peer.unwrap();
+        wrote.unwrap();
+        let wait = std::time::Duration::from_millis(200);
+        let chunk = vec![0u8; 64 * 1024];
+        while tokio::time::timeout(wait, server.write_all(&chunk))
+            .await
+            .is_ok()
+        {}
+
+        let conn = server.conn.clone();
+        let closing = tokio::spawn(async move { server.shutdown().await });
+        tokio::time::sleep(wait).await;
+        assert!(!closing.is_finished(), "the close should be waiting");
+        conn.cut();
+        let done = tokio::time::timeout(std::time::Duration::from_secs(2), closing).await;
+        done.expect("ended by the cut").unwrap().unwrap();
     }
 }

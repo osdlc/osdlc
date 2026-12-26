@@ -8,7 +8,7 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::task::{Context, Poll};
 
 use axum::Router;
@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 
 use crate::config::{Listen, WebAccessConfig};
 use crate::context::Grant;
+use crate::devices::{Device, Devices, DevicesError};
 use crate::guard::{Tokens, TokensError};
 use crate::serve::{ServeError, ServeOptions, ServerHandle, serve_opts};
 use crate::token::{self, Token, TokenError};
@@ -73,6 +74,9 @@ pub enum RuntimeError {
         /// The shortest length allowed.
         min: usize,
     },
+    /// The paired devices could not be read or changed.
+    #[error(transparent)]
+    Devices(#[from] DevicesError),
     /// The server did not start.
     #[error(transparent)]
     Serve(#[from] ServeError),
@@ -235,6 +239,8 @@ pub struct SharingRuntime {
     /// Called once per start: a rebind builds a fresh router.
     build_router: Arc<dyn Fn() -> Router + Send + Sync>,
     options: ServeOptions,
+    /// Read from `token_dir` when first needed.
+    devices: Arc<OnceLock<Devices>>,
     live: Arc<Mutex<Live>>,
     snapshot: Arc<RwLock<Snapshot>>,
 }
@@ -256,6 +262,7 @@ impl SharingRuntime {
             min_override_len: 0,
             build_router: Arc::new(build_router),
             options: ServeOptions::default(),
+            devices: Arc::default(),
             live: Arc::default(),
             snapshot: Arc::default(),
         }
@@ -382,6 +389,101 @@ impl SharingRuntime {
         .await
     }
 
+    /// Pair a device: mint a token of its own with `grant`, and have the
+    /// running server accept it. The token is returned here once and is not
+    /// kept; only its hash is. Hand it to the device in a cookie or a header,
+    /// never in a URL: the guard refuses it in a `?token=` link. `name` is what
+    /// [`Self::devices`] lists, cut to 64 characters.
+    ///
+    /// The pairing stays until [`Self::revoke_device`], over restarts and while
+    /// sharing is off. [`Self::rotate`] does not end it. Turning admin off
+    /// forgets every device paired with [`Grant::Admin`].
+    ///
+    /// **Experimental.**
+    ///
+    /// # Errors
+    ///
+    /// [`RuntimeError::AdminOff`] for [`Grant::Admin`] while admin is off,
+    /// [`RuntimeError::Config`] when the stored config cannot be read, and
+    /// [`RuntimeError::Devices`] when the device file cannot be read or written.
+    pub async fn pair_device(
+        &self,
+        name: &str,
+        grant: Grant,
+    ) -> Result<(Device, Token), RuntimeError> {
+        let this = self.share();
+        let name = name.to_owned();
+        to_the_end(async move {
+            let mut live = this.live.lock().await;
+            let cfg = this.load()?;
+            if grant == Grant::Admin && !cfg.admin {
+                return Err(RuntimeError::AdminOff);
+            }
+            let paired = this.paired()?.pair(&name, grant)?;
+            this.apply(&mut live, &cfg).await;
+            Ok(paired)
+        })
+        .await
+    }
+
+    /// Forget the device `id`. Its next request gets 401 and its open
+    /// connections close at once; every other device and link keeps working.
+    /// False when no device has that id.
+    ///
+    /// **Experimental.**
+    ///
+    /// # Errors
+    ///
+    /// [`RuntimeError::Devices`] when the device file cannot be read or written.
+    /// If only writing failed, the running server refuses the device, but the
+    /// file still lists it, so it is accepted again after a restart of the app
+    /// unless the file is written before. Every later change of the config,
+    /// the tokens or the devices tries that, and so does calling this again.
+    /// [`RuntimeError::Config`] when only the stored config cannot be read; the
+    /// device is forgotten all the same.
+    pub async fn revoke_device(&self, id: &str) -> Result<bool, RuntimeError> {
+        let this = self.share();
+        let id = id.to_owned();
+        to_the_end(async move {
+            let mut live = this.live.lock().await;
+            let forgotten = this.paired()?.forget(|d| d.id == id);
+            // The device goes even when the config cannot be read: the server
+            // then keeps the config it runs with.
+            let loaded = this.load();
+            let running = live.server.as_ref().map(|r| r.cfg.clone());
+            if let Some(cfg) = loaded.as_ref().ok().cloned().or(running) {
+                this.apply(&mut live, &cfg).await;
+            }
+            // A device the file still lists matters more than the config.
+            let forgotten = forgotten?;
+            loaded?;
+            Ok(forgotten > 0)
+        })
+        .await
+    }
+
+    /// The paired devices, oldest first. `last_seen` is current for this
+    /// process. It is written to the file only when a device is paired or
+    /// forgotten, so after a restart it can be older.
+    ///
+    /// **Experimental.**
+    ///
+    /// # Errors
+    ///
+    /// [`RuntimeError::Devices`] when the device file cannot be read.
+    pub fn devices(&self) -> Result<Vec<Device>, RuntimeError> {
+        Ok(self.paired()?.list())
+    }
+
+    fn paired(&self) -> Result<&Devices, DevicesError> {
+        if let Some(d) = self.devices.get() {
+            return Ok(d);
+        }
+        let opened = Devices::open(&self.token_dir)?;
+        // Another call may have been first; then its list is the one in use.
+        Ok(self.devices.get_or_init(|| opened))
+    }
+
     /// This runtime again, for [`to_the_end`]: the store, the router factory
     /// and the server are shared, the settings copied.
     fn share(&self) -> Self {
@@ -393,6 +495,7 @@ impl SharingRuntime {
             min_override_len: self.min_override_len,
             build_router: self.build_router.clone(),
             options: self.options.clone(),
+            devices: self.devices.clone(),
             live: self.live.clone(),
             snapshot: self.snapshot.clone(),
         }
@@ -491,10 +594,18 @@ impl SharingRuntime {
     ///
     /// Admin off forgets the admin token first, whether or not sharing runs,
     /// so turning admin on again (now or after sharing restarts) mints a fresh
-    /// one rather than reviving links an earlier session handed out.
+    /// one rather than reviving links an earlier session handed out. The admin
+    /// devices go with it, for the same reason. A device revoked while its file
+    /// could not be written is taken out of the file here.
     fn tokens_for(&self, cfg: &WebAccessConfig) -> Result<Option<ConfigTokens>, String> {
         if !cfg.admin {
             token::forget_admin(&self.token_dir).map_err(|e| e.to_string())?;
+            self.paired()
+                .and_then(Devices::forget_admin)
+                .map_err(|e| e.to_string())?;
+        }
+        if let Some(devices) = self.devices.get() {
+            devices.retry_save();
         }
         if !cfg.enabled {
             return Ok(None);
@@ -529,6 +640,7 @@ impl SharingRuntime {
         if let Some(a) = &admin {
             set = set.with(a.clone(), Grant::Admin)?;
         }
+        let set = set.with_devices(self.paired()?);
         Ok(ConfigTokens {
             full,
             read,
@@ -703,6 +815,184 @@ mod tests {
         assert!(!down.enabled && !down.running);
         assert_eq!(down.share_urls, ShareUrls::default());
         assert!(!store.load().unwrap().enabled);
+    }
+
+    #[tokio::test]
+    async fn revoking_one_device_leaves_the_others_and_the_links_working() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        let up = rt.set(cfg_admin()).await.unwrap();
+        let (addr, _) = link(&up.share_urls.full[0]);
+        let (ipad, ipad_token) = rt.pair_device("iPad", Grant::Admin).await.unwrap();
+        let (laptop, laptop_token) = rt.pair_device("Laptop", Grant::Full).await.unwrap();
+        // Pairing kept the server and its links.
+        assert_eq!(rt.status().unwrap().share_urls, up.share_urls);
+        assert_eq!(rt.devices().unwrap(), [ipad.clone(), laptop.clone()]);
+        assert_eq!(ipad.last_seen, None);
+
+        let mut by_link = open_both(&up.share_urls.full).await;
+        let mut by_ipad = open_upgrade(addr, "/up", ipad_token.as_str()).await;
+        let mut by_laptop = open_upgrade(addr, "/up", laptop_token.as_str()).await;
+        assert!(rt.devices().unwrap().iter().all(|d| d.last_seen.is_some()));
+        // Never in a URL, not even the right one.
+        let host = addr.to_string();
+        let req = format!(
+            "GET /?token={ipad_token} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+        );
+        let res = crate::test_support::raw_request(addr, &req).await;
+        assert!(res.starts_with("HTTP/1.1 401"), "{res}");
+        assert!(!res.contains("set-cookie"), "{res}");
+
+        assert!(rt.revoke_device(&ipad.id).await.unwrap());
+        assert!(!rt.revoke_device(&ipad.id).await.unwrap());
+        assert!(closes_within(&mut by_ipad, Duration::from_secs(1)).await);
+        let get = async |token: &Token| {
+            let header = format!("x-web-access-token: {token}\r\n");
+            crate::test_support::raw_get(addr, &host, &header).await
+        };
+        assert!(get(&ipad_token).await.starts_with("HTTP/1.1 401"));
+        assert!(get(&laptop_token).await.starts_with("HTTP/1.1 200"));
+        assert!(echoes(&mut by_laptop).await);
+        assert!(echoes(&mut by_link.0).await);
+
+        // The laptop stays paired in a new process, and rotating the shared
+        // token does not touch it.
+        rt.set(cfg(false)).await.unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg(true)).await.unwrap();
+        let up = rt.rotate(Grant::Full).await.unwrap();
+        let (addr, _) = link(&up.share_urls.full[0]);
+        assert_eq!(rt.devices().unwrap()[0].id, laptop.id);
+        let header = format!("x-web-access-token: {laptop_token}\r\n");
+        let res = crate::test_support::raw_get(addr, &addr.to_string(), &header).await;
+        assert!(res.starts_with("HTTP/1.1 200"), "{res}");
+        rt.set(cfg(false)).await.unwrap();
+    }
+
+    /// A store whose config can be made unreadable.
+    #[derive(Clone, Default)]
+    struct FlakyStore(MemStore, Arc<std::sync::atomic::AtomicBool>);
+
+    impl ConfigStore for FlakyStore {
+        fn load(&self) -> Result<WebAccessConfig, String> {
+            if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("unreadable".into());
+            }
+            self.0.load()
+        }
+        fn save(&self, cfg: &WebAccessConfig) -> Result<(), String> {
+            self.0.save(cfg)
+        }
+    }
+
+    /// Neither an unwritable device file nor an unreadable config keeps a
+    /// revoked device in, or takes the others down.
+    #[tokio::test]
+    async fn a_revoke_that_fails_still_withdraws_only_that_device() {
+        for (unreadable_config, unwritable_file) in [(true, false), (false, true), (true, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = FlakyStore::default();
+            let rt =
+                SharingRuntime::new(store.clone(), dir.path().to_path_buf(), long_lived_router);
+            let up = rt.set(cfg(true)).await.unwrap();
+            let (addr, _) = link(&up.share_urls.full[0]);
+            let (lost, lost_token) = rt.pair_device("Lost", Grant::Full).await.unwrap();
+            let (_, kept_token) = rt.pair_device("Kept", Grant::Full).await.unwrap();
+            let mut lost_socket = open_upgrade(addr, "/up", lost_token.as_str()).await;
+            let mut kept_socket = open_upgrade(addr, "/up", kept_token.as_str()).await;
+
+            let path = dir.path().join(crate::devices::DEVICES_FILE);
+            let listed = std::fs::read(&path).unwrap();
+            if unwritable_file {
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir(&path).unwrap();
+            }
+            store
+                .1
+                .store(unreadable_config, std::sync::atomic::Ordering::SeqCst);
+            let e = rt.revoke_device(&lost.id).await.unwrap_err();
+            // The write failure is the one the caller must hear about.
+            if unwritable_file {
+                assert!(matches!(e, RuntimeError::Devices(_)), "{e}");
+            } else {
+                assert!(matches!(e, RuntimeError::Config(_)), "{e}");
+            }
+            store.1.store(false, std::sync::atomic::Ordering::SeqCst);
+            assert!(rt.status().unwrap().running);
+            assert!(closes_within(&mut lost_socket, Duration::from_secs(1)).await);
+            assert!(echoes(&mut kept_socket).await);
+
+            // Any later change takes the device out of the file.
+            if unwritable_file {
+                std::fs::remove_dir(&path).unwrap();
+                std::fs::write(&path, listed).unwrap();
+            }
+            rt.set(cfg(false)).await.unwrap();
+            let left = runtime(&dir, MemStore::default()).devices().unwrap();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].name, "Kept");
+        }
+    }
+
+    /// While the file may still list a forgotten admin device, nothing runs.
+    #[tokio::test]
+    async fn turning_admin_off_with_an_unwritable_device_file_stops_the_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::devices::DEVICES_FILE);
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg_admin()).await.unwrap();
+        rt.pair_device("iPad", Grant::Admin).await.unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        for _ in 0..2 {
+            let status = rt.set(cfg(true)).await.unwrap();
+            assert!(!status.running && status.error.is_some());
+        }
+        std::fs::remove_dir(&path).unwrap();
+        assert!(rt.set(cfg(true)).await.unwrap().running);
+        assert!(rt.devices().unwrap().is_empty());
+        rt.set(cfg(false)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn turning_admin_off_forgets_the_admin_devices_for_good() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg(true)).await.unwrap();
+        let refused = rt.pair_device("iPad", Grant::Admin).await;
+        assert!(matches!(refused, Err(RuntimeError::AdminOff)));
+
+        let up = rt.set(cfg_admin()).await.unwrap();
+        let (addr, _) = link(&up.share_urls.full[0]);
+        let (_, token) = rt.pair_device("iPad", Grant::Admin).await.unwrap();
+        rt.pair_device("Phone", Grant::Read).await.unwrap();
+        let mut open = open_upgrade(addr, "/up", token.as_str()).await;
+        rt.set(cfg(true)).await.unwrap();
+        assert!(closes_within(&mut open, Duration::from_secs(1)).await);
+        rt.set(cfg_admin()).await.unwrap();
+        let header = format!("x-web-access-token: {token}\r\n");
+        let res = crate::test_support::raw_get(addr, &addr.to_string(), &header).await;
+        assert!(res.starts_with("HTTP/1.1 401"), "{res}");
+        let left = rt.devices().unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].name, "Phone");
+        rt.set(cfg(false)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_damaged_device_file_stops_the_start_and_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::devices::DEVICES_FILE);
+        std::fs::write(&path, "oops").unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        let status = rt.set(cfg(true)).await.unwrap();
+        assert!(!status.running);
+        assert!(status.error.unwrap().contains("web-access-devices.json"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "oops");
+        // Deleting it is enough; no restart of the app.
+        std::fs::remove_file(&path).unwrap();
+        assert!(rt.set(cfg(true)).await.unwrap().running);
+        rt.set(cfg(false)).await.unwrap();
     }
 
     #[tokio::test]

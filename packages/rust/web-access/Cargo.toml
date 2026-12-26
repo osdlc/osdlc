@@ -1,6 +1,6 @@
 [package]
 name = "web-access"
-version = "0.6.3"
+version = "0.7.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Put an axum app on the local network safely: listen settings, minted tokens, a request guard with grants and access contexts, a route permission table and a server that can be stopped."
@@ -23,16 +23,31 @@ include = [
   "!docs/planning/**",
 ]
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+# `Tls`, for `ServeOptions::tls`: serve HTTPS with the app's certificate. Brings in rustls.
+tls = ["dep:rustls", "dep:tokio-rustls"]
+
+[[example]]
+name = "serve_tls"
+required-features = ["tls"]
+
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio"] }
 base64 = { workspace = true }
 getrandom = { workspace = true }
 if-addrs = { workspace = true }
+rustls = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 subtle = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true, optional = true }
 
 [dev-dependencies]
 # `http2` here stands in for an embedder that turns it on: Cargo unifies the
@@ -41,8 +56,12 @@ axum = { workspace = true, features = ["http2"] }
 futures-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http2"] }
 hyper-util = { workspace = true }
+rcgen = { workspace = true }
+# Its `aws_lc_rs` feature gives rcgen's aws-lc-rs a prebuilt object for the
+# assembly, so a Windows build of the tests needs no NASM.
+rustls = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 tower = { workspace = true }
 
 [lints]

@@ -22,11 +22,17 @@ created: 2026-11-07
   admin token's link sets `web_access_admin_<port>` instead.
 - The cookie is a session cookie unless the app sets a lifetime
   (`with_cookie_max_age`). The admin cookie is always a session cookie. On a
-  public name behind a TLS proxy the cookie carries `Secure`.
+  public name behind a TLS proxy, and when `serve` speaks TLS itself, the
+  cookie carries `Secure`.
 - After that the browser presents the cookie. A script or another program
   presents the `x-web-access-token` header instead.
-- The token travels over plain HTTP. That is accepted for networks the user
-  trusts, and the README says so.
+- By default the token travels over plain HTTP. That is accepted for networks
+  the user trusts, and the README says so.
+- An app can serve over TLS with its own certificate (`ServeOptions::tls`,
+  behind the `tls` feature) or through a tunnel that ends TLS
+  ([T-01](../tasks/T-01-encrypted-transport.md)). Links are then `https://`.
+  The crate does not make certificates: where one is kept, and how a device
+  comes to trust it, is the app's to decide.
 
 ## Why
 
@@ -51,4 +57,5 @@ created: 2026-11-07
 - Another server on the same host can read the cookie.
   [T-04](../tasks/T-04-session-cookie.md) tracks a per-browser session id that
   would limit what such a leak exposes.
-- Encryption comes later: [T-01](../tasks/T-01-encrypted-transport.md).
+- Whether an admin link may still be served over plain HTTP is open. Today it
+  may, unless the app sets `admin_public_only`.

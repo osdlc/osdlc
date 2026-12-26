@@ -9,12 +9,13 @@
 //!    current interface IP on the bound port, else 421. This holds for
 //!    loopback peers too: it is what stops a DNS-rebinding page from reading
 //!    the app. A request whose `Host` is a public name carries [`PublicHost`]
-//!    in its extensions.
+//!    in its extensions, and one served over TLS carries [`OverTls`].
 //! 2. A mutating request, or a protocol upgrade such as a WebSocket handshake,
 //!    with an `Origin` header has an allowed Origin, else 403. An upgrade may
 //!    also come from a desktop webview's own origin (`tauri://localhost`,
 //!    `http(s)://tauri.localhost`). A public name is an allowed Origin only as
-//!    `https://`, and only on a request whose `Host` is a public name.
+//!    `https://`, and only on a request whose `Host` is a public name. Under
+//!    [`crate::ServeOptions::tls`] every allowed Origin is `https://`.
 //! 3. The path normalises (see [`normalize_path`]), else 400: no `.`/`..`
 //!    segment, no `\` or encoded `/`. Deny rules ([`crate::HostPolicy`]) match
 //!    the normalised path; read-safe rules match the raw path.
@@ -30,20 +31,29 @@
 //!    when the link was opened from another site. It wins over any cookie of
 //!    the same name, so opening another share link replaces it. A
 //!    [`Grant::Admin`] token sets its own cookie ([`admin_cookie_name`]), so
-//!    opening a full or read link does not replace it. On a public name the
-//!    cookie carries `Secure`. [`GuardState::with_cookie_max_age`] gives a
-//!    non-admin cookie a lifetime. With
+//!    opening a full or read link does not replace it. On a public name, and
+//!    under [`crate::ServeOptions::tls`], the cookie carries `Secure`.
+//!    [`GuardState::with_cookie_max_age`] gives a non-admin cookie a lifetime.
+//!    A paired device's own token ([`crate::SharingRuntime::pair_device`]) is
+//!    not accepted here, so it is never in a URL. With
 //!    [`GuardState::with_admin_over_public_only`], an admin token's link on a
 //!    `Host` that is not a public name sets no cookie and is refused 401.
 //! 6. Otherwise this port's `web_access_<port>` cookie ([`cookie_name`]), its
 //!    `web_access_admin_<port>` cookie or the `x-web-access-token` header must
-//!    equal one of the [`Tokens`] (constant-time compare against every entry),
+//!    hold one of the [`Tokens`] (constant-time compare against every entry),
 //!    else 401. If they match different entries, the highest [`Grant`] wins.
 //!    With [`GuardState::with_admin_over_public_only`], a [`Grant::Admin`] on
 //!    a `Host` that is not a public name is lowered to [`Grant::Full`].
 //! 7. A [`Grant::Read`] request with a non-safe method, or a protocol upgrade,
 //!    is 403 `read_only` unless a [`GuardState::with_read_safe`] rule names the
 //!    route.
+//!
+//! Wrong tokens are counted per peer address. After ten within a minute, the
+//! address gets 429 with `Retry-After` in place of the 401 of step 6 for 30
+//! seconds, then for twice as long each time, up to 15 minutes. Loopback is
+//! counted too. The limit applies to wrong tokens only: a valid one passes from
+//! a limited address, because devices can share an address. A request with no
+//! token is not counted.
 //!
 //! Every token is a [`Token`]. Its characters (`A-Z a-z 0-9 - _`) need no
 //! escaping, so a token is compared, put in a link and set in a cookie exactly
@@ -72,15 +82,16 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderValue, Method, Request, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
-use subtle::ConstantTimeEq;
 
+use crate::attempts::FailedAttempts;
 pub use crate::conn::ConnectionCut;
 use crate::conn::{Conn, Connections};
 use crate::context::{AccessContext, Grant};
+use crate::devices::{Devices, LastSeen, unix_now};
 use crate::origin::is_webview_origin;
 use crate::permissions::{RouteRule, normalize_path};
 use crate::response::{json_response, refuse};
-use crate::token::Token;
+use crate::token::{Token, TokenHash};
 
 /// What every share-cookie name starts with; [`cookie_name`] appends the port.
 const COOKIE_PREFIX: &str = "web_access_";
@@ -95,9 +106,10 @@ const COOKIE_PREFIX: &str = "web_access_";
 /// sets and reads only its own port's cookie, so a cookie another server on
 /// this address set (or was handed) is ignored.
 ///
-/// The guard takes the port from the request's `Host`, and 80 when that names
-/// none. So on a public name without a port the cookie is `web_access_80`,
-/// whatever port the server listens on.
+/// The guard takes the port from the request's `Host`. When that names none it
+/// is 80, or 443 under [`crate::ServeOptions::tls`]. So behind a TLS proxy, on
+/// a public name without a port, the cookie is `web_access_80`, whatever port
+/// the server listens on.
 pub fn cookie_name(port: u16) -> String {
     format!("{COOKIE_PREFIX}{port}")
 }
@@ -233,14 +245,22 @@ struct Entry {
     /// withdrawing it can cut them. Unique in the process; kept across
     /// [`GuardState::replace_tokens`] while the token and grant stay.
     id: u64,
-    token: Token,
+    hash: TokenHash,
     grant: Grant,
-    /// Who it was issued to; for audit once tokens are per device.
-    #[allow(dead_code)]
-    label: Option<String>,
+    holder: Holder,
 }
 
-/// Why [`Tokens::with`] or [`Tokens::with_label`] refused a token. It holds
+/// Who holds an [`Entry`]'s token.
+#[derive(Debug, Clone)]
+enum Holder {
+    /// Whoever has the share link, which carries this token.
+    Link(Token),
+    /// One paired device. Its token is not known here and is refused in a
+    /// `?token=` link: it must never be in a URL.
+    Device(LastSeen),
+}
+
+/// Why [`Tokens::with`] refused a token. It holds
 /// grants, never a token.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -277,7 +297,7 @@ impl Tokens {
     /// One [`Grant::Full`] token, or none for `None`.
     pub fn full_only(token: impl Into<Option<Token>>) -> Self {
         match token.into() {
-            Some(token) => Self::none().pushed(token, Grant::Full, None),
+            Some(token) => Self::none().pushed(token, Grant::Full),
             None => Self::none(),
         }
     }
@@ -290,28 +310,8 @@ impl Tokens {
     /// [`TokensError::Duplicate`] when `token` is already in the set with a
     /// different grant.
     pub fn with(self, token: Token, grant: Grant) -> Result<Self, TokensError> {
-        self.push(token, grant, None)
-    }
-
-    /// [`Self::with`], naming who the token was issued to.
-    ///
-    /// **Experimental.** The label is kept but not read yet; it is meant for
-    /// per-device tokens, and its use may change in a patch release.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::with`].
-    pub fn with_label(
-        self,
-        token: Token,
-        grant: Grant,
-        label: impl Into<String>,
-    ) -> Result<Self, TokensError> {
-        self.push(token, grant, Some(label.into()))
-    }
-
-    fn push(self, token: Token, grant: Grant, label: Option<String>) -> Result<Self, TokensError> {
-        if let Some(e) = self.0.iter().find(|e| e.token == token) {
+        let hash = token.hash();
+        if let Some(e) = self.0.iter().find(|e| e.hash == hash) {
             return if e.grant == grant {
                 Ok(self)
             } else {
@@ -321,17 +321,29 @@ impl Tokens {
                 })
             };
         }
-        Ok(self.pushed(token, grant, label))
+        Ok(self.pushed(token, grant))
     }
 
-    fn pushed(mut self, token: Token, grant: Grant, label: Option<String>) -> Self {
+    /// Also accept every paired device's token.
+    pub(crate) fn with_devices(mut self, devices: &Devices) -> Self {
+        for d in devices.lock().iter() {
+            self.add(d.hash.clone(), d.grant(), Holder::Device(d.seen.clone()));
+        }
+        self
+    }
+
+    fn pushed(mut self, token: Token, grant: Grant) -> Self {
+        self.add(token.hash(), grant, Holder::Link(token));
+        self
+    }
+
+    fn add(&mut self, hash: TokenHash, grant: Grant, holder: Holder) {
         self.0.push(Entry {
             id: NEXT_ENTRY_ID.fetch_add(1, Ordering::Relaxed),
-            token,
+            hash,
             grant,
-            label,
+            holder,
         });
-        self
     }
 
     /// True when no token was added.
@@ -343,26 +355,46 @@ impl Tokens {
     /// that is not an admin one, else the first. So the default link carries a
     /// shell credential only when the set holds nothing else.
     pub fn share_token(&self) -> Option<&Token> {
-        let first = |want: fn(Grant) -> bool| self.0.iter().find(|e| want(e.grant));
-        first(|g| g == Grant::Full)
-            .or_else(|| first(|g| g != Grant::Admin))
-            .or(self.0.first())
-            .map(|e| &e.token)
+        let links = || {
+            self.0.iter().filter_map(|e| match &e.holder {
+                Holder::Link(token) => Some((e.grant, token)),
+                Holder::Device(_) => None,
+            })
+        };
+        links()
+            .find(|(g, _)| *g == Grant::Full)
+            .or_else(|| links().find(|(g, _)| *g != Grant::Admin))
+            .or_else(|| links().next())
+            .map(|(_, token)| token)
     }
 
-    /// The grant and id of the entry equal to `presented`. Tokens are unique
-    /// in the set, so at most one matches. Every entry is compared, so timing
-    /// does not show which one matched. `ct_eq` returns early when the lengths
-    /// differ, so timing can show a token's length.
-    fn grant_for(&self, presented: impl AsRef<[u8]>) -> Option<(Grant, u64)> {
-        let presented = presented.as_ref();
+    /// The entry whose token is `presented`. Tokens are unique in the set, so
+    /// at most one matches. Hashes are compared, and every entry is, so timing
+    /// shows neither which one matched nor a token's length.
+    fn entry_for(&self, presented: impl AsRef<[u8]>) -> Option<&Entry> {
+        let presented = TokenHash::of(presented.as_ref());
         let mut found = None;
         for entry in &self.0 {
-            if bool::from(presented.ct_eq(entry.token.as_str().as_bytes())) {
-                found = Some((entry.grant, entry.id));
+            if entry.hash == presented {
+                found = Some(entry);
             }
         }
         found
+    }
+
+    /// The grant of the share-link token `presented` in a URL. A device's
+    /// token does not count there.
+    fn link_grant_for(&self, presented: &str) -> Option<Grant> {
+        self.entry_for(presented)
+            .filter(|e| matches!(e.holder, Holder::Link(_)))
+            .map(|e| e.grant)
+    }
+
+    /// Note that the entry `id` just admitted a request.
+    fn mark_seen(&self, id: u64) {
+        if let Some(Holder::Device(seen)) = self.0.iter().find(|e| e.id == id).map(|e| &e.holder) {
+            seen.store(unix_now(), Ordering::Relaxed);
+        }
     }
 }
 
@@ -391,12 +423,15 @@ pub struct GuardState {
     /// passes as an Origin only over `https://`.
     public_hosts: Vec<String>,
     admin_public_only: bool,
+    /// Whether this server ends TLS itself, so every request came over HTTPS.
+    tls: bool,
     /// `Max-Age` of a non-admin share cookie; `None` is a session cookie.
     cookie_max_age: Option<Duration>,
     live_hosts: Option<LiveHosts>,
     policy: GuardPolicy,
     on_denied: Option<Arc<OnDenied>>,
     denials: DenialBudget,
+    attempts: FailedAttempts,
 }
 
 impl GuardState {
@@ -423,11 +458,13 @@ impl GuardState {
             allowed_hosts: hosts,
             public_hosts: Vec::new(),
             admin_public_only: false,
+            tls: false,
             cookie_max_age: None,
             live_hosts: None,
             policy,
             on_denied: None,
             denials: DenialBudget::new(Instant::now()),
+            attempts: FailedAttempts::default(),
         }
     }
 
@@ -491,6 +528,14 @@ impl GuardState {
         self
     }
 
+    /// Every request reaches the guard over TLS that this server ends: a
+    /// portless `Host` is on 443, an allowed `Origin` must be `https://`, and
+    /// the share cookies carry `Secure`.
+    pub(crate) fn with_tls(mut self) -> Self {
+        self.tls = true;
+        self
+    }
+
     /// `grant` as honoured on a request whose `Host` is (`public`) or is not
     /// a public name: [`Grant::Admin`] is lowered to [`Grant::Full`] off a
     /// public name under [`Self::with_admin_over_public_only`].
@@ -540,7 +585,8 @@ impl GuardState {
 
     /// Call `f` for each budgeted denial (see [`DenialReason`]), e.g. to write
     /// an audit record. Other refusals, such as `read_only` and a bad path, are
-    /// not reported. It runs inline in the request path, so keep it cheap.
+    /// not reported, and neither is a wrong token from an address that is
+    /// already limited. It runs inline in the request path, so keep it cheap.
     pub fn with_on_denied(mut self, f: impl Fn(&Denial) + Send + Sync + 'static) -> Self {
         self.on_denied = Some(Arc::new(f));
         self
@@ -564,7 +610,7 @@ impl GuardState {
             if let Some(old) = held
                 .0
                 .iter()
-                .find(|o| o.grant == e.grant && o.token == e.token)
+                .find(|o| o.grant == e.grant && o.hash == e.hash)
             {
                 e.id = old.id;
             }
@@ -720,7 +766,8 @@ fn origin_authority(origin: &str) -> Option<String> {
 /// port-80 default filled in). `null`, an unparseable origin and a differing
 /// authority are false. For a handler that must refuse a cross-origin GET,
 /// which the guard's own Origin check (mutating methods and upgrades) lets
-/// through.
+/// through. On a request that carries [`PublicHost`] or [`OverTls`], use
+/// [`origin_matches_public_host`]: this one does not look at the scheme.
 pub fn origin_matches_host(origin: &str, host: &str) -> bool {
     origin_authority(origin).is_some_and(|o| o == normalize_authority(host, 80))
 }
@@ -730,9 +777,17 @@ pub fn origin_matches_host(origin: &str, host: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PublicHost;
 
-/// [`origin_matches_host`] for a request whose `Host` is a public name, which
-/// the proxy forwards without a port: only an `https://` Origin matches, and a
-/// portless `Host` is on 443. Use it on a request that carries [`PublicHost`].
+/// Set in the request extensions by the guard when [`crate::serve_opts`]
+/// serves the request over TLS ([`crate::ServeOptions::tls`]).
+///
+/// **Experimental.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverTls;
+
+/// [`origin_matches_host`] for a request the browser sent over HTTPS: only an
+/// `https://` Origin matches, and a portless `Host` is on 443. Use it on a
+/// request that carries [`PublicHost`], whose proxy forwards the `Host`
+/// without a port, or [`OverTls`].
 pub fn origin_matches_public_host(origin: &str, host: &str) -> bool {
     parse_origin(origin)
         .is_some_and(|(o, is_https)| is_https && o == normalize_authority(host, 443))
@@ -802,6 +857,16 @@ fn html_attr_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// The 429 for a wrong token from an address that is limited for `left` more.
+fn too_many_attempts(left: Duration) -> Response {
+    let mut res = refuse(StatusCode::TOO_MANY_REQUESTS, "too many wrong tokens");
+    // Rounded up, so a client that waits this long is past the limit.
+    let secs = left.as_millis().div_ceil(1000) as u64;
+    res.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+    res
+}
+
 fn is_mutating(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
@@ -858,7 +923,8 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
         .or_else(|| req.uri().authority().map(|a| a.as_str()));
-    let authority = host.map(|h| normalize_authority(h, 80));
+    let default_port = if state.tls { 443 } else { 80 };
+    let authority = host.map(|h| normalize_authority(h, default_port));
     let public = authority
         .as_ref()
         .is_some_and(|h| state.public_hosts.contains(h));
@@ -875,6 +941,9 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     if public {
         req.extensions_mut().insert(PublicHost);
     }
+    if state.tls {
+        req.extensions_mut().insert(OverTls);
+    }
 
     // 2. Origin on mutating methods and protocol upgrades (a WebSocket
     // handshake is a GET, and the same-origin policy does not cover it).
@@ -884,7 +953,10 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     {
         let origin = origin.to_str().ok();
         let ok = origin.and_then(parse_origin).is_some_and(|(a, is_https)| {
-            state.host_allowed(&a) || (public && is_https && state.public_hosts.contains(&a))
+            // A page served over plain HTTP is another origin than this server's
+            // when it speaks TLS, and anyone on the network could have altered it.
+            ((is_https || !state.tls) && state.host_allowed(&a))
+                || (public && is_https && state.public_hosts.contains(&a))
         }) || (upgrade && origin.is_some_and(is_webview_origin));
         if !ok {
             state.deny(parts, DenialReason::ForeignOrigin);
@@ -913,7 +985,7 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     if method == Method::GET
         && let Some((tok, rest)) = req.uri().query().and_then(split_token_param)
     {
-        let link_grant = state.tokens().grant_for(tok).map(|(g, _)| g);
+        let link_grant = state.tokens().link_grant_for(tok);
         // An admin link that may not be used here sets no cookie, and does
         // not fall through to a cookie that would load the page with the
         // admin token still in the URL.
@@ -937,7 +1009,7 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
                 &cookie
             };
             let mut set_cookie = format!("{name}={tok}; HttpOnly; SameSite=Strict; Path=/");
-            if public {
+            if public || state.tls {
                 set_cookie.push_str("; Secure");
             }
             if let Some(age) = state.cookie_max_age.filter(|_| g != Grant::Admin) {
@@ -956,9 +1028,9 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
         // it: an entry whose grant is lowered here ranks below one whose grant
         // stands, so withdrawing it does not cut a request another token holds.
         let rank = |t: &[u8]| {
-            tokens.grant_for(t).map(|(g, id)| {
-                let used = state.effective_grant(g, public);
-                (used, used == g, id)
+            tokens.entry_for(t).map(|e| {
+                let used = state.effective_grant(e.grant, public);
+                (used, used == e.grant, e.id)
             })
         };
         let mut best = header_tok.and_then(rank);
@@ -968,9 +1040,12 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
                 best = best.max(rank(t));
             }
         }
-        // Must stay under the read lock; see GuardState::replace_tokens.
-        if let (Some((_, _, id)), Some(c)) = (best, &conn) {
-            c.tag(id);
+        if let Some((_, _, id)) = best {
+            tokens.mark_seen(id);
+            // Must stay under the read lock; see GuardState::replace_tokens.
+            if let Some(c) = &conn {
+                c.tag(id);
+            }
         }
         best
     };
@@ -979,8 +1054,13 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     }
     presented_wrong |= header_tok.is_some();
 
-    // A request that presented nothing is the idle case and is not reported.
+    // A request that presented nothing is the idle case: not counted and not
+    // reported.
     if presented_wrong {
+        let peer_ip = peer.map(|p| p.ip());
+        if let Err(left) = state.attempts.record(peer_ip, Instant::now()) {
+            return too_many_attempts(left);
+        }
         state.deny(parts, DenialReason::WrongToken);
     }
     refuse(StatusCode::UNAUTHORIZED, "missing or wrong token")
@@ -1694,6 +1774,79 @@ mod tests {
         assert_eq!(n.load(Ordering::SeqCst), 2);
     }
 
+    /// One wrong token from `peer`; returns the response.
+    async fn wrong_from(app: &Router, peer: &str) -> Response {
+        let h = [(TOKEN_HEADER, "wrong")];
+        status(app.clone(), req("GET", "/", peer, &h)).await
+    }
+
+    #[tokio::test]
+    async fn repeated_wrong_tokens_get_429_and_a_valid_token_still_passes() {
+        // Loopback is not exempt.
+        for noisy in [LAN, "127.0.0.1:50000"] {
+            let reported = Arc::new(AtomicUsize::new(0));
+            let app = app(GuardPolicy::default(), Some(reported.clone()));
+            for _ in 0..crate::attempts::ALLOWED {
+                let res = wrong_from(&app, noisy).await;
+                assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+            }
+            for _ in 0..50 {
+                let res = wrong_from(&app, noisy).await;
+                assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+                assert_eq!(res.headers()[header::REFERRER_POLICY], "no-referrer");
+                let wait: u64 = res.headers()[header::RETRY_AFTER]
+                    .to_str()
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert!((1..=30).contains(&wait), "{wait}");
+            }
+            // The limited attempts did not use up the denial log, so another
+            // address's failure is still reported.
+            let allowed = crate::attempts::ALLOWED as usize;
+            assert_eq!(reported.load(Ordering::SeqCst), allowed);
+            let other = "192.168.1.77:50000";
+            let res = wrong_from(&app, other).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(reported.load(Ordering::SeqCst), allowed + 1);
+
+            // A valid token passes from another address and from the limited
+            // one, in the header and as a share link.
+            let valid = [(TOKEN_HEADER, TOKEN)];
+            for peer in [other, noisy] {
+                let res = status(app.clone(), req("GET", "/", peer, &valid)).await;
+                assert_eq!(res.status(), StatusCode::OK, "{peer}");
+                let link = format!("/?token={TOKEN}");
+                let res = status(app.clone(), req("GET", &link, peer, &[])).await;
+                assert_eq!(bounce_target(&res), "/", "{peer}");
+            }
+            // A request with no token is still a plain 401.
+            let res = status(app.clone(), req("GET", "/", noisy, &[])).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_links_and_stale_cookies_count_and_requests_without_a_token_do_not() {
+        let app = app(GuardPolicy::default(), None);
+        for _ in 0..50 {
+            let res = status(app.clone(), req("GET", "/", LAN, &[])).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        let stale = [("cookie", "web_access_3000=stale")];
+        for i in 0..crate::attempts::ALLOWED {
+            let r = if i % 2 == 0 {
+                req("GET", "/?token=wrong", LAN, &[])
+            } else {
+                req("GET", "/", LAN, &stale)
+            };
+            let res = status(app.clone(), r).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        let res = status(app, req("GET", "/", LAN, &stale)).await;
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
     #[test]
     fn denial_budget_caps_a_window_and_reopens_after_it() {
         let t0 = Instant::now();
@@ -1825,7 +1978,7 @@ mod tests {
         for (g1, g2) in [(Grant::Read, Grant::Admin), (Grant::Admin, Grant::Read)] {
             let err = Tokens::none()
                 .with(x.clone(), g1)
-                .and_then(|t| t.with_label(x.clone(), g2, "phone"))
+                .and_then(|t| t.with(x.clone(), g2))
                 .unwrap_err();
             assert_eq!(
                 err,
@@ -1841,7 +1994,10 @@ mod tests {
             .and_then(|t| t.with(x.clone(), Grant::Read))
             .unwrap();
         assert_eq!(set.0.len(), 1);
-        assert_eq!(set.grant_for(x.as_str()).map(|(g, _)| g), Some(Grant::Read));
+        assert_eq!(
+            set.entry_for(x.as_str()).map(|e| e.grant),
+            Some(Grant::Read)
+        );
     }
 
     /// A guard on `HOST` with a wildcard bind on :3000. Its interface list
@@ -2196,6 +2352,36 @@ mod tests {
         assert_eq!(body(res).await, "public");
         let res = status(app, req_on("GET", "/", HOST, &h)).await;
         assert_eq!(body(res).await, "private");
+    }
+
+    #[tokio::test]
+    async fn the_guard_marks_requests_over_tls_only() {
+        for tls in [false, true] {
+            let state = GuardState::new(
+                Tokens::full_only(tok(TOKEN)),
+                [HOST.to_owned()],
+                GuardPolicy::default(),
+            );
+            let state = if tls { state.with_tls() } else { state };
+            let app = Router::new()
+                .route(
+                    "/",
+                    get(|req: Request<Body>| async move {
+                        req.extensions().get::<OverTls>().is_some().to_string()
+                    }),
+                )
+                .layer(axum::middleware::from_fn_with_state(Arc::new(state), guard));
+            let h = [(TOKEN_HEADER, TOKEN)];
+            let res = status(app, req_on("GET", "/", HOST, &h)).await;
+            assert_eq!(body(res).await, tls.to_string());
+        }
+    }
+
+    #[test]
+    fn tokens_print_neither_a_token_nor_its_hash() {
+        let printed = format!("{:?}", Tokens::full_only(tok(TOKEN)));
+        assert!(printed.contains("TokenHash(<redacted>)"), "{printed}");
+        assert!(!printed.contains(TOKEN), "{printed}");
     }
 
     #[tokio::test]
