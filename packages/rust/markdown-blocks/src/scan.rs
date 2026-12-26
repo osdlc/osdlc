@@ -63,21 +63,25 @@ pub(crate) fn closing_fence(s: &[u8], from: usize, c: u8) -> usize {
     }
 }
 
-/// `***`, `---` or `___`, three or more, with spaces and tabs between: a thematic break.
-pub(crate) fn thematic_break(s: &[u8], from: usize) -> bool {
+/// `***`, `---` or `___`, three or more, with spaces and tabs between: a
+/// thematic break. `None` for one, or else where the scan stopped: at a byte
+/// that is not the mark, a space or a tab, or at the end of the line when
+/// there are too few marks. A start before that index with the same mark stops
+/// at the same place, so a caller need not scan from it again.
+pub(crate) fn thematic_break(s: &[u8], from: usize) -> Option<usize> {
     let mark = at(s, from);
     if mark != b'*' && mark != b'-' && mark != b'_' {
-        return false;
+        return Some(from);
     }
     let mut count = 0;
-    for &b in &s[from..] {
+    for (i, &b) in s.iter().enumerate().skip(from) {
         if b == mark {
             count += 1;
         } else if !is_space_or_tab(b) {
-            return false;
+            return Some(i);
         }
     }
-    count >= 3
+    (count < 3).then_some(s.len())
 }
 
 /// `=+` or `-+`, then spaces and tabs only: a setext heading underline.

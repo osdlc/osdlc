@@ -10,9 +10,8 @@
  * case's `expect` from what this package, the family's reference, gives, and
  * stamps `referenceVersion`.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
 
 import { SECTION_FILES, SUITE_DIR, readSuiteFiles, run } from './conformance.ts'
 import type { SectionName, SuiteCase, SuiteFile } from './conformance.ts'

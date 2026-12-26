@@ -53,7 +53,6 @@ interface ListData extends ListMarker {
 interface Block {
   type: BlockType
   parent: Block | null
-  lastChild: Block | null
   children: number
   open: boolean
   /** The container this block is, for a block quote or a list item. */
@@ -91,7 +90,6 @@ function newBlock(type: BlockType, parent: Block | null): Block {
   return {
     type,
     parent,
-    lastChild: null,
     children: 0,
     open: true,
     container: null,
@@ -165,7 +163,16 @@ class BlockParser {
   private indent = 0
   private indented = false
   private blank = false
-  private partiallyConsumedTab = false
+  /**
+   * Where the last thematic break scan on this line stopped, or -1. A start
+   * before it is not a break either: a line of nested items such as
+   * `- - - x` would otherwise be scanned again at every marker.
+   */
+  private breakScanEnd = -1
+  /** The open blocks, from the document to the tip. */
+  private readonly openBlocks: Block[] = [this.doc]
+  /** Where the open block quotes are in `openBlocks`, outermost first. */
+  private readonly openQuotes: number[] = []
   /** Where the last scan for the next nonspace started on this line, or -1. */
   private scanFrom = -1
   private contentStart = 0
@@ -218,7 +225,6 @@ class BlockParser {
   private advanceNextNonspace(): void {
     this.offset = this.nextNonspace
     this.column = this.nextNonspaceColumn
-    this.partiallyConsumedTab = false
   }
 
   /** Step `count` characters, or with `columns` `count` columns, a tab taking part of itself. */
@@ -229,19 +235,18 @@ class BlockParser {
       if (s.charCodeAt(this.offset) === 9) {
         const toTab = 4 - (this.column % 4)
         if (columns) {
-          this.partiallyConsumedTab = toTab > left
-          const step = toTab > left ? left : toTab
+          // A tab wider than what is left is taken in part, and the offset stays on it.
+          const partial = toTab > left
+          const step = partial ? left : toTab
           this.column += step
-          if (!this.partiallyConsumedTab) this.offset++
+          if (!partial) this.offset++
           left -= step
         } else {
-          this.partiallyConsumedTab = false
           this.column += toTab
           this.offset++
           left--
         }
       } else {
-        this.partiallyConsumedTab = false
         this.offset++
         this.column++
         left--
@@ -252,9 +257,10 @@ class BlockParser {
   private addChild(type: BlockType): Block {
     while (!canContain(this.tip.type, type)) this.finalize(this.tip)
     const block = newBlock(type, this.tip)
-    this.tip.lastChild = block
     this.tip.children++
     this.tip = block
+    if (type === 'block_quote') this.openQuotes.push(this.openBlocks.length)
+    this.openBlocks.push(block)
     return block
   }
 
@@ -269,7 +275,7 @@ class BlockParser {
   }
 
   private finalize(block: Block): void {
-    block.open = false
+    this.close(block)
     if (block.type === 'paragraph') {
       this.resolveDefinitions(block)
       if (block.consumed === block.lines.length) block.parent!.children--
@@ -282,6 +288,14 @@ class BlockParser {
       }
     }
     if (block.parent !== null) this.tip = block.parent
+  }
+
+  /** Marks `block`, the tip, closed. */
+  private close(block: Block): void {
+    block.open = false
+    if (this.openBlocks.at(-1) !== block) throw new Error('only the tip closes')
+    this.openBlocks.pop()
+    if (this.openQuotes.at(-1) === this.openBlocks.length) this.openQuotes.pop()
   }
 
   /** Takes the link reference definitions at the start of a paragraph's lines not yet taken. */
@@ -451,7 +465,12 @@ class BlockParser {
   }
 
   private thematicBreakStart(): 0 | 1 | 2 {
-    if (this.indented || !thematicBreak(this.line, this.nextNonspace)) return 0
+    if (this.indented || this.nextNonspace < this.breakScanEnd) return 0
+    const end = thematicBreak(this.line, this.nextNonspace)
+    if (end !== -1) {
+      this.breakScanEnd = end
+      return 0
+    }
     this.closeUnmatchedBlocks()
     this.addChild('thematic_break')
     this.startKind = 'thematic-break'
@@ -489,7 +508,6 @@ class BlockParser {
       padding = marker.length + 1
       this.column = spacesStartCol
       this.offset = spacesStartOffset
-      this.partiallyConsumedTab = false
       if (isSpaceOrTab(s.charCodeAt(this.offset))) this.advanceOffset(1, true)
     } else {
       padding = marker.length + spacesAfterMarker
@@ -541,7 +559,7 @@ class BlockParser {
     if (container.lines.length > container.consumed) {
       this.finalize(container)
     } else {
-      container.open = false
+      this.close(container)
       container.parent!.children--
       this.tip = container.parent!
     }
@@ -579,18 +597,28 @@ class BlockParser {
     this.offset = 0
     this.column = 0
     this.blank = false
-    this.partiallyConsumedTab = false
     this.scanFrom = -1
+    this.breakScanEnd = -1
     this.contentStart = 0
     this.startKind = null
     this.oldtip = this.tip
 
     let container = this.doc
-    for (;;) {
-      const last = container.lastChild
-      if (last === null || !last.open) break
-      container = last
+    const open = this.openBlocks
+    for (let i = 1; i < open.length; i++) {
+      container = open[i]!
       this.findNextNonspace()
+      if (this.blank && container.type === 'item' && i < open.length - 1) {
+        // A blank rest of the line continues every list item that has a
+        // child, so it continues all of them up to the next block quote or
+        // the tip, and takes them in one step rather than one at a time.
+        this.advanceNextNonspace()
+        this.contentStart = this.offset
+        const quote = this.openQuotes.find((q) => q > i)
+        i = (quote ?? open.length - 1) - 1
+        container = open[i]!
+        continue
+      }
       const res = this.continues(container)
       if (res === 2) return
       if (res === 1) {

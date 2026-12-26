@@ -65,7 +65,6 @@ type BlockId = usize;
 struct Block {
     kind: BlockType,
     parent: Option<BlockId>,
-    last_child: Option<BlockId>,
     children: usize,
     open: bool,
     /// The container this block is, for a block quote or a list item.
@@ -94,7 +93,6 @@ impl Block {
         Self {
             kind,
             parent,
-            last_child: None,
             children: 0,
             open: true,
             container: None,
@@ -171,6 +169,14 @@ pub(crate) struct BlockParser<'a> {
     blank: bool,
     /// Where the last scan for the next nonspace started on this line.
     scan_from: Option<usize>,
+    /// Where the last thematic break scan on this line stopped. A start
+    /// before it is not a break either: a line of nested items such as
+    /// `- - - x` would otherwise be scanned again at every marker.
+    break_scan_end: Option<usize>,
+    /// The open blocks, from the document to the tip.
+    open_blocks: Vec<BlockId>,
+    /// Where the open block quotes are in `open_blocks`, outermost first.
+    open_quotes: Vec<usize>,
     content_start: usize,
     /// The kind a block start gave the line, for a line it took whole.
     start_kind: Option<LineKind>,
@@ -198,6 +204,9 @@ impl<'a> BlockParser<'a> {
             indented: false,
             blank: false,
             scan_from: None,
+            break_scan_end: None,
+            open_blocks: vec![DOCUMENT],
+            open_quotes: Vec::new(),
             content_start: 0,
             start_kind: None,
         }
@@ -322,10 +331,12 @@ impl<'a> BlockParser<'a> {
         }
         let id = self.blocks.len();
         self.blocks.push(Block::new(kind, Some(self.tip)));
-        let parent = &mut self.blocks[self.tip];
-        parent.last_child = Some(id);
-        parent.children += 1;
+        self.blocks[self.tip].children += 1;
         self.tip = id;
+        if kind == BlockType::BlockQuote {
+            self.open_quotes.push(self.open_blocks.len());
+        }
+        self.open_blocks.push(id);
         id
     }
 
@@ -343,8 +354,17 @@ impl<'a> BlockParser<'a> {
         self.all_closed = true;
     }
 
-    fn finalize(&mut self, block: BlockId) {
+    /// Marks `block`, the tip, closed.
+    fn close(&mut self, block: BlockId) {
         self.blocks[block].open = false;
+        assert_eq!(self.open_blocks.pop(), Some(block), "only the tip closes");
+        if self.open_quotes.last() == Some(&self.open_blocks.len()) {
+            self.open_quotes.pop();
+        }
+    }
+
+    fn finalize(&mut self, block: BlockId) {
+        self.close(block);
         match self.blocks[block].kind {
             BlockType::Paragraph => {
                 self.resolve_definitions(block);
@@ -590,7 +610,15 @@ impl<'a> BlockParser<'a> {
     }
 
     fn thematic_break_start(&mut self) -> Step {
-        if self.indented || !thematic_break(self.line, self.next_nonspace) {
+        if self.indented
+            || self
+                .break_scan_end
+                .is_some_and(|end| self.next_nonspace < end)
+        {
+            return Step::None;
+        }
+        if let Some(end) = thematic_break(self.line, self.next_nonspace) {
+            self.break_scan_end = Some(end);
             return Step::None;
         }
         self.close_unmatched_blocks();
@@ -706,8 +734,8 @@ impl<'a> BlockParser<'a> {
         if b.lines.len() > b.consumed {
             self.finalize(container);
         } else {
-            b.open = false;
             let parent = b.parent.expect("a paragraph's parent");
+            self.close(container);
             self.blocks[parent].children -= 1;
             self.tip = parent;
         }
@@ -747,17 +775,36 @@ impl<'a> BlockParser<'a> {
         self.column = 0;
         self.blank = false;
         self.scan_from = None;
+        self.break_scan_end = None;
         self.content_start = 0;
         self.start_kind = None;
         self.oldtip = self.tip;
 
         let mut container = DOCUMENT;
-        while let Some(last) = self.blocks[container].last_child {
-            if !self.blocks[last].open {
-                break;
-            }
-            container = last;
+        let mut i = 1;
+        while i < self.open_blocks.len() {
+            container = self.open_blocks[i];
             self.find_next_nonspace();
+            if self.blank
+                && self.blocks[container].kind == BlockType::Item
+                && i < self.open_blocks.len() - 1
+            {
+                // A blank rest of the line continues every list item that has a
+                // child, so it continues all of them up to the next block quote
+                // or the tip, and takes them in one step rather than one at a time.
+                self.advance_next_nonspace();
+                self.content_start = self.offset;
+                let next = self
+                    .open_quotes
+                    .iter()
+                    .copied()
+                    .find(|&q| q > i)
+                    .unwrap_or(self.open_blocks.len() - 1);
+                i = next;
+                container = self.open_blocks[next - 1];
+                continue;
+            }
+            i += 1;
             match self.continues(container) {
                 Continues::LineDone => return,
                 Continues::No => {

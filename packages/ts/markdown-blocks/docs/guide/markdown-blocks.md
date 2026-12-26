@@ -145,9 +145,11 @@ line's kind can depend on the lines after it.
 
 ## Where CommonMark implementations differ
 
-`'commonmark'` is checked against micromark on every example of the
-CommonMark spec, and against commonmark.js and cmark on generated documents.
-Where they differ, it does this:
+The package's tests check `'commonmark'` against micromark on every example
+of the CommonMark spec. During development it was also compared, once, with
+commonmark.js, cmark and cmark-gfm on generated documents; the package's
+[D-01](../planning/decisions/D-01-own-block-phase.md) records how and the
+numbers. Where those parsers differ, it does this:
 
 - **An HTML tag after a lazy paragraph.** A line such as `<x-y>`, which could
   start an HTML block of kind 7, after `> a` is a lazy continuation line of

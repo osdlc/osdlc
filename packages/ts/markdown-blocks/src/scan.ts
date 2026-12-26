@@ -69,17 +69,23 @@ export function closingFence(s: string, at: number, char: number): number {
   return length >= 3 && restIsBlank(s, at + length) ? length : 0
 }
 
-/** `***`, `---` or `___`, three or more, with spaces and tabs between: a thematic break. */
-export function thematicBreak(s: string, at: number): boolean {
+/**
+ * `***`, `---` or `___`, three or more, with spaces and tabs between: a
+ * thematic break. Gives -1 for one, or else where the scan stopped: at a
+ * character that is not the mark, a space or a tab, or at the end of the line
+ * when there are too few marks. A start before that index with the same mark
+ * stops at the same place, so a caller need not scan from it again.
+ */
+export function thematicBreak(s: string, at: number): number {
   const mark = s.charCodeAt(at)
-  if (mark !== 42 && mark !== 45 && mark !== 95) return false
+  if (mark !== 42 && mark !== 45 && mark !== 95) return at
   let count = 0
   for (let i = at; i < s.length; i++) {
     const code = s.charCodeAt(i)
     if (code === mark) count++
-    else if (!isSpaceOrTab(code)) return false
+    else if (!isSpaceOrTab(code)) return i
   }
-  return count >= 3
+  return count >= 3 ? -1 : s.length
 }
 
 /** `=+` or `-+`, then spaces and tabs only: a setext heading underline. */

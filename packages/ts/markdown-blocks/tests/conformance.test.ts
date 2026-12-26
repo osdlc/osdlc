@@ -9,6 +9,7 @@ import {
   unknownInputKeys,
 } from './conformance.ts'
 import type { SectionName, SuiteCase } from './conformance.ts'
+import { BLOCK_SECTIONS, specExamples } from './spec.ts'
 
 /**
  * Runs `packages/conformance/markdown-blocks/`, the cases this package and the
@@ -29,6 +30,17 @@ function runsHere(c: SuiteCase): boolean {
 
 test('the suite has exactly the section files this implementation runs', () => {
   expect([...files.keys()].sort()).toEqual(Object.values(SECTION_FILES).sort())
+})
+
+test('the commonmark section holds the block examples of the vendored spec, as the generator writes them', () => {
+  const cases = files.get(SECTION_FILES.commonmark)!.sections['commonmark']!.cases
+  const examples = specExamples().filter((e) => BLOCK_SECTIONS.includes(e.section))
+  expect(cases.map((c) => [c.name, c.input])).toEqual(
+    examples.map((e) => [
+      `example ${e.number} (${e.section})`,
+      { source: e.markdown, tables: false, frontmatter: false },
+    ]),
+  )
 })
 
 for (const [section, file] of Object.entries(SECTION_FILES) as [SectionName, string][]) {
