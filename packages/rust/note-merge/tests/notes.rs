@@ -170,6 +170,34 @@ fn a_line_added_under_a_sentence_that_the_other_side_moved_clashes() {
     assert_eq!(clash.reason, Reason::BothChanged);
 }
 
+#[test]
+fn an_edit_beside_text_that_the_other_side_moved_clashes() {
+    for (base, ours, theirs) in [
+        (
+            "- Draft plan\n- Book room.\n- Order food.\n",
+            "- Book room today.\n- Send invites now.\n- Order food.\n",
+            "- Draft plan\n- Review plan\n- Book room.\n- Order food.\n",
+        ),
+        (
+            "1. Draft plan\n- Book room.\n- Order food.\n",
+            "- Book room today.\n- Send invites now.\n- Order food.\n",
+            "1. Draft plan\n1. Review plan.\n\n- Book room.\n- Order food.\n",
+        ),
+        (
+            "- Buy milk.\n\n- Call Sam.\n",
+            "# Today\n\n- Buy milk and eggs.\n\n- [x] Call Sam.\n- Sleep.\n",
+            "- Buy milk.\n\n- Pay rent.\n\n- Call Sam.\n",
+        ),
+        (
+            "Intro. Details here.\nMiddle.\n",
+            "Intro.\nMiddle.\nDetails here.\n",
+            "Intro. Details here.\n- More details.\nMiddle.\n",
+        ),
+    ] {
+        clashes(Some(base), ours, theirs);
+    }
+}
+
 /// A line that one side kept stays itself, whatever that side did beside it.
 #[test]
 fn an_edit_stays_on_its_line_when_the_other_side_changes_the_lines_beside_it() {
@@ -230,6 +258,11 @@ fn text_added_at_one_place_clashes_beside_another_edit_too() {
             "Intro text.\n\nPara B there.\n",
         ),
         ("Intro\n", "Intro\n\n- a\n", "Intro text\n\n# B\n"),
+        (
+            "Intro.\n\n",
+            "Intro.\n\nPara A here.\n\n",
+            "Intro text.\n\nPara B there.\n\n",
+        ),
         (
             "- Call Sam. Today.\n\n",
             "\n- Buy paint. White.\n",

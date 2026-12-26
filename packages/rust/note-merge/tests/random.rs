@@ -125,6 +125,26 @@ fn places(text: &str) -> HashMap<&str, usize> {
         .collect()
 }
 
+/// Two numbered words that one side has in one order and the merge in the
+/// other, though the other side has not both and so moved neither.
+fn changed_places(ours: &str, theirs: &str, merged: &str) -> Option<(String, String)> {
+    let [o, t, m] = [ours, theirs, merged].map(places);
+    for (side, other) in [(&o, &t), (&t, &o)] {
+        for (x, at_x) in side {
+            for (y, at_y) in side {
+                let (Some(now_x), Some(now_y)) = (m.get(x), m.get(y)) else {
+                    continue;
+                };
+                let moved = other.contains_key(x) && other.contains_key(y);
+                if !moved && (at_x < at_y) != (now_x < now_y) {
+                    return Some((x.to_string(), y.to_string()));
+                }
+            }
+        }
+    }
+    None
+}
+
 #[test]
 fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
     let rules = FieldRules::default();
@@ -183,7 +203,7 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
                 (1, 1, 1) => now >= 1,
                 (1, 0, 0) => now == 0,
                 // Removed by one side, and perhaps moved by the other.
-                (1, _, _) => now <= 1,
+                (1, 0 | 1, 0 | 1) => now <= 1,
                 _ => true,
             };
             assert!(fits, "{word:?} is there {now} times\n{}", context());
@@ -191,21 +211,8 @@ fn any_merge_is_repeatable_symmetric_and_loses_nothing() {
 
         // Two numbered words of one side stay in its order, unless the other
         // side has both and so may have moved one.
-        let [o, t, m] = [&ours, &theirs, &merged.text].map(|text| places(text));
-        for (side, other) in [(&o, &t), (&t, &o)] {
-            for (x, at_x) in side {
-                for (y, at_y) in side {
-                    let (Some(now_x), Some(now_y)) = (m.get(x), m.get(y)) else {
-                        continue;
-                    };
-                    let moved = other.contains_key(x) && other.contains_key(y);
-                    assert!(
-                        moved || (at_x < at_y) == (now_x < now_y),
-                        "{x} and {y} changed places\n{}",
-                        context()
-                    );
-                }
-            }
+        if let Some((x, y)) = changed_places(&ours, &theirs, &merged.text) {
+            panic!("{x} and {y} changed places\n{}", context());
         }
     }
     // The test means nothing if nearly everything clashes.
@@ -245,7 +252,7 @@ fn words_stay_on_the_line_they_were_written_on() {
             .collect();
         let mut sides = [base.clone(), base.clone()];
         for side in &mut sides {
-            for _ in 0..1 + random.below(2) {
+            for _ in 0..1 + random.below(3) {
                 let at = random.below(side.len() + 1);
                 if at == side.len() || random.below(3) == 0 {
                     side.insert(at, line(&mut random));
@@ -259,6 +266,9 @@ fn words_stay_on_the_line_they_were_written_on() {
                         side[at].insert_str(end, &format!(" Ask {}.", random.word()));
                     }
                     3 => drop(side.remove(at)),
+                    // Every other round moves no line, so that the order can be
+                    // checked below.
+                    _ if round % 2 == 0 => {}
                     _ => {
                         let moved = side.remove(at);
                         let to = random.below(side.len() + 1);
@@ -272,6 +282,14 @@ fn words_stay_on_the_line_they_were_written_on() {
             continue;
         };
         merges += 1;
+        if round % 2 == 0
+            && let Some((x, y)) = changed_places(&ours, &theirs, &merged.text)
+        {
+            panic!(
+                "round {round}: {x} and {y} changed places\n{base:?}\n{ours:?}\n{theirs:?}\n{:?}",
+                merged.text
+            );
+        }
         let [b, o, t, m] = [&base, &ours, &theirs, &merged.text].map(|text| lines_of(text));
         for (side, other) in [(&o, &t), (&t, &o)] {
             // Words of this side on lines that the other side left as they were.

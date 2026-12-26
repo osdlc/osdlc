@@ -104,6 +104,46 @@ pub(crate) fn edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
     out
 }
 
+/// The edits by line, with text added below a blank line in one form.
+///
+/// When a side rewords a line and adds a paragraph under it, a diff may match
+/// the blank line of the base to the one after the new paragraph. The new
+/// paragraph is then part of the reworded line, and would come before a
+/// paragraph that the other side added at the same place. Here it is an edit of
+/// its own, after the blank line of the base.
+pub(crate) fn line_edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
+    let found = edits(base, side);
+    let mut out: Vec<Edit> = Vec::new();
+    for edit in found {
+        if let Some(last) = out.last_mut()
+            && last.base.end == edit.base.start
+        {
+            last.base.end = edit.base.end;
+            last.side.end = edit.side.end;
+        } else {
+            out.push(edit);
+        }
+        let last = out.len() - 1;
+        let edit = out[last].clone();
+        let Some(kept) = base
+            .get(edit.base.end)
+            .filter(|kept| kept.trim().is_empty())
+        else {
+            continue;
+        };
+        let blank = edit.side.clone().skip(1).find(|at| side[*at] == *kept);
+        if let Some(blank) = blank.filter(|_| !edit.base.is_empty()) {
+            let after = edit.base.end + 1;
+            out[last].side.end = blank;
+            out.push(Edit {
+                base: after..after,
+                side: blank + 1..edit.side.end + 1,
+            });
+        }
+    }
+    out
+}
+
 /// The pieces of some lines of the base and of one side, and the edits between
 /// them. `lines` are the edits by line, and only inside each of those are the
 /// pieces compared: a line that the side kept stays matched to itself, however

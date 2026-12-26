@@ -90,8 +90,8 @@ changed, so the two are not mixed. Keep both.
    ends a part: a comma, a full stop or a `|`. White space is not enough, and
    neither is a mark that belongs to a word: with `**100** dollars`,
    `**150** dollars` and `**100** euros` clash. Beside an edit that splits or
-   joins lines, only a word or a new block will do. When one side moved a line
-   and the other edited it or the line beside it, that is a conflict. A number,
+   joins lines, only a word or a new block will do. When one side moved text and
+   the other made an edit in it or beside it, that is a conflict. A number,
    a date such as `2026-12-26`, a link target and a code span each count as one
    word. Fenced code is not merged by words.
 4. **Checks on the merged body.** It is a conflict when a line is there twice
