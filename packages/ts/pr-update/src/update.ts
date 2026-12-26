@@ -130,6 +130,18 @@ export function attemptKey(
   return { repo: t.repo, head: t.head, headOid: t.headOid, base: t.base, baseOid: t.baseOid }
 }
 
+/**
+ * Whether this run restacks: the flag, else the config, else on unless the run
+ * names PRs. A restack also updates, and may force-push, the stack ancestors
+ * of a named PR, which nobody named, so that has to be asked for.
+ */
+function wantsRestack(
+  args: Pick<UpdateArgs, 'restack' | 'pr' | 'branch'>,
+  cfg: Pick<PrUpdateConfig, 'restack'>,
+): boolean {
+  return args.restack ?? cfg.restack ?? (args.pr.length === 0 && args.branch === undefined)
+}
+
 /** Whether a run updates a whole stack in one pass. See {@link selectTargets}. */
 export interface SelectOptions {
   restack?: boolean | undefined
@@ -317,7 +329,7 @@ export const input = z.object({
     .boolean()
     .optional()
     .describe(
-      "Update a whole stack in one run; absent defers to `pr_update.restack`, `false` turns a configured `true` off for this run. A PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got, instead of waiting for the next run. A rebase replays only its own commits (`rebase --onto`), not its parent's old ones. With --pr or --branch, the named PRs' stack ancestors are updated too.",
+      "Update a whole stack in one run; absent defers to `pr_update.restack`, and with that absent too it is on, except in a run with --pr or --branch. `false` turns it off for this run. A PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got, instead of waiting for the next run. A rebase replays only its own commits (`rebase --onto`), not its parent's old ones. When `true` with --pr or --branch, the named PRs' stack ancestors are updated too.",
     ),
   keepFailed: z
     .boolean()
@@ -681,7 +693,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     retryFailed: args.retryFailed,
   }
   const selection = selectTargets(report, only, policy, {
-    restack: args.restack ?? effectiveCfg.restack,
+    restack: wantsRestack(args, effectiveCfg),
   })
   const { skipped, notFound } = selection
   // A target the run looked for and could not serve (a clone another run holds, say) is

@@ -598,9 +598,8 @@ Being out of date passes down a stack. When PR A targets PR B's head branch, A
 is stacked on B. Updating A before B is wasted work, because A's base is about
 to move. `survey` builds the stack graph, sorts it parent first, and marks a
 child `blocked` on the nearest ancestor that is itself behind, however many
-levels up that ancestor is. By default `update` leaves a blocked child for the
-next run. `--restack` updates it in the same run, right after its parent (see
-below).
+levels up that ancestor is. `update` updates a blocked child in the same run,
+right after its parent (see below).
 
 A rebase is not always safe. `--force-with-lease` compares against the remote,
 so it does not notice a checkout holding commits nobody has pushed. Rebasing
@@ -609,17 +608,28 @@ guard checks for this before every preference, and no override turns it off.
 
 ## A whole stack in one run
 
-Without `--restack` or `pr_update.restack`, a stack of N levels takes N runs: each run updates the
-lowest PR that is behind and leaves the PRs above it `blocked`. With
-`--restack`, one run updates the whole stack, parent first:
+One run over a repository updates each stack whole, parent first. A run that
+names PRs, with `--pr` or `--branch`, updates only those, unless you ask for
+the stack under them:
 
 ```sh
-pr-update update --restack --apply              # every stack in the repository
+pr-update update --apply                        # every stack in the repository
 pr-update update --restack --branch --apply     # the stack under the branch you are on
 ```
 
-A project that always restacks sets `pr_update.restack: true` instead of passing the
-flag. `--restack` and `--no-restack` override it for one run.
+`pr_update.restack` changes this for a project, and `--restack` or
+`--no-restack` for one run:
+
+| `restack` | A run over the repository | A run with `--pr` or `--branch` |
+| --- | --- | --- |
+| not set | whole stacks | only the named PRs |
+| `true` | whole stacks | the named PRs and their stack ancestors |
+| `false` | one level | only the named PRs |
+
+A named PR that is `blocked` stays so, unless the run restacks.
+
+At one level per run, a stack of N levels takes N runs: each updates the lowest
+PR that is behind and leaves the PRs above it `blocked`. In a restack:
 
 - A blocked PR whose parent is updated in the run is updated right after it,
   onto the head the parent just got. A rebase replays only the PR's own
@@ -642,10 +652,10 @@ flag. `--restack` and `--no-restack` override it for one run.
 - A failure recorded for the child (see below) is checked against its new base
   sha, the head its parent just got.
 
-A rebase that does not come from `--restack` passes `--fork-point`. Where this clone's reflog still
+A rebase outside a restack passes `--fork-point`. Where this clone's reflog still
 holds the parent's old head, a child updated in a later run leaves the parent's old commits behind
 instead of replaying them. A fresh clone or CI checkout has no such reflog and rebases as before, so
-a host that updates stacks should still use `--restack`.
+a host that updates stacks should still restack.
 
 ## Conflicts, predicted before anything is checked out
 
@@ -1056,7 +1066,7 @@ your work on a copy. `kept push` (below) makes that copy.
   and lists the PR under `skipped`, reason `kept elsewhere: <path> is a worktree of <git dir>`,
   while the PR is unchanged or under `--retry-failed`. A PR that has moved has its old tree
   removed through the git directory that owns it, as does `--discard-kept`.
-- A restack child (`--restack`) is held back while another checkout owns its kept tree. Whether
+- A restack child is held back while another checkout owns its kept tree. Whether
   its tree is current is not judged, since its base is its parent's new head: the tree is left,
   and a new keep replaces it.
 - The record is what tells a kept tree from a dead run's worktree: no prune removes a run
@@ -1167,7 +1177,7 @@ force-push.
 The binary reads the `pr_update:` and `code_host:` blocks of `pr-update.yaml`
 in the project root, layered under `pr-update.local.yaml` (the gitignored,
 per-checkout overlay). It reads no other file, and every other top-level key is
-skipped unread. Every key has a default, so `survey` and `update` work with no
+skipped unread. Every key is optional, so `survey` and `update` work with no
 config file at all.
 
 | Source | Wins over |

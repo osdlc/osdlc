@@ -1422,6 +1422,32 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
     ])
   })
 
+  // [case, flag, config, named PR, PRs updated]
+  test.each([
+    ['unset, whole repository', undefined, undefined, undefined, [1, 2, 3]],
+    ['unset, --pr on a child', undefined, undefined, 'pr', []],
+    ['unset, --branch on a child', undefined, undefined, 'branch', []],
+    ['config true, --pr on a child', undefined, true, 'pr', [1, 2]],
+    ['config true, --branch on a child', undefined, true, 'branch', [1, 2]],
+    ['config false, whole repository', undefined, false, undefined, [1]],
+    ['config false, --pr on a child', undefined, false, 'pr', []],
+    ['flag true over config false, --pr on a child', true, false, 'pr', [1, 2]],
+  ] as const)('the default: %s', async (_case, flag, configured, named, updated) => {
+    const out = await run(
+      {
+        apply: true,
+        strategy: 'merge',
+        restack: flag,
+        ...(named === 'pr' ? { pr: [2] } : {}),
+        ...(named === 'branch' ? { branch: 'p' } : {}),
+      },
+      {},
+      // Unset is what the schema parses to, so a default put back there fails these.
+      configured === undefined ? {} : { restack: configured },
+    )
+    expect(out.results.map((r) => r.number)).toEqual(updated)
+  })
+
   test('restack: false overrides pr_update.restack: true', async () => {
     const out = await run({ apply: true, strategy: 'merge', restack: false }, {}, { restack: true })
     expect(out.results.map((r) => r.number)).toEqual([1])
