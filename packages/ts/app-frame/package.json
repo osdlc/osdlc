@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/app-frame",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "description": "A Nuxt layer for an app's window chrome: sidebar, top bar, command palette and panes, plus registries for modules, commands, settings, context menus and deep links, keybindings with context keys, and detachable panel windows. Built on @osdlc/ui and @osdlc/panes-vue.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
