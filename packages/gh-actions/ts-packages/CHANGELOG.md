@@ -12,6 +12,14 @@
   such as osdlc/models, can call it. `ts-checks: false` skips the build and
   `package-checks ts`; `package-globs` names the package folders the pack job
   checks are on npm, in place of the `tsDir` of package-checks.json.
+- The `verify` leg on `main-node` and the first OS also runs each package's
+  `coverage` script, so the log shows its coverage summary. It only reports:
+  a failure there does not fail the job.
+- On a pull request, the same leg runs `package-checks ts-api` on the picked
+  packages: a package on npm whose public API breaks fails unless a
+  changeset gives it the breaking bump and has a `**Breaking:**` line. With
+  an @osdlc/package-checks of 0.11.0 or before the step only warns;
+  `ts-api: false` turns it off.
 - `test.sh` checks the release workflow's "not on npm yet" step, and
   `ts-packages-test.yml` runs it on pull requests that touch it.
 - `ts-packages-release.yml` publishes the versions not on npm yet on every

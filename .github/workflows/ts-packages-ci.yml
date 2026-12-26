@@ -15,10 +15,13 @@
 # `verify` runs a matrix of `os` and `node`. Each leg installs, builds the
 # picked packages and their workspace dependencies, then runs their
 # typecheck, check:extra, test, smoke, lint and format:check scripts, each
-# only where a package defines it. The `main-node` legs also pack the picked
+# only where a package defines it. The `main-node` leg on the first OS also
+# runs each package's `coverage` script, which only reports. The `main-node` legs also pack the picked
 # packages and run publint and attw over them (`package-checks ts`), and the
 # `main-node` leg on the first OS regenerates the TypeScript-referenced
-# conformance suites and fails if one changes. The `verify` jobs always run
+# conformance suites and fails if one changes. On a pull request that leg
+# also fails a package on npm whose public API breaks without a breaking
+# changeset (`package-checks ts-api`), unless `ts-api` is false. The `verify` jobs always run
 # and report, so a ruleset can require them; only their steps narrow.
 #
 # Every action is pinned to a commit SHA; the comment names its release.
@@ -56,6 +59,14 @@ on:
         description: Shell run in `changes` after the install, for checks of the repository itself.
         type: string
         default: ''
+      ts-api:
+        description: >-
+          On a pull request, fail a picked package on npm whose public API
+          breaks without a breaking changeset (`package-checks ts-api`). With an
+          @osdlc/package-checks of 0.11.0 or before, which lacks it, the step
+          only warns.
+        type: boolean
+        default: true
     outputs:
       packages:
         description: JSON array of the picked package folders.
@@ -228,6 +239,14 @@ jobs:
         if: env.PICKED == 'true'
         run: pnpm $FILTER --workspace-concurrency=1 --no-bail --if-present run test
 
+      # Prints each package's coverage summary, where it has a `coverage`
+      # script. It only reports: tests run slower under coverage and may time
+      # out, and `test` above already gates.
+      - name: Coverage summary
+        if: env.PICKED == 'true' && env.MAIN == 'true' && env.FIRST == 'true'
+        continue-on-error: true
+        run: pnpm $FILTER --workspace-concurrency=1 --no-bail --if-present run coverage
+
       - name: Smoke the built packages under Node
         if: env.PICKED == 'true'
         run: pnpm $FILTER --if-present run smoke
@@ -246,3 +265,21 @@ jobs:
       - name: Pack, publint, attw
         if: env.PICKED == 'true' && env.MAIN == 'true'
         run: pnpm exec package-checks ts $DIRS
+
+      # A pull request that breaks the API of a package on npm needs a
+      # changeset with the breaking bump and a `**Breaking:**` line. The check
+      # compares the built declarations with the latest release's, which read
+      # the same on every runner, so one leg runs it. It reads the changesets
+      # in the checkout, so it needs no history.
+      - name: Breaking API changes have a breaking changeset
+        if: inputs.ts-api && github.event_name == 'pull_request' && env.PICKED == 'true' && env.MAIN == 'true' && env.FIRST == 'true'
+        run: |
+          # The caller's lockfile picks the version of package-checks.
+          usage="$(pnpm exec package-checks 2>&1 || true)"
+          # Only a usage text without the command says it is missing; anything
+          # else, such as a package-checks that cannot start, fails below.
+          if [[ "$usage" == *'usage: package-checks'* && "$usage" != *'package-checks ts-api'* ]]; then
+            echo "::warning::This @osdlc/package-checks has no ts-api command, so breaking API changes were not checked. Update it, or set ts-api: false."
+            exit 0
+          fi
+          pnpm exec package-checks ts-api $DIRS

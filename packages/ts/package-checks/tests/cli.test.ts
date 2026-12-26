@@ -57,6 +57,20 @@ test('config prints one setting, with the default filled in', async () => {
   }
 })
 
+test('ts-api checks the packages the settings name', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'package-checks-cli-'))
+  try {
+    const lib = join(root, 'libs', 'a')
+    mkdirSync(lib, { recursive: true })
+    writeFileSync(join(root, 'package-checks.json'), JSON.stringify({ tsDir: 'libs' }))
+    writeFileSync(join(lib, 'package.json'), JSON.stringify({ name: '@x/a', private: true }))
+    assert.equal(await main(['ts-api'], root), 0)
+    assert.match(out, /\| @x\/a \| - \| - \| skipped: private \|/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('rust checks the workspace the settings name', async () => {
   const root = mkdtempSync(join(tmpdir(), 'package-checks-cli-'))
   try {

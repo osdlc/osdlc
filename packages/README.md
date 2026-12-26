@@ -477,8 +477,9 @@ Developed here, in this repository:
   and runs their generators; any repository with the same layout can use it)
 - `packages/ts/package-checks` (`@osdlc/package-checks` on npm, the
   `package-checks` command: the TypeScript and Rust package shape, the
-  packed tarball in a clean consumer, breaking changes and crate versions, the
-  packages a pull request affects, and staging a new package on npm;
+  packed tarball in a clean consumer, breaking changes to crates and to
+  TypeScript packages, the packages a pull request affects, and staging a
+  new package on npm;
   `package-checks.json` holds a repository's own settings)
 - `packages/ts/ref-lease` (`@osdlc/ref-lease` on npm, compare-and-swap leases
   on git refs: create, replace and delete a ref at any git remote only if it
@@ -524,6 +525,14 @@ requests here.
    `Security:`. A summary without one goes under Changed. Start a breaking
    change's summary with `**Breaking:**`, before or after the group:
    `**Breaking:** Removed: the --old flag.`
+   A breaking change takes a minor bump before 1.0 and a major bump from
+   1.0. On a pull request, `package-checks ts-api` in the `verify` job
+   compares each changed package's built type declarations with its latest
+   release on npm, and fails when an export, entry point or property is
+   removed, a property becomes required, or a function needs more arguments
+   or takes fewer, unless a changeset gives the package that bump and has a
+   `**Breaking:**` line. It does not compare the types themselves, so
+   reviewers still check.
    Do not edit `version` or `CHANGELOG.md` by hand, except for a library's
    [first release](#publishing-a-new-library-for-the-first-time) and when an
    implementation skips versions to catch up (see

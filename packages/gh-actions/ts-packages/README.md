@@ -14,8 +14,9 @@ The checks themselves are two npm packages, which the calling repository
 installs as root devDependencies, so its lockfile pins their versions:
 
 - [`@osdlc/package-checks`](../../ts/package-checks/): `package-checks
-affected` picks the packages, and `package-checks ts` packs them and runs
-  publint and attw.
+affected` picks the packages, `package-checks ts` packs them and runs
+  publint and attw, and `package-checks ts-api` checks that a breaking API
+  change has a breaking changeset.
 - [`@osdlc/conformance-suites`](../../ts/conformance-suites/): `conformance-suites check` checks
   the suites, and `--regenerate` reruns their generators.
 
@@ -83,6 +84,13 @@ The checks report as `packages / changes` and
 `<calling job> / <job>`. A ruleset requires the `verify` ones by those names.
 They always run and report; only their steps narrow.
 
+The `main-node` leg on the first OS also runs each picked package's
+`coverage` script, so its log shows the coverage summary. That step only
+reports: it never fails the job. On a pull request
+the same leg runs `package-checks ts-api`, which fails a picked package on
+npm whose public API breaks without a changeset that gives it the breaking
+bump and has a `**Breaking:**` line.
+
 | Input           | Default                             | Meaning                                                                                               |
 | --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                               |
@@ -91,6 +99,7 @@ They always run and report; only their steps narrow.
 | `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                          |
 | `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them. |
 | `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                          |
+| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks after 0.11.0).                          |
 
 Outputs, for jobs of the caller's own that run on the picked packages:
 `packages` (JSON array of folders), `filter` and `build` (pnpm `--filter`
