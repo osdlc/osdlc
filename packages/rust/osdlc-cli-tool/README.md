@@ -193,6 +193,11 @@ say what failed:
 takes the stream's lock for that write, so a worker thread or a dependency's
 logger can print too.
 
+`ctx.env` and `ctx.vars` hold only variables whose name and value are UTF-8. To
+start a child process with the same environment, pass on `ctx.vars_os()`, which
+leaves none out: `Command::new("git").env_clear().envs(ctx.vars_os())`. One
+variable that may not be UTF-8, such as a path, is `ctx.env_os("NAME")`.
+
 A test runs the same app in process with `cli_tool::testing::run_app` and
 gets back stdout, stderr and the exit code; see [Testing](#testing).
 
@@ -357,7 +362,7 @@ one line. Both are experimental.
 | `@osdlc/cli-tool` | Rust twin |
 |---|---|
 | `io.ts` `CliIo`, `captureIo` | ported: `Io`, `CapturedIo` |
-| `io.ts` `CliContext`, `processContext`, `captureContext` | ported: `Context` (cwd, env lookup, every variable that is UTF-8 through `vars()`, stdout-is-terminal) |
+| `io.ts` `CliContext`, `processContext`, `captureContext` | ported: `Context` (cwd, env lookup, every variable that is UTF-8 through `vars()` and every variable at all through `vars_os()`, stdout-is-terminal) |
 | `exit.ts` | ported: `Exit`, `DOMAIN_EXIT_*`, `is_domain_exit` |
 | `failure.ts` table, `EXIT_FAILURE`, `exitCodeFor`, `renderFailure`, `renderError` | ported: `FailureClass`, `EXIT_*`, `Failure`, `render_error` |
 | `safe.ts` | ported: `safe`, `safe_line`, `reveal`, `reveal_line` |

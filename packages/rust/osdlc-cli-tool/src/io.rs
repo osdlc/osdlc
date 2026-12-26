@@ -9,6 +9,7 @@
 //! return values.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
@@ -67,6 +68,8 @@ pub struct Context<'a> {
     /// The directory relative paths resolve against.
     pub cwd: PathBuf,
     env: BTreeMap<String, String>,
+    /// The variables whose name or value is not UTF-8, which `env` cannot hold.
+    env_not_utf8: BTreeMap<OsString, OsString>,
     /// Whether stdout is a terminal.
     pub stdout_is_terminal: bool,
 }
@@ -79,26 +82,23 @@ impl<'a> Context<'a> {
             io: Io { out, err },
             cwd: PathBuf::from("."),
             env: BTreeMap::new(),
+            env_not_utf8: BTreeMap::new(),
             stdout_is_terminal: false,
         }
     }
 
     /// The real ambient context: this process's directory and environment, and
     /// whether its stdout is a terminal. A variable whose name or value is not
-    /// UTF-8 is left out, and the directory is `.` when the process's cannot
-    /// be read. Pass the process's streams, not locked (see
+    /// UTF-8 is only in [`vars_os`](Self::vars_os) and
+    /// [`env_os`](Self::env_os), and the directory is `.` when the process's
+    /// cannot be read. Pass the process's streams, not locked (see
     /// [`run_main`](crate::run_main)); this is the only constructor that reads
     /// the process.
     pub fn from_process(out: &'a mut dyn Write, err: &'a mut dyn Write) -> Self {
-        let env = std::env::vars_os()
-            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-            .collect();
-        Self {
-            io: Io { out, err },
-            cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-            env,
-            stdout_is_terminal: io::stdout().is_terminal(),
-        }
+        Self::new(out, err)
+            .with_cwd(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .with_env_os(std::env::vars_os())
+            .with_terminal(io::stdout().is_terminal())
     }
 
     /// This context with `cwd` as its working directory.
@@ -119,6 +119,38 @@ impl<'a> Context<'a> {
             .into_iter()
             .map(|(k, v)| (k.into(), v.into()))
             .collect();
+        self.env_not_utf8.clear();
+        self
+    }
+
+    /// This context with exactly these environment variables, which need not be
+    /// UTF-8. [`env`](Self::env) and [`vars`](Self::vars) see those whose name
+    /// and value are; [`env_os`](Self::env_os) and [`vars_os`](Self::vars_os)
+    /// see them all.
+    #[must_use]
+    pub fn with_env_os<K, V>(mut self, vars: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<OsString>,
+        V: Into<OsString>,
+    {
+        // One map first, so a name given twice keeps its last value whichever
+        // of the two maps that value belongs in.
+        let all: BTreeMap<OsString, OsString> = vars
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        self.env.clear();
+        self.env_not_utf8.clear();
+        for (key, value) in all {
+            match (key.to_str(), value.to_str()) {
+                (Some(k), Some(v)) => {
+                    self.env.insert(k.to_owned(), v.to_owned());
+                }
+                _ => {
+                    self.env_not_utf8.insert(key, value);
+                }
+            }
+        }
         self
     }
 
@@ -129,14 +161,34 @@ impl<'a> Context<'a> {
         self
     }
 
-    /// The value of environment variable `key`, if set.
+    /// The value of environment variable `key`, if set. `None` too when its
+    /// value is not UTF-8; [`env_os`](Self::env_os) has it.
     pub fn env(&self, key: &str) -> Option<&str> {
         self.env.get(key).map(String::as_str)
     }
 
-    /// Every environment variable this context holds, by name.
+    /// The value of environment variable `key`, if set, UTF-8 or not.
+    pub fn env_os(&self, key: impl AsRef<OsStr>) -> Option<&OsStr> {
+        let key = key.as_ref();
+        key.to_str()
+            .and_then(|k| self.env.get(k))
+            .map(OsStr::new)
+            .or_else(|| self.env_not_utf8.get(key).map(OsString::as_os_str))
+    }
+
+    /// Every environment variable this context holds whose name and value are
+    /// UTF-8, by name. To pass the environment on to a child process, use
+    /// [`vars_os`](Self::vars_os), which leaves none out.
     pub fn vars(&self) -> &BTreeMap<String, String> {
         &self.env
+    }
+
+    /// Every environment variable this context holds, UTF-8 or not: what a
+    /// child process should be given. In no particular order.
+    pub fn vars_os(&self) -> impl Iterator<Item = (&OsStr, &OsStr)> {
+        let utf8 = self.env.iter().map(|(k, v)| (OsStr::new(k), OsStr::new(v)));
+        let rest = self.env_not_utf8.iter();
+        utf8.chain(rest.map(|(k, v)| (k.as_os_str(), v.as_os_str())))
     }
 }
 
@@ -178,6 +230,53 @@ mod tests {
         assert_eq!(names, [("A", "1"), ("B", "2")]);
         let mut d = CapturedIo::default();
         assert!(Context::new(&mut d.out, &mut d.err).vars().is_empty());
+    }
+
+    #[test]
+    fn os_reads_see_utf8_variables_too() {
+        let mut c = CapturedIo::default();
+        let ctx = Context::new(&mut c.out, &mut c.err).with_env([("A", "1")]);
+        assert_eq!(ctx.env_os("A"), Some(OsStr::new("1")));
+        assert_eq!(ctx.env_os("B"), None);
+        let all: Vec<_> = ctx.vars_os().collect();
+        assert_eq!(all, [(OsStr::new("A"), OsStr::new("1"))]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_variable_that_is_not_utf8_is_kept_for_os_reads_only() {
+        use std::os::unix::ffi::OsStrExt;
+        let bad = OsStr::from_bytes(b"caf\xe9");
+        let mut c = CapturedIo::default();
+        let ctx = Context::new(&mut c.out, &mut c.err).with_env_os([
+            (OsStr::new("GOOD"), OsStr::new("1")),
+            (OsStr::new("VALUE"), bad),
+            (bad, OsStr::new("name")),
+        ]);
+        assert_eq!(ctx.vars().len(), 1);
+        assert_eq!(ctx.env("GOOD"), Some("1"));
+        assert_eq!(ctx.env("VALUE"), None);
+        assert_eq!(ctx.env_os("VALUE"), Some(bad));
+        assert_eq!(ctx.env_os(bad), Some(OsStr::new("name")));
+        let mut names: Vec<_> = ctx.vars_os().map(|(k, _)| k).collect();
+        names.sort();
+        assert_eq!(names, [OsStr::new("GOOD"), OsStr::new("VALUE"), bad]);
+        // `with_env` sets exactly what it is given, so nothing is left over.
+        let ctx = ctx.with_env([("A", "1")]);
+        assert_eq!(ctx.vars_os().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_given_twice_keeps_its_last_value() {
+        use std::os::unix::ffi::OsStrExt;
+        let bad = OsStr::from_bytes(b"\xff");
+        let mut c = CapturedIo::default();
+        let ctx = Context::new(&mut c.out, &mut c.err)
+            .with_env_os([(OsStr::new("K"), OsStr::new("1")), (OsStr::new("K"), bad)]);
+        assert_eq!(ctx.env("K"), None);
+        assert_eq!(ctx.env_os("K"), Some(bad));
+        assert_eq!(ctx.vars_os().count(), 1);
     }
 
     #[test]

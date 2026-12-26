@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ProgramRunner`, a `CommandRunner` whose first argument is the program, for a
+  host that runs programs known only at each call.
+
 ## [0.16.4](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.3...command-seam/v0.16.4) - 2026-12-25
 
 ### Other
