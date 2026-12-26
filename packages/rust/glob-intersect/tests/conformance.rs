@@ -36,6 +36,7 @@ const SUITE_KEYS: &[&str] = &["family", "reference", "referenceVersion", "sectio
 /// The suite's sections, exactly: one missing from the suite fails as surely as
 /// one this crate does not know.
 const SECTIONS: &[&str] = &[
+    "contains",
     "fs_files_in_scope",
     "fs_resolve_intersection",
     "intersects",
@@ -88,6 +89,7 @@ fn shape(section: &str) -> Option<Shape> {
         },
         "segments_intersects" | "segments_witness" | "intersects" | "witness" => pure(&["a", "b"]),
         "segments_matches" => pure(&["path", "pattern"]),
+        "contains" => pure(&["outer", "inner"]),
         "matches" | "which_match" => pure(&["path", "patterns"]),
         "overlapping" => pure(&["query", "candidates"]),
         "registry_applicable_to" => pure(&["entries", "scope"]),
@@ -273,6 +275,17 @@ fn run_pure(section: &str, input: &Json) -> Result<Json, Error> {
             match glob_intersect::witness(&patterns(input, "a"), &patterns(input, "b"), opts)? {
                 Some(w) => Json::String(w),
                 None => Json::Null,
+            }
+        }
+        "contains" => {
+            let got = glob_intersect::contains(
+                &patterns(input, "outer"),
+                &patterns(input, "inner"),
+                opts,
+            )?;
+            match got.witness() {
+                None => json!({ "holds": true }),
+                Some(w) => json!({ "holds": false, "witness": w }),
             }
         }
         "registry_applicable_to" => {

@@ -25,7 +25,8 @@
 import * as segments from './segments/index.ts'
 import type { Options, SegmentPattern } from './segments/index.ts'
 import { assertSupported } from './segments/automaton.ts'
-import { search } from './segments/product.ts'
+import { missedPath } from './segments/containment.ts'
+import { buildSeqNFA, search } from './segments/product.ts'
 import { IntersectError } from './errors.ts'
 import { describe, literal, parse } from './parse.ts'
 
@@ -41,6 +42,13 @@ export { parse } from './parse.ts'
  * array matches the union of its patterns.
  */
 export type Patterns = string | readonly string[]
+
+/**
+ * What {@link contains} found: every path is held, or `witness` is one path the
+ * inner set matches and the outer set does not.
+ */
+export type Containment =
+  { readonly holds: true } | { readonly holds: false; readonly witness: string }
 
 /**
  * A compiled set of patterns, for testing one scope against many paths or
@@ -63,10 +71,21 @@ export interface Matcher {
   overlapping(candidates: Patterns): string[]
   /** An example path common to this set and `other`, or `null`. */
   witness(other: Patterns | Matcher): string | null
+  /** Does this set match every path `inner` matches? If not, a path it misses. See {@link contains}. */
+  contains(inner: Patterns | Matcher): Containment
 }
 
 /** The separator used to join a witness's segments into a path. */
 const WITNESS_SEPARATOR = '/'
+
+/**
+ * The path string `parse` reads back as `segments`. It drops one trailing
+ * separator, so a path whose last segment is empty takes one more: `a//`.
+ */
+function spell(segments: SegmentPattern): string {
+  const path = segments.join(WITNESS_SEPARATOR)
+  return segments.length > 1 && segments.at(-1) === '' ? path + WITNESS_SEPARATOR : path
+}
 
 /** Check `patterns` is a string or an array of strings, and return it as an array. */
 function asList(patterns: unknown): readonly string[] {
@@ -162,6 +181,15 @@ export function compile(patterns: Patterns, opts?: Options): Matcher {
         }
       }
       return null
+    },
+    contains(inner: Patterns | Matcher): Containment {
+      const inners = parseOther(inner)
+      const outers = parsed.map((p) => buildSeqNFA(p, opts))
+      for (const p of inners) {
+        const missed = missedPath(outers, buildSeqNFA(p, opts), opts)
+        if (missed !== null) return { holds: false, witness: spell(missed) }
+      }
+      return { holds: true }
     },
   }
 }
@@ -297,4 +325,41 @@ export function overlapping(query: Patterns, candidates: Patterns, opts?: Option
  */
 export function witness(a: Patterns, b: Patterns, opts?: Options): string | null {
   return compile(a, opts).witness(b)
+}
+
+/**
+ * Does `outer` match every path that `inner` matches? If not, `witness` is a
+ * path it misses. Use it to rank a narrow scope under a wide one, or to check
+ * that a claim stays inside what was granted.
+ *
+ * @param outer - The patterns that should hold the others ({@link Patterns}). An
+ * array is read as a union, so `["a/*.ts", "a/*.js"]` holds `a/*.{ts,js}`.
+ * @param inner - The patterns that should be held ({@link Patterns}).
+ * @param opts - Matching options ({@link Options}). Defaults apply when omitted.
+ * @returns `{ holds: true }`, or `{ holds: false, witness }`.
+ * @throws {@link IntersectError} for unsupported syntax or a bad argument, and with
+ * code `PATTERN_TOO_COMPLEX` when the answer would take too much work.
+ * @remarks The answer is exact: it holds when no path matches `inner` and not
+ * `outer`, as {@link matches} reads both. A string with half of a surrogate
+ * pair in it is not counted as a path. The witness comes from the first
+ * pattern of `inner` that is not held, and has the fewest segments it can.
+ *
+ * Nothing here looks at the disk, so a path is not known to be a file or a
+ * folder. `src/**` matches the path `src` too, so `src/**\/*` does not hold it,
+ * and the witness is `src`, the folder's own path. To ask only about what is
+ * under the folder, write the inner pattern as `src/**\/*`. `src/`
+ * is the same path as `src`.
+ *
+ * `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
+ * witness is `src//`. A segment of a witness is empty only when no other
+ * segment does the same there.
+ * @example
+ * ```ts
+ * contains("src/**", "src/api/*.ts");              // { holds: true }
+ * contains("src/api/**", "src/*.ts");              // { holds: false, witness: "src/a.ts" }
+ * contains(["a/*.ts", "a/*.js"], "a/*.{ts,js}");   // { holds: true }
+ * ```
+ */
+export function contains(outer: Patterns, inner: Patterns, opts?: Options): Containment {
+  return compile(outer, opts).contains(inner)
 }

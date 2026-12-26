@@ -73,5 +73,5 @@ intersects("a/**/b", "a/b", { globstarMatchesZero: true });
 | `a/**/b` | `a/b` | `{ globstarMatchesZero: true }` | `true` | `**` matches zero segments |
 
 Negating a whole pattern (`!pat`, or gitignore re-includes) is not supported. It would need
-the complement of a pattern's set of paths, which pairwise comparison cannot give. Negating a
-class, `[!abc]`, works, since it applies to one character, not the whole pattern.
+the complement of a pattern's set of paths, written as a pattern. `contains` works out only as much
+of that complement as it needs to answer. Negating a class, `[!abc]`, works, since it applies to one character, not the whole pattern.

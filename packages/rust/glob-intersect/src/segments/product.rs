@@ -20,9 +20,9 @@ use crate::{Error, Options};
 /// An edge that eats one input segment matching `matcher` (an index into the
 /// NFA's matcher arena — `**`'s two edges deliberately share one matcher).
 #[derive(Debug, Clone, Copy)]
-struct ConsumeEdge {
-    matcher: usize,
-    to: usize,
+pub(super) struct ConsumeEdge {
+    pub(super) matcher: usize,
+    pub(super) to: usize,
 }
 
 /// A pattern as a sequence NFA over path segments. `eps` are free moves;
@@ -33,13 +33,13 @@ struct ConsumeEdge {
 /// `globstar_matches_zero`) are part of it.
 #[derive(Debug, Clone)]
 pub(crate) struct SeqNfa {
-    eps: Vec<Vec<usize>>,
-    consume: Vec<Vec<ConsumeEdge>>,
-    accept: Vec<bool>,
+    pub(super) eps: Vec<Vec<usize>>,
+    pub(super) consume: Vec<Vec<ConsumeEdge>>,
+    pub(super) accept: Vec<bool>,
     /// The epsilon closure of every state, computed once in `build`.
-    closures: Vec<Vec<usize>>,
-    start: usize,
-    matchers: Vec<SegmentMatcher>,
+    pub(super) closures: Vec<Vec<usize>>,
+    pub(super) start: usize,
+    pub(super) matchers: Vec<SegmentMatcher>,
 }
 
 impl SeqNfa {

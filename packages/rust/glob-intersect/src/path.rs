@@ -53,6 +53,16 @@ fn split_path(path: &str) -> Vec<&str> {
     segs
 }
 
+/// The path string [`parse`] reads back as `segments`. It drops one trailing
+/// separator, so a path whose last segment is empty takes one more: `a//`.
+fn spell(segments: &[String]) -> String {
+    let mut path = segments.join(SEPARATOR);
+    if segments.len() > 1 && segments.last().is_some_and(String::is_empty) {
+        path.push_str(SEPARATOR);
+    }
+    path
+}
+
 fn as_strs(segs: &[String]) -> Vec<&str> {
     segs.iter().map(String::as_str).collect()
 }
@@ -60,6 +70,30 @@ fn as_strs(segs: &[String]) -> Vec<&str> {
 /// Do two compiled patterns share a path?
 fn overlap(a: &SeqNfa, b: &SeqNfa, opts: Options) -> bool {
     segments::search_nfas(a, b, &opts, false).is_some()
+}
+
+/// What [`contains`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Containment {
+    /// The outer set matches every path the inner set matches.
+    Holds,
+    /// It does not. This path matches the inner set and not the outer one.
+    Not(String),
+}
+
+impl Containment {
+    /// Whether the answer is [`Containment::Holds`].
+    pub fn holds(&self) -> bool {
+        matches!(self, Self::Holds)
+    }
+
+    /// The path the outer set misses, or `None` when it holds the inner set.
+    pub fn witness(&self) -> Option<&str> {
+        match self {
+            Self::Holds => None,
+            Self::Not(path) => Some(path),
+        }
+    }
 }
 
 /// A compiled pattern-set for amortized queries against many paths/patterns.
@@ -180,6 +214,24 @@ impl Matcher {
             }
         }
         Ok(None)
+    }
+
+    /// Does this set match every path `inner` matches? If not, a path it misses.
+    /// See [`contains`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnsupportedSyntax`] or [`Error::PatternTooDeep`] from `inner`, and
+    /// [`Error::PatternTooComplex`] when the answer would take too much work.
+    pub fn contains<P: AsRef<str>>(&self, inner: &[P]) -> Result<Containment, Error> {
+        let inners = compile_patterns(inner, self.opts)?;
+        for p in &inners {
+            let missed = segments::missed_path(&self.compiled, p, &self.opts)?;
+            if let Some(path) = missed {
+                return Ok(Containment::Not(spell(&path)));
+            }
+        }
+        Ok(Containment::Holds)
     }
 }
 
@@ -351,6 +403,48 @@ pub fn witness<A: AsRef<str>, B: AsRef<str>>(
     opts: Options,
 ) -> Result<Option<String>, Error> {
     Matcher::new(a, opts)?.witness(b)
+}
+
+/// Does `outer` match every path that `inner` matches? If not,
+/// [`Containment::Not`] gives a path it misses. Use it to rank a narrow scope
+/// under a wide one, or to check that a claim stays inside what was granted.
+///
+/// `outer` is read as a union, so `["a/*.ts", "a/*.js"]` holds `a/*.{ts,js}`.
+/// The answer is exact: it holds when no path matches `inner` and not `outer`, as
+/// [`matches()`] reads both. The witness comes from the first pattern of `inner`
+/// that is not held, and has the fewest segments it can.
+///
+/// Nothing here looks at the disk, so a path is not known to be a file or a
+/// folder. `src/**` matches the path `src` too, so `src/**/*` does not hold it,
+/// and the witness is `src`, the folder's own path. To ask only about what is
+/// under the folder, write the inner pattern as `src/**/*`. `src/`
+/// is the same path as `src`.
+///
+/// `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
+/// witness is `src//`. A segment of a witness is empty only when no other
+/// segment does the same there.
+///
+/// # Errors
+///
+/// As [`intersects`], and [`Error::PatternTooComplex`] when the answer would take
+/// too much work.
+///
+/// ```
+/// use glob_intersect::{Containment, Options, contains};
+///
+/// let o = Options::default();
+/// assert!(contains(&["src/**"], &["src/api/*.ts"], o)?.holds());
+/// assert!(contains(&["a/*.ts", "a/*.js"], &["a/*.{ts,js}"], o)?.holds());
+/// assert_eq!(contains(&["src/api/**"], &["src/*.ts"], o)?.witness(), Some("src/a.ts"));
+/// assert_eq!(contains(&["src/**/*"], &["src/**"], o)?, Containment::Not("src".to_string()));
+/// # Ok::<(), glob_intersect::Error>(())
+/// ```
+pub fn contains<O: AsRef<str>, I: AsRef<str>>(
+    outer: &[O],
+    inner: &[I],
+    opts: Options,
+) -> Result<Containment, Error> {
+    Matcher::new(outer, opts)?.contains(inner)
 }
 
 /// The route the `matches` family took before it ran a compiled pattern over
