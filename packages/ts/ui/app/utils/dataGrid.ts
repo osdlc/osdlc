@@ -36,13 +36,30 @@ export interface DsGridRow {
   cells: Record<string, DsGridValue>
   /**
    * Rows sharing a `group` render under one group header, in first-seen order.
-   * Once any row has one, the rows without one form a group headed `—`.
+   * Once any row has one, the rows without one form a group headed `—`. The
+   * header shows this text unless the grid's `groups` gives the group a label.
    */
   group?: string
   /** A problem with the whole row, e.g. a ragged CSV record. */
   issue?: string
   /** Problems with single cells, by column id. */
   cellIssues?: Record<string, string>
+}
+
+/** One value worked out from a column, such as its sum. The host works it out; the grid draws it. */
+export interface DsGridSummary {
+  /** What the value is, shown in front of it: `Sum`, `Average`. */
+  name: string
+  /** Formatted as a cell is, a number with its column's digit grouping. An empty value shows as `—`. */
+  value: DsGridValue
+}
+
+/** What the grid shows in one group's header, besides its row count. */
+export interface DsGridGroup {
+  /** The header's text. Defaults to the group's key; two groups may share one. */
+  label?: string
+  /** The group's own summaries, by column id. */
+  summaries?: Record<string, DsGridSummary>
 }
 
 export interface DsGridSort {
