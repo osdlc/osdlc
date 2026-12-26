@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.21.10] - 2026-12-26
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/agent-seat@0.17.0
+
 ## [0.21.9] - 2026-12-25
 
 ### Changed
