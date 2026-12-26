@@ -1,0 +1,10 @@
+{
+  // Typechecks the source, tests and examples with vue-tsc, which reads the
+  // single-file components. The build has its own include.
+  "extends": "@osdlc/tsconfig/vue",
+  "compilerOptions": {
+    "types": ["node"],
+    "noUnusedParameters": true
+  },
+  "include": ["src", "tests", "examples", "vitest.config.ts"]
+}

@@ -398,6 +398,10 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/code-editor` (`@osdlc/code-editor`, not on npm yet: a CodeMirror 6
+  editor for one file's text, with a grammar picked by file extension and loaded
+  on demand and unified diff lines; a core with no framework and a Vue 3
+  component at `./vue`; themed through `--ds-*` variables)
 - `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit` on npm, set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
