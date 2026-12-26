@@ -530,11 +530,11 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
           err(`'${w}' is not a property of ${r.name}`)
           continue
         }
-        // A record has no ref encoding of its own, so a ref's value may be in any,
-        // with a project or without.
+        // A record has no ref encoding of its own, so a ref's value may be in any, with a project or
+        // without. The plain id comes first, because the first form's issue is the one reported.
         const forms: Pick<DocumentSpec, 'links' | 'crossProject'>[] = document
           ? [document]
-          : LINKS.map((links) => ({ links, crossProject: true }))
+          : [false, true].flatMap((crossProject) => LINKS.map((links) => ({ links, crossProject })))
         for (const v of Array.isArray(want) ? want : [want]) {
           const found = forms.map((f) => valueIssues(ir, p, v, f.links ?? 'id', f.crossProject)[0])
           const issue = found.includes(undefined) ? undefined : found[0]

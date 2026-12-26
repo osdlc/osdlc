@@ -141,11 +141,15 @@ records:
       note: { type: string }
     rules:
       - requiredWhen: { prop: note, where: { driver: '${value}' } }
-`).errors.map((e) => e.path)
+`).errors
     expect(rule('[[trailhead:DR-0001]]')).toEqual([])
     expect(rule('[[DR-0001]]')).toEqual([])
-    expect(rule('[[trailhead:C-0001]]')).toEqual([
-      'records.Holder.rules.0.requiredWhen.where.driver',
+    // The message quotes the plain id's pattern, not the longer one with a project.
+    expect(rule('[[trailhead:C-0001]]')).toMatchObject([
+      {
+        path: 'records.Holder.rules.0.requiredWhen.where.driver',
+        message: expect.stringContaining('(^DR-[0-9]{4}$)'),
+      },
     ])
   })
 
