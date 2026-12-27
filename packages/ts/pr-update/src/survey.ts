@@ -72,7 +72,7 @@ import { chooseStrategy, type Strategy } from './strategy.ts'
 import { trackingRef } from './tracking-ref.ts'
 import { targetGitOptions } from './update/execute.ts'
 import type { PrUpdateConfig } from './config.ts'
-import type { CheckoutSource, FoundCheckout, Ports } from './ports.ts'
+import type { CheckoutSource, FoundCheckout, Locate, Ports, UpdatePorts } from './ports.ts'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -697,7 +697,7 @@ export function resolveTargets(
   localRepo: string | null,
   localPath: string,
   selected: readonly string[],
-  locate: Ports['locate'],
+  locate: Locate,
   opts: ResolveTargetsOptions = {},
 ): RepoTarget[] {
   const remote = opts.remote ?? 'origin'
@@ -748,22 +748,18 @@ export function resolveTargets(
       ...(port === undefined ? {} : { port: Number(port) }),
     })
     out.push(
-      checkout === null
-        ? { repo, host, path: null, source: null, remote, found: null, github }
-        : typeof checkout === 'string'
-          ? { repo, host, path: checkout, source: 'located', remote, found: null, github }
-          : {
-              repo,
-              host,
-              path: checkout.path,
-              source: checkout.source,
-              remote: checkout.remote,
-              found: checkout,
-              github,
-            },
+      servedFrom({ repo, host, path: null, source: null, remote, found: null, github }, checkout),
     )
   }
   return out
+}
+
+/** `t`, a target with no checkout, served from what `locate` answered for it. */
+function servedFrom(t: RepoTarget, checkout: ReturnType<Locate>): RepoTarget {
+  if (checkout === null) return t
+  if (typeof checkout === 'string') return { ...t, path: checkout, source: 'located' }
+  const { path, source, remote } = checkout
+  return { ...t, path, source, remote, found: checkout }
 }
 
 // ---------------------------------------------------------------------------
@@ -1054,6 +1050,33 @@ export function surveyTargets(
   }
 }
 
+/**
+ * {@link surveyTargets} for a `locate` that may return a promise. The targets are resolved first,
+ * so a `--repo` that is refused is refused before `locate` is asked anything; then `locate` is
+ * asked about each in turn.
+ */
+export async function locatedTargets(
+  args: Pick<SurveyArgs, 'remote' | 'repo'>,
+  env: Omit<Parameters<typeof surveyTargets>[1], 'ports'> & { ports: Pick<UpdatePorts, 'locate'> },
+): Promise<ResolvedTargets> {
+  const asks = new Map<string, () => ReturnType<UpdatePorts['locate']>>()
+  const resolved = surveyTargets(args, {
+    ...env,
+    ports: {
+      locate: (repo, target) => {
+        asks.set(repo, () => env.ports.locate(repo, target))
+        return null
+      },
+    },
+  })
+  const targets: RepoTarget[] = []
+  for (const t of resolved.targets) {
+    const ask = asks.get(t.repo)
+    targets.push(ask === undefined ? t : servedFrom(t, await ask()))
+  }
+  return { ...resolved, targets }
+}
+
 /** `host`, with the port of `url` when that is an `http(s)` URL on a port other than its scheme's. */
 function withWebPort(host: string, url: string | null): string {
   const web = url === null ? undefined : /^(https?):\/\//i.exec(url)?.[1]?.toLowerCase()
@@ -1070,21 +1093,20 @@ function withWebPort(host: string, url: string | null): string {
  * the survey plus an apply step, and this function keeps that true.
  */
 export function runSurvey(args: SurveyArgs, env: SurveyEnv): SurveyReport {
-  return surveyWithTargets(args, env).report
+  return surveyWithTargets(args, env, surveyTargets(args, env)).report
 }
 
 /**
  * {@link runSurvey}, with the targets it resolved. `update` reads them to know
  * which checkout each target's PRs are updated in, so every target is
  * resolved, and located, once per run. `resolved` is {@link surveyTargets}'
- * answer when the caller has it already (`update --apply` clones between the
- * two), so nothing is located twice. A clone found gone after it was read
+ * answer (`update --apply` clones between the two). A clone found gone after it was read
  * ({@link ManagedClones.use}) comes back with no path and its `unserved` reason.
  */
 export function surveyWithTargets(
   args: SurveyArgs,
-  env: SurveyEnv,
-  resolved: ResolvedTargets = surveyTargets(args, env),
+  env: Omit<SurveyEnv, 'ports'>,
+  resolved: ResolvedTargets,
 ): { report: SurveyReport; targets: RepoTarget[] } {
   const { cfg } = env
   const { codeHostHost, targets } = resolved

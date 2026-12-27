@@ -29,7 +29,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 
 import { processStartedAt } from '@osdlc/file-lock'
-import { Git } from '@osdlc/typed-git'
+import { AsyncGit, Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
@@ -43,6 +43,7 @@ import type { Generator, PushPreview, Repair, RepairRequest, RepairResult } from
 import { toResult } from '../src/update.ts'
 import { NothingDetectedError } from '../src/detect.ts'
 import { claimProcessLock } from '../src/process-lock.ts'
+import { runTreeLive } from '../src/run-trees.ts'
 import { takeRerere } from '../src/update/rerere.ts'
 import { targetGitEnv } from '../src/update/execute.ts'
 import { commandRepair } from '../src/defaults.ts'
@@ -1560,15 +1561,16 @@ describe('the executor against real git', () => {
         expect(out.status).toBe('updated')
         expect(calls).toHaveLength(1)
         const plan = await inWorktree(async (wt) => {
+          const client = new AsyncGit(wt.cwd)
           wt.checkout(oid, { branch: 'steps-plan', force: true })
           wt.rebase('origin/main', { autostash: false })
           const list = join(wt.cwd, wt.gitPath('rebase-merge/git-rebase-todo'))
           const at = existsSync(list) ? list : wt.gitPath('rebase-merge/git-rebase-todo')
-          const before = planHandoff(wt, wt.cwd, 'steps-plan')
+          const before = await planHandoff(client, wt.cwd, 'steps-plan')
           writeFileSync(at, `exec true\n${readFileSync(at, 'utf8')}`)
-          const exec = planHandoff(wt, wt.cwd, 'steps-plan')
+          const exec = await planHandoff(client, wt.cwd, 'steps-plan')
           unlinkSync(at)
-          return [before, exec, planHandoff(wt, wt.cwd, 'steps-plan')]
+          return [before, exec, await planHandoff(client, wt.cwd, 'steps-plan')]
         })
         expect(plan).toEqual([
           expect.objectContaining({ commits: expect.arrayContaining([oid]) }),
@@ -2787,6 +2789,7 @@ describe('the executor against real git', () => {
         )
         expect(results.map((r) => r.outcome.status)).toEqual(['failed'])
         expect(calls).toEqual(['added'])
+        expect(runTreeLive(wtRoot)).toBe(false)
       })
 
       test('a run whose clone lock cannot be let go lets go of the rerere lock too', async () => {

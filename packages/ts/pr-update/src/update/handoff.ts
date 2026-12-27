@@ -13,7 +13,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import type { Git } from '@osdlc/typed-git'
+import type { AsyncGit } from '@osdlc/typed-git'
 
 import { isScratchBranch } from '../run-trees.ts'
 
@@ -72,8 +72,11 @@ function sameText(was: string, now: string | undefined): boolean {
   return new RegExp(`^${parts.join('[\\u0080-\\u00ff\\ufffd]+')}$`).test(now)
 }
 
-function factsOf(git: Git, which: { range: string } | { rev: string }): CommitFacts[] {
-  const out = git.log({
+async function factsOf(
+  git: AsyncGit,
+  which: { range: string } | { rev: string },
+): Promise<CommitFacts[]> {
+  const out = await git.log({
     ...which,
     ...('rev' in which ? { maxCount: 1 } : { reverse: true }),
     format: FACTS,
@@ -90,27 +93,27 @@ function factsOf(git: Git, which: { range: string } | { rev: string }): CommitFa
     }))
 }
 
-const refsOf = (git: Git): Map<string, string> =>
+const refsOf = async (git: AsyncGit): Promise<Map<string, string>> =>
   new Map(
-    git
-      .forEachRef('refs', { format: '%(objectname) %(refname)' })
-      .map((line) => [line.slice(line.indexOf(' ') + 1), line.slice(0, line.indexOf(' '))]),
+    (await git.forEachRef('refs', { format: '%(objectname) %(refname)' })).map((line) => [
+      line.slice(line.indexOf(' ') + 1),
+      line.slice(0, line.indexOf(' ')),
+    ]),
   )
 
 const short = (sha: string): string => sha.slice(0, 12)
 
-const treeOf = (git: Git, rev: string): string =>
-  git.rawChecked(['rev-parse', '--verify', `${rev}^{tree}`]).stdout.trim()
+const treeOf = async (git: AsyncGit, rev: string): Promise<string> =>
+  (await git.rawChecked(['rev-parse', '--verify', `${rev}^{tree}`])).stdout.trim()
 
-const filesBetween = (git: Git, from: string, to: string): string[] =>
+const filesBetween = (git: AsyncGit, from: string, to: string): Promise<string[]> =>
   git.diffNameOnly({ rangeArgs: [from, to], noRenames: true })
 
 /** The object of each file in the index by path, less those in conflict. */
-const stagedFiles = (git: Git): Map<string, string> =>
+const stagedFiles = async (git: AsyncGit): Promise<Map<string, string>> =>
   new Map(
-    git
-      .rawChecked(['ls-files', '--stage', '-z'])
-      .stdout.split('\0')
+    (await git.rawChecked(['ls-files', '--stage', '-z'])).stdout
+      .split('\0')
       .map((line) => /^\d+ ([0-9a-f]+) 0\t(.+)$/s.exec(line))
       .filter((m) => m !== null)
       .map((m) => [m[2]!, m[1]!]),
@@ -129,11 +132,16 @@ interface WhitespaceError {
  *
  * @throws when git cannot tell, so that this is never taken for no errors.
  */
-function whitespaceErrors(git: Git, from: string, to: string, paths: string[]): WhitespaceError[] {
+async function whitespaceErrors(
+  git: AsyncGit,
+  from: string,
+  to: string,
+  paths: string[],
+): Promise<WhitespaceError[]> {
   const errors: WhitespaceError[] = []
   for (let i = 0; i < paths.length; i += 100) {
     const batch = paths.slice(i, i + 100)
-    const res = git.raw(['--literal-pathspecs', 'diff', '--check', from, to, '--', ...batch])
+    const res = await git.raw(['--literal-pathspecs', 'diff', '--check', from, to, '--', ...batch])
     // 2 when it found some.
     if (res.exitCode !== 0 && res.exitCode !== 2) {
       throw new Error(`git diff --check: ${res.stderr.trim() || `exit code ${res.exitCode}`}`)
@@ -154,11 +162,15 @@ function whitespaceErrors(git: Git, from: string, to: string, paths: string[]): 
  * and not the file: the base may have renamed the file, or deleted it and with it lines the commit
  * only kept.
  */
-function notFrom(git: Git, commit: CommitFacts, found: WhitespaceError[]): WhitespaceError[] {
+async function notFrom(
+  git: AsyncGit,
+  commit: CommitFacts,
+  found: WhitespaceError[],
+): Promise<WhitespaceError[]> {
   if (found.length === 0) return []
-  const nothing = git.rawChecked(['hash-object', '-t', 'tree', '--stdin'], { input: '' })
-  const touched = filesBetween(git, commit.parents[0]!, commit.sha)
-  const its = whitespaceErrors(git, nothing.stdout.trim(), commit.sha, touched)
+  const nothing = await git.rawChecked(['hash-object', '-t', 'tree', '--stdin'], { input: '' })
+  const touched = await filesBetween(git, commit.parents[0]!, commit.sha)
+  const its = await whitespaceErrors(git, nothing.stdout.trim(), commit.sha, touched)
   const known = new Set(its.map((e) => e.what))
   return found.filter((e) => !known.has(e.what))
 }
@@ -168,55 +180,55 @@ function notFrom(git: Git, commit: CommitFacts, found: WhitespaceError[]): White
  * the rebase had it checked out, not from the worktree, where the session could have left a
  * `.gitattributes` that turns a clean replay into a conflict. git 2.41 is the first that can.
  */
-const replay = (git: Git, onto: string, commit: CommitFacts) =>
+const replay = (git: AsyncGit, onto: string, commit: CommitFacts) =>
   git.mergeTree(onto, commit.sha, {
     mergeBase: commit.parents[0],
     env: { GIT_ATTR_SOURCE: onto },
   })
 
 /** Whether `base` already holds the change of `commit`, so that replaying it there does nothing. */
-function heldBy(git: Git, base: string, commit: CommitFacts): boolean {
-  const there = replay(git, base, commit)
-  return there.status === 'clean' && there.tree === treeOf(git, base)
+async function heldBy(git: AsyncGit, base: string, commit: CommitFacts): Promise<boolean> {
+  const there = await replay(git, base, commit)
+  return there.status === 'clean' && there.tree === (await treeOf(git, base))
 }
 
 /**
  * What is left of the rebase stopped in `worktree`, or why it cannot be handed over: a list with
  * a step other than a plain pick, or a git that cannot replay a commit for the check afterwards.
  */
-export function planHandoff(
-  git: Git,
+export async function planHandoff(
+  git: AsyncGit,
   worktree: string,
   branch: string,
-): HandoffPlan | { problem: string } {
-  const replayedTo = git.resolveRef('HEAD')
-  const stopped = git.resolveRef('REBASE_HEAD')
+): Promise<HandoffPlan | { problem: string }> {
+  const replayedTo = await git.resolveRef('HEAD')
+  const stopped = await git.resolveRef('REBASE_HEAD')
   if (replayedTo === null || stopped === null) {
     return { problem: 'git does not say which commit the rebase stopped at' }
   }
   const commits = [stopped]
-  const list = resolve(worktree, git.gitPath('rebase-merge/git-rebase-todo'))
+  const list = resolve(worktree, await git.gitPath('rebase-merge/git-rebase-todo'))
   // Empty at a stop on the last commit, but there. Only git's other backend (`apply`) has none.
   if (!existsSync(list)) return { problem: 'git does not say which commits are left to replay' }
   for (const line of readFileSync(list, 'utf8').split('\n')) {
     if (line.trim() === '' || line.startsWith('#')) continue
     const sha = /^(?:pick|p) ([0-9a-f]+)\b/.exec(line)?.[1]
-    const commit = sha === undefined ? null : git.resolveRef(sha)
+    const commit = sha === undefined ? null : await git.resolveRef(sha)
     if (commit === null) return { problem: `the rebase has a step that is not a pick: ${line}` }
     commits.push(commit)
   }
-  const first = factsOf(git, { rev: stopped })[0]
+  const first = (await factsOf(git, { rev: stopped }))[0]
   if (first?.parents.length !== 1) return { problem: `${short(stopped)} has no single parent` }
   try {
     // An older git ignores the variable `replay` sets, but refuses the option it stands for.
-    git.rawChecked([`--attr-source=${replayedTo}`, 'rev-parse', 'HEAD'])
-    replay(git, replayedTo, first)
+    await git.rawChecked([`--attr-source=${replayedTo}`, 'rev-parse', 'HEAD'])
+    await replay(git, replayedTo, first)
   } catch (e) {
     const line = (e as Error).message.split('\n')[0]
     return { problem: `git cannot replay a commit to check the result (needs 2.41): ${line}` }
   }
-  const removed = git
-    .rawChecked([
+  const removed = (
+    await git.rawChecked([
       'diff',
       '--cached',
       '--name-only',
@@ -225,13 +237,13 @@ export function planHandoff(
       '-z',
       'HEAD',
     ])
-    .stdout.split('\0')
+  ).stdout.split('\0')
   return {
     branch,
     replayedTo,
     commits,
-    refs: refsOf(git),
-    staged: stagedFiles(git),
+    refs: await refsOf(git),
+    staged: await stagedFiles(git),
     removed: new Set(removed.filter((p) => p !== '')),
   }
 }
@@ -242,18 +254,18 @@ export function planHandoff(
  * outside the conflicted ones. What the commit itself or a resolver wrote is not held against it.
  * `leftMarkers` says which of a commit's `paths` hold conflict markers.
  */
-export function checkHandoff(
-  git: Git,
+export async function checkHandoff(
+  git: AsyncGit,
   plan: HandoffPlan,
   maxStops: number,
-  leftMarkers: (rev: string, paths: string[]) => string[],
-): { ok: true; stops: number; beside: string[] } | { ok: false; why: string } {
+  leftMarkers: (rev: string, paths: string[]) => Promise<string[]>,
+): Promise<{ ok: true; stops: number; beside: string[] } | { ok: false; why: string }> {
   const bad = (why: string): { ok: false; why: string } => ({ ok: false, why })
 
-  const state = git.repoState()
+  const state = await git.repoState()
   if (state.rebasing) return bad('did not finish the rebase')
-  if (git.currentBranch() !== plan.branch) return bad('left the branch it was given')
-  const refs = refsOf(git)
+  if ((await git.currentBranch()) !== plan.branch) return bad('left the branch it was given')
+  const refs = await refsOf(git)
   const own = `refs/heads/${plan.branch}`
   // Another run in this repository makes and drops scratch branches of its own meanwhile.
   const changed = [...new Set([...plan.refs.keys(), ...refs.keys()])].filter(
@@ -268,10 +280,10 @@ export function checkHandoff(
     )
   }
 
-  if (!git.isAncestor(plan.replayedTo, 'HEAD')) {
+  if (!(await git.isAncestor(plan.replayedTo, 'HEAD'))) {
     return bad('changed the base or the commits already replayed')
   }
-  const made = factsOf(git, { range: `${plan.replayedTo}..HEAD` })
+  const made = await factsOf(git, { range: `${plan.replayedTo}..HEAD` })
   const count = `left ${made.length} commit(s) where the rebase had ${plan.commits.length}`
 
   let stops = 0
@@ -281,19 +293,20 @@ export function checkHandoff(
   const written = new Set<string>()
   let parent = plan.replayedTo
   for (const sha of plan.commits) {
-    const was = factsOf(git, { rev: sha })[0]
+    const was = (await factsOf(git, { rev: sha }))[0]
     if (was === undefined) return bad(`lost ${short(sha)}`)
     if (was.parents.length !== 1) return bad(`replayed ${short(sha)}, which has no single parent`)
-    const expected = replay(git, parent, was)
+    const expected = await replay(git, parent, was)
     const name = `${short(sha)} ("${was.message.split('\n')[0]}")`
     const now = made[next]
     // git itself drops a commit whose change is already there, unless it was empty before. When it
     // touches a file the session wrote, the base must have held the change before the session:
     // otherwise the session may have squashed it into an earlier commit.
-    if (expected.status === 'clean' && expected.tree === treeOf(git, parent)) {
-      const files = filesBetween(git, was.parents[0]!, sha)
+    if (expected.status === 'clean' && expected.tree === (await treeOf(git, parent))) {
+      const files = await filesBetween(git, was.parents[0]!, sha)
       if (files.length > 0) {
-        if (!files.some((p) => written.has(p)) || heldBy(git, plan.replayedTo, was)) continue
+        if (!files.some((p) => written.has(p)) || (await heldBy(git, plan.replayedTo, was)))
+          continue
         if (!sameText(was.message, now?.message)) {
           return bad(`has no commit for ${name}, whose change is in a file it resolved earlier`)
         }
@@ -307,7 +320,7 @@ export function checkHandoff(
     if (!sameText(was.message, now.message)) return bad(`reworded, reordered or replaced ${name}`)
     if (!sameText(was.author, now.author)) return bad(`changed the author of ${name}`)
     if (expected.status === 'clean') {
-      if (treeOf(git, now.sha) !== expected.tree) {
+      if ((await treeOf(git, now.sha)) !== expected.tree) {
         return bad(`changed ${name}, which had no conflict`)
       }
     } else {
@@ -315,28 +328,31 @@ export function checkHandoff(
       if (stops > maxStops) return bad(`met more than ${maxStops} stop(s)`)
       // On a conflict `expected.tree` holds git's half-merged files. What differs outside the
       // conflicted ones is the session's, but for what a resolver had staged at the first stop.
-      const differs = filesBetween(git, expected.tree, now.sha)
-      const own =
-        sha === plan.commits[0]
-          ? (p: string): boolean => {
-              const object = git.resolveRef(`${now.sha}:${p}`)
-              return object === null ? !plan.removed.has(p) : plan.staged.get(p) !== object
-            }
-          : (): boolean => true
-      const conflicted = expected.conflicts.filter(own)
-      const others = differs.filter((p) => !expected.conflicts.includes(p)).filter(own)
+      const differs = await filesBetween(git, expected.tree, now.sha)
+      const first = sha === plan.commits[0]
+      const own = async (paths: string[]): Promise<string[]> => {
+        if (!first) return paths
+        const kept: string[] = []
+        for (const p of paths) {
+          const object = await git.resolveRef(`${now.sha}:${p}`)
+          if (object === null ? !plan.removed.has(p) : plan.staged.get(p) !== object) kept.push(p)
+        }
+        return kept
+      }
+      const conflicted = await own(expected.conflicts)
+      const others = await own(differs.filter((p) => !expected.conflicts.includes(p)))
       for (const p of others) beside.add(p)
       for (const p of [...conflicted, ...others]) written.add(p)
-      const marked = [
-        ...leftMarkers(now.sha, conflicted),
-        ...leftMarkers(now.sha, others).filter((p) => !leftMarkers(expected.tree, [p]).includes(p)),
-      ]
+      const marked = await leftMarkers(now.sha, conflicted)
+      for (const p of await leftMarkers(now.sha, others)) {
+        if (!(await leftMarkers(expected.tree, [p])).includes(p)) marked.push(p)
+      }
       if (marked.length > 0) {
         return bad(`left conflict markers in ${marked.join(', ')} at ${name}`)
       }
       const errors = [
-        ...notFrom(git, was, whitespaceErrors(git, parent, now.sha, conflicted)),
-        ...whitespaceErrors(git, expected.tree, now.sha, others),
+        ...(await notFrom(git, was, await whitespaceErrors(git, parent, now.sha, conflicted))),
+        ...(await whitespaceErrors(git, expected.tree, now.sha, others)),
       ]
       if (errors.length > 0) {
         return bad(
