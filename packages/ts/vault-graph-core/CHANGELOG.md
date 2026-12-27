@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-link@0.13.0
+  - @osdlc/markdown-corpus@0.3.3
+
 ## [0.1.1] - 2026-12-24
 
 ### Added
