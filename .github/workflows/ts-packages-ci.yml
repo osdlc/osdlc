@@ -16,8 +16,8 @@
 # Each leg installs, builds the picked packages and their workspace
 # dependencies, then runs their typecheck, check:extra, test, smoke, lint and
 # format:check scripts, each only where a package defines it. The `main-node`
-# legs also pack the picked packages and run publint and attw over them (`package-checks ts`), and the
-# `main-node` leg on the first OS regenerates the TypeScript-referenced
+# legs also pack the picked packages and run publint and attw over them
+# (`package-checks ts`), and the `main-node` leg on the first OS regenerates the TypeScript-referenced
 # conformance suites and fails if one changes. The `verify` jobs always run
 # and report, so a ruleset can require them; only their steps narrow.
 #
