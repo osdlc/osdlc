@@ -17,6 +17,7 @@ import {
   hostCanWait,
   hostRegistry,
   listHarnessProcesses,
+  makeCmuxHost,
   makeTmuxHost,
   requirePart,
   supportsPlatform,
@@ -26,6 +27,7 @@ import {
   type Host,
   type HostRegistry,
   type ListHarnessProcessesOptions,
+  type SessionProgress,
 } from '@osdlc/agent-seat'
 
 const runtimeDir = () => mkdtempSync(join(tmpdir(), 'agent-seat-guide-'))
@@ -82,7 +84,8 @@ describe('getting started', () => {
     })
     expect(exitCode).toBe(0)
     expect(conversationId).toBeNull()
-    expect(calls[0]).toEqual([
+    // Before this call it asks tmux whether the id is open already.
+    expect(calls[1]).toEqual([
       'new-session',
       '-d',
       '-s',
@@ -182,6 +185,43 @@ describe('working with open sessions', () => {
     expect(requirePart(tmux, 'close')(query)).toBe(true)
     expect(sessions.has('sd-todo-1-d7071d09')).toBe(false)
     expect(requirePart(tmux, 'close')(query)).toBe(false)
+  })
+
+  test('a name for the person, and a title that follows the work', () => {
+    const { runner, sessions, calls } = fakeTmux()
+    const tmux = makeTmuxHost({ runner, inside: () => false })
+    requirePart(
+      tmux,
+      'session',
+    )({
+      cwd: '/work/my-repo',
+      harness: 'claude',
+      binary: 'claude',
+      prompt: 'Fix the login redirect.',
+      title: 'fix login',
+      name: 'PR-1234-fix-login',
+    })
+    expect(sessions.has('PR-1234-fix-login')).toBe(true)
+
+    requirePart(tmux, 'terminal')({ ...query, argv: ['claude'], title: 'todo' })
+    expect(requirePart(tmux, 'retitle')(query, 'step 2 of 3: tests')).toBe(true)
+    expect(calls.at(-1)?.slice(-2)).toEqual(['--', 'step 2 of 3: tests'])
+    expect(requirePart(tmux, 'retitle')(query, '')).toBe(false)
+  })
+
+  test('progress on the row of a cmux workspace', () => {
+    const calls: string[][] = []
+    const row = { agent: 'claude', cwd: '/work/my-repo', workspace_id: 'ws1' }
+    const runner: CommandRunner = {
+      run(argv) {
+        calls.push([...argv])
+        return ok(argv[0] === 'sessions' ? JSON.stringify({ sessions: [row] }) : '')
+      },
+    }
+    const cmux = makeCmuxHost({ runner, binary: 'cmux' })
+    const step: SessionProgress = { fraction: 0.4, label: 'running tests' }
+    expect(cmux.progress?.({ cwd: '/work/my-repo' }, step)).toBe(true)
+    expect(calls.at(-1)?.slice(0, 4)).toEqual(['set-progress', '0.4', '--label', 'running tests'])
   })
 
   test('a waited launch is named after the run', () => {

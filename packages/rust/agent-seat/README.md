@@ -19,7 +19,7 @@ them one contract.
 
 A host fulfils the contract in parts: open a session, run a command, send
 text into an open session, find, list, focus, capture its screen, interrupt
-it, close it, open a workspace. A caller asks for the part it needs with
+it, change its title, show its progress, close it, open a workspace. A caller asks for the part it needs with
 `require_part` and gets a `HostPartMissing` error naming the host and the
 part when it is missing, never a silent fallback to another host.
 
@@ -118,7 +118,9 @@ focus parts from one `FocusAttempt` impl.
 
 On `orca`, `herdr-app`, `tmux` and `wezterm`, each session from `find` and
 `list` also has a `title`: what the host shows for it now, after any rename,
-not the title it was opened with.
+not the title it was opened with. `RetitlePart` changes it, on `orca` and
+`tmux`. A request's `name` is fixed instead: `tmux` names the session after
+it, and later parts still find the session by its `session_id`.
 
 ### Harness processes nobody opened here
 
@@ -225,7 +227,7 @@ traits, and a part that throws there returns `Err(HostError)` here.
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
 in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
-sections, 920 cases. The TypeScript package writes the expected answers;
+sections, 969 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived

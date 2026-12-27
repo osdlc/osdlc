@@ -85,6 +85,7 @@ import {
   cmuxSendEnterArgv,
   cmuxSessionMarker,
   cmuxSessionsArgv,
+  cmuxSetProgressArgv,
   cmuxTextIsUnsafe,
   cmuxWorkspaceListArgv,
   makeCmuxHost,
@@ -146,6 +147,7 @@ import {
   orcaFindArgv,
   orcaInterruptArgv,
   orcaListArgv,
+  orcaRenameArgv,
   orcaSendArgv,
   orcaSwitchArgv,
   parseOrcaCreatedHandle,
@@ -193,6 +195,7 @@ import {
   tmuxPaneArgv,
   tmuxPaneStatusArgv,
   tmuxPasteBufferArgv,
+  tmuxRenameWindowArgv,
   tmuxRunSessionName,
   tmuxSendEnterArgv,
   tmuxSessionName,
@@ -228,6 +231,7 @@ import {
   windowShellCommand,
   type WindowOpener,
 } from '../src/hosts/window.ts'
+import { windowWaitCommand } from '../src/hosts/window-wait.ts'
 import type { JsonValue } from '../src/json.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
 import { listHarnessProcesses } from '../src/processes.ts'
@@ -767,6 +771,10 @@ function step(host: Host, s: Obj, w: World): Json {
     case 'close':
     case 'interrupt':
       return (requirePart(host, part as HostPart) as (q: unknown) => unknown)(args)
+    case 'retitle':
+      return requirePart(host, 'retitle')(args as never, String(args['title']))
+    case 'progress':
+      return requirePart(host, 'progress')(args as never, args as never)
     default:
       throw new Error(`no part ${part}`)
   }
@@ -855,6 +863,7 @@ const ARGV_FNS: Record<string, Fn> = {
   tmuxCapturePaneArgv: ([n]) => tmuxCapturePaneArgv(str(n)),
   tmuxKillSessionArgv: ([n]) => tmuxKillSessionArgv(str(n)),
   tmuxInterruptArgv: ([n]) => tmuxInterruptArgv(str(n)),
+  tmuxRenameWindowArgv: ([n, t]) => tmuxRenameWindowArgv(str(n), str(t)),
   weztermSpawnArgv: ([r, nw]) => weztermSpawnArgv(req(r), nw === true),
   weztermListArgv: () => weztermListArgv(),
   weztermSendTextArgv: ([id, noPaste, text]) =>
@@ -870,6 +879,7 @@ const ARGV_FNS: Record<string, Fn> = {
   cmuxFocusArgv: ([h]) => cmuxFocusArgv(str(h)),
   cmuxCloseArgv: ([h]) => cmuxCloseArgv(str(h)),
   cmuxReadScreenArgv: ([h]) => cmuxReadScreenArgv(str(h)),
+  cmuxSetProgressArgv: ([h, f, l]) => cmuxSetProgressArgv(str(h), f as number, opt(l)),
   ottyCreateArgv: ([r]) => ottyCreateArgv(req(r)),
   ottyListArgv: () => ottyListArgv(),
   ottySendArgv: ([p, t]) => ottySendArgv(str(p), str(t)),
@@ -906,6 +916,7 @@ const ARGV_FNS: Record<string, Fn> = {
   orcaSwitchArgv: ([h]) => orcaSwitchArgv(str(h)),
   orcaCloseArgv: ([h, tab]) => orcaCloseArgv(str(h), { tab: tab === true }),
   orcaInterruptArgv: ([h]) => orcaInterruptArgv(str(h)),
+  orcaRenameArgv: ([h, t]) => orcaRenameArgv(str(h), str(t)),
   orcaFindArgv: ([q, limit]) =>
     orcaFindArgv(q as never, limit === null || limit === undefined ? undefined : (limit as number)),
   orcaListArgv: ([limit]) =>
@@ -916,6 +927,7 @@ const ARGV_FNS: Record<string, Fn> = {
       focus === null || focus === undefined ? {} : { focus: focus as boolean },
     ),
   windowShellCommand: ([r]) => windowShellCommand(req(r)),
+  windowWaitCommand: ([shell, dir]) => windowWaitCommand(str(shell), str(dir)),
   curlRequest: ([ide, path, body, timeoutSec]) =>
     curlRequest(
       ide as JetbrainsEndpoint,
@@ -1114,6 +1126,8 @@ const PARTS: HostPart[] = [
   'capture',
   'close',
   'interrupt',
+  'retitle',
+  'progress',
   'openWorkspace',
 ]
 

@@ -78,6 +78,10 @@ Checked on tmux 3.8 against a throwaway server (`TMUX_TMPDIR` set to a fresh dir
 - **Verified.** `session_path` is the folder the session was opened in (`-c`), as given, and
   stays when the program changes folder or the pane is dead. `pane_current_path` is the
   resolved current folder (`/private/tmp/x` for `/tmp/x` on macOS) and empty for a dead pane.
+- Verified (tmux 3.4, 2026-12-25): `rename-window` expands formats in the new name, and a
+  `#(command)` in one runs that command. `##` stands for a plain `#`. A trailing `;` must be given
+  as `\;`. `new-session -s` with a name in use fails with `duplicate session: <name>`, and the
+  commands chained after it with `;` do not run.
 - **Verified.** `#{window_name}` in that format is the name of the session's current window.
   tmux names a window after the program in it (`sleep`, `zsh`) until `rename-window` gives it
   another, which then stays. `rename-window` refuses a name holding a tab (`invalid window

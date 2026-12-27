@@ -10,6 +10,7 @@
  */
 
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -217,6 +218,57 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     expect(listed).toMatchObject({ alive: false })
     expect(host.close!({ cwd })).toBe(true)
   }, 40_000)
+
+  test("a caller's name shows in tmux, and the session is reached by its id", async () => {
+    const cwd = join(root, 'named')
+    mkdirSync(cwd, { recursive: true })
+    const open = (sessionId: string) =>
+      host.terminal!({ cwd, argv: ['sleep', '60'], title: 't', name: 'PR 12.3: fix', sessionId })
+    open('named-1')
+    open('named-2')
+    expect(host.find!({ cwd, sessionId: 'named-1' })).toMatchObject([{ handle: 'PR-12-3--fix' }])
+    expect(host.find!({ cwd, sessionId: 'named-2' })).toMatchObject([{ handle: 'PR-12-3--fix-2' }])
+    // The refused duplicate did not put its id on the session that had the name.
+    const ids = host.list!().sessions.map((s) => s.sessionId)
+    expect(ids.filter((id) => id?.startsWith('named-')).sort()).toEqual(['named-1', 'named-2'])
+    expect(() => open('named-1')).toThrow(/'named-1' is open as PR-12-3--fix$/)
+    // Also when the second launch has no name of its own.
+    const unnamed = { cwd, argv: ['sleep', '60'], title: 't', sessionId: 'named-1' }
+    expect(() => host.terminal!(unnamed)).toThrow(/'named-1' is open as PR-12-3--fix$/)
+
+    expect(host.close!({ cwd, sessionId: 'named-1' })).toBe(true)
+    expect(host.find!({ cwd, sessionId: 'named-1' })).toEqual([])
+    // A name tmux could read as a window's index still gets its id.
+    host.terminal!({ cwd, argv: ['sleep', '60'], title: 't', name: '0', sessionId: 'named-0' })
+    expect(host.find!({ cwd, sessionId: 'named-0' })).toMatchObject([{ handle: '0' }])
+    expect(host.close!({ cwd, sessionId: 'named-0' })).toBe(true)
+    expect(host.close!({ cwd, sessionId: 'named-2' })).toBe(true)
+  }, 30_000)
+
+  test('retitle shows the title as text and runs nothing in it', async () => {
+    const cwd = join(root, 'retitled')
+    mkdirSync(cwd, { recursive: true })
+    const query = { cwd, sessionId: 'retitled' }
+    host.terminal!({ ...query, argv: ['sleep', '60'], title: 't' })
+    const ran = join(cwd, 'ran')
+    for (const title of [
+      'review é',
+      `#(touch '${ran}') now`,
+      '#{pane_pid} #S',
+      '-n 100% %H',
+      'a; b;',
+    ]) {
+      expect(host.retitle!(query, title)).toBe(true)
+      expect(host.find!(query)[0]?.title).toBe(title)
+    }
+    // tmux keeps both, and draws them as one.
+    expect(host.retitle!(query, 'fix #[bug]')).toBe(true)
+    expect(host.find!(query)[0]?.title).toBe('fix ##[bug]')
+    await sleep(500)
+    expect(existsSync(ran)).toBe(false)
+    expect(host.retitle!({ cwd, sessionId: 'no such session' }, 'x')).toBe(false)
+    expect(host.close!(query)).toBe(true)
+  }, 30_000)
 
   test('a send to a cwd with no session is not accepted, so the Router falls through', () => {
     const receipt = host.send!({ cwd: join(root, 'nobody-here'), text: 'hello' })
