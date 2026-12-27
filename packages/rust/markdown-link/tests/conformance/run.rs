@@ -8,7 +8,7 @@
 //! Offsets in the suite count characters, so neither twin's own unit (bytes
 //! here, UTF-16 code units in TypeScript) leaks into it.
 
-use markdown_link::code::{CodeRules, code_ranges, strip_code_with};
+use markdown_link::code::{CodeRules, FenceLine, Fences, code_ranges, strip_code_with};
 use markdown_link::{
     AbandonReason, BodyLinkKind, LinkKind, ScanOptions, Size, body_links, body_links_spanned,
     body_links_spanned_with, display_text, is_vault_link_url, md_link_target, parse_inner,
@@ -20,7 +20,15 @@ use serde_json::{Map, Value, json};
 pub const SUITE_PATH: &str = "../../conformance/markdown-link/suite.json";
 
 /// The sections this crate runs. A section not listed here fails the runner.
-pub const SECTIONS: [&str; 6] = ["code", "inner", "url", "body", "display", "typed_ref"];
+pub const SECTIONS: [&str; 7] = [
+    "code",
+    "fences",
+    "inner",
+    "url",
+    "body",
+    "display",
+    "typed_ref",
+];
 
 /// The keys a case may have. Any other fails both the runner and the generator.
 pub const CASE_KEYS: [&str; 3] = ["name", "input", "expect"];
@@ -49,6 +57,26 @@ pub fn run(section: &str, input: &Value) -> Result<Value, String> {
                 })
                 .collect();
             Ok(json!({ "commonmark": commonmark, "skill_export": skill_export, "ranges": ranges }))
+        }
+        "fences" => {
+            let i = fields(input, &["source"], &[])?;
+            let source = text(i, "source")?;
+            let mut commonmark = Fences::new(CodeRules::CommonMark);
+            let mut skill_export = Fences::new(CodeRules::SkillExport);
+            let mut lines = Vec::new();
+            let mut flat = Vec::new();
+            for line in source.split('\n') {
+                let kind = fence_line(commonmark.line(line.as_bytes()));
+                lines.push(json!([
+                    kind,
+                    chars_before(line, commonmark.content_start())
+                ]));
+                flat.push(fence_line(skill_export.line(line.as_bytes())));
+                if skill_export.content_start() != 0 {
+                    return Err("skill-export gave a content start other than 0".into());
+                }
+            }
+            Ok(json!({ "commonmark": lines, "skill_export": flat }))
         }
         "inner" => {
             let i = fields(input, &["inner"], &["embed"])?;
@@ -203,6 +231,14 @@ fn scan_options(input: &Map<String, Value>) -> Result<Option<ScanOptions>, Strin
         self_links: flag(options, "self_links")?,
         all_markdown_links: flag(options, "all_markdown_links")?,
     }))
+}
+
+fn fence_line(line: FenceLine) -> &'static str {
+    match line {
+        FenceLine::Marker => "marker",
+        FenceLine::Inside => "inside",
+        FenceLine::Outside => "outside",
+    }
 }
 
 fn size_json(size: Option<Size>) -> Value {

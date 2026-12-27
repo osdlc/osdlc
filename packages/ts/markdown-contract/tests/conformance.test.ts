@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { CASE_KEYS, INPUT_KEYS, checkInput, readSuite, run } from './conformance.ts'
+import { CASE_KEYS, INPUTS, checkInput, readSuite, run } from './conformance.ts'
 import type { Case } from './conformance.ts'
 
 /**
@@ -26,7 +26,7 @@ describe('conformance suite', () => {
   })
 
   test('has exactly the sections this implementation runs', () => {
-    expect(Object.keys(sections).sort()).toEqual(Object.keys(INPUT_KEYS).sort())
+    expect(Object.keys(sections).sort()).toEqual(Object.keys(INPUTS).sort())
   })
 
   test('every case has a shape this implementation knows', () => {
@@ -36,7 +36,6 @@ describe('conformance suite', () => {
           Object.keys(c).filter((k) => !CASE_KEYS.includes(k)),
           c.name,
         ).toEqual([])
-        expect(Object.keys(c.expect), c.name).toEqual(['findings'])
         checkInput(name, c.input)
       }
     }

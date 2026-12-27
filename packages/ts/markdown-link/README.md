@@ -64,6 +64,31 @@ bodyLinksSpanned('See [[Note#h|alias]] and `[[not a link]]`')
 //    block: null, alias: 'alias', size: null, start: 4, end: 20 }]
 ```
 
+## Fenced code, one line at a time
+
+`Fences` is the lexer's fence scan on its own, for a tool that reads a note
+line by line and must know which lines are fenced code: one that finds
+headings or `^block` markers outside code, for example. Give it each line
+without its `\n`, in order. `line` says whether the line is a fence's
+`'marker'` line, `'inside'` a fence or `'outside'` every fence, and
+`contentStart()` says where that line's text starts, past the block quote and
+list item markers it is in. It does not know raw HTML blocks or HTML comments:
+a fence line inside one opens a fence here, though `stripCode` ignores it.
+
+```ts
+import { Fences } from '@osdlc/markdown-link'
+
+const fences = new Fences('commonmark')
+fences.line('- ~~~') // 'marker'
+fences.line('  ## not a heading') // 'inside'
+fences.contentStart() // 2, past the list item's indent
+fences.line('## a heading') // 'outside': the list item ends, and its fence with it
+```
+
+Under `'commonmark'` it follows block quotes and list items, as `stripCode`
+does. `'skill-export'` reads one line at a time and knows no containers, and
+`'none'` finds no fence.
+
 ## Exports
 
 - Code: `stripCode` blanks code to spaces, keeping every `\n` and the code
@@ -83,7 +108,8 @@ bodyLinksSpanned('See [[Note#h|alias]] and `[[not a link]]`')
   and returns the text unchanged: use it to scan a run of text that a
   markdown parser, such as remark, has already taken the code out of.
   `codeRanges(text, rules)` returns where the code is, as `TextRange`s, for a
-  caller that must know without scanning again.
+  caller that must know without scanning again. `Fences` is the fence scan
+  alone, one line at a time; each line gives a `FenceLine`.
 - One link: `parseInner` splits a wikilink body into target, heading, block
   (`#^id`), alias and, for an embed, size; `targetRange` is where the target
   sits in it. `splitAlias` splits it at the first `|`, without the `\` that
@@ -132,7 +158,9 @@ The Rust crate reports byte offsets.
 ## Twin
 
 The Rust crate `markdown-link` has the parsing functions above under their
-snake_case names, except that `parseSize` is `Size::parse` there. It also
+snake_case names, except that `parseSize` is `Size::parse` there, and
+`Fences` and `FenceLine` are in its `code` module, where `contentStart` is
+`content_start` and counts bytes. It also
 resolves links (`LinkIndex`, with `candidates` and `resolve_strict`), writes
 relative links (`relative_link`, `encode_uri_component`,
 `encode_uri_fragment`, `escape_label`), reads links in frontmatter and has
