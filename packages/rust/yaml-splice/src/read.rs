@@ -85,7 +85,9 @@ impl ReadError {
 ///   spelling: `!x 1.0` is `"1"`, and `!x .inf` is `""`.
 /// - `!!binary` keeps its base64 text here, and `!!set` and `!!omap` are a
 ///   mapping and a sequence. `!!timestamp` is an error, and so is a core tag on
-///   the wrong kind of node (`!!map [1]`).
+///   a node or a value it does not fit (`!!map [1]`, `!!int a`).
+/// - An application's own tag on a key is not looked at: `!x 1: a` beside
+///   `1: b` repeats the key here.
 /// - An alias as a key (`*k : 1`) can repeat a key here.
 /// - A tab may indent a line here.
 /// - A document nested more than 64 levels deep is an error here, and so is
