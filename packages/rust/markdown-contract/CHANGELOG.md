@@ -39,10 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   number 7, an integer over 64 bits and a tab after a list's `-` are read, and
   `1: a` beside `01: b` is a repeated key. `1e400` reads as null, as `.inf`
   does.
-- These are now errors: a `!!timestamp` tag, a core tag on the wrong kind of
-  node (`!!map [1]`), a list or a mapping as a key, and YAML nested more than
+- These are now errors: a `!!timestamp` tag, a core tag on a node or a
+  value it does not fit (`!!map [1]`, `!!int a`), a list or a mapping as a key, and YAML nested more than
   64 levels deep (about 127 were read). Parse error messages have new wording.
-- A number under a tag of your own loses its spelling: `!x 1.0` is `"1"`.
+- A number or a null under a tag of your own loses its spelling: `!x 1.0` is
+  `"1"` and `!x ~` is `""`.
 - In a contract, a key such as `1`, `true` or `~` under `properties:`, `cells:`
   or a named leaf is its text, as in the TypeScript package. It was an error.
 - `Frontmatter`'s data and a rendered mapping keep the document's key order.

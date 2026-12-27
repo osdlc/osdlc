@@ -81,8 +81,8 @@ impl ReadError {
 /// The `yaml` package reads these differently:
 ///
 /// - `0b11`, `-0o7` and `+0x10` are numbers here and strings there.
-/// - A number, `.inf` or `.nan` under an application's own tag loses its
-///   spelling: `!x 1.0` is `"1"`, and `!x .inf` is `""`.
+/// - A number, a null, `.inf` or `.nan` under an application's own tag loses
+///   its spelling: `!x 1.0` is `"1"`, and `!x ~` and `!x .inf` are `""`.
 /// - `!!binary` keeps its base64 text here, and `!!set` and `!!omap` are a
 ///   mapping and a sequence. `!!timestamp` is an error, and so is a core tag on
 ///   a node or a value it does not fit (`!!map [1]`, `!!int a`).
@@ -90,6 +90,8 @@ impl ReadError {
 ///   `1: b` repeats the key here.
 /// - An alias as a key (`*k : 1`) can repeat a key here.
 /// - A tab may indent a line here.
+/// - A list may start on the line of an empty key here (`: - a`), and an empty
+///   key at the indentation of the list before it is an error.
 /// - A document nested more than 64 levels deep is an error here, and so is
 ///   one with more than a million nodes, aliases counted out.
 ///
@@ -144,6 +146,7 @@ fn options() -> serde_saphyr::Options {
 }
 
 fn read_error(e: &serde_saphyr::Error) -> ReadError {
+    use serde_saphyr::Error;
     let at = e.location().filter(|at| at.line() > 0);
     let (line, column) = (at.map(|at| at.line()), at.map(|at| at.column()));
     let message = match e.budget_breach() {
@@ -151,6 +154,18 @@ fn read_error(e: &serde_saphyr::Error) -> ReadError {
             format!("the document is nested more than {MAX_DEPTH} levels deep")
         }
         Some(_) => "the document is too large, with its aliases counted out".to_string(),
+        // The library names its own options and Rust types here.
+        None if matches!(
+            e.without_snippet(),
+            Error::InvalidScalar { .. }
+                | Error::InvalidBooleanStrict { .. }
+                | Error::NumericUnderscoresDisabled { .. }
+                | Error::UppercaseRadixPrefixDisabled { .. }
+                | Error::UnexpectedValueForUnit { .. }
+        ) =>
+        {
+            "the value does not fit its tag".to_string()
+        }
         None => {
             let text = e.to_string();
             text.strip_suffix(&At(line, column).to_string())
@@ -542,7 +557,7 @@ mod tests {
             read("[!!int 42, !!bool true, !!null ~]"),
             json!([42, true, null])
         );
-        assert_eq!(read("[!x 1.0, !x .inf]"), json!(["1", ""]));
+        assert_eq!(read("[!x 1.0, !x .inf, !x ~]"), json!(["1", "", ""]));
         assert_eq!(to_json("!x { k: 1, k: 2 }").unwrap_err().line(), Some(1));
     }
 
@@ -579,6 +594,28 @@ mod tests {
             json!({ "a": "//79", "b": { "x": null, "y": null }, "c": [{ "z": 1 }] })
         );
         assert!(to_json("a: !!timestamp 2026-12-25\n").is_err());
+    }
+
+    #[test]
+    fn a_core_tag_on_a_value_it_does_not_fit() {
+        for text in [
+            "!!int a",
+            "!!int 1_0",
+            "!!int 0X1",
+            "!!float a",
+            "!!bool yes",
+            "!!null 'a'",
+        ] {
+            let e = to_json(text).unwrap_err();
+            assert_eq!(e.message(), "the value does not fit its tag", "{text:?}");
+            assert_eq!(e.line(), Some(1), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn layouts_around_an_empty_key() {
+        assert_eq!(read(": - a\n"), json!({ "": ["a"] }));
+        assert!(to_json("a:\n  - b\n  : 2\n").is_err());
     }
 
     #[test]
