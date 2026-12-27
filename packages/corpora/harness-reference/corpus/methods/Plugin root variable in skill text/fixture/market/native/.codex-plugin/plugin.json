@@ -1,0 +1,7 @@
+{
+  "name": "rootvar-native",
+  "version": "0.1.0",
+  "description": "Probe for plugin variables, in Codex's own plugin format",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

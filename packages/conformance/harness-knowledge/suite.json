@@ -287,8 +287,9 @@
                   "PLUGIN_DATA"
                 ],
                 "plugin_root": "absolute path of the filesystem-resolved plugin root",
-                "substituted_in": "MCP stdio args, env values and cwd",
+                "substituted_in": "MCP stdio args, env values and cwd; from 1.1.0 also hook handler args",
                 "not_in": "env keys, command, fixed component locations, http url",
+                "skills_substitution_note": "the standard does not provide for it. Section 9.2 lists only MCP and hook fields and does not name skill text, and section 7.1 leaves how skills are shown to the client",
                 "requirement": "clients MUST expand in supported configuration fields"
               },
               "strength": "moderate",
@@ -2939,10 +2940,12 @@
                 "substituted_in": [
                   "MCP server args",
                   "MCP server cwd",
-                  "MCP server env values"
+                  "MCP server env values",
+                  "args of portable hooks (Agent Plugins 1.1.0)"
                 ],
-                "also_env_var": "PLUGIN_ROOT for plugin MCP servers",
-                "hooks": "not used; hooks run with the plugin root as working directory"
+                "also_env_var": "PLUGIN_ROOT for plugin MCP servers, and for plugin hook commands since CLI 1.5.3",
+                "hooks": "hooks run with the plugin root as working directory, and the docs advise relative paths",
+                "skills_substitution_note": "the docs name no substitution in SKILL.md and tell skills to use paths relative to the skill folder"
               },
               "strength": "moderate",
               "basis": "statements/Antigravity/Antigravity%20Plugin%20root%20variable.md",
