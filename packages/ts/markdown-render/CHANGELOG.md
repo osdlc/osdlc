@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-27
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-link@0.13.0
+  - @osdlc/markdown-tags@0.4.7
+
 ## [0.8.6] - 2026-12-23
 
 ### Changed
