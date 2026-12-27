@@ -33,3 +33,5 @@
   `tooling-build`. With `test-os` set, a publish waits for `ts-packages-ci.yml`
   to pass on those runners, on the commit being released. A push with nothing
   to publish runs none of it.
+- New `retry-no-runner.yml` re-runs a release when GitHub cancelled one of its
+  jobs because no runner was free, up to 5 attempts.

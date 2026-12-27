@@ -560,8 +560,9 @@ requests here.
 4. On that merge, `packages-publish.yml` runs `verify` on Linux and the
    package checks again, then tests every library on macOS, and only if that
    passes publishes every library whose version is not on npm yet. The macOS
-   job can wait an hour or more for a runner; a push with nothing to publish
-   does not start it. The publish happens on every push to main, also while new
+   job can wait an hour or more for a runner, and when GitHub gives up on it,
+   `retry-no-runner.yml` starts it again; a push with nothing to publish does
+   not start it. The publish happens on every push to main, also while new
    changesets are pending, and it updates the Version Packages pull request
    only after the publish has succeeded. So a version set on main always
    reaches npm before a later Version Packages pull request can replace it.

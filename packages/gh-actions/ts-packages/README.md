@@ -1,6 +1,6 @@
 # ts-packages
 
-Not an action. Two reusable workflows check and release a pnpm workspace of
+Not an action. Three reusable workflows check and release a pnpm workspace of
 TypeScript packages the way osdlc/osdlc does. GitHub only runs a reusable
 workflow from `.github/workflows/`, so the files live there; this folder holds
 their documentation and changelog, so a `gh-actions` release covers them.
@@ -9,6 +9,7 @@ their documentation and changelog, so a `gh-actions` release covers them.
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | [`ts-packages-ci.yml`](../../../.github/workflows/ts-packages-ci.yml)           | Picks the changed packages, checks the conformance suites, and runs the `verify` matrix.       |
 | [`ts-packages-release.yml`](../../../.github/workflows/ts-packages-release.yml) | Opens the Changesets Version Packages pull request, or publishes to npm by trusted publishing. |
+| [`retry-no-runner.yml`](../../../.github/workflows/retry-no-runner.yml)         | Re-runs a release when GitHub had no runner for one of its jobs.                               |
 
 The checks themselves are two npm packages, which the calling repository
 installs as root devDependencies, so its lockfile pins their versions:
@@ -19,7 +20,7 @@ affected` picks the packages, and `package-checks ts` packs them and runs
 - [`@osdlc/conformance-suites`](../../ts/conformance-suites/): `conformance-suites check` checks
   the suites, and `--regenerate` reruns their generators.
 
-osdlc/osdlc calls both workflows from its own `packages-ci.yml` and
+osdlc/osdlc calls the first two from its own `packages-ci.yml` and
 `packages-publish.yml`.
 
 ## What a repository needs
@@ -217,6 +218,30 @@ A push with nothing to publish starts no such job. A release waits until a
 runner is free, and a later push waits behind it. When a test fails, or its job
 is cancelled, nothing is published: re-run the failed jobs, or merge a fix, and
 that push publishes the version. Only list an OS the packages support.
+
+GitHub cancels a job that got no runner after half an hour to an hour.
+[`retry-no-runner.yml`](../../../.github/workflows/retry-no-runner.yml) re-runs
+such a release, up to 5 attempts. It leaves a failed test, or a run that
+someone cancelled, alone. Call it from a workflow on the default branch:
+
+```yaml
+name: release-retry
+
+on:
+  workflow_run:
+    workflows: [packages-publish]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  retry:
+    permissions:
+      actions: write
+      checks: read
+    uses: osdlc/osdlc/.github/workflows/retry-no-runner.yml@<commit-sha> # gh-actions/v1
+```
 
 ## Versioning
 
