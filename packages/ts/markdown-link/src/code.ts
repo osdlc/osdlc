@@ -16,7 +16,8 @@
  * one line at a time and knows no containers for fences. Indented code and
  * raw HTML blocks follow list items under both, and do not know block
  * quotes. An item with nothing on its marker line ends at a blank line right
- * after it.
+ * after it. `Fences` is the fence scan alone, one line at a time, for a caller
+ * that needs only to know which lines are fenced code.
  *
  * Every marker is ASCII, so a scan over UTF-16 code units never splits a
  * character.
@@ -92,8 +93,13 @@ function closesFence(
   )
 }
 
-/** Where a line sits relative to fenced code. */
-type FenceLine = 'marker' | 'inside' | 'outside'
+/**
+ * Where a line sits relative to fenced code, as `Fences.line` reports it:
+ * `'marker'` opens or closes a fence (under `'skill-export'`, also any other
+ * fence marker line inside an open fence), `'inside'` is inside an open
+ * fence, and `'outside'` is outside every fence.
+ */
+export type FenceLine = 'marker' | 'inside' | 'outside'
 
 /** A block that can hold a fence: a block quote, or a list item and the column its content starts at. */
 type Container = { quote: true } | { quote: false; content: number }
@@ -104,10 +110,51 @@ interface OpenFence extends Fence {
 }
 
 /**
- * The fence state of a line-by-line scan: which fence, if any, is open, and
- * under `'commonmark'` the block quotes and list items around it.
+ * The fence state of a line-by-line scan, for a caller that reads a document
+ * one line at a time and must know which lines are fenced code: the same
+ * scan the lexer runs. Under `'commonmark'` it tracks the block quotes and
+ * list items around a fence, so a fence in a list item or a block quote is
+ * found and ends with its container. `'skill-export'` reads one line at a
+ * time and knows no containers. `'none'` finds no fence. The Rust crate's
+ * `code::Fences`.
+ *
+ * It does not know raw HTML blocks or HTML comments: a fence line inside one
+ * opens a fence here, though `stripCode` ignores it.
+ *
+ * For example, with `const fences = new Fences('commonmark')`,
+ * `fences.line('- ```')` is `'marker'`, then `fences.line('  code')` is
+ * `'inside'` and `fences.contentStart()` is `2`.
  */
-class Fences {
+export class Fences {
+  private readonly scan: FenceScan
+
+  /** A scan with no fence open, following `rules`. */
+  constructor(rules: CodeRules) {
+    this.scan = new FenceScan(rules)
+  }
+
+  /** Classify the next line and step past it. `line` excludes its `\n`. */
+  line(line: string): FenceLine {
+    return this.scan.line(line, 0, line.length)
+  }
+
+  /**
+   * Where the text of the line last given to `line` starts, past the block
+   * quote and list item markers and the indent they take, as a UTF-16 index
+   * into it. Zero outside `'commonmark'`. A line of four columns of indent or
+   * more starts up to four characters early, so a block quote's marker is
+   * never part of the text but an indented-code line still reads as one.
+   */
+  contentStart(): number {
+    return this.scan.contentStart
+  }
+}
+
+/**
+ * The scan behind `Fences`, over a line `s[start, end)` of a whole document
+ * so the lexer slices no line. `contentStart` is an index into `s`.
+ */
+class FenceScan {
   private open: OpenFence | null = null
   private containers: Container[] = []
   private readonly cursor = new Cursor()
@@ -311,14 +358,15 @@ class Cursor {
   textPos = 0
   textCol = 0
   private s = ''
-  private lineStart = 0
+  /** Just past the last container marker, or the line's start before any. */
+  private markerEnd = 0
   private end = 0
   private readonly breaks = new BreakRun()
 
   /** Start reading the line `s[lineStart, end)`. */
   reset(s: string, lineStart: number, end: number): this {
     this.s = s
-    this.lineStart = lineStart
+    this.markerEnd = lineStart
     this.end = end
     this.base = 0
     this.breaks.reset()
@@ -346,10 +394,11 @@ class Cursor {
 
   /**
    * Where the text starts for a caller that reads its first characters, or
-   * four characters before it when it is indented four columns or more.
+   * four characters before it, but no container marker, when it is indented
+   * four columns or more.
    */
   contentStart(): number {
-    return this.indent() > 3 ? Math.max(this.lineStart, this.textPos - 4) : this.textPos
+    return this.indent() > 3 ? Math.max(this.markerEnd, this.textPos - 4) : this.textPos
   }
 
   /** A `>` at the text is a block quote's marker: step past it and the space or tab after it. */
@@ -359,6 +408,7 @@ class Cursor {
     }
     const pos = this.textPos + 1
     const col = this.textCol + 1
+    this.markerEnd = pos
     // The marker takes one space or the first column of a tab after it.
     const next = pos < this.end ? this.s.charCodeAt(pos) : -1
     this.base = next === SPACE || next === TAB ? col + 1 : col
@@ -394,12 +444,13 @@ class Cursor {
       return null
     // An empty item cannot interrupt a paragraph.
     if (interrupts && isBlank(s, at + marker, end)) return null
-    const markerEnd = this.textCol + marker
-    this.skipSpace(at + marker, markerEnd)
+    this.markerEnd = at + marker
+    const markerCol = this.textCol + marker
+    this.skipSpace(this.markerEnd, markerCol)
     // Nothing after the marker, or an indented code block: the content
     // starts one column past the marker.
     const content =
-      this.textPos >= end || this.textCol - markerEnd >= 5 ? markerEnd + 1 : this.textCol
+      this.textPos >= end || this.textCol - markerCol >= 5 ? markerCol + 1 : this.textCol
     this.base = content
     return content
   }
@@ -901,7 +952,7 @@ export function blank(text: string, ranges: Iterable<TextRange>): string {
  */
 class Blocks {
   private readonly rules: CodeRules
-  private readonly fences: Fences
+  private readonly fences: FenceScan
   /** Where the text of the list item that the open raw HTML block is in starts. */
   private base = 0
   /** Whether a `<pre>`, `<script>`, `<style>` or `<textarea>` block is open. */
@@ -922,7 +973,7 @@ class Blocks {
 
   constructor(rules: CodeRules) {
     this.rules = rules
-    this.fences = new Fences(rules)
+    this.fences = new FenceScan(rules)
   }
 
   /** Where the text of the line last given to `codeLine` starts, past the markers `Fences` follows. */
