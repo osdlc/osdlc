@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
 ### Changed
 
 - **Breaking:** on `markdown-corpus` 0.8. `VaultFacts` holds its types.

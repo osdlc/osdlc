@@ -158,7 +158,8 @@ pub struct WalkOptions {
     /// would silently change which files people's saved excludes match.
     pub exclude: Vec<String>,
     /// Skip files smaller than this. Use it to drop icons and other tiny
-    /// images. A symlink is measured by its own size, not its target's.
+    /// images. A symlink is measured by its target's size under
+    /// [`Symlinks::Inside`], and by its own under [`Symlinks::List`].
     pub min_bytes: u64,
     /// Vault-relative subtrees to walk, in precedence order. Empty — the
     /// default — walks the whole vault.
@@ -183,8 +184,10 @@ pub struct WalkOptions {
     /// that reads what the walk lists stays in the vault. A link to a file the
     /// vault hides is left out too: one that is excluded ([`Self::hide`]), or
     /// that has a dot name or lies in a dot folder (under
-    /// [`Visibility::Everything`], one in `.git`). A leading `_` in the
-    /// target's path does not count.
+    /// [`Visibility::Everything`], one in `.git`). So is a link to a file that
+    /// `exclude`, `skip_names` or `prune_dirs` keeps out. A leading `_` in the
+    /// target's path does not count, and neither does a target outside `roots`:
+    /// the vault is what a link must stay in.
     ///
     /// [`Symlinks::List`] lists every symlink, wherever it leads. A sweep that
     /// must see each one, such as a backup, asks for it.
@@ -397,14 +400,11 @@ pub fn walk_reporting(
         // A stat error is reported only for a file the walk lists.
         let mut dropped = HashSet::new();
         for found in found_entries {
-            let hidden_target = found
-                .target
-                .as_deref()
-                .is_some_and(|target| !shows_target(opts.visibility, hide, target));
-            if hidden_target
-                || (!collect_early && !collects(&found.rel))
-                || found.size < opts.min_bytes
-            {
+            let taken = match &found.target {
+                Some(target) => opts.takes_target(target, hide),
+                None => found.size >= opts.min_bytes,
+            };
+            if !taken || (!collect_early && !collects(&found.rel)) {
                 if !met.is_empty() {
                     dropped.insert(found.abs);
                 }
@@ -488,18 +488,6 @@ fn shows(
         }
     }
     visibility.admits_path(c.rel)
-}
-
-/// Whether a symlink may stand in for the file at vault-relative `target`,
-/// under [`Symlinks::Inside`]: the vault does not hide or exclude that file. A
-/// leading `_` marks configuration, which a note may link to, so it does not
-/// count here.
-fn shows_target(visibility: Visibility, hide: Option<&HideRules>, target: &str) -> bool {
-    let visibility = match visibility {
-        Visibility::ContentNotes => Visibility::IncludingUnderscore,
-        other => other,
-    };
-    visibility.admits_path(target) && hide.is_none_or(|h| !h.hides_path(target, false))
 }
 
 /// Whether `path` (or a bare file name) ends in `.md`, in any case.
@@ -647,29 +635,8 @@ impl WalkOptions {
         {
             return Admission::Outside;
         }
-        // Where the walk starts for each root `rel` is under by this walk's
-        // rules. As in `vfs_walk`, the skip and prune lists apply below the
-        // start. A root inside a pruned folder is still walked.
-        let start_of = |root: &str| -> Option<usize> {
-            let tail = if root.is_empty() {
-                Some(rel)
-            } else {
-                rel.strip_prefix(root).and_then(|r| r.strip_prefix('/'))
-            }?;
-            let dirs = tail.rsplit_once('/').map_or("", |(dirs, _)| dirs);
-            if tail
-                .split('/')
-                .any(|s| self.skip_names.iter().any(|n| n == s))
-                || dirs
-                    .split('/')
-                    .any(|d| self.prune_dirs.iter().any(|n| n == d))
-            {
-                return None;
-            }
-            Some(rel.len() - tail.len())
-        };
         let starts: Vec<usize> = if self.roots.is_empty() {
-            start_of("").into_iter().collect()
+            self.start_in("", rel).into_iter().collect()
         } else {
             self.roots
                 .iter()
@@ -678,7 +645,7 @@ impl WalkOptions {
                     !climbs_out(vault_dir, &join_rel(vault_dir, root))
                         && !root.split('/').any(|seg| seg == "..")
                 })
-                .filter_map(|root| start_of(&root))
+                .filter_map(|root| self.start_in(&root, rel))
                 .collect()
         };
         if starts.is_empty() {
@@ -706,13 +673,14 @@ impl WalkOptions {
         // A batch's listing can be older than this stat, so the stat also
         // decides that the path is still a file the walk would list.
         match vfs.metadata(&join_rel(vault_dir, rel)) {
-            Ok(m)
-                if !m.is_dir
-                    && m.len >= self.min_bytes
-                    && (!m.is_symlink || self.lists_link(vfs, vault_dir, rel, hide)) =>
-            {
-                found
+            Ok(m) if m.is_dir => Admission::Unlisted,
+            Ok(m) if m.is_symlink && self.symlinks != Symlinks::List => {
+                let taken = self.symlinks == Symlinks::Inside
+                    && vfs_walk::link_target(vfs, vault_dir, &join_rel(vault_dir, rel))
+                        .is_some_and(|target| self.takes_target(&target, hide));
+                if taken { found } else { Admission::Unlisted }
             }
+            Ok(m) if m.len >= self.min_bytes => found,
             Ok(_) => Admission::Unlisted,
             // A walk that skips or reports errors lists a file it cannot
             // stat, with size 0.
@@ -725,30 +693,60 @@ impl WalkOptions {
         }
     }
 
-    /// Whether this walk lists the symlink at vault-relative `rel`.
-    fn lists_link(
-        &self,
-        vfs: &dyn Vfs,
-        vault_dir: &Path,
-        rel: &str,
-        hide: Option<&HideRules>,
-    ) -> bool {
-        match self.symlinks {
-            Symlinks::List => true,
-            Symlinks::Inside => vfs_walk::link_target(vfs, vault_dir, &join_rel(vault_dir, rel))
-                .is_some_and(|target| shows_target(self.visibility, hide, &target)),
-            Symlinks::Skip | Symlinks::Refuse => false,
+    /// Whether a symlink may stand in for `target` under [`Symlinks::Inside`].
+    /// See [`WalkOptions::symlinks`].
+    fn takes_target(&self, target: &vfs_walk::Target, hide: Option<&HideRules>) -> bool {
+        // A leading `_` marks configuration, which a note may link to.
+        let visibility = match self.visibility {
+            Visibility::ContentNotes => Visibility::IncludingUnderscore,
+            other => other,
+        };
+        let rel = target.rel.as_str();
+        target.size >= self.min_bytes
+            && visibility.admits_path(rel)
+            && hide.is_none_or(|h| !h.hides_path(rel, false))
+            && !self.excludes(rel)
+            && (self.start_in("", rel).is_some()
+                || self
+                    .roots
+                    .iter()
+                    .any(|root| self.start_in(&relative_root(root), rel).is_some()))
+    }
+
+    /// Where in `rel` the part below `root` starts, when `rel` is under `root`
+    /// and the skip and prune lists let a walk from there reach it. As in
+    /// `vfs_walk`, the lists apply below the start, so a root inside a pruned
+    /// folder is still walked.
+    fn start_in(&self, root: &str, rel: &str) -> Option<usize> {
+        let tail = if root.is_empty() {
+            Some(rel)
+        } else {
+            rel.strip_prefix(root).and_then(|r| r.strip_prefix('/'))
+        }?;
+        let dirs = tail.rsplit_once('/').map_or("", |(dirs, _)| dirs);
+        if tail
+            .split('/')
+            .any(|s| self.skip_names.iter().any(|n| n == s))
+            || dirs
+                .split('/')
+                .any(|d| self.prune_dirs.iter().any(|n| n == d))
+        {
+            return None;
         }
+        Some(rel.len() - tail.len())
+    }
+
+    /// Whether the exclude list names `rel`.
+    fn excludes(&self, rel: &str) -> bool {
+        self.exclude
+            .iter()
+            .any(|x| !x.is_empty() && rel.contains(x.as_str()))
     }
 
     /// Whether this walk collects a file it can see: the exclude list, then
     /// notes versus attachments and the attachment extensions.
     fn collects(&self, rel: &str, name: &str) -> bool {
-        if self
-            .exclude
-            .iter()
-            .any(|x| !x.is_empty() && rel.contains(x.as_str()))
-        {
+        if self.excludes(rel) {
             return false;
         }
         let is_note = is_note(name);
@@ -2328,6 +2326,78 @@ mod tests {
                 ..default
             })
             .is_empty()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_judged_by_its_target_in_every_rule_but_the_roots() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let v = dir.path();
+        for (rel, text) in [
+            ("Private/p.md", "long enough"),
+            ("node_modules/pkg/r.md", "long enough"),
+            ("Other/o.md", "long enough"),
+            ("Other/tiny.md", "x"),
+        ] {
+            let p = v.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        std::fs::create_dir(v.join("Notes")).unwrap();
+        let links = [
+            ("Notes/other.md", "../Other/o.md"),
+            ("Notes/pkg.md", "../node_modules/pkg/r.md"),
+            ("Notes/private.md", "../Private/p.md"),
+            ("Notes/tiny.md", "../Other/../Other/../Other/tiny.md"),
+            ("node_modules/pkg/beside.md", "r.md"),
+        ];
+        for (link, target) in links {
+            symlink(target, v.join(link)).unwrap();
+        }
+        let vfs = vfs_seam::NativeVfs;
+        let listed = |opts: WalkOptions| -> Vec<String> {
+            let mut listed = rels(walk(&vfs, v, &opts).unwrap());
+            listed.retain(|rel| links.iter().any(|(link, _)| link == rel));
+            for (link, _) in links {
+                assert_eq!(
+                    opts.admits(&vfs, v, link),
+                    listed.iter().any(|l| l == link),
+                    "{link} under {opts:?}"
+                );
+            }
+            listed
+        };
+        let base = WalkOptions::content_notes;
+
+        assert_eq!(listed(base()).len(), links.len());
+        assert_eq!(
+            listed(WalkOptions {
+                exclude: vec!["Private/".into()],
+                prune_dirs: vec!["node_modules".into()],
+                // The link text is longer than this, the file is not.
+                min_bytes: 5,
+                ..base()
+            }),
+            ["Notes/other.md"]
+        );
+        assert_eq!(
+            listed(WalkOptions {
+                skip_names: vec!["o.md".into(), "r.md".into()],
+                roots: vec!["Notes".into()],
+                ..base()
+            }),
+            ["Notes/private.md", "Notes/tiny.md"]
+        );
+        // A root inside a pruned folder: a link to a file under it counts.
+        assert_eq!(
+            listed(WalkOptions {
+                prune_dirs: vec!["node_modules".into()],
+                roots: vec!["node_modules/pkg".into()],
+                ..base()
+            }),
+            ["node_modules/pkg/beside.md"]
         );
     }
 }

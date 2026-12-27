@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - `Symlinks::Inside` lists a symlink only when it leads to a file inside the
   walk's root. It leaves out one that leads out of the root or to a folder,
   that dangles or loops, or that the host cannot resolve.
-- `link_target` says where one symlink leads, relative to the root.
+- `link_target` says where one symlink leads, relative to the root, and the
+  file's size.
 
 ### Changed
 

@@ -127,7 +127,16 @@ pub struct Entry {
     pub is_symlink: bool,
     /// Where a symlink leads, as [`link_target`] answers. Only filled for a
     /// symlink under [`Symlinks::Inside`].
-    pub target: Option<String>,
+    pub target: Option<Target>,
+}
+
+/// The file a symlink leads to. See [`link_target`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// Relative to the real path of the walk's root, `/`-separated.
+    pub rel: String,
+    /// The file's size in bytes, where [`Entry::size`] is the link's own.
+    pub size: u64,
 }
 
 impl Entry {
@@ -210,9 +219,8 @@ pub fn walk_subtree(
     Ok(walker.out)
 }
 
-/// The file the symlink at `link` leads to, through every link on the way,
-/// relative to the real path of `root` and `/`-separated. `None` when it does
-/// not lead to a file inside `root`: it leads out or to a folder, dangles or
+/// The file the symlink at `link` leads to, through every link on the way.
+/// `None` when it does not lead to a file inside `root`: it leads out or to a folder, dangles or
 /// loops, or its real path is not UTF-8. `None` too when `vfs` cannot resolve
 /// links ([`Vfs::sees_links`]), because a link could then hide where it leads.
 ///
@@ -222,7 +230,7 @@ pub fn walk_subtree(
 ///
 /// The answer is a snapshot: a link changed afterwards is not seen. Nor is a
 /// hard link, which no path check can tell from the file.
-pub fn link_target(vfs: &dyn Vfs, root: &Path, link: &Path) -> Option<String> {
+pub fn link_target(vfs: &dyn Vfs, root: &Path, link: &Path) -> Option<Target> {
     target_under(vfs, &real_root(vfs, root)?, link)
 }
 
@@ -235,7 +243,7 @@ fn real_root(vfs: &dyn Vfs, root: &Path) -> Option<PathBuf> {
 }
 
 /// [`link_target`] with the root already resolved.
-fn target_under(vfs: &dyn Vfs, real_root: &Path, link: &Path) -> Option<String> {
+fn target_under(vfs: &dyn Vfs, real_root: &Path, link: &Path) -> Option<Target> {
     let real = vfs.canonicalize(link).ok()?;
     let below: Vec<&str> = real
         .strip_prefix(real_root)
@@ -243,10 +251,11 @@ fn target_under(vfs: &dyn Vfs, real_root: &Path, link: &Path) -> Option<String> 
         .components()
         .map(|c| c.as_os_str().to_str())
         .collect::<Option<_>>()?;
-    let is_file = vfs
-        .metadata(&real)
-        .is_ok_and(|m| !m.is_dir && !m.is_symlink);
-    is_file.then(|| below.join("/"))
+    let meta = vfs.metadata(&real).ok()?;
+    (!meta.is_dir && !meta.is_symlink).then(|| Target {
+        rel: below.join("/"),
+        size: meta.len,
+    })
 }
 
 /// One walk's state.
@@ -658,10 +667,27 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
+    /// A symlink at `link` to `target`. On Windows it is a directory link when
+    /// the target is a directory, else a file link, with `\\` in the target.
+    #[cfg(any(unix, windows))]
+    fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        {
+            let target = PathBuf::from(target.as_ref().to_str().unwrap().replace('/', "\\"));
+            let link = link.as_ref();
+            if link.parent().unwrap().join(&target).is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            }
+        }
+    }
+
+    #[cfg(any(unix, windows))]
     #[test]
     fn inside_keeps_the_links_that_lead_to_a_file_in_the_root() {
-        use std::os::unix::fs::symlink;
         use vfs_seam::NativeVfs;
 
         let d = tempfile::tempdir().unwrap();
@@ -704,8 +730,11 @@ mod tests {
         for root in [&root, &alias] {
             let entries = walk(&NativeVfs, root, &opts).unwrap();
             for e in &entries {
-                let target = e.is_symlink.then_some("dir/real.md");
-                assert_eq!(e.target.as_deref(), target, "{}", e.rel);
+                let target = e.is_symlink.then(|| Target {
+                    rel: "dir/real.md".into(),
+                    size: 1,
+                });
+                assert_eq!(e.target, target, "{}", e.rel);
             }
             assert_eq!(rels(entries), kept);
         }

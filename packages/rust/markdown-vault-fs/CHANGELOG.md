@@ -7,13 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Changed
 
 - **Breaking:** `WalkOptions::symlinks` replaces `refuse_symlinks`. Write
   `symlinks: Symlinks::Refuse` for `refuse_symlinks: true`, and
   `symlinks: Symlinks::List` for `false`.
 - **Breaking:** a walk lists a symlink only when it leads to a file in the
-  vault that the vault does not hide or exclude (`Symlinks::Inside`). Every
+  vault that the walk's own rules do not hide, exclude, skip or prune
+  (`Symlinks::Inside`). `min_bytes` measures that file and not the link. Every
   symlink was listed, so a caller that read the listed files could read one
   outside the vault, or `.git/config`. A walk that must see every link, such as
   a backup, asks for `Symlinks::List`.
