@@ -103,7 +103,8 @@ schemars = "1.0"
 serde = { version = "1.0.220", features = ["derive"] }
 # Only the deserializer: YAML is written by yaml-splice. Read through
 # `yaml_splice::read`, which holds the options that match the `yaml` npm
-# package; config-layers has its own. 3.2 is the version the suites pass on.
+# package. 3.2 is the version the suites pass on. config-layers is on version 2,
+# which reads an empty section into a struct.
 serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
 # 1.0.127 is what schemars 1.0 (osdlc-cli-tool) needs; the minimal-versions job resolves to it.
 serde_json = "1.0.127"
@@ -147,7 +148,7 @@ walkdir = "2.5"
 # crates.io. release-plz publishes a crate before the crates that depend on it.
 agent-adapt = { path = "agent-adapt", version = "0.19.7" }
 command-seam = { path = "command-seam", version = "0.16.4" }
-config-layers = { path = "config-layers", version = "0.9.0" }
+config-layers = { path = "config-layers", version = "0.8.7" }
 detect-harness = { path = "detect-harness", version = "0.9.0" }
 etag-write = { path = "etag-write", version = "0.3.3" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.6" }

@@ -176,6 +176,20 @@ mod tests {
     }
 
     #[test]
+    fn a_contract_key_that_is_not_a_string_is_its_text() {
+        let contract = load_contract(
+            "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  additionalProperties: false\n  properties:\n    1: { type: string }\n    true: { type: string }\nbody:\n  additionalSections: true\n  sections: []\n",
+        )
+        .unwrap();
+        let known = "---\n1: a\ntrue: b\n---\n";
+        assert_eq!(validate(known, &contract, "d.md"), vec![]);
+        assert_eq!(
+            brief(&validate("---\n2: a\n---\n", &contract, "d.md")),
+            vec![("frontmatter/unknown-key", FindingLevel::Error, Some(2))]
+        );
+    }
+
+    #[test]
     fn a_v1_spelling_is_a_migration_error() {
         let Err(e) = load_contract(
             "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Entry\n      repeatable: true\n",

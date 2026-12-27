@@ -9,11 +9,13 @@
 //!
 //! **Stability:** unstable.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
-use serde_saphyr::Tagged;
+use serde_saphyr::budget::{Budget, BudgetBreach};
+use serde_saphyr::{Spanned, Tagged};
 
 use crate::value::Value as Scalar;
 
@@ -68,14 +70,26 @@ impl ReadError {
 /// - `<<` is an ordinary key. Nothing is merged.
 /// - `.inf` and `.nan` are `null`, since JSON cannot hold them. An integer
 ///   outside `i64` and `u64` becomes the nearest float.
-/// - An application's own tag (`!x`) is dropped. A scalar under one is a
-///   string.
-/// - `0b11`, `-0o7` and `+0x10` are numbers, which the core schema leaves as
-///   strings.
-/// - `!!binary` keeps its base64 text, and `!!set` and `!!omap` are a mapping
-///   and a sequence. `!!timestamp` is an error.
-/// - A repeated key is an error, and so is a second document.
+/// - An application's own tag (`!x`, `!!x`) is dropped. A scalar under one is
+///   a string.
+/// - A repeated key is an error, at the repeat. Two keys that are not strings
+///   repeat when their text is the same (`1` and `01`). A string beside one
+///   (`"1"` and `1`) does not repeat it: the later value stays.
+/// - A second document is an error.
 /// - A document with no content is `null`.
+///
+/// The `yaml` package reads these differently:
+///
+/// - `0b11`, `-0o7` and `+0x10` are numbers here and strings there.
+/// - A number, `.inf` or `.nan` under an application's own tag loses its
+///   spelling: `!x 1.0` is `"1"`, and `!x .inf` is `""`.
+/// - `!!binary` keeps its base64 text here, and `!!set` and `!!omap` are a
+///   mapping and a sequence. `!!timestamp` is an error, and so is a core tag on
+///   the wrong kind of node (`!!map [1]`).
+/// - An alias as a key (`*k : 1`) can repeat a key here.
+/// - A tab may indent a line here.
+/// - A document nested more than 64 levels deep is an error here, and so is
+///   one with more than a million nodes, aliases counted out.
 ///
 /// Mapping keys stay in the order written only when `serde_json`'s
 /// `preserve_order` feature is on.
@@ -95,15 +109,30 @@ impl ReadError {
 ///
 /// [`ReadError`] when `text` is not one well-formed YAML document.
 pub fn to_json(text: &str) -> Result<Value, ReadError> {
-    serde_saphyr::from_str_with_options::<Json>(text, options())
-        .map(|json| json.0)
-        .map_err(|e| read_error(&e))
+    let json =
+        serde_saphyr::from_str_with_options::<Json>(text, options()).map_err(|e| read_error(&e))?;
+    json.repeat.map_or(Ok(json.value), |e| Err(*e))
 }
+
+/// How deep a document may nest, which is also the parser's default. A debug
+/// build uses about 32 KB of stack for each level, so 128 levels overflow a
+/// thread's usual 2 MB.
+const MAX_DEPTH: usize = 64;
 
 fn options() -> serde_saphyr::Options {
     let mut options = serde_saphyr::Options::default();
     options.strict_booleans = true;
     options.allow_numeric_underscores = false;
+    options.lowercase_radix_prefixes_only = true;
+    options.bom_inside_document_as_content = true;
+    // The parser compares keys as written. `JsonVisitor` compares them as the
+    // `yaml` package does.
+    options.duplicate_keys = serde_saphyr::DuplicateKeyPolicy::PassThrough;
+    // `max_events` still stops nested aliases that grow without end.
+    let mut budget = Budget::default();
+    budget.max_depth = MAX_DEPTH;
+    budget.enforce_alias_anchor_ratio = false;
+    options.budget = Some(budget);
     options.non_finite_float_policy = serde_saphyr::NonFiniteFloatPolicy::PassThrough;
     options.merge_keys = serde_saphyr::MergeKeyPolicy::AsOrdinary;
     // `!!binary` keeps its base64 text; decoded, it can be bytes no string holds.
@@ -115,11 +144,18 @@ fn options() -> serde_saphyr::Options {
 fn read_error(e: &serde_saphyr::Error) -> ReadError {
     let at = e.location().filter(|at| at.line() > 0);
     let (line, column) = (at.map(|at| at.line()), at.map(|at| at.column()));
-    let text = e.to_string();
-    let message = text
-        .strip_suffix(&At(line, column).to_string())
-        .unwrap_or(&text)
-        .to_string();
+    let message = match e.budget_breach() {
+        Some(BudgetBreach::Depth { .. }) => {
+            format!("the document is nested more than {MAX_DEPTH} levels deep")
+        }
+        Some(_) => "the document is too large, with its aliases counted out".to_string(),
+        None => {
+            let text = e.to_string();
+            text.strip_suffix(&At(line, column).to_string())
+                .unwrap_or(&text)
+                .to_string()
+        }
+    };
     ReadError {
         message,
         line,
@@ -127,21 +163,62 @@ fn read_error(e: &serde_saphyr::Error) -> ReadError {
     }
 }
 
-/// A node as JSON. `serde_json::Value` alone refuses a null key.
-struct Json(Value);
+/// A node as JSON, and the first repeated key in it. `serde_json::Value` alone
+/// refuses a null key.
+struct Json {
+    value: Value,
+    /// Carried as data: an error made in a visitor has no position.
+    repeat: Option<Box<ReadError>>,
+}
 
-impl<'de> Deserialize<'de> for Json {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let Tagged(Untagged(value), tag) = Tagged::deserialize(deserializer)?;
-        // A core tag such as `!!str` arrives as `tag:yaml.org,2002:str`.
-        Ok(Json(match tag {
-            Some(tag) if tag.starts_with('!') => own_tagged(value),
-            _ => value,
-        }))
+impl From<Value> for Json {
+    fn from(value: Value) -> Self {
+        Json {
+            value,
+            repeat: None,
+        }
     }
 }
 
-struct Untagged(Value);
+impl<'de> Deserialize<'de> for Json {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let Tagged(Untagged(json), tag) = Tagged::deserialize(deserializer)?;
+        Ok(match tag {
+            Some(tag) if is_own_tag(&tag) => Json {
+                value: own_tagged(json.value),
+                ..json
+            },
+            _ => json,
+        })
+    }
+}
+
+/// Whether `tag` is an application's own. The parser gives a tag resolved:
+/// `!!str` is `tag:yaml.org,2002:str`.
+fn is_own_tag(tag: &str) -> bool {
+    let core = tag.strip_prefix("tag:yaml.org,2002:").is_some_and(|name| {
+        matches!(
+            name,
+            "str"
+                | "int"
+                | "float"
+                | "bool"
+                | "null"
+                | "binary"
+                | "set"
+                | "omap"
+                | "pairs"
+                | "seq"
+                | "map"
+                | "merge"
+                | "value"
+                | "timestamp"
+        )
+    });
+    !core
+}
+
+struct Untagged(Json);
 
 impl<'de> Deserialize<'de> for Untagged {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -161,144 +238,187 @@ fn own_tagged(value: Value) -> Value {
     }
 }
 
-/// A mapping key, as the text [`Scalar::key_text`] gives it.
-struct Key(String);
+/// A mapping key.
+struct Key {
+    /// The text [`Scalar::key_text`] gives it.
+    text: String,
+    /// Whether two of these are the same key when their text is: not `.nan`,
+    /// which is not equal to itself.
+    repeats: bool,
+    is_string: bool,
+}
+
+impl Key {
+    fn string(text: String) -> Self {
+        Key {
+            text,
+            repeats: true,
+            is_string: true,
+        }
+    }
+
+    fn other(scalar: &Scalar) -> Self {
+        Key {
+            text: scalar.key_text().unwrap_or_default(),
+            repeats: !matches!(scalar, Scalar::Float(v) if v.is_nan()),
+            is_string: false,
+        }
+    }
+}
 
 impl<'de> Deserialize<'de> for Key {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_any(KeyVisitor).map(Key)
+        deserializer.deserialize_any(KeyVisitor)
     }
 }
 
 struct JsonVisitor;
 
 impl<'de> Visitor<'de> for JsonVisitor {
-    type Value = Value;
+    type Value = Json;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("a YAML value")
     }
 
-    fn visit_unit<E>(self) -> Result<Value, E> {
-        Ok(Value::Null)
+    fn visit_unit<E>(self) -> Result<Json, E> {
+        Ok(Value::Null.into())
     }
 
-    fn visit_none<E>(self) -> Result<Value, E> {
-        Ok(Value::Null)
+    fn visit_none<E>(self) -> Result<Json, E> {
+        Ok(Value::Null.into())
     }
 
-    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Json, D::Error> {
         deserializer.deserialize_any(self)
     }
 
-    fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_bool<E>(self, v: bool) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_i64<E>(self, v: i64) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_u64<E>(self, v: u64) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_i128<E>(self, v: i128) -> Result<Value, E> {
-        Ok((v as f64).into())
+    fn visit_i128<E>(self, v: i128) -> Result<Json, E> {
+        Ok(Value::from(v as f64).into())
     }
 
-    fn visit_u128<E>(self, v: u128) -> Result<Value, E> {
-        Ok((v as f64).into())
+    fn visit_u128<E>(self, v: u128) -> Result<Json, E> {
+        Ok(Value::from(v as f64).into())
     }
 
     /// A non-finite float is `null`.
-    fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_f64<E>(self, v: f64) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_str<E>(self, v: &str) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_str<E>(self, v: &str) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_string<E>(self, v: String) -> Result<Value, E> {
-        Ok(v.into())
+    fn visit_string<E>(self, v: String) -> Result<Json, E> {
+        Ok(Value::from(v).into())
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Json, A::Error> {
         let mut out = Vec::new();
-        while let Some(Json(item)) = seq.next_element()? {
-            out.push(item);
+        let mut repeat = None;
+        while let Some(item) = seq.next_element::<Json>()? {
+            repeat = repeat.or(item.repeat);
+            out.push(item.value);
         }
-        Ok(Value::Array(out))
+        Ok(Json {
+            value: Value::Array(out),
+            repeat,
+        })
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
         let mut out = Map::new();
-        while let Some(Key(key)) = map.next_key()? {
-            let Json(value) = map.next_value()?;
-            out.insert(key, value);
+        let mut repeat = None;
+        let mut seen = HashSet::new();
+        while let Some(key) = map.next_key::<Spanned<Key>>()? {
+            let at = key.referenced;
+            let key = key.value;
+            if key.repeats && !seen.insert((key.is_string, key.text.clone())) {
+                repeat = repeat.or_else(|| {
+                    Some(Box::new(ReadError {
+                        message: format!("duplicate mapping key: {}", key.text),
+                        line: Some(at.line()),
+                        column: Some(at.column()),
+                    }))
+                });
+            }
+            let item: Json = map.next_value()?;
+            repeat = repeat.or(item.repeat);
+            out.insert(key.text, item.value);
         }
-        Ok(Value::Object(out))
+        Ok(Json {
+            value: Value::Object(out),
+            repeat,
+        })
     }
 }
 
 struct KeyVisitor;
 
-impl KeyVisitor {
-    fn text(scalar: &Scalar) -> String {
-        scalar.key_text().unwrap_or_default()
-    }
-}
-
 impl<'de> Visitor<'de> for KeyVisitor {
-    type Value = String;
+    type Value = Key;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("a scalar as a mapping key")
     }
 
-    fn visit_unit<E>(self) -> Result<String, E> {
-        Ok(String::new())
+    fn visit_unit<E>(self) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Null))
     }
 
-    fn visit_none<E>(self) -> Result<String, E> {
-        Ok(String::new())
+    fn visit_none<E>(self) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Null))
     }
 
-    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<String, D::Error> {
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Key, D::Error> {
         deserializer.deserialize_any(self)
     }
 
-    fn visit_bool<E>(self, v: bool) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_bool<E>(self, v: bool) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Bool(v)))
     }
 
-    fn visit_i64<E>(self, v: i64) -> Result<String, E> {
-        Ok(v.to_string())
+    // JavaScript has one number type, so an integer key past 2^53 is rounded.
+
+    fn visit_i64<E>(self, v: i64) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Float(v as f64)))
     }
 
-    fn visit_u64<E>(self, v: u64) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_u64<E>(self, v: u64) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Float(v as f64)))
     }
 
-    fn visit_i128<E>(self, v: i128) -> Result<String, E> {
-        Ok(Self::text(&Scalar::Float(v as f64)))
+    fn visit_i128<E>(self, v: i128) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Float(v as f64)))
     }
 
-    fn visit_u128<E>(self, v: u128) -> Result<String, E> {
-        Ok(Self::text(&Scalar::Float(v as f64)))
+    fn visit_u128<E>(self, v: u128) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Float(v as f64)))
     }
 
-    fn visit_f64<E>(self, v: f64) -> Result<String, E> {
-        Ok(Self::text(&Scalar::Float(v)))
+    fn visit_f64<E>(self, v: f64) -> Result<Key, E> {
+        Ok(Key::other(&Scalar::Float(v)))
     }
 
-    fn visit_str<E>(self, v: &str) -> Result<String, E> {
-        Ok(v.to_string())
+    fn visit_str<E>(self, v: &str) -> Result<Key, E> {
+        Ok(Key::string(v.to_string()))
     }
 
-    fn visit_string<E>(self, v: String) -> Result<String, E> {
-        Ok(v)
+    fn visit_string<E>(self, v: String) -> Result<Key, E> {
+        Ok(Key::string(v))
     }
 }
 
@@ -347,6 +467,54 @@ mod tests {
     }
 
     #[test]
+    fn only_a_lowercase_radix_prefix_makes_a_number() {
+        assert_eq!(
+            read("[0X1F, 0O17, 0B11, 0x1f, 0o17, 0b11, -0o7]"),
+            json!(["0X1F", "0O17", "0B11", 31, 15, 3, -7])
+        );
+    }
+
+    #[test]
+    fn a_key_repeats_by_its_javascript_text() {
+        for (text, line) in [
+            ("a: 1\nb: 2\na: 3\n", 3),
+            ("true: a\nTrue: b\n", 2),
+            ("1.5: a\n1.50: b\n", 2),
+            (".inf: a\n.Inf: b\n", 2),
+            ("1: a\n01: b\n", 2),
+            ("1: a\n1.0: b\n", 2),
+            ("0x10: a\n16: b\n", 2),
+            ("~: a\nnull: b\n", 2),
+            ("x:\n  - k: 1\n    k: 2\n", 3),
+            ("x: { k: 1,\n  k: 2 }\n", 2),
+            ("&k a: 1\nb: 2\n*k : 3\n", 3),
+        ] {
+            let e = to_json(text).expect_err(text);
+            assert_eq!(e.line(), Some(line), "{text:?}: {e}");
+            assert!(e.message().starts_with("duplicate mapping key: "), "{e}");
+        }
+        assert_eq!(
+            to_json("title: a\ntitle: b\n").unwrap_err().to_string(),
+            "duplicate mapping key: title at line 2, column 1"
+        );
+        // The later value stays, as in JavaScript.
+        for text in ["1: a\n'1': b\n", "'1': a\n1: b\n"] {
+            assert_eq!(read(text), json!({ "1": "b" }), "{text:?}");
+        }
+        assert_eq!(read("true: a\n'true': b\n"), json!({ "true": "b" }));
+        assert_eq!(read("~: a\n'': b\n"), json!({ "": "b" }));
+        assert_eq!(read(".nan: a\n.NaN: b\n"), json!({ "NaN": "b" }));
+    }
+
+    #[test]
+    fn an_integer_key_past_2_to_the_53_is_rounded() {
+        assert_eq!(
+            read("9007199254740993: a\n"),
+            json!({ "9007199254740992": "a" })
+        );
+    }
+
+    #[test]
     fn a_merge_key_is_an_ordinary_key() {
         assert_eq!(
             read("b: &b { x: 1 }\na: { <<: *b, y: 2 }\n"),
@@ -360,6 +528,46 @@ mod tests {
             read("a: !x 42\nb: !x true\nc: !x [1]\nd: !!str 5\n"),
             json!({ "a": "42", "b": "true", "c": [1], "d": "5" })
         );
+        for text in [
+            "!!foo 42",
+            "!!python/name:x 42",
+            "!<tag:example.com,2000:x> 42",
+            "%TAG !e! tag:example.com,2000:\n---\n!e!x 42",
+        ] {
+            assert_eq!(read(text), json!("42"), "{text:?}");
+        }
+        assert_eq!(
+            read("[!!int 42, !!bool true, !!null ~]"),
+            json!([42, true, null])
+        );
+        assert_eq!(read("[!x 1.0, !x .inf]"), json!(["1", ""]));
+        assert_eq!(to_json("!x { k: 1, k: 2 }").unwrap_err().line(), Some(1));
+    }
+
+    #[test]
+    fn a_byte_order_mark_inside_a_document_is_text() {
+        assert_eq!(read("\u{feff}a: \u{feff}b\n"), json!({ "a": "\u{feff}b" }));
+    }
+
+    #[test]
+    fn limits() {
+        let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+        let (deepest, too_deep) = (nested(MAX_DEPTH), nested(MAX_DEPTH + 1));
+        // A test thread's 2 MB is close to what a debug build needs for this.
+        std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || {
+                assert!(to_json(&deepest).is_ok());
+                assert_eq!(
+                    to_json(&too_deep).unwrap_err().message(),
+                    "the document is nested more than 64 levels deep"
+                );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let aliases = format!("x: &a 1\ny: [{}]\n", vec!["*a"; 500].join(", "));
+        assert_eq!(read(&aliases)["y"].as_array().map(Vec::len), Some(500));
     }
 
     #[test]
@@ -397,7 +605,10 @@ mod tests {
             let items = vec![format!("*a{}", i - 1); 10].join(", ");
             bomb += &format!("a{i}: &a{i} [{items}]\n");
         }
-        assert!(to_json(&bomb).is_err());
+        assert_eq!(
+            to_json(&bomb).unwrap_err().message(),
+            "the document is too large, with its aliases counted out"
+        );
         assert!(to_json(&"- ".repeat(100_000)).is_err());
     }
 }

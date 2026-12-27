@@ -254,7 +254,9 @@ counterpart. The differences:
   `+0x10`, which are numbers here and strings by YAML 1.2's core schema; a
   collection used as a key (named by its YAML text in TypeScript) or a
   `!!timestamp` tag, which make the block invalid here; and the tags
-  `!!float 1`, `!!binary`, `!!set` and `!!omap`.
+  `!!float 1`, `!!binary`, `!!set` and `!!omap`. A block nested more than 64
+  levels deep is invalid here too. The docs of `yaml_splice::read::to_json`
+  list the rest.
 
 ## Platforms
 

@@ -4,9 +4,6 @@
 //! Mirrors the TS engine's `matchFrontmatter` (in `content.ts`) plus the projection's
 //! `buildFrontmatter` / `lineForPath`:
 //!
-//! - [`yaml_to_json`] projects a parsed YAML value to the JSON shape the TS `yaml`
-//!   package's `toJS()` yields (numbers stay numbers, dates stay strings — the YAML 1.2
-//!   core schema has no timestamp type — and map keys stringify);
 //! - [`line_for_path`] maps an issue path to the source line of its **key** (map) or
 //!   **element** (sequence) within the raw frontmatter text, best-effort over block
 //!   YAML (a path into a flow collection resolves to no line, dropping the pos);
@@ -124,6 +121,7 @@ fn skip_deeper(lines: &[Line], idx: &mut usize, indent: usize) {
 }
 
 /// How deep the block index goes: past it a node is a scalar with no lines of its own.
+/// The YAML reader refuses a block before that.
 const MAX_DEPTH: usize = 128;
 
 /// Parse the lines from `idx` at exactly `indent` into a node (map, seq, or scalar).

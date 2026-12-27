@@ -342,11 +342,12 @@ there is a host, but not whether the host and port are valid.
   document whose frontmatter does not parse gets one `frontmatter/yaml`
   finding, where the TypeScript package can report several. Its message text
   differs, and its line can differ in cases the suite does not cover. A few
-  values are read differently: `0b1` is a number here and a string there, and a
-  list or a mapping as a key, or a `!!timestamp` tag, is an error here.
+  values are read differently: `0b1` is a number here and a string there, and
+  `.inf` and `1e400` are null here and infinite there. A list or a mapping as a
+  key, a `!!timestamp` tag, and YAML nested more than 64 levels deep are errors
+  here. The docs of `yaml_splice::read::to_json` list the rest.
 - A frontmatter finding on a value inside a flow collection (`{a: 1}`,
-  `[1, 2]`) has no line, and unknown keys in a flow mapping are reported in
-  sorted order rather than document order.
+  `[1, 2]`) has no line.
 - A `gap` bound must be a non-negative integer. The TypeScript package accepts
   any number.
 - Contract load errors carry the same paths but not always the same text.

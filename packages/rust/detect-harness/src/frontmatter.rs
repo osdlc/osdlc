@@ -134,14 +134,7 @@ fn raw_fields(raw: &str) -> Json {
 /// dropped.
 pub fn parse_frontmatter(text: &str) -> Option<Json> {
     let raw = frontmatter_lossless::split_lenient(text)?.yaml;
-    // The block arrives without its last line break. JavaScript's `yaml` reads
-    // a block scalar that ends the text as if a break were there (`|` keeps
-    // one trailing `\n`); libyaml does not, so a missing break is put back.
-    let mut text = quote_argument_hint(raw);
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    let data = match yaml_splice::read::to_json(&text) {
+    let data = match yaml_splice::read::to_json(&quote_argument_hint(raw)) {
         Ok(v) => v,
         Err(_) => return Some(raw_fields(raw)),
     };

@@ -7,14 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-27
-
-### Changed
-
-- **Breaking:** YAML is read with `serde-saphyr` 3, where it was version 2. A
-  caller that downcasts an error's source to `serde_saphyr::Error` needs
-  version 3 too.
-
 ## [0.8.7](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.6...config-layers/v0.8.7) - 2026-12-25
 
 ### Other
