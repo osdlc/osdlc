@@ -104,14 +104,16 @@ impl VaultFacts {
     /// [`markdown_corpus::Corpus::load`] over `NativeVfs`, then
     /// [`VaultFacts::from_corpus`].
     ///
+    /// It lists every symlink, so a plan reports a linking note that leads out
+    /// of the vault ([`crate::DiagnosticCode::UnreadableCandidate`]) and does
+    /// not pass over it. Nothing outside is written.
+    ///
     /// The standalone path. A caller holding warm caches should build the
     /// snapshot from them instead.
     pub fn scan(vault_dir: &Path) -> VaultFacts {
-        let corpus = markdown_corpus::Corpus::load(
-            &vfs_seam::NativeVfs,
-            vault_dir,
-            markdown_corpus::LoadOptions::default(),
-        );
+        let mut opts = markdown_corpus::LoadOptions::default();
+        opts.link_walk.symlinks = markdown_corpus::Symlinks::List;
+        let corpus = markdown_corpus::Corpus::load(&vfs_seam::NativeVfs, vault_dir, opts);
         VaultFacts::from_corpus(&corpus)
     }
 
