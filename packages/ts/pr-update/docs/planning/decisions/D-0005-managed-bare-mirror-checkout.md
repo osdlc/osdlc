@@ -812,9 +812,9 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   `withoutRepositoryVars` too. They used to name the target's repository in
   their environment instead (Build note "Repository variables (`GIT_DIR` and
   the rest)").
-- A folder check on Windows. Ownership and mode are checked on POSIX only:
-  NTFS ACLs are not read, so on Windows a clone directory or `worktrees/`
-  that another user can write to is not refused.
+- A folder check on Windows. Done: the same rule reads the folder's NTFS
+  access list there (`src/windows-access.ts`, #1177). It used to check
+  ownership and mode on POSIX only.
 
 ## Build notes
 
@@ -1307,8 +1307,8 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   pr-update and every command it runs never create a file others can write
   to: fetches after the clone, run and kept worktrees, `FETCH_HEAD`. A host
   that calls `runUpdate` directly does not get this and sets its own umask.
-  On Windows no ownership or mode check is made, since NTFS
-  ACLs are not read: only the symbolic-link and marker checks apply.
+  On Windows no ownership or mode check was made at first. The rule now reads
+  the folder's NTFS access list (#1177).
 - **The credential helper.** As accepted, a clone's config got
   `!gh auth git-credential`, which git runs through the shell, finding `gh`
   on `PATH`. The final review of the omnibus found that a relative `PATH`

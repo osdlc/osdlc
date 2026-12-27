@@ -69,8 +69,10 @@ are in scope.
   root outside your home directory that others can write to, such as `/tmp`,
   gives no default root. git's own `safe.directory` check is not relied on:
   it is off under `safe.directory=*`, and missing in git 2.34.0 and 2.34.1.
-  Windows gets no such check. A root you list in `repositories.yaml` is
-  yours to keep to checkouts you trust.
+  On Windows the same rule reads the NTFS access list: the owner must be you
+  (or Administrators, when you are one), and no account other than you, the
+  system and administrators may have write access, to the folder or to what
+  is made in it. A list that cannot be read counts as a problem.
 - **GitHub credentials belong to `gh`.** The package reads no GitHub token.
 - **The remote picks the host.** `origin` decides which adapter and which
   repository the updates go to. A `--repo` target names its own host, or
@@ -169,9 +171,9 @@ are in scope.
   an `update --apply`, delete folders only inside pr-update's cache and
   state directories and the clone directory, which must carry pr-update's
   marker, and in the git directory that owns a dead run's worktree only that
-  worktree's record and its `pr-update/` branches. They never follow a symbolic link, and on Linux and macOS
+  worktree's record and its `pr-update/` branches. They never follow a symbolic link, and
   they remove nothing from a folder another user owns or others can write
-  to. Windows gets no such check. Before anything is removed, that folder
+  to. Before anything is removed, that folder
   rule, the owner's `git worktree list` and the clone's lock must allow it.
   Everything pr-update made is its own to remove once no live run uses it;
   what is in it (commits, a stash, changes) does not keep it. A worktree is

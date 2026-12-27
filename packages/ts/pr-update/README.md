@@ -376,8 +376,8 @@ way when its `origin` is an `http(s)` URL on another port than the target's
 the `origin` is an ssh one, whose port, if any, is the ssh server's and says
 nothing about the web one. A bare `owner/name` on the project root's GitHub
 host takes the port of the root's `origin` too. The directory must be outside
-every git checkout and new, empty or already pr-update's, and yours, and on
-Linux and macOS no one else may write to it. A folder anyone can write to is
+every git checkout and new, empty or already pr-update's, and yours, and
+no one else may write to it. On Linux and macOS, a folder anyone can write to is
 refused, sticky bit or not. One its group can write to is refused unless the
 group is a user private group of yours: not on macOS (where every user's
 primary group is the shared `staff`), and the folder's group, your primary
@@ -385,9 +385,24 @@ group and your uid are one number, as on Ubuntu, Debian and Fedora, whose
 umask `002` makes every folder group-writable. `chmod go-w <dir>` fixes a
 refusal; on a filesystem with no Unix permissions, such as exFAT or an SMB
 share, choose another clone directory. Otherwise the run exits `2`, naming
-it, and writes nothing. On Windows no ownership or mode check is made, since
-NTFS ACLs are not read: put the clone directory under your user profile, as
-the default is. pr-update makes the folders it creates itself (the
+it, and writes nothing.
+
+On Windows the folder's access list is read instead of its mode, with the
+Windows PowerShell that ships with it. The owner must be you, or
+Administrators when you are one. No account but you, the system and
+administrators may have write access, to the folder or to what is made in it.
+A refusal names the accounts that have it and the `icacls` commands that take
+it away. The default clone directory, under your user profile, passes with
+Windows' own permissions. A folder made at the top of a drive does not, since
+Windows lets every signed-in user write there. An exFAT or FAT drive has no
+access lists, so it is refused too. The same check covers a checkout found on
+this machine and the folders that hold run and kept worktrees.
+
+Where AppLocker or App Control for Business limits PowerShell to its
+constrained language mode, the access list cannot be read. pr-update then
+refuses the folder, saying so, and there is no setting to skip the check.
+
+pr-update makes the folders it creates itself (the
 clone directory and its `<host>` and `<owner>` folders, the folders that hold
 run and kept worktrees, its records) with mode `755` at most, whatever the
 umask. The `pr-update` command also takes write for group and others out of

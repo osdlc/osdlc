@@ -37,6 +37,7 @@ import { machineFile, prUpdatePaths } from '../src/machine.ts'
 import {
   CLONE_MARKER,
   CLONE_STAMP,
+  MIRROR_MARKER,
   claimCloneLock,
   cloneLockPath,
   markMirrorDir,
@@ -962,6 +963,31 @@ describe('leftovers', () => {
       }),
     ])
     expect(existsSync(tmp)).toBe(true)
+  })
+})
+
+describe('a marker whose owner cannot be read', () => {
+  const owned = (_: unknown, path: string): boolean => {
+    if (path.endsWith(MIRROR_MARKER)) throw new Error('its access list cannot be read')
+    return true
+  }
+
+  test('is a failure of a prune, once, and a note of a list; nothing is removed', () => {
+    const clone = makeClone('acme/api', 400)
+    const marker = join(paths.repos, MIRROR_MARKER)
+    const r = prune({ allClones: true, owned })
+    expect(r.removed).toEqual([])
+    expect(r.failed).toEqual([
+      expect.objectContaining({
+        path: marker,
+        reason: 'could not be read: its access list cannot be read',
+      }),
+    ])
+    expect(existsSync(clone)).toBe(true)
+
+    const notes: string[] = []
+    expect(listMirror({ env, owned, notice: (n) => notes.push(n) }).clones).toEqual([])
+    expect(notes).toContain(`${marker} could not be read: its access list cannot be read`)
   })
 })
 
