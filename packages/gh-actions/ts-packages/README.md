@@ -84,12 +84,10 @@ The checks report as `packages / changes` and
 `<calling job> / <job>`. A ruleset requires the `verify` ones by those names.
 They always run and report; only their steps narrow.
 
-The `main-node` leg on the first OS also runs each picked package's
-`coverage` script, so its log shows the coverage summary. That step only
-reports: it never fails the job. On a pull request
-the same leg runs `package-checks ts-api`, which fails a picked package on
-npm whose public API breaks without a changeset that gives it the breaking
-bump and has a `**Breaking:**` line.
+On a pull request, the `main-node` leg on the first OS also runs
+`package-checks ts-api`, which fails a picked package on npm whose public API
+breaks without a changeset that gives it the breaking bump and has a
+`**Breaking:**` line.
 
 | Input           | Default                             | Meaning                                                                                               |
 | --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |

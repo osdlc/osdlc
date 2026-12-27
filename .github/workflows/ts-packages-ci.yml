@@ -15,8 +15,7 @@
 # `verify` runs a matrix of `os` and `node`. Each leg installs, builds the
 # picked packages and their workspace dependencies, then runs their
 # typecheck, check:extra, test, smoke, lint and format:check scripts, each
-# only where a package defines it. The `main-node` leg on the first OS also
-# runs each package's `coverage` script, which only reports. The `main-node` legs also pack the picked
+# only where a package defines it. The `main-node` legs also pack the picked
 # packages and run publint and attw over them (`package-checks ts`), and the
 # `main-node` leg on the first OS regenerates the TypeScript-referenced
 # conformance suites and fails if one changes. On a pull request that leg
@@ -238,14 +237,6 @@ jobs:
       - name: Test
         if: env.PICKED == 'true'
         run: pnpm $FILTER --workspace-concurrency=1 --no-bail --if-present run test
-
-      # Prints each package's coverage summary, where it has a `coverage`
-      # script. It only reports: tests run slower under coverage and may time
-      # out, and `test` above already gates.
-      - name: Coverage summary
-        if: env.PICKED == 'true' && env.MAIN == 'true' && env.FIRST == 'true'
-        continue-on-error: true
-        run: pnpm $FILTER --workspace-concurrency=1 --no-bail --if-present run coverage
 
       - name: Smoke the built packages under Node
         if: env.PICKED == 'true'
