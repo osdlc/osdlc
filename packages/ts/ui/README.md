@@ -174,6 +174,30 @@ A summary is a `DsGridSummary`: a `name`, such as `Sum`, and a `value`, formatte
 </DsDataGrid>
 ```
 
+### Property editor
+
+`DsPropertyEditor` shows a note's frontmatter as rows and edits it. It emits what the person asked for; your app writes the file.
+
+```vue
+<DsPropertyEditor
+  v-model:edit="edit"
+  :rows="[
+    { key: 'status', value: 'open' },
+    { key: 'due', value: '2026-09-22' },
+  ]"
+  save="instant"
+  type-scope="note"
+  :suggestions="{ status: ['open', 'done'] }"
+  @set="(key, value, kind) => write(key, value, kind)"
+  @add="(key, value, kind) => write(key, value, kind)"
+  @rename="rename"
+  @delete="remove"
+/>
+```
+
+- **Types.** A type a person picks is the key's type in every note, which your app gets from `setType` and gives back in `vaultTypes`. With `type-scope="note"` it shapes that one value, and `set` and `add` carry the kind.
+- **Completions.** `suggestions` holds them by key, for a list's items or a text value.
+
 ### Keyboard shortcuts
 
 A chord is a string such as `mod+shift+p`: one key, with `mod`, `ctrl`, `shift` and `alt` in any order. `mod` is ⌘ on macOS and Ctrl elsewhere. `left`, `esc` and `space` are short names for keys. `matchChord` checks a key press, and `chordHint` gives the label:

@@ -22,7 +22,9 @@
 //
 // A value edit and the add row carry a type picker. A type is the key's for
 // the whole vault, so picking one emits `setType`, apart from the value's
-// `set`. A blueprint's type wins over the vault type in notes it matches.
+// `set`. In an app with no vault-wide types, `typeScope="note"` makes a pick
+// shape this value alone: there is no `setType`, and `set` and `add` carry the
+// kind. A blueprint's type wins over the vault type in notes it matches.
 // Neither applies to a value that only YAML can hold (`inferPropertyKind`): it
 // is shown and edited as YAML.
 //
@@ -43,7 +45,7 @@
 //
 // Keys: Enter saves and Escape cancels. In YAML, ⌘Enter or Ctrl+Enter saves.
 // While an edit is open, keys stay inside the editor so a host's own
-// shortcuts do not fire. After an edit closes, focus goes to the button for
+// shortcuts do not fire, and Enter and Escape in another row do nothing to it. After an edit closes, focus goes to the button for
 // that edit (a row's Edit, Rename or Delete, "Add property", "Edit as text"),
 // else to "Add property".
 //
@@ -111,12 +113,17 @@ const props = withDefaults(
     vaultTypes?: Record<string, DsPropertyKind>
     /** Show the type picker on a value edit and on add. */
     typePicker?: boolean
+    /**
+     * What a picked type applies to: the key in every note (`setType` is emitted), or `note`, this
+     * value alone, whose kind comes with `set` or `add`.
+     */
+    typeScope?: 'vault' | 'note'
     timezone?: string
     /** Patterns for a new date or date and time. */
     dateFormat?: DsPropertyDateFormats
     /** Write `DsDateTimeInput`'s ISO UTC value as is, rather than in the note's form. */
     writeUtc?: boolean
-    /** List completions by key. */
+    /** Completions by key, for a list's items or a text value. */
     suggestions?: Record<string, string[]>
     /** The header folds the rows away. */
     collapsible?: boolean
@@ -133,6 +140,7 @@ const props = withDefaults(
     text: undefined,
     vaultTypes: () => ({}),
     typePicker: true,
+    typeScope: 'vault',
     timezone: 'UTC',
     dateFormat: () => ({}),
     writeUtc: false,
@@ -418,7 +426,9 @@ function typeNotes(key: string, row?: DsPropertyRowData): string[] {
   const out: string[] = []
   const was = vaultType(key)
   const k = key || 'this property'
-  if (type.value !== was) {
+  if (props.typeScope === 'note') {
+    // The type reaches no other note, so there is nothing to say about them.
+  } else if (type.value !== was) {
     out.push(
       type.value === 'auto'
         ? `Clears the type of ${k} in every note. Each value then decides.`
@@ -433,7 +443,7 @@ function typeNotes(key: string, row?: DsPropertyRowData): string[] {
     out.push(
       picked
         ? `The ${b.name} blueprint makes ${k} ${kindName(b.kind)} in notes it matches. The type you picked is used while you edit; the blueprint wins when the note is shown.`
-        : `The ${b.name} blueprint makes ${k} ${kindName(b.kind)} in notes it matches. That wins over the vault type here.`,
+        : `The ${b.name} blueprint makes ${k} ${kindName(b.kind)} in notes it matches.${props.typeScope === 'vault' ? ' That wins over the vault type here.' : ''}`,
     )
   }
   return out
@@ -477,6 +487,10 @@ function nameProblem(next: string, from?: string): string | null {
   if (next !== from && rowOf(next) && !rowOf(next)?.missing) return `${next} is already a property.`
   return null
 }
+
+/** A type picked for `key` is to be told to the host, as the key's type in every note. */
+const setsType = (key: string) =>
+  props.typePicker && props.typeScope === 'vault' && type.value !== vaultType(key)
 
 function commit() {
   const e = edit.value
@@ -523,8 +537,7 @@ function commit() {
         : draftOfText(kind, text)
     const v = propertyValueOf(kind, d)
     if (!v.ok) return void (local.value = v.error)
-    if (props.typePicker && type.value !== vaultType(key))
-      emit('setType', key, type.value === 'auto' ? null : type.value)
+    if (setsType(key)) emit('setType', key, type.value === 'auto' ? null : type.value)
     // Under Auto, date-and-time text is already in the form the person wrote. Only a
     // picked type holds the ISO instant that `stored` converts.
     emit('add', key, isAuto && kind === 'datetime' ? v.value : stored(kind, v.value), kind)
@@ -535,7 +548,7 @@ function commit() {
   const v = propertyValueOf(kind, draft.value, row.value)
   if (!v.ok) return void (local.value = v.error)
   const value = keepsEdit(kind, row) ? row.value : stored(kind, v.value, row)
-  const typeChanged = props.typePicker && type.value !== vaultType(e.key)
+  const typeChanged = setsType(e.key)
   if (typeChanged) emit('setType', e.key, type.value === 'auto' ? null : type.value)
   if (!typeChanged || JSON.stringify(value) !== JSON.stringify(row.value))
     emit('set', e.key, value, kind)
@@ -586,10 +599,12 @@ watch(
   },
 )
 
-// TODO: With an edit open on one row, Enter or Escape in another row's at-rest field reaches this
-// handler and saves or cancels that edit. Act only on keys from inside the edit's own scope.
 function onKeydown(e: KeyboardEvent) {
   if (!edit.value || isImeKeydown(e)) return
+  const t = e.target as HTMLElement
+  // Another row's at-rest field. Its keys are not for the open edit.
+  const row = t.closest('[data-property-key]')
+  if (row && row !== editScope()) return e.stopPropagation()
   if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -598,7 +613,6 @@ function onKeydown(e: KeyboardEvent) {
   }
   e.stopPropagation()
   if (e.key !== 'Enter') return
-  const t = e.target as HTMLElement
   if (t instanceof HTMLTextAreaElement && !(e.metaKey || e.ctrlKey)) return
   // In a list, Enter on typed text adds a pill; Enter on an empty field saves.
   if (t.closest('[data-kind="list"]') && (t as HTMLInputElement).value) return

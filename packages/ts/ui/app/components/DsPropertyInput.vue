@@ -17,8 +17,11 @@
 // reads as no time, and with `false` once it reads again or the field is
 // removed. The draft does not hold that text, so a save must wait.
 //
+// `suggestions` complete a list's items, and a text value through a native
+// `datalist`.
+//
 // Consumes: DsDateTimeInput, DsTagInput, USwitch, propertyKind.
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 
 import DsDateTimeInput from './DsDateTimeInput.vue'
 import DsTagInput from './DsTagInput.vue'
@@ -31,7 +34,7 @@ const props = withDefaults(
     label: string
     /** IANA zone a date and time is read in. */
     timezone?: string
-    /** Completions for a list. */
+    /** Completions for a list's items or a text value. */
     suggestions?: string[]
     readonly?: boolean
     invalid?: boolean
@@ -49,6 +52,7 @@ const props = withDefaults(
 const model = defineModel<unknown>({ required: true })
 const emit = defineEmits<{ commit: []; unreadable: [unreadable: boolean] }>()
 
+const id = useId()
 const text = computed({
   get: () => (typeof model.value === 'string' ? model.value : ''),
   set: (v: string) => (model.value = v),
@@ -88,14 +92,19 @@ const field = computed(() => ({
 
 <template>
   <div class="ds-pe-input" data-property-input :data-kind="kind">
-    <input
-      v-if="kind === 'text'"
-      v-model="text"
-      type="text"
-      class="ds-pe-field"
-      v-bind="field"
-      @change="emit('commit')"
-    />
+    <template v-if="kind === 'text'">
+      <input
+        v-model="text"
+        type="text"
+        class="ds-pe-field"
+        v-bind="field"
+        :list="suggestions.length ? `${id}-suggestions` : undefined"
+        @change="emit('commit')"
+      />
+      <datalist v-if="suggestions.length" :id="`${id}-suggestions`">
+        <option v-for="s in suggestions" :key="s" :value="s" />
+      </datalist>
+    </template>
     <input
       v-else-if="kind === 'number'"
       v-model="text"

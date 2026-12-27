@@ -755,3 +755,99 @@ describe('DsPropertyEditor: guards', () => {
     m.unmount()
   })
 })
+
+describe('DsPropertyEditor: a type for this value alone', () => {
+  test('an edit sends the picked kind with the value, and no vault type', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'n', value: '3' }],
+      edit: { mode: 'value', key: 'n' },
+      typeScope: 'note',
+    })
+    await settle()
+    await pick(typeOf(m.row('n')), 'number')
+    expect(notes(m.row('n'))).not.toContain('every note')
+    click(saveOf(m.row('n')))
+    expect(m.emitted).toEqual([['set', 'n', 3, 'number']])
+    m.unmount()
+  })
+
+  test('a type change alone is still sent, with the value it keeps', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'due', value: 'sometime in May' }],
+      edit: { mode: 'value', key: 'due' },
+      typeScope: 'note',
+    })
+    await settle()
+    await pick(typeOf(m.row('due')), 'date')
+    click(saveOf(m.row('due')))
+    expect(m.emitted).toEqual([['set', 'due', 'sometime in May', 'date']])
+    m.unmount()
+  })
+
+  test('an empty property is added with the picked kind, and no vault type', async () => {
+    const m = mountEditor({ edit: { mode: 'add' }, typeScope: 'note' })
+    await settle()
+    const add = m.host.querySelector('[data-property-add]')!
+    await type(add.querySelector('[data-property-focus]') as HTMLInputElement, 'due')
+    await pick(typeOf(add), 'date')
+    expect(notes(add)).not.toContain('every note')
+    click(saveOf(add))
+    expect(m.emitted).toEqual([['add', 'due', '', 'date']])
+    m.unmount()
+  })
+
+  test("a blueprint's line does not mention the vault", async () => {
+    const m = mountEditor({
+      rows: [{ key: 'due', value: 'x', blueprintKind: { kind: 'date', name: 'Meeting' } }],
+      edit: { mode: 'value', key: 'due' },
+      typeScope: 'note',
+    })
+    await settle()
+    expect(notes(m.row('due'))).toContain('The Meeting blueprint makes due Date')
+    expect(notes(m.row('due'))).not.toContain('vault')
+    m.unmount()
+  })
+})
+
+describe('DsPropertyEditor: completions and keys between rows', () => {
+  test('a text value offers its suggestions, and only then', async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'status', value: 'open' },
+        { key: 'title', value: 'x' },
+      ],
+      save: 'instant',
+      suggestions: { status: ['open', 'done'] },
+    })
+    await settle()
+    const list = m.row('status').querySelector('datalist')!
+    expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual(['open', 'done'])
+    expect(valueInput(m.row('status')).getAttribute('list')).toBe(list.id)
+    expect(m.row('title').querySelector('datalist')).toBeNull()
+    expect(valueInput(m.row('title')).hasAttribute('list')).toBe(false)
+    m.unmount()
+  })
+
+  test("Enter and Escape in another row's field leave the open edit alone", async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'a', value: 'x' },
+        { key: 'b', value: 'y' },
+      ],
+      edit: { mode: 'rename', key: 'a', name: 'half' },
+      save: 'instant',
+    })
+    await settle()
+    const other = valueInput(m.row('b'))
+    expect(press(other, 'Enter')).toBe(true)
+    expect(press(other, 'Escape')).toBe(true)
+    await settle()
+    expect(m.emitted).toEqual([])
+    expect(m.state.edit).toMatchObject({ mode: 'rename', key: 'a' })
+
+    // The edit's own field still saves it.
+    press(m.row('a').querySelector('[data-property-focus]')!, 'Enter')
+    expect(m.emitted).toEqual([['rename', 'a', 'half']])
+    m.unmount()
+  })
+})
