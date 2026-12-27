@@ -770,7 +770,8 @@ describe('sliceByBlockId finds an id exactly where the renderer assigns one', ()
     ['| a | b |\n| - | - |\n| 1 | 2 |\n^abc', 'abc', null],
     ['| a | b |\n| - | - |\n| 1 | 2 | ^abc', 'abc', null],
     ['| a | b |\n| - | - |\n| 1 | 2 |\n\n^abc', 'abc', '| a | b |\n| - | - |\n| 1 | 2 |'],
-    ['a | b\n- | -\n^abc', 'abc', 'a | b\n- | -'],
+    // The page has a paragraph and a list item here, and no table.
+    ['a | b\n- | -\n^abc', 'abc', '- | -'],
     ['text\n<div>\n^abc', 'abc', null],
     ['text\n<pre>\nx\n</pre>\n^abc', 'abc', null],
     ['para\n<span>\n^abc', 'abc', 'para\n<span>'],
@@ -1020,6 +1021,84 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(sliceByBlockId('- \n  ^x', 'x')).toBeNull()
     expect(sliceByBlockId('- \n  ^x\n\ntext ^x', 'x')).toBe('text')
     expect(sliceByBlockId('- \n^x', 'x')).toBe('-')
+  })
+
+  test('headings around an empty item are the ones on the page', () => {
+    const cases: Array<[string, string[]]> = [
+      // The empty item holds a rule, or nothing: no title, and none above it.
+      ['- a\n- \n  ---', []],
+      ['# A\n\n- one\n- \n  ---\n\n## B', ['1 A', '2 B']],
+      ['* \nT\n---', ['2 T']],
+      ['- a\n- \n<br>\n# H', []],
+      // Right under indented code an empty bullet, or `2.`, is text.
+      ['\tcode\n- \n  ---', ['2 -']],
+      ['\tcode\n\n- \n  ---', ['2 -']],
+      ['\tcode\n* \n<br>\n# H', ['1 H']],
+      ['\tcode\n2. c\n---', ['2 2. c']],
+      ['# H\n\tcode\n- a\n  ---', ['1 H', '2 a']],
+      // But not under one line of code that is the first out of a quote or a list.
+      ['> \n\tcode\n- \n  ---', []],
+      ['- \n\n\tcode\n- \n  ---', []],
+      // The same goes for the second bullet of `- - ` when the first interrupts a paragraph.
+      ['T\n- - \n  ---', ['2 -']],
+      ['T\n- - \n<br>\n# H', ['1 H']],
+      // A lone tag under an item's or a quote's paragraph is raw HTML in it, and ends with it.
+      ['- a\n<br>\n# H', ['1 H']],
+      ['- a\n<br>\n  ---', []],
+      ['> q\n<br>\nT\n---', ['2 T']],
+      // Code in an item, and a rule or heading in one, is read past the item's indent.
+      ['- \n      code\n  ---', []],
+      ['2. c\n\t---', ['2 c']],
+      ['1. a\n\n    # H', ['1 H']],
+      // `===` with no text above it is text.
+      ['===\nT\n---', ['2 === T']],
+      // A definition is no title.
+      ['[^1]: note\n---', []],
+      ['[ref]: http://x\nT\n---', ['2 T']],
+    ]
+    for (const [md, headings] of cases) {
+      const page = [...renderToHtmlSync(md).matchAll(/<h(\d)[^>]*>([^]*?)<\/h/g)]
+      const onPage = page.map(([, depth, title]) => `${depth} ${title?.replace(/\n/g, ' ')}`)
+      expect(onPage, JSON.stringify(md)).toEqual(headings)
+      const found = sourceHeadings(md).map(({ depth, heading }) => `${depth} ${heading}`)
+      expect(found, JSON.stringify(md)).toEqual(headings)
+    }
+  })
+
+  test('a block id in or under an empty item is read as on the page', () => {
+    const cases: Array<[string, string | null]> = [
+      // All that the item holds, so it is text.
+      ['- \n  ^x', null],
+      ['> - \n>   ^x', null],
+      ['> > - \n> >   ^x', null],
+      ['- [ ] \n  ^x', null],
+      ['- [x] \n^x', null],
+      ['> - [ ] \n>   ^x', null],
+      // Out of the item, it names the list, whose own marker stays text.
+      ['- \n^x', '-'],
+      ['> - \n> ^x', '> - \n>'],
+      ['- \n  ^x\n\n^x', '- \n  ^x'],
+      ['1. \n   ^x\n\n  ^x', '1. \n   ^x'],
+      ['- a\n- \n^x', '- a\n-'],
+      ['T\n- a\n- \n^x', '- a\n-'],
+      ['1. a\n- \n^x', '-'],
+      ['- a\n  # H\n^x', '- a\n  # H'],
+      // Under code the bullet is a paragraph.
+      ['\tcode\n- \n^x', '-'],
+      // An empty quote or a list ends above text with no marker of theirs.
+      ['> - \nt ^x', 't'],
+      ['- # H\nt ^x', 't'],
+      ['> ^x\n<br>\n^x', '> ^x\n<br>'],
+      // `2.` does not start a list right under text.
+      ['t ^x\n2. b', null],
+      // The code above is another block.
+      ['\tcode\nt ^x', 't'],
+    ]
+    for (const [md, slice] of cases) {
+      const onPage = renderToHtmlSync(md).includes('data-block-id="x"')
+      expect(onPage, JSON.stringify(md)).toBe(slice !== null)
+      expect(sliceByBlockId(md, 'x'), JSON.stringify(md)).toBe(slice)
+    }
   })
 
   test('raw HTML in a list item ends with the item', () => {
