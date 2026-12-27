@@ -195,7 +195,7 @@ A summary is a `DsGridSummary`: a `name`, such as `Sum`, and a `value`, formatte
 />
 ```
 
-- **Types.** A type a person picks is the key's type in every note, which your app gets from `setType` and gives back in `vaultTypes`. With `type-scope="note"` it shapes that one value, and `set` and `add` carry the kind.
+- **Types.** A type a person picks is the key's type in every note, which your app gets from `setType` and gives back in `vaultTypes`. With `type-scope="note"` it shapes that one value, and `set` and `add` carry the kind. Give it back in `vaultTypes` too, so that an empty date stays a date.
 - **Completions.** `suggestions` holds them by key, for a list's items or a text value.
 
 ### Keyboard shortcuts

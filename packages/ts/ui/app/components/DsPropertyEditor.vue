@@ -45,9 +45,12 @@
 //
 // Keys: Enter saves and Escape cancels. In YAML, ⌘Enter or Ctrl+Enter saves.
 // While an edit is open, keys stay inside the editor so a host's own
-// shortcuts do not fire, and Enter and Escape in another row do nothing to it. After an edit closes, focus goes to the button for
-// that edit (a row's Edit, Rename or Delete, "Add property", "Edit as text"),
-// else to "Add property".
+// shortcuts do not fire, and Enter and Escape in another row's field do
+// nothing to it. After an edit closes, focus goes to the button for that edit
+// (a row's Edit, Rename or Delete, "Add property", "Edit as text"), else to
+// "Add property".
+//
+// `suggestions` complete a list's items and a text value.
 //
 // Consumes: DsPropertyRow, DsPropertyInput, DsPropertyProblem, isImeKeydown,
 // propertyKind, propertyDraft, propertyDate, `--ds-*` tokens.
@@ -109,13 +112,14 @@ const props = withDefaults(
     problem?: DsPropertySaveProblem | null
     /** The whole block as YAML. Without it there is no "Edit as text". */
     text?: string
-    /** The type of each key across the vault, where one is set. */
+    /** The type of each key across the vault, where one is set. In `typeScope="note"`, in this note. */
     vaultTypes?: Record<string, DsPropertyKind>
     /** Show the type picker on a value edit and on add. */
     typePicker?: boolean
     /**
      * What a picked type applies to: the key in every note (`setType` is emitted), or `note`, this
-     * value alone, whose kind comes with `set` or `add`.
+     * value alone, whose kind comes with `set` or `add`. Give that kind back in `vaultTypes`, so an
+     * empty date stays a date; a row's own `kind` would take its picker away.
      */
     typeScope?: 'vault' | 'note'
     timezone?: string
@@ -426,16 +430,16 @@ function typeNotes(key: string, row?: DsPropertyRowData): string[] {
   const out: string[] = []
   const was = vaultType(key)
   const k = key || 'this property'
-  if (props.typeScope === 'note') {
-    // The type reaches no other note, so there is nothing to say about them.
-  } else if (type.value !== was) {
-    out.push(
-      type.value === 'auto'
-        ? `Clears the type of ${k} in every note. Each value then decides.`
-        : `Sets ${k} to ${kindName(type.value)} in every note.`,
-    )
-  } else if (was !== 'auto') {
-    out.push(`${k} is ${kindName(was)} in every note.`)
+  if (props.typeScope === 'vault') {
+    if (type.value !== was) {
+      out.push(
+        type.value === 'auto'
+          ? `Clears the type of ${k} in every note. Each value then decides.`
+          : `Sets ${k} to ${kindName(type.value)} in every note.`,
+      )
+    } else if (was !== 'auto') {
+      out.push(`${k} is ${kindName(was)} in every note.`)
+    }
   }
   if (row?.blueprintKind) {
     const b = row.blueprintKind
@@ -599,12 +603,19 @@ watch(
   },
 )
 
+/**
+ * An arrow key was pressed in a text field with completions, so the next Enter may be the browser's
+ * to take the marked one. Some browsers send that Enter to the page before the text changes.
+ */
+let choosing = false
+
 function onKeydown(e: KeyboardEvent) {
   if (!edit.value || isImeKeydown(e)) return
   const t = e.target as HTMLElement
   // Another row's at-rest field. Its keys are not for the open edit.
-  const row = t.closest('[data-property-key]')
-  if (row && row !== editScope()) return e.stopPropagation()
+  const field = t.closest('[data-property-input]')
+  const scope = editScope()
+  if (field && scope && !scope.contains(field)) return e.stopPropagation()
   if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -612,7 +623,9 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
   e.stopPropagation()
-  if (e.key !== 'Enter') return
+  const chose = choosing
+  choosing = t.hasAttribute('list') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+  if (e.key !== 'Enter' || chose) return
   if (t instanceof HTMLTextAreaElement && !(e.metaKey || e.ctrlKey)) return
   // In a list, Enter on typed text adds a pill; Enter on an empty field saves.
   if (t.closest('[data-kind="list"]') && (t as HTMLInputElement).value) return
@@ -724,6 +737,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
     data-property-editor
     :data-property-save-mode="save"
     @keydown="onKeydown"
+    @input="choosing = false"
   >
     <component
       :is="collapsible ? 'button' : 'div'"

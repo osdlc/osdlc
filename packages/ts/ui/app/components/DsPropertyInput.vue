@@ -102,7 +102,7 @@ const field = computed(() => ({
         @change="emit('commit')"
       />
       <datalist v-if="suggestions.length" :id="`${id}-suggestions`">
-        <option v-for="s in suggestions" :key="s" :value="s" />
+        <option v-for="(s, i) in suggestions" :key="i" :value="s" />
       </datalist>
     </template>
     <input
