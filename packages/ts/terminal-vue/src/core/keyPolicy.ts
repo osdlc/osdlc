@@ -5,7 +5,7 @@
  * ONE pure function, `routeChord`, answers it, and both sides read that answer:
  * the module's xterm key handler (`createKeyHandler`) and, through it, the
  * window's keydown dispatcher. Nothing here imports Vue or the frame; the frame's
- * chord matcher and `when` evaluator come in as functions.
+ * own choice of command for a key press comes in as a function.
  *
  * A chord goes to the app only when the command that would win it is in the
  * skip set; every other chord goes to the shell.
@@ -18,7 +18,6 @@
  */
 export interface ChordCommand {
   id: string
-  keybinding?: string
   when?: string
 }
 
@@ -103,11 +102,11 @@ export function isSkipShell(commandId: string, config: KeyPolicyConfig, mac: boo
  *
  * @experimental
  */
-export type ChordRoute =
+export type ChordRoute<C extends ChordCommand = ChordCommand> =
   | { side: 'shell' }
   | {
       side: 'app'
-      command: ChordCommand
+      command: C
       /**
        * The window dispatcher will run this command itself from a terminal's
        * (editable) textarea. False when its `when` does not name `inputFocus`:
@@ -118,49 +117,36 @@ export type ChordRoute =
     }
 
 /**
- * What `routeChord` reads besides the key event: the commands, the settings, the platform, and the
- * frame's chord matcher and `when` evaluator.
+ * What `routeChord` reads besides the key event: the frame's choice of command, the settings and
+ * the platform.
  *
  * @experimental
  */
-export interface RouteInput {
-  /** Every command in registration order (the dispatcher's list). */
-  commands: readonly ChordCommand[]
+export interface RouteInput<C extends ChordCommand = ChordCommand> {
+  /**
+   * The command the frame would run for this press with a terminal focused, by
+   * the same selection its dispatcher uses; undefined for none.
+   */
+  pick(event: KeyboardEvent): C | undefined
   config: KeyPolicyConfig
   /** Is this macOS? `mod` is Cmd there and Ctrl elsewhere. */
   mac: boolean
-  /** Does the event match the portable chord (`mod+shift+p`) on this OS? */
-  matches(event: KeyboardEvent, chord: string): boolean
-  /** Does the `when` clause hold with a terminal focused? */
-  holds(when: string): boolean
 }
 
 const namesInputFocus = (when: string | undefined) =>
   when !== undefined && /(^|[^A-Za-z0-9_.-])inputFocus([^A-Za-z0-9_.-]|$)/.test(when)
 
 /**
- * Who owns this chord while a terminal has focus. The winner is chosen the way
- * the dispatcher chooses: newest registration first, a command whose `when`
- * holds beats one with none. The chord is the app's only if that winner is in
- * the skip set.
+ * Who owns this chord while a terminal has focus. The frame picks the command
+ * (`input.pick`), and the chord is the app's only if that one is in the skip set.
  *
  * @experimental
  */
-export function routeChord(event: KeyboardEvent, input: RouteInput): ChordRoute {
-  let fallback: ChordCommand | undefined
-  let winner: ChordCommand | undefined
-  for (let i = input.commands.length - 1; i >= 0; i--) {
-    const command = input.commands[i]!
-    if (!command.keybinding || !input.matches(event, command.keybinding)) continue
-    if (command.when === undefined) {
-      fallback ??= command
-      continue
-    }
-    if (!input.holds(command.when)) continue
-    winner = command
-    break
-  }
-  const chosen = winner ?? fallback
+export function routeChord<C extends ChordCommand>(
+  event: KeyboardEvent,
+  input: RouteInput<C>,
+): ChordRoute<C> {
+  const chosen = input.pick(event)
   if (!chosen || !isSkipShell(chosen.id, input.config, input.mac)) return { side: 'shell' }
   return { side: 'app', command: chosen, dispatcher: namesInputFocus(chosen.when) }
 }
