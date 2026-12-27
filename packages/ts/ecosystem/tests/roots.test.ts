@@ -14,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { REPOSITORIES_ENV, defaultRoots, resolveRoots } from '../src/repositories.ts'
 import { makeSandbox, type Sandbox } from './helpers.ts'
 
+const { major, minor } = new Git(tmpdir()).version()
+const gitHasSafeBareRepository = major > 2 || (major === 2 && minor >= 38)
+
 let sb: Sandbox
 beforeEach(() => {
   sb = makeSandbox()
@@ -170,7 +173,8 @@ describe('defaultRoots', () => {
     expect(roots(store)).toEqual([join(sb.home, 'dev')])
   })
 
-  test('safe.bareRepository=explicit: none for a caller in the bare store itself', () => {
+  // git reads safe.bareRepository from 2.38 on.
+  test.skipIf(!gitHasSafeBareRepository)('safe.bareRepository=explicit: none for a caller in the bare store itself', () => {
     const seed = sb.checkout('../seed/widgets')
     seed.commit('first')
     const store = dir(join(sb.home, 'dev', 'acme', 'widgets'))
