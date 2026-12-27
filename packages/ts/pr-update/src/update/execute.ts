@@ -42,7 +42,14 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import {
@@ -350,9 +357,15 @@ function submoduleState(git: Git, worktree: string, settings: UpdateSettings): s
   return `${readFileSync(file, 'utf8')}\n${links.join('\n')}`
 }
 
+/** The path of each submodule {@link populateSubmodules} checked out through a client. */
+const checkedOut = new WeakMap<Git, Set<string>>()
+
 /** Sync submodule URLs and check out the worktree's submodules. @returns the failure reason, or null. */
 function populateSubmodules(git: Git): string | null {
+  const paths = checkedOut.get(git) ?? new Set()
+  checkedOut.set(git, paths)
   try {
+    for (const { path } of git.submodules()) paths.add(path)
     // Without `sync`, `update --init` keeps the URL a submodule was first cloned from and ignores a changed `.gitmodules`.
     git.submoduleSync({ recursive: true })
     git.submoduleUpdate()
@@ -372,6 +385,29 @@ function syncSubmodulesToIndex(
   settings: UpdateSettings,
 ): string | null {
   return submoduleState(git, worktree, settings) === null ? null : populateSubmodules(git)
+}
+
+/**
+ * Delete what is left of each submodule that was checked out here and that the index no longer
+ * has. git keeps the folder of a submodule that one side of the integration removed, and `add .`
+ * would commit it again: as a submodule, or as files where the other side put a folder in its place.
+ */
+function dropRemovedSubmodules(git: Git, worktree: string): void {
+  const pinned = new Set(git.submodules().map((s) => s.path))
+  for (const path of checkedOut.get(git) ?? []) {
+    const folder = join(worktree, path)
+    if (pinned.has(path) || !existsSync(join(folder, '.git'))) continue
+    // Through a symlink the other side put on the way, the folder is not this worktree's.
+    if (realpathSync(folder) !== join(realpathSync(worktree), path)) continue
+    const paths = [`:(literal)${path}`]
+    if (git.lsFiles({ paths }).length === 0) {
+      rmSync(folder, { recursive: true, force: true })
+      continue
+    }
+    rmSync(join(folder, '.git'), { recursive: true, force: true })
+    for (const file of git.lsFiles({ others: true, paths }))
+      rmSync(join(worktree, file), { recursive: true, force: true })
+  }
 }
 
 /**
@@ -396,10 +432,13 @@ function submoduleConflicts(git: Git, rebasing: boolean): { path: string; why: s
 /**
  * Stage everything in the worktree but the commit a submodule is checked out at: a submodule stays
  * at the commit the index pins. With `submodules: off` nothing keeps a checkout there, and one that
- * a repair or a verify verb made can be at an older commit.
+ * a repair or a verify verb made can be at an older commit. A path in conflict is staged: where
+ * only the common ancestor had a submodule there, what replaces it is settled in the worktree.
  */
 function stageAll(git: Git): void {
-  git.add(['.', ...git.submodules().map((s) => `:(exclude,literal)${s.path}`)])
+  const conflicted = new Set(git.lsFilesUnmerged().map((e) => e.path))
+  const kept = git.submodules().filter((s) => !conflicted.has(s.path))
+  git.add(['.', ...kept.map((s) => `:(exclude,literal)${s.path}`)])
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
@@ -701,6 +740,7 @@ async function rebaseThroughRungs(
       const stop = planStop(git, settings, worktree, true, limits.rerere ? outcome : null, earlier)
       earlier.push(...stop.paths)
       const { plans, needsHuman, submodule } = stop
+      dropRemovedSubmodules(git, worktree)
       const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
         reset()
         // The repaired stops are discarded with the rebase; say they happened.
@@ -849,6 +889,7 @@ async function integrateAndPush(
       git.try.mergeAbort({ env })
       return { status: 'conflict', needsHuman }
     }
+    dropRemovedSubmodules(git, opts.worktree)
     const failure = rebuild(git, plans, settings, runVerb, opts.worktree)
     if (failure !== null) return fail(failure)
     if (needsHuman.length > 0 && repair !== null) {
@@ -885,6 +926,8 @@ async function integrateAndPush(
     replayed.push(...stop.replayed)
   }
 
+  // After a merge or a rebase that did not stop, `verify` and its repair must not see them either.
+  dropRemovedSubmodules(git, opts.worktree)
   const submodulesAfter = submoduleState(git, opts.worktree, settings)
   if (submodulesAfter !== null && submodulesAfter !== submodulesBefore) {
     const reason = populateSubmodules(git)

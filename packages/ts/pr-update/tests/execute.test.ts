@@ -2919,6 +2919,85 @@ describe('submodules in the update worktree', () => {
     },
   )
 
+  /** Main and the PR conflict in a file, and main puts `inPlace` where the submodule was. */
+  function makeRemovedSubmodule(inPlace: 'nothing' | 'a folder'): void {
+    const { git, dir } = fx.worker
+    pin(s1, true)
+    git.push('origin', 'main')
+    git.checkout('main', { branch: 'sub-pr' })
+    editOut('pr')
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    git.rawChecked(['rm', '-qf', 'deps/sub', '.gitmodules'])
+    rmSync(join(dir, 'deps/sub'), { recursive: true, force: true })
+    if (inPlace === 'a folder') {
+      mkdirSync(join(dir, 'deps/sub'), { recursive: true })
+      writeFileSync(join(dir, 'deps/sub/own.txt'), 'own\n')
+      git.add(['deps/sub/own.txt'])
+    }
+    editOut('main')
+    git.push('origin', 'main')
+    makePlainPr()
+  }
+
+  test.each([
+    ['merge', 'nothing', []],
+    ['merge', 'a folder', ['deps/sub/own.txt']],
+    ['rebase', 'nothing', []],
+    ['rebase', 'a folder', ['deps/sub/own.txt']],
+  ] as const)(
+    'by %s, a submodule the base removed for %s is not committed again',
+    async (strategy, inPlace, files) => {
+      makeRemovedSubmodule(inPlace)
+      const { first, second } = await repairBoth(
+        ({ worktree }) => {
+          writeFileSync(join(worktree, 'build', 'out.txt'), 'both\n')
+          return Promise.resolve({ ok: true, note: 'fixed' })
+        },
+        strategy === 'rebase' ? { onRebaseConflict: 'repair' } : {},
+        strategy,
+      )
+      expect(first).toMatchObject({ status: 'updated', pushed: true })
+      const { git } = fx.worker
+      git.fetch('origin')
+      const tree = git.rawChecked(['ls-tree', '-r', '--name-only', 'origin/sub-pr', 'deps/']).stdout
+      expect(tree.split('\n').filter((l) => l !== '')).toEqual(files)
+      expect(second).toMatchObject({ status: 'updated', pushed: true })
+    },
+  )
+
+  test('with submodules: off, a repair settles what replaces a submodule both sides removed', async () => {
+    const { git } = fx.worker
+    const replace = (text: string): void => {
+      git.rawChecked(['rm', '-qf', 'deps/sub'])
+      writeFileSync(join(fx.worker.dir, 'deps/sub'), `${text}\n`)
+      git.add(['deps/sub'])
+      git.commit({ message: `${text} file` })
+    }
+    git.checkout('main')
+    pin(s1, true)
+    git.push('origin', 'main')
+    git.checkout('main', { branch: 'sub-pr' })
+    replace('pr')
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    replace('main')
+    git.push('origin', 'main')
+    git.fetch('origin')
+    makePlainPr()
+    const { first } = await repairBoth(
+      ({ worktree }) => {
+        rmSync(join(worktree, 'deps/sub'), { recursive: true, force: true })
+        writeFileSync(join(worktree, 'deps/sub'), 'both\n')
+        return Promise.resolve({ ok: true, note: 'fixed' })
+      },
+      { submodules: 'off' },
+    )
+    expect(first).toMatchObject({ status: 'updated', pushed: true })
+    git.fetch('origin')
+    expect(git.showAtRev('origin/sub-pr', 'deps/sub')).toBe('both\n')
+  })
+
   test.each([
     ['checks out another commit', (wt: string) => new Git(join(wt, 'deps/sub')).checkout(s3)],
     [
