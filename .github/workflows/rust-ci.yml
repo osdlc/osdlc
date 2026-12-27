@@ -1,5 +1,5 @@
-# Checks the Cargo workspace under packages/rust/ on every pull request and
-# push to main.
+# Checks the Cargo workspace under packages/rust/ on every pull request, merge
+# queue group and push to main.
 #
 # The `changes` job picks the crates to check with `package-checks
 # affected-crates` (@osdlc/package-checks), whose README says what a change
@@ -11,7 +11,8 @@
 # (`rustShared`, this file among them), the packages the crate checks run
 # (`rustTooling`: @osdlc/package-checks and @osdlc/conformance-suites, with
 # what they depend on), and the folders outside a crate that its tests read
-# (`rustReads`). A push to main, or a manual run, checks every crate; a push
+# (`rustReads`). A merge queue group is picked the same way, from what it adds
+# to its base. A push to main, or a manual run, checks every crate; a push
 # that changed none of the above checks none.
 #
 # The jobs read the pick. `core` and `minimal-versions` test the picked
@@ -53,6 +54,7 @@ name: rust
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -104,19 +106,24 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts --filter 'sdlc-packages...'
           pnpm run build:tooling
 
-      # A pull request picks from its diff. A push diffs the pushed commit
+      # A pull request picks from its diff, and so does a merge queue group,
+      # whose base is fetched because the checkout may not hold it. A push diffs the pushed commit
       # with the one before it, and checks every crate or none. A manual run,
       # a new branch, or a diff that fails, checks every crate.
       - name: Pick the crates to check
         id: pick
         env:
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
             pnpm exec package-checks affected-crates "$BEFORE" "$AFTER"
+          elif [ -n "$GROUP_BASE" ]; then
+            git fetch --depth=1 origin "$GROUP_BASE" || echo "::warning::could not fetch the group's base; checking every crate"
+            pnpm exec package-checks affected-crates "$GROUP_BASE"
           else
             pnpm exec package-checks affected-crates
           fi

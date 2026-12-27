@@ -63,6 +63,7 @@ name: packages
 
 on:
   pull_request:
+  merge_group: # only with a merge queue
   workflow_call:
   workflow_dispatch:
 

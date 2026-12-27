@@ -762,7 +762,8 @@ does so by calling the shared CI workflow,
 `.github/workflows/ts-packages-ci.yml`, whose jobs report as
 `packages / changes` and `packages / verify (<os>, node <n>)`.
 On a pull request it checks only the libraries the pull request changed and
-the ones that depend on them. `package-checks affected` picks them. It
+the ones that depend on them, and on a merge queue group the same for what the
+group adds to its base. `package-checks affected` picks them. It
 lists the shared files that make it check every library, and the root
 `package-checks.json` adds this repository's own. A change to
 `pnpm-lock.yaml` picks the libraries whose installed dependencies it

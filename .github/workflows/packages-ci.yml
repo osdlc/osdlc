@@ -1,6 +1,6 @@
-# Checks the libraries under packages/ts/ on every pull request. On a push to
-# main, packages-publish.yml calls this workflow and releases only if it
-# passes.
+# Checks the libraries under packages/ts/ on every pull request and merge
+# queue group. On a push to main, packages-publish.yml calls this workflow and
+# releases only if it passes.
 #
 # The `packages` job calls ts-packages-ci.yml, the shared CI that other
 # repositories call as well; its header says what it checks. Its jobs report
@@ -9,18 +9,19 @@
 # runs on Node 22 only. A pull request checks only the packages it changed and
 # the packages that depend on them, and the root package-checks.json adds this
 # repository's shared files (this file among them), a change to which checks
-# every package. A run that is not a pull request checks every package,
-# including the call from packages-publish.yml. Here it also runs Node 26,
-# builds the repo tooling
-# (@osdlc/package-checks and @osdlc/conformance-suites are workspace packages), and
-# checks the repo scripts and the CHANGELOG headings of every public package.
+# every package. A merge queue group is picked the same way, from what it adds
+# to its base. Any other run checks every package, including the call from
+# packages-publish.yml. Here it also runs Node 26, except on a merge queue
+# group, builds the repo tooling (@osdlc/package-checks and
+# @osdlc/conformance-suites are workspace packages), and checks the repo scripts
+# and the CHANGELOG headings of every public package.
 #
-# The jobs below read the pick, so they start once `packages` ends.
+# The jobs below read the pick, so they start once `packages` ends. They skip a merge queue group: the ruleset does not require them, so they
+# could not hold it back, and they ran on the pull request.
 #
-# `windows` runs path-guard on Windows, when path-guard is picked. A run that
-# is not a pull request picks every package, so packages-publish.yml waits
-# for the Windows jobs too, and a path-guard failure on Windows blocks a
-# release.
+# `windows` runs path-guard on Windows, when path-guard is picked. A release
+# run picks every package, so packages-publish.yml waits for the Windows jobs
+# too, and a path-guard failure on Windows blocks a release.
 #
 # `windows-tier2` calls packages-windows-tier2.yml, which runs the libraries
 # that start programs or resolve paths on Windows, when any of them is picked.
@@ -31,7 +32,7 @@
 # `old-git` runs typed-git, pr-update, trust-repo and ecosystem, which run
 # real git, on git 2.34, typed-git's supported floor, when any of them is
 # picked. `verify` runs a current git, so without it the fallbacks for older
-# git never run against a real one. A run that is not a pull request picks
+# git never run against a real one. A release run picks
 # every package, so a failure here also blocks a release.
 #
 # `old-gh` runs typed-gh's and code-host's `test:gh-releases`, which run gh
@@ -50,6 +51,7 @@ name: packages
 
 on:
   pull_request:
+  merge_group:
   workflow_call:
     inputs:
       skip-windows-tier2:
@@ -77,7 +79,8 @@ jobs:
     uses: ./.github/workflows/ts-packages-ci.yml
     with:
       os: ${{ inputs.linux-only && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]' }}
-      node: '["22", "24", "26"]'
+      # A merge queue group leaves out Node 26, which the ruleset does not require.
+      node: ${{ github.event_name == 'merge_group' && '["22", "24"]' || '["22", "24", "26"]' }}
       # macOS on Node 22 only: hosted macOS runners are short, and Linux covers the other versions.
       exclude: '[{"os": "macos-latest", "node": "24"}, {"os": "macos-latest", "node": "26"}]'
       tooling-build: pnpm run build:tooling
@@ -93,7 +96,7 @@ jobs:
     needs: packages
     # Runs when the pick exists, even when a `verify` job failed.
     if: >-
-      !cancelled() && contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/path-guard')
+      !cancelled() && github.event_name != 'merge_group' && contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/path-guard')
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -136,7 +139,7 @@ jobs:
     name: old git (ubuntu-22.04, git 2.34, node 24)
     needs: packages
     if: >-
-      !cancelled() && (
+      !cancelled() && github.event_name != 'merge_group' && (
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-git') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/pr-update') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/trust-repo') ||
@@ -190,7 +193,7 @@ jobs:
     name: gh releases 2.4.0 to current (ubuntu-latest, node 24)
     needs: packages
     if: >-
-      !cancelled() && (
+      !cancelled() && github.event_name != 'merge_group' && (
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-gh') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/code-host'))
     runs-on: ubuntu-latest
@@ -223,7 +226,7 @@ jobs:
     name: story-harness (browser and Docker, ubuntu-latest, node 24)
     needs: packages
     if: >-
-      !cancelled() && contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/story-harness')
+      !cancelled() && github.event_name != 'merge_group' && contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/story-harness')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,7 +258,7 @@ jobs:
   windows-tier2:
     needs: packages
     if: >-
-      !cancelled() && !inputs.skip-windows-tier2 && (
+      !cancelled() && github.event_name != 'merge_group' && !inputs.skip-windows-tier2 && (
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/command-seam') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/trust-repo') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/tiered-dirs') ||

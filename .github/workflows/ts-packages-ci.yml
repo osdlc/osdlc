@@ -5,7 +5,8 @@
 #
 # `changes` picks the packages to check with `package-checks affected`
 # (@osdlc/package-checks): on a pull request, the packages it changed and the
-# packages that depend on them; on any other event, every package. The
+# packages that depend on them; on a merge queue group, the same for what the
+# group adds to its base; on any other event, every package. The
 # repository's package-checks.json says which files are shared. It also checks
 # the conformance suites with `conformance-suites check`
 # (@osdlc/conformance-suites), unless `conformance` is false. Both commands
@@ -17,8 +18,8 @@
 # dependencies, then runs their typecheck, check:extra, test, smoke, lint and
 # format:check scripts, each only where a package defines it. The `main-node`
 # legs also pack the picked packages and run publint and attw over them
-# (`package-checks ts`), and the `main-node` leg on the first OS regenerates the TypeScript-referenced
-# conformance suites and fails if one changes. The `verify` jobs always run
+# (`package-checks ts`), and the `main-node` leg on the first OS regenerates the
+# TypeScript-referenced conformance suites and fails if one changes. The `verify` jobs always run
 # and report, so a ruleset can require them; only their steps narrow.
 #
 # Every action is pinned to a commit SHA; the comment names its release.
@@ -153,11 +154,21 @@ jobs:
         if: inputs.conformance
         run: pnpm exec conformance-suites check
 
+      # A merge queue group is picked from its diff, like a pull request. Its
+      # base is fetched by SHA, because the checkout may not hold it. If that
+      # fails, so does the diff, and `affected` picks every package.
       - name: Pick the packages to check
         id: pick
         env:
-          EVENT: ${{ github.event_name }}
-        run: pnpm exec package-checks affected
+          EVENT: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$GROUP_BASE" ]; then
+            git fetch --depth=1 origin "$GROUP_BASE" || echo "::warning::could not fetch the group's base; checking every package"
+            pnpm exec package-checks affected "$GROUP_BASE"
+          else
+            pnpm exec package-checks affected
+          fi
 
   verify:
     name: verify (${{ matrix.os }}, node ${{ matrix.node }})

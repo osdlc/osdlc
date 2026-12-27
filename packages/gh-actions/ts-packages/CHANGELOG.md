@@ -32,3 +32,6 @@
 - `ts-packages-ci.yml` takes `exclude` (default `[]`), a JSON array of `os`
   and `node` pairs to leave out of the `verify` matrix. It fails when
   `exclude` removes the `main-node` leg on the first OS.
+- `ts-packages-ci.yml` picks packages from the diff on a merge queue group
+  (`merge_group`) too, against the group's base. Before, it checked every
+  package.
