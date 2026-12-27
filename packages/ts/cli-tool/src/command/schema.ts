@@ -44,6 +44,14 @@ function flagSchema(name: string, decl: FlagDecl): JsonSchema {
         type: 'string',
         ...(decl.default !== undefined ? { default: decl.default } : {}),
       }
+    case 'number':
+      return {
+        ...base,
+        type: decl.integer === true ? 'integer' : 'number',
+        ...(decl.min !== undefined ? { minimum: decl.min } : {}),
+        ...(decl.max !== undefined ? { maximum: decl.max } : {}),
+        ...(decl.default !== undefined ? { default: decl.default } : {}),
+      }
     case 'enum':
       return {
         ...base,
@@ -75,7 +83,10 @@ export function inputSchema(
   const required: string[] = []
   for (const [name, decl] of Object.entries(flags)) {
     properties[name] = flagSchema(name, decl)
-    if ((decl.kind === 'string' || decl.kind === 'enum') && decl.required === true) {
+    if (
+      (decl.kind === 'string' || decl.kind === 'number' || decl.kind === 'enum') &&
+      decl.required === true
+    ) {
       required.push(name)
     }
   }
