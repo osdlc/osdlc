@@ -506,19 +506,41 @@ fn yaml_string(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::FrontmatterSpec;
     use crate::declarative::load_contract;
 
-    // Not in the suite: validation here reads these otherwise, so the findings
-    // differ from the TypeScript package's although the text is the same.
+    // Not in the suite: only a contract built in code can hold these numbers here, since
+    // YAML's `.inf` and `.nan` are read as null.
     #[test]
     fn numbers_that_are_not_finite() {
-        let contract = load_contract(
-            "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d]\n  properties:\n    a: { const: .inf }\n    b: { const: -.inf }\n    c: { const: .nan }\n    d: { type: array, minItems: .nan, items: { type: string } }\n",
-        )
-        .unwrap();
+        let constant = |n: f64| Schema::Const(ConstValue::Number(n));
+        let list = Schema::Array {
+            of: Box::new(Schema::Boolean),
+            min: Some(f64::NAN),
+            max: None,
+        };
+        let schema = Schema::Object {
+            fields: vec![
+                ("a".into(), constant(f64::INFINITY)),
+                ("b".into(), constant(f64::NEG_INFINITY)),
+                ("c".into(), constant(f64::NAN)),
+                ("d".into(), list),
+            ],
+            strict: false,
+        };
         assert_eq!(
-            scaffold(&contract),
+            scaffold(&Contract::new().frontmatter(FrontmatterSpec { schema })),
             "---\na: .inf\nb: -.inf\nc: .nan\nd: []\n---\n"
         );
+    }
+
+    #[test]
+    fn numbers_that_are_not_finite_are_refused_in_yaml() {
+        for frontmatter in ["{ const: .inf }", "{ type: array, minItems: .nan }"] {
+            let yaml = format!(
+                "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  properties:\n    a: {frontmatter}\n"
+            );
+            assert!(load_contract(&yaml).is_err(), "{frontmatter}");
+        }
     }
 }

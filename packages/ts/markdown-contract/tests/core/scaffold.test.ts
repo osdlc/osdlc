@@ -59,12 +59,19 @@ describe('frontmatter values from Zod schemas', () => {
 })
 
 test('numbers that are not finite', () => {
-  // The Rust crate has the same test: its validation gives other findings for these.
+  // Not in the suite: the Rust crate reads these as null, so there only a contract built in code
+  // can hold them.
   const c = loadContract(
     'mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d]\n' +
       '  properties:\n    a: { const: .inf }\n    b: { const: -.inf }\n    c: { const: .nan }\n    d: { type: array, minItems: .nan, items: { type: string } }\n',
   )
   expect(c.scaffold()).toBe('---\na: .inf\nb: -.inf\nc: .nan\nd: []\n---\n')
+  const minimums = loadContract(
+    'mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: List\n      content:\n' +
+      '        list: { minItems: .nan }\n    - section: Table\n      content:\n' +
+      '        table: { columns: [A], minRows: .nan }\n',
+  )
+  expect(minimums.scaffold()).toBe('## List\n\n- TODO\n\n## Table\n\n| A |\n| --- |\n')
 })
 
 describe('the body', () => {
