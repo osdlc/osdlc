@@ -440,7 +440,8 @@ CSV results of a method the record describes.
   makes a record folder, and that file is a format error.
 - Every other file under a record folder, at any depth, belongs to the record. It is not a record,
   so its data and id are not checked, and its links are not checked either. The validator ignores it,
-  as it ignores narrative.
+  as it ignores narrative, unless the type's `x-files` gives it a schema (see
+  [Other files](#other-files)).
 - Links from the record file to its own files resolve as any relative link does:
   `[the counts](results/counts.csv)`. Links into another record's folder resolve too. An `x-ref`
   points at the record file, not at the folder.
@@ -451,7 +452,8 @@ CSV results of a method the record describes.
   a type folder sits at the corpus root.
 - Ids are compared across both shapes: `methods/Survey/Survey.md` and `methods/survey.md` collide.
 - A folder in a type folder with no record file is not a record folder. Unless its name starts with
-  `_`, it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the type.
+  `_`, or the type's `x-files` accepts it as a folder with no record (see
+  [Other files](#other-files)), it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the type.
   A validator may add a hint to such a file's errors, since supporting data left there is a common
   mistake. The reference validator does. Hints change messages only, not which files are records.
 
@@ -468,7 +470,17 @@ them with `x-files` at the root of its schema:
 # _schema/methods/methods.schema.yaml
 x-files:
   type: ["README.md", "*.png"]
-  record: ["*.sql", "*.py", "results/*.csv"]
+  record:
+    - "*.sql"
+    - "results/*.csv"
+    - { files: "run-{n}.md", schema: { $ref: "#/$defs/run" } }
+  no-record: ["failure.md", "index.md"]
+$defs:
+  run:
+    type: object
+    required: [result]
+    properties:
+      result: { enum: [pass, fail] }
 ```
 
 ```text
@@ -477,37 +489,56 @@ methods/
 ├── diagram.png              type: allowed by "*.png"
 ├── data.csv                 type: an error, no pattern matches
 ├── Quick check.md           a record, so x-files does not apply
+├── Pilot/                   a folder with no record: no-record allows every file in it
+│   └── failure.md
 └── Survey/
     ├── Survey.md            the record file, so x-files does not apply
     ├── query.sql            record: allowed by "*.sql"
     ├── notes.txt            record: an error, no pattern matches
+    ├── run-1.md             record: allowed, and its frontmatter must pass the "run" schema
+    ├── run-draft.md         record: an error, since {n} matches only a number
     └── results/
         └── counts.csv       record: allowed by "results/*.csv"
 ```
 
-- **Two levels.** `record` covers every file under a record folder, at any depth, but its record
-  file. `type` covers every other file that is not a record: the files in a narrative folder, the
+- **Three lists.** `record` covers every file under a record folder, at any depth, but its record
+  file. `no-record` covers the files of a folder with no record. `type` covers every other file that is not a record: the files in a narrative folder, the
   type folder's own file of the `x-record-file` name, and files whose extension is not `.md`,
   `.yaml` or `.json`.
 - **Present or absent.** A list that is present allows only what it names. An empty list allows
-  no file. A list that is absent allows any file at its level, so a type can limit record folders
-  and leave the rest free.
+  no file. A `type` or `record` list that is absent allows any file at its level, so a type can
+  limit record folders and leave the rest free.
+- **A folder with no record.** A run that fails before it writes its record leaves a folder such as
+  `methods/Pilot/` with only `failure.md` in it. By default that file is read as a record, and
+  fails as one. With a `no-record` list, a folder that holds no record, and only files the list
+  names, is accepted, and its files are not records. One other file in it, and the folder is read
+  as before. So keep the list short: with `"*.md"` in it, no plain folder holds records any more.
+- **A schema for a file's data.** An entry can be a mapping with `files`, a pattern, and `schema`, a
+  JSON Schema. The frontmatter of a matching `.md` file, or the whole of a `.yaml` or `.json` file,
+  must pass it. A `$ref` points into the type's own schema file. A file that matches several such
+  entries must pass each schema. The file is still no record: it has no id, its links are not
+  checked, and it cannot hold an `x-ref`.
 - **Patterns.** `*` matches any characters but `/`, and `?` matches one. `**` as a whole part
-  matches any number of folders, none included: `results/**/*.csv`. Other characters match
-  themselves, with the same case. There are no character classes, braces or escapes.
+  matches any number of folders, none included: `results/**/*.csv`. `{n}` matches a number, one or
+  more of the digits 0 to 9: `item-{n}.md` allows `item-12.md` and not `item-draft.md`. Other
+  characters match themselves, with the same case. There are no character classes or escapes, and
+  no other placeholder in braces.
 - **Name or path.** A pattern with no `/` matches a file's name at any depth, as in a
   `.gitignore`: `*.sql` allows `query.sql` and `old/query.sql`. A pattern with a `/` matches the
   whole path. For `record` the path starts at the record folder, so one pattern means the same in
-  every record. For `type` it starts at the type folder.
+  every record. For `no-record` it starts at the folder with no record, and for `type` at the type
+  folder.
 - **A child narrows.** A file must pass the list of every type up the chain that has one for its
   level, each checked alone. A type that builds on another cannot allow a file its parent leaves
-  out. A folder that `uses` a parent type takes the parent's lists.
+  out. A folder that `uses` a parent type takes the parent's lists. A child can add a `no-record`
+  list when no parent has one.
 - **It only allows.** `x-files` does not say that a file must exist.
 - A file that is already an error as a record, such as a `.yml` file in a type folder, is not
   checked against `x-files` as well.
 
 A bad value is an error in the schema file: a value that is not a mapping, a key other than
-`type` and `record`, a list that holds anything but strings, and a pattern that is empty, starts
+`type`, `record` and `no-record`, a list that holds anything but patterns and mappings of `files`
+and `schema`, and a pattern that is empty, starts
 with `/`, holds `\`, holds an empty part or a `.` or `..` part, or holds `**` inside a longer
 part. The files of a level whose list has an error are not checked.
 
@@ -681,6 +712,98 @@ installed corpus, a second version of one corpus in the graph, and a wrong `x-id
 `validate --strict` fails on a warning as on an error. Use it in CI to hold a corpus to no
 warnings.
 
+### Problem codes
+
+The validator's messages can change in any release. A program that filters problems, or a test that
+expects one, matches on a code instead. `validateCorpus` and `loadCorpus` return `problems`: one
+object per error and warning, with its `severity`, `code`, `file`, `field`, `path` and `message`.
+`path` is the field's place in the file's data, as names and list indexes. It is empty for a
+problem in no one field, such as a link in a Markdown body or an id that comes from a file's name.
+
+The codes are the reference validator's. The spec does not fix them.
+
+| Code | Reported when |
+| --- | --- |
+| `abstract_type_has_folder` | A type that says `x-abstract: true` has a folder of records. |
+| `copy_missing` | A file of a `_references/` copy, or the whole copy, is missing. |
+| `copy_more` | A copy has more files missing, stale or unexpected than the ten that are listed. |
+| `copy_stale` | A file of a copy differs from the installed corpus. |
+| `copy_unexpected` | `_references/` holds a file or folder that no reference gives. |
+| `corpus_id_invalid` | The root file's `id` is not a non-empty string. |
+| `corpus_misplaced` | A corpus sits inside a type folder or `_schema/`. |
+| `corpus_name_invalid` | The name in the root file's name has a character it may not have. |
+| `data_invalid` | A file's data does not parse, or is not a mapping. |
+| `field_closed_by_parent` | A type declares a field that a type it builds on closes off. |
+| `file_not_allowed` | A file matches no pattern in `x-files`. |
+| `file_not_data` | `x-files` gives a schema to a file that is not `.md`, `.yaml` or `.json`. |
+| `file_rules_invalid` | `x-files` holds a value it may not hold. |
+| `fix_skipped` | Warning. `--fix` left a file as it is, since its data would change. |
+| `folder_like_parent_type` | Warning. A folder is named like a parent's type, but `uses` does not name it. |
+| `formats_invalid` | The root file's `formats` is not a list of formats. |
+| `id_duplicate` | Two records of a type have one id. |
+| `id_invalid` | An id breaks the id rules. |
+| `id_mismatch` | The `id` in a record's data is not the record's id. |
+| `id_pattern_invalid` | `x-id-pattern` is not a regular expression. |
+| `id_pattern_mismatch` | An id does not match `x-id-pattern`. |
+| `identity_mismatch` | `x-identity` is not the type's identity. |
+| `identity_not_checked` | Warning. `x-identity` in a corpus that is in no package. |
+| `keyword_misplaced` | An `x-` keyword sits where it means nothing. |
+| `level_2_required` | `extends` or `uses` in a corpus that does not state `level: 2`. |
+| `level_invalid` | The root file's `level` is not 1 or 2. |
+| `link_absolute` | A link starts with `/`. |
+| `link_ambiguous` | A bare-name wikilink finds more than one file. |
+| `link_bare_name` | Warning. A wikilink holds a name, not a path. |
+| `link_beyond_reach` | A wikilink names a file of a corpus that is not a direct reference. |
+| `link_broken` | A link points at no file. |
+| `link_copy_missing` | A link goes through a referenced corpus into a copy that corpus does not hold. |
+| `link_encoding_invalid` | A link's percent-encoding does not decode. |
+| `link_into_parent` | A link into `_references/` names a corpus in `extends`. |
+| `link_leaves_corpus` | Warning. A link points outside the corpus. |
+| `link_reference_unknown` | A link into `_references/` names no reference. |
+| `prefix_duplicate` | One prefix is in both `extends` and `references`. |
+| `prefix_invalid` | A prefix has a character it may not have. |
+| `record_extension_invalid` | A file ends in `.yml`, or in a record's extension with capitals. |
+| `record_file_duplicate` | A record folder holds two record files. |
+| `record_file_name_invalid` | `x-record-file` is not a record's file name. |
+| `record_folder_nested` | A record folder sits inside another. |
+| `record_format_not_allowed` | A record's format is not in `formats`. |
+| `ref_ambiguous` | A reference by id or wikilink finds more than one record. |
+| `ref_beyond_reach` | A reference by wikilink names a record of a corpus that is not a direct reference. |
+| `ref_form_invalid` | `x-ref-form` is not `link`, `id` or `wikilink`. |
+| `ref_target_invalid` | A reference by link points at something that is not a record of its type. |
+| `ref_types_invalid` | `x-ref` names no type. |
+| `ref_unresolved` | A reference by id or wikilink finds no record of its type. |
+| `ref_value_invalid` | The value of a reference does not have its form. |
+| `root_duplicate` | A folder holds two root files. |
+| `root_key_reserved` | Warning. The root file has a key kept for a later version. |
+| `root_key_unknown` | Warning. The root file has a key the spec does not define. |
+| `root_missing` | The folder has no root file. |
+| `schema_duplicate` | A type has two schema files. |
+| `schema_empty` | A type of a level 2 corpus has an empty schema. |
+| `schema_invalid` | A schema does not compile. |
+| `schema_mismatch` | A value fails its schema. `keyword` says which JSON Schema keyword it fails. |
+| `schema_misplaced` | A schema file sits outside `_schema/`. |
+| `schema_missing` | A folder in `_schema/` holds no schema file named after it. |
+| `source_cycle` | A corpus reaches itself through `extends` or `references`. |
+| `source_has_errors` | A corpus that `extends` or `references` names has errors of its own. |
+| `source_invalid` | A source is not a string. |
+| `source_unresolved` | A source names no corpus that can be found. |
+| `sources_invalid` | `extends` or `references` is not a mapping. |
+| `spec_version_unsupported` | `corpus-schema` is not 0. |
+| `symlink_not_followed` | Warning. A symbolic link sits in a type folder. |
+| `type_cycle` | Types build on each other in a loop. |
+| `type_defined_and_used` | A type is in `_schema/` and in `uses`. |
+| `type_folder_missing` | A type has no folder of records and does not say `x-abstract: true`. |
+| `type_name_duplicate` | Two types have one name. |
+| `type_name_invalid` | A type's name breaks the id rules. |
+| `type_unresolved` | `x-extends` or `x-ref` names a type that does not exist, or that it may not name. |
+| `unreadable` | A file or folder cannot be read. |
+| `unwritable` | `--fix` cannot write a file. |
+| `uses_ambiguous` | `uses` gives two types one name. |
+| `uses_invalid` | `uses` is not an entry or a list of entries. |
+| `uses_unresolved` | An entry of `uses` names no type of a parent. |
+| `version_conflict` | The corpora hold one corpus at two versions. |
+
 ### The validate command
 
 v0 defines two verbs, `validate` and `sync`. The package adds three that the spec does not require:
@@ -758,13 +881,20 @@ corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
 - The frontmatter holds every required field of the type and of each type up its `x-extends` chain
   or `uses`. A field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty
   value of its type. A required object is built out the same way.
+- Where a schema routes its fields with `if`, `then` and `else`, the frontmatter holds the fields of
+  the branch that applies, once the values the `if` asks about are known: from `--json`, or from a
+  `const` or `default`. `--json '{"step":"build"}'` gives the fields the `build` branch requires. An
+  `if` on a value that is not known adds nothing, and neither does one with a keyword such as
+  `pattern` or `not`.
+- The type can be one that `uses` gives and that has no folder yet. The command makes the folder.
 - It checks the id against the id rules and every `x-id-pattern`, and refuses one that is taken
   or that gives a file that would be no record, such as `README` with `x-record-file: README.md`.
 - With `--json`, the fields it names are merged over the skeleton and the result is checked against
   the schemas before anything is written. Without it the skeleton is a template and does not
   validate until its placeholders are replaced.
 
-The library exports the skeleton as `recordSkeleton(root, type)` and the write as `newRecord`.
+The library exports the skeleton as `recordSkeleton(root, type, values)`, `values` being the fields already
+known, and the write as `newRecord`.
 
 ### Writing records
 
@@ -1355,7 +1485,7 @@ item.
 | Concurrent edits beyond last-writer-wins                              | Deferred. Not in the plan.                                                                   |
 | Obsidian's vault-wide property types, which clash across corpora      | Deferred. Not in the plan.                                                                   |
 | Reserved names, such as Windows device names                          | Deferred. Not in the plan.                                                                   |
-| Stable error codes                                                    | Deferred. Not in the plan.                                                                   |
+| Stable error codes in the spec | The reference validator has [codes](#problem-codes) of its own. |
 | `move` and `rename` verbs that rewrite every link to a record         | Deferred. Not in the plan.                                                                   |
 | A Rust validator                                                      | The architecture says it comes later and runs the same cases. No task yet.                   |
 
