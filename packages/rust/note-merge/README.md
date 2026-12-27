@@ -85,12 +85,13 @@ changed, so the two are not mixed. Keep both.
    from both sides. If no text does, that is a conflict.
 2. **Body, by lines.** Edits to different lines merge.
 3. **Which line became which.** Where a side changed several lines, each new
-   paragraph or list item is matched to the old one that it keeps at least half
-   of the words of. So a tick goes on the reworded task, not on one added above
-   it. When it is not clear which new line is the old one, an edit of the other
-   side there is a conflict. So is an edit to a line that the other side put
-   something else in place of, and one in or beside text that the other side
-   moved.
+   paragraph or list item is matched to an old one. It must keep at least half
+   of the old words, or be the old one with words cut. So a tick goes on the
+   reworded task, not on one added above it. When it is not clear which new line
+   is the old one, an edit of the other side there is a conflict. So is an edit
+   to a line that the other side put something else in place of. When one side
+   moved text, an edit of the other in or beside it is a conflict, and one
+   between the old and the new place is too if the two are near.
 4. **Body, by words, where lines clash.** Words are compared only between an old
    line and the new one it became. Two edits must have an unchanged word between
    them, a new block such as a list item, or a mark that ends a part: a comma, a

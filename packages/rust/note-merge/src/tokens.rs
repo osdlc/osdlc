@@ -7,12 +7,18 @@
 /// Cuts `text` into pieces.
 pub(crate) fn tokens(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(first) = rest.chars().next() {
-        let len = piece(rest, first).max(first.len_utf8());
-        let (token, tail) = rest.split_at(len);
-        out.push(token);
-        rest = tail;
+    for line in text.split_inclusive('\n') {
+        let (mut rest, end) = match line.strip_suffix('\n') {
+            Some(rest) => (rest, Some(&line[rest.len()..])),
+            None => (line, None),
+        };
+        while let Some(first) = rest.chars().next() {
+            let len = piece(rest, first).max(first.len_utf8());
+            let (token, tail) = rest.split_at(len);
+            out.push(token);
+            rest = tail;
+        }
+        out.extend(end);
     }
     out
 }
@@ -33,14 +39,11 @@ pub(crate) fn is_word_token(token: &str) -> bool {
         && token.contains(|c| is_word(c) && !is_mark(c))
 }
 
-fn piece(rest: &str, first: char) -> usize {
-    if first == '\n' {
-        return 1;
-    }
+/// The length of the piece that the rest of a line starts with.
+fn piece(line: &str, first: char) -> usize {
     if first.is_whitespace() {
-        return run(rest, |c| c.is_whitespace() && c != '\n');
+        return run(line, char::is_whitespace);
     }
-    let line = rest.split('\n').next().unwrap_or(rest);
     if let Some(len) = code_span(line)
         .or_else(|| wikilink(line))
         .or_else(|| link_target(line))
@@ -53,7 +56,7 @@ fn piece(rest: &str, first: char) -> usize {
     if is_word(first) {
         return word(line);
     }
-    run(rest, |c| c == first)
+    run(line, |c| c == first)
 }
 
 fn run(text: &str, keep: impl Fn(char) -> bool) -> usize {
@@ -117,8 +120,11 @@ fn wikilink(line: &str) -> Option<usize> {
 
 /// `[^1]`, the mark of a footnote.
 fn footnote(line: &str) -> Option<usize> {
+    if !line.starts_with("[^") {
+        return None;
+    }
     let len = line.find(']')? + 1;
-    (line.starts_with("[^") && !line[..len].contains(char::is_whitespace)).then_some(len)
+    (!line[..len].contains(char::is_whitespace)).then_some(len)
 }
 
 /// `<b>`, `</b>`, `<img src="a.png">` or `<https://example.com>`.

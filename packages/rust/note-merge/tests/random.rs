@@ -396,6 +396,80 @@ fn a_tick_stays_on_its_task() {
     assert!(merges > 5_000, "only {merges} merges");
 }
 
+/// The same with few words, so that most of them are in more than one task, and
+/// with tasks that move. A task that is still there keeps its own box.
+#[test]
+fn a_tick_stays_on_a_task_that_moved() {
+    let rules = FieldRules::default();
+    let mut random = Random(13);
+    let task = |random: &mut Random| -> String {
+        let words = ["milk", "eggs", "rye", "bread", "for", "Sam"];
+        let count = 1 + random.below(3);
+        let words: Vec<_> = (0..count).map(|_| random.pick(&words)).collect();
+        words.join(" ")
+    };
+    let mut merges = 0;
+    for round in 0..20_000 {
+        let gap = random.pick(&["\n", "\n\n"]);
+        let text = |tasks: &[String], done: &[String]| -> String {
+            let line = |task: &String| {
+                let mark = if done.contains(task) { "x" } else { " " };
+                format!("- [{mark}] {task}{gap}")
+            };
+            tasks.iter().map(line).collect()
+        };
+        let mut base: Vec<String> = (0..1 + random.below(5))
+            .map(|_| task(&mut random))
+            .collect();
+        base.sort();
+        base.dedup();
+        for i in 0..base.len() {
+            let with = random.below(base.len());
+            base.swap(i, with);
+        }
+        let mut done = base.clone();
+        done.retain(|_| random.below(2) == 0);
+        let mut theirs = base.clone();
+        for _ in 0..1 + random.below(3) {
+            let at = random.below(theirs.len() + 1);
+            if at == theirs.len() || random.below(3) == 0 {
+                theirs.insert(at, task(&mut random));
+                continue;
+            }
+            let old = theirs.remove(at);
+            match random.below(4) {
+                0 => {}
+                1 => theirs.insert(at, format!("{} {old}", task(&mut random))),
+                2 => theirs.insert(at, format!("{old} {}", task(&mut random))),
+                _ => theirs.insert(random.below(theirs.len() + 1), old),
+            }
+        }
+        let texts = [text(&base, &[]), text(&base, &done), text(&theirs, &[])];
+        let [base_text, ours_text, theirs_text] = &texts;
+        let outcome = merge_notes(Some(base_text), ours_text, theirs_text, &rules);
+        let Outcome::Merged(merged) = outcome else {
+            continue;
+        };
+        merges += 1;
+        for task in &base {
+            // Two with one text cannot be told apart.
+            if theirs.iter().filter(|x| *x == task).count() != 1 {
+                continue;
+            }
+            let mark = if done.contains(task) { "x" } else { " " };
+            assert!(
+                merged
+                    .text
+                    .lines()
+                    .any(|line| line == format!("- [{mark}] {task}")),
+                "round {round}: {task:?}\n{texts:#?}\n{:?}",
+                merged.text
+            );
+        }
+    }
+    assert!(merges > 5_000, "only {merges} merges");
+}
+
 #[test]
 fn edits_to_different_lines_give_exactly_both() {
     let rules = FieldRules::default();

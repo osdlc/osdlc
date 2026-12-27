@@ -2,9 +2,9 @@
 
 use std::ops::Range;
 
-use crate::align::{How, LineEdit, line_edits, marker, moves};
-use crate::edits::{Edit, Group, Side, Who, edits, groups, slide_to_lines, word_edits};
-use crate::tokens::{is_space, is_word_token, starts_block, tokens};
+use crate::align::{Changes, How, LineEdit, changes, line_edits, pieces, places};
+use crate::edits::{Edit, Group, Side, Who, edits, groups, slide_to_lines};
+use crate::tokens::{is_space, is_word_token, starts_block};
 
 /// One edit that is in the merged text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +39,8 @@ pub(crate) struct TextMerge {
     pub text: String,
     pub changes: Vec<TextChange>,
     pub clashes: Vec<TextClash>,
+    /// The line breaks in `text`.
+    breaks: usize,
 }
 
 /// Which lines of a text the merge must not take apart, such as code.
@@ -58,13 +60,22 @@ pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: Option<[&Whole; 3]
             .map(|edit| LineEdit {
                 edit,
                 how: How::Reworded,
-                moved: false,
+                inside: Vec::new(),
             })
             .collect(),
     };
     let sides = [(a, by_line(a, 1)), (b, by_line(b, 2))];
     let only = |edits: &[LineEdit]| -> Vec<Edit> { edits.iter().map(|e| e.edit.clone()).collect() };
     let groups = groups(&only(&sides[0].1), &only(&sides[1].1), a, b);
+    let any_clash = groups.iter().any(|g| g.who == Who::Clash);
+    let sides = sides.map(|(side, edits)| {
+        let changes = if any_clash {
+            changes(base, side, edits)
+        } else {
+            Changes::default()
+        };
+        (side, changes)
+    });
     let mut out = TextMerge::default();
     let mut at = 0;
     for g in &groups {
@@ -121,7 +132,7 @@ enum Gap {
 }
 
 /// The lines of a side, and its edits by line.
-type Lines<'a> = (&'a [&'a str], Vec<LineEdit>);
+type Lines<'a> = (&'a [&'a str], Changes);
 
 /// Some lines of the base and what a side has there, in pieces.
 #[derive(Default)]
@@ -134,17 +145,13 @@ struct Pieces<'a> {
 }
 
 /// The pieces of the lines `range` of the base and of a side, and the edits
-/// between them. Only a reworded block is compared by pieces. Gives `None` when
-/// the side moved text out of these lines or into them: an edit made in or
-/// beside that text has no sure place.
+/// between them.
 fn words_in<'a>(
     base: &[&'a str],
     side: &[&'a str],
     range: &Range<usize>,
     lines: &[LineEdit],
-) -> Option<Pieces<'a>> {
-    let pieces =
-        |lines: &[&'a str]| -> Vec<&'a str> { lines.iter().copied().flat_map(tokens).collect() };
+) -> Pieces<'a> {
     let mut out = Pieces::default();
     let mut at = range.start;
     let first = lines.partition_point(|line| line.edit.base.start < range.start);
@@ -153,92 +160,43 @@ fn words_in<'a>(
         if edit.base.end > range.end {
             break;
         }
-        if line.moved {
-            return None;
-        }
         let kept = pieces(&base[at..edit.base.start]);
         out.base.extend(&kept);
         out.side.extend(&kept);
         at = edit.base.end;
-        let (before, after) = (
-            pieces(&base[edit.base.clone()]),
-            pieces(&side[edit.side.clone()]),
-        );
         let (from, to) = (out.base.len(), out.side.len());
-        let found = match line.how {
-            How::Reworded => {
-                if moves_inside(&before, &after) {
-                    return None;
-                }
-                word_edits(&before, &after)
-            }
-            How::Replaced => {
-                let end = from + before.len();
-                out.replaced.push(end);
-                vec![replacement(&before, &after)]
-            }
-            How::Whole => vec![Edit {
-                base: 0..before.len(),
-                side: 0..after.len(),
-            }],
-        };
-        out.edits.extend(found.into_iter().map(|e| Edit {
+        out.edits.extend(line.inside.iter().map(|e| Edit {
             base: from + e.base.start..from + e.base.end,
             side: to + e.side.start..to + e.side.end,
         }));
-        out.base.extend(before);
-        out.side.extend(after);
+        out.base.extend(pieces(&base[edit.base.clone()]));
+        out.side.extend(pieces(&side[edit.side.clone()]));
+        if line.how == How::Replaced {
+            out.replaced.push(out.base.len());
+        }
     }
     let kept = pieces(&base[at..range.end]);
     out.base.extend(&kept);
     out.side.extend(&kept);
     slide_to_lines(&out.base, &out.side, &mut out.edits);
-    Some(out)
-}
-
-/// Whether some words of a block went from one of its edits to another.
-fn moves_inside(before: &[&str], after: &[&str]) -> bool {
-    let [before, after] = [before, after].map(|pieces| {
-        let words = pieces.iter().filter(|piece| is_word_token(piece));
-        words.copied().collect::<Vec<_>>()
-    });
-    let edits = edits(&before, &after);
-    let old: Vec<_> = edits
-        .iter()
-        .map(|e| before[e.base.clone()].to_vec())
-        .collect();
-    let new: Vec<_> = edits
-        .iter()
-        .map(|e| after[e.side.clone()].to_vec())
-        .collect();
-    !moves(&before, &after, &old, &new).is_empty()
-}
-
-/// The edit that puts one block in the place of another: all of it but the mark
-/// it starts with and the line break it ends with, when they are the same.
-fn replacement(before: &[&str], after: &[&str]) -> Edit {
-    let mark = |pieces: &[&str]| {
-        let text = pieces.concat();
-        text[..marker(&text)].to_string()
-    };
-    let start = if mark(before) == mark(after) {
-        tokens(&mark(before)).len()
-    } else {
-        0
-    };
-    let ends = |pieces: &[&str]| pieces.len() > start && pieces.last() == Some(&"\n");
-    let end = usize::from(ends(before) && ends(after));
-    Edit {
-        base: start..before.len() - end,
-        side: start..after.len() - end,
-    }
+    out
 }
 
 /// Merges a group by words, or gives `None` when an edit of one side is not
 /// clearly apart from an edit of the other.
 fn merge_words(base: &[&str], sides: &[Lines; 2], g: &Group) -> Option<TextMerge> {
-    let in_a = words_in(base, sides[0].0, &g.base, &sides[0].1)?;
-    let in_b = words_in(base, sides[1].0, &g.base, &sides[1].1)?;
+    let [(a, changes_a), (b, changes_b)] = sides;
+    let in_a = words_in(base, a, &g.base, &changes_a.edits);
+    let in_b = words_in(base, b, &g.base, &changes_b.edits);
+    let places = places(base, &g.base);
+    let in_moved = |edits: &[Edit], other: &Changes| {
+        edits
+            .iter()
+            .any(|e| other.moved_at(places[e.base.start], places[e.base.end]))
+    };
+    if in_moved(&in_a.edits, changes_b) || in_moved(&in_b.edits, changes_a) {
+        return None;
+    }
     let (base_words, a_words, b_words) = (in_a.base, in_a.side, in_b.side);
 
     let mut out = TextMerge::default();
@@ -333,15 +291,15 @@ fn gap(base: &[&str], range: Range<usize>, g: &Group, a: &[&str], b: &[&str]) ->
 /// Whether a block starts at `from`, the start of a line before `g`, for both
 /// sides.
 fn block_after(base: &[&str], from: usize, g: &Group, a: &[&str], b: &[&str]) -> bool {
-    let kept = base[from..g.base.start].concat();
+    let kept = &base[from..g.base.start];
     let before = base[..from.saturating_sub(1)]
         .rsplit(|token| *token == "\n")
         .next();
     let in_quote = before.is_some_and(|line| line.concat().trim_start().starts_with('>'));
     [&a[g.a.start..], &b[g.b.start..]].iter().all(|side| {
-        let text = kept.clone() + &side.concat();
-        let line = text.split('\n').next().unwrap_or("");
-        starts_block(line) || (!in_quote && line.trim_start().starts_with('>'))
+        let pieces = kept.iter().chain(side.iter());
+        let line: String = pieces.copied().take_while(|x| *x != "\n").collect();
+        starts_block(&line) || (!in_quote && line.trim_start().starts_with('>'))
     })
 }
 
@@ -389,7 +347,14 @@ pub(crate) fn lines(text: &str) -> Vec<&str> {
 
 impl TextMerge {
     fn push_all(&mut self, pieces: &[&str]) {
-        self.text.extend(pieces.iter().copied());
+        for piece in pieces {
+            self.push(piece);
+        }
+    }
+
+    fn push(&mut self, text: &str) {
+        self.breaks += text.matches('\n').count();
+        self.text.push_str(text);
     }
 
     /// Takes a group that is no clash.
@@ -405,7 +370,7 @@ impl TextMerge {
             before: base.to_string(),
             after: after.to_string(),
         });
-        self.text.push_str(after);
+        self.push(after);
     }
 
     fn append(&mut self, other: TextMerge) {
@@ -415,11 +380,11 @@ impl TextMerge {
                 line: line + c.line - 1,
                 ..c
             }));
-        self.text.push_str(&other.text);
+        self.push(&other.text);
     }
 
     /// The line the next text goes on.
     fn line(&self) -> usize {
-        self.text.matches('\n').count() + 1
+        self.breaks + 1
     }
 }
