@@ -34,6 +34,7 @@ import type {
   SessionListing,
 } from '../contract.ts'
 import {
+  errorMessage,
   FOCUSED,
   focusMove,
   focusParts,
@@ -675,7 +676,13 @@ export function makeTmuxHost(opts: {
       let trouble: FocusResult | undefined
       const live = liveSession(query, true, (name) => {
         const argv = tmuxHasSessionArgv(name)
-        const res = runner().run(argv, run)
+        let res
+        try {
+          res = runner().run(argv, run)
+        } catch (thrown) {
+          trouble ??= notFocused('host-unavailable', errorMessage(thrown))
+          return false
+        }
         if (res.neverExited === true) {
           trouble ??= focusFailure('tmux', argv, res, 'host-unavailable') ?? undefined
         }
