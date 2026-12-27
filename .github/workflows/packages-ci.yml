@@ -16,8 +16,9 @@
 # @osdlc/conformance-suites are workspace packages), and checks the repo scripts
 # and the CHANGELOG headings of every public package.
 #
-# The jobs below read the pick, so they start once `packages` ends. They skip a merge queue group: the ruleset does not require them, so they
-# could not hold it back, and they ran on the pull request.
+# The jobs below read the pick, so they start once `packages` ends. They skip a
+# merge queue group: the ruleset does not require them, so they could not hold
+# it back, and they ran on the pull request.
 #
 # `windows` runs path-guard on Windows, when path-guard is picked. A release
 # run picks every package, so packages-publish.yml waits for the Windows jobs
@@ -81,7 +82,8 @@ jobs:
       os: ${{ inputs.linux-only && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]' }}
       # A merge queue group leaves out Node 26, which the ruleset does not require.
       node: ${{ github.event_name == 'merge_group' && '["22", "24"]' || '["22", "24", "26"]' }}
-      # macOS on Node 22 only: hosted macOS runners are short, and Linux covers the other versions.
+      # macOS on Node 22 only: hosted macOS runners are short, and Linux covers
+      # the other versions.
       exclude: '[{"os": "macos-latest", "node": "24"}, {"os": "macos-latest", "node": "26"}]'
       tooling-build: pnpm run build:tooling
       repo-checks: |
