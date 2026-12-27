@@ -359,12 +359,10 @@ pub fn walk_reporting(
     let mut missing_roots = Vec::new();
     if rooted {
         for root in &opts.roots {
-            let rel = relative_root(root);
-            let start = join_rel(vault_dir, &rel);
-            // A root that climbs out of the vault yields nothing.
-            if climbs_out(vault_dir, &start) || rel.split('/').any(|seg| seg == "..") {
+            let Some(rel) = root_inside(vault_dir, root) else {
                 continue;
-            }
+            };
+            let start = join_rel(vault_dir, &rel);
             if !vfs.exists(&start) && (opts.errors == Errors::Skip || !unreachable(vfs, &start)) {
                 missing_roots.push(root.clone());
                 continue;
@@ -572,12 +570,28 @@ impl WalkOptions {
         vault_dir: &Path,
         rels: &'r [String],
     ) -> Vec<(&'r String, Admission)> {
+        self.admissions_sharing(vfs, vault_dir, rels, &mut Listings::default())
+    }
+
+    /// [`WalkOptions::admissions`], taking each folder's listing from
+    /// `listings` where it is there and adding those it reads. For two walks
+    /// asked about the same changed paths, so a folder both need is listed
+    /// once. The rules stay each walk's own.
+    ///
+    /// The answers are as old as the listings: see [`Listings`] for when to
+    /// start with new ones.
+    pub fn admissions_sharing<'r>(
+        &self,
+        vfs: &dyn Vfs,
+        vault_dir: &Path,
+        rels: &'r [String],
+        listings: &mut Listings,
+    ) -> Vec<(&'r String, Admission)> {
         let hide = self.hide_rules(vfs, vault_dir);
-        let mut listings = Listings::default();
+        listings.start_batch();
         rels.iter()
             .map(|rel| {
-                let admission =
-                    self.admission_with(vfs, vault_dir, rel, hide.as_deref(), &mut listings);
+                let admission = self.admission_with(vfs, vault_dir, rel, hide.as_deref(), listings);
                 (rel, admission)
             })
             .collect()
@@ -643,11 +657,7 @@ impl WalkOptions {
         } else {
             self.roots
                 .iter()
-                .map(|r| relative_root(r))
-                .filter(|root| {
-                    !climbs_out(vault_dir, &join_rel(vault_dir, root))
-                        && !root.split('/').any(|seg| seg == "..")
-                })
+                .filter_map(|root| root_inside(vault_dir, root))
                 .filter_map(|root| start_of(&root))
                 .collect()
         };
@@ -732,6 +742,15 @@ fn relative_root(root: &str) -> String {
         .join("/")
 }
 
+/// [`relative_root`], or `None` for a root that climbs out of the vault: a
+/// walk finds nothing there.
+fn root_inside(vault_dir: &Path, root: &str) -> Option<String> {
+    let rel = relative_root(root);
+    let climbs =
+        climbs_out(vault_dir, &join_rel(vault_dir, &rel)) || rel.split('/').any(|seg| seg == "..");
+    (!climbs).then_some(rel)
+}
+
 /// Whether `joined`, [`join_rel`]'s answer, left the vault: on Windows a
 /// segment that names a drive (`C:`) or starts with `\` replaces the vault
 /// folder.
@@ -739,9 +758,16 @@ fn climbs_out(vault_dir: &Path, joined: &Path) -> bool {
     !joined.starts_with(vault_dir)
 }
 
-/// Folder listings read for one admission or one batch.
-#[derive(Default)]
-struct Listings {
+/// Folder listings that several walks' admissions share
+/// ([`WalkOptions::admissions_sharing`]). Starts empty and fills as folders
+/// are listed.
+///
+/// A listing is kept as it was read, so use one value for one set of changed
+/// paths, with one [`Vfs`], and then drop it. Start a new one also when
+/// something that read the disk later was stored in between: an answer from an
+/// older listing must not replace it.
+#[derive(Debug, Default)]
+pub struct Listings {
     /// Each folder's entry names and whether each is a folder, `None` when
     /// it cannot be listed.
     folders: HashMap<PathBuf, Option<HashMap<String, bool>>>,
@@ -773,6 +799,13 @@ enum Found {
 }
 
 impl Listings {
+    /// Forgets what is kept for one batch only, so a file created since the
+    /// last batch is still told from a respelling.
+    fn start_batch(&mut self) {
+        self.relisted.clear();
+        self.answers.clear();
+    }
+
     /// How the walk reaches `rel`: by listing each folder from `rel[..start]`
     /// down, finding a folder for each segment but the last and a file for the
     /// last. `Respelled` when some folder lacks a name, even listed afresh, but
@@ -1884,6 +1917,55 @@ mod tests {
             .map(|f| Path::new(V).join(f))
             .collect();
         assert_eq!(listed, once, "the root and each folder below it, once");
+    }
+
+    #[test]
+    fn two_walks_that_share_listings_list_each_folder_once() {
+        let d = fixture();
+        let vfs = Late {
+            inner: &d,
+            folder: Path::new(V).join("Notes"),
+            appears: Vec::new(),
+            listings: std::cell::Cell::new(0),
+            listed: Default::default(),
+        };
+        let rels = [
+            "Notes/alpha.md".to_string(),
+            "_system/config.md".to_string(),
+            "Zed/deep/note.md".to_string(),
+        ];
+        let mut listings = Listings::default();
+        for opts in [
+            WalkOptions::notes_and_attachments(),
+            WalkOptions::content_notes(),
+        ] {
+            assert_eq!(
+                opts.admissions_sharing(&vfs, Path::new(V), &rels, &mut listings),
+                opts.admissions(&d, Path::new(V), &rels),
+                "sharing changes no answer"
+            );
+        }
+        let mut listed = vfs.listed.borrow().clone();
+        listed.sort();
+        let once: Vec<PathBuf> = ["", "Notes", "Zed", "Zed/deep", "_system"]
+            .iter()
+            .map(|f| Path::new(V).join(f))
+            .collect();
+        assert_eq!(listed, once);
+    }
+
+    #[test]
+    fn a_file_created_between_two_walks_that_share_listings_is_listed() {
+        let d = fixture();
+        let opts = WalkOptions::content_notes();
+        let rels = ["Notes/new.md".to_string()];
+        let mut listings = Listings::default();
+        let mut ask = || opts.admissions_sharing(&d, Path::new(V), &rels, &mut listings)[0].1;
+        assert_eq!(ask(), Admission::Unlisted);
+        mk(&d, "Notes/new.md", "x");
+        assert_eq!(ask(), Admission::Listed);
+        d.remove(&Path::new(V).join("Notes/new.md")).unwrap();
+        assert_eq!(ask(), Admission::Unlisted);
     }
 
     #[test]

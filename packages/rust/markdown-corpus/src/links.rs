@@ -76,7 +76,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use markdown_link::{BodyLink, BodyLinkKind, LinkIndex, RawLink, ResolveError};
-use markdown_vault_fs::walk::{Admission, Errors, Hide, WalkError, WalkOptions, is_note};
+use markdown_vault_fs::walk::{Admission, Errors, Hide, Listings, WalkError, WalkOptions, is_note};
 use vfs_seam::{Clock, Metadata, Vfs, VfsError};
 
 use crate::note::{SplitMode, parse_frontmatter, split_with};
@@ -680,23 +680,45 @@ impl LinkGraph {
     /// a folder that can no longer be listed is dropped, and the folder is
     /// reported by the next sweep.
     pub fn apply_changes(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String]) {
+        self.apply_changes_sharing(vfs, vault_dir, rels);
+    }
+
+    /// [`Self::apply_changes`], returning the folder listings it read for
+    /// another cache to use.
+    pub(crate) fn apply_changes_sharing(
+        &self,
+        vfs: &dyn Vfs,
+        vault_dir: &Path,
+        rels: &[String],
+    ) -> Listings {
+        let mut listings = Listings::default();
         for attempt in 1..=MAX_TRIES {
-            if self.apply_paths(vfs, vault_dir, rels, attempt == MAX_TRIES) {
+            if self.apply_paths(vfs, vault_dir, rels, &mut listings, attempt == MAX_TRIES) {
                 break;
             }
+            // A sweep overtook the batch, so it reads everything again.
+            listings = Listings::default();
         }
         if rels.iter().any(|rel| self.walk.reads_rules_from(rel))
             && self.state.lock().unwrap().for_vault.as_deref() == Some(vault_dir)
         {
             self.mark_stale();
         }
+        listings
     }
 
     /// [`Self::apply_changes`] path by path. `false`, with nothing done, when
     /// a sweep was installed meanwhile: it may have read a path later than
     /// this did. On the `last` try the graph
     /// takes the batch all the same, and is marked stale.
-    fn apply_paths(&self, vfs: &dyn Vfs, vault_dir: &Path, rels: &[String], last: bool) -> bool {
+    fn apply_paths(
+        &self,
+        vfs: &dyn Vfs,
+        vault_dir: &Path,
+        rels: &[String],
+        listings: &mut Listings,
+        last: bool,
+    ) -> bool {
         // The admissions read the file system, so they are taken under the
         // apply lock: a batch that read a file before another batch must not
         // install after it.
@@ -713,7 +735,7 @@ impl LinkGraph {
         };
         let admitted: Vec<(&String, Admission)> = self
             .walk
-            .admissions(vfs, vault_dir, rels)
+            .admissions_sharing(vfs, vault_dir, rels, listings)
             .into_iter()
             .filter(|(_, admission)| *admission != Admission::Outside)
             .collect();
@@ -1509,7 +1531,7 @@ impl NoteBody {
 pub(crate) mod hooks {
     //! Run once between a sweep's walk and its swap (or an apply's read and
     //! its install), so a test can land a concurrent call exactly there.
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::path::{Path, PathBuf};
 
     use vfs_seam::{DirEntry, Metadata, Vfs, VfsError};
@@ -1546,6 +1568,8 @@ pub(crate) mod hooks {
         inner: &'a dyn Vfs,
         path: PathBuf,
         on_stat: OnStat<'a>,
+        /// Every folder listed through this file system, in order.
+        pub listed: RefCell<Vec<PathBuf>>,
     }
 
     enum OnStat<'a> {
@@ -1553,6 +1577,8 @@ pub(crate) mod hooks {
         Denied,
         As(PathBuf),
         Unreadable,
+        /// Whether the one failure is still to come.
+        UnreadableOnce(Cell<bool>),
         Vanished,
     }
 
@@ -1566,6 +1592,7 @@ pub(crate) mod hooks {
                 inner,
                 path,
                 on_stat: OnStat::After(RefCell::new(Some(Box::new(then)))),
+                listed: RefCell::default(),
             }
         }
 
@@ -1577,6 +1604,7 @@ pub(crate) mod hooks {
                 inner,
                 path,
                 on_stat: OnStat::Denied,
+                listed: RefCell::default(),
             }
         }
 
@@ -1587,6 +1615,17 @@ pub(crate) mod hooks {
                 inner,
                 path,
                 on_stat: OnStat::Unreadable,
+                listed: RefCell::default(),
+            }
+        }
+
+        /// The first listing of the folder `path` fails; the next ones work.
+        pub fn unreadable_once(inner: &'a dyn Vfs, path: PathBuf) -> Self {
+            StatHook {
+                inner,
+                path,
+                on_stat: OnStat::UnreadableOnce(Cell::new(true)),
+                listed: RefCell::default(),
             }
         }
 
@@ -1597,6 +1636,7 @@ pub(crate) mod hooks {
                 inner,
                 path,
                 on_stat: OnStat::Vanished,
+                listed: RefCell::default(),
             }
         }
 
@@ -1607,6 +1647,7 @@ pub(crate) mod hooks {
                 inner,
                 path,
                 on_stat: OnStat::As(real),
+                listed: RefCell::default(),
             }
         }
     }
@@ -1632,7 +1673,7 @@ pub(crate) mod hooks {
             match &self.on_stat {
                 OnStat::Denied => Err(denied(path)),
                 OnStat::As(real) => self.inner.metadata(real),
-                OnStat::Unreadable => self.inner.metadata(path),
+                OnStat::Unreadable | OnStat::UnreadableOnce(_) => self.inner.metadata(path),
                 OnStat::Vanished => Err(VfsError::io(
                     path,
                     std::io::Error::from(std::io::ErrorKind::NotFound),
@@ -1658,8 +1699,15 @@ pub(crate) mod hooks {
             self.inner.read_file(path)
         }
         fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
-            if path == self.path && matches!(self.on_stat, OnStat::Unreadable) {
-                return Err(denied(path));
+            self.listed.borrow_mut().push(path.to_path_buf());
+            if path == self.path {
+                match &self.on_stat {
+                    OnStat::Unreadable => return Err(denied(path)),
+                    OnStat::UnreadableOnce(first) if first.replace(false) => {
+                        return Err(denied(path));
+                    }
+                    _ => {}
+                }
             }
             let entries = self.inner.read_dir(path);
             if let OnStat::After(then) = &self.on_stat

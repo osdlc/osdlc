@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `WalkOptions::admissions_sharing` and `Listings`: two walks asked about the
+  same changed paths list each folder once between them.
+
 ## [0.9.4](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.9.3...markdown-vault-fs/v0.9.4) - 2026-12-25
 
 ### Other
