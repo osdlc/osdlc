@@ -15,6 +15,7 @@ pub struct VfsError {
     path: PathBuf,
     #[source]
     source: io::Error,
+    kept: Option<PathBuf>,
 }
 
 impl VfsError {
@@ -23,6 +24,21 @@ impl VfsError {
         Self {
             path: path.as_ref().to_path_buf(),
             source,
+            kept: None,
+        }
+    }
+
+    /// The operation on `path` stopped with another writer's text in `kept`,
+    /// because it could not be put back.
+    #[cfg(feature = "native")]
+    pub(crate) fn text_kept(path: &Path, kept: PathBuf) -> Self {
+        let message = format!(
+            "another program changed this file at the same moment, and one of the texts is now in {}",
+            kept.display()
+        );
+        Self {
+            kept: Some(kept),
+            ..Self::new(path, io::ErrorKind::Other, message)
         }
     }
 
@@ -45,6 +61,15 @@ impl VfsError {
     /// Whether the path was not there.
     pub fn is_not_found(&self) -> bool {
         self.kind() == io::ErrorKind::NotFound
+    }
+
+    /// A file that holds a text the operation could not put back, after other
+    /// programs changed the same file more than once while it ran. Nothing
+    /// deletes that file: show it to the person, or merge it. The path
+    /// can have either text, or the caller's, so read it again. `None` for every
+    /// other error. Only [`crate::NativeVfs`] sets it.
+    pub fn kept(&self) -> Option<&Path> {
+        self.kept.as_deref()
     }
 
     /// The underlying `io::Error`.

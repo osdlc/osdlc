@@ -1380,9 +1380,9 @@ version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "vfs-seam",
 ]
 
 [[package]]
@@ -5353,9 +5353,11 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vfs-seam"
 version = "0.3.2"
 dependencies = [
+ "rustix",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "winsafe",
 ]
 
 [[package]]
@@ -6061,6 +6063,12 @@ dependencies = [
  "cfg-if",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "winsafe"
+version = "0.0.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "wit-bindgen"

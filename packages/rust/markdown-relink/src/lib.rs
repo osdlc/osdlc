@@ -301,7 +301,9 @@ pub struct Skip {
     /// Vault-relative path of the file that was skipped.
     pub path: String,
     /// A short stable reason: `drifted`, `not_previewed`, `unreadable`,
-    /// `write_failed`, or `entry_rename_failed` (a bundle's entry file did not
+    /// `write_failed`, `text_kept: <file>` (other programs saved the file more
+    /// than once during the write, and one of the texts is now in `<file>`), or
+    /// `entry_rename_failed` (a bundle's entry file did not
     /// take its new name after the directory moved; the filesystem error is in
     /// [`RenameResult::conflict`]).
     pub reason: String,

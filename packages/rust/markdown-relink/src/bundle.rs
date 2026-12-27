@@ -570,6 +570,10 @@ pub fn execute_bundle(
                     reason: "drifted".to_string(),
                 });
             }
+            Err(etag_write::WriteError::Kept { kept, .. }) => result.skipped.push(Skip {
+                path: file.path.clone(),
+                reason: format!("text_kept: {}", kept.display()),
+            }),
             Err(_) => result.skipped.push(Skip {
                 path: file.path.clone(),
                 reason: "write_failed".to_string(),
