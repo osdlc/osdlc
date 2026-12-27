@@ -1,12 +1,14 @@
 /**
  * The parse tree on its own: `parse()`, the frontmatter split, the read helpers that find
- * sections, blocks and source lines, and `extractVaultRefs`, which finds `[[wikilinks]]` in
- * text. These need no contract, and they live in the `./core` entry, which imports no Node
- * module.
+ * sections, blocks and source lines, `extractVaultRefs`, which finds `[[wikilinks]]` in text,
+ * and the link-fragment selection. These need no contract, and they live in the `./core`
+ * entry, which imports no Node module.
  */
 import { describe, expect, test } from 'vitest'
 
 import {
+  atxHeading,
+  blockById,
   blocksOfKind,
   codeBlockLines,
   extractVaultRefs,
@@ -17,9 +19,19 @@ import {
   sectionForLine,
   sectionSpans,
   sectionsAt,
+  selectBlock,
+  selectBlockRange,
+  selectFragment,
+  selectFragmentRange,
+  selectHeading,
+  selectHeadingPath,
+  selectHeadingPathRange,
+  selectHeadingRange,
   splitFrontmatter,
   tableRowLines,
+  type AtxHeading,
   type BlockNode,
+  type BodyRange,
   type BlockParagraph,
   type DocTree,
   type FrontmatterSplit,
@@ -170,6 +182,12 @@ describe('read helpers', () => {
     expect([...codeBlockLines(tree)]).toEqual([13, 14, 15])
   })
 
+  test('find the block bound to a ^id', () => {
+    const anchored = parse('## Plan\n\nShip it on Friday. ^ship\n')
+    expect(blockById(anchored.root, 'ship')?.kind).toBe('paragraph')
+    expect(blockById(anchored.root, 'missing')).toBeUndefined()
+  })
+
   test('read a table row from the source, with its inline code kept', () => {
     const [table] = blocksOfKind(root.sections[0]!, 'table')
     expect(table!.rows[0]).toEqual(['pnpm build', 'compiles'])
@@ -178,6 +196,34 @@ describe('read helpers', () => {
       header: ['Command', 'Does'],
       rows: [['`pnpm build`', 'compiles']],
     })
+  })
+})
+
+describe('selecting part of a note', () => {
+  test('a link fragment selects a heading section, a heading path or a block', () => {
+    const note = '---\ntitle: x\n---\n# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n'
+    const { body } = parse(note)
+
+    const setup = selectHeadingPath(body, ['Guide', 'Setup']) // '## Setup\n\nInstall it. ^install'
+    const install = selectFragment(body, '^install') // 'Install it.'
+    const range = selectHeadingRange(body, 'Setup') // UTF-16 offsets into `body`
+    const heading = atxHeading('## Learn C#') // { depth: 2, text: 'Learn C#' }
+
+    expect([setup, install]).toEqual(['## Setup\n\nInstall it. ^install', 'Install it.'])
+    expect(range && body.slice(range.start, range.end)).toBe(setup)
+    expect(heading).toEqual({ depth: 2, text: 'Learn C#' })
+  })
+
+  test('each selection also comes as a range of the body', () => {
+    const body = '## A\r\n\r\nalpha ^id\r\n'
+    const block: BodyRange | undefined = selectBlockRange(body, 'id')
+    expect(block && body.slice(block.start, block.end)).toBe('alpha')
+    expect(selectBlock(body, 'id')).toBe('alpha')
+    expect(selectHeading(body, 'A')).toBe('## A\n\nalpha ^id')
+    expect(selectHeadingPathRange(body, ['A'])).toEqual(selectFragmentRange(body, 'A'))
+    expect(selectFragment(body)).toBe('## A\n\nalpha ^id')
+    const none: AtxHeading | undefined = atxHeading('#hashtag')
+    expect(none).toBeUndefined()
   })
 })
 

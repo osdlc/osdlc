@@ -55,11 +55,14 @@ pnpm run format:check
   suites sit at the top of `tests/`. See
   [tests/FIXTURES.md](./tests/FIXTURES.md).
 - The shared validation corpus (documents, YAML contracts and expected
-  findings) is `packages/conformance/markdown-contract/suite.json`, run by this
-  package's `tests/conformance.test.ts` and by the Rust crate's
-  `tests/conformance.rs`. This package is the family's reference. A change to
-  the engine's findings is regenerated in the same pull request: run
-  `pnpm run build` and `pnpm run conformance:write`. See
+  findings) is the `validate` section of
+  `packages/conformance/markdown-contract/suite.json`, run by this package's
+  `tests/conformance.test.ts` and by the Rust crate's `tests/conformance.rs`.
+  Its other sections hold the cases for the read helpers, the finding views
+  and the link-fragment selection, which the crate has too. This package is
+  the family's reference. A change to what any of them gives is regenerated
+  in the same pull request: run `pnpm run build` and
+  `pnpm run conformance:write`. See
   [S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md).
   Fixtures that need code (custom rules) are TypeScript-only: their files are
   in `tests/fixtures/ts-only/`.
