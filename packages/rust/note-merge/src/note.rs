@@ -173,7 +173,7 @@ fn merge_split(
         bodies[0],
         bodies[1],
         bodies[2],
-        [&code[0], &code[1], &code[2]],
+        Some([&code[0], &code[1], &code[2]]),
     );
     // The lines above each body.
     let above = [0, 1, 2].map(|i| texts[i][..splits[i].body_start].matches('\n').count());

@@ -89,9 +89,15 @@ fn a_ticked_box_and_a_reworded_task_merge() {
         merged(
             "- [ ] Call plumber\n",
             "- [x] Call plumber\n",
-            "- [ ] Phone the electrician\n"
+            "- [ ] Phone the plumber\n"
         ),
-        "- [x] Phone the electrician\n"
+        "- [x] Phone the plumber\n"
+    );
+    // Half of the words is enough, also when it is another task: see "What it
+    // does not do" in the README.
+    assert_eq!(
+        merged("- [ ] Call Sam\n", "- [x] Call Sam\n", "- [ ] Call Bob\n"),
+        "- [x] Call Bob\n"
     );
 }
 
@@ -127,9 +133,10 @@ fn a_sentence_does_not_move_to_a_paragraph_the_other_side_added() {
     let base = "It writes a line in `x.log`.\n";
     let ours = "It writes a line in `x.log`. It stops on an error.\n";
     let theirs = "It writes a line in the log.\n\nA draft is kept for a week.\n";
-    assert_eq!(clash(base, ours, theirs).reason, Reason::BothChanged);
-
-    // With a word between the two edits, each stays in its own paragraph.
+    assert_eq!(
+        merged(base, ours, theirs),
+        "It writes a line in the log. It stops on an error.\n\nA draft is kept for a week.\n"
+    );
     assert_eq!(
         merged(
             "One old thing here.\n",
@@ -142,21 +149,21 @@ fn a_sentence_does_not_move_to_a_paragraph_the_other_side_added() {
 
 #[test]
 fn a_sentence_does_not_move_to_a_line_the_other_side_added() {
-    for (base, ours, theirs) in [
-        (
+    assert_eq!(
+        merged(
             "It writes a line in `x.log`.\n",
             "It writes a line in `x.log`. It stops on an error.\n",
             "It writes a line in the log.\n- A draft is kept for a week.\n",
         ),
-        (
-            "- Call the plumber.\n",
-            "- Call the plumber. Ask about the boiler.\n",
-            "- Call Sam.\n- Buy paint.\n",
-        ),
-    ] {
-        let clash = clash(base, ours, theirs);
-        assert_eq!(clash.reason, Reason::BothChanged, "{base:?}");
-    }
+        "It writes a line in the log. It stops on an error.\n- A draft is kept for a week.\n"
+    );
+    // Neither new line is clearly the old one.
+    let clash = clash(
+        "- Call the plumber.\n",
+        "- Call the plumber. Ask about the boiler.\n",
+        "- Call Sam.\n- Buy paint.\n",
+    );
+    assert_eq!(clash.reason, Reason::BothChanged);
 }
 
 /// Merging line 1 by itself would put the new item under "Intro.".
@@ -184,14 +191,19 @@ fn an_edit_beside_text_that_the_other_side_moved_clashes() {
             "1. Draft plan\n1. Review plan.\n\n- Book room.\n- Order food.\n",
         ),
         (
-            "- Buy milk.\n\n- Call Sam.\n",
-            "# Today\n\n- Buy milk and eggs.\n\n- [x] Call Sam.\n- Sleep.\n",
-            "- Buy milk.\n\n- Pay rent.\n\n- Call Sam.\n",
-        ),
-        (
             "Intro. Details here.\nMiddle.\n",
             "Intro.\nMiddle.\nDetails here.\n",
             "Intro. Details here.\n- More details.\nMiddle.\n",
+        ),
+        (
+            "Intro. Details here. Old stuff.\nMiddle.\n",
+            "Intro.\nMiddle.\nDetails here.\n",
+            "Intro. Details here. Old stuff.\n- More details.\nMiddle.\n",
+        ),
+        (
+            "- Call Sam. Book room.\n",
+            "- Book room.\n- Call Sam. Ask about keys.\n",
+            "- Call Sam. Book room. Bring laptop.\n",
         ),
     ] {
         clashes(Some(base), ours, theirs);
@@ -249,6 +261,124 @@ fn an_edit_stays_on_its_line_when_the_other_side_changes_the_lines_beside_it() {
     }
 }
 
+/// One side adds something above a task or paragraph and rewords it too. The
+/// other side's edit goes with the old text, not with what is first.
+#[test]
+fn an_edit_follows_a_reworded_block_past_what_was_added_above_it() {
+    for (base, ours, theirs, both) in [
+        (
+            "- [ ] Call Sam about the keys\n\n- [ ] Pay rent\n",
+            "- [x] Call Sam about the keys\n\n- [ ] Pay rent\n",
+            "- [ ] Urgent\n\n- [ ] Call Sam about the door keys\n\n- [ ] Pay rent\n",
+            "- [ ] Urgent\n\n- [x] Call Sam about the door keys\n\n- [ ] Pay rent\n",
+        ),
+        (
+            "- [ ] Call Sam about the keys\n- [ ] Pay rent\n",
+            "- [x] Call Sam about the keys\n- [ ] Pay rent\n",
+            "- [ ] Email Bob\n- [ ] Call Sam about the door keys\n- [ ] Pay rent\n",
+            "- [ ] Email Bob\n- [x] Call Sam about the door keys\n- [ ] Pay rent\n",
+        ),
+        (
+            "- [ ] Call Sam\n\n- [ ] Pay rent\n",
+            "- [x] Call Sam\n\n- [ ] Pay rent\n",
+            "- [ ] Buy milk\n\n- [ ] Call Sam today\n\n- [ ] Pay rent\n",
+            "- [ ] Buy milk\n\n- [x] Call Sam today\n\n- [ ] Pay rent\n",
+        ),
+        (
+            "Status: open. Call Sam about the keys.\n\nEnd.\n",
+            "Status: done. Call Sam about the keys.\n\nEnd.\n",
+            "Buy milk.\n\nStatus: open. Call Sam about the door keys.\n\nEnd.\n",
+            "Buy milk.\n\nStatus: done. Call Sam about the door keys.\n\nEnd.\n",
+        ),
+        (
+            "- Buy milk.\n\n- Call Sam.\n",
+            "# Today\n\n- Buy milk and eggs.\n\n- [x] Call Sam.\n- Sleep.\n",
+            "- Buy milk.\n\n- Pay rent.\n\n- Call Sam.\n",
+            "# Today\n\n- Buy milk and eggs.\n\n- Pay rent.\n\n- [x] Call Sam.\n- Sleep.\n",
+        ),
+        (
+            "A.\n\nB.\n\nC.\n",
+            "A.\n\nB.\n\nNew.\n\nC.\n",
+            "A one.\n\nX.\n\nB two.\n\nC.\n",
+            "A one.\n\nX.\n\nB two.\n\nNew.\n\nC.\n",
+        ),
+        (
+            "Intro.\n\nCall Sam about the keys.\n\nEnd.\n",
+            "Intro.\n\nCall Sam about the keys. Done.\n\nEnd.\n",
+            "Intro.\n\nBuy milk and eggs.\n\nCall Sam about the keys today.\n\nEnd.\n",
+            "Intro.\n\nBuy milk and eggs.\n\nCall Sam about the keys today. Done.\n\nEnd.\n",
+        ),
+        (
+            "- Draft plan. Book room today.\n",
+            "- Book room today.\n- Send invites today.\n",
+            "- Draft plan. Book room today. Ask Sam.\n",
+            "- Book room today. Ask Sam.\n- Send invites today.\n",
+        ),
+        (
+            "- Call Sam. Book the room.\n- End.\n",
+            "- Call Sam. Book the room. Ask about keys.\n- End.\n",
+            "- Book the room.\n- Order the food now.\n- End.\n",
+            "- Book the room. Ask about keys.\n- Order the food now.\n- End.\n",
+        ),
+    ] {
+        assert_eq!(merged(base, ours, theirs), both);
+    }
+}
+
+#[test]
+fn an_edit_in_a_block_that_became_two_or_another_one_clashes() {
+    for (base, ours, theirs) in [
+        (
+            "- [ ] Call Sam\n",
+            "- [x] Call Sam\n",
+            "- [ ] Call Bob\n- [ ] Phone Sam\n",
+        ),
+        ("- [ ] Call Sam\n", "- [x] Call Sam\n", "- [ ] Buy milk\n"),
+        ("- [x] Call Sam\n", "- [ ] Call Sam\n", "- [x] Buy milk\n"),
+        ("1. Call Sam\n", "1. Call Sam today\n", "1. Buy milk\n"),
+        (
+            "- [ ] Book the room\n",
+            "- [x] Book the room\n",
+            "- [ ] Order the food\n",
+        ),
+        (
+            "- Call Sam\n",
+            "- Call Sam\n  - about the keys\n",
+            "- Email Bob\n",
+        ),
+        (
+            "Call Sam. Book the room.\nEnd.\n",
+            "Call Sam. Book the room. Ask about keys.\nEnd.\n",
+            "Book the room.\nOrder the food now.\nEnd.\n",
+        ),
+    ] {
+        clashes(Some(base), ours, theirs);
+    }
+}
+
+/// A long rewritten part and many clashes elsewhere: the time must not grow
+/// with the two multiplied.
+#[test]
+fn a_long_note_with_many_clashes_is_quick() {
+    use std::fmt::Write as _;
+
+    let (mut base, mut ours, mut theirs) = (String::new(), String::new(), String::new());
+    for i in 0..3_000 {
+        let _ = writeln!(base, "Line {i} of the old log, with some words.");
+        let _ = writeln!(ours, "Entry {} of a new log, and others here.", i * 7);
+        let _ = writeln!(theirs, "Line {i} of the old log, with some words.");
+    }
+    for i in 0..1_000 {
+        let _ = write!(base, "\nTask {i} costs 100 euros.\n\nKept {i}.\n");
+        let _ = write!(ours, "\nTask {i} costs 150 euros.\n\nKept {i}.\n");
+        let _ = write!(theirs, "\nTask {i} costs 200 euros.\n\nKept {i}.\n");
+    }
+    let start = std::time::Instant::now();
+    assert_eq!(clashes(Some(&base), &ours, &theirs).len(), 1_000);
+    let took = start.elapsed();
+    assert!(took.as_secs() < 20, "two merges took {took:?}");
+}
+
 #[test]
 fn text_added_at_one_place_clashes_beside_another_edit_too() {
     for (base, ours, theirs) in [
@@ -262,6 +392,11 @@ fn text_added_at_one_place_clashes_beside_another_edit_too() {
             "Intro.\n\n",
             "Intro.\n\nPara A here.\n\n",
             "Intro text.\n\nPara B there.\n\n",
+        ),
+        (
+            "Intro.\n\n\nNext.\n",
+            "Intro.\n\n\nPara A here.\n\n\nNext.\n",
+            "Intro text.\n\n\nPara B there.\n\n\nNext.\n",
         ),
         (
             "- Call Sam. Today.\n\n",

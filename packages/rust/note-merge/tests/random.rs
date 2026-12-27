@@ -22,7 +22,7 @@ impl Random {
 
     /// A word that is most likely nowhere else.
     fn word(&mut self) -> String {
-        format!("w{}", self.below(1_000_000))
+        format!("w{}", self.below(1_000_000_000))
     }
 }
 
@@ -310,6 +310,87 @@ fn words_stay_on_the_line_they_were_written_on() {
                     );
                 }
             }
+        }
+    }
+    assert!(merges > 5_000, "only {merges} merges");
+}
+
+/// One side ticks tasks. The other adds, removes, rewords and replaces some.
+/// A tick must be on the task it was made on, whatever is around it.
+#[test]
+fn a_tick_stays_on_its_task() {
+    let rules = FieldRules::default();
+    let mut random = Random(11);
+    let task = |random: &mut Random| -> Vec<String> {
+        let verb = random.pick(&["Call", "Buy", "Ask"]).to_string();
+        let mut words = vec![verb];
+        words.extend((0..1 + random.below(3)).map(|_| random.word()));
+        words
+    };
+    let mut merges = 0;
+    for round in 0..20_000 {
+        let gap = random.pick(&["\n", "\n\n", "\n\n\n"]);
+        let text = |tasks: &[(bool, Vec<String>)]| -> String {
+            tasks
+                .iter()
+                .map(|(done, words)| {
+                    let mark = if *done { "x" } else { " " };
+                    format!("- [{mark}] {}{gap}", words.join(" "))
+                })
+                .collect()
+        };
+        let base: Vec<_> = (0..1 + random.below(4))
+            .map(|_| (false, task(&mut random)))
+            .collect();
+        let mut ours = base.clone();
+        for task in &mut ours {
+            task.0 = random.below(2) == 0;
+        }
+        let mut theirs = base.clone();
+        for _ in 0..1 + random.below(4) {
+            let at = random.below(theirs.len() + 1);
+            if at == theirs.len() || random.below(3) == 0 {
+                theirs.insert(at, (false, task(&mut random)));
+                continue;
+            }
+            let words = &mut theirs[at].1;
+            let word = random.below(words.len());
+            match random.below(5) {
+                0 => drop(theirs.remove(at)),
+                1 => *words = task(&mut random),
+                2 => words.push(random.word()),
+                _ => words[word] = random.word(),
+            }
+        }
+        let [base_text, ours_text, theirs_text] = [&base, &ours, &theirs].map(|x| text(x));
+        let Outcome::Merged(merged) =
+            merge_notes(Some(&base_text), &ours_text, &theirs_text, &rules)
+        else {
+            continue;
+        };
+        merges += 1;
+        for line in merged.text.lines().filter(|line| !line.is_empty()) {
+            // The old task that this line has numbered words of.
+            let from: Vec<bool> = ours
+                .iter()
+                .filter(|(_, words)| {
+                    words
+                        .iter()
+                        .any(|word| numbered(word) && line.split(' ').any(|x| x == word))
+                })
+                .map(|(done, _)| *done)
+                .collect();
+            let ticked = line.starts_with("- [x]");
+            // With half of the words the same, a task counts as reworded: here
+            // the verb of a task of two words.
+            let half = ours.iter().any(|(done, words)| {
+                *done && words.len() == 2 && line.contains(&format!(" {} ", words[0]))
+            });
+            assert!(
+                from == [ticked] || (from.is_empty() && (!ticked || half)),
+                "round {round}: {line:?}\n{base_text:?}\n{ours_text:?}\n{theirs_text:?}\n{:?}",
+                merged.text
+            );
         }
     }
     assert!(merges > 5_000, "only {merges} merges");

@@ -50,6 +50,7 @@
 //! vault, such as for links that lead nowhere, is for the caller to run on
 //! [`Merged::text`].
 
+mod align;
 mod checks;
 mod edits;
 mod fields;

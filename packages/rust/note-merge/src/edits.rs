@@ -9,6 +9,8 @@ use std::ops::Range;
 
 use diffy::{DiffOptions, Line};
 
+use crate::tokens::is_word_token;
+
 /// Which of the two changed texts, in the order they were given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -104,93 +106,59 @@ pub(crate) fn edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
     out
 }
 
-/// The edits by line, with text added below a blank line in one form.
-///
-/// When a side rewords a line and adds a paragraph under it, a diff may match
-/// the blank line of the base to the one after the new paragraph. The new
-/// paragraph is then part of the reworded line, and would come before a
-/// paragraph that the other side added at the same place. Here it is an edit of
-/// its own, after the blank line of the base.
-pub(crate) fn line_edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
-    let found = edits(base, side);
-    let mut out: Vec<Edit> = Vec::new();
-    for edit in found {
-        if let Some(last) = out.last_mut()
-            && last.base.end == edit.base.start
-        {
-            last.base.end = edit.base.end;
-            last.side.end = edit.side.end;
-        } else {
-            out.push(edit);
-        }
-        let last = out.len() - 1;
-        let edit = out[last].clone();
-        let Some(kept) = base
-            .get(edit.base.end)
-            .filter(|kept| kept.trim().is_empty())
-        else {
-            continue;
-        };
-        let blank = edit.side.clone().skip(1).find(|at| side[*at] == *kept);
-        if let Some(blank) = blank.filter(|_| !edit.base.is_empty()) {
-            let after = edit.base.end + 1;
-            out[last].side.end = blank;
-            out.push(Edit {
-                base: after..after,
-                side: blank + 1..edit.side.end + 1,
-            });
-        }
-    }
-    out
-}
+/// The edits between two texts in pieces. The words are lined up first, and
+/// what is between them after that: a text has so many spaces and full stops
+/// that lining those up can cost a sentence its place.
+pub(crate) fn word_edits(base: &[&str], side: &[&str]) -> Vec<Edit> {
+    let words = |pieces: &[&str]| -> Vec<usize> {
+        (0..pieces.len())
+            .filter(|at| is_word_token(pieces[*at]))
+            .collect()
+    };
+    let (at_base, at_side) = (words(base), words(side));
+    let base_words: Vec<&str> = at_base.iter().map(|at| base[*at]).collect();
+    let side_words: Vec<&str> = at_side.iter().map(|at| side[*at]).collect();
 
-/// The pieces of some lines of the base and of one side, and the edits between
-/// them. `lines` are the edits by line, and only inside each of those are the
-/// pieces compared: a line that the side kept stays matched to itself, however
-/// much the line beside it looks like it.
-pub(crate) fn edits_inside<'a>(
-    base: (&[&'a str], Range<usize>),
-    side: (&[&'a str], Range<usize>),
-    lines: &[Edit],
-    cut: impl Fn(&'a str) -> Vec<&'a str>,
-) -> (Vec<&'a str>, Vec<&'a str>, Vec<Edit>) {
-    let pieces =
-        |lines: &[&'a str]| -> Vec<&'a str> { lines.iter().copied().flat_map(&cut).collect() };
-    let (mut base_out, mut side_out) = (Vec::new(), Vec::new());
-    let mut out = Vec::new();
-    let mut at = base.1.start;
-    let inside = |edit: &&Edit| edit.base.start >= base.1.start && edit.base.end <= base.1.end;
-    let inside_side = |edit: &&Edit| edit.side.start >= side.1.start && edit.side.end <= side.1.end;
-    for line in lines.iter().filter(inside).filter(inside_side) {
-        let kept = pieces(&base.0[at..line.base.start]);
-        base_out.extend(&kept);
-        side_out.extend(&kept);
-        at = line.base.end;
-        let old = pieces(&base.0[line.base.clone()]);
-        let new = pieces(&side.0[line.side.clone()]);
-        let (from, to) = (base_out.len(), side_out.len());
-        out.extend(edits(&old, &new).into_iter().map(|e| Edit {
-            base: from + e.base.start..from + e.base.end,
-            side: to + e.side.start..to + e.side.end,
-        }));
-        base_out.extend(old);
-        side_out.extend(new);
+    let mut out: Vec<Edit> = Vec::new();
+    // The pieces from the last word that both have to the next one.
+    let mut between = |from: Range<usize>, to: Range<usize>| {
+        out.extend(
+            edits(&base[from.clone()], &side[to.clone()])
+                .into_iter()
+                .map(|e| Edit {
+                    base: from.start + e.base.start..from.start + e.base.end,
+                    side: to.start + e.side.start..to.start + e.side.end,
+                }),
+        );
+    };
+    let (mut from, mut to) = (0, 0);
+    let (mut x, mut y) = (0, 0);
+    let end = Edit {
+        base: at_base.len()..at_base.len(),
+        side: at_side.len()..at_side.len(),
+    };
+    for edit in edits(&base_words, &side_words).into_iter().chain([end]) {
+        while x < edit.base.start {
+            between(from..at_base[x], to..at_side[y]);
+            (from, to) = (at_base[x] + 1, at_side[y] + 1);
+            (x, y) = (x + 1, y + 1);
+        }
+        (x, y) = (edit.base.end, edit.side.end);
     }
-    let kept = pieces(&base.0[at..base.1.end]);
-    base_out.extend(&kept);
-    side_out.extend(&kept);
-    slide_to_lines(&base_out, &side_out, &mut out);
-    (base_out, side_out, out)
+    between(from..base.len(), to..side.len());
+    out
 }
 
 /// Moves each edit that only adds or only removes to where it is whole lines,
 /// if it can be read so. A diff may give a line added below another as
 /// `line break, line` or as `line, line break`, and both sides must give the
 /// same place for the same thing.
-fn slide_to_lines(base: &[&str], side: &[&str], edits: &mut [Edit]) {
+pub(crate) fn slide_to_lines(base: &[&str], side: &[&str], edits: &mut [Edit]) {
     for i in 0..edits.len() {
         let before = if i == 0 { 0 } else { edits[i - 1].base.end + 1 };
-        let after = edits.get(i + 1).map_or(base.len(), |e| e.base.start - 1);
+        let after = edits
+            .get(i + 1)
+            .map_or(base.len(), |e| e.base.start.saturating_sub(1));
         let edit = &edits[i];
         let (text, range) = match (edit.base.is_empty(), edit.side.is_empty()) {
             (true, false) => (side, edit.side.clone()),

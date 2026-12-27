@@ -135,8 +135,7 @@ pub(crate) fn merge_block(
             && comments(text) == expected_comments
     };
     let by_text = || {
-        let whole = Vec::new();
-        let merge = merge_text(texts[0], texts[1], texts[2], [&whole; 3]);
+        let merge = merge_text(texts[0], texts[1], texts[2], None);
         merge.clashes.is_empty().then_some(merge.text)
     };
     let text = by_text()

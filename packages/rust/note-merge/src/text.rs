@@ -1,9 +1,9 @@
 //! Merging text: by lines, then by words where lines clash.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::edits::{Edit, Group, Side, Who, edits_inside, groups, line_edits};
+use crate::align::{How, LineEdit, line_edits, marker, moves};
+use crate::edits::{Edit, Group, Side, Who, edits, groups, slide_to_lines, word_edits};
 use crate::tokens::{is_space, is_word_token, starts_block, tokens};
 
 /// One edit that is in the merged text.
@@ -48,14 +48,26 @@ pub(crate) type Whole = Vec<bool>;
 ///
 /// `whole` marks, for the base and each side, the lines that only merge as
 /// lines.
-pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: [&Whole; 3]) -> TextMerge {
+pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: Option<[&Whole; 3]>) -> TextMerge {
     let pieces = [base, a, b].map(lines);
     let [base, a, b] = [&pieces[0][..], &pieces[1][..], &pieces[2][..]];
-    let sides = [(a, line_edits(base, a)), (b, line_edits(base, b))];
-    let groups = groups(&sides[0].1, &sides[1].1, a, b);
+    let by_line = |side: &[&str], at: usize| match whole {
+        Some(whole) => line_edits(base, side, [whole[0], whole[at]]),
+        None => edits(base, side)
+            .into_iter()
+            .map(|edit| LineEdit {
+                edit,
+                how: How::Reworded,
+                moved: false,
+            })
+            .collect(),
+    };
+    let sides = [(a, by_line(a, 1)), (b, by_line(b, 2))];
+    let only = |edits: &[LineEdit]| -> Vec<Edit> { edits.iter().map(|e| e.edit.clone()).collect() };
+    let groups = groups(&only(&sides[0].1), &only(&sides[1].1), a, b);
     let mut out = TextMerge::default();
     let mut at = 0;
-    for (i, g) in groups.iter().enumerate() {
+    for g in &groups {
         out.push_all(&base[at..g.base.start]);
         at = g.base.end;
         let [old, by_a, by_b] =
@@ -68,7 +80,7 @@ pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: [&Whole; 3]) -> Te
             continue;
         }
         let words = by_words(g, whole)
-            .then(|| merge_words(base, &sides, &groups, i))
+            .then(|| merge_words(base, &sides, g))
             .flatten();
         match words {
             Some(words) => out.append(words),
@@ -84,22 +96,14 @@ pub(crate) fn merge_text(base: &str, a: &str, b: &str, whole: [&Whole; 3]) -> Te
 }
 
 /// Whether a group has no line that only merges as a line.
-fn by_words(g: &Group, whole: [&Whole; 3]) -> bool {
+fn by_words(g: &Group, whole: Option<[&Whole; 3]>) -> bool {
+    let Some(whole) = whole else {
+        return true;
+    };
     [&g.base, &g.a, &g.b]
         .iter()
         .zip(whole)
         .all(|(range, whole)| !whole.iter().skip(range.start).take(range.len()).any(|w| *w))
-}
-
-fn only_blank_lines_between(base: &[&str], x: &Group, y: &Group) -> bool {
-    let (first, second) = if x.base.start < y.base.start {
-        (x, y)
-    } else {
-        (y, x)
-    };
-    base[first.base.end..second.base.start]
-        .iter()
-        .all(|line| is_space(line))
 }
 
 /// What the unchanged pieces between two edits say about them.
@@ -117,38 +121,125 @@ enum Gap {
 }
 
 /// The lines of a side, and its edits by line.
-type Lines<'a> = (&'a [&'a str], Vec<Edit>);
+type Lines<'a> = (&'a [&'a str], Vec<LineEdit>);
 
-/// The words of the base and of one side in a group, and the edits by word.
-type Words<'a> = (Vec<&'a str>, Vec<&'a str>, Vec<Edit>);
-
-fn words_in<'a>(base: &'a [&'a str], side: &Lines<'a>, g: &Group, which: Side) -> Words<'a> {
-    let range = match which {
-        Side::A => g.a.clone(),
-        Side::B => g.b.clone(),
-    };
-    edits_inside((base, g.base.clone()), (side.0, range), &side.1, tokens)
+/// Some lines of the base and what a side has there, in pieces.
+#[derive(Default)]
+struct Pieces<'a> {
+    base: Vec<&'a str>,
+    side: Vec<&'a str>,
+    edits: Vec<Edit>,
+    /// Where in the base each block ends that the side put another in place of.
+    replaced: Vec<usize>,
 }
 
-/// Merges group `i` of `all` by words, or gives `None` when an edit of one side is not
-/// clearly apart from an edit of the other.
-fn merge_words<'a>(
-    base: &'a [&'a str],
-    sides: &[Lines<'a>; 2],
-    all: &[Group],
-    i: usize,
-) -> Option<TextMerge> {
-    let g = &all[i];
-    let a = words_in(base, &sides[0], g, Side::A);
-    let b = words_in(base, &sides[1], g, Side::B);
-    // An edit made in or beside text that the other side moved has no place.
-    if moved(base, &sides[0], all, i, Side::A, &a, &b.2)
-        || moved(base, &sides[1], all, i, Side::B, &b, &a.2)
-    {
-        return None;
+/// The pieces of the lines `range` of the base and of a side, and the edits
+/// between them. Only a reworded block is compared by pieces. Gives `None` when
+/// the side moved text out of these lines or into them: an edit made in or
+/// beside that text has no sure place.
+fn words_in<'a>(
+    base: &[&'a str],
+    side: &[&'a str],
+    range: &Range<usize>,
+    lines: &[LineEdit],
+) -> Option<Pieces<'a>> {
+    let pieces =
+        |lines: &[&'a str]| -> Vec<&'a str> { lines.iter().copied().flat_map(tokens).collect() };
+    let mut out = Pieces::default();
+    let mut at = range.start;
+    let first = lines.partition_point(|line| line.edit.base.start < range.start);
+    for line in &lines[first..] {
+        let edit = &line.edit;
+        if edit.base.end > range.end {
+            break;
+        }
+        if line.moved {
+            return None;
+        }
+        let kept = pieces(&base[at..edit.base.start]);
+        out.base.extend(&kept);
+        out.side.extend(&kept);
+        at = edit.base.end;
+        let (before, after) = (
+            pieces(&base[edit.base.clone()]),
+            pieces(&side[edit.side.clone()]),
+        );
+        let (from, to) = (out.base.len(), out.side.len());
+        let found = match line.how {
+            How::Reworded => {
+                if moves_inside(&before, &after) {
+                    return None;
+                }
+                word_edits(&before, &after)
+            }
+            How::Replaced => {
+                let end = from + before.len();
+                out.replaced.push(end);
+                vec![replacement(&before, &after)]
+            }
+            How::Whole => vec![Edit {
+                base: 0..before.len(),
+                side: 0..after.len(),
+            }],
+        };
+        out.edits.extend(found.into_iter().map(|e| Edit {
+            base: from + e.base.start..from + e.base.end,
+            side: to + e.side.start..to + e.side.end,
+        }));
+        out.base.extend(before);
+        out.side.extend(after);
     }
-    let (base_words, a_words, edits_a) = a;
-    let (_, b_words, edits_b) = b;
+    let kept = pieces(&base[at..range.end]);
+    out.base.extend(&kept);
+    out.side.extend(&kept);
+    slide_to_lines(&out.base, &out.side, &mut out.edits);
+    Some(out)
+}
+
+/// Whether some words of a block went from one of its edits to another.
+fn moves_inside(before: &[&str], after: &[&str]) -> bool {
+    let [before, after] = [before, after].map(|pieces| {
+        let words = pieces.iter().filter(|piece| is_word_token(piece));
+        words.copied().collect::<Vec<_>>()
+    });
+    let edits = edits(&before, &after);
+    let old: Vec<_> = edits
+        .iter()
+        .map(|e| before[e.base.clone()].to_vec())
+        .collect();
+    let new: Vec<_> = edits
+        .iter()
+        .map(|e| after[e.side.clone()].to_vec())
+        .collect();
+    !moves(&before, &after, &old, &new).is_empty()
+}
+
+/// The edit that puts one block in the place of another: all of it but the mark
+/// it starts with and the line break it ends with, when they are the same.
+fn replacement(before: &[&str], after: &[&str]) -> Edit {
+    let mark = |pieces: &[&str]| {
+        let text = pieces.concat();
+        text[..marker(&text)].to_string()
+    };
+    let start = if mark(before) == mark(after) {
+        tokens(&mark(before)).len()
+    } else {
+        0
+    };
+    let ends = |pieces: &[&str]| pieces.len() > start && pieces.last() == Some(&"\n");
+    let end = usize::from(ends(before) && ends(after));
+    Edit {
+        base: start..before.len() - end,
+        side: start..after.len() - end,
+    }
+}
+
+/// Merges a group by words, or gives `None` when an edit of one side is not
+/// clearly apart from an edit of the other.
+fn merge_words(base: &[&str], sides: &[Lines; 2], g: &Group) -> Option<TextMerge> {
+    let in_a = words_in(base, sides[0].0, &g.base, &sides[0].1)?;
+    let in_b = words_in(base, sides[1].0, &g.base, &sides[1].1)?;
+    let (base_words, a_words, b_words) = (in_a.base, in_a.side, in_b.side);
 
     let mut out = TextMerge::default();
     let mut at = 0;
@@ -159,7 +250,7 @@ fn merge_words<'a>(
     let (mut by_a, mut by_b, mut moves) = (false, false, false);
     // Whether the last edit added or removed whole lines.
     let mut whole_lines = false;
-    for g in groups(&edits_a, &edits_b, &a_words, &b_words) {
+    for g in groups(&in_a.edits, &in_b.edits, &a_words, &b_words) {
         let mut gap = gap(&base_words, at..g.base.start, &g, &a_words, &b_words);
         // After whole lines, the next edit is in another block when one starts
         // here for both sides.
@@ -175,6 +266,16 @@ fn merge_words<'a>(
         let both_add = moves && whole_lines && g.base.is_empty();
         if gap == Gap::Word || (gap == Gap::Block && !both_add) {
             (by_a, by_b, moves) = (false, false, false);
+        }
+        // An indented line added under a block belongs to that block, and the
+        // other side put another there.
+        let (replaced, added) = match g.who {
+            Who::A => (&in_b.replaced, &a_words[g.a.clone()]),
+            _ => (&in_a.replaced, &b_words[g.b.clone()]),
+        };
+        let under = added.first().is_some_and(|x| is_space(x) && *x != "\n");
+        if whole_lines && under && replaced.contains(&g.base.start) {
+            return None;
         }
         match g.who {
             Who::Clash => return None,
@@ -242,137 +343,6 @@ fn block_after(base: &[&str], from: usize, g: &Group, a: &[&str], b: &[&str]) ->
         let line = text.split('\n').next().unwrap_or("");
         starts_block(line) || (!in_quote && line.trim_start().starts_with('>'))
     })
-}
-
-/// Whether a side moved text out of group `i` or into it, or past an edit of
-/// the `other` side in it.
-fn moved<'a>(
-    base: &'a [&'a str],
-    side: &Lines<'a>,
-    groups: &[Group],
-    i: usize,
-    which: Side,
-    here: &Words<'a>,
-    other: &[Edit],
-) -> bool {
-    if moves_a_line(base, side.0, &side.1, &groups[i].base) {
-        return true;
-    }
-    // Every edit of this side that is near, as the group it is in and the edit.
-    let mut near: Vec<(usize, &Words<'a>)> = vec![(i, here)];
-    let elsewhere: Vec<(usize, Words<'a>)> = groups
-        .iter()
-        .enumerate()
-        .filter(|(at, _)| *at != i)
-        .map(|(at, g)| (at, words_in(base, side, g, which)))
-        .collect();
-    for (at, there) in &elsewhere {
-        let is_near =
-            at.abs_diff(i) == 1 && only_blank_lines_between(base, &groups[i], &groups[*at]);
-        // A single word that is far away is most likely there by chance.
-        let least = if is_near { 1 } else { 2 };
-        if moves_a_run(here, there, least) || moves_a_run(there, here, least) {
-            return true;
-        }
-        if is_near {
-            near.push((*at, there));
-        }
-    }
-    moves_a_word_past(&near, i, other)
-}
-
-/// Whether text of at least `least` words that an edit takes out of `from` is
-/// in `to`, and was not before.
-fn moves_a_run(from: &Words, to: &Words, least: usize) -> bool {
-    from.2.iter().any(|edit| {
-        let text = trimmed(&from.0[edit.base.clone()]);
-        text.iter().filter(|token| is_word_token(token)).count() >= least
-            && has(&to.1, text)
-            && !has(&to.0, text)
-    })
-}
-
-/// Whether a word went from one edit of a side to another one, with an edit of
-/// the `other` side, which is in group `i`, between the two. Only a word that
-/// the base and the side have once each is sure to be the same one.
-fn moves_a_word_past(near: &[(usize, &Words)], i: usize, other: &[Edit]) -> bool {
-    let once = |of: &dyn Fn(&Words) -> Vec<String>| {
-        let mut counts: HashMap<String, usize> = HashMap::new();
-        for word in near.iter().flat_map(|(_, words)| of(words)) {
-            *counts.entry(word).or_default() += 1;
-        }
-        counts
-    };
-    let owned = |words: &[&str]| words.iter().map(ToString::to_string).collect::<Vec<_>>();
-    let (in_base, in_side) = (once(&|w| owned(&w.0)), once(&|w| owned(&w.1)));
-    let mut removed: HashMap<&str, (usize, &Range<usize>)> = HashMap::new();
-    let mut added: Vec<(&str, (usize, &Range<usize>))> = Vec::new();
-    for (at, (base, side, edits)) in near {
-        for edit in edits {
-            let place = (*at, &edit.base);
-            for word in base[edit.base.clone()].iter().filter(|w| is_word_token(w)) {
-                if in_base.get(*word) == Some(&1) {
-                    removed.insert(word, place);
-                }
-            }
-            for word in side[edit.side.clone()].iter().filter(|w| is_word_token(w)) {
-                if in_side.get(*word) == Some(&1) {
-                    added.push((word, place));
-                }
-            }
-        }
-    }
-    added.into_iter().any(|(word, to)| {
-        removed.get(word).is_some_and(|from| {
-            let (first, second) = if (from.0, from.1.start) <= (to.0, to.1.start) {
-                (*from, to)
-            } else {
-                (to, *from)
-            };
-            first != second
-                && other.iter().any(|edit| {
-                    (first.0, first.1.end) <= (i, edit.base.start)
-                        && (i, edit.base.end) <= (second.0, second.1.start)
-                })
-        })
-    })
-}
-
-/// Whether a side moved a line out of `range` of the base, or into it: one edit
-/// takes the line out, and another puts the same line in.
-fn moves_a_line(base: &[&str], side: &[&str], edits: &[Edit], range: &Range<usize>) -> bool {
-    let shared = |old: &[&str], new: &[&str]| {
-        old.iter()
-            .map(|line| line.trim())
-            .any(|line| !line.is_empty() && new.iter().any(|new| new.trim() == line))
-    };
-    let inside = |edit: &&Edit| edit.base.start >= range.start && edit.base.end <= range.end;
-    edits.iter().filter(inside).any(|here| {
-        edits.iter().filter(|there| *there != here).any(|there| {
-            shared(&base[here.base.clone()], &side[there.side.clone()])
-                || shared(&base[there.base.clone()], &side[here.side.clone()])
-        })
-    })
-}
-
-fn trimmed<'a, 'b>(mut text: &'b [&'a str]) -> &'b [&'a str] {
-    while let [first, rest @ ..] = text {
-        if !is_space(first) {
-            break;
-        }
-        text = rest;
-    }
-    while let [rest @ .., last] = text {
-        if !is_space(last) {
-            break;
-        }
-        text = rest;
-    }
-    text
-}
-
-fn has(text: &[&str], part: &[&str]) -> bool {
-    text.windows(part.len()).any(|window| window == part)
 }
 
 /// Whether the comma at `at` is between two numbers, as in `May 5, 2026`.

@@ -84,17 +84,22 @@ changed, so the two are not mixed. Keep both.
    The result must read back as exactly the merged fields, with every comment
    from both sides. If no text does, that is a conflict.
 2. **Body, by lines.** Edits to different lines merge.
-3. **Body, by words, where lines clash.** Words are compared only inside the
-   lines a side changed, so an edit stays on its line. Two edits must have an
-   unchanged word between them, a new block such as a list item, or a mark that
-   ends a part: a comma, a full stop or a `|`. White space is not enough, and
-   neither is a mark that belongs to a word: with `**100** dollars`,
-   `**150** dollars` and `**100** euros` clash. Beside an edit that splits or
-   joins lines, only a word or a new block will do. When one side moved text and
-   the other made an edit in it or beside it, that is a conflict. A number,
-   a date such as `2026-12-26`, a link target and a code span each count as one
-   word. Fenced code is not merged by words.
-4. **Checks on the merged body.** It is a conflict when a line is there twice
+3. **Which line became which.** Where a side changed several lines, each new
+   paragraph or list item is matched to the old one that it keeps at least half
+   of the words of. So a tick goes on the reworded task, not on one added above
+   it. When it is not clear which new line is the old one, an edit of the other
+   side there is a conflict. So is an edit to a line that the other side put
+   something else in place of, and one in or beside text that the other side
+   moved.
+4. **Body, by words, where lines clash.** Words are compared only between an old
+   line and the new one it became. Two edits must have an unchanged word between
+   them, a new block such as a list item, or a mark that ends a part: a comma, a
+   full stop or a `|`. White space is not enough, and neither is a mark that
+   belongs to a word: with `**100** dollars`, `**150** dollars` and
+   `**100** euros` clash. Beside an edit that splits or joins lines, only a word
+   or a new block will do. A number, a date such as `2026-12-26`, a link target
+   and a code span each count as one word. Fenced code is not merged by words.
+5. **Checks on the merged body.** It is a conflict when a line is there twice
    that each version has once, when a code fence is left open, or when markers
    of an earlier conflict are still there.
 
@@ -150,6 +155,10 @@ markers.
   sentences. Or both can say the same thing in other words, and the merged note
   then says it twice. No text merge sees that. The list of changes is there for
   it.
+- **A task that became another one.** With half of its words the same, a line
+  counts as reworded. If one side ticks `Call Sam` and the other makes it
+  `Call Bob`, the merged note has `Call Bob` ticked. The list of changes shows
+  both edits.
 - **Abbreviations.** A full stop ends a part, also in `Dr. Smith`. One side's
   `Prof. Smith` and the other's `Dr. Jones` give `Prof. Jones`.
 - **Other notes.** A link that no longer leads anywhere, or a rule for a type of
