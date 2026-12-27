@@ -2795,6 +2795,7 @@ describe('submodules in the update worktree', () => {
     ['rebase', { onRebaseConflict: 'merge' }, 'both moved it'],
     ['merge', {}, 'the base removed it'],
     ['rebase', { onRebaseConflict: 'repair' }, 'the base removed it'],
+    ['merge', { resolvers: [{ paths: ['deps/**'], run: 'regen' }] }, 'the base made it a file'],
   ] as const)(
     'a submodule conflict, by %s with %j, calls no repair and stops only its PR: %s',
     async (strategy, set, how) => {
@@ -2811,6 +2812,11 @@ describe('submodules in the update worktree', () => {
       if (how === 'both moved it') pin(side)
       else {
         git.rawChecked(['rm', '--cached', '-q', 'deps/sub'])
+        if (how === 'the base made it a file') {
+          rmSync(join(fx.worker.dir, 'deps/sub'), { recursive: true })
+          writeFileSync(join(fx.worker.dir, 'deps/sub'), 'a file\n')
+          git.add(['deps/sub'])
+        }
         git.commit({ message: 'drop the submodule' })
       }
       git.push('origin', 'main')
@@ -2822,7 +2828,7 @@ describe('submodules in the update worktree', () => {
           calls.push(req)
           return { ok: true, note: 'fixed' }
         },
-        set,
+        set as Partial<UpdateSettings>,
         strategy,
       )
       expect(calls).toEqual([])
@@ -2835,6 +2841,40 @@ describe('submodules in the update worktree', () => {
       expect(second).toMatchObject({ status: 'updated', pushed: true })
     },
   )
+
+  const claims = { name: 'gen', claims: (p: string) => p.startsWith('deps/'), run: () => ok }
+  test.each([
+    ['merge', 'a rule for deps/**', { resolvers: [{ paths: ['deps/**'], run: 'regen' }] }],
+    ['rebase', 'a rule for deps/**', { resolvers: [{ paths: ['deps/**'], run: 'regen' }] }],
+    ['merge', 'a rule for deps/sub', { resolvers: [{ paths: ['deps/sub'], run: 'regen' }] }],
+    ['rebase', 'a rule for deps/sub', { resolvers: [{ paths: ['deps/sub'], run: 'regen' }] }],
+    ['merge', 'a generator', { generators: [claims] }],
+    ['rebase', 'a generator', { generators: [claims] }],
+  ] as const)('by %s, %s never settles a submodule conflict', async (strategy, _, set) => {
+    const { git } = fx.worker
+    pin(s1, true)
+    git.push('origin', 'main')
+    git.checkout('main', { branch: 'sub-pr' })
+    pin(s2)
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    pin(side)
+    git.push('origin', 'main')
+    makePlainPr()
+    const headOid = git.resolveRef('origin/sub-pr')
+    const run = recorder()
+    const { first } = await repairBoth(
+      async () => ({ ok: true, note: 'fixed' }),
+      set as Partial<UpdateSettings>,
+      strategy,
+      run,
+    )
+    expect(run.calls).toEqual([])
+    expect(first.status).toBe('conflict')
+    expect(describeOutcome(first)).toContain('has to be settled by hand')
+    git.fetch('origin')
+    expect(git.resolveRef('origin/sub-pr')).toBe(headOid)
+  })
 
   /** `sub-pr` and main edit one file, and main moves the pointer from s1 to s2 with no conflict. */
   function makeFileConflict(): void {
@@ -2855,6 +2895,7 @@ describe('submodules in the update worktree', () => {
     ['merge', 'edits the file', {}],
     ['merge', 'edits the file', { submodules: 'off' }],
     ['merge', 'stages everything', {}],
+    ['merge', 'deletes the submodule folder', { submodules: 'off' }],
     ['rebase', 'stages everything', { onRebaseConflict: 'repair' }],
   ] as const)(
     "by %s, a repair that %s keeps the base's submodule pointer, with %j",
@@ -2864,6 +2905,9 @@ describe('submodules in the update worktree', () => {
         async ({ worktree }) => {
           writeFileSync(join(worktree, 'build', 'out.txt'), 'both\n')
           if (what === 'stages everything') fx.worker.git.at(worktree).add(['.'])
+          if (what === 'deletes the submodule folder') {
+            rmSync(join(worktree, 'deps'), { recursive: true })
+          }
           return { ok: true, note: 'fixed' }
         },
         set,
@@ -2907,6 +2951,95 @@ describe('submodules in the update worktree', () => {
     expect(git.resolveRef('origin/sub-pr')).toBe(headOid)
     expect(second).toMatchObject({ status: 'updated', pushed: true })
   })
+
+  /** Check the submodule out at the commit the index pins, as a repair that builds may need to. */
+  function checkOutSubmodule(worktree: string): void {
+    new Git(worktree).rawChecked(['submodule', 'update', '--init'])
+  }
+
+  test('with submodules: off, a repair may check the submodule out at its commit', async () => {
+    makeFileConflict()
+    const { first, second } = await repairBoth(
+      async ({ worktree }) => {
+        checkOutSubmodule(worktree)
+        writeFileSync(join(worktree, 'build', 'out.txt'), 'both\n')
+        return { ok: true, note: 'fixed' }
+      },
+      { submodules: 'off' },
+    )
+    expect(first).toMatchObject({ status: 'updated', pushed: true })
+    expect(pinned('sub-pr')).toBe(s2)
+    expect(second).toMatchObject({ status: 'updated', pushed: true })
+  })
+
+  test('with submodules: off, a checkout a repair left does not move the pointer at a later stop', async () => {
+    const { git } = fx.worker
+    pin(s1, true)
+    git.push('origin', 'main')
+    git.checkout('main', { branch: 'sub-pr' })
+    editOut('pr')
+    // Moves the pointer, and conflicts again.
+    git.rawChecked(['update-index', '--cacheinfo', `160000,${s2},deps/sub`])
+    editOut('pr again')
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    editOut('main')
+    git.push('origin', 'main')
+    makePlainPr()
+    let stops = 0
+    const { first } = await repairBoth(
+      async ({ worktree }) => {
+        stops += 1
+        if (stops === 1) checkOutSubmodule(worktree)
+        writeFileSync(join(worktree, 'build', 'out.txt'), `both ${stops}\n`)
+        return { ok: true, note: 'fixed' }
+      },
+      { submodules: 'off', onRebaseConflict: 'repair' },
+      'rebase',
+    )
+    expect(stops).toBe(2)
+    expect(first).toMatchObject({ status: 'updated', pushed: true })
+    expect(pinned('sub-pr')).toBe(s2)
+  })
+
+  test.each([
+    ['merge', {}],
+    ['rebase', { onRebaseConflict: 'repair' }],
+  ] as const)(
+    'by %s, a submodule that will not check out ends the PR before its repair',
+    async (strategy, set) => {
+      const { git } = fx.worker
+      pin(s1, true)
+      git.push('origin', 'main')
+      git.checkout('main', { branch: 'sub-pr' })
+      editOut('pr')
+      git.push('origin', 'sub-pr')
+      git.checkout('main')
+      editOut('main')
+      // A commit the submodule does not have.
+      pin('1234567890123456789012345678901234567890')
+      git.push('origin', 'main')
+      git.fetch('origin')
+      const calls: RepairRequest[] = []
+      const [result] = await updateAll(
+        git,
+        [target({ head: 'sub-pr', headOid: git.resolveRef('origin/sub-pr'), strategy })],
+        settings({
+          repair: async (req) => {
+            calls.push(req)
+            return { ok: true, note: 'fixed' }
+          },
+          repairOn: ['conflict'],
+          ...set,
+        }),
+        recorder(),
+        { apply: true, worktreeRoot: wtRoot },
+      )
+      expect(calls).toEqual([])
+      expect(result!.outcome).toMatchObject({ status: 'failed', unrecorded: true })
+      expect(describeOutcome(result!.outcome)).toMatch(/^submodule setup failed: /)
+    },
+  )
 
   test('a verify that writes in the submodule does not end the run at its repair', async () => {
     makeBehindPr(moveMain)

@@ -126,8 +126,8 @@ flowchart TD
 
 A repair is accepted only if it did not move HEAD, create refs, give up, change
 the commit a submodule is at, leave conflict markers, or leave whitespace errors
-(`tryRepair`, `update/execute.ts`). It is not called when a conflict is in a
-submodule: that PR is a `conflict` for a person.
+(`tryRepair`, `update/execute.ts`). When a conflict is in a submodule, no
+resolver and no repair runs: that PR is a `conflict` for a person.
 
 git's rerere is used only in a managed clone, where pr-update owns
 `rr-cache/`, and only within one run. In `--apply` there, unless

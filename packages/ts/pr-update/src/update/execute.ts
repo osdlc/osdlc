@@ -363,9 +363,8 @@ function populateSubmodules(git: Git): string | null {
 }
 
 /**
- * Check out each submodule at the commit the index pins, so the `add .` that follows does not
- * restage a pointer to the PR's checkout. Git skips unmerged submodules, so a pointer that is
- * still conflicted is left alone. @returns the failure reason, or null.
+ * Check out each submodule at the commit the index pins, which the base may have moved.
+ * @returns the failure reason, or null.
  */
 function syncSubmodulesToIndex(
   git: Git,
@@ -376,32 +375,31 @@ function syncSubmodulesToIndex(
 }
 
 /**
- * Say which of the unclaimed conflicts are in a submodule, and name the commits each is between.
- * `submodule` is set when any is: no file holds that conflict and a wrong commit would be pushed
- * unseen, so a person settles it, never a repair.
+ * Each conflict in a submodule, with the commits it is between. No file holds that conflict and a
+ * wrong commit would be pushed unseen, so a person settles it, never a resolver or a repair.
  * In a rebase stage 2 is the base and stage 3 the PR's commit; in a merge, the reverse.
  */
-function withGitlinkCommits<T extends { path: string; why: string }>(
-  git: Git,
-  unclaimed: readonly T[],
-  rebasing: boolean,
-): { needsHuman: T[]; submodule: boolean } {
-  if (unclaimed.length === 0) return { needsHuman: [], submodule: false }
-  const links = git.lsFilesUnmerged().filter((e) => e.mode === '160000')
-  let submodule = false
-  const needsHuman = unclaimed.map((c) => {
-    const at = (stage: 2 | 3) => links.find((e) => e.path === c.path && e.stage === stage)?.sha
+function submoduleConflicts(git: Git, rebasing: boolean): { path: string; why: string }[] {
+  const links = git.lsFilesUnmerged().filter((e) => e.mode === '160000' && e.stage !== 1)
+  return [...new Set(links.map((e) => e.path))].map((path) => {
+    const at = (stage: 2 | 3) => links.find((e) => e.path === path && e.stage === stage)?.sha
     const [base, branch] = rebasing ? [at(2), at(3)] : [at(3), at(2)]
-    if (base === undefined && branch === undefined) return c
-    submodule = true
     const what =
       base === undefined || branch === undefined
         ? 'submodule moved on one side and removed or replaced on the other'
         : 'submodule pointer moved on both sides'
     const commits = `base ${base ?? 'has none'}, branch ${branch ?? 'has none'}`
-    return { ...c, why: `${what}: ${commits}; it has to be settled by hand` }
+    return { path, why: `${what}: ${commits}; it has to be settled by hand` }
   })
-  return { needsHuman, submodule }
+}
+
+/**
+ * Stage everything in the worktree but the commit a submodule is checked out at: a submodule stays
+ * at the commit the index pins. With `submodules: off` nothing keeps a checkout there, and one that
+ * a repair or a verify verb made can be at an older commit.
+ */
+function stageAll(git: Git): void {
+  git.add(['.', ...git.submodules().map((s) => `:(exclude,literal)${s.path}`)])
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
@@ -700,10 +698,9 @@ async function rebaseThroughRungs(
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
         return failed(`rebase ${onto}: no progress after ${stops} stops`)
-      const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
+      const stop = planStop(git, settings, worktree, true, limits.rerere ? outcome : null, earlier)
       earlier.push(...stop.paths)
-      const { plans } = stop
-      const { needsHuman, submodule } = withGitlinkCommits(git, unclaimed(plans), true)
+      const { plans, needsHuman, submodule } = stop
       const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
         reset()
         // The repaired stops are discarded with the rebase; say they happened.
@@ -720,8 +717,9 @@ async function rebaseThroughRungs(
       const failure = rebuild(git, plans, settings, runVerb, worktree)
       if (failure !== null) return failed(failure)
       if (needsHuman.length > 0 && limits.repair !== null) {
-        // Let the repair see each submodule where the base put it. The sync below reports a failure.
-        syncSubmodulesToIndex(git, worktree, settings)
+        // Let the repair see each submodule where the base put it.
+        const missing = syncSubmodulesToIndex(git, worktree, settings)
+        if (missing !== null) return failed(missing, true)
         const sha = git.resolveRef('REBASE_HEAD')
         const res = await tryRepair(
           git,
@@ -739,11 +737,11 @@ async function rebaseThroughRungs(
       const stale = syncSubmodulesToIndex(git, worktree, settings)
       if (stale !== null) return failed(stale, true)
       try {
-        // `.`, not only the conflicted paths. A generator can rewrite files
+        // Everything, not only the conflicted paths. A generator can rewrite files
         // beyond the ones that conflicted, and leaving those unstaged would
         // continue with a half-regenerated tree. This is safe because the
         // worktree is temporary and holds nothing but this integration.
-        git.add(['.'])
+        stageAll(git)
         outcome = git.rebaseContinue({ env: limits.env })
       } catch (e) {
         return failed(`continuing the rebase: ${errorLine(e)}`)
@@ -844,9 +842,8 @@ async function integrateAndPush(
   const resolved: PathPlan[] = rebased?.resolved ?? []
   const replayed: string[] = rebased?.replayed ?? []
   if (outcome?.status === 'conflict') {
-    const stop = planStop(git, settings, opts.worktree, rerere ? outcome : null)
-    const { plans } = stop
-    const { needsHuman, submodule } = withGitlinkCommits(git, unclaimed(plans), false)
+    const stop = planStop(git, settings, opts.worktree, false, rerere ? outcome : null)
+    const { plans, needsHuman, submodule } = stop
     const repair = repairFor('conflict')
     if (needsHuman.length > 0 && (repair === null || submodule)) {
       git.try.mergeAbort({ env })
@@ -856,7 +853,8 @@ async function integrateAndPush(
     if (failure !== null) return fail(failure)
     if (needsHuman.length > 0 && repair !== null) {
       // As in `rebaseThroughRungs`.
-      syncSubmodulesToIndex(git, opts.worktree, settings)
+      const missing = syncSubmodulesToIndex(git, opts.worktree, settings)
+      if (missing !== null) return fail(missing, true)
       const res = await tryRepair(git, repair, conflictRequest(target, opts.worktree, needsHuman))
       if (!res.ok) return fail(res.reason)
       repaired.push({ kind: 'conflict', note: res.note })
@@ -864,8 +862,8 @@ async function integrateAndPush(
     const stale = syncSubmodulesToIndex(git, opts.worktree, settings)
     if (stale !== null) return fail(stale, true)
     try {
-      // See `rebaseThroughRungs` for why the pathspec is `.`.
-      git.add(['.'])
+      // See `rebaseThroughRungs` for why this is not only the conflicted paths.
+      stageAll(git)
       // rerere records the resolution here (see `integrationEnv`).
       git.commit({
         message: mergeTitle(target),
@@ -1169,6 +1167,8 @@ function integrationEnv(rerere: boolean): Record<string, string> {
 /**
  * The plan for the conflicts git stopped on: every conflicted path git reports, given to the
  * resolvers, less the paths rerere replayed that no resolver claims (`replayed`, in git's order).
+ * A conflict in a submodule goes to no resolver, and `submodule` says that there is one.
+ * `needsHuman` is what no resolver claims.
  * A replayed path a resolver claims stays in `plans` and is rebuilt, so a generator's output is
  * never left to an old replay. `stopped` is the merge, rebase or `--continue` outcome that
  * stopped here, when rerere is on. `earlier` holds the paths that conflicted at this rebase's
@@ -1178,21 +1178,35 @@ function planStop(
   git: Git,
   settings: UpdateSettings,
   worktree: string,
+  rebasing: boolean,
   stopped: { status: 'conflict'; rerereReplayed?: string[] | undefined } | null,
   earlier: readonly string[] = [],
-): { plans: PathPlan[]; replayed: string[]; paths: string[] } {
+): {
+  plans: PathPlan[]
+  needsHuman: { path: string; why: string }[]
+  submodule: boolean
+  replayed: string[]
+  paths: string[]
+} {
   const paths = conflictedPaths(git)
+  const inSubmodules = submoduleConflicts(git, rebasing)
   const replays = new Set(
     stopped === null ? [] : replayedPaths(git, paths, earlier, worktree, stopped),
   )
   const plans = planPaths(
-    paths,
+    paths.filter((p) => !inSubmodules.some((c) => c.path === p)),
     settings.resolvers,
     settings.lockfileInstall,
     settings.generators,
   ).filter((p) => !(p.kind === 'unclaimed' && replays.has(p.path)))
   const replayed = paths.filter((p) => replays.has(p) && !plans.some((q) => q.path === p))
-  return { plans, replayed, paths }
+  return {
+    plans,
+    needsHuman: [...inSubmodules, ...unclaimed(plans)],
+    submodule: inSubmodules.length > 0,
+    replayed,
+    paths,
+  }
 }
 
 /** A newline or a carriage return: what lets a path forge a line of git's output. */
@@ -1391,7 +1405,8 @@ function dirtyFiles(git: Git, worktree: string): Map<string, string> {
 
 /**
  * Each submodule, and each untracked repository in the worktree, which `add .` would stage as one:
- * the commit the index pins it at and the commit checked out in it.
+ * the commit the index pins it at and the commit checked out in it, which is the pinned one when
+ * none is.
  */
 function submoduleCommits(git: Git, worktree: string): Map<string, string> {
   const pins = new Map(git.submodules().map((s) => [s.path, s.commit]))
@@ -1401,7 +1416,7 @@ function submoduleCommits(git: Git, worktree: string): Map<string, string> {
     [...pins].map(([path, pin]) => {
       const folder = join(worktree, path)
       const at = existsSync(join(folder, '.git')) ? git.at(folder).soft.resolveRef('HEAD') : null
-      return [path, `${pin} ${at ?? ''}`]
+      return [path, `${pin} ${at ?? pin}`]
     }),
   )
 }
@@ -1490,7 +1505,7 @@ function commitRepair(
   note: string,
   env: Record<string, string>,
 ): void {
-  git.add(['.'])
+  stageAll(git)
   // A repair that changed nothing (for a flaky check, say) still gets its re-run.
   if (git.diffNameOnly({ cached: true }).length === 0) return
   git.commit({

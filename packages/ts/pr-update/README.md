@@ -667,6 +667,8 @@ conflict:
    that rebuilds them (`make docs`, for example).
 4. A host's in-process `generators`.
 
+None of them gets a conflict in a [submodule](#git-submodules).
+
 A conflict that no resolver claims is reported with the path and the reason,
 in `update`'s structured `conflicts` field. It is never guessed at.
 
@@ -882,11 +884,12 @@ A submodule that will not check out ends that PR as `failed` with
 recorded as a failed attempt and the next run tries again.
 
 A conflict in a submodule, such as a pointer both sides moved, has to be settled
-by hand. No built-in resolver claims it, and `repair` is not called for a PR that
-has one, even when the PR has other conflicts too. The PR is reported as a
-`conflict` that names the commits, its branch stays as it was, and the run goes on
-with the next PR. A `repair` for anything else that changes the commit a submodule
-is at, or adds a repository to the worktree, is rejected.
+by hand. It goes to no resolver, not even one whose `paths` match it, and `repair`
+is not called for a PR that has one, even when the PR has other conflicts too. The
+PR is reported as a `conflict` that names the commits, its branch stays as it was,
+and the run goes on with the next PR. A `repair` for anything else that changes the
+commit a submodule is at, or adds a repository to the worktree, is rejected. It may
+check a submodule out at the commit it is pinned to.
 
 ## Checking before a push
 
