@@ -212,6 +212,10 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/note-merge` (`note-merge`: a three-way merge for two edits to
+  one Markdown note, front matter by key and text by lines and then words,
+  with every clash reported; a library and a Git merge driver; not on
+  crates.io yet)
 - `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
   of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
   run and normalized; not on crates.io yet)
@@ -688,7 +692,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `note-merge`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 
