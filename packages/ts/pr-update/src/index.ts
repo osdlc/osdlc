@@ -65,6 +65,7 @@ export type {
   ConfirmPush,
   FoundCheckout,
   Generator,
+  Locate,
   LocateTarget,
   Ports,
   PushPreview,
@@ -77,6 +78,7 @@ export type {
   TargetCheckout,
   TrustTarget,
   TargetHome,
+  UpdatePorts,
   VerifyVerbsRequest,
   VerifyWhich,
 } from './ports.ts'
