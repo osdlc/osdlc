@@ -25,13 +25,21 @@
 // whatever record now holds that key. The host applying the grid's own edits
 // to that row does not count as a change.
 //
+// Summaries are values the host worked out: `groups` holds each group's, drawn
+// in its header row, and `summaries` the whole table's, drawn in a row pinned
+// to the bottom. Each sits under its own column. A summary for a column the
+// grid does not have is not drawn. A link in the `#group` slot is its own tab
+// stop; the arrow keys skip group headers.
+//
 // An edit carries both the parsed `value` and the `text` as typed. A file
 // host writes the `text`, so `1.50` stays `1.50`; `editText` gives the text
 // an edit opens with (the field as the file writes it), and a checkbox
 // toggle's `text` keeps the column's own words (`dsGridCheckboxText`).
-// Consumes: `--ds-*` tokens, DsDataState, DsEmptyState, DsDataGridCell.
+// Consumes: `--ds-*` tokens, DsDataState, DsEmptyState, DsDataGridCell,
+// DsDataGridSummary.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type Ref } from 'vue'
 import DsDataGridCell from './DsDataGridCell.vue'
+import DsDataGridSummary from './DsDataGridSummary.vue'
 import DsDataState from './DsDataState.vue'
 import DsEmptyState from './DsEmptyState.vue'
 import {
@@ -40,12 +48,15 @@ import {
   DGRID_TYPE_WIDTH,
   dsGridCheckboxText,
   dsGridFits,
+  dsGridIsEmpty,
   dsGridSortRows,
   dsGridText,
   type DsGridColumn,
+  type DsGridGroup,
   type DsGridLink,
   type DsGridRow,
   type DsGridSort,
+  type DsGridSummary,
   type DsGridValue,
 } from '../utils/dataGrid'
 import { isImeKeydown } from '../utils/keys'
@@ -72,6 +83,10 @@ const props = withDefaults(
   defineProps<{
     columns: DsGridColumn[]
     rows: DsGridRow[]
+    /** Labels and summaries of the groups, by the rows' `group`; `''` is the rows without one. */
+    groups?: Record<string, DsGridGroup>
+    /** Summaries of the whole table, by column id, in a row pinned to the bottom. */
+    summaries?: Record<string, DsGridSummary>
     /** Cells can be edited; the grid emits `edit` and the host applies it. */
     editable?: boolean
     /**
@@ -99,6 +114,8 @@ const props = withDefaults(
     footer?: boolean
   }>(),
   {
+    groups: undefined,
+    summaries: undefined,
     editable: false,
     editText: undefined,
     editableHeader: false,
@@ -129,6 +146,12 @@ defineSlots<{
     grouping: boolean | undefined
   }) => unknown
   /**
+   * Replaces the name in a group's header, e.g. with a link. `group` is the
+   * rows' `group`, `label` the text it replaces. The count and the summaries
+   * stay.
+   */
+  group?: (props: { group: string; label: string; count: number }) => unknown
+  /**
    * Replaces the footer's counts. `range` holds the mounted rows' positions in
    * the sorted list, from the first up to but not including the second.
    */
@@ -146,28 +169,58 @@ const sort = defineModel<DsGridSort | null>('sort', { default: null })
 const widths = defineModel<Record<string, number>>('widths', { default: () => ({}) })
 
 type Item =
-  | { kind: 'group'; key: string; label: string; count: number }
+  | ({ kind: 'group'; key: string } & GroupHeading)
   | { kind: 'row'; key: string; row: DsGridRow; n: number }
 
 const sorted = computed(() => dsGridSortRows(props.rows, props.columns, sort.value))
 
-const items = computed<Item[]>(() => {
+/**
+ * An entry of a host's record; a key such as `constructor` never finds an
+ * inherited member. `in` is what Vue tracks: `Object.hasOwn` alone would miss
+ * an entry added to a reactive record later.
+ */
+function ownEntry<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+  return record && key in record && Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+interface GroupHeading {
+  /** The rows' `group`; `''` is the rows without one. */
+  group: string
+  label: string
+  count: number
+  layout: GroupLayout | null
+}
+
+/** Each group's heading by its rows' `group`, in first-seen order. Empty when no row has a group. */
+const headings = computed(() => {
+  const out = new Map<string, GroupHeading>()
   // Once any row has a group, rows without one form the group `''`, as `dsGridSortRows` orders them.
-  const hasGroups = sorted.value.some((r) => r.group !== undefined)
-  const counts = new Map<string, number>()
-  if (hasGroups)
-    for (const r of sorted.value) counts.set(r.group ?? '', (counts.get(r.group ?? '') ?? 0) + 1)
+  if (!props.rows.some((r) => r.group !== undefined)) return out
+  for (const { group = '' } of props.rows) {
+    const heading = out.get(group)
+    if (heading) {
+      heading.count++
+      continue
+    }
+    const given = ownEntry(props.groups, group)
+    out.set(group, {
+      group,
+      label: given?.label || group || '—',
+      count: 1,
+      layout: groupLayout(given?.summaries),
+    })
+  }
+  return out
+})
+
+const items = computed<Item[]>(() => {
   const out: Item[] = []
-  let group: string | undefined
+  let current: GroupHeading | undefined
   sorted.value.forEach((row, n) => {
-    if (hasGroups && (row.group ?? '') !== group) {
-      group = row.group ?? ''
-      out.push({
-        kind: 'group',
-        key: `group:${group}`,
-        label: group || '—',
-        count: counts.get(group) ?? 0,
-      })
+    const heading = headings.value.get(row.group ?? '')
+    if (heading && heading !== current) {
+      current = heading
+      out.push({ kind: 'group', key: `group:${heading.group}`, ...heading })
     }
     out.push({ kind: 'row', key: row.key, row, n })
   })
@@ -177,10 +230,13 @@ const items = computed<Item[]>(() => {
 /**
  * A starting width per column from its content: the longest label or text
  * in the first 200 rows, at about 8 px a character, clamped. Checkbox
- * columns keep their type width.
+ * columns keep their type width. The summaries count as content, in the
+ * first 200 groups too, and so does a group's name where the next column has
+ * a summary and leaves it only the first.
  */
 const fitted = computed<Record<string, number>>(() => {
   const sample = props.rows.slice(0, 200)
+  const groupSample = [...headings.value.values()].slice(0, 200)
   const out: Record<string, number> = {}
   for (const col of props.columns) {
     if (col.type === 'checkbox') continue
@@ -190,6 +246,17 @@ const fitted = computed<Record<string, number>>(() => {
       const len = Array.isArray(v)
         ? v.join('').length + v.length * 3
         : dsGridText(v, col.type, true).length
+      if (len > chars) chars = len
+    }
+    const total = ownEntry(props.summaries, col.id)
+    if (total) chars = Math.max(chars, summaryLength(total, col))
+    for (const { label, count, layout } of groupSample) {
+      if (!layout) continue
+      const summary = ownEntry(layout.summaries, col.id)
+      let len = summary ? summaryLength(summary, col) : 0
+      // The name and the count, with a gap after each.
+      if (col === props.columns[0] && layout.span === 1)
+        len += label.length + String(count).length + 3
       if (len > chars) chars = len
     }
     out[col.id] = Math.min(
@@ -216,13 +283,79 @@ const grouped = computed<Record<string, boolean>>(() => {
 
 function widthOf(col: DsGridColumn): number {
   return Math.round(
-    widths.value[col.id] ?? col.width ?? fitted.value[col.id] ?? DGRID_TYPE_WIDTH[col.type],
+    ownEntry(widths.value, col.id) ??
+      col.width ??
+      ownEntry(fitted.value, col.id) ??
+      DGRID_TYPE_WIDTH[col.type],
   )
 }
 
 function alignOf(col: DsGridColumn): 'start' | 'end' | 'center' {
   return col.align ?? (col.type === 'number' ? 'end' : col.type === 'checkbox' ? 'center' : 'start')
 }
+
+function summaryText(summary: DsGridSummary, col: DsGridColumn): string {
+  const { value } = summary
+  if (dsGridIsEmpty(value)) return '—'
+  // By the value's own type: a text column can have a count. A column that does not group its
+  // digits can still have a sum that needs it, so then the number decides.
+  const type = typeof value === 'number' ? 'number' : col.type
+  return dsGridText(value, type, ownEntry(grouped.value, col.id) || undefined)
+}
+/** Its characters as drawn: the name, a space and the value. */
+function summaryLength(summary: DsGridSummary, col: DsGridColumn): number {
+  return summary.name.length + 1 + summaryText(summary, col).length
+}
+
+interface SummaryCell {
+  col: DsGridColumn
+  /** Undefined for a column without a summary. */
+  summary: DsGridSummary | undefined
+}
+
+/** Every column with its summary, or null when no column has one. */
+function summaryCells(summaries: Record<string, DsGridSummary> | undefined): SummaryCell[] | null {
+  const cells = props.columns.map((col) => ({ col, summary: ownEntry(summaries, col.id) }))
+  return cells.some((c) => c.summary) ? cells : null
+}
+
+/**
+ * A group's header row: its name spreads over the columns before the first one
+ * with a summary. When that is the first column, the two share it.
+ */
+interface GroupLayout {
+  first: SummaryCell
+  /** How many columns the name covers. */
+  span: number
+  rest: SummaryCell[]
+  summaries: Record<string, DsGridSummary>
+}
+
+/** Null when the group has no summary to line up. */
+function groupLayout(summaries: Record<string, DsGridSummary> | undefined): GroupLayout | null {
+  const cells = summaryCells(summaries)
+  if (!summaries || !cells) return null
+  const span = Math.max(
+    1,
+    cells.findIndex((c) => c.summary),
+  )
+  return { first: cells[0]!, span, rest: cells.slice(span), summaries }
+}
+
+/**
+ * The columns a screen reader hears the name cover, the row number's included.
+ * The first column's own summary is a cell of its own, so not that one when
+ * the row number is there to hold the name.
+ */
+function headingSpan({ first, span }: GroupLayout): number {
+  return props.rowNumbers && !first.summary ? span + 1 : span
+}
+
+/** The bottom row's cells, or null when no column has a summary. */
+const totals = computed(() => summaryCells(props.summaries))
+/** The height the pinned bottom row covers. */
+const totalsHeight = computed(() => (totals.value ? props.rowHeight : 0))
+
 const gutterWidth = computed(() => String(props.rows.length).length * 8 + 30)
 const template = computed(() =>
   [props.rowNumbers ? `${gutterWidth.value}px` : '', ...props.columns.map((c) => `${widthOf(c)}px`)]
@@ -425,7 +558,10 @@ function revealActive(): HTMLElement | null {
     const top = headHeight.value + r * props.rowHeight
     const bottom = top + props.rowHeight
     if (top - headHeight.value < el.scrollTop) el.scrollTop = top - headHeight.value
-    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight
+    else {
+      const height = el.clientHeight - totalsHeight.value
+      if (bottom > el.scrollTop + height) el.scrollTop = bottom - height
+    }
     scrollTop.value = el.scrollTop
   }
   return el.querySelector<HTMLElement>(`[data-r="${r}"][data-c="${c}"]`)
@@ -468,7 +604,7 @@ function onKeydown(event: KeyboardEvent): void {
   // does not reach the cell's own `@focus`, so `active` can be stale.
   const r = Number(held.dataset.r)
   const c = Number(held.dataset.c)
-  const page = Math.max(1, Math.floor(viewport.value / props.rowHeight) - 1)
+  const page = Math.max(1, Math.floor((viewport.value - totalsHeight.value) / props.rowHeight) - 1)
   const last = props.columns.length - 1
   const moves: Record<string, () => { r: number; c: number }> = {
     ArrowDown: () => ({ r: step(r, 1), c }),
@@ -850,7 +986,12 @@ defineExpose({
 <template>
   <div
     class="dg"
-    :class="{ 'dg--wrap': wrapping, 'dg--windowed': windowed, 'dg--fit': fit }"
+    :class="{
+      'dg--wrap': wrapping,
+      'dg--windowed': windowed,
+      'dg--fit': fit,
+      'dg--totals': totals,
+    }"
     :style="{ '--ds-grid-cols': template, '--ds-grid-row-h': `${rowHeight}px` }"
   >
     <div v-if="$slots.toolbar" class="dg__toolbar"><slot name="toolbar" /></div>
@@ -865,7 +1006,7 @@ defineExpose({
       class="dg__scroll"
       role="grid"
       :aria-label="label"
-      :aria-rowcount="rows.length + 1"
+      :aria-rowcount="rows.length + (totals ? 2 : 1)"
       :aria-colcount="columns.length + (rowNumbers ? 1 : 0)"
       :aria-readonly="!editable"
       :aria-describedby="hint ? hintId : undefined"
@@ -941,10 +1082,56 @@ defineExpose({
       <template v-else>
         <div v-if="padTop" :style="{ height: `${padTop}px` }" aria-hidden="true" />
         <template v-for="{ item, r, pinned } in visible" :key="item.key">
-          <div v-if="item.kind === 'group'" class="dg__group" role="row">
-            <div class="dg__group-cell" role="rowheader">
-              {{ item.label }}
-              <span class="dg__group-count">{{ item.count }}</span>
+          <div
+            v-if="item.kind === 'group'"
+            class="dg__group"
+            :class="{ 'dg__group--summaries': item.layout }"
+            role="row"
+          >
+            <div
+              class="dg__group-lead"
+              :style="
+                item.layout && { gridColumn: `span ${item.layout.span + (rowNumbers ? 1 : 0)}` }
+              "
+              role="presentation"
+            >
+              <div
+                class="dg__group-cell"
+                role="rowheader"
+                :aria-colspan="item.layout ? headingSpan(item.layout) : undefined"
+              >
+                <span class="dg__group-name" :title="item.layout ? item.label : undefined">
+                  <slot name="group" :group="item.group" :label="item.label" :count="item.count">
+                    {{ item.label }}
+                  </slot>
+                </span>
+                {{ ' ' }}
+                <span class="dg__group-count">{{ item.count }}</span>
+              </div>
+              <div
+                v-if="item.layout?.first.summary"
+                class="dg__summary-cell dg__summary-cell--shared"
+                role="gridcell"
+                :aria-colindex="rowNumbers ? 2 : 1"
+              >
+                <DsDataGridSummary
+                  :name="item.layout.first.summary.name"
+                  :text="summaryText(item.layout.first.summary, item.layout.first.col)"
+                />
+              </div>
+            </div>
+            <div
+              v-for="{ col, summary } in item.layout?.rest"
+              :key="col.id"
+              class="dg__summary-cell"
+              :class="`dg__summary-cell--${alignOf(col)}`"
+              role="gridcell"
+            >
+              <DsDataGridSummary
+                v-if="summary"
+                :name="summary.name"
+                :text="summaryText(summary, col)"
+              />
             </div>
           </div>
           <div
@@ -1022,6 +1209,29 @@ defineExpose({
         </template>
         <div v-if="padBottom" :style="{ height: `${padBottom}px` }" aria-hidden="true" />
       </template>
+
+      <div
+        v-if="totals"
+        class="dg__row dg__totals"
+        role="row"
+        aria-label="Summaries"
+        :aria-rowindex="rows.length + 2"
+      >
+        <div v-if="rowNumbers" class="dg__gutter" role="gridcell" />
+        <div
+          v-for="{ col, summary } in totals"
+          :key="col.id"
+          class="dg__summary-cell"
+          :class="`dg__summary-cell--${alignOf(col)}`"
+          role="gridcell"
+        >
+          <DsDataGridSummary
+            v-if="summary"
+            :name="summary.name"
+            :text="summaryText(summary, col)"
+          />
+        </div>
+      </div>
     </div>
 
     <div v-if="footer && status === 'success'" class="dg__footer">
@@ -1075,6 +1285,26 @@ defineExpose({
   min-height: 0;
   overflow: auto;
   outline: none;
+}
+/*
+ * A cell, or anything in a cell or a heading, that takes focus scrolls clear of the sticky rows.
+ * Not `scroll-padding` on the scroller: the head's own controls would then scroll the rows.
+ */
+.dg__td,
+.dg__td :deep(*) {
+  /* The head has a border under its row height. */
+  scroll-margin-top: calc(var(--ds-grid-row-h) + 1px);
+}
+.dg--totals .dg__td,
+.dg--totals .dg__td :deep(*) {
+  scroll-margin-bottom: var(--ds-grid-row-h);
+}
+/* 5px more: a link in a heading draws its focus ring outside its box. */
+.dg__group-name :deep(*) {
+  scroll-margin-top: calc(var(--ds-grid-row-h) + 6px);
+}
+.dg--totals .dg__group-name :deep(*) {
+  scroll-margin-bottom: calc(var(--ds-grid-row-h) + 5px);
 }
 .dg__row {
   display: grid;
@@ -1233,8 +1463,59 @@ defineExpose({
   color: var(--ds-text-secondary);
 }
 .dg__group-count {
+  flex: none;
   color: var(--ds-text-muted);
   font-weight: 400;
+}
+/* With summaries the row is on the grid's own columns, so a value stays under its column. */
+.dg__group--summaries {
+  display: grid;
+  grid-template-columns: var(--ds-grid-cols);
+}
+.dg__group-lead {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+/* Pinned, the name would lie over the summaries as they scroll sideways. */
+.dg__group--summaries .dg__group-cell {
+  position: static;
+  min-width: 0;
+}
+/* The margin and padding cancel out: they leave room for a link's focus ring, which this would clip. */
+.dg__group--summaries .dg__group-name {
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg__totals {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: var(--ds-grid-row-h);
+  background: var(--ds-bg-panel, var(--ds-bg-surface));
+  border-top: 1px solid var(--ds-border);
+}
+/* The extra pixel on the right is a body cell's border. */
+.dg__summary-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 11px 0 10px;
+}
+.dg__summary-cell--end,
+.dg__summary-cell--shared {
+  --ds-grid-align: end;
+}
+.dg__summary-cell--center {
+  --ds-grid-align: center;
+}
+.dg__summary-cell--shared {
+  margin-inline-start: auto;
+  padding-left: 0;
 }
 .dg__editor {
   width: 100%;
