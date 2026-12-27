@@ -15,7 +15,7 @@ The suites at the top of `tests/` run the whole engine. Unit tests sit in folder
 | `tests/fixtures/migrate/` | Old `mcVersion: 1` contracts, used to test `markdown-contract migrate`. |
 | `tests/fixtures/corpus/` | A small folder of documents and a config, used by the CLI tests. |
 | `tests/fixtures/projection/` | A real document used by the parser tests. |
-| `../../../conformance/markdown-contract/suite.json` | The shared validation corpus: the cases of the conformance suite, each with a YAML contract, a document and the expected findings. |
+| `../../../conformance/markdown-contract/suite.json` | The conformance suite. Its `validate` section is the shared validation corpus, each case with a YAML contract, a document and the expected findings; its other sections check the read helpers, the finding views and the link-fragment selection. |
 | `tests/fixtures/ts-only/` | The documents, expected findings and YAML contracts of the fixtures that need code (custom rules), which the suite leaves out. |
 | `tests/validation.test.ts`, `tests/consumption.test.ts`, `tests/inference.test.ts` | Feed the fixtures to the runners. |
 | `tests/yaml-parity.test.ts` | Runs each fixture's YAML contract and checks it gives the same results as the TypeScript one. |
