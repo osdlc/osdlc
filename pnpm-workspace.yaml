@@ -6,8 +6,7 @@
 # is private too: the harness reference as a static site, built with
 # packages/ts/corpus-site. The example pair under
 # packages/corpora/examples/ is not a member: fernlog installs the claims
-# profile on its own, as a consumer would. The plugin packs under
-# .claude-plugin/, .agents/, .cursor-plugin/ and .pi/ install on their own, and
+# profile on its own, as a consumer would, and
 # so does site/.
 packages:
   - 'packages/ts/*'

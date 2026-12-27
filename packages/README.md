@@ -45,8 +45,8 @@ of them.
   too ([`packages/gh-actions/ts-packages`](gh-actions/ts-packages/)). Only a
   new library's placeholder version is published by hand (see below).
 - Each published npm version gets a git tag and a GitHub release named
-  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The sdlc
-  CLI's own tags are plain `vX.Y.Z`.
+  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The plain
+  `vX.Y.Z` tags are earlier releases of the sdlc CLI.
 - Rust crates are published to crates.io from CI with
   [release-plz](https://release-plz.dev), through
   `.github/workflows/release-plz.yml`. Each release is tagged
@@ -212,6 +212,10 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/note-merge` (`note-merge`: a three-way merge for two edits to
+  one Markdown note, front matter by key and text by lines and then words,
+  with every clash reported; a library and a Git merge driver; not on
+  crates.io yet)
 - `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
   of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
   run and normalized; not on crates.io yet)
@@ -323,6 +327,10 @@ Developed here, in this repository:
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
+- `packages/ts/vault-graph-core` (`@osdlc/vault-graph-core`, private and
+  temporary, never on npm: a pure builder that turns note facts into a graph of
+  notes, links, attachments and unresolved targets; its parts will move into
+  other libraries)
 - `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
   a tool and library that runs Obsidian Bases (`.base`) queries over a
   `@osdlc/markdown-corpus` index, with no Obsidian app)
@@ -383,6 +391,10 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
+- `packages/ts/calendar-layout` (`@osdlc/calendar-layout`, not on npm yet: where
+  events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
+  overlapping events with a "+N" fold, month and all-day bars, the current-time
+  line and paging between views; no framework, no markup)
 - `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
@@ -680,7 +692,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `note-merge`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 

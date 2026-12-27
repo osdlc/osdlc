@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/markdown-ui",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A Nuxt layer for viewing and editing Markdown notes: one MdSurface component with read, live and source modes, an editing toolbar, find, outline and link menus, and a plugin environment an app extends. Built on @osdlc/ui and @osdlc/markdown-editor.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
