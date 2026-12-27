@@ -78,6 +78,18 @@ pub enum WriteError {
         /// The target path, as given.
         path: PathBuf,
     },
+    /// A filesystem call failed: reading the existing file, creating the
+    /// parent directory, creating the temp file (including when all 65 temp
+    /// names are taken), writing it, setting its permissions, syncing it, or
+    /// the rename.
+    #[error("io error writing {}: {source}", path.display())]
+    Io {
+        /// The target path, as given.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: std::io::Error,
+    },
     /// Other programs changed the file more than once during the write, and one
     /// of the texts could not be put back. It is in `kept`, and nothing deletes
     /// it there: show it to the person, or merge it. Read `path` again to see
@@ -92,18 +104,6 @@ pub enum WriteError {
         path: PathBuf,
         /// The file that holds the text.
         kept: PathBuf,
-    },
-    /// A filesystem call failed: reading the existing file, creating the
-    /// parent directory, creating the temp file (including when all 65 temp
-    /// names are taken), writing it, setting its permissions, syncing it, or
-    /// the rename.
-    #[error("io error writing {}: {source}", path.display())]
-    Io {
-        /// The target path, as given.
-        path: PathBuf,
-        /// The underlying error.
-        #[source]
-        source: std::io::Error,
     },
 }
 
