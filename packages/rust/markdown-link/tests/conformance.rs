@@ -2,9 +2,9 @@
 //! `packages/conformance/markdown-link/suite.json`.
 //!
 //! The suite holds the cases this crate and the TypeScript
-//! `@osdlc/markdown-link` package must agree on: what counts as code, the
-//! link parsers, the body scanner, `display_text` and `parse_typed_ref`. This
-//! crate is the family's reference: its generator,
+//! `@osdlc/markdown-link` package must agree on: what counts as code, which
+//! lines are fenced code, the link parsers, the body scanner, `display_text`
+//! and `parse_typed_ref`. This crate is the family's reference: its generator,
 //! `tests/conformance/write.rs`, writes every `expect` from
 //! `tests/conformance/run.rs`, which this test shares. Every section and case
 //! runs here. A missing section, a case with no name, and a section, case key
