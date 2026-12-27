@@ -697,7 +697,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `note-merge`, `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
      `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (rule 3).
 
