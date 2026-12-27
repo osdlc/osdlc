@@ -170,6 +170,22 @@ describe('defaultRoots', () => {
     expect(roots(store)).toEqual([join(sb.home, 'dev')])
   })
 
+  test('safe.bareRepository=explicit: none for a caller in the bare store itself', () => {
+    const seed = sb.checkout('../seed/widgets')
+    seed.commit('first')
+    const store = dir(join(sb.home, 'dev', 'acme', 'widgets'))
+    new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+    writeFileSync(join(store, '.git'), 'gitdir: ./.bare\n')
+    const bare = new Git(join(store, '.bare'))
+    bare.configSet('remote.origin.url', origin)
+    bare.worktreeAdd(join(store, 'main'))
+    const callers = [store, join(store, 'main'), join(store, '.bare'), join(store, '.bare', 'refs')]
+    const dev = [join(sb.home, 'dev')]
+    expect(callers.map(roots)).toEqual([dev, dev, dev, dev])
+    writeFileSync(join(sb.root, 'gitconfig'), '[safe]\n\tbareRepository = explicit\n')
+    expect(callers.map(roots)).toEqual([dev, dev, [], []])
+  })
+
   test('a caller in a worktree of a bare store with no .git file resolves, not throws', () => {
     const seed = sb.checkout('../seed/widgets')
     seed.commit('first')
