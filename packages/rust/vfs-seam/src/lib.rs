@@ -51,7 +51,7 @@
 //!
 //! Each backend states how it keeps that promise ([`WriteIfGuarantee`]).
 //! [`MemVfs`] checks and writes under one lock. [`NativeVfs`] checks, swaps a
-//! flushed temp file with the target in one step, and checks what came out.
+//! flushed temp file with the target, and checks what came out.
 //! When another program saved in between, its text is swapped back and the
 //! outcome is a conflict. On a disk that cannot swap two files it renames over
 //! the target instead, and a save between the check and the rename is lost:

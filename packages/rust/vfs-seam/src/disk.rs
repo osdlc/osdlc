@@ -12,6 +12,10 @@ pub(crate) enum Swap {
     Done(PathBuf),
     /// This disk cannot swap. Nothing changed.
     Unsupported,
+    /// It went wrong half way: the new file is where it was, and the file it
+    /// was to replace is at this path. Another file may be at the target.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Stranded(PathBuf),
 }
 
 /// What [`rename_new`] did.
@@ -23,16 +27,27 @@ pub(crate) enum RenameNew {
     Unsupported,
 }
 
-#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+// Not on Android: the filter that older releases put around an app can end the
+// process for a call it does not know.
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
 mod imp {
     use super::{Path, RenameNew, Swap, io};
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     use rustix::io::Errno;
 
     /// `EINVAL` is Linux's answer for a filesystem without the flag, such as
-    /// NFS. The others are macOS's, and a kernel without the call.
+    /// NFS. The others are macOS's, a kernel without the call, and a sandbox
+    /// that forbids it. The plain rename that follows works, or gives the error
+    /// that says why not.
     fn unsupported(e: Errno) -> bool {
-        e == Errno::INVAL || e == Errno::NOSYS || e == Errno::NOTSUP || e == Errno::OPNOTSUPP
+        [
+            Errno::INVAL,
+            Errno::NOSYS,
+            Errno::NOTSUP,
+            Errno::OPNOTSUPP,
+            Errno::PERM,
+        ]
+        .contains(&e)
     }
 
     pub(crate) fn swap(new: &Path, target: &Path) -> io::Result<Swap> {
@@ -72,6 +87,8 @@ mod imp {
         io::Error::from_raw_os_error(e.raw() as i32)
     }
 
+    /// Not one step, unlike the others: the old file goes to its backup name
+    /// first, so for a moment nothing is at the target.
     pub(crate) fn swap(new: &Path, target: &Path) -> io::Result<Swap> {
         // Not known to act on the link itself, so a link keeps the plain
         // rename, which does.
@@ -88,9 +105,10 @@ mod imp {
             Ok(()) => Ok(Swap::Done(old)),
             Err(e) => {
                 // One of its failures leaves the old file under the backup
-                // name and nothing at the target.
-                if old.exists() && !target.exists() {
-                    std::fs::rename(&old, target)?;
+                // name and nothing at the target. Put back without replacing:
+                // a new file can have taken the name by now.
+                if std::fs::symlink_metadata(&old).is_ok() && rename_new(&old, target).is_err() {
+                    return Ok(Swap::Stranded(old));
                 }
                 let e = io_error(e);
                 if e.kind() == io::ErrorKind::NotFound {
@@ -107,18 +125,14 @@ mod imp {
         let (Some(f), Some(t)) = (text(from), text(to)) else {
             return Ok(RenameNew::Unsupported);
         };
-        winsafe::MoveFile(&f, &t)
+        // Without the flags for replacing and for copying to another drive.
+        winsafe::MoveFileEx(&f, Some(&t), winsafe::co::MOVEFILE::WRITE_THROUGH)
             .map(|()| RenameNew::Done)
             .map_err(io_error)
     }
 }
 
-#[cfg(not(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    windows
-)))]
+#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
 mod imp {
     use super::{Path, RenameNew, Swap, io};
 

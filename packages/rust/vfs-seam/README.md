@@ -95,8 +95,9 @@ assert!(matches!(saved, WriteOutcome::Conflict { .. }));
 
 ## When another program saves at the same moment
 
-`NativeVfs::write_if` checks the file, swaps a temp file with it in one step,
-and checks what came out:
+`NativeVfs::write_if` checks the file, swaps a temp file with it, and checks
+what came out. On Linux and macOS the swap is one step. On Windows nothing is
+at the path for a moment.
 
 - **Another program saved in between.** Its text goes back to the path, and you
   get `WriteOutcome::Conflict`. You still have your own text, so you can read
@@ -106,6 +107,10 @@ and checks what came out:
 - **Other programs saved twice in that moment**, or a new file took the place.
   Then a text can have no place to go back to. You get an error, and
   `VfsError::kept` names the file that has it.
+
+Programs that use this crate take turns for the swap, by a lock on the
+directory, so they do not meet in that moment. On Windows only the writers of
+one process do.
 
 `remove_if` and `rename_if` move the file first, check it, and move it back if
 it is not the one you read.
@@ -147,7 +152,7 @@ are listed in the [changelog](CHANGELOG.md).
 
 Linux, macOS and Windows with the `native` feature, and
 `wasm32-unknown-unknown` without it. The dependencies are `sha2` and
-`thiserror`, and for `native` also `rustix` on Linux, Android and Apple systems
+`thiserror`, and for `native` also `rustix` on Linux and Apple systems
 and `winsafe` on Windows. The minimum supported Rust version is 1.89.
 
 ## License

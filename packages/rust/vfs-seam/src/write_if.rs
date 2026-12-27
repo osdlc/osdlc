@@ -91,12 +91,6 @@ pub enum WriteIfGuarantee {
     /// The check and the write are one step: no other writer can come
     /// between them ([`crate::MemVfs`]).
     Atomic,
-    /// Checked, then swapped with the file at the path in one step, and what
-    /// came out is checked again. A write that came in between is found and
-    /// put back, and the outcome is a conflict. Another program can see the
-    /// new text for the moment that takes ([`crate::NativeVfs`], on a disk
-    /// that can swap two files).
-    SwapThenCheck,
     /// Checked, then written whole through a temp file and a rename, so no
     /// reader sees a torn file. Another process can still write between the
     /// check and the rename ([`crate::NativeVfs`], on a disk that cannot swap
@@ -105,6 +99,12 @@ pub enum WriteIfGuarantee {
     /// Checked, then written with [`Vfs::write_file`] ([`write_if_by_check`],
     /// [`crate::PreviewVfs`]).
     CheckThenWrite,
+    /// Checked, then swapped with the file at the path, and what came out is
+    /// checked again. A write that came in between is found and put back, and
+    /// the outcome is a conflict. Another program can see the new text for the
+    /// moment that takes ([`crate::NativeVfs`], on a disk that can swap two
+    /// files).
+    SwapThenCheck,
 }
 
 /// What the check decided before any write.

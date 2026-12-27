@@ -65,7 +65,8 @@ impl VfsError {
 
     /// A file that holds a text the operation could not put back, after other
     /// programs changed the same file more than once while it ran. Nothing
-    /// deletes that file: show it to the person, or merge it. `None` for every
+    /// deletes that file: show it to the person, or merge it. The path
+    /// can have either text, or the caller's, so read it again. `None` for every
     /// other error. Only [`crate::NativeVfs`] sets it.
     pub fn kept(&self) -> Option<&Path> {
         self.kept.as_deref()

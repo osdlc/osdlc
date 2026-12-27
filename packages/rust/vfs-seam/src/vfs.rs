@@ -438,13 +438,18 @@ impl Vfs for NativeVfs {
     }
 
     /// Read, check, then swap a temp file with the file at `path` and check
-    /// what came out. A write by another program in between comes out there, is
+    /// what came out. Linux and macOS swap in one step. On Windows nothing is
+    /// at `path` for a moment. A write by another program in between comes out there, is
     /// swapped back, and is a [`WriteOutcome::Conflict`]. For the moment that
     /// takes, other programs see the new bytes.
     ///
     /// The file that came out is read once more before it is deleted, because a
     /// program that still has it open can write to it. A write that program
     /// makes after that is lost, as it is with any save by replacement.
+    ///
+    /// Programs that write through this crate take turns, by a lock on the
+    /// directory that they hold for the swap and the check. On Windows only the
+    /// writers of one process do.
     ///
     /// Two writes by other programs in the same moment can leave a text that
     /// has no place to go back to. That is an error, and [`VfsError::kept`]

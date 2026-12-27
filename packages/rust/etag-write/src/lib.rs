@@ -78,6 +78,21 @@ pub enum WriteError {
         /// The target path, as given.
         path: PathBuf,
     },
+    /// Other programs changed the file more than once during the write, and one
+    /// of the texts could not be put back. It is in `kept`, and nothing deletes
+    /// it there: show it to the person, or merge it. Read `path` again to see
+    /// which text it has.
+    #[error(
+        "{} was changed by other programs during the write, and one of the texts is now in {}",
+        path.display(),
+        kept.display()
+    )]
+    Kept {
+        /// The target path, as given.
+        path: PathBuf,
+        /// The file that holds the text.
+        kept: PathBuf,
+    },
     /// A filesystem call failed: reading the existing file, creating the
     /// parent directory, creating the temp file (including when all 65 temp
     /// names are taken), writing it, setting its permissions, syncing it, or
@@ -280,8 +295,13 @@ fn create_parent(path: &Path) -> Result<(), WriteError> {
 }
 
 fn write_error(path: &Path, e: VfsError) -> WriteError {
+    let path = path.to_path_buf();
+    if let Some(kept) = e.kept() {
+        let kept = kept.to_path_buf();
+        return WriteError::Kept { path, kept };
+    }
     WriteError::Io {
-        path: path.to_path_buf(),
+        path,
         source: e.into_io_error(),
     }
 }
@@ -303,7 +323,7 @@ fn write_if(path: &Path, content: &[u8], expect: Expect<'_>) -> Result<WriteOutc
 ///
 /// # A save by another program at the same moment
 ///
-/// Where the disk can swap two files in one step (the usual disks of Linux,
+/// Where the disk can swap two files (the usual disks of Linux,
 /// macOS and Windows), the new file is swapped in and what came out is checked
 /// again. If another program saved in between, its text goes back to `path`
 /// and the result is [`WriteError::Conflict`]. For that moment other programs
@@ -313,9 +333,9 @@ fn write_if(path: &Path, content: &[u8], expect: Expect<'_>) -> Result<WriteOutc
 /// before the rename, and a save between the two is lost.
 /// `vfs_seam::Vfs::write_if_guarantee_at` tells which one a directory gets.
 ///
-/// It is not a lock. When other programs save twice in that same moment, the
-/// result is [`WriteError::Io`], and its message names the file that holds the
-/// text that could not be put back.
+/// It is not a lock against other programs. When they save twice in that same
+/// moment, one text can have no place to go back to. The result is then
+/// [`WriteError::Kept`], which names the file that text is in.
 ///
 /// # Errors
 ///
@@ -323,6 +343,8 @@ fn write_if(path: &Path, content: &[u8], expect: Expect<'_>) -> Result<WriteOutc
 ///   `expected_etag`.
 /// - [`WriteError::ExistsWithoutEtag`] when the file exists and
 ///   `expected_etag` is `None`.
+/// - [`WriteError::Kept`] when other programs changed the file more than once
+///   during the write.
 /// - [`WriteError::Io`] when the existing file cannot be read, or the write
 ///   fails as in [`write_atomic`].
 ///
@@ -681,7 +703,8 @@ mod tests {
         let mut conflicts = 0;
         for round in 0..200 {
             let theirs = format!("theirs {round}");
-            // Set after our write, for a round in which it saw no temp file.
+            // `done` is set after our write, for a round in which it saw no temp file.
+            let ready = std::sync::atomic::AtomicBool::new(false);
             let done = std::sync::atomic::AtomicBool::new(false);
             let ordering = std::sync::atomic::Ordering::SeqCst;
             write_atomic(&p, b"read").unwrap();
@@ -689,10 +712,14 @@ mod tests {
                 s.spawn(|| {
                     let new = d.path().join("other");
                     fs::write(&new, &theirs).unwrap();
+                    ready.store(true, ordering);
                     while names_in(d.path()).len() == 2 && !done.load(ordering) {}
                     fs::rename(&new, &p).unwrap();
                 });
-                while names_in(d.path()).len() == 1 {}
+                let start = std::time::Instant::now();
+                while !ready.load(ordering) {
+                    assert!(start.elapsed().as_secs() < 60, "the other program is stuck");
+                }
                 let result = write_cas(&p, b"ours", Some(&etag(b"read")));
                 done.store(true, ordering);
                 match result {
@@ -704,7 +731,10 @@ mod tests {
             assert_eq!(fs::read_to_string(&p).unwrap(), theirs);
             assert_eq!(names_in(d.path()), ["x.md"]);
         }
-        eprintln!("{conflicts} of 200 saves came between the check and the write");
+        assert!(
+            conflicts > 0,
+            "no save came between the check and the write"
+        );
     }
 
     #[test]

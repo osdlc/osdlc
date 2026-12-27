@@ -124,7 +124,8 @@ for `etag_of_file`, `WriteError` for the write functions.
 - **Content that is already there** is left alone by `write_cas` and
   `write_if_changed`, so the file's mtime does not change.
 - **A save by another program at the same moment.** `write_cas` checks the file,
-  swaps the new one in, and checks what came out. If another program saved in
+  swaps the new one in, and checks what came out. Programs that use this crate
+  take turns for that (on Windows, only the writers of one process). If another program saved in
   between, that text goes back and the result is `WriteError::Conflict`. For
   that moment other programs see your text. It needs a disk that can swap two
   files: the usual ones of Linux, macOS (APFS) and Windows (NTFS). On others,
@@ -132,8 +133,8 @@ for `etag_of_file`, `WriteError` for the write functions.
   and a save between the two is lost. `Vfs::write_if_guarantee_at` in `vfs-seam`
   tells which one a directory gets.
 - **It is not a lock.** When other programs save twice in that same moment, one
-  text can have no place to go back to. The result is then `WriteError::Io`, and
-  its message names the file that text is in. A crash in that moment can leave
+  text can have no place to go back to. The result is then `WriteError::Kept`,
+  which names the file that text is in. A crash in that moment can leave
   the other program's text in a `.vfs-seam-*.tmp` file. A program that keeps the
   old file open and writes to it after the save has finished loses that write.
 

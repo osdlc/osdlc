@@ -10,10 +10,11 @@
 //! the ones this write brought. Anything else is put back, or stays where it
 //! is and is named in the error ([`crate::VfsError::kept`]).
 
-use std::fs;
+use std::fs::{self, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use crate::atomic::{discard, parent_dir, replace, sync_dir, temp_beside, temp_name};
 use crate::disk::{self, RenameNew, Swap};
@@ -49,15 +50,47 @@ pub(crate) enum Moment {
 pub(crate) struct Disk;
 impl Steps for Disk {}
 
-/// Two writers of this process that swap the same file at once would each find
-/// the other's text, so they take turns. The slow part, the flush to the
-/// drive, is outside it.
+/// Two writers that swap the same file at once would each find the other's
+/// text, so those that use this crate take turns: within this process by this
+/// lock, and between processes by one on the directory. The slow part, the
+/// flush to the drive, is outside it.
 static SWAPPING: Mutex<()> = Mutex::new(());
 
-fn take_turns() -> MutexGuard<'static, ()> {
-    SWAPPING
+/// How long a turn waits for another process. A turn takes well under a
+/// millisecond, so only a program that locks the folder for its own reasons
+/// takes longer, and a save does not wait for that.
+const LONGEST_WAIT: Duration = Duration::from_secs(2);
+
+/// A turn, for as long as it lives.
+struct Turn {
+    _process: MutexGuard<'static, ()>,
+    /// Closing the directory gives its lock back.
+    _folder: Option<fs::File>,
+}
+
+/// Waits for a turn at the files in `path`'s directory. Where the directory
+/// cannot be locked (Windows, some network drives), only this process takes
+/// turns.
+fn take_turns(path: &Path) -> Turn {
+    let process = SWAPPING
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let folder = fs::File::open(parent_dir(path)).ok().filter(|dir| {
+        let start = Instant::now();
+        loop {
+            match dir.try_lock() {
+                Ok(()) => return true,
+                Err(TryLockError::WouldBlock) if start.elapsed() < LONGEST_WAIT => {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                Err(_) => return false,
+            }
+        }
+    });
+    Turn {
+        _process: process,
+        _folder: folder,
+    }
 }
 
 /// The bytes at `path`, or `None` when nothing is there.
@@ -83,7 +116,12 @@ pub(crate) fn write_if(
     expect: Expect<'_>,
 ) -> Result<WriteOutcome, VfsError> {
     let io = |e| VfsError::io(path, e);
-    let seen = read(path).map_err(io)?;
+    let mut seen = read(path).map_err(io)?;
+    if seen.is_none() {
+        // On Windows a swap leaves the name empty for a moment.
+        let _turn = take_turns(path);
+        seen = read(path).map_err(io)?;
+    }
     if let Step::Done(outcome) = check(seen.as_deref(), bytes, expect) {
         return Ok(outcome);
     }
@@ -125,7 +163,7 @@ pub(crate) fn write_if(
         }
     }
 
-    let turn = take_turns();
+    let turn = take_turns(path);
     let swapped = match steps.swap(new.path(), path) {
         // Whatever had the name is gone again, so nothing is there to swap.
         Err(e) if e.kind() == io::ErrorKind::NotFound && seen.is_none() => Swap::Unsupported,
@@ -149,7 +187,14 @@ pub(crate) fn write_if(
             sync_dir(path);
             return Ok(written());
         }
+        Swap::Stranded(old) => return Err(VfsError::text_kept(path, old)),
     };
+    // Replaced, but not swapped: a driver that ignores the flag. The old file
+    // is gone, as after a plain rename.
+    if matches!(fs::symlink_metadata(&old), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+        sync_dir(path);
+        return Ok(written());
+    }
     steps.reached(Moment::Moved);
     let found = read(&old);
     if !matches!(&found, Ok(found) if *found == seen) {
@@ -161,7 +206,7 @@ pub(crate) fn write_if(
     // A program that had the old file open can have written to it since. The
     // flush gave it time to finish.
     steps.reached(Moment::BeforeDelete);
-    let turn = take_turns();
+    let turn = take_turns(path);
     let found = read(&old);
     if !matches!(&found, Ok(found) if *found == seen) {
         return put_back(steps, path, bytes, old, found);
@@ -194,11 +239,18 @@ fn put_back(
             // Someone saved over our text too. That text is the newest, so it
             // belongs at the path, and the one we put there stays beside it.
             let kept = match steps.swap(&ours, path) {
-                Ok(Swap::Done(older)) => older,
+                Ok(Swap::Done(older) | Swap::Stranded(older)) => older,
                 _ => ours,
             };
             sync_dir(path);
             Err(VfsError::text_kept(path, kept))
+        }
+        // Half way: ours is out of the path, and a new file is at it.
+        Ok(Swap::Stranded(ours)) => {
+            if matches!(read(&ours), Ok(Some(b)) if b == bytes) {
+                discard(&ours);
+            }
+            Err(VfsError::text_kept(path, old))
         }
         // Someone removed our text. The other one has not been removed by
         // anyone, so it goes back.
@@ -254,7 +306,7 @@ pub(crate) fn remove_if(
     }
     steps.reached(Moment::Checked);
     let aside = temp_name(path);
-    let turn = take_turns();
+    let turn = take_turns(path);
     match move_new(steps, path, &aside) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => return conflict(Ok(None)),
@@ -312,6 +364,7 @@ pub(crate) fn rename_if(
         return Ok(conflict(seen));
     }
     steps.reached(Moment::Checked);
+    let _turn = take_turns(from);
     match move_new(steps, from, to) {
         Ok(()) => {}
         Err(e) if is_taken(&e) => return Err(occupied()),
@@ -356,7 +409,7 @@ pub(crate) fn guarantee_at(steps: &dyn Steps, dir: &Path) -> Result<WriteIfGuara
             discard(&old);
             Ok(WriteIfGuarantee::SwapThenCheck)
         }
-        Swap::Unsupported => Ok(WriteIfGuarantee::CheckThenReplace),
+        Swap::Unsupported | Swap::Stranded(_) => Ok(WriteIfGuarantee::CheckThenReplace),
     }
 }
 
@@ -627,7 +680,12 @@ mod tests {
                 s.spawn(|| {
                     for _ in 0..10 {
                         loop {
-                            let seen = fs::read(&path).unwrap();
+                            // Windows has a moment without a file.
+                            let seen = match fs::read(&path) {
+                                Ok(seen) => seen,
+                                Err(_) if cfg!(windows) => continue,
+                                Err(e) => panic!("{e}"),
+                            };
                             let n: u32 = std::str::from_utf8(&seen).unwrap().parse().unwrap();
                             let next = (n + 1).to_string();
                             let out =
@@ -647,6 +705,67 @@ mod tests {
         });
         assert_eq!(text(&path), "40");
         assert_eq!(names(&dir), ["note.md"]);
+    }
+
+    /// Set for the processes that the next test starts.
+    #[cfg(unix)]
+    const COUNT_IN: &str = "VFS_SEAM_TEST_COUNT_IN";
+
+    /// Adds one, twenty times, and tries again after each conflict.
+    #[cfg(unix)]
+    #[test]
+    fn one_of_the_writing_processes() {
+        let Some(path) = std::env::var_os(COUNT_IN).map(PathBuf::from) else {
+            return;
+        };
+        for _ in 0..20 {
+            loop {
+                let seen = fs::read(&path).unwrap();
+                let n: u32 = std::str::from_utf8(&seen).unwrap().parse().unwrap();
+                let next = (n + 1).to_string();
+                let expect = etag(&seen);
+                let out = write_if(&Disk, &path, next.as_bytes(), Expect::Etag(&expect));
+                if !matches!(out.unwrap(), WriteOutcome::Conflict { .. }) {
+                    break;
+                }
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writers_of_several_processes_never_find_each_others_text() {
+        let (dir, path) = note("0");
+        let writers: Vec<_> = (0..4)
+            .map(|_| {
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "native::tests::one_of_the_writing_processes"])
+                    .env(COUNT_IN, &path)
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        for writer in writers {
+            let out = writer.wait_with_output().unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+        }
+        assert_eq!(text(&path), "80");
+        assert_eq!(names(&dir), ["note.md"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_someone_else_keeps_locked_does_not_stop_a_save() {
+        let (dir, path) = note("read");
+        let theirs = fs::File::open(dir.path()).unwrap();
+        theirs.lock().unwrap();
+        let out = write_if(&Disk, &path, b"ours", Expect::Etag(&etag(b"read"))).unwrap();
+        assert_eq!(out, written("ours"));
     }
 
     #[test]
