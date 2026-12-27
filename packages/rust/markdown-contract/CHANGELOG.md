@@ -30,6 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `select` against the TypeScript package, which gains `select` as `selectFragment`,
   `selectHeading`, `selectHeadingPath`, `selectBlock` and `atxHeading`.
 
+### Changed
+
+- **Breaking:** `compile_contract_object` takes a
+  `serde_json::Map<String, Value>`. It took a `serde_yaml::Mapping`.
+- YAML is read with `serde-saphyr`, not the deprecated `serde_yaml`, through
+  `yaml-splice`. `007` is the number 7, and an integer over 64 bits, `1e400`
+  and a tab after a list's `-` are read, all as in the TypeScript package. A
+  `!!timestamp` tag, and a list or a mapping as a key, are errors. Parse error
+  messages have new wording.
+- The crate turns on the `preserve_order` feature of `serde_json`.
+
 ### Fixed
 
 - `select` no longer selects a heading with no text (`##  `). An empty
