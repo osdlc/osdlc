@@ -20,7 +20,8 @@ use std::borrow::Cow;
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 use crate::contract::Contract;
-use crate::finding::{Finding, FindingLevel};
+use crate::finding::Finding;
+use crate::finding_view::has_errors;
 use crate::validate::validate;
 
 /// One routing rule: the files that match `include` and not `exclude` are checked
@@ -211,7 +212,7 @@ where
         findings.extend(validate(&source()?, &config.rules[idx].contract, path));
     }
 
-    let has_error = findings.iter().any(|f| f.level == FindingLevel::Error);
+    let has_error = has_errors(&findings);
     Ok(RunOutcome {
         findings,
         exit_code: i32::from(has_error),
