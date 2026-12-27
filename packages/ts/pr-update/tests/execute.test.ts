@@ -2966,6 +2966,37 @@ describe('submodules in the update worktree', () => {
     },
   )
 
+  test('a submodule the PR adds after the commit that conflicted is checked out for verify', async () => {
+    const { git } = fx.worker
+    editOut('base')
+    git.push('origin', 'main')
+    git.checkout('main', { branch: 'sub-pr' })
+    editOut('pr')
+    pin(s1, true)
+    git.push('origin', 'sub-pr')
+    git.checkout('main')
+    editOut('main')
+    git.push('origin', 'main')
+    makePlainPr()
+    const seen: string[] = []
+    const { first } = await repairBoth(
+      ({ worktree }) => {
+        writeFileSync(join(worktree, 'build', 'out.txt'), 'both\n')
+        return Promise.resolve({ ok: true, note: 'fixed' })
+      },
+      { onRebaseConflict: 'repair', verifyVerbs: ['test'] },
+      'rebase',
+      (_verb, cwd) => {
+        const file = join(cwd, 'deps/sub/f.txt')
+        seen.push(existsSync(file) ? readFileSync(file, 'utf8') : 'none')
+        return ok
+      },
+    )
+    expect(first).toMatchObject({ status: 'updated', pushed: true })
+    expect(seen[0]).toBe('one\n')
+    expect(pinned('sub-pr')).toBe(s1)
+  })
+
   test('with submodules: off, a repair settles what replaces a submodule both sides removed', async () => {
     const { git } = fx.worker
     const replace = (text: string): void => {

@@ -922,7 +922,10 @@ async function integrateAndPush(
   // After a merge or a rebase that did not stop, `verify` and its repair must not see them either.
   dropRemovedSubmodules(git, opts.worktree)
   const submodulesAfter = submoduleState(git, opts.worktree, settings)
-  if (submodulesAfter !== null && submodulesAfter !== submodulesBefore) {
+  // A rebase that stopped before the commit that adds a submodule dropped its checkout there.
+  const missing = (): boolean =>
+    git.submodules().some((s) => !existsSync(join(opts.worktree, s.path, '.git')))
+  if (submodulesAfter !== null && (submodulesAfter !== submodulesBefore || missing())) {
     const reason = populateSubmodules(git)
     if (reason !== null) return fail(reason, true)
   }
