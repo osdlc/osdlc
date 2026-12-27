@@ -83,17 +83,19 @@ jobs:
             | {number, body: $new}'
 
           if [ -n "$PR" ]; then
-            gh api "repos/$GH_REPO/pulls/$PR" | jq -c "$strip" > edits.jsonl
+            echo "$PR" > numbers
           else
             gh api --paginate "repos/$GH_REPO/pulls?state=all&per_page=100" |
-              jq -c ".[] | $strip" > edits.jsonl
+              jq ".[] | $strip | .number" > numbers
           fi
 
-          while IFS= read -r edit; do
-            number=$(jq .number <<< "$edit")
+          # Each description is read again just before it is written, so an edit
+          # made during a long run is not undone.
+          while IFS= read -r number; do
+            edit=$(gh api "repos/$GH_REPO/pulls/$number" < /dev/null | jq -c "$strip")
+            [ -n "$edit" ] || continue
             jq '{body}' <<< "$edit" |
               gh api -X PATCH "repos/$GH_REPO/pulls/$number" --input - --silent
             echo "Removed the attribution from #$number"
             sleep 1 # GitHub limits how fast content may be written
-          done < edits.jsonl
-          echo "$(wc -l < edits.jsonl) description(s) changed"
+          done < numbers
