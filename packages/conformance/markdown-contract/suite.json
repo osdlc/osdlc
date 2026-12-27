@@ -6781,6 +6781,371 @@
           }
         }
       ]
+    },
+    "scaffold": {
+      "description": "Compile a YAML contract (mcVersion 2) and write a starting document from it (Contract.scaffold / scaffold). expect.source is the document, and expect.findings is what validating it against the same contract gives, spelled as in validate: what is left to fill in.",
+      "cases": [
+        {
+          "name": "scaffold: a whole contract",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [title, status]\n  properties:\n    title: { type: string }\n    status: { enum: [proposed, accepted] }\n    owner: { type: string }\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Context\n    - section: Decision\n    - section: Options\n      content:\n        table: { columns: [Option, Cost], minRows: 1 }\n    - section: Notes\n      minContains: 0\n"
+          },
+          "expect": {
+            "source": "---\ntitle: \"\"\nstatus: proposed\n---\n\n## Context\n\n## Decision\n\n## Options\n\n| Option | Cost |\n| --- | --- |\n|  |  |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a contract that asks for nothing",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n"
+          },
+          "expect": {
+            "source": "",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: frontmatter with no required key gives no block",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: []\n  properties:\n    a: { type: string }\n"
+          },
+          "expect": {
+            "source": "",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a required key with a default is left out",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b]\n  properties:\n    a: { type: string, default: x }\n    b: { type: string }\n"
+          },
+          "expect": {
+            "source": "---\nb: \"\"\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: numbers take 0 or a bound",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d, e, f, g]\n  properties:\n    a: { type: number }\n    b: { type: number, minimum: 1.5 }\n    c: { type: integer, minimum: 1.5 }\n    d: { type: number, maximum: -2 }\n    e: { type: integer, maximum: -2.5 }\n    f: { type: integer, minimum: 5, maximum: 9 }\n    g: { type: number, minimum: 5, maximum: 1 }\n"
+          },
+          "expect": {
+            "source": "---\na: 0\nb: 1.5\nc: 2\nd: -2\ne: -3\nf: 5\ng: 0\n---\n",
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 8
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: booleans, constants and null",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d, e, f]\n  properties:\n    a: { type: boolean }\n    b: { const: note }\n    c: { const: 3 }\n    d: { const: true }\n    e: { const: 'true' }\n    f: { type: [string, 'null'], minLength: 2 }\n"
+          },
+          "expect": {
+            "source": "---\na: false\nb: note\nc: 3\nd: true\ne: \"true\"\nf: null\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: strings with lengths and patterns",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d, e]\n  properties:\n    a: { type: string, minLength: 1 }\n    b: { type: string, minLength: 9 }\n    c: { type: string, pattern: '^D-[0-9]{4}$' }\n    d: { type: string, pattern: '^[A-Z]+$' }\n    e: { type: string, minLength: 1, maxLength: 2 }\n"
+          },
+          "expect": {
+            "source": "---\na: TODO\nb: TODO\nc: TODO\nd: TODO\ne: TODO\n---\n",
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 4
+              },
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 6
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: every string format",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [email, url, uuid, hostname, datetime, date, time, duration, ipv4, ipv6, cidrv4, cidrv6, nanoid, cuid, cuid2, ulid, base64, emoji, e164]\n  properties:\n    email: { type: string, format: email }\n    url: { type: string, format: url }\n    uuid: { type: string, format: uuid }\n    hostname: { type: string, format: hostname }\n    datetime: { type: string, format: datetime }\n    date: { type: string, format: date }\n    time: { type: string, format: time }\n    duration: { type: string, format: duration }\n    ipv4: { type: string, format: ipv4 }\n    ipv6: { type: string, format: ipv6 }\n    cidrv4: { type: string, format: cidrv4 }\n    cidrv6: { type: string, format: cidrv6 }\n    nanoid: { type: string, format: nanoid }\n    cuid: { type: string, format: cuid }\n    cuid2: { type: string, format: cuid2 }\n    ulid: { type: string, format: ulid }\n    base64: { type: string, format: base64 }\n    emoji: { type: string, format: emoji }\n    e164: { type: string, format: e164 }\n"
+          },
+          "expect": {
+            "source": "---\nemail: \"name@example.com\"\nurl: \"https://example.com\"\nuuid: \"00000000-0000-0000-0000-000000000000\"\nhostname: \"example.com\"\ndatetime: \"1970-01-01T00:00:00Z\"\ndate: \"1970-01-01\"\ntime: \"00:00:00\"\nduration: PT0S\nipv4: \"0.0.0.0\"\nipv6: \"::\"\ncidrv4: \"0.0.0.0/0\"\ncidrv6: \"::/0\"\nnanoid: \"000000000000000000000\"\ncuid: c00000000\ncuid2: a0\nulid: \"00000000000000000000000000\"\nbase64: \"\"\nemoji: \"📝\"\ne164: \"+10000000000\"\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a format with a bound its value breaks",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { type: string, format: email, maxLength: 5 }\n"
+          },
+          "expect": {
+            "source": "---\na: TODO\n---\n",
+            "findings": [
+              {
+                "id": "frontmatter/type",
+                "level": "error",
+                "line": 2
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: nested objects and arrays",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [meta, tags, people, none]\n  properties:\n    meta: { type: object, required: [by, deep], properties: { by: { type: string }, at: { type: string }, deep: { type: object, required: [n], properties: { n: { type: integer } } } } }\n    tags: { type: array, minItems: 2, items: { enum: [red, blue] } }\n    people: { type: array, minItems: 1, items: { type: object, required: [name, age], properties: { name: { type: string }, age: { type: number } } } }\n    none: { type: array, items: { type: string } }\n"
+          },
+          "expect": {
+            "source": "---\nmeta:\n  by: \"\"\n  deep:\n    \"n\": 0\ntags:\n  - red\n  - red\npeople:\n  - name: \"\"\n    age: 0\nnone: []\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: an array of arrays, and an object with no required key",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [grid, opt]\n  properties:\n    grid: { type: array, minItems: 1, items: { type: array, minItems: 2, items: { type: number } } }\n    opt: { type: object, properties: { a: { type: string } } }\n"
+          },
+          "expect": {
+            "source": "---\ngrid:\n  - - 0\n    - 0\nopt: {}\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: strings and keys that need quotes",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a, b, c, d, e, 'yes', 'a: b']\n  properties:\n    a: { const: 'no' }\n    b: { const: 'x # y' }\n    c: { const: \"tab\\tand \\\"quotes\\\"\" }\n    d: { const: '2026-01-01' }\n    e: { const: open/proposed }\n    'yes': { type: string }\n    'a: b': { type: string }\n"
+          },
+          "expect": {
+            "source": "---\na: \"no\"\nb: \"x # y\"\nc: \"tab\\tand \\\"quotes\\\"\"\nd: \"2026-01-01\"\ne: open/proposed\n\"yes\": \"\"\n\"a: b\": \"\"\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: keys and options that are whole numbers come first",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [b, '10', a, '2']\n  properties:\n    b: { enum: [x, '7', '5'] }\n    '10': { type: string }\n    a: { type: string }\n    '2': { type: string }\n"
+          },
+          "expect": {
+            "source": "---\n\"2\": \"\"\n\"10\": \"\"\nb: \"5\"\na: \"\"\n---\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: nested sections and their depth",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: One\n      sections:\n        - section: Two\n          sections:\n            - section: Three\n        - section: Two b\n          minContains: 0\n    - section: Four\n"
+          },
+          "expect": {
+            "source": "## One\n\n### Two\n\n#### Three\n\n## Four\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: sections below a sixth-level heading are left out",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: B\n      sections:\n        - section: C\n          sections:\n            - section: D\n              sections:\n                - section: E\n                  sections:\n                    - section: F\n                      sections:\n                        - section: G\n"
+          },
+          "expect": {
+            "source": "## B\n\n### C\n\n#### D\n\n##### E\n\n###### F\n",
+            "findings": [
+              {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "G"
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: aliases, oneOf and anyOrder",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Goal\n      aliases: [Aim]\n    - oneOf: [Risks, Dangers]\n    - anyOrder:\n        - section: Costs\n        - section: Notes\n          minContains: 0\n        - section: Plan\n"
+          },
+          "expect": {
+            "source": "## Goal\n\n## Risks\n\n## Costs\n\n## Plan\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: repeated sections and gaps",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Entry\n      minContains: 2\n    - gap: { min: 2, max: 3 }\n    - section: Log\n      minContains: 0\n      maxContains: 4\n    - section: End\n    - gap: { min: 1 }\n    - section: TODO 3\n    - gap:\n"
+          },
+          "expect": {
+            "source": "## Entry\n\n## Entry\n\n## TODO\n\n## TODO 2\n\n## End\n\n## TODO 4\n\n## TODO 3\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a section anchor, alone and over content",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Summary\n      anchor: summary\n    - section: Data\n      anchor: data\n      content:\n        table: { columns: [A] }\n"
+          },
+          "expect": {
+            "source": "## Summary\n\n^summary\n\n## Data\n\n^data\n\n| A |\n| --- |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: each kind of leaf",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Table\n      extraBlocks: error\n      content:\n        table: { columns: [Only], minRows: 2, extraColumns: error }\n    - section: List\n      extraBlocks: error\n      content:\n        list: {}\n    - section: Tasks\n      content:\n        list: { items: checkbox, minItems: 2 }\n    - section: Steps\n      content:\n        list: { ordered: true, minItems: 3 }\n    - section: Code\n      content:\n        code: { lang: ts }\n    - section: Any code\n      content:\n        code:\n    - section: Text\n      content:\n        maxWords: 5\n"
+          },
+          "expect": {
+            "source": "## Table\n\n| Only |\n| --- |\n|  |\n|  |\n\n## List\n\n- TODO\n\n## Tasks\n\n- [ ] TODO\n- [ ] TODO\n\n## Steps\n\n1. TODO\n2. TODO\n3. TODO\n\n## Code\n\n```ts\n```\n\n## Any code\n\n```\n```\n\n## Text\n\nTODO\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: cells and items with a schema",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Cells\n      content:\n        table:\n          columns: [Free, Kind, Link, Id, Need]\n          minRows: 1\n          cells:\n            Kind: { enum: [add, edit] }\n            Link: { type: string, format: url }\n            Id: { type: string, pattern: '^[0-9]+$' }\n            Need: { type: string, minLength: 1 }\n    - section: Items\n      content:\n        list: { items: { enum: [open_question, done] } }\n    - section: Bad items\n      content:\n        list: { minItems: 2, items: { type: string, pattern: '^[0-9]{4}' } }\n"
+          },
+          "expect": {
+            "source": "## Cells\n\n| Free | Kind | Link | Id | Need |\n| --- | --- | --- | --- | --- |\n|  | add | https://example.com | TODO | TODO |\n\n## Items\n\n- open_question\n\n## Bad items\n\n- TODO\n- TODO\n",
+            "findings": [
+              {
+                "id": "content/table/cell",
+                "level": "error",
+                "line": 5
+              },
+              {
+                "id": "content/list/item-kind",
+                "level": "error",
+                "line": 13
+              },
+              {
+                "id": "content/list/item-kind",
+                "level": "error",
+                "line": 14
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: named leaves by anchor and by label",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Evidence\n      extraBlocks: error\n      content:\n        read:\n          list: { label: 'Sources read:', minItems: 1 }\n        found:\n          list: { minItems: 1 }\n        more:\n          list: {}\n        costs:\n          table: { columns: [A, B], label: Costs }\n        text:\n          maxWords: 3\n"
+          },
+          "expect": {
+            "source": "## Evidence\n\n- TODO\n\n^found\n\n- TODO\n\n^more\n\nTODO\n\n^text\n\nSources read:\n\n- TODO\n\nCosts:\n\n| A | B |\n| --- | --- |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: orNone still gives the list or table",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Waivers\n      content:\n        list: { orNone: true }\n    - section: Risks\n      content:\n        table: { columns: [Risk], orNone: [Nothing] }\n"
+          },
+          "expect": {
+            "source": "## Waivers\n\n- TODO\n\n## Risks\n\n| Risk |\n| --- |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: names with markdown characters",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: 1. Goals & <aims>\n    - section: 'C # and `code` *now* a_b _c_'\n    - section: '[[Link]] ~x~ a | b \\ c'\n    - section: Table\n      content:\n        table: { columns: ['a|b', '*c*', '&amp;'], minRows: 1, cells: { 'a|b': { enum: ['x|y'] } } }\n    - section: Items\n      content:\n        a:\n          list: { items: { enum: ['1. one'] }, label: '- a' }\n        b:\n          list: { items: { enum: ['# two'] }, label: '2) b' }\n        c:\n          list: { items: { enum: ['+ three'] }, label: '> c' }\n"
+          },
+          "expect": {
+            "source": "## 1. Goals & \\<aims>\n\n## C \\# and \\`code\\` \\*now\\* a_b \\_c\\_\n\n## \\[\\[Link]] \\~x\\~ a \\| b \\\\ c\n\n## Table\n\n| a\\|b | \\*c\\* | \\&amp; |\n| --- | --- | --- |\n| x\\|y |  |  |\n\n## Items\n\n\\- a:\n\n- 1\\. one\n\n2\\) b:\n\n- \\# two\n\n\\> c:\n\n- \\+ three\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: text rules are left to the author",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  requires:\n    - pattern: approved\n  sections:\n    - section: Plan\n      content:\n        maxWords: 5\n      forbids:\n        - pattern: TODO\n"
+          },
+          "expect": {
+            "source": "## Plan\n\nTODO\n",
+            "findings": [
+              {
+                "id": "text/requires/doc/klh32y",
+                "level": "error"
+              },
+              {
+                "id": "text/forbids/plan/mf4oln",
+                "level": "error",
+                "line": 3
+              }
+            ]
+          }
+        },
+        {
+          "name": "scaffold: a minimum that is not a whole number",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { type: array, minItems: 1.5, items: { type: string } }\nbody:\n  sections:\n    - section: Rows\n      content:\n        table: { columns: [A], minRows: 0.5 }\n"
+          },
+          "expect": {
+            "source": "---\na:\n  - \"\"\n  - \"\"\n---\n\n## Rows\n\n| A |\n| --- |\n|  |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: named leaves whose keys are whole numbers come first",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: A\n      content:\n        b:\n          list: {}\n        '10':\n          table: { columns: [X] }\n        '2':\n          code:\n"
+          },
+          "expect": {
+            "source": "## A\n\n```\n```\n\n^2\n\n| X |\n| --- |\n\n^10\n\n- TODO\n\n^b\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a paragraph does not read as another leaf's label",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Notes\n      content:\n        summary:\n          maxWords: 50\n        todo:\n          list: { label: Todo, items: checkbox }\n"
+          },
+          "expect": {
+            "source": "## Notes\n\nTODO 2\n\n^summary\n\nTodo:\n\n- [ ] TODO\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: a gap's heading does not share a key with a declared one",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Summary\n    - section: Todo\n      aliases: ['todo: 2']\n    - gap: { min: 2 }\n"
+          },
+          "expect": {
+            "source": "## Summary\n\n## Todo\n\n## TODO 3\n\n## TODO 4\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: minimums that are not a number",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: List\n      content:\n        list: { minItems: .nan }\n    - section: Table\n      content:\n        table: { columns: [A], minRows: .nan }\n"
+          },
+          "expect": {
+            "source": "## List\n\n- TODO\n\n## Table\n\n| A |\n| --- |\n",
+            "findings": []
+          }
+        },
+        {
+          "name": "scaffold: characters YAML does not allow, and a tab before a #",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\nfrontmatter:\n  type: object\n  required: [a]\n  properties:\n    a: { const: \"\\uFFFE\\uFFFF\\u2028\" }\nbody:\n  sections:\n    - section: \"a\\t#\"\n    - section: B\n      content:\n        a:\n          list: { items: { enum: [\"1.\\tx\"] } }\n        b:\n          list: { items: { enum: [\"-\\tx\"] } }\n        c:\n          list: { items: { enum: [\"+\\tx\"] }, label: \"=\\ty\" }\n"
+          },
+          "expect": {
+            "source": "---\na: \"\\ufffe\\uffff\\u2028\"\n---\n\n## a\t\\#\n\n## B\n\n- 1\\.\tx\n\n^a\n\n- \\-\tx\n\n^b\n\n\\=\ty:\n\n- \\+\tx\n",
+            "findings": []
+          }
+        }
+      ]
     }
   }
 }
