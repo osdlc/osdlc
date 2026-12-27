@@ -107,9 +107,10 @@ jobs:
           pnpm run build:tooling
 
       # A pull request picks from its diff, and so does a merge queue group,
-      # whose base is fetched because the checkout may not hold it. A push diffs the pushed commit
-      # with the one before it, and checks every crate or none. A manual run,
-      # a new branch, or a diff that fails, checks every crate.
+      # whose base is fetched because the checkout may not hold it. A push
+      # diffs the pushed commit with the one before it, and checks every crate
+      # or none. A manual run, a new branch, or a diff that fails, checks every
+      # crate.
       - name: Pick the crates to check
         id: pick
         env:
