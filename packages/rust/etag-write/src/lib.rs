@@ -731,8 +731,10 @@ mod tests {
             assert_eq!(fs::read_to_string(&p).unwrap(), theirs);
             assert_eq!(names_in(d.path()), ["x.md"]);
         }
+        // With one processor the other program may never get its moment.
+        let processors = std::thread::available_parallelism().map_or(1, usize::from);
         assert!(
-            conflicts > 0,
+            conflicts > 0 || processors == 1,
             "no save came between the check and the write"
         );
     }
