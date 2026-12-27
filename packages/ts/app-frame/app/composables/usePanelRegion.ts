@@ -535,6 +535,15 @@ export function usePanelRegion(
     },
   }
 
+  // "Move Back" asks for the panel, so it shows even if the region was collapsed,
+  // or another tab chosen, while it was out.
+  const stopMovedBack = viewHost.onMovedBack((id) => {
+    if (!panels.value.some((panel) => panel.id === id)) return
+    region.select(id)
+    region.reveal()
+  })
+  onScopeDispose(stopMovedBack)
+
   activeRegions[location].value = region
   // The region's tabs take the peer-tab commands while focus is inside it.
   // Selecting hides the body focus was in, so focus moves to the new tab.

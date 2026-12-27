@@ -41,6 +41,20 @@ A host that does not extend the frame imports the mapping itself, `@osdlc/app-fr
 
 The Vue-free half of the terminal is in `@osdlc/terminal-vue/core` and `@osdlc/terminal-vue/module`. Change the terminal itself in `@osdlc/terminal-vue`.
 
+## When a shell exits
+
+The `closeOnExit` setting says what its pane does:
+
+| Setting | A shell that exits with code 0 | Any other end |
+|---|---|---|
+| `onCleanExit` (default) | The pane closes. | The pane stays and says how the shell ended. |
+| `always` | The pane closes. | The pane closes. |
+| `never` | The pane stays and says so. | The pane stays and says so. |
+
+A pane that closes goes the way Kill sends it: its neighbour takes the space, a tab with no pane left
+goes on the reopen stack, and the host forgets the session. The setting is in the Terminal section of
+Settings.
+
 ## Detach and dock
 
 The panel is a detachable frame . Two instances can leave the main
