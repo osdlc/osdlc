@@ -894,6 +894,31 @@ describe('DsPropertyEditor: completions and keys between rows', () => {
     m.unmount()
   })
 
+  test('an arrow key with no suggestion to take, or before another edit, costs no Enter', async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'status', value: '' },
+        { key: 'title', value: 'x' },
+      ],
+      edit: { mode: 'value', key: 'status' },
+      suggestions: { status: ['open', 'done'] },
+    })
+    await settle()
+    await type(valueInput(m.row('status')), 'zzz')
+    press(valueInput(m.row('status')), 'ArrowDown')
+    press(valueInput(m.row('status')), 'Enter')
+    expect(m.emitted).toEqual([['set', 'status', 'zzz', 'text']])
+
+    await type(valueInput(m.row('status')), 'o')
+    press(valueInput(m.row('status')), 'ArrowDown')
+    press(valueInput(m.row('status')), 'Escape')
+    m.state.edit = { mode: 'rename', key: 'title', name: 'name' }
+    await settle()
+    press(m.row('title').querySelector('[data-property-focus]')!, 'Enter')
+    expect(m.emitted[1]).toEqual(['rename', 'title', 'name'])
+    m.unmount()
+  })
+
   test('Escape in a field cancels an edit whose row is gone', async () => {
     const m = mountEditor({
       rows: [{ key: 'b', value: 'y' }],

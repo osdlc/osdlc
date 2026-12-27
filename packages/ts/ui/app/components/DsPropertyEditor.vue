@@ -279,6 +279,11 @@ const entered = ref<{ kind: DsPropertyKind; draft: unknown }>({ kind: 'text', dr
 const local = ref<string | null>(null)
 /** The open edit's date and time holds text it cannot read, which is not in the draft. */
 let unreadable = false
+/**
+ * An arrow key was pressed in a text field with completions, so the next Enter may be the browser's
+ * to take the marked one. Some browsers send that Enter to the page before the text changes.
+ */
+let choosing = false
 const UNREADABLE = 'The text typed is not a date and time.'
 /**
  * A delete or rename was sent, so its row may leave after the edit closes. `to` is the renamed row,
@@ -323,6 +328,7 @@ watch(
   (e) => {
     local.value = null
     unreadable = false
+    choosing = false
     if (!e) return
     left = null
     if (e.mode === 'text') {
@@ -603,11 +609,12 @@ watch(
   },
 )
 
-/**
- * An arrow key was pressed in a text field with completions, so the next Enter may be the browser's
- * to take the marked one. Some browsers send that Enter to the page before the text changes.
- */
-let choosing = false
+/** The browser may be showing completions for the text in `t`. */
+function completes(t: HTMLElement): boolean {
+  if (!(t instanceof HTMLInputElement) || !t.list) return false
+  const text = t.value.toLowerCase()
+  return [...t.list.querySelectorAll('option')].some((o) => o.value.toLowerCase().includes(text))
+}
 
 function onKeydown(e: KeyboardEvent) {
   if (!edit.value || isImeKeydown(e)) return
@@ -624,7 +631,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   e.stopPropagation()
   const chose = choosing
-  choosing = t.hasAttribute('list') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+  choosing = (e.key === 'ArrowDown' || e.key === 'ArrowUp') && completes(t)
   if (e.key !== 'Enter' || chose) return
   if (t instanceof HTMLTextAreaElement && !(e.metaKey || e.ctrlKey)) return
   // In a list, Enter on typed text adds a pill; Enter on an empty field saves.
