@@ -120,6 +120,8 @@ pub fn bundle_members(vfs: &dyn Vfs, vault_dir: &Path, dir: &str) -> Vec<String>
         roots: vec![dir.to_string()],
         visibility: markdown_vault_fs::walk::Visibility::Everything,
         hide: markdown_vault_fs::Hide::Off,
+        // A link moves with its folder, wherever it leads.
+        symlinks: markdown_vault_fs::walk::Symlinks::List,
         ..markdown_vault_fs::walk::WalkOptions::notes_and_attachments()
     };
     markdown_vault_fs::walk(vfs, vault_dir, &opts)

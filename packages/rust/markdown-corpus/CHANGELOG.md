@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** on `markdown-vault-fs` 0.10. `WalkOptions::symlinks` replaces
+  `refuse_symlinks`, and `Symlinks` is re-exported.
+- **Breaking:** the link graph and the frontmatter index no longer list a symlink
+  that leads out of the corpus, to a hidden file or to a folder, or that
+  dangles. They read the file it led to. Set `symlinks: Symlinks::List` on
+  `LoadOptions::link_walk` and `frontmatter_walk` for the old behaviour.
+
 ## [0.7.6](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.7.5...markdown-corpus/v0.7.6) - 2026-12-25
 
 ### Other

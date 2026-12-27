@@ -2528,7 +2528,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.6"
+version = "0.8.0"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -2553,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.6"
+version = "0.7.0"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-vault-fs"
-version = "0.9.4"
+version = "0.10.0"
 dependencies = [
  "path-guard",
  "regex",
@@ -5098,7 +5098,7 @@ dependencies = [
 
 [[package]]
 name = "vfs-walk"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",

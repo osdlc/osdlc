@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** on `markdown-corpus` 0.8. `VaultFacts` holds its types.
+- `VaultFacts::from_corpus` and `from_graph`: a corpus loaded with the default
+  walk no longer holds a note that is a symlink out of the vault, so a plan does
+  not report it as `unreadable_candidate`. Load it with `Symlinks::List` on
+  `LoadOptions::link_walk` for that, as `VaultFacts::scan` does. Such a note is
+  never written either way.
+
 ## [0.6.6](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.6.5...markdown-relink/v0.6.6) - 2026-12-25
 
 ### Other

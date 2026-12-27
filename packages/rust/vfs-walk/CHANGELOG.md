@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Symlinks::Inside` lists a symlink only when it leads to a file inside the
+  walk's root. It leaves out one that leads out of the root or to a folder,
+  that dangles or loops, or that the host cannot resolve.
+- `link_target` says where one symlink leads, relative to the root.
+
+### Changed
+
+- **Breaking:** `Symlinks` has the new variant `Inside`, and `Entry` the new
+  field `target`. A `match` on the first and a literal of the second need it.
+  The default policy is still `List`.
+
 ## [0.3.2](https://github.com/osdlc/osdlc/compare/vfs-walk/v0.3.1...vfs-walk/v0.3.2) - 2026-12-25
 
 ### Other

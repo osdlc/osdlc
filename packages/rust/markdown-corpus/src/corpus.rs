@@ -313,6 +313,8 @@ mod tests {
 
     use super::*;
     use crate::links::EdgeKind;
+    #[cfg(all(unix, feature = "native"))]
+    use markdown_vault_fs::walk::Symlinks;
 
     fn corpus_fs() -> MemVfs {
         let d = MemVfs::new();
@@ -525,7 +527,7 @@ mod tests {
         std::fs::write(dir.path().join("real.md"), "x").unwrap();
         std::os::unix::fs::symlink(dir.path().join("real.md"), dir.path().join("link.md")).unwrap();
         let refuse = WalkOptions {
-            refuse_symlinks: true,
+            symlinks: Symlinks::Refuse,
             ..LinkGraph::default_walk()
         };
         let opts = LoadOptions::default().with_link_walk(refuse);
@@ -542,7 +544,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.md"), "x").unwrap();
         let refuse = WalkOptions {
-            refuse_symlinks: true,
+            symlinks: Symlinks::Refuse,
             ..LinkGraph::default_walk()
         };
         let opts = LoadOptions::default().with_link_walk(refuse);
