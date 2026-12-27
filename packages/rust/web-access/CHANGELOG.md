@@ -31,10 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The README says how to serve over HTTPS without a certificate of your own,
   through Tailscale Serve.
 
-### Removed
+### Deprecated
 
-- **Breaking:** `Tokens::with_label`, which was experimental. Nothing read the
-  label. To name a device, pair it with `SharingRuntime::pair_device`.
+- `Tokens::with_label`, which was experimental. It still works as `Tokens::with`
+  does, and nothing ever read the label. To name a device, pair it with
+  `SharingRuntime::pair_device`.
 
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 

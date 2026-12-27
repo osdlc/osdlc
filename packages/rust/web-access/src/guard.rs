@@ -324,6 +324,24 @@ impl Tokens {
         Ok(self.pushed(token, grant))
     }
 
+    /// [`Self::with`]. The label is dropped: nothing ever read it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::with`].
+    #[deprecated(
+        since = "0.7.0",
+        note = "use `with`; to name a device, pair it with `SharingRuntime::pair_device`"
+    )]
+    pub fn with_label(
+        self,
+        token: Token,
+        grant: Grant,
+        _label: impl Into<String>,
+    ) -> Result<Self, TokensError> {
+        self.with(token, grant)
+    }
+
     /// Also accept every paired device's token.
     pub(crate) fn with_devices(mut self, devices: &Devices) -> Self {
         for d in devices.lock().iter() {
@@ -1967,6 +1985,18 @@ mod tests {
         assert_eq!(pair, format!("web_access_3000={token}"));
         let res = status(app, req("GET", "/", LAN, &[("cookie", pair)])).await;
         assert_eq!(res.status(), StatusCode::OK);
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn a_labelled_token_is_accepted_as_before() {
+        let x = Token::mint().unwrap();
+        let set = Tokens::none()
+            .with_label(x.clone(), Grant::Read, "phone")
+            .unwrap();
+        assert_eq!(set.link_grant_for(x.as_str()), Some(Grant::Read));
+        assert_eq!(set.share_token(), Some(&x));
+        assert!(set.with_label(x, Grant::Admin, "phone").is_err());
     }
 
     /// The guard gives a token its highest grant, so the same token added as
