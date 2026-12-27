@@ -4,7 +4,7 @@
   "referenceVersion": "0.10.4",
   "sections": {
     "validate": {
-      "description": "Compile a YAML contract (mcVersion 2) and validate one document against it, with the path fixture.md. A case gives the contract text and the document bytes as they are. expect.findings lists every finding in engine order as { id, level, line?, hint? }: line is the 1-based line of the finding position and is left out when the finding has none, and hint is left out when the finding has none.",
+      "description": "Compile a YAML contract (mcVersion 2) and validate one document against it, with the path fixture.md. A case gives the contract text and the document bytes as they are. expect.findings lists every finding in engine order as { id, level, line?, section?, hint? }: line is the 1-based line of the finding position, section names the section the finding is about, and hint is the text from a description:. Each is left out when the finding has none.",
       "cases": [
         {
           "name": "01-single-required-section.pass.md",
@@ -2953,6 +2953,3831 @@
                 "line": 10
               }
             ]
+          }
+        }
+      ]
+    },
+    "find_section": {
+      "description": "Parse source and find a section in root.sections by name (findSection / SectionNode::find_section). names lists the accepted names; depth, when given, limits the match to that heading depth; ignoreCase compares names lowercased by Unicode's rules. expect.section is the first match's { name, line } (line: the heading's 1-based line in source), or null.",
+      "cases": [
+        {
+          "name": "find_section: an exact name",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Operations"
+            ]
+          },
+          "expect": {
+            "section": {
+              "name": "Operations",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "find_section: a nested section is not a top-level one",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Sub"
+            ],
+            "depth": 2
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: depth 2 finds an H2",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Operations"
+            ],
+            "depth": 2
+          },
+          "expect": {
+            "section": {
+              "name": "Operations",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "find_section: a depth with no section",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Operations"
+            ],
+            "depth": 3
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: any of several names",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Changelog",
+              "Notes"
+            ]
+          },
+          "expect": {
+            "section": {
+              "name": "Notes",
+              "line": 9
+            }
+          }
+        },
+        {
+          "name": "find_section: names match case and all",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "operations"
+            ]
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: ignoreCase",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "OPERATIONS"
+            ],
+            "ignoreCase": true
+          },
+          "expect": {
+            "section": {
+              "name": "Operations",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "find_section: no match",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Nope"
+            ]
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: no names",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": []
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: the H1 title is the root, not a section",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "names": [
+              "Title"
+            ]
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: the first of two with one name",
+          "input": {
+            "source": "## A\n\none\n\n## A\n\ntwo\n",
+            "names": [
+              "A"
+            ]
+          },
+          "expect": {
+            "section": {
+              "name": "A",
+              "line": 1
+            }
+          }
+        },
+        {
+          "name": "find_section: the heading text is trimmed",
+          "input": {
+            "source": "##   Spaced out   \n",
+            "names": [
+              "Spaced out"
+            ]
+          },
+          "expect": {
+            "section": {
+              "name": "Spaced out",
+              "line": 1
+            }
+          }
+        },
+        {
+          "name": "find_section: lines count the frontmatter",
+          "input": {
+            "source": "---\ntitle: x\n---\n# Title\n\n## Alpha\n\na\n\n## Beta\n\nb\n",
+            "names": [
+              "Beta"
+            ]
+          },
+          "expect": {
+            "section": {
+              "name": "Beta",
+              "line": 10
+            }
+          }
+        },
+        {
+          "name": "find_section: ignoreCase lowercases a final sigma as JavaScript does",
+          "input": {
+            "source": "## ΟΔΟΣ\n",
+            "names": [
+              "Οδος"
+            ],
+            "ignoreCase": true
+          },
+          "expect": {
+            "section": {
+              "name": "ΟΔΟΣ",
+              "line": 1
+            }
+          }
+        },
+        {
+          "name": "find_section: ignoreCase lowercases accented capitals",
+          "input": {
+            "source": "## ÉTÉ\n",
+            "names": [
+              "été"
+            ],
+            "ignoreCase": true
+          },
+          "expect": {
+            "section": {
+              "name": "ÉTÉ",
+              "line": 1
+            }
+          }
+        },
+        {
+          "name": "find_section: ignoreCase does not fold a dotted capital I to i",
+          "input": {
+            "source": "## istanbul\n",
+            "names": [
+              "İSTANBUL"
+            ],
+            "ignoreCase": true
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "find_section: a later H1 is a top-level section",
+          "input": {
+            "source": "# Title\n\n## A\n\n# Second\n\n## B\n",
+            "names": [
+              "Second"
+            ],
+            "depth": 1
+          },
+          "expect": {
+            "section": {
+              "name": "Second",
+              "line": 5
+            }
+          }
+        }
+      ]
+    },
+    "sections_at": {
+      "description": "Parse source and list the sections in root.sections at one heading depth (sectionsAt / SectionNode::sections_at). expect.sections lists each as { name, line }, in document order; line is the heading's 1-based line in source.",
+      "cases": [
+        {
+          "name": "sections_at: the H2s",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "depth": 2
+          },
+          "expect": {
+            "sections": [
+              {
+                "name": "Operations",
+                "line": 3
+              },
+              {
+                "name": "Notes",
+                "line": 9
+              }
+            ]
+          }
+        },
+        {
+          "name": "sections_at: an H3 under an H2 is not top-level",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "depth": 3
+          },
+          "expect": {
+            "sections": []
+          }
+        },
+        {
+          "name": "sections_at: an H3 before any H2 is top-level",
+          "input": {
+            "source": "# T\n\n### Deep\n\n## A\n",
+            "depth": 3
+          },
+          "expect": {
+            "sections": [
+              {
+                "name": "Deep",
+                "line": 3
+              }
+            ]
+          }
+        },
+        {
+          "name": "sections_at: later H1s are top-level",
+          "input": {
+            "source": "# Title\n\n## A\n\n# Second\n\n# Third\n",
+            "depth": 1
+          },
+          "expect": {
+            "sections": [
+              {
+                "name": "Second",
+                "line": 5
+              },
+              {
+                "name": "Third",
+                "line": 7
+              }
+            ]
+          }
+        },
+        {
+          "name": "sections_at: none at that depth",
+          "input": {
+            "source": "## A\n",
+            "depth": 4
+          },
+          "expect": {
+            "sections": []
+          }
+        },
+        {
+          "name": "sections_at: lines count the frontmatter",
+          "input": {
+            "source": "---\ntitle: x\n---\n# Title\n\n## Alpha\n\na\n\n## Beta\n\nb\n",
+            "depth": 2
+          },
+          "expect": {
+            "sections": [
+              {
+                "name": "Alpha",
+                "line": 6
+              },
+              {
+                "name": "Beta",
+                "line": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "section_for_line": {
+      "description": "Parse source and find the section that holds a 1-based line of source (sectionForLine / SectionNode::section_for_line): the last section in root.sections, at depth when given, whose heading is on or before the line. expect.section is its { name, line }, or null.",
+      "cases": [
+        {
+          "name": "section_for_line: a table line",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 5
+          },
+          "expect": {
+            "section": {
+              "name": "Operations",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "section_for_line: the heading line itself",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 9
+          },
+          "expect": {
+            "section": {
+              "name": "Notes",
+              "line": 9
+            }
+          }
+        },
+        {
+          "name": "section_for_line: a line of a nested section gives its top-level section",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 15
+          },
+          "expect": {
+            "section": {
+              "name": "Notes",
+              "line": 9
+            }
+          }
+        },
+        {
+          "name": "section_for_line: a line before the first section",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 1
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "section_for_line: line 0",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 0
+          },
+          "expect": {
+            "section": null
+          }
+        },
+        {
+          "name": "section_for_line: a line past the end",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "line": 99
+          },
+          "expect": {
+            "section": {
+              "name": "Notes",
+              "line": 9
+            }
+          }
+        },
+        {
+          "name": "section_for_line: a depth filter skips the other depths",
+          "input": {
+            "source": "# T\n\n### Deep\n\n## A\n\nx\n",
+            "line": 7,
+            "depth": 3
+          },
+          "expect": {
+            "section": {
+              "name": "Deep",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "section_for_line: lines count the frontmatter",
+          "input": {
+            "source": "---\ntitle: x\n---\n# Title\n\n## Alpha\n\na\n\n## Beta\n\nb\n",
+            "line": 8
+          },
+          "expect": {
+            "section": {
+              "name": "Alpha",
+              "line": 6
+            }
+          }
+        }
+      ]
+    },
+    "section_spans": {
+      "description": "Parse source and give the body lines of each section in root.sections at depth (default 2) (sectionSpans / SectionNode::section_spans), with the line count of source split on \\n. expect.spans lists each as { name, start, end }: 1-based lines, both included, from the line after the heading to the line before the next sibling at that depth, or the line count.",
+      "cases": [
+        {
+          "name": "section_spans: two H2s",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose"
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "Operations",
+                "start": 4,
+                "end": 8
+              },
+              {
+                "name": "Notes",
+                "start": 10,
+                "end": 15
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: a trailing newline adds a line",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose\n"
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "Operations",
+                "start": 4,
+                "end": 8
+              },
+              {
+                "name": "Notes",
+                "start": 10,
+                "end": 16
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: lines count the frontmatter",
+          "input": {
+            "source": "---\na: 1\n---\n\n## A\n\nx"
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "A",
+                "start": 6,
+                "end": 7
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: CRLF line endings",
+          "input": {
+            "source": "## A\r\n\r\nx\r\n\r\n## B\r\n\r\ny\r\n"
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "A",
+                "start": 2,
+                "end": 4
+              },
+              {
+                "name": "B",
+                "start": 6,
+                "end": 8
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: depth 1",
+          "input": {
+            "source": "# Title\n\n## A\n\n# Second\n\nx\n\n# Third\n",
+            "depth": 1
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "Second",
+                "start": 6,
+                "end": 8
+              },
+              {
+                "name": "Third",
+                "start": 10,
+                "end": 10
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: a heading on the last line",
+          "input": {
+            "source": "## A\n\nx\n\n## B"
+          },
+          "expect": {
+            "spans": [
+              {
+                "name": "A",
+                "start": 2,
+                "end": 4
+              },
+              {
+                "name": "B",
+                "start": 6,
+                "end": 5
+              }
+            ]
+          }
+        },
+        {
+          "name": "section_spans: no section at the depth",
+          "input": {
+            "source": "# Only a title\n"
+          },
+          "expect": {
+            "spans": []
+          }
+        }
+      ]
+    },
+    "blocks_of_kind": {
+      "description": "Parse source and collect the blocks of one kind (blocksOfKind / SectionNode::blocks_of_kind) from the top-level section named section, or from the root when section is absent; recursive also collects from the subsections, after the section's own blocks. kind is a BlockNode kind as the TypeScript package spells it. expect.blocks lists each as { kind, line }, line being the block's 1-based start line in source.",
+      "cases": [
+        {
+          "name": "blocks_of_kind: a table",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "kind": "table",
+            "section": "Operations"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "table",
+                "line": 5
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: a section's own paragraphs",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "kind": "paragraph",
+            "section": "Notes"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "line": 11
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: recursive adds the subsections' paragraphs",
+          "input": {
+            "source": "# Title\n\n## Operations\n\n| Name | Description |\n| ---- | ----------- |\n| foo | does foo |\n\n## Notes\n\nSome prose.\n\n### Sub\n\nnested prose",
+            "kind": "paragraph",
+            "section": "Notes",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "line": 11
+              },
+              {
+                "kind": "paragraph",
+                "line": 15
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: the root's own blocks",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "paragraph"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "line": 3
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: every paragraph from the root",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "paragraph",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "line": 3
+              },
+              {
+                "kind": "paragraph",
+                "line": 22
+              },
+              {
+                "kind": "paragraph",
+                "line": 32
+              },
+              {
+                "kind": "paragraph",
+                "line": 36
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: html",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "html",
+            "section": "Mixed"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "html",
+                "line": 7
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: quote",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "quote",
+            "section": "Mixed"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "quote",
+                "line": 9
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: thematicBreak",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "thematicBreak",
+            "section": "Mixed"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "thematicBreak",
+                "line": 11
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: list",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "list",
+            "section": "Mixed"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "list",
+                "line": 13
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: fenced and indented code",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "code",
+            "section": "Mixed"
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "code",
+                "line": 16
+              },
+              {
+                "kind": "code",
+                "line": 20
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: table",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "table",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "table",
+                "line": 24
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: footnoteDefinition",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "footnoteDefinition",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "footnoteDefinition",
+                "line": 28
+              }
+            ]
+          }
+        },
+        {
+          "name": "blocks_of_kind: a kind no block has",
+          "input": {
+            "source": "# T\n\nintro\n\n## Mixed\n\n<!-- note -->\n\n> quoted\n\n---\n\n- a\n- b\n\n```sh\nrun\n```\n\n    indented\n\npara[^1]\n\n| A |\n| - |\n| 1 |\n\n[^1]: the note\n\n### Child\n\nchild para\n\n## Other\n\nother para\n",
+            "kind": "nope",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": []
+          }
+        },
+        {
+          "name": "blocks_of_kind: lines count the frontmatter",
+          "input": {
+            "source": "---\ntitle: x\n---\n# Title\n\n## Alpha\n\na\n\n## Beta\n\nb\n",
+            "kind": "paragraph",
+            "recursive": true
+          },
+          "expect": {
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "line": 8
+              },
+              {
+                "kind": "paragraph",
+                "line": 12
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "block_by_id": {
+      "description": "Parse source and find the first block bound to ^id, in root and the sections below it, depth first (blockById / SectionNode::block_by_id). expect.block is its { kind, line }, line being the block's 1-based start line in source, or null. An id bound to a section is on no block.",
+      "cases": [
+        {
+          "name": "block_by_id: a paragraph's trailing marker",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "one"
+          },
+          "expect": {
+            "block": {
+              "kind": "paragraph",
+              "line": 3
+            }
+          }
+        },
+        {
+          "name": "block_by_id: a marker after a list in a subsection",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "two"
+          },
+          "expect": {
+            "block": {
+              "kind": "list",
+              "line": 7
+            }
+          }
+        },
+        {
+          "name": "block_by_id: a marker under a table",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "three"
+          },
+          "expect": {
+            "block": {
+              "kind": "table",
+              "line": 11
+            }
+          }
+        },
+        {
+          "name": "block_by_id: a marker under a code block",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "four"
+          },
+          "expect": {
+            "block": {
+              "kind": "code",
+              "line": 16
+            }
+          }
+        },
+        {
+          "name": "block_by_id: a marker after a heading binds to the section",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "five"
+          },
+          "expect": {
+            "block": null
+          }
+        },
+        {
+          "name": "block_by_id: no such id",
+          "input": {
+            "source": "## A\n\nfirst ^one\n\n### Sub\n\n- item\n\n^two\n\n| H |\n| - |\n| r |\n^three\n\n```\ncode\n```\n^four\n\n## B\n\n^five\n\ntext\n",
+            "id": "six"
+          },
+          "expect": {
+            "block": null
+          }
+        },
+        {
+          "name": "block_by_id: lines count the frontmatter",
+          "input": {
+            "source": "---\na: 1\n---\n## A\n\npara ^p\n",
+            "id": "p"
+          },
+          "expect": {
+            "block": {
+              "kind": "paragraph",
+              "line": 6
+            }
+          }
+        }
+      ]
+    },
+    "code_block_lines": {
+      "description": "Parse source and list every 1-based source line of a code block, opening fence through closing fence, code nested in lists, block quotes and footnotes included (codeBlockLines / DocTree::code_block_lines). expect.lines is sorted ascending.",
+      "cases": [
+        {
+          "name": "code_block_lines: a fence",
+          "input": {
+            "source": "## Code\n\n```txt\nhello\nworld\n```\n\ndone"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a fence in a list item",
+          "input": {
+            "source": "## List\n\n- item one\n\n  ```\n  nested code\n  ```"
+          },
+          "expect": {
+            "lines": [
+              5,
+              6,
+              7
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a fence in a block quote",
+          "input": {
+            "source": "> ```\n> quoted\n> ```\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a fence in a footnote",
+          "input": {
+            "source": "Text[^n].\n\n[^n]: note\n\n    ```\n    in the note\n    ```\n"
+          },
+          "expect": {
+            "lines": [
+              5,
+              6,
+              7
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code",
+          "input": {
+            "source": "para\n\n    one\n    two\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with a blank line inside",
+          "input": {
+            "source": "para\n\n    one\n\n    two\n\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a tilde fence with a longer close",
+          "input": {
+            "source": "~~~\nx\n~~~~~\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence runs to the end",
+          "input": {
+            "source": "## A\n\n```\nnever closed\n\nstill code\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence with no final newline",
+          "input": {
+            "source": "```\nx"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: lines count the frontmatter",
+          "input": {
+            "source": "---\na: 1\n---\n```\nx\n```\n"
+          },
+          "expect": {
+            "lines": [
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: CRLF line endings",
+          "input": {
+            "source": "## A\r\n\r\n```\r\nx\r\n```\r\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a byte order mark",
+          "input": {
+            "source": "﻿```\nx\n```\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: no code",
+          "input": {
+            "source": "## A\n\nplain prose\n"
+          },
+          "expect": {
+            "lines": []
+          }
+        },
+        {
+          "name": "code_block_lines: inline code is not a code block",
+          "input": {
+            "source": "a `b` c\n"
+          },
+          "expect": {
+            "lines": []
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence at the end runs to the last line",
+          "input": {
+            "source": "```\nx\n\n\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence before a heading runs to the end",
+          "input": {
+            "source": "```\nx\n\n## H\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence with no content",
+          "input": {
+            "source": "```\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a paragraph",
+          "input": {
+            "source": "- a\n\n  ```\n  x\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item with blank lines",
+          "input": {
+            "source": "- a\n\n  ```\n  x\n\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item ended by a lazy line",
+          "input": {
+            "source": "- a\n\n  ```\n  x\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in the last list item",
+          "input": {
+            "source": "- a\n\n  ```\n  x\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before the next item",
+          "input": {
+            "source": "- a\n  ```\n  x\n- b\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a nested item before an outer item",
+          "input": {
+            "source": "- a\n  - b\n    ```\n    x\n- c\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a blank line and an item",
+          "input": {
+            "source": "- a\n  ```\n  x\n\n- b\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in an ordered item before the next item",
+          "input": {
+            "source": "1. a\n   ```\n   x\n2. b\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before another list",
+          "input": {
+            "source": "- a\n  ```\n  x\n* b\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a heading",
+          "input": {
+            "source": "- a\n  ```\n  x\n# H\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a thematic break",
+          "input": {
+            "source": "- a\n  ```\n  x\n---\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a spaced * thematic break",
+          "input": {
+            "source": "- a\n  ```\n  x\n* * *\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a spaced - thematic break",
+          "input": {
+            "source": "- a\n  ```\n  x\n- - -\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a list item of one star",
+          "input": {
+            "source": "- a\n  ```\n  x\n* *\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a block quote",
+          "input": {
+            "source": "- a\n  ```\n  x\n> q\n"
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a block quote",
+          "input": {
+            "source": "> ```\n> x\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in the last block quote",
+          "input": {
+            "source": "> ```\n> x\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a footnote",
+          "input": {
+            "source": "[^n]: note\n\n    ```\n    x\n\nafter\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with trailing blank lines",
+          "input": {
+            "source": "    code\n\n\n"
+          },
+          "expect": {
+            "lines": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with a whitespace-only line inside",
+          "input": {
+            "source": "    a\n    \n    b\n  \nz"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a list item",
+          "input": {
+            "source": "- a\n\n      code\n\n  b\n"
+          },
+          "expect": {
+            "lines": [
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with an indented blank line at the end",
+          "input": {
+            "source": "    a\n    "
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code with an indented blank line before a heading",
+          "input": {
+            "source": "## A\n\n    a\n    \n## B\n"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a list item with indented blank lines after it",
+          "input": {
+            "source": "- a\n\n      b\n\n      \n   \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a task item with an indented blank line after it",
+          "input": {
+            "source": "- [ ] a\n\n      b\n      \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a block quote with blank quote lines after it",
+          "input": {
+            "source": ">     a\n>     \n> \nb"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code in a footnote with an indented blank line after it",
+          "input": {
+            "source": "[^f]: a\n\n        b\n    \nc"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a block quote before a list item",
+          "input": {
+            "source": "> ```\n- a"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a block quote with a blank quote line at its end",
+          "input": {
+            "source": "> ```\n> a\n> \n\nb"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a nested block quote before a list item in the outer one",
+          "input": {
+            "source": "> > ```\n> - a"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a footnote definition",
+          "input": {
+            "source": "1. ```\n[^f]: n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: an unclosed fence in a list item before a link reference definition",
+          "input": {
+            "source": "1. ```\n[f]: n"
+          },
+          "expect": {
+            "lines": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code after lone CR line breaks",
+          "input": {
+            "source": "a\r\r    x"
+          },
+          "expect": {
+            "lines": [
+              3
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: a fence after lone CR line breaks",
+          "input": {
+            "source": "a\r\r```\rx\r```"
+          },
+          "expect": {
+            "lines": [
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code right under a block quote with an indented blank line after it",
+          "input": {
+            "source": "> # h\n    a\n    "
+          },
+          "expect": {
+            "lines": [
+              2
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: indented code after a block quote and a blank line with an indented blank line after it",
+          "input": {
+            "source": "> a\n\n    c\n    "
+          },
+          "expect": {
+            "lines": [
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "name": "code_block_lines: two lines of indented code right under a block quote with an indented blank line after them",
+          "input": {
+            "source": "> # h\n    a\n    b\n    "
+          },
+          "expect": {
+            "lines": [
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "table_row_lines": {
+      "description": "Parse source and list every table row line: each table's header line and each data row line, the delimiter row left out, for the tables directly under root and every section below it (tableRowLines / SectionNode::table_row_lines). expect.lines holds 1-based source lines, sorted ascending.",
+      "cases": [
+        {
+          "name": "table_row_lines: a header and two rows",
+          "input": {
+            "source": "## Table\n\n| A | B |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |"
+          },
+          "expect": {
+            "lines": [
+              3,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: prose before the table",
+          "input": {
+            "source": "## Table\n\nIntro prose, not a table.\n\n| A | B |\n| - | - |\n| 1 | 2 |"
+          },
+          "expect": {
+            "lines": [
+              5,
+              7
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: a table under the H1 and one in a section",
+          "input": {
+            "source": "# Title\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n## S\n\n| C |\n| - |\n| 3 |"
+          },
+          "expect": {
+            "lines": [
+              3,
+              5,
+              9,
+              11
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: a table in a subsection",
+          "input": {
+            "source": "## S\n\n### Sub\n\n| C |\n| - |\n| 3 |\n"
+          },
+          "expect": {
+            "lines": [
+              5,
+              7
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: a header with no rows",
+          "input": {
+            "source": "| A |\n| - |\n"
+          },
+          "expect": {
+            "lines": [
+              1
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: an anchor under the table is no row",
+          "input": {
+            "source": "| A |\n| - |\n| 1 |\n^t\n"
+          },
+          "expect": {
+            "lines": [
+              1,
+              3
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: lines count the frontmatter",
+          "input": {
+            "source": "---\na: 1\n---\n| A |\n| - |\n| 1 |\n"
+          },
+          "expect": {
+            "lines": [
+              4,
+              6
+            ]
+          }
+        },
+        {
+          "name": "table_row_lines: a table in a list item is no table block",
+          "input": {
+            "source": "- item\n\n  | A |\n  | - |\n  | 1 |\n"
+          },
+          "expect": {
+            "lines": []
+          }
+        }
+      ]
+    },
+    "raw_table_rows": {
+      "description": "Parse source and split each table block, from the root and every section below it in document order, from its source lines again (rawTableRows and rawTableRow / BlockNode::raw_table_rows and raw_table_row). Cells are split by the GFM rule (\\| stays in its cell, not unescaped) and trimmed. pad, when given, pads short data rows to the header width (\"header\") or to that many cells. expect.tables lists each table's header, its rows (padded, rows whose line has no cells left out) and rawRows (each data row's cells, unpadded, as rawTableRow gives them).",
+      "cases": [
+        {
+          "name": "raw_table_rows: backticks stay",
+          "input": {
+            "source": "## Operations\n\n| Name | CLI | Description |\n| ---- | --- | ----------- |\n| create | `tool x new` | Make a thing |\n| list | `tool x ls` | List things |"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "Name",
+                  "CLI",
+                  "Description"
+                ],
+                "rows": [
+                  [
+                    "create",
+                    "`tool x new`",
+                    "Make a thing"
+                  ],
+                  [
+                    "list",
+                    "`tool x ls`",
+                    "List things"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "create",
+                    "`tool x new`",
+                    "Make a thing"
+                  ],
+                  [
+                    "list",
+                    "`tool x ls`",
+                    "List things"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: an escaped pipe stays in its cell",
+          "input": {
+            "source": "## T\n\n| A | B |\n| - | - |\n| x \\| y | z |"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "x \\| y",
+                    "z"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x \\| y",
+                    "z"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: an escaped pipe in inline code",
+          "input": {
+            "source": "| A | B |\n| - | - |\n| `a \\| b` | c |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "`a \\| b`",
+                    "c"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "`a \\| b`",
+                    "c"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: an escaped backslash before a pipe",
+          "input": {
+            "source": "| A | B |\n| - | - |\n| a \\\\| b |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "a \\\\",
+                    "b"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "a \\\\",
+                    "b"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: a short row unpadded",
+          "input": {
+            "source": "## T\n\n| A | B | C |\n| - | - | - |\n| x | y |"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "rows": [
+                  [
+                    "x",
+                    "y"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x",
+                    "y"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: pad header",
+          "input": {
+            "source": "## T\n\n| A | B | C |\n| - | - | - |\n| x | y |",
+            "pad": "header"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "rows": [
+                  [
+                    "x",
+                    "y",
+                    ""
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x",
+                    "y"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: pad to a number",
+          "input": {
+            "source": "## T\n\n| A | B | C |\n| - | - | - |\n| x |",
+            "pad": 2
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "rows": [
+                  [
+                    "x",
+                    ""
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: pad keeps a long row",
+          "input": {
+            "source": "| A |\n| - |\n| x | y | z |\n",
+            "pad": "header"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A"
+                ],
+                "rows": [
+                  [
+                    "x",
+                    "y",
+                    "z"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x",
+                    "y",
+                    "z"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: a borderless table",
+          "input": {
+            "source": "## T\n\nName | CLI\n---- | ---\ncreate | `x`"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "Name",
+                  "CLI"
+                ],
+                "rows": [
+                  [
+                    "create",
+                    "`x`"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "create",
+                    "`x`"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: empty cells in the middle",
+          "input": {
+            "source": "| A | B | C |\n| - | - | - |\n| x |  | z |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "rows": [
+                  [
+                    "x",
+                    "",
+                    "z"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "x",
+                    "",
+                    "z"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: a byte order mark before the header",
+          "input": {
+            "source": "﻿| A | B |\n| - | - |\n| `x` | y |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "`x`",
+                    "y"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "`x`",
+                    "y"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: CRLF line endings",
+          "input": {
+            "source": "| A | B |\r\n| - | - |\r\n| 1 | 2 |\r\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "1",
+                    "2"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "1",
+                    "2"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: lines count the frontmatter",
+          "input": {
+            "source": "---\na: 1\n---\n| A | B |\n| - | - |\n| 1 | **2** |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "1",
+                    "**2**"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "1",
+                    "**2**"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: an anchor under the table is no row",
+          "input": {
+            "source": "| A |\n| - |\n| 1 |\n^t\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A"
+                ],
+                "rows": [
+                  [
+                    "1"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "1"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: Unicode cells",
+          "input": {
+            "source": "| Ä | 😀 |\n| - | - |\n| é | ✓ |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "Ä",
+                  "😀"
+                ],
+                "rows": [
+                  [
+                    "é",
+                    "✓"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "é",
+                    "✓"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: two tables in two sections",
+          "input": {
+            "source": "# T\n\n| A |\n| - |\n| 1 |\n\n## S\n\n| B | C |\n| - | - |\n| 2 | 3 |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A"
+                ],
+                "rows": [
+                  [
+                    "1"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "1"
+                  ]
+                ]
+              },
+              {
+                "header": [
+                  "B",
+                  "C"
+                ],
+                "rows": [
+                  [
+                    "2",
+                    "3"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "2",
+                    "3"
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "raw_table_rows: an indented table",
+          "input": {
+            "source": "   | A | B |\n   | - | - |\n   | 1 | 2 |\n"
+          },
+          "expect": {
+            "tables": [
+              {
+                "header": [
+                  "A",
+                  "B"
+                ],
+                "rows": [
+                  [
+                    "1",
+                    "2"
+                  ]
+                ],
+                "rawRows": [
+                  [
+                    "1",
+                    "2"
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "format_finding": {
+      "description": "Render one finding (formatFinding and findingLocation / Finding::format and Finding::location). input.finding has id, level, path, message and an optional 1-based line; root, when given, is the location text for a finding with no line (default <root>). expect gives full (the full style), line (the line style), location and locationWithPath (the location with the path first).",
+      "cases": [
+        {
+          "name": "format_finding: a finding with a line",
+          "input": {
+            "finding": {
+              "id": "frontmatter/required",
+              "level": "error",
+              "path": "task.md",
+              "message": "missing key",
+              "line": 4
+            }
+          },
+          "expect": {
+            "full": "[frontmatter/required] (line 4): missing key",
+            "line": "[frontmatter/required] (line 4): missing key",
+            "location": "line 4",
+            "locationWithPath": "task.md:4"
+          }
+        },
+        {
+          "name": "format_finding: a finding with no line",
+          "input": {
+            "finding": {
+              "id": "structure/section-missing",
+              "level": "error",
+              "path": "task.md",
+              "message": "no Goal section"
+            }
+          },
+          "expect": {
+            "full": "[structure/section-missing] (<root>): no Goal section",
+            "line": "[structure/section-missing]: no Goal section",
+            "location": "<root>",
+            "locationWithPath": "task.md"
+          }
+        },
+        {
+          "name": "format_finding: a root text",
+          "input": {
+            "finding": {
+              "id": "structure/section-missing",
+              "level": "error",
+              "path": "task.md",
+              "message": "no Goal section"
+            },
+            "root": "<task>"
+          },
+          "expect": {
+            "full": "[structure/section-missing] (<root>): no Goal section",
+            "line": "[structure/section-missing]: no Goal section",
+            "location": "<task>",
+            "locationWithPath": "task.md"
+          }
+        },
+        {
+          "name": "format_finding: no path",
+          "input": {
+            "finding": {
+              "id": "text/forbids",
+              "level": "warn",
+              "path": "",
+              "message": "say why",
+              "line": 12
+            }
+          },
+          "expect": {
+            "full": "[text/forbids] (line 12): say why",
+            "line": "[text/forbids] (line 12): say why",
+            "location": "line 12",
+            "locationWithPath": "line 12"
+          }
+        },
+        {
+          "name": "format_finding: no path and no line",
+          "input": {
+            "finding": {
+              "id": "doc/rule",
+              "level": "report",
+              "path": "",
+              "message": "note"
+            }
+          },
+          "expect": {
+            "full": "[doc/rule] (<root>): note",
+            "line": "[doc/rule]: note",
+            "location": "<root>",
+            "locationWithPath": "<root>"
+          }
+        },
+        {
+          "name": "format_finding: Unicode in the message",
+          "input": {
+            "finding": {
+              "id": "structure/section-order",
+              "level": "error",
+              "path": "notes/é.md",
+              "message": "‘Overview’ appears after a later declared section",
+              "line": 5
+            }
+          },
+          "expect": {
+            "full": "[structure/section-order] (line 5): ‘Overview’ appears after a later declared section",
+            "line": "[structure/section-order] (line 5): ‘Overview’ appears after a later declared section",
+            "location": "line 5",
+            "locationWithPath": "notes/é.md:5"
+          }
+        }
+      ]
+    },
+    "filter_findings": {
+      "description": "Select findings (filterFindings / filter_findings). area keeps the findings whose id is area or starts with area/; ids keeps the findings whose id is listed; a finding must match each that is given. input.findings lists each finding's id and level. expect.ids lists the ids kept, in order.",
+      "cases": [
+        {
+          "name": "filter_findings: an area keeps its id and its children",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "area": "frontmatter"
+          },
+          "expect": {
+            "ids": [
+              "frontmatter/required",
+              "frontmatter"
+            ]
+          }
+        },
+        {
+          "name": "filter_findings: a nested area",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "area": "content/table"
+          },
+          "expect": {
+            "ids": [
+              "content/table/cell"
+            ]
+          }
+        },
+        {
+          "name": "filter_findings: an empty area",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "area": ""
+          },
+          "expect": {
+            "ids": [
+              "/odd"
+            ]
+          }
+        },
+        {
+          "name": "filter_findings: ids",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "ids": [
+              "structure/x",
+              "content/table/cell"
+            ]
+          },
+          "expect": {
+            "ids": [
+              "structure/x",
+              "content/table/cell"
+            ]
+          }
+        },
+        {
+          "name": "filter_findings: an area and ids",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "area": "frontmatter",
+            "ids": [
+              "frontmatter"
+            ]
+          },
+          "expect": {
+            "ids": [
+              "frontmatter"
+            ]
+          }
+        },
+        {
+          "name": "filter_findings: no ids",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ],
+            "ids": []
+          },
+          "expect": {
+            "ids": []
+          }
+        },
+        {
+          "name": "filter_findings: no selector",
+          "input": {
+            "findings": [
+              {
+                "id": "frontmatter/required",
+                "level": "error"
+              },
+              {
+                "id": "frontmatter",
+                "level": "error"
+              },
+              {
+                "id": "frontmatterish",
+                "level": "warn"
+              },
+              {
+                "id": "structure/x",
+                "level": "warn"
+              },
+              {
+                "id": "content/table/cell",
+                "level": "error"
+              },
+              {
+                "id": "/odd",
+                "level": "report"
+              }
+            ]
+          },
+          "expect": {
+            "ids": [
+              "frontmatter/required",
+              "frontmatter",
+              "frontmatterish",
+              "structure/x",
+              "content/table/cell",
+              "/odd"
+            ]
+          }
+        }
+      ]
+    },
+    "count_findings": {
+      "description": "Count findings by level and say whether any is error-level (countByLevel and hasErrors / count_by_level and has_errors). input.findings lists each finding's id and level. expect gives hasErrors and the error, warn and report counts.",
+      "cases": [
+        {
+          "name": "count_findings: one of each and an extra warn",
+          "input": {
+            "findings": [
+              {
+                "id": "a",
+                "level": "error"
+              },
+              {
+                "id": "b",
+                "level": "warn"
+              },
+              {
+                "id": "c",
+                "level": "warn"
+              },
+              {
+                "id": "d",
+                "level": "report"
+              }
+            ]
+          },
+          "expect": {
+            "hasErrors": true,
+            "error": 1,
+            "warn": 2,
+            "report": 1
+          }
+        },
+        {
+          "name": "count_findings: no error",
+          "input": {
+            "findings": [
+              {
+                "id": "x",
+                "level": "warn"
+              }
+            ]
+          },
+          "expect": {
+            "hasErrors": false,
+            "error": 0,
+            "warn": 1,
+            "report": 0
+          }
+        },
+        {
+          "name": "count_findings: none",
+          "input": {
+            "findings": []
+          },
+          "expect": {
+            "hasErrors": false,
+            "error": 0,
+            "warn": 0,
+            "report": 0
+          }
+        }
+      ]
+    },
+    "atx_heading": {
+      "description": "Read one line as an ATX heading, the way a link fragment does (atxHeading / select::atx_heading): up to three spaces, one to six #, a whitespace character and at least one more character; a closing # run is dropped only after a space or tab. Whitespace is Unicode's White_Space (U+0085 is whitespace, U+FEFF is not). expect.heading is { depth, text }, or null when the line is not a heading.",
+      "cases": [
+        {
+          "name": "atx_heading: \"## foo ##\"",
+          "input": {
+            "line": "## foo ##"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "foo"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"###   bar    ###\"",
+          "input": {
+            "line": "###   bar    ###"
+          },
+          "expect": {
+            "heading": {
+              "depth": 3,
+              "text": "bar"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"# foo ##################################\"",
+          "input": {
+            "line": "# foo ##################################"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": "foo"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"##### foo ##\"",
+          "input": {
+            "line": "##### foo ##"
+          },
+          "expect": {
+            "heading": {
+              "depth": 5,
+              "text": "foo"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"### foo ###     \"",
+          "input": {
+            "line": "### foo ###     "
+          },
+          "expect": {
+            "heading": {
+              "depth": 3,
+              "text": "foo"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"### foo ### b\"",
+          "input": {
+            "line": "### foo ### b"
+          },
+          "expect": {
+            "heading": {
+              "depth": 3,
+              "text": "foo ### b"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"# foo#\"",
+          "input": {
+            "line": "# foo#"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": "foo#"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"### foo \\\\###\"",
+          "input": {
+            "line": "### foo \\###"
+          },
+          "expect": {
+            "heading": {
+              "depth": 3,
+              "text": "foo \\###"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"## foo #\\\\##\"",
+          "input": {
+            "line": "## foo #\\##"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "foo #\\##"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"# foo \\\\#\"",
+          "input": {
+            "line": "# foo \\#"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": "foo \\#"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"# #\"",
+          "input": {
+            "line": "# #"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": ""
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"## Learn C#\"",
+          "input": {
+            "line": "## Learn C#"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "Learn C#"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"##\"",
+          "input": {
+            "line": "##"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"## \"",
+          "input": {
+            "line": "## "
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"##  \"",
+          "input": {
+            "line": "##  "
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": ""
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"#\"",
+          "input": {
+            "line": "#"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"# x\"",
+          "input": {
+            "line": "# x"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": "x"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"####### seven\"",
+          "input": {
+            "line": "####### seven"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"###### six\"",
+          "input": {
+            "line": "###### six"
+          },
+          "expect": {
+            "heading": {
+              "depth": 6,
+              "text": "six"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"    # four spaces\"",
+          "input": {
+            "line": "    # four spaces"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"   # three spaces\"",
+          "input": {
+            "line": "   # three spaces"
+          },
+          "expect": {
+            "heading": {
+              "depth": 1,
+              "text": "three spaces"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"#hashtag\"",
+          "input": {
+            "line": "#hashtag"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"##\\tTab\"",
+          "input": {
+            "line": "##\tTab"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "Tab"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"##\\u00a0no-break space\"",
+          "input": {
+            "line": "## no-break space"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "no-break space"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"##\\u0085next line\"",
+          "input": {
+            "line": "##next line"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "next line"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"##\\ufeffbyte order mark\"",
+          "input": {
+            "line": "##﻿byte order mark"
+          },
+          "expect": {
+            "heading": null
+          }
+        },
+        {
+          "name": "atx_heading: \"## \\u00e9 ##\"",
+          "input": {
+            "line": "## é ##"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "é"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"## \\ud83d\\ude00\"",
+          "input": {
+            "line": "## 😀"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "😀"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"## a\\u3000\"",
+          "input": {
+            "line": "## a　"
+          },
+          "expect": {
+            "heading": {
+              "depth": 2,
+              "text": "a"
+            }
+          }
+        },
+        {
+          "name": "atx_heading: \"\\t# tab indent\"",
+          "input": {
+            "line": "\t# tab indent"
+          },
+          "expect": {
+            "heading": null
+          }
+        }
+      ]
+    },
+    "select_fragment": {
+      "description": "Select the part of a note body a link fragment names, as Obsidian reads it (selectFragmentRange / select::fragment_range): no fragment the whole body, ^id the block the marker labels, anything else a heading selector (the whole selector as one heading's text, then split on # as a heading path). expect.text is the selection with each \\r\\n read as \\n and expect.range its [start, end) in UTF-8 bytes of body, or both null when nothing is selected.",
+      "cases": [
+        {
+          "name": "select_fragment: a heading path with a subsection",
+          "input": {
+            "body": "# Parent\n\n## Selected\n\nText.\n\n### Child\n\nChild text.\n\n## Later\n\n- Item one\n- Item two\n\n^list-block\n",
+            "fragment": "Parent#Selected"
+          },
+          "expect": {
+            "text": "## Selected\n\nText.\n\n### Child\n\nChild text.",
+            "range": [
+              10,
+              52
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker alone after a list",
+          "input": {
+            "body": "# Parent\n\n## Selected\n\nText.\n\n### Child\n\nChild text.\n\n## Later\n\n- Item one\n- Item two\n\n^list-block\n",
+            "fragment": "^list-block"
+          },
+          "expect": {
+            "text": "- Item one\n- Item two",
+            "range": [
+              64,
+              85
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: an H1 is a plain heading",
+          "input": {
+            "body": "# Title\n\nintro\n\n## A\n\na\n",
+            "fragment": "Title"
+          },
+          "expect": {
+            "text": "# Title\n\nintro\n\n## A\n\na",
+            "range": [
+              0,
+              23
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading inside a fence is none",
+          "input": {
+            "body": "## PR body\n\nTemplate:\n\n```md\n## Summary\n<why>\n\n~~~\n# Not closed by this\n~~~\n```\n\nAfter the fence.\n\n## Next\n\nOther.\n",
+            "fragment": "Summary"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a fence does not end a section",
+          "input": {
+            "body": "## PR body\n\nTemplate:\n\n```md\n## Summary\n<why>\n\n~~~\n# Not closed by this\n~~~\n```\n\nAfter the fence.\n\n## Next\n\nOther.\n",
+            "fragment": "PR body"
+          },
+          "expect": {
+            "text": "## PR body\n\nTemplate:\n\n```md\n## Summary\n<why>\n\n~~~\n# Not closed by this\n~~~\n```\n\nAfter the fence.",
+            "range": [
+              0,
+              97
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence closes with text after its run",
+          "input": {
+            "body": "## A\n\n```\n## In\n``` trailing\n\n## B\n",
+            "fragment": "B"
+          },
+          "expect": {
+            "text": "## B",
+            "range": [
+              30,
+              34
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a shorter run does not close a fence",
+          "input": {
+            "body": "````\n```\n## In\n````\n\n## In\n\nreal\n",
+            "fragment": "In"
+          },
+          "expect": {
+            "text": "## In\n\nreal",
+            "range": [
+              21,
+              32
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence indented four spaces is no fence",
+          "input": {
+            "body": "## A\n\n    ```\n\n## B\n\nb\n",
+            "fragment": "B"
+          },
+          "expect": {
+            "text": "## B\n\nb",
+            "range": [
+              15,
+              22
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading ending in a hash",
+          "input": {
+            "body": "## Learn C#\n\nbody\n\n## Next\n",
+            "fragment": "Learn C#"
+          },
+          "expect": {
+            "text": "## Learn C#\n\nbody",
+            "range": [
+              0,
+              17
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading ending in a hash is not its prefix",
+          "input": {
+            "body": "## Learn C#\n\nbody\n\n## Next\n",
+            "fragment": "Learn C"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: the whole selector wins over the path",
+          "input": {
+            "body": "# A\n\npath\n\n## B\n\npath child\n\n# A#B\n\nwhole\n",
+            "fragment": "A#B"
+          },
+          "expect": {
+            "text": "# A#B\n\nwhole",
+            "range": [
+              29,
+              41
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: ancestry picks between two headings",
+          "input": {
+            "body": "# First\n\n## Details\n\nfirst details\n\n# Second\n\n## Details\n\nsecond details\n",
+            "fragment": "Second#Details"
+          },
+          "expect": {
+            "text": "## Details\n\nsecond details",
+            "range": [
+              46,
+              72
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: path segments are trimmed and empty ones dropped",
+          "input": {
+            "body": "# P\n\n## C\n\nc\n",
+            "fragment": " P ## C "
+          },
+          "expect": {
+            "text": "## C\n\nc",
+            "range": [
+              5,
+              12
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading with no text is never selected",
+          "input": {
+            "body": "##  \n\nx\n\n## B\n",
+            "fragment": ""
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a heading with no text ends a section",
+          "input": {
+            "body": "## A\n\na\n\n##  \n\nx\n",
+            "fragment": "A"
+          },
+          "expect": {
+            "text": "## A\n\na",
+            "range": [
+              0,
+              7
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker on a list item",
+          "input": {
+            "body": "- one ^here\n- two\n",
+            "fragment": "^here"
+          },
+          "expect": {
+            "text": "- one",
+            "range": [
+              0,
+              5
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker on an ordered list item",
+          "input": {
+            "body": "1) one\n2) two ^b\n",
+            "fragment": "^b"
+          },
+          "expect": {
+            "text": "2) two",
+            "range": [
+              7,
+              13
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker ends a paragraph",
+          "input": {
+            "body": "## H\nfirst line\nsecond line ^para\n\nnext\n",
+            "fragment": "^para"
+          },
+          "expect": {
+            "text": "first line\nsecond line",
+            "range": [
+              5,
+              27
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker with nothing above it",
+          "input": {
+            "body": "^alone\n",
+            "fragment": "^alone"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a marker needs whitespace before it",
+          "input": {
+            "body": "x^glued\n",
+            "fragment": "^glued"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: no such block",
+          "input": {
+            "body": "para ^a\n",
+            "fragment": "^b"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: no such heading",
+          "input": {
+            "body": "## A\n",
+            "fragment": "Z"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: no fragment selects the whole body, trimmed",
+          "input": {
+            "body": "\n## A\n\nalpha ^id\n\n"
+          },
+          "expect": {
+            "text": "## A\n\nalpha ^id",
+            "range": [
+              1,
+              16
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: CRLF reads as LF",
+          "input": {
+            "body": "## A\r\n\r\nalpha ^id\r\n\r\n## B\r\n",
+            "fragment": "A"
+          },
+          "expect": {
+            "text": "## A\n\nalpha ^id",
+            "range": [
+              0,
+              17
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a block in a CRLF body",
+          "input": {
+            "body": "## A\r\n\r\nalpha ^id\r\n\r\n## B\r\n",
+            "fragment": "^id"
+          },
+          "expect": {
+            "text": "alpha",
+            "range": [
+              8,
+              13
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: ranges count UTF-8 bytes",
+          "input": {
+            "body": "## 😀 é\n\nα and ü ^id\n\n## Ж\n\nж\n",
+            "fragment": "^id"
+          },
+          "expect": {
+            "text": "α and ü",
+            "range": [
+              12,
+              21
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading with non-ASCII text",
+          "input": {
+            "body": "## 😀 é\n\nα\n\n## Ж\n\nж\n",
+            "fragment": "Ж"
+          },
+          "expect": {
+            "text": "## Ж\n\nж",
+            "range": [
+              16,
+              25
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: U+0085 is trimmed, U+FEFF is not",
+          "input": {
+            "body": "﻿## A\n"
+          },
+          "expect": {
+            "text": "﻿## A",
+            "range": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker after a no-break space",
+          "input": {
+            "body": "text ^nb\n",
+            "fragment": "^nb"
+          },
+          "expect": {
+            "text": "text",
+            "range": [
+              0,
+              4
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker alone walks up to a heading",
+          "input": {
+            "body": "## H\ntext one\ntext two\n\n^p\n",
+            "fragment": "^p"
+          },
+          "expect": {
+            "text": "text one\ntext two",
+            "range": [
+              5,
+              22
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker under fenced code selects the whole fence",
+          "input": {
+            "body": "Install:\n\n```sh\n# deps\n\nnpm i\n```\n\n^code\n",
+            "fragment": "^code"
+          },
+          "expect": {
+            "text": "```sh\n# deps\n\nnpm i\n```",
+            "range": [
+              10,
+              33
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker inside a fence is not a marker",
+          "input": {
+            "body": "```\na ^x\n^x\n```\n\nreal ^x\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              17,
+              21
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker only inside a fence is none",
+          "input": {
+            "body": "```\na ^x\n```\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a marker in a fence inside a list item is not a marker",
+          "input": {
+            "body": "1. step\n\n    ```sh\n    run ^id\n    ```\n\nreal ^id\n",
+            "fragment": "^id"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              40,
+              44
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker in a fence inside a block quote is not a marker",
+          "input": {
+            "body": "> ```\n> a ^q\n> ```\n\nreal ^q\n",
+            "fragment": "^q"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              20,
+              24
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker after a fence a block quote ended",
+          "input": {
+            "body": "> ```\n> a\n\nafter ^q\n",
+            "fragment": "^q"
+          },
+          "expect": {
+            "text": "after",
+            "range": [
+              11,
+              16
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker after an unclosed fence is none",
+          "input": {
+            "body": "```\ncode\n\nmore ^u\n",
+            "fragment": "^u"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a marker after a tilde fence",
+          "input": {
+            "body": "~~~\n```\n^t\n~~~\n\nreal ^t\n",
+            "fragment": "^t"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              16,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker under a tilde fence with a blank line",
+          "input": {
+            "body": "~~~\na\n\nb\n~~~\n^t\n",
+            "fragment": "^t"
+          },
+          "expect": {
+            "text": "~~~\na\n\nb\n~~~",
+            "range": [
+              0,
+              12
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence indented four spaces does not hide a marker",
+          "input": {
+            "body": "para\n\n    ```\n    code ^i\n",
+            "fragment": "^i"
+          },
+          "expect": {
+            "text": "```\n    code",
+            "range": [
+              10,
+              22
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker on a heading selects the heading",
+          "input": {
+            "body": "para\n## H ^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "## H",
+            "range": [
+              5,
+              9
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a marker under a heading selects the heading",
+          "input": {
+            "body": "para\n## H\n^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "## H",
+            "range": [
+              5,
+              9
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a heading inside a fence does not stop the walk",
+          "input": {
+            "body": "```\n# not a heading\nx\n```\n^f\n",
+            "fragment": "^f"
+          },
+          "expect": {
+            "text": "```\n# not a heading\nx\n```",
+            "range": [
+              0,
+              25
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a blank line in a fence a list item leaves open",
+          "input": {
+            "body": "- ```\n  a\n\n```\nb\n```\n^x\n",
+            "fragment": "^x"
+          },
+          "expect": {
+            "text": "- ```\n  a\n\n```\nb\n```",
+            "range": [
+              0,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence inside an HTML block is still a fence",
+          "input": {
+            "body": "<div>\n```\na ^h\n```\n</div>\n\nreal ^h\n",
+            "fragment": "^h"
+          },
+          "expect": {
+            "text": "real",
+            "range": [
+              27,
+              31
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a fence run after a byte order mark opens no fence",
+          "input": {
+            "body": "﻿```\na ^b\n```\n\nreal ^b\n",
+            "fragment": "^b"
+          },
+          "expect": {
+            "text": "﻿```\na",
+            "range": [
+              0,
+              8
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a lone carriage return does not break a line",
+          "input": {
+            "body": "a\r```\nb ^c\n",
+            "fragment": "^c"
+          },
+          "expect": {
+            "text": "a\r```\nb",
+            "range": [
+              0,
+              7
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: an ordered item at 2 after indented code opens a fence",
+          "input": {
+            "body": "    code\n\n2. ```\n   x ^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a lazy continuation line ends the list item a fence follows",
+          "input": {
+            "body": "- a\nlazy\n\n  ```\n  x\n\nafter ^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_fragment: a blank line ends a fence in a block quote",
+          "input": {
+            "body": "> ```\n> a\n\n```\nb\n```\n^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": "```\nb\n```",
+            "range": [
+              11,
+              20
+            ]
+          }
+        },
+        {
+          "name": "select_fragment: a closed fence does not run to the next one",
+          "input": {
+            "body": "```\na\n```\n\n```\nb\n```\n^a\n",
+            "fragment": "^a"
+          },
+          "expect": {
+            "text": "```\nb\n```",
+            "range": [
+              11,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    "select_heading_path": {
+      "description": "Select the section a heading path names (selectHeadingPathRange / select::heading_path_range): the first heading whose text is the last segment and whose nearest ancestor headings are the segments before it, compared exactly; it never tries the path as one heading's text. expect.text is the selection with each \\r\\n read as \\n and expect.range its [start, end) in UTF-8 bytes of body, or both null.",
+      "cases": [
+        {
+          "name": "select_heading_path: one segment",
+          "input": {
+            "body": "# Parent\n\n## Selected\n\nText.\n\n### Child\n\nChild text.\n\n## Later\n\n- Item one\n- Item two\n\n^list-block\n",
+            "path": [
+              "Selected"
+            ]
+          },
+          "expect": {
+            "text": "## Selected\n\nText.\n\n### Child\n\nChild text.",
+            "range": [
+              10,
+              52
+            ]
+          }
+        },
+        {
+          "name": "select_heading_path: an H1 is an ancestor",
+          "input": {
+            "body": "# Title\n\nintro\n\n## A\n\na\n",
+            "path": [
+              "Title",
+              "A"
+            ]
+          },
+          "expect": {
+            "text": "## A\n\na",
+            "range": [
+              16,
+              23
+            ]
+          }
+        },
+        {
+          "name": "select_heading_path: never the whole reading",
+          "input": {
+            "body": "# A\n\npath\n\n## B\n\npath child\n\n# A#B\n\nwhole\n",
+            "path": [
+              "A",
+              "B"
+            ]
+          },
+          "expect": {
+            "text": "## B\n\npath child",
+            "range": [
+              11,
+              27
+            ]
+          }
+        },
+        {
+          "name": "select_heading_path: a skipped level still counts the nearest ancestor",
+          "input": {
+            "body": "# A\n\n### C\n\nc\n",
+            "path": [
+              "A",
+              "C"
+            ]
+          },
+          "expect": {
+            "text": "### C\n\nc",
+            "range": [
+              5,
+              13
+            ]
+          }
+        },
+        {
+          "name": "select_heading_path: the ancestors must be nearest",
+          "input": {
+            "body": "# A\n\n## B\n\n### C\n\nc\n",
+            "path": [
+              "A",
+              "C"
+            ]
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_heading_path: three segments",
+          "input": {
+            "body": "# A\n\n## B\n\n### C\n\nc\n\n## D\n",
+            "path": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "expect": {
+            "text": "### C\n\nc",
+            "range": [
+              11,
+              19
+            ]
+          }
+        },
+        {
+          "name": "select_heading_path: segments are not trimmed",
+          "input": {
+            "body": "# A\n\n## B\n",
+            "path": [
+              " A",
+              "B"
+            ]
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_heading_path: an empty path",
+          "input": {
+            "body": "## A\n",
+            "path": []
+          },
+          "expect": {
+            "text": null,
+            "range": null
+          }
+        },
+        {
+          "name": "select_heading_path: a path of one empty segment",
+          "input": {
+            "body": "##  \n\nx\n",
+            "path": [
+              ""
+            ]
+          },
+          "expect": {
+            "text": null,
+            "range": null
           }
         }
       ]
