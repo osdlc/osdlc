@@ -15,6 +15,7 @@ import {
   originOf,
   ruleSpec,
   type Pack,
+  type DocumentSpec,
   type Prop,
   type Rule,
   type KindDecl,
@@ -382,9 +383,15 @@ function baseOf(ir: Ir, spec: Spec): string {
  * The issues of a value a pack writes, such as a default. A value that cannot be checked, because
  * a pattern it meets does not compile or its records' defaults never end, is one issue.
  */
-function valueIssues(ir: Ir, spec: Spec, value: unknown, links: Links): Issue[] {
+function valueIssues(
+  ir: Ir,
+  spec: Spec,
+  value: unknown,
+  links: Links,
+  crossProject?: boolean,
+): Issue[] {
   try {
-    return checkValue(ir, spec, value, links)
+    return checkValue(ir, spec, value, links, crossProject)
   } catch (e) {
     return [{ path: '', message: `cannot be checked: ${(e as Error).message}`, rule: 'type' }]
   }
@@ -463,15 +470,21 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
     file: string,
     path: string,
     links: Links | 'record',
+    crossProject = false,
   ): void {
+    const encoding = `${links}:${crossProject}`
     for (const [k, p] of Object.entries(ps)) {
       if (p.default === undefined) continue
       const seen = checked.get(p) ?? new Set()
-      if (seen.has(links)) continue
-      checked.set(p, seen.add(links))
-      const issues = valueIssues(ir, p, p.default, links === 'record' ? 'id' : links).filter(
-        (i) => links !== 'record' || i.rule !== 'ref',
-      )
+      if (seen.has(encoding)) continue
+      checked.set(p, seen.add(encoding))
+      const issues = valueIssues(
+        ir,
+        p,
+        p.default,
+        links === 'record' ? 'id' : links,
+        crossProject,
+      ).filter((i) => links !== 'record' || i.rule !== 'ref')
       if (issues.length)
         errors.push({
           file: added.get(p)?.file ?? file,
@@ -495,7 +508,8 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
     const file = originOf(decl, `pack ${pack.pack}`)
     // A record's flattened props were declared by several records; check only its own.
     props(decl.props, file, path)
-    defaults(r.props, file, path, ir.kinds[name]?.document.links ?? 'record')
+    const document = ir.kinds[name]?.document
+    defaults(r.props, file, path, document?.links ?? 'record', document?.crossProject)
     for (const [i, rule] of (decl.rules ?? []).entries()) {
       const [kind, body] = Object.entries(rule)[0] as [
         string,
@@ -516,11 +530,13 @@ function check(ir: Ir, packs: Map<string, Pack>, decls: Map<string, Decl>): Sche
           err(`'${w}' is not a property of ${r.name}`)
           continue
         }
-        // A record has no ref encoding of its own, so a ref's value may be in any.
-        const kind = ir.kinds[name]
-        const forms = kind ? [kind.document.links] : LINKS
+        // A record has no ref encoding of its own, so a ref's value may be in any, with a project or
+        // without. The plain id comes first, because the first form's issue is the one reported.
+        const forms: Pick<DocumentSpec, 'links' | 'crossProject'>[] = document
+          ? [document]
+          : [false, true].flatMap((crossProject) => LINKS.map((links) => ({ links, crossProject })))
         for (const v of Array.isArray(want) ? want : [want]) {
-          const found = forms.map((links) => valueIssues(ir, p, v, links)[0])
+          const found = forms.map((f) => valueIssues(ir, p, v, f.links ?? 'id', f.crossProject)[0])
           const issue = found.includes(undefined) ? undefined : found[0]
           if (issue)
             errors.push({

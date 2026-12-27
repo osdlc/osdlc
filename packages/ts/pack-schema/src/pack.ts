@@ -179,6 +179,12 @@ export interface DocumentSpec {
   /** `id` (the default): a ref is the bare id. `wikilink`: a ref is `[[<id>(-slug)?]]`. */
   links?: Links
   /**
+   * Whether a ref may name a record of another project, as `<project>:<id>`: `[[dev:S-0001]]`
+   * under `wikilink`. The id is checked against the ref's kinds as any other; whether the
+   * project and the record exist is the store's to say.
+   */
+  crossProject?: boolean
+  /**
    * `order`: `strict`, sections in declared order, or `none`. `allowUnknown`: whether
    * sections the list does not name may appear.
    */
