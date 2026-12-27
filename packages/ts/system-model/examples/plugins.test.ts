@@ -13,6 +13,7 @@ import {
   createProject,
   DEFAULT_PROBE_TIMEOUT_MS,
   evidence,
+  type CargoWorkspaceDepFact,
   type EcosystemDef,
   type HookDef,
   type HookManagerRole,
@@ -43,6 +44,7 @@ import {
   nodeScripts,
   nodeTools,
   npm,
+  parsePackageJson,
   pnpm,
   yarn,
 } from '@osdlc/system-model/node'
@@ -75,7 +77,7 @@ import {
   vscodeTasks,
   type MoonProjectFact,
 } from '@osdlc/system-model/runners'
-import { cargo, cargoAliases, rustEcosystem, rustTools } from '@osdlc/system-model/rust'
+import { cargo, cargoAliases, parseCargo, rustEcosystem, rustTools } from '@osdlc/system-model/rust'
 import { swiftEcosystem, swiftpm, swiftTools } from '@osdlc/system-model/swift'
 import {
   direnv,
@@ -155,6 +157,30 @@ test('each plugin exports its tools and its ecosystem', () => {
   // cargo both installs dependencies and lists tasks.
   const roles: RoleName[] = ['packageManager', 'runner']
   expect(roles.every((role) => cargo.roles[role] !== undefined)).toBe(true)
+})
+
+test('list the dependencies a change adds, from the two texts of a manifest', () => {
+  const crates = (text: string) => {
+    const { deps = [], workspaceDeps = [], error } = parseCargo(text, 'Cargo.toml')
+    if (error !== undefined) throw new Error(error)
+    // An inherited entry names no new crate: its workspace entry does.
+    const own = deps.filter((dep) => dep.specifierKind !== 'workspace')
+    return new Set([...own, ...workspaceDeps].map((dep) => dep.name))
+  }
+  const oldCargo = '[workspace.dependencies]\nserde = "1"\n'
+  const newCargo = `${oldCargo}rand8 = { package = "rand", version = "0.8" }\n[dependencies]\nrand8.workspace = true\n`
+  const before = crates(oldCargo)
+  expect([...crates(newCargo)].filter((name) => !before.has(name))).toEqual(['rand'])
+
+  // `key` is the name members inherit it by: `rand8.workspace = true`.
+  const added: CargoWorkspaceDepFact | undefined = parseCargo(
+    newCargo,
+    'Cargo.toml',
+  ).workspaceDeps?.find((dep) => dep.name === 'rand')
+  expect(added?.key).toBe('rand8')
+
+  const { deps } = parsePackageJson('{"devDependencies":{"vitest":"^4"}}', 'package.json')
+  expect(deps?.map((dep) => [dep.name, dep.kind])).toEqual([['vitest', 'dev']])
 })
 
 test('moon describes its projects when execution is allowed', async () => {
