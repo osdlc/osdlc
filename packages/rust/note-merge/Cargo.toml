@@ -1,0 +1,37 @@
+[package]
+name = "note-merge"
+version = "0.1.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Three-way merge for two edits to one Markdown note: front matter by key, text by lines and then words. A clash comes back with both versions and the base, never a guess. Also a Git merge driver."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["markdown", "merge", "frontmatter", "sync", "git"]
+categories = ["text-processing", "command-line-utilities"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+diffy = { workspace = true }
+frontmatter-lossless = { workspace = true }
+markdown-link = { workspace = true }
+yaml-splice = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
