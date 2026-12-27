@@ -102,11 +102,13 @@ export function parsePrRef(input: string): PrRef | null {
   if (qualified !== null) {
     const number = Number(qualified[3])
     if (!Number.isSafeInteger(number) || number <= 0) return null
-    if (!isRepoSlug(`${qualified[1]}/${qualified[2]}`)) return null
+    const slug = readRepoSlug(`${qualified[1]}/${qualified[2]}`)
+    if (slug === null) return null
+    const [owner, repo] = slug.split('/') as [string, string]
     return {
       kind: 'number',
       number,
-      repo: { owner: qualified[1]!, repo: qualified[2]! },
+      repo: { owner, repo },
       orBranch: null,
     }
   }
@@ -115,9 +117,32 @@ export function parsePrRef(input: string): PrRef | null {
   return isBranchName(text) ? { kind: 'branch', name: text } : null
 }
 
-/** True for `owner/name` as GitHub spells it. */
-export function isRepoSlug(text: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(text)
+const ASCII_SPACE = ' \t\n\f\r'
+
+/**
+ * `text` without the ASCII white space around it, as Rust's `trim_ascii`
+ * drops it. `trim` and Rust's `str::trim` differ on other characters.
+ */
+export function trimAscii(text: string): string {
+  // Not a regex: `[ ]+$` takes quadratic time on a long run of spaces inside the text.
+  let start = 0
+  let end = text.length
+  while (start < end && ASCII_SPACE.includes(text[start]!)) start += 1
+  while (end > start && ASCII_SPACE.includes(text[end - 1]!)) end -= 1
+  return text.slice(start, end)
+}
+
+/**
+ * `owner/name` as GitHub spells it, once surrounding ASCII space and one trailing
+ * `.git` are dropped, or null for anything else. GitHub allows no repository
+ * name that ends in `.git`, or that is `.` or `..`, which would change the
+ * path a REST call reaches. The Rust twin's `RepoSlug::parse` has the same rule.
+ */
+export function readRepoSlug(text: string): string | null {
+  const slug = trimAscii(text).replace(/\.git$/, '')
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/(?!\.{1,2}$)[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(slug)
+    ? slug
+    : null
 }
 
 /**

@@ -115,6 +115,8 @@ struct StdoutInput {
 struct ClassifyInput {
     exit_code: Option<i32>,
     #[serde(default)]
+    stdout: String,
+    #[serde(default)]
     stderr: String,
     stop: Option<Stop>,
 }
@@ -300,6 +302,7 @@ fn pr_shape(pr: &PullRequest, fields: &[String]) -> Result<Value, String> {
             "mergeStateStatus" => json!(pr.merge_state_status),
             "reviewDecision" => json!(pr.review_decision),
             "mergedAt" => json!(pr.merged_at),
+            "closedAt" => json!(pr.closed_at),
             other => return Err(format!("a field this test does not compare: {other}")),
         };
         out.insert(field.clone(), value);
@@ -320,6 +323,7 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
                 Some(Stop::Timeout) => fake_never_exited(StopReason::Timeout),
                 Some(Stop::Signal) => fake_never_exited(StopReason::Signal),
             }
+            .stdout(input.stdout.as_str())
             .stderr(input.stderr.as_str());
             let runner = answering(result);
             let Err(error) = Gh::new(&runner).raw(["api", "user"]) else {
