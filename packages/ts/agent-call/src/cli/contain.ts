@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 
+import { isOutside } from '../paths.js'
 import { UsageError } from './errors.js'
 
 /**
@@ -14,8 +15,7 @@ export function containedPath(root: string, path: string): string {
     throw new UsageError(`path "${path}" is absolute; spec paths must be relative to --root`)
   }
   const absolute = resolve(root, path)
-  const rel = relative(root, absolute)
-  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+  if (isOutside(root, absolute)) {
     throw new UsageError(`path "${path}" escapes --root`)
   }
   let real: string
@@ -36,8 +36,7 @@ export function containedPath(root: string, path: string): string {
     }
     return absolute
   }
-  const realRel = relative(realRoot, real)
-  if (realRel === '..' || realRel.startsWith(`..${sep}`) || isAbsolute(realRel)) {
+  if (isOutside(realRoot, real)) {
     throw new UsageError(`path "${path}" escapes --root`)
   }
   return absolute

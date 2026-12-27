@@ -1,3 +1,4 @@
+import { refuseLocked } from '../locked.js'
 import type { CapabilityNote, PlannedCall } from '../plan.js'
 import { note } from '../plan.js'
 import type { AgentCallSpec } from '../spec.js'
@@ -40,7 +41,7 @@ export interface CustomAdapterOptions extends CommandOptions {
  * An adapter for agents this package has no built-in adapter for: aider,
  * goose, anything with a one-shot CLI. Context, system prompts and schema are
  * folded into the prompt, and `permissions.mode` and `permissions.tools` are
- * noted as dropped. The `args` builder handles any other spec field, and a
+ * noted as dropped. `permissions.locked` is refused. The `args` builder handles any other spec field, and a
  * field it leaves out is not noted. `planned.argv` starts with `command` (or `[binary]`), and the
  * adapter's `command` is set to it, so `detectAgents` runs the whole prefix.
  */
@@ -51,6 +52,7 @@ export function customAdapter(options: CustomAdapterOptions): AgentAdapter {
     binary: command[0]!,
     command,
     plan(spec): PlannedCall {
+      refuseLocked(options.name, spec)
       const notes: CapabilityNote[] = []
       const effectivePrompt = buildEffectivePrompt(spec, {}, notes)
       if (spec.permissions?.mode !== undefined) {

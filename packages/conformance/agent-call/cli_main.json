@@ -1196,6 +1196,52 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "a locked spec passes strict on claude",
+          "input": {
+            "args": [
+              "run",
+              "s.yml",
+              "--dry-run",
+              "--agent",
+              "claude"
+            ],
+            "files": {
+              "s.yml": "run:\n  strict: true\n  permissions: {mode: read-only, locked: true}\n  prompt: [{text: hi}]\n"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\",\"--restricted\",\"--setting-sources\",\"\",\"--settings\",\"{\\\"permissions\\\":{\\\"blockReadsOutsideWorkingDirectories\\\":true},\\\"autoMemoryEnabled\\\":false,\\\"disableAllHooks\\\":true}\",\"--strict-mcp-config\",\"--disable-slash-commands\",\"--permission-mode\",\"dontAsk\",\"--tools\",\"Read,Grep,Glob\"]\nenv: CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD\nprompt: stdin\nnotes:\n  native permissions.locked: --restricted, with no setting sources, hooks, MCP servers or skills\n  native permissions.mode: read-only: only the tools that read files, under --permission-mode dontAsk\n  native permissions.tools: --tools\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a locked spec is a usage error on codex",
+          "input": {
+            "args": [
+              "run",
+              "s.yml",
+              "--dry-run",
+              "--agent",
+              "codex"
+            ],
+            "files": {
+              "s.yml": "run:\n  strict: true\n  permissions: {mode: read-only, locked: true}\n  prompt: [{text: hi}]\n"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: codex: permissions.locked is not supported by this agent; only claude can hold to it\n"
+          },
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

@@ -15,6 +15,7 @@ use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProc
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role, Usage};
 use crate::failure::{ClassifyOptions, FailureCause, FailureOutput};
 use crate::js::{self, as_num, as_str, get, items, try_parse_json};
+use crate::locked::refuse_locked;
 use crate::plan::{PlannedCall, ProjectFileEdit, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
 
@@ -481,6 +482,7 @@ impl AgentAdapter for CursorAdapter {
     command_methods!("cursor");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("cursor", spec)?;
         Ok(plan_cursor(&self.command, self.trust, spec))
     }
 

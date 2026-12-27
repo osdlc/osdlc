@@ -124,7 +124,8 @@ not inherit, and `inheritEnv` (default `'all'`) can be a list, so the child
 inherits only those. `BASELINE_ENV` is a frozen list of the names a CLI
 usually needs to start (`PATH`, `HOME`, `USER`, `SHELL`, locale, `TERM`, `TZ`,
 the temp directory variables and the Windows system variables). It is never
-added for you, so spread it into the list:
+added for you, so spread it into the list. An entry that ends in `*` is a
+prefix in either list, such as `LC_*` or `AWS_*`. A lone `*` is every name:
 
 ```ts
 const result = await callAgent(adapterFor('codex'), {
@@ -238,6 +239,53 @@ const planned = planCall(claudeAdapter(), {
 })
 ```
 
+### Judging text you do not trust
+
+`permissions: { mode: 'read-only', locked: true }` is for an agent that judges a
+change, a thread or a repository someone else wrote. On claude, plain
+`read-only` still loads the repository's settings, hooks and MCP servers and can
+read files outside it. A locked call:
+
+- has only the tools that read files (`Read`, `Grep`, `Glob`, or fewer with
+  `tools`), and they read only the working directory and `context.dirs`;
+- loads no user, project or local settings, and no hooks, MCP servers, plugins,
+  skills or `CLAUDE.md`. Settings that the machine's administrator manages still
+  apply;
+- denies whatever would otherwise ask.
+
+It is a security boundary, so it is refused, never approximated. `planCall`
+throws and `callAgent` rejects when the agent cannot hold to it (only claude
+can), when `mode` is not `read-only`, and when the spec sets a field that would
+loosen it: `allowTools`, another tool in `tools`, `mcp.servers`, `plugins`,
+`session.resume`, `session.continueLast` or `extraArgs`. A `context.files` entry
+outside the working directory and `context.dirs` is refused too, because the
+agent could not read it. Paths are compared by name: links are not followed and
+`~` is not expanded, so write both the same way.
+
+```ts
+const judge: AgentCallSpec = {
+  prompt: 'Does this change keep the documented behaviour? Answer yes or no.',
+  permissions: {
+    mode: 'read-only',
+    locked: true,
+    denyTools: ['Read(./.git/**)', 'Read(.env)', 'Read(.env.*)'],
+  },
+  inheritEnv: [...BASELINE_ENV, 'LC_*', 'ANTHROPIC_API_KEY'],
+}
+```
+
+The agent can read, and quote, every file in the working directory. Name the
+ones it must not with `denyTools`, as above. The lock does not check
+the environment, inherited or set in `env`, except that it turns off
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, which loads instruction files
+from `context.dirs` (trim the rest with `inheritEnv`, and mind
+`CLAUDE_*` and `ANTHROPIC_*` names), or arguments in the adapter's `command`.
+An adapter from elsewhere is held to it by `planCall` and `callAgent`, not by
+its own `plan`.
+claude still saves the session, which holds the judged text, unless
+`session.persist` is `false`. The lock needs a claude with the
+`--restricted` flag. An older one fails on the unknown option.
+
 ### Capping output
 
 `maxOutputBytes` on the spec keeps a runaway agent from filling the host's
@@ -262,7 +310,8 @@ reasons you know and keep a default branch.
 
 It rejects with a `RangeError` when `maxOutputBytes` is `0`, negative or `NaN`,
 and a `TypeError` when it is not a number. A fraction rounds up. It also
-rejects, with an `Error`, when planning throws: `templateAdapter` throws for a
+rejects, with an `Error`, when planning throws: `permissions.locked` is refused
+(see Judging text you do not trust), `templateAdapter` throws for a
 model or effort that does not fit its template, and `customAdapter` passes on
 whatever your `args` function throws. It also rejects when a plan's
 `TempFile.name` is not a plain file name (empty, or holding `/`, `\` or `..`),
@@ -344,13 +393,13 @@ run:
   agent: claude # optional; --agent overrides; falls back to setup.harness
   model: claude-sonnet-5-5
   strict: true # exit 3 instead of approximating or dropping a field
-  permissions: { mode: read-only, allowTools: [Read, Grep, Glob] }
+  permissions: { mode: read-only, locked: true }
   prompt: # parts joined in order with a blank line
     - file: .github/agents/prompts/pr-answer.md
     - text: "Answer the request about pull request {{pr}}."
     - input: request
   context:
-    - input: pr-context # needs --input pr-context=@path
+    - input: pr-context # needs --input pr-context=@path, a file in the working directory for a locked call
 ```
 
 ```sh
@@ -362,6 +411,9 @@ agent-call run spec.yml [--agent <id>] [--root <dir>] \
   current directory). Absolute paths, `..` escapes, and links that lead outside or cannot be resolved are refused, so a CI job
   can read the spec and prompts from a trusted checkout while the agent runs
   in another one. The agent's working directory is the current directory.
+- `permissions` takes `mode`, `allowTools`, `denyTools`, `tools` and `locked`. A
+  locked spec that the agent cannot hold to is a spec error, exit 2, and so is a
+  context file outside the working directory, where a locked agent cannot read it.
 - `{{name}}` in a `text:` part is replaced by the input's value. An unknown
   placeholder, or an `input:` part with no matching `--input`, is an error.
 - `--input name=@path` reads the file for prompt parts. A `context` `input:`
@@ -502,6 +554,9 @@ The support levels:
 - `dropped`: the CLI cannot express it. The field is ignored and the note says
   why.
 
+`permissions.locked` is the exception: an agent that cannot express it is an
+error, shown as `refused` below.
+
 ### Capability map
 
 | Spec field | claude | codex | antigravity | opencode |
@@ -518,6 +573,7 @@ The support levels:
 | `permissions.allowTools` | `--allowedTools` | dropped | dropped | dropped |
 | `permissions.denyTools` | `--disallowedTools` | dropped | dropped | dropped |
 | `permissions.tools` | `--tools` (`--tools ""` for `[]`) | dropped | dropped | dropped |
+| `permissions.locked` | `--restricted`, with no settings, MCP servers or skills | refused | refused | refused |
 | `context.files` | prompt preamble | prompt preamble | `@path` in prompt | `--file` |
 | `context.dirs` | `--add-dir` | `--add-dir` | `--add-dir` | dropped |
 | `context.text` | prompt preamble | prompt preamble | prompt preamble | prompt preamble |
@@ -550,6 +606,7 @@ The same rows for the other six agents:
 | `permissions.allowTools` | `--allow-tool` | `--tools` (approximated) | `--allowed-tools` | `--add-tools` (approximated) | `.cursor/cli.json` rules (approximated) | dropped |
 | `permissions.denyTools` | `--deny-tool` | `--exclude-tools` | `--exclude-tools` | `--remove-tools` (approximated) | `.cursor/cli.json` rules (approximated) | dropped |
 | `permissions.tools` | dropped | dropped | dropped | dropped | dropped | dropped |
+| `permissions.locked` | refused | refused | refused | refused | refused | refused |
 | `context.files` | prompt preamble | `@path` arguments | `@path` in prompt | prompt preamble | prompt preamble | prompt preamble |
 | `context.dirs` | `--add-dir` | dropped | `--include-directories` | dropped | `--add-dir` | `--add-dir` |
 | `context.text` | prompt preamble | prompt preamble | prompt preamble | prompt preamble | prompt preamble | prompt preamble |
@@ -623,6 +680,8 @@ format (a JSON envelope or an event stream), so metadata is captured.
   copilot, pi, qwen, droid, cursor and deepseek read the prompt from stdin.
   qwen's system prompts are argv. copilot, qwen,
   cursor and deepseek read MCP config from a temp file.
+- `permissions.mode: 'read-only'` is not enough over a repository you do not
+  trust. Use `permissions.locked` with it; see Judging text you do not trust.
 - Not every posture is a sandbox. pi never asks before a tool call and has no
   sandbox: its modes only choose which tools are enabled, and MCP tools stay
   enabled unless denied. droid's `--auto` levels and copilot's tool rules
@@ -697,7 +756,10 @@ This package is the reference for their shared conformance suite,
 
 The live smoke tests make real, cheap agent calls against whichever CLIs are
 installed: `pnpm run test:live`. They are skipped unless `AGENT_CALL_LIVE=1`
-is set, which that script does.
+is set, which that script does. One of them, `tests/live-locked.test.ts`, checks
+`permissions.locked` on the installed claude over a repository that tries to
+break out of it. It uses a local server in place of the model, so it costs
+nothing.
 
 Verified against: claude 2.x, codex and opencode 1.x (live). The
 antigravity mappings are built from the CLI's documentation and tested against

@@ -14,7 +14,7 @@ also converted into one conversation model, `agent-conversation/1`.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-call`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-call),
-and shares its minor version, 0.19. That package's README is the full guide to
+and shares its minor version, 0.20. That package's README is the full guide to
 the call spec, the capability map per CLI and the security rules; they hold here
 too. Every type serializes with the TypeScript field names, so a spec, a planned call, a
 result or a conversation passes between the two as JSON. A shared
@@ -31,7 +31,7 @@ named `agent-call`.
 cargo add osdlc-agent-call
 ```
 
-The crate is not on crates.io yet; until it is, depend on it by path or git.
+Until its first release on crates.io, depend on it by path or git.
 
 ### Cargo features
 
@@ -40,7 +40,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
   and `serde_yaml`. A library user can leave both out:
 
   ```toml
-  osdlc-agent-call = { version = "0.19", default-features = false }
+  osdlc-agent-call = { version = "0.20", default-features = false }
   ```
 
 ## Quick start
@@ -97,6 +97,68 @@ agent.
 
 A callback that panics is caught: it is not called again for that run, and
 the run carries on.
+
+### Judging text you do not trust
+
+`locked` holds a read-only call to a posture that is safe over a repository
+someone else wrote. The agent has only the tools that read files, inside the
+working directory, and loads no settings, hooks, MCP servers, plugins or skills.
+Only claude can hold to it. Every other agent, and every field that would loosen
+it, is a `PlanError::LockedRefused`. The TypeScript README has the full rules,
+under the same heading.
+
+```rust
+use osdlc_agent_call::{
+    AgentCallSpec, AgentName, BASELINE_ENV, CommandOptions, InheritEnv, PermissionMode,
+    PermissionSpec, adapter_for, plan_call,
+};
+
+let judge = AgentCallSpec {
+    permissions: Some(PermissionSpec {
+        mode: Some(PermissionMode::ReadOnly),
+        locked: Some(true),
+        deny_tools: Some(vec!["Read(./.git/**)".into(), "Read(.env)".into()]),
+        ..PermissionSpec::default()
+    }),
+    // `LC_*` is a prefix: every name that starts with `LC_`.
+    inherit_env: Some(InheritEnv::only(
+        BASELINE_ENV.iter().copied().chain(["LC_*", "ANTHROPIC_API_KEY"]),
+    )),
+    ..AgentCallSpec::new("Does this change keep the documented behaviour?")
+};
+let claude = adapter_for(AgentName::Claude, CommandOptions::default());
+assert!(plan_call(claude.as_ref(), &judge)?.argv.contains(&"--restricted".to_string()));
+let codex = adapter_for(AgentName::Codex, CommandOptions::default());
+assert!(plan_call(codex.as_ref(), &judge).is_err());
+# Ok::<(), osdlc_agent_call::PlanError>(())
+```
+
+### Your own runner
+
+`CallOptions::runner` takes a `command_seam::CommandRunner`, for a host that
+starts every process through its own, or a test that starts none. `call_agent`
+still plans, writes the temp files, builds the environment and reads the output.
+The runner gets the whole command line, with the binary as an absolute path, so
+it must not be bound to a binary as `SpawnRunner` is.
+
+```rust
+use command_seam::{CommandResult, testing::FakeRunner};
+use osdlc_agent_call::{AgentCallSpec, CallOptions, CommandOptions, call_agent, claude_adapter};
+
+let runner = FakeRunner::from_fn(|argv, _options| {
+    assert_eq!(argv[0], "/opt/claude");
+    Some(CommandResult::exited(0).stdout(r#"{"result":"pong"}"#))
+});
+// A binary given as a path is not looked up, so the test needs no claude.
+let claude = claude_adapter(CommandOptions::binary("/opt/claude"));
+let options = CallOptions { runner: Some(&runner), ..CallOptions::default() };
+let result = call_agent(&claude, &AgentCallSpec::new("ping"), options)?;
+assert_eq!(result.text, "pong");
+# Ok::<(), osdlc_agent_call::CallAgentError>(())
+```
+
+A runner with no `run_observed` of its own gives `on_output` each stream once,
+when the run ends, and `cancel` does not reach a run in progress.
 
 ### Command line
 
@@ -188,6 +250,7 @@ unix.
   and the host's time zone.
 - `CancelToken` and `CallOptions::groups` in place of an `AbortSignal` and the
   global group registry.
+- `CallOptions::runner`: a call on the caller's own `CommandRunner`.
 - `AgentResult` dereferences to its `ParsedOutput`, so `result.text` works
   as the flattened TypeScript object does.
 
