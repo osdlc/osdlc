@@ -39,7 +39,7 @@
 //! 3. when it sends an `Origin`, match the `Host` authority
 //!    ([`web_access::origin_matches_host`], or
 //!    [`web_access::origin_matches_public_host`] for a
-//!    [`web_access::PublicHost`] request), else 403. The guard lets a desktop
+//!    [`web_access::PublicHost`] or [`web_access::OverTls`] request), else 403. The guard lets a desktop
 //!    webview's own origin upgrade and does not check a plain GET; this keeps
 //!    every terminal request same-origin.
 //!
@@ -199,16 +199,17 @@ fn check_guarded(admit: &Admit, req: &Request) -> Result<(), &'static str> {
     if !admit(context, grant) {
         return Err("not permitted to use the terminal");
     }
-    // The guard marks a request whose Host is a public name; the proxy forwards
-    // that Host without a port, so its https Origin is on 443.
-    let public = req.extensions().get::<web_access::PublicHost>().is_some();
+    // The guard marks a request whose Host is a public name, and one it serves
+    // over TLS. For both the page is https, and a Host without a port is on 443.
+    let https = req.extensions().get::<web_access::PublicHost>().is_some()
+        || req.extensions().get::<web_access::OverTls>().is_some();
     if let Some(origin) = req.headers().get(header::ORIGIN) {
         let host = req
             .headers()
             .get(header::HOST)
             .and_then(|h| h.to_str().ok());
         let same = origin.to_str().ok().zip(host).is_some_and(|(o, h)| {
-            if public {
+            if https {
                 web_access::origin_matches_public_host(o, h)
             } else {
                 web_access::origin_matches_host(o, h)

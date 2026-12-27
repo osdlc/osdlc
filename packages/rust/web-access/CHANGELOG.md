@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Changed
+
+- **Breaking:** `ServeOptions` has a new public field, `tls`. A struct literal
+  that names every field needs `tls: None`, or `..Default::default()`.
+
+### Added
+
+- The guard limits wrong tokens per peer address. After ten in a minute it
+  answers a wrong token from that address with 429 and `Retry-After` for 30
+  seconds, then for twice as long each time, up to 15 minutes. A valid token
+  always passes. Attempts refused with 429 are not reported to `on_denied`.
+- `ServeOptions::tls` and `Tls::from_pem`, with the new `tls` feature: `serve`
+  speaks HTTPS with the app's certificate. Links are then `https://`, the share
+  cookies carry `Secure`, and an `Origin` must be `https://`. Requests carry
+  `OverTls`, on which a handler checks the `Origin` with
+  `origin_matches_public_host`. Experimental.
+- Paired devices, each with a token of its own that can be revoked alone:
+  `SharingRuntime::pair_device`, `revoke_device` and `devices`. The file holds
+  hashes, not tokens. Experimental.
+- The README says how to serve over HTTPS without a certificate of your own,
+  through Tailscale Serve.
+
+### Removed
+
+- **Breaking:** `Tokens::with_label`, which was experimental. Nothing read the
+  label. To name a device, pair it with `SharingRuntime::pair_device`.
+
 ## [0.6.3](https://github.com/osdlc/osdlc/compare/web-access/v0.6.2...web-access/v0.6.3) - 2026-12-25
 
 ### Other

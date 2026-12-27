@@ -32,23 +32,24 @@ Each entry has a `state`. A decision is `proposed`, `accepted` or
 - [D-05](decisions/D-05-host-and-origin-checks.md): Host and Origin checks
 - [D-06](decisions/D-06-platforms-runtimes-and-licence.md): Platforms,
   runtimes and licence
+- [D-07](decisions/D-07-paired-devices.md): Paired devices
 
 ## Open tasks
 
-- [T-01](tasks/T-01-encrypted-transport.md): Serve over an encrypted
-  connection
-- [T-02](tasks/T-02-per-device-tokens.md): Per-device tokens that can be
-  revoked
 - [T-04](tasks/T-04-session-cookie.md): A per-browser session in the cookie,
   not the token
 - [T-05](tasks/T-05-serve-and-runtime-edge-cases.md): Edge cases in `serve`
   and the sharing runtime
 - [T-06](tasks/T-06-guard-edge-cases.md): Edge cases in the guard
 - [T-07](tasks/T-07-token-file-hardening.md): Harden the token files
-- [T-08](tasks/T-08-limit-failed-token-attempts.md): Limit failed token
-  attempts
 
 ## Done tasks
 
+- [T-01](tasks/T-01-encrypted-transport.md): Serve over an encrypted
+  connection
+- [T-02](tasks/T-02-per-device-tokens.md): Per-device tokens that can be
+  revoked
 - [T-03](tasks/T-03-end-connections-when-a-grant-is-withdrawn.md): End open
   connections when a grant is withdrawn
+- [T-08](tasks/T-08-limit-failed-token-attempts.md): Limit failed token
+  attempts
