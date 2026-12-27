@@ -57,9 +57,9 @@ impl Steps for Disk {}
 static SWAPPING: Mutex<()> = Mutex::new(());
 
 /// How long a turn waits for another process. A turn takes well under a
-/// millisecond, so only a program that locks the folder for its own reasons
-/// takes longer, and a save does not wait for that.
-const LONGEST_WAIT: Duration = Duration::from_secs(2);
+/// millisecond, so only a program that locks the folder for its own reasons, or
+/// one that was stopped in its turn, takes longer. A save does not wait for that.
+const LONGEST_WAIT: Duration = Duration::from_secs(1);
 
 /// A turn, for as long as it lives.
 struct Turn {
@@ -72,24 +72,27 @@ struct Turn {
 /// cannot be locked (Windows, some network drives), only this process takes
 /// turns.
 fn take_turns(path: &Path) -> Turn {
-    let process = SWAPPING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let folder = fs::File::open(parent_dir(path)).ok().filter(|dir| {
-        let start = Instant::now();
-        loop {
-            match dir.try_lock() {
-                Ok(()) => return true,
-                Err(TryLockError::WouldBlock) if start.elapsed() < LONGEST_WAIT => {
-                    std::thread::sleep(Duration::from_micros(200));
-                }
-                Err(_) => return false,
+    let mut folder = fs::File::open(parent_dir(path)).ok();
+    let start = Instant::now();
+    loop {
+        let process = SWAPPING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match folder.as_ref().map(fs::File::try_lock) {
+            Some(Err(TryLockError::WouldBlock)) if start.elapsed() < LONGEST_WAIT => {
+                // Without the process's lock, so that writers in other folders
+                // go on.
+                drop(process);
+                std::thread::sleep(Duration::from_micros(200));
+                continue;
             }
+            Some(Err(_)) => folder = None,
+            Some(Ok(())) | None => {}
         }
-    });
-    Turn {
-        _process: process,
-        _folder: folder,
+        return Turn {
+            _process: process,
+            _folder: folder,
+        };
     }
 }
 
@@ -405,11 +408,14 @@ pub(crate) fn guarantee_at(steps: &dyn Steps, dir: &Path) -> Result<WriteIfGuara
     let new = temp_beside(&name, b"new", false, None).map_err(io)?;
     let target = temp_beside(&name, b"old", false, None).map_err(io)?;
     match steps.swap(new.path(), target.path()).map_err(io)? {
-        Swap::Done(old) => {
+        // The old file must have come out: a driver can ignore the flag.
+        Swap::Done(old) if read(&old).map_err(io)?.is_some() => {
             discard(&old);
             Ok(WriteIfGuarantee::SwapThenCheck)
         }
-        Swap::Unsupported | Swap::Stranded(_) => Ok(WriteIfGuarantee::CheckThenReplace),
+        Swap::Done(_) | Swap::Unsupported | Swap::Stranded(_) => {
+            Ok(WriteIfGuarantee::CheckThenReplace)
+        }
     }
 }
 
@@ -711,7 +717,9 @@ mod tests {
     #[cfg(unix)]
     const COUNT_IN: &str = "VFS_SEAM_TEST_COUNT_IN";
 
-    /// Adds one, twenty times, and tries again after each conflict.
+    /// Not a test of its own: the next test runs this binary four times with
+    /// only this in it. Adds one, twenty times, and tries again after each
+    /// conflict.
     #[cfg(unix)]
     #[test]
     fn one_of_the_writing_processes() {
