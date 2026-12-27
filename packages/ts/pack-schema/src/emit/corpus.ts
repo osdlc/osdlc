@@ -283,7 +283,7 @@ function readme(
     '- `x-abstract: true`: the profile holds no records of the type. A corpus that uses the type does.',
     `- ${refLine}`,
     '- `additionalProperties: false` when the kind is strict. A key of a pack the schema does not know, `<pack>.<prop>`, still passes, as in the pack.',
-    "- the pack's rules, as far as JSON Schema holds them: `if`/`then`, and `contains`. A rule there sees a value as written, before defaults.",
+    "- the pack's rules, as far as JSON Schema holds them: `if`/`then`, and `contains`. Where a value leaves out a property that has a default in the pack, a rule reads the default.",
     '',
     'It leaves out what corpus-schema does not check: defaults, descriptions, relations and their inverses, augments, and body sections. The pack holds those.',
     '',

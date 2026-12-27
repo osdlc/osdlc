@@ -22,7 +22,7 @@ import {
   type SchemaError,
   type Spec,
 } from './pack.ts'
-import { ruleOf } from './rules.ts'
+import { evaluateRule, ruleMessage, ruleOf } from './rules.ts'
 import { checkValue, type Issue } from './validate.ts'
 import { regex } from './values.ts'
 import { idInner, idPattern } from './wikilink.ts'
@@ -362,7 +362,22 @@ function misfits(ir: Ir, rule: Rule, prop: Prop): string[] {
       out.push(`its spec is a ${want}, but '${body.prop}' is a ${have}; it can never hold`)
   }
   if (kind === 'contains' && baseOf(ir, prop) !== 'list') out.push(`'${body.prop}' is not a list`)
+  else if (kind === 'contains' && prop.default !== undefined) {
+    // Every value that leaves the prop out would fail the rule.
+    const why = containsIssue(rule, prop.default, body.prop)
+    if (why) out.push(`the default of '${body.prop}' fails it: ${why}`)
+  }
   return out
+}
+
+/** Why a `contains` rule fails `value`, if it does. An invalid pattern is reported on its own. */
+function containsIssue(rule: Rule, value: unknown, prop: string): string | undefined {
+  try {
+    const failure = evaluateRule<Issue>(rule, { [prop]: value }, () => undefined)
+    return failure && ruleMessage(failure)
+  } catch {
+    return undefined
+  }
 }
 
 /** The base a spec's constraints apply to. */

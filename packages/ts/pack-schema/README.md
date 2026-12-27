@@ -243,8 +243,9 @@ pack the reader has.
 Each rule names one property. `where` maps properties to a value or a list of values (any of them);
 all must hold. `allowedWhen`, `forbiddenWhen` and `matchesWhen` test whether a property is present,
 so they may not name one with a default; a `matchesWhen` spec must be the same shape of value as the
-property it narrows, and `contains` needs a list. This holds for an inherited rule too. When a record
-or kind declares the property again, or takes it from another base, the rule must still fit it.
+property it narrows. `contains` needs a list, and the property's default, if it has one, must hold the
+rule. This holds for an inherited rule too. When a record or kind declares the property again, or takes
+it from another base, the rule must still fit it.
 
 | Rule            | Keys                                           | Fails when                                                                    |
 | --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -398,9 +399,8 @@ first in declared order. Each issue is `{ path, message, rule }`: `path` is a JS
 the constraint that failed (`required`, `pattern`, `contains`, … or `kind` for an unknown kind).
 
 The emitted JSON Schema accepts the same values (`tests/cases.ts` runs every case through both, the
-schema through ajv), with one difference: rules there see the value as written, while the
-validator's rules see it after defaults. A property with a default is never in the schema's
-`required`.
+schema through ajv). A property with a default is never in the schema's `required`, and its rules read
+the default of a property that a value leaves out, as the validator's do.
 
 `evaluateRule(rule, value, test)` is the one evaluation of a rule; the validator and the zod emitter
 call it and differ only in their wording (`ruleMessage` is the validator's) and in how `test` checks
@@ -525,7 +525,6 @@ workflow, which reports but does not block.
 
 | Gap                                                                                   | Why it waits                                                  |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `where` rules over defaulted props: the validator sees defaults, JSON Schema does not | a known trap, described above; revisited with model checking  |
 | `types.ts` writes required packs' types inline                                        | revisited when values pass across packs                       |
 
 Also not here: pack packages themselves, Markdown body checks, migrations and a query engine.

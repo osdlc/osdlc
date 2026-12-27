@@ -101,29 +101,34 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
   function record(r: RecordDef): JsonSchema {
     const props = Object.entries(r.props)
     const required = props.filter(([, p]) => p.required && p.default === undefined).map(([k]) => k)
+    // A prop its default fills is always given, so nothing requires it.
+    const rules = r.rules.filter(
+      (x) => !('requiredWhen' in x) || r.props[x.requiredWhen.prop]?.default === undefined,
+    )
     return {
       ...describe(r.description),
       type: 'object',
       properties: Object.fromEntries(props.map(([k, p]) => [k, prop(p)])),
       ...(required.length && { required }),
       ...(r.strict && { patternProperties: foreign, additionalProperties: false }),
-      ...(r.rules.length && { allOf: r.rules.map((x) => rule(x, r)) }),
+      ...(rules.length && { allOf: rules.map((x) => rule(x, r)) }),
     }
   }
 
   function rule(r: Rule, of: RecordDef): JsonSchema {
+    const when = (where: Where) => whereSchema(where, of)
     if ('requiredWhen' in r)
-      return { if: whereSchema(r.requiredWhen.where), then: { required: [r.requiredWhen.prop] } }
+      return { if: when(r.requiredWhen.where), then: { required: [r.requiredWhen.prop] } }
     if ('allowedWhen' in r)
-      return { if: { required: [r.allowedWhen.prop] }, then: whereSchema(r.allowedWhen.where) }
+      return { if: { required: [r.allowedWhen.prop] }, then: when(r.allowedWhen.where) }
     if ('forbiddenWhen' in r)
       return {
-        if: whereSchema(r.forbiddenWhen.where),
+        if: when(r.forbiddenWhen.where),
         then: { not: { required: [r.forbiddenWhen.prop] } },
       }
     if ('matchesWhen' in r)
       return {
-        if: whereSchema(r.matchesWhen.where),
+        if: when(r.matchesWhen.where),
         then: { properties: { [r.matchesWhen.prop]: spec(r.matchesWhen.spec) } },
       }
     const { prop, pattern, min = 1, max } = r.contains
@@ -146,10 +151,18 @@ export function emitJsonSchema(ir: Ir, kind: string, options: JsonSchemaOptions 
   }
 }
 
-/** The `if` that holds when every property of `where` has its value. */
-const whereSchema = (where: Where): JsonSchema => ({
-  properties: Object.fromEntries(
-    Object.entries(where).map(([k, v]) => [k, Array.isArray(v) ? { enum: v } : { const: v }]),
-  ),
-  required: Object.keys(where),
-})
+/**
+ * The `if` that holds when every property of `where` has its value. A property left out has its
+ * default, as in the validator, so it may be absent when the default is one of the values.
+ */
+const whereSchema = (where: Where, { props }: RecordDef): JsonSchema => {
+  const required = Object.entries(where).flatMap(([k, v]) =>
+    ([v].flat() as unknown[]).includes(props[k]?.default) ? [] : [k],
+  )
+  return {
+    properties: Object.fromEntries(
+      Object.entries(where).map(([k, v]) => [k, Array.isArray(v) ? { enum: v } : { const: v }]),
+    ),
+    ...(required.length && { required }),
+  }
+}
