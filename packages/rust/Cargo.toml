@@ -77,6 +77,8 @@ hyper-util = { version = "0.1.10", default-features = false, features = ["tokio"
 # in the order a config file writes them. 2.14 is the floor agent-router already sets, so the
 # minimal-versions job resolves one indexmap.
 indexmap = { version = "2.14", features = ["serde"] }
+# agent-observe looks up its secret rules' keywords with it. `regex` depends on it already.
+aho-corasick = "1.1"
 # web-access lists the host's interfaces for its Host allowlist.
 if-addrs = "0.13"
 # osdlc-agent-call reads rate-limit reset times named in an IANA zone ("resets 3pm
