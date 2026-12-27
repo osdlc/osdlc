@@ -16,7 +16,9 @@ returns findings, each with a finding id, a level and a line number.
   checks a document against it. `validate` does not fail on a bad document; it
   returns the findings, sorted by line.
 - A contract can also be built in code with `Contract` and the builders
-  `section`, `sections`, `optional`, `one_of`, `any_order`, `gap` and `rule`.
+  `section`, `sections`, `optional`, `one_of`, `any_order`, `gap` and `rule`,
+  and the shorthands `LENIENT`, `STRICT`, `lenient_body`, `strict_body`,
+  `optional_section` and `optional_section_with`.
   `any_order` (an `anyOrder:` node in YAML) declares sections that fill one
   position in any order among themselves, each at most once; a repeat is
   `structure/duplicate-section`. Like the TypeScript `anyOrder()`, which
@@ -47,6 +49,11 @@ returns findings, each with a finding id, a level and a line number.
   block except a heading, a paragraph that is only a `^id` (its id binds to
   the block before it or the section) and a link reference definition (see
   [Parity with the TypeScript package](#parity-with-the-typescript-package)).
+- The tree has read helpers: find a section by name, map a line to its
+  section, list a section's body lines, its blocks of one kind, the lines of
+  code and table rows, and a table's cells as written. Findings have views:
+  a location, a one-line format, a filter by area or id, counts by level,
+  and `ContractError` to return them as an error.
 - `select` picks part of a note the way an Obsidian link fragment does:
   `#Heading`, `#Parent#Child` and `#^block-id`.
 - The crate never changes the documents it checks.
@@ -71,7 +78,7 @@ cargo add markdown-contract
   `default-features = false` for `wasm32-unknown-unknown`:
 
   ```toml
-  markdown-contract = { version = "0.10", default-features = false }
+  markdown-contract = { version = "0.11", default-features = false }
   ```
 
 ## Quick start
@@ -112,6 +119,56 @@ assert!(findings.iter().all(|f| f.level == FindingLevel::Error));
 
 `examples/validate.rs` is the same program with printed output. Run it with
 `cargo run --example validate`.
+
+### Shorthands
+
+`LENIENT` (any order, undeclared sections allowed) and `STRICT` (declared
+order, no undeclared sections) are the two usual `LevelOpts`.
+`lenient_body(specs)` and `strict_body(specs)` are `sections` with one of
+them, and `optional_section(name)` is `optional(section(name))`:
+
+```rust
+use markdown_contract::{Contract, optional_section, section, strict_body, validate};
+
+let contract = Contract::new().body(strict_body(vec![section("Goal"), optional_section("Notes")]));
+let findings = validate("## Goal\n\n## Extra\n", &contract, "task.md");
+assert_eq!(findings[0].id, "structure/section-unknown");
+```
+
+## Findings
+
+`validate` returns a `Vec<Finding>`. `Finding::format` writes one as a
+line. `FindingStyle::Full`, which `Display` also gives, writes
+`[<id>] (<location>): <message>`, the location being `line <n>`, or `<root>`
+for a finding with no line. `FindingStyle::Line` writes
+`[<id>] (line <n>): <message>`, without ` (line <n>)` when there is no line.
+`Finding::location` gives the location alone, with the path first when
+`LocationOpts::with_path` is set.
+`filter_findings` keeps the findings of one area (`frontmatter` keeps
+`frontmatter/*`) or a list of ids, `has_errors` says whether any is
+error-level and `count_by_level` counts each level. `ContractError` carries
+error findings as a `std::error::Error`, for a caller that returns a
+`Result`:
+
+```rust
+use markdown_contract::{
+    ContractError, FindingFilter, FindingStyle, count_by_level, filter_findings, has_errors,
+    load_contract, validate,
+};
+
+let contract = load_contract("mcVersion: 2\nkind: contract\nbody:\n  sections:\n    - section: Goal\n")?;
+let findings = validate("## Notes\n", &contract, "task.md");
+
+assert_eq!(findings[0].format(FindingStyle::Line), "[structure/section-missing]: required section \u{2018}Goal\u{2019} is missing");
+let structure = filter_findings(&findings, FindingFilter { area: Some("structure"), ..FindingFilter::default() });
+assert_eq!(structure.len(), 1);
+assert_eq!(count_by_level(&findings).error, 1);
+
+let result: Result<(), ContractError> =
+    if has_errors(&findings) { Err(ContractError::new(findings)) } else { Ok(()) };
+assert_eq!(result.unwrap_err().to_string(), "contract validation failed with 1 finding(s)");
+# Ok::<(), markdown_contract::DeclarativeError>(())
+```
 
 ## Selecting part of a note
 
@@ -180,24 +237,69 @@ let section = &tree.root.sections[0];
 assert!(tree.body[section.range.clone()].starts_with("## Log\n"));
 ```
 
+### Read helpers
+
+`SectionNode` and `DocTree` have the TypeScript package's read helpers as
+methods. Lines are 1-based and count lines of `DocTree::source`.
+
+- `find_section(names, FindSectionOpts { depth, ignore_case })`: the first
+  section in `sections` with one of the names. `sections_at(depth)` lists
+  the sections at one depth, and `section_for_line(line, depth)` gives the
+  section a line is in, such as a finding's.
+- `section_spans(line_count, depth)`: each section's body lines as a
+  `SectionSpan`, from the line after its heading to the line before the next
+  one at that depth. `line_count` is `tree.source.split('\n').count()`.
+- `blocks_of_kind(kind, recursive)`: the blocks whose `kind_name()` is
+  `kind`, with the subsections' after them when `recursive` is set.
+  `block_by_id(id)` gives the block bound to a `^id`.
+- `table_row_lines()` and `DocTree::code_block_lines()`, for a scan of the raw
+  lines. The first gives the header and data row lines of the tables directly
+  under a heading, in the section and those below it, but not of a table in a
+  list or block quote. The second gives the lines of every code block, nested
+  ones included.
+- `BlockNode::raw_table_rows(source, pad)` and `raw_table_row(source, i)`:
+  a table's cells split from its source lines again, so inline markup such
+  as backticks stays. `\|` stays in its cell. `TablePad` pads short rows.
+
+```rust
+use markdown_contract::{FindSectionOpts, TablePad, parse_document};
+
+let source = "# Tools\n\n## Commands\n\n| Name | Run |\n| ---- | --- |\n| build | `pnpm build` |\n| test |\n\n## Notes\n";
+let tree = parse_document(source);
+let commands = tree.root.find_section(&["commands"], FindSectionOpts { depth: Some(2), ignore_case: true }).unwrap();
+let table = commands.blocks_of_kind("table", false)[0];
+
+let raw = table.raw_table_rows(&tree.source, Some(TablePad::Header)).unwrap();
+assert_eq!(raw.rows, [vec!["build", "`pnpm build`"], vec!["test", ""]]);
+assert_eq!(table.raw_table_row(&tree.source, 1).unwrap(), ["test"]);
+assert_eq!(tree.root.section_for_line(7, None).map(|s| s.name.as_str()), Some("Commands"));
+assert_eq!(tree.root.table_row_lines().into_iter().collect::<Vec<_>>(), [5, 7, 8]);
+```
+
 ## Parity with the TypeScript package
 
 Both packages run one conformance suite,
 `packages/conformance/markdown-contract/suite.json` in the
-[osdlc/osdlc](https://github.com/osdlc/osdlc) repository. Each case gives a
-YAML contract and a document. This crate's `tests/conformance.rs` loads the
-contract, validates the document and compares the findings with the expected
-ones. The TypeScript package writes the expected findings, and for each
-finding the crate must give the same:
+[osdlc/osdlc](https://github.com/osdlc/osdlc) repository, and the
+TypeScript package writes every expected value. This crate's
+`tests/conformance.rs` runs each case. In its `validate` section a case gives
+a YAML contract and a document; the crate loads the contract, validates the
+document, and for each finding must give the same:
 
 - the number of findings;
 - each finding id, in order;
 - the level, the line, the section and the hint.
 
-That is the whole claim. Message text, columns, `fix` edits and findings on
-documents outside the suite are not checked. Fixtures that need custom `rule`
-or `docRule` functions cannot be written in YAML, so they stay in the
-TypeScript package's tests and the crate has no case for them.
+Message text, columns, `fix` edits and findings on documents outside the
+suite are not checked. Fixtures that need custom `rule` or `docRule`
+functions cannot be written in YAML, so they stay in the TypeScript package's
+tests and the crate has no case for them.
+
+The other sections check the read helpers, the finding views and `select`
+the same way: each gives a document, a finding or a note body, and the crate
+must give the same sections, blocks, lines, cells, text and ranges. The
+presets and `ContractError` have no cases; each package's own tests check
+them. That is the whole claim.
 
 The crate and the package share a major and minor version, and a crate
 release is checked against the suite the package of that minor version
@@ -263,6 +365,25 @@ there is a host, but not whether the host and port are valid.
 - A table row has as many cells as the table has columns: comrak fills a short
   row with empty cells and drops extra ones, where the TypeScript package
   gives the cells the row has.
+- Every section and block carries its byte range in the body, and
+  `DocTree` selects by heading or `^id` through its methods
+  `section_by_heading_path`, `section_by_selector` and
+  `block_range_by_id`. The TypeScript tree has no ranges, and there a
+  caller passes `tree.body` to the `select*` functions.
+- Some shared helpers take another shape. The read helpers are methods on
+  `SectionNode`, `DocTree` and `BlockNode`, where the TypeScript package has
+  functions. `blocks_of_kind` returns `&BlockNode`, where the TypeScript
+  type narrows to the kind. `raw_table_row` and `raw_table_rows` take the
+  source as one string, where the TypeScript ones also take its lines.
+  `optional_section` takes one name, as `section` does, and
+  `optional_section_with` its options, where the TypeScript `optionalSection`
+  takes a name or a list of names and optional options. `select`'s ranges
+  are byte offsets, where the TypeScript ones are UTF-16 offsets. With no
+  `read`, `ContractError` is a value a caller builds from the findings.
+- comrak and the TypeScript package's parser read a few unusual inputs
+  differently, and the tree and its read helpers follow the parser. For example,
+  an ordered list that does not start at 1, right after indented code, is a
+  list here and a paragraph there.
 - No block for a link reference definition (`[x]: https://example.com`).
   comrak resolves the definition while it parses and keeps no node for it,
   so the TypeScript package's `definition` block has no counterpart. Nothing
