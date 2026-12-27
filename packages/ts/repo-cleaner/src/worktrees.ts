@@ -36,6 +36,7 @@ import {
   type ProcessProbe,
 } from './processes.ts'
 import {
+  headReflogDigest,
   inspectSubmodules,
   missingSubmodulesNote,
   missingSubmodulesPhrase,
@@ -531,6 +532,8 @@ function judgeWorktree(opts: {
   // worktree has no checkout to ask, and its git dir may still hold
   // submodule history that removing it would delete.
   const gitDir = opts.gitDirOf(path)
+  // Before the reads below, so that a HEAD that moves during them shows later.
+  if (onDisk) evidence.headReflog = readHeadReflog(gitDir)
   const submodules = inspectSubmodules(git, path, { gitDir })
   const submoduleDirty = submodules.dirty.reduce((n, s) => n + s.dirtyFiles, 0)
   if (submodules.submodules.length > 0) {
@@ -1039,6 +1042,15 @@ function headLog(gitDir: string): string[] | null {
       .filter((line) => line !== '')
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : null
+  }
+}
+
+/** The {@link headReflogDigest} of `gitDir`; null when it cannot be read. */
+export function readHeadReflog(gitDir: string | null): string | null {
+  try {
+    return gitDir === null ? null : headReflogDigest(gitDir)
+  } catch {
+    return null
   }
 }
 

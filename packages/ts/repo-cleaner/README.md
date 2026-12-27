@@ -713,9 +713,11 @@ the work:
 
 A worktree whose uncommitted files were archived is not removed when its files,
 its index or its HEAD changed since, or when a new file that the snapshot leaves
-out is there. A file, a stash, or a commit on HEAD or a local branch that came
-into a submodule needs `discard-changes` or `abandon-unmerged` by name. Both are
-checked after the worktree's size is measured, right before the remove.
+out is there. A file, a stash or a commit that came into a submodule needs
+`discard-changes` or `abandon-unmerged` by name. Both are checked after the
+worktree's size is measured, right before the remove, the worktree's own files
+last. A file saved while `git worktree remove` deletes the folder is not seen,
+and can go with it.
 
 An unattended run should not grant `discard-archived`.
 
@@ -1160,7 +1162,9 @@ could not be told, which is held the same way. Two cases are not looked for: a
 worktree that is on a branch now, whose HEAD reflog may hold commits made while
 it was detached (after a rebase or an amend it nearly always holds some, so
 every used worktree would be held), and a commit that only a `refs/worktree/`
-ref holds. A dirty one stays `review` with
+ref holds. A HEAD that moves after the worktree was judged does stop its delete,
+on a branch too and also when it is back where it was. `evidence.headReflog`, a
+digest of the HEAD reflog, tells: it is another one then. A dirty one stays `review` with
 `discard-changes`; a lock or a running process still blocks it.
 
 A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert left
@@ -1218,7 +1222,7 @@ submodules too.
 
 | Found in a submodule | Effect on the worktree row |
 | --- | --- |
-| Commits on HEAD or a local branch that no remote-tracking ref holds, or a stash | `review`, carries `abandon-unmerged`; the reason names each submodule and what it holds |
+| Commits that no remote-tracking ref holds, but a local branch, a tag or any other ref does, or HEAD in the submodule or in a worktree linked to it; or a stash | `review`, carries `abandon-unmerged`; the reason names each submodule and what it holds |
 | Modified, staged or untracked files, or any file in the directory of one that is not checked out | `review`, carries `discard-changes`; `evidence.submoduleDirtyFiles` counts them |
 | Skip-worktree or assume-unchanged files, nested repositories | `hidden-index-flags`, `nested-repository`, with the submodule's path in front |
 | A git call that failed, a directory that could not be read, or a left-over git dir that is damaged: its `HEAD` or `objects` are gone, or a branch or the stash is, while its reflog is there | `submodule-unreadable` blocker |
@@ -1229,9 +1233,12 @@ and when it is `delete` its command is `git worktree remove --force`
 remove, `clean` checks the worktree's own files and every submodule again,
 since git will not, and refuses the step if it would lose anything not allowed. Before any
 other remove it checks the submodules, nested repositories and index flags, which git does not
-look at either. A submodule's
+look at either. It also refuses when HEAD of a submodule, or of a worktree
+linked to one, has moved since the row was judged, unless `abandon-unmerged` is
+allowed by name: a commit made in between may be in no ref. A submodule's
 state is part of the plan fingerprint, so a submodule that moved since the plan
-drops the row first.
+drops the row first. Commits that HEAD of a submodule had left before the row
+was judged, and no ref holds, are not looked for.
 
 A worktree added without `--recurse-submodules` has an empty directory for
 each submodule. Once that directory is removed, `git status` shows
@@ -1260,7 +1267,10 @@ A run never drops the record of a gone worktree it did not select.
 Commits count as pushed only when a remote-tracking ref of the submodule holds
 them. A superproject that records a submodule commit reachable from no branch
 on the submodule's remote (fetched by sha, or on a branch since deleted) carries
-`abandon-unmerged` until a fetch brings it under one.
+`abandon-unmerged` until a fetch brings it under one. So does a submodule with a
+tag on such a commit, as a release made beside the default branch has: git does
+not record whether a tag was fetched or made here. In the submodule,
+`git log --exclude=refs/stash --all --not --remotes` lists the commits that count.
 
 ### Patch equivalence
 
@@ -1436,8 +1446,8 @@ reason, so a free-form reason such as `keep, build running` always blocks.
   step fails, and the steps that depend on it are skipped. So does a remove
   when a git operation such as a rebase was begun in the worktree since, when a
   detached worktree's HEAD is no longer the commit it was judged at or was at
-  new commits in between, or when a worktree that was on a branch is detached
-  now. A row dropped at the re-sweep touches nothing;
+  new commits in between, or when the HEAD of a worktree that was on a branch
+  has moved at all. A row dropped at the re-sweep touches nothing;
   a step that fails at the unlock leaves the lock in place. `staleLock` is part
   of a worktree row's fingerprint, so a lock taken after the plan was written
   drops the row too.
@@ -1522,7 +1532,7 @@ a failed fetch costs the whole repository.
 | `gh` / `glab` does not answer: 15 seconds for `--version` or `auth status`, 60 for any other call | It is stopped. The first reads as not signed in, or cannot reach the host; the second as a listing that failed, whose reason says it timed out. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
-| `git fetch` | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
+| `git fetch` (of the repository alone, not of its submodules) | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
 
 ### A fetch that waits on a credential
 

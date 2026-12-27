@@ -20,6 +20,7 @@
  * before each remove and refuses if anything changed.
  */
 
+import { createHash } from 'node:crypto'
 import {
   accessSync,
   constants,
@@ -66,10 +67,12 @@ export interface Submodule {
    * path from it. See {@link missingSubmodules}.
    */
   missingSubmodules: string[]
-  /** Commits on HEAD or a local branch that no remote-tracking ref holds. */
+  /** Commits that only its own refs hold, no remote-tracking one; see {@link unsharedWork}. */
   unpushedCommits: number
   /** Stash entries. A linked worktree's submodule stashes live in its private git dir. */
   stashes: number
+  /** The {@link headReflogDigest} of its git dir; null when it has none, or it could not be read. */
+  headReflog: string | null
   /** Files marked skip-worktree or assume-unchanged, whose edits status hides. */
   hiddenIndexPaths: string[]
   /** Directories inside it that hold a repository of their own; see {@link readIndexHazards}. */
@@ -442,8 +445,39 @@ function lastHead(gitDir: string): string | null {
 }
 
 /**
- * Commits on HEAD or a local branch that no remote-tracking ref has, and the
- * stash's entries, in the git dir `gitDir`. `call` goes with each git command:
+ * A digest of the reflog of HEAD in the git dir `gitDir`, and of HEAD in each
+ * worktree linked to it. git adds a line each time HEAD moves, so the digest
+ * differs when HEAD has moved since, also when it is back where it was: a commit
+ * it left behind may be in no ref. In the reftable format, where the reflogs
+ * are in one store with the refs, it differs when any ref has moved.
+ *
+ * Throws when one is there and cannot be read.
+ */
+export function headReflogDigest(gitDir: string): string {
+  const read = <T>(from: () => T, none: T): T => {
+    try {
+      return from()
+    } catch (err) {
+      const { code } = err as NodeJS.ErrnoException
+      if (code === 'ENOENT' || code === 'ENOTDIR') return none
+      throw err
+    }
+  }
+  const linked = read(() => readdirSync(join(gitDir, 'worktrees')).sort(), [])
+  const digest = createHash('sha256')
+  for (const dir of [gitDir, ...linked.map((id) => join(gitDir, 'worktrees', id))]) {
+    for (const file of ['logs/HEAD', 'reftable/tables.list']) {
+      digest.update(read(() => readFileSync(join(dir, file)), Buffer.alloc(0))).update('\0')
+    }
+  }
+  return digest.digest('hex')
+}
+
+/**
+ * What only the git dir `gitDir` holds: the commits that a ref of any kind (a
+ * branch, a tag, ...) has, or HEAD here or in a worktree linked to it, but no
+ * remote-tracking ref, and the stash's entries. A tag that was fetched is
+ * counted too: git does not record where a tag came from. `call` goes with each git command:
  * for a git dir with no checkout, `GIT_DIR` and `GIT_WORK_TREE`, as `--git-dir`
  * and `--work-tree` set them. `hasHead` is asked of git when the caller does
  * not know it already. Throws when a ref is lost ({@link assertRefsWhole}).
@@ -456,15 +490,25 @@ function unsharedWork(
 ): { unpushedCommits: number; stashes: number } {
   const refs = git.forEachRef(['refs/heads/', 'refs/stash'], { ...call, format: '%(refname)' })
   assertRefsWhole(gitDir, refs)
-  // `rev-list --count [HEAD] --branches --not --remotes --`. An unborn HEAD (a git dir
-  // whose clone never finished) has no commits of its own, so it is left out;
-  // one that was born stands for the commit it was last at.
-  const unpushedCommits = git.revListCount({
-    ...call,
-    rev: hasHead ? 'HEAD' : (lastHead(gitDir) ?? undefined),
-    refSets: { branches: true },
-    notRefSets: { remotes: true },
-  })
+  // An unborn HEAD (a git dir whose clone never finished) has no commits of its
+  // own, so it is left out; one that was born stands for the commit it was last at.
+  const head = hasHead ? 'HEAD' : lastHead(gitDir)
+  const { stdout } = git.rawChecked(
+    [
+      'rev-list',
+      '--count',
+      ...(head === null ? [] : [head]),
+      // Every ref, and HEAD in each linked worktree.
+      '--exclude=refs/stash',
+      '--all',
+      '--not',
+      '--remotes',
+      '--',
+    ],
+    call,
+  )
+  if (!/^\d+\n?$/.test(stdout)) throw new Error('its unpushed commits could not be counted')
+  const unpushedCommits = Number(stdout)
   // Entries in `refs/stash`'s reflog, one per `git stash list` line. The ref
   // itself holds the newest, also when the reflog is gone.
   const stashes = refs.includes('refs/stash')
@@ -484,6 +528,7 @@ function blank(path: string, recorded: string | null): Submodule {
     missingSubmodules: [],
     unpushedCommits: 0,
     stashes: 0,
+    headReflog: null,
     hiddenIndexPaths: [],
     nestedRepositories: [],
     error: null,
@@ -512,6 +557,8 @@ function readCheckout(git: Git, dir: string, entry: Submodule, out: Submodule[])
     entry.head = at.resolveRef('HEAD')
     entry.gitDir = at.gitDir()
     if (entry.gitDir === null) throw new Error('its git dir was not found')
+    // First, so that a HEAD that moves during the reads below shows later.
+    entry.headReflog = headReflogDigest(entry.gitDir)
     const work = unsharedWork(at, entry.gitDir, {}, entry.head !== null)
     entry.unpushedCommits = work.unpushedCommits
     entry.stashes = work.stashes
@@ -630,6 +677,7 @@ export function inspectSubmodules(
       entry.gitDir = dir
       try {
         if (why !== null) throw new Error(why)
+        entry.headReflog = headReflogDigest(dir)
         // `--work-tree`: the git dir's `core.worktree` may name a directory
         // that is gone, and git would fail to enter it. These reads never
         // touch a working tree, so the git dir itself stands in.
@@ -787,6 +835,7 @@ export function submoduleFacts(report: SubmoduleReport): SubmoduleEvidence[] {
     dirtyFiles: s.dirtyFiles,
     unpushedCommits: s.unpushedCommits,
     stashes: s.stashes,
+    headReflog: s.headReflog,
     ...(s.error === null ? {} : { error: s.error }),
   }))
 }

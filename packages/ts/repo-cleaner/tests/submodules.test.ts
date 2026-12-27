@@ -181,6 +181,35 @@ describe('inspectSubmodules', () => {
     ])
   })
 
+  test.each(['a tag', 'a ref of another kind', 'a worktree of the submodule'])(
+    'counts a commit that only %s holds, the worktree there or gone',
+    (holder) => {
+      const fx = buildFixture()
+      const sub = join(fx.worktree, 'sub')
+      if (holder === 'a worktree of the submodule') {
+        const linked = join(fx.root, '..', 'linked')
+        sh(sub, ['worktree', 'add', '-q', '--detach', linked])
+        sh(linked, ['commit', '--allow-empty', '-m', 'local only'])
+      } else {
+        sh(sub, ['commit', '--allow-empty', '-m', 'local only'])
+        sh(sub, holder === 'a tag' ? ['tag', 'keep'] : ['update-ref', 'refs/keep/it', 'HEAD'])
+        sh(sub, ['checkout', '-q', '--detach', 'origin/main'])
+      }
+      const held = { verdict: 'review', risks: ['abandon-unmerged'] }
+      expect(worktreeRow(fx)).toMatchObject({ ...held, action: 'remove' })
+      rmSync(fx.worktree, { recursive: true, force: true })
+      const gone = worktreeRow(fx)
+      expect(gone).toMatchObject({ ...held, action: 'prune' })
+      expect(gone.evidence.submodules).toMatchObject([{ path: 'sub', unpushedCommits: 1 }])
+    },
+  )
+
+  test('a tag on a pushed commit is no work to keep', () => {
+    const fx = buildFixture()
+    sh(join(fx.worktree, 'sub'), ['tag', 'v1'])
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', risks: [] })
+  })
+
   test('finds the git dir a deinit leaves behind, and the work in it', () => {
     const fx = buildFixture()
     sh(join(fx.worktree, 'sub'), ['commit', '--allow-empty', '-m', 'local only'])
@@ -499,6 +528,24 @@ describe('a worktree git cannot read', () => {
     expect(rowOf('branch:feat')).toMatchObject({ verdict: 'keep' })
     expect(rowOf(`worktree:${fine}`)).toMatchObject({ verdict: 'delete', blockers: [] })
     expect(rowOf('branch:fine')).toMatchObject({ verdict: 'delete' })
+  })
+
+  test('a broken submodule of the main checkout does not fail the fetch', () => {
+    const { fx, fine } = twoWorktrees()
+    // Someone else pushes a new commit of `sub`, which has git fetch it here too.
+    const other = join(fx.root, '..', 'other')
+    const url = sh(fx.root, ['remote', 'get-url', 'origin'])
+    sh(fx.root, [...FILE, 'clone', '-q', '--recurse-submodules', url, other])
+    sh(join(other, 'sub'), ['checkout', '-q', 'main'])
+    sh(join(other, 'sub'), ['commit', '-q', '--allow-empty', '-m', 'next'])
+    sh(join(other, 'sub'), ['push', '-q', 'origin', 'main'])
+    sh(other, ['commit', '-q', '-a', '-m', 'next sub'])
+    sh(other, ['push', '-q', 'origin', 'main'])
+    sh(fx.root, ['config', 'submodule.recurse', 'true'])
+    rmSync(join(fx.root, '.git', 'modules', 'sub'), { recursive: true })
+    const repo = sweep([fx.root], { cwd: fx.root, only: ['worktree'], fetch: true }).repos[0]!
+    expect(repo.error).toBeNull()
+    expect(repo.rows.find((r) => r.name === fine)).toMatchObject({ verdict: 'delete' })
   })
 
   test('a worktree inside the main checkout is not judged by the files of that checkout', () => {
@@ -915,9 +962,11 @@ describe('a gone worktree whose submodule git dir is damaged', () => {
     const fx = goneFixture()
     const gitDir = subGitDir(fx)
     const at = [`--git-dir=${gitDir}`, `--work-tree=${gitDir}`]
-    sh(fx.root, [...at, 'pack-refs', '--all'])
-    rmSync(join(gitDir, 'refs', 'heads'), { recursive: true })
-    writeFileSync(join(gitDir, 'refs', 'heads'), 'this repository uses the reftable format\n')
+    // The branch in no file but its reflog's, which reads as lost in the files format.
+    sh(fx.root, [...at, 'branch', '-q', '-m', 'mine', 'other'])
+    mkdirSync(join(gitDir, 'logs', 'refs', 'heads'), { recursive: true })
+    writeFileSync(join(gitDir, 'logs', 'refs', 'heads', 'mine'), 'an old log\n')
+    expect(worktreeRow(fx).blockers).toEqual(['submodule-unreadable'])
     mkdirSync(join(gitDir, 'reftable'))
     expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', risks: ['abandon-unmerged'] })
   })
@@ -1180,6 +1229,45 @@ describe('running a worktree with submodules', () => {
     expect(receipt.status).toBe('failed')
     expect(receipt.steps[0]!.error).toMatch(/refused: .*sub \(1 unpushed commit\)/)
     expect(existsSync(join(fx.worktree, 'sub'))).toBe(true)
+  })
+
+  /** Commit in the checkout at `dir`, and put HEAD back: only the HEAD reflog has the commit. */
+  function commitAndGoBack(dir: string): void {
+    const was = sh(dir, ['rev-parse', 'HEAD'])
+    sh(dir, ['commit', '--allow-empty', '-m', 'late'])
+    sh(dir, ['checkout', '-q', '--detach', was])
+  }
+
+  test('refuses the remove when HEAD of a submodule moved after the re-check and came back', () => {
+    const fx = buildFixture({ nested: true })
+    const inner = join(fx.worktree, 'sub', 'inner')
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan, { onStep: () => commitAndGoBack(inner) })
+    expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'failed' })
+    expect(receipt.steps[0]!.error).toBe(
+      'refused: HEAD of submodule sub/inner moved since the sweep',
+    )
+    expect(existsSync(inner)).toBe(true)
+  })
+
+  test('so does HEAD of a worktree linked to the submodule', () => {
+    const fx = buildFixture()
+    const linked = join(fx.root, '..', 'linked')
+    sh(join(fx.worktree, 'sub'), ['worktree', 'add', '-q', '--detach', linked])
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan, { onStep: () => commitAndGoBack(linked) })
+    expect(receipt.steps[0]!.error).toBe('refused: HEAD of submodule sub moved since the sweep')
+  })
+
+  test('drops the row when HEAD of a submodule moved after the plan and came back', () => {
+    const fx = buildFixture()
+    const { plan } = planOf(fx)
+    commitAndGoBack(join(fx.worktree, 'sub'))
+    expect(run(fx, plan).dropped).toMatchObject([{ row: wtId(fx), reason: 'changed' }])
+    // One made before plans had the reflogs does not say.
+    for (const row of plan.repos[0]!.rows) delete row.fingerprint['headReflogs']
+    expect(run(fx, plan).status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
   })
 
   test.each([

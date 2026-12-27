@@ -101,7 +101,12 @@ import {
   type RepositoryName,
 } from './repository.ts'
 import { sizeOf } from './size.ts'
-import { inspectSubmodules, readIndexHazards, submoduleHazards } from './submodules.ts'
+import {
+  inspectSubmodules,
+  readIndexHazards,
+  submoduleHazards,
+  type SubmoduleReport,
+} from './submodules.ts'
 import { holdFreedBranches, sweepRepo, type Runners } from './sweep.ts'
 import {
   KINDS,
@@ -126,6 +131,7 @@ import {
 import { errorText, mayExist, readErrorText } from './util.ts'
 import {
   operationsPhrase,
+  readHeadReflog,
   reflogOnlyCommits,
   remoteOf,
   removeIsForced,
@@ -1130,6 +1136,7 @@ function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean)
       reasons.push(`could not read the worktree (${readErrorText(err)})`)
     }
   }
+  reasons.push(...movedSubmodules(report, a))
   reasons.push(...submoduleHazards(report, { discard: a.discardNamed, abandon: a.abandonNamed }))
   if (reasons.length > 0) {
     throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
@@ -1137,10 +1144,27 @@ function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean)
 }
 
 /**
+ * One sentence for each submodule in `report` whose HEAD moved since the row was
+ * judged: a commit it left behind may be in no ref, so `submoduleHazards` does
+ * not see it. None with `abandon-unmerged` allowed by name, which lets such
+ * commits go, or for evidence that has no `headReflog`.
+ */
+function movedSubmodules(report: SubmoduleReport, a: Accepted): string[] {
+  const { headReflog, submodules = [] } = a.row.evidence as WorktreeEvidence
+  if (a.abandonNamed || headReflog === undefined) return []
+  return report.submodules
+    .filter(
+      (now) =>
+        now.headReflog !== null &&
+        !submodules.some((was) => was.path === now.path && was.headReflog === now.headReflog),
+    )
+    .map((s) => `HEAD of submodule ${s.path} moved since the sweep`)
+}
+
+/**
  * Refuse a remove that would now lose what the judged row did not show: a git
- * operation begun in the worktree since, a HEAD that was detached since or
- * moved while detached, or commits a detached HEAD was at in between. Only the
- * worktree holds those.
+ * operation begun in the worktree since, a HEAD that moved since, or commits a
+ * detached HEAD was at in between. Only the worktree holds those.
  */
 function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
   const { path } = e
@@ -1164,8 +1188,15 @@ function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
     })
   if (!e.detached) {
     // Not `headRef`, which fails when the branch is gone.
-    if (at.symbolicRef('HEAD') !== null) return
-    throw moved(`was detached at ${head}, judged on ${e.branch ?? 'a branch'}`)
+    if (at.symbolicRef('HEAD') === null) {
+      throw moved(`was detached at ${head}, judged on ${e.branch ?? 'a branch'}`)
+    }
+    // Moved and back on a branch: a commit made in between may be in no ref.
+    if (e.headReflog === undefined) return
+    const now = readHeadReflog(gitDir)
+    if (now === null) throw moved('has a reflog that cannot be read')
+    if (now !== e.headReflog) throw moved('moved since it was judged')
+    return
   }
   if (head !== e.head) throw moved(`moved to ${head}, judged at ${e.head}`)
   // It can have left and come back: what it left behind is in its reflog alone.
@@ -1407,6 +1438,10 @@ function execute(
       // remove frees nothing. Before every check, since it can take a while.
       const bytes = measure(path)
       assertNoLiveProcess(path, probe)
+      const force = removeIsForced(row.evidence)
+      assertSafeToRemove(path, git, a!, force)
+      assertNotWorkedOn(at.at(path), row.evidence)
+      // Last: a file saved after this check goes with the worktree.
       const stamp = archive.stamps.get(`${step.repo}\0${row.id}`)
       if (
         stamp !== undefined &&
@@ -1420,9 +1455,6 @@ function execute(
           path,
         })
       }
-      const force = removeIsForced(row.evidence)
-      assertSafeToRemove(path, git, a!, force)
-      assertNotWorkedOn(at.at(path), row.evidence)
       at.worktreeRemove(path, { force })
       if (existsSync(path)) throw new Error(`directory still exists: ${path}`)
       if (registered(path)) throw new Error(`still registered: ${path}`)
@@ -1741,7 +1773,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
  *   since it was judged; `operations` names it.
  * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at, or
- *   has been elsewhere since; or the worktree was on a branch and its HEAD is detached now.
+ *   has been elsewhere since; or the worktree was on a branch and its HEAD has moved, or is
+ *   detached now.
  * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
  *   drop the records of `others`, worktrees of the repository whose folders are missing
  *   or have no `.git` (git calls them prunable).

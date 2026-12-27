@@ -115,9 +115,9 @@ export type Plan = z.infer<typeof PlanSchema>
  * judged against. A branch: its sha and its PR's number and state. A worktree:
  * HEAD, branch, how much unlanded work it holds, whether its lock was stale,
  * whether it is on disk, each submodule's state, the remote branches that
- * hold HEAD, and what only its git dir holds, so a lock taken or revived after
- * planning, a directory that came back, a submodule that changed, or a rebase
- * begun since, drops the row.
+ * hold HEAD, what only its git dir holds, and the HEAD reflogs, so a lock taken
+ * or revived after planning, a directory that came back, a submodule that
+ * changed, a rebase begun since, or a HEAD that moved and came back, drops the row.
  */
 export function fingerprint(row: Row): Record<string, unknown> {
   if (row.kind === 'worktree') {
@@ -131,7 +131,8 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // Prune or remove: a directory that came back between plan and run
       // must not turn a prune into a remove.
       onDisk: e.onDisk ?? null,
-      submodules: e.submodules ?? null,
+      // Their reflogs are in `headReflogs`, which an older plan does not have.
+      submodules: e.submodules?.map((s) => ({ ...s, headReflog: undefined })) ?? null,
       // A submodule directory removed after the plan makes plain `worktree remove` refuse.
       missingSubmodules: e.missingSubmodules ?? null,
       recoverableFrom: e.recoverableFrom ?? null,
@@ -139,6 +140,7 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // `unknown`, since null is what a row without any has.
       reflogOnlyCommits: e.reflogOnlyCommits === null ? 'unknown' : (e.reflogOnlyCommits ?? null),
       landedAgainst: e.landedAgainst ?? null,
+      headReflogs: [e, ...(e.submodules ?? [])].map((at) => at.headReflog ?? null),
     }
   }
   const e = row.evidence
@@ -171,6 +173,8 @@ function provenByAncestry(row: Row): boolean {
 export function movedSince(planned: PlanRow, row: Row): boolean {
   const was = planned.fingerprint
   const now = fingerprint(row)
+  // A plan made before it recorded them.
+  if (was['headReflogs'] === undefined) delete now['headReflogs']
   if (sameFingerprint(was, now)) return false
   if (!sameFingerprint({ ...was, ...NO_PR }, { ...now, ...NO_PR })) return true
   if (was['prState'] === 'OPEN' || now['prState'] === 'OPEN') return true

@@ -579,7 +579,15 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
     report('fetch')
     // Several remotes in one `git fetch --multiple`, fetched at once, so one
     // `timeoutMs` bounds them together rather than each remote.
-    const flags = { prune: true, quiet: true, noWriteFetchHead: true, timeoutMs }
+    const flags = {
+      prune: true,
+      quiet: true,
+      noWriteFetchHead: true,
+      timeoutMs,
+      // git goes on into the submodules of the main checkout, whose commits no
+      // row is judged by, and fails when it cannot read one.
+      config: [['fetch.recurseSubmodules', 'false'] as const],
+    }
     const at = git.at(repo.root)
     const fetched =
       toFetch.length === 1
