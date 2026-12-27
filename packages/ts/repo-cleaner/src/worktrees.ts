@@ -36,16 +36,17 @@ import {
   type ProcessProbe,
 } from './processes.ts'
 import {
-  headReflogDigest,
   inspectSubmodules,
   missingSubmodulesNote,
   missingSubmodulesPhrase,
+  newestHeadMoves,
   strayFilesNote,
   readIndexHazards,
   submoduleFacts,
   unpushedPhrase,
   unreadablePhrase,
   worktreeGitDirs,
+  type RemoteTags,
   type SubmoduleReport,
 } from './submodules.ts'
 import {
@@ -355,6 +356,8 @@ export function gatherWorktrees(
   git: Git,
   only: { branch?: string | undefined; path?: string | undefined },
   probe: ProcessProbe,
+  /** Which tags a submodule's remotes have; undefined when the network may not be used. */
+  remoteTags: RemoteTags | undefined,
   tick?: (done: number, total: number) => void,
 ): [WorktreeRow[], Set<string>] {
   const all = git.at(repo.root).worktrees()
@@ -405,6 +408,7 @@ export function gatherWorktrees(
         cwd,
         git,
         probe,
+        remoteTags,
         gitDirOf,
       }),
     )
@@ -478,6 +482,7 @@ function judgeWorktree(opts: {
   git: Git
   /** Answers lock-owner and working-directory questions. One per sweep: it caches the process table. */
   probe: ProcessProbe
+  remoteTags: RemoteTags | undefined
   /** The private git dir of a linked worktree, by path. */
   gitDirOf: (path: string) => string | null
 }): WorktreeRow {
@@ -533,8 +538,8 @@ function judgeWorktree(opts: {
   // submodule history that removing it would delete.
   const gitDir = opts.gitDirOf(path)
   // Before the reads below, so that a HEAD that moves during them shows later.
-  if (onDisk) evidence.headReflog = readHeadReflog(gitDir)
-  const submodules = inspectSubmodules(git, path, { gitDir })
+  if (onDisk) evidence.headReflog = readHeadReflog(git, gitDir)
+  const submodules = inspectSubmodules(git, path, { gitDir, remoteTags: opts.remoteTags })
   const submoduleDirty = submodules.dirty.reduce((n, s) => n + s.dirtyFiles, 0)
   if (submodules.submodules.length > 0) {
     evidence.submodules = submoduleFacts(submodules)
@@ -1045,10 +1050,10 @@ function headLog(gitDir: string): string[] | null {
   }
 }
 
-/** The {@link headReflogDigest} of `gitDir`; null when it cannot be read. */
-export function readHeadReflog(gitDir: string | null): string | null {
+/** The {@link newestHeadMoves} of `gitDir`; null when they cannot be read. */
+export function readHeadReflog(git: Git, gitDir: string | null): string[] | null {
   try {
-    return gitDir === null ? null : headReflogDigest(gitDir)
+    return gitDir === null ? null : newestHeadMoves(git, gitDir)
   } catch {
     return null
   }

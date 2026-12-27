@@ -1163,8 +1163,11 @@ worktree that is on a branch now, whose HEAD reflog may hold commits made while
 it was detached (after a rebase or an amend it nearly always holds some, so
 every used worktree would be held), and a commit that only a `refs/worktree/`
 ref holds. A HEAD that moves after the worktree was judged does stop its delete,
-on a branch too and also when it is back where it was. `evidence.headReflog`, a
-digest of the HEAD reflog, tells: it is another one then. A dirty one stays `review` with
+on a branch too and also when it is back where it was. `evidence.headReflog`, the
+newest entry of the HEAD reflog, tells: a new one is there then. An entry that is
+gone does not count, since `git gc` expires them. A repository that keeps no
+reflogs (`core.logAllRefUpdates=false`) does not show a HEAD that moved and came
+back. A dirty one stays `review` with
 `discard-changes`; a lock or a running process still blocks it.
 
 A worktree with a rebase, `git am`, bisect, merge, cherry-pick or revert left
@@ -1222,7 +1225,7 @@ submodules too.
 
 | Found in a submodule | Effect on the worktree row |
 | --- | --- |
-| Commits that no remote-tracking ref holds, but a local branch, a tag or any other ref does, or HEAD in the submodule or in a worktree linked to it; or a stash | `review`, carries `abandon-unmerged`; the reason names each submodule and what it holds |
+| Commits that no remote-tracking ref holds, but a local branch, a tag that was not fetched or any other ref does, or HEAD in the submodule or in a worktree linked to it; or a stash | `review`, carries `abandon-unmerged`; the reason names each submodule and what it holds |
 | Modified, staged or untracked files, or any file in the directory of one that is not checked out | `review`, carries `discard-changes`; `evidence.submoduleDirtyFiles` counts them |
 | Skip-worktree or assume-unchanged files, nested repositories | `hidden-index-flags`, `nested-repository`, with the submodule's path in front |
 | A git call that failed, a directory that could not be read, or a left-over git dir that is damaged: its `HEAD` or `objects` are gone, or a branch or the stash is, while its reflog is there | `submodule-unreadable` blocker |
@@ -1238,7 +1241,8 @@ linked to one, has moved since the row was judged, unless `abandon-unmerged` is
 allowed by name: a commit made in between may be in no ref. A submodule's
 state is part of the plan fingerprint, so a submodule that moved since the plan
 drops the row first. Commits that HEAD of a submodule had left before the row
-was judged, and no ref holds, are not looked for.
+was judged, and no ref holds, are not looked for. A submodule that keeps no
+reflogs does not show a HEAD that moved and came back.
 
 A worktree added without `--recurse-submodules` has an empty directory for
 each submodule. Once that directory is removed, `git status` shows
@@ -1267,10 +1271,16 @@ A run never drops the record of a gone worktree it did not select.
 Commits count as pushed only when a remote-tracking ref of the submodule holds
 them. A superproject that records a submodule commit reachable from no branch
 on the submodule's remote (fetched by sha, or on a branch since deleted) carries
-`abandon-unmerged` until a fetch brings it under one. So does a submodule with a
-tag on such a commit, as a release made beside the default branch has: git does
-not record whether a tag was fetched or made here. In the submodule,
+`abandon-unmerged` until a fetch brings it under one. In the submodule,
 `git log --exclude=refs/stash --all --not --remotes` lists the commits that count.
+
+A tag on such a commit counts too, unless it was fetched, as the tag of a release
+made beside the default branch is. git does not record that, so when only tags
+hold unpushed commits, a sweep that fetches asks the submodule's remotes with
+`git ls-remote --tags`, once for each remote. A tag that a remote has at the same
+object does not count, and `evidence.submodules` then has `fetchedTags`, a digest
+of the tags, by which `clean` knows them again right before the remove. A sweep
+that does not fetch, or a remote that does not answer, leaves the tags counted.
 
 ### Patch equivalence
 
@@ -1531,6 +1541,7 @@ a failed fetch costs the whole repository.
 | `gh` / `glab` not installed, or `auth status` fails (signed out, or no network: `gh` does not tell them apart) | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR and local branches picked by age need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. A local sweep, with no remote branch to gate, says it once for the whole sweep, in the line under the report, and `clean` says it once on stderr. |
 | `gh` / `glab` does not answer: 15 seconds for `--version` or `auth status`, 60 for any other call | It is stopped. The first reads as not signed in, or cannot reach the host; the second as a listing that failed, whose reason says it timed out. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
+| `git ls-remote --tags`, for a submodule whose tags alone hold unpushed commits | The tags count as not pushed, so the worktree is `review` with `abandon-unmerged`. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
 | `git fetch` (of the repository alone, not of its submodules) | The repository is an error with no rows. Every row would otherwise be judged against an older default branch than the one you asked for. The error names the remotes, and the cause when it is `auth`, `timeout` or `network`. |
 
@@ -1957,7 +1968,7 @@ that rule after the hook.
 A host that runs its own phases (discover, object, re-check, delete) uses
 `candidatesOf` and `removeCandidate` instead of `plan`, `check` and `run`. The
 host re-checks a candidate by sweeping again and comparing `fingerprint` with
-`sameFingerprint`, and turns `blockers` and `risks` into its own objections. It
+`sameFingerprint`, the earlier one first, and turns `blockers` and `risks` into its own objections. It
 deletes what a branch `requires` (its worktree) first. `removeCandidate` keeps the safety model of
 `run`: a risk not in `allow` is refused, and with `archive` the push is made
 and verified before the delete, one archive per candidate. To push one archive

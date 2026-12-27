@@ -102,6 +102,7 @@ import {
 } from './repository.ts'
 import { sizeOf } from './size.ts'
 import {
+  headsMoved,
   inspectSubmodules,
   readIndexHazards,
   submoduleHazards,
@@ -1119,7 +1120,9 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
  */
 function assertSafeToRemove(path: string, git: Git, a: Accepted, force: boolean): void {
   const reasons: string[] = []
-  const report = inspectSubmodules(git, path)
+  const report = inspectSubmodules(git, path, {
+    judged: (a.row.evidence as WorktreeEvidence).submodules,
+  })
   if (force && !a.discard && report.worktreeDirtyFiles > 0) {
     reasons.push(
       `${path} has ${report.worktreeDirtyFiles} modified or untracked file(s) since the sweep`,
@@ -1156,7 +1159,9 @@ function movedSubmodules(report: SubmoduleReport, a: Accepted): string[] {
     .filter(
       (now) =>
         now.headReflog !== null &&
-        !submodules.some((was) => was.path === now.path && was.headReflog === now.headReflog),
+        !submodules.some(
+          (was) => was.path === now.path && !headsMoved(was.headReflog, now.headReflog),
+        ),
     )
     .map((s) => `HEAD of submodule ${s.path} moved since the sweep`)
 }
@@ -1193,9 +1198,9 @@ function assertNotWorkedOn(at: Git, e: WorktreeEvidence): void {
     }
     // Moved and back on a branch: a commit made in between may be in no ref.
     if (e.headReflog === undefined) return
-    const now = readHeadReflog(gitDir)
+    const now = readHeadReflog(at, gitDir)
     if (now === null) throw moved('has a reflog that cannot be read')
-    if (now !== e.headReflog) throw moved('moved since it was judged')
+    if (headsMoved(e.headReflog, now)) throw moved('moved since it was judged')
     return
   }
   if (head !== e.head) throw moved(`moved to ${head}, judged at ${e.head}`)
@@ -1769,7 +1774,8 @@ export interface RemoveCandidateOptions extends Runners {
  * - `lock-no-owner`, `lock-owner-alive`: its lock names no owner, or one still alive.
  * - `process-unknown`, `live-process`: whether a program works in it could not be
  *   told, or one does; `processes` names them.
- * - `unsafe-force`: the remove would now lose what was not allowed; `reasons` says what.
+ * - `unsafe-force`: the remove would now lose what was not allowed, or could, since HEAD of
+ *   a submodule has moved; `reasons` says what.
  * - `operation-in-progress`: a rebase, `am`, bisect or the like was begun in the worktree
  *   since it was judged; `operations` names it.
  * - `head-moved`: the detached worktree's HEAD is no longer the commit it was judged at, or

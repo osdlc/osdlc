@@ -39,6 +39,7 @@ import { addressOf } from './repository.ts'
 import { sizeOf } from './size.ts'
 import { resolveEntries, type Resolution } from './resolve.ts'
 import { sweptWith } from './scope.ts'
+import { remoteTagsReader } from './submodules.ts'
 import {
   RepoCleanerError,
   judgedRemotes,
@@ -254,6 +255,7 @@ export function sweep(targets: readonly string[], opts: SweepOptions = {}): Swee
     names: new Map(),
     resolveAlias: sshAliasResolver(opts.ssh),
     judgedIn: new Map(),
+    submoduleTags: new Map(),
     once: !options.offline,
   }
   const repos = [
@@ -390,6 +392,8 @@ interface SweepShared {
   resolveAlias: SshAliasResolver
   /** The checkout and remote judging each remote repository's branches, by {@link addressOf}. */
   judgedIn: Map<string, { root: string; remote: string }>
+  /** The tags of each submodule remote asked so far, by its address. */
+  submoduleTags: Map<string, ReadonlySet<string>>
   /**
    * Judge each remote repository once. Not offline: there each remote's
    * branches are read from its own tracking refs, and another's can be missing
@@ -739,6 +743,9 @@ export function sweepRepo(path: string, opts: RepoSweepOptions): RepoSweep {
         git,
         { branch: only, path: opts.worktree },
         opts.probe ?? defaultProcessProbe(),
+        toFetch.length === 0
+          ? undefined
+          : remoteTagsReader(opts.shared?.submoduleTags ?? new Map(), timeoutMs),
         ticker('worktree'),
       )
     }

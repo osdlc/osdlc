@@ -9,6 +9,7 @@ import { z } from 'zod'
 
 import { localPrDoubt } from './prs.ts'
 import { PROVIDER_CHOICES } from './providers/types.ts'
+import { headsMoved } from './submodules.ts'
 import {
   judgedRemotes,
   ACTIONS,
@@ -115,9 +116,10 @@ export type Plan = z.infer<typeof PlanSchema>
  * judged against. A branch: its sha and its PR's number and state. A worktree:
  * HEAD, branch, how much unlanded work it holds, whether its lock was stale,
  * whether it is on disk, each submodule's state, the remote branches that
- * hold HEAD, what only its git dir holds, and the HEAD reflogs, so a lock taken
- * or revived after planning, a directory that came back, a submodule that
- * changed, a rebase begun since, or a HEAD that moved and came back, drops the row.
+ * hold HEAD, what only its git dir holds, and the newest entries of the HEAD
+ * reflogs, so a lock taken or revived after planning, a directory that came back,
+ * a submodule that changed, a rebase begun since, or a HEAD that moved and came
+ * back, drops the row.
  */
 export function fingerprint(row: Row): Record<string, unknown> {
   if (row.kind === 'worktree') {
@@ -131,8 +133,9 @@ export function fingerprint(row: Row): Record<string, unknown> {
       // Prune or remove: a directory that came back between plan and run
       // must not turn a prune into a remove.
       onDisk: e.onDisk ?? null,
-      // Their reflogs are in `headReflogs`, which an older plan does not have.
-      submodules: e.submodules?.map((s) => ({ ...s, headReflog: undefined })) ?? null,
+      // Their reflogs are in `headReflogs`, and `unpushedCommits` says what the tags mean.
+      submodules:
+        e.submodules?.map((s) => ({ ...s, headReflog: undefined, fetchedTags: undefined })) ?? null,
       // A submodule directory removed after the plan makes plain `worktree remove` refuse.
       missingSubmodules: e.missingSubmodules ?? null,
       recoverableFrom: e.recoverableFrom ?? null,
@@ -173,8 +176,6 @@ function provenByAncestry(row: Row): boolean {
 export function movedSince(planned: PlanRow, row: Row): boolean {
   const was = planned.fingerprint
   const now = fingerprint(row)
-  // A plan made before it recorded them.
-  if (was['headReflogs'] === undefined) delete now['headReflogs']
   if (sameFingerprint(was, now)) return false
   if (!sameFingerprint({ ...was, ...NO_PR }, { ...now, ...NO_PR })) return true
   if (was['prState'] === 'OPEN' || now['prState'] === 'OPEN') return true
@@ -189,10 +190,22 @@ export function movedSince(planned: PlanRow, row: Row): boolean {
 
 const NO_PR = { prNumber: null, prState: null }
 
-/** Equal fingerprints, treating a missing key as null. */
+/**
+ * Equal fingerprints, treating a missing key as null. `a` is the earlier one:
+ * of the HEAD reflogs' newest entries, one that is new in `b` counts, and one
+ * that is gone does not, since `git gc` expires them. Nor do they count when `a`
+ * does not have them, as in a plan of an older version.
+ */
 export function sameFingerprint(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
   for (const key of keys) {
+    if (key === 'headReflogs') {
+      const [was, now] = [a[key], b[key]]
+      if (was === undefined) continue
+      if (!Array.isArray(was) || !Array.isArray(now) || was.length !== now.length) return false
+      if (now.some((moves, i) => headsMoved(was[i], moves))) return false
+      continue
+    }
     if (JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null)) return false
   }
   return true
