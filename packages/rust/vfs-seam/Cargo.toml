@@ -23,11 +23,21 @@ include = [
 default = ["native"]
 # NativeVfs (std::fs) and SystemClock. Leave it off for
 # wasm32-unknown-unknown; the rest of the crate does no I/O of its own.
-native = []
+native = ["dep:rustix", "dep:winsafe"]
 
 [dependencies]
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+
+# NativeVfs only: renameat2(2) and renameatx_np(2), which swap two names or
+# rename without replacing in one step, through rustix's safe API.
+[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))'.dependencies]
+rustix = { workspace = true, features = ["fs"], optional = true }
+
+# The same on Windows: ReplaceFileW and MoveFileW, through a safe API, because
+# the workspace forbids unsafe code.
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["kernel"], optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

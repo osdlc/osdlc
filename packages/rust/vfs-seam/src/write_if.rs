@@ -69,17 +69,38 @@ impl WriteOutcome {
     }
 }
 
-/// How a backend keeps [`Vfs::write_if`]'s promise. A caller that needs the
-/// check and the write to be one step asks [`Vfs::write_if_guarantee`].
+/// What [`Vfs::remove_if`] or [`Vfs::rename_if`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckedOutcome {
+    /// The file was removed or renamed.
+    Done,
+    /// What was there was not the file the caller last read. It is still at
+    /// its path.
+    Conflict {
+        /// The etag of what is there, or `None` when nothing is.
+        current: Option<String>,
+    },
+}
+
+/// How a backend keeps the promise of [`Vfs::write_if`], [`Vfs::remove_if`]
+/// and [`Vfs::rename_if`]. A caller that needs more than a check asks
+/// [`Vfs::write_if_guarantee_at`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WriteIfGuarantee {
     /// The check and the write are one step: no other writer can come
     /// between them ([`crate::MemVfs`]).
     Atomic,
+    /// Checked, then swapped with the file at the path in one step, and what
+    /// came out is checked again. A write that came in between is found and
+    /// put back, and the outcome is a conflict. Another program can see the
+    /// new text for the moment that takes ([`crate::NativeVfs`], on a disk
+    /// that can swap two files).
+    SwapThenCheck,
     /// Checked, then written whole through a temp file and a rename, so no
     /// reader sees a torn file. Another process can still write between the
-    /// check and the rename ([`crate::NativeVfs`]).
+    /// check and the rename ([`crate::NativeVfs`], on a disk that cannot swap
+    /// two files).
     CheckThenReplace,
     /// Checked, then written with [`Vfs::write_file`] ([`write_if_by_check`],
     /// [`crate::PreviewVfs`]).

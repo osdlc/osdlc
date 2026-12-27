@@ -19,11 +19,17 @@ in memory, or a JavaScript object behind a wasm bridge.
   `etag`) or is still absent (`Expect::Absent`). A stale write is
   `WriteOutcome::Conflict` and writes nothing; bytes already there are
   `WriteOutcome::Unchanged` and touch nothing. `write_if_guarantee` says how
-  the backend keeps that promise, and `write_if_by_check` is the plain
-  read-check-write for a backend with nothing better.
+  the backend keeps that promise, `write_if_guarantee_at` says it for one
+  directory, and `write_if_by_check` is the plain read-check-write for a
+  backend with nothing better.
+- `Vfs::remove_if` and `Vfs::rename_if`: a delete and a rename that take the
+  etag last read, and leave a file that has changed since.
 - `NativeVfs`: `std::fs` (the `native` feature, on by default). `write_file`
   writes a temp file and renames it over the target, so no reader sees a torn
-  file; `write_if` also flushes it to the drive.
+  file; `write_if` also flushes it to the drive. `write_durable` is the blind
+  write with that flush, and with an exact mode if you give one. What `write_if`
+  does when another program saves at the same moment is
+  [below](#when-another-program-saves-at-the-same-moment).
 - `MemVfs`: a tree in memory, as strict as `NativeVfs` about missing parents
   and occupied destinations. Each write moves the file's modification time, and
   a test can set one by hand. It is `Send` and `Sync`, and its `write_if` checks
@@ -87,6 +93,51 @@ assert!(matches!(saved, WriteOutcome::Conflict { .. }));
 # Ok::<(), vfs_seam::VfsError>(())
 ```
 
+## When another program saves at the same moment
+
+`NativeVfs::write_if` checks the file, swaps a temp file with it in one step,
+and checks what came out:
+
+- **Another program saved in between.** Its text goes back to the path, and you
+  get `WriteOutcome::Conflict`. You still have your own text, so you can read
+  the file, merge, and try again.
+- **A file you expected to be absent has appeared.** It stays, and is a conflict
+  too.
+- **Other programs saved twice in that moment**, or a new file took the place.
+  Then a text can have no place to go back to. You get an error, and
+  `VfsError::kept` names the file that has it.
+
+`remove_if` and `rename_if` move the file first, check it, and move it back if
+it is not the one you read.
+
+```rust
+use vfs_seam::{CheckedOutcome, NativeVfs, Vfs, etag};
+
+let dir = tempfile::tempdir()?;
+let note = dir.path().join("a.md");
+NativeVfs.write_file(&note, b"edited elsewhere")?;
+
+// The delete was decided on an older text, so the file stays.
+let removed = NativeVfs.remove_if(&note, &etag(b"draft"))?;
+assert!(matches!(removed, CheckedOutcome::Conflict { .. }));
+assert!(NativeVfs.exists(&note));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+What it does not cover:
+
+- **A disk that cannot swap two files**, such as most network drives, FAT, and
+  on Windows a path over 259 characters. There the file is checked right before
+  the rename, and a save between the two is lost.
+  `write_if_guarantee_at(dir)` answers `SwapThenCheck` or `CheckThenReplace`. It
+  finds out with two temp files in `dir`, so ask once.
+- **A program that keeps the old file open** and writes to it after the save has
+  finished. That write is lost, as with any save that replaces the file. One it
+  makes during the save is found.
+- **A crash in the moment between the swap and the second check.** The other
+  program's text can then be in a `.vfs-seam-*.tmp` file beside the note.
+- For the moment between the swap and a conflict, other programs see your text.
+
 ## Stability
 
 This is a 0.x crate. Breaking changes are possible between minor versions and
@@ -96,8 +147,8 @@ are listed in the [changelog](CHANGELOG.md).
 
 Linux, macOS and Windows with the `native` feature, and
 `wasm32-unknown-unknown` without it. The dependencies are `sha2` and
-`thiserror`. The
-minimum supported Rust version is 1.89.
+`thiserror`, and for `native` also `rustix` on Linux, Android and Apple systems
+and `winsafe` on Windows. The minimum supported Rust version is 1.89.
 
 ## License
 
