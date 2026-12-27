@@ -29,3 +29,6 @@
   under `## 1.2.3`.
 - `test.sh` also checks the publish plan step, the tag step, the pull
   request body step and the CHANGELOG entry reader.
+- `ts-packages-ci.yml` takes `exclude` (default `[]`), a JSON array of `os`
+  and `node` pairs to leave out of the `verify` matrix. It fails when
+  `exclude` removes the `main-node` leg on the first OS.

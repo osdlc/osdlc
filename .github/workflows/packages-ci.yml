@@ -5,12 +5,12 @@
 # The `packages` job calls ts-packages-ci.yml, the shared CI that other
 # repositories call as well; its header says what it checks. Its jobs report
 # as `packages / changes` and `packages / verify (<os>, node <n>)`, and the
-# "Protect main" ruleset requires the `verify` ones. A pull request checks
-# only the packages it changed and the packages that depend on them, and the
-# root package-checks.json adds this repository's shared files (this file
-# among them), a change to which checks every package. A run that is not a
-# pull request checks every package, including the call from
-# packages-publish.yml. Here it also runs Node 26, builds the repo tooling
+# "Protect main" ruleset requires the `verify` ones on Node 22 and 24. macOS
+# runs on Node 22 only. A pull request checks only the packages it changed and
+# the packages that depend on them, and the root package-checks.json adds this
+# repository's shared files (this file among them), a change to which checks
+# every package. A run that is not a pull request checks every package,
+# including the call from packages-publish.yml. Here it also runs Node 26, builds the repo tooling
 # (@osdlc/package-checks and @osdlc/conformance-suites are workspace packages), and
 # checks the repo scripts and the CHANGELOG headings of every public package.
 #
@@ -56,7 +56,7 @@ on:
         type: boolean
         default: false
       linux-only:
-        description: Run the verify matrix on Linux only. packages-publish.yml sets it while macOS runners are short; pull requests still run macOS.
+        description: Run the verify matrix on Linux only. packages-publish.yml sets it while macOS runners are short; pull requests still run macOS, on Node 22.
         type: boolean
         default: false
   workflow_dispatch:
@@ -77,6 +77,8 @@ jobs:
     with:
       os: ${{ inputs.linux-only && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]' }}
       node: '["22", "24", "26"]'
+      # macOS on Node 22 only: hosted macOS runners are short, and Linux covers the other versions.
+      exclude: '[{"os": "macos-latest", "node": "24"}, {"os": "macos-latest", "node": "26"}]'
       tooling-build: pnpm run build:tooling
       repo-checks: |
         node --test scripts/bounded-run.test.ts scripts/changeset-version.test.ts scripts/changelog-check.test.ts

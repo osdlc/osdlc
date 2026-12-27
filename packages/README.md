@@ -755,8 +755,9 @@ conformance-suites check are packages, `@osdlc/package-checks` and
 `@osdlc/conformance-suites`; `pnpm run build:tooling` builds both, and the root
 scripts run their commands. The libraries themselves still support Node 22.
 
-`.github/workflows/packages-ci.yml` runs these and the smoke checks on Linux
-and macOS, on Node 22, 24 and 26, and the package checks on Node 24 only. It
+`.github/workflows/packages-ci.yml` runs these and the smoke checks on Linux,
+on Node 22, 24 and 26, and on macOS, on Node 22 only because hosted macOS
+runners are short. The package checks run on Linux with Node 24 only. It
 does so by calling the shared CI workflow,
 `.github/workflows/ts-packages-ci.yml`, whose jobs report as
 `packages / changes` and `packages / verify (<os>, node <n>)`.

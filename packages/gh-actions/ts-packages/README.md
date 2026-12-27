@@ -83,14 +83,15 @@ The checks report as `packages / changes` and
 `<calling job> / <job>`. A ruleset requires the `verify` ones by those names.
 They always run and report; only their steps narrow.
 
-| Input           | Default                             | Meaning                                                                                               |
-| --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                               |
-| `node`          | `["22", "24"]`                      | JSON array of Node versions for the `verify` matrix.                                                  |
-| `main-node`     | `24`                                | The Node that also runs the tarball checks, and on the first OS the conformance regeneration.         |
-| `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                          |
-| `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them. |
-| `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                          |
+| Input           | Default                             | Meaning                                                                                                  |
+| --------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                                  |
+| `node`          | `["22", "24"]`                      | JSON array of Node versions for the `verify` matrix.                                                     |
+| `exclude`       | `[]`                                | JSON array of `os` and `node` pairs to leave out of the matrix. Not the `main-node` leg on the first OS. |
+| `main-node`     | `24`                                | The Node that also runs the tarball checks, and on the first OS the conformance regeneration.            |
+| `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                             |
+| `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them.    |
+| `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                             |
 
 Outputs, for jobs of the caller's own that run on the picked packages:
 `packages` (JSON array of folders), `filter` and `build` (pnpm `--filter`
