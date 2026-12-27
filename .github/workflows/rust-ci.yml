@@ -92,11 +92,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: ./.github/actions/mise-tools
         with:
-          node-version: '24'
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+          tools: node pnpm
 
       # The pick is the root's @osdlc/package-checks, a workspace package.
       - name: Build the repo tooling
@@ -132,11 +130,9 @@ jobs:
 
       # The crate shape check and the conformance-suites check are the root's
       # @osdlc/package-checks and @osdlc/conformance-suites, workspace packages.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: ./.github/actions/mise-tools
         with:
-          node-version: '24'
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+          tools: node pnpm jq
 
       - name: Build the repo tooling
         working-directory: .
@@ -361,11 +357,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: ./.github/actions/mise-tools
         with:
-          node-version: '24'
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+          tools: node pnpm
 
       # The fake runs from @osdlc/typed-gh's tests, which import its built
       # dependencies.
@@ -464,13 +458,11 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: ./.github/actions/mise-tools
         with:
-          node-version: '24'
+          tools: node pnpm
 
       # The patch script imports @osdlc/package-checks, a workspace package.
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
       - name: Build the repo tooling
         run: |
           pnpm install --frozen-lockfile --ignore-scripts --filter 'sdlc-packages...'
@@ -523,9 +515,9 @@ jobs:
   # breaking changes, so reviewers still check.
   #
   # cargo-semver-checks reads the rustdoc JSON of the pinned toolchain, so its
-  # version must support that toolchain. 0.51 reads the format of Rust 1.98
-  # (0.47 does not). It is the version the release-plz action installs. Move
-  # both together.
+  # version, in mise.toml, must support that toolchain. 0.51 reads the format
+  # of Rust 1.98 (0.47 does not). It is the version the release-plz action
+  # installs. Move both together.
   semver-version:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
@@ -549,15 +541,9 @@ jobs:
       # cargo-semver-checks builds terminal-host with its `tauri` feature.
       - uses: ./.github/actions/rust-tauri-libs
 
-      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+      - uses: ./.github/actions/mise-tools
         with:
-          tool: cargo-semver-checks@0.51.0
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '24'
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+          tools: node pnpm github:obi1kenobi/cargo-semver-checks
 
       - name: Build the repo tooling
         run: |

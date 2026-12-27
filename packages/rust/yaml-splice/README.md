@@ -331,8 +331,8 @@ Unstable, may change in any 0.x minor release:
 - `splice`: the older single-key splice functions.
 - `value::js_float_to_string`: JavaScript-style float formatting.
 
-A test (`tests/stability.rs`) checks that these lists match the markers in
-the item docs.
+`pnpm run check:crates` checks that these lists match the markers in the item
+docs.
 
 ## License
 
