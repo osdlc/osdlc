@@ -34,6 +34,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `select` against the TypeScript package, which gains `select` as `selectFragment`,
   `selectHeading`, `selectHeadingPath`, `selectBlock` and `atxHeading`.
 
+### Changed
+
+- **Breaking:** `compile_contract_object` takes a
+  `serde_json::Map<String, Value>`. It took a `serde_yaml::Mapping`.
+- YAML is read with `serde-saphyr`, not the deprecated `serde_yaml`, through
+  `yaml-splice`. These are now as in the TypeScript package: `007` is the
+  number 7, an integer over 64 bits and a tab after a list's `-` are read, and
+  `1: a` beside `01: b` is a repeated key. `1e400` reads as null, as `.inf`
+  does.
+- These are now errors: a `!!timestamp` tag, a core tag on a node or a
+  value it does not fit (`!!map [1]`, `!!int a`), a list or a mapping as a key, and YAML nested more than
+  64 levels deep (about 127 were read). Parse error messages have new wording.
+- A number or a null under a tag of your own loses its spelling: `!x 1.0` is
+  `"1"` and `!x ~` is `""`.
+- In a contract, a key such as `1`, `true` or `~` under `properties:`, `cells:`
+  or a named leaf is its text, as in the TypeScript package. It was an error.
+- `Frontmatter`'s data and a rendered mapping keep the document's key order.
+  They were sorted. For this the crate turns on `serde_json`'s
+  `preserve_order` feature, which holds for your whole build.
+
 ### Fixed
 
 - `select` no longer selects a heading with no text (`##  `). An empty

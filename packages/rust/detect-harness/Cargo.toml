@@ -35,7 +35,6 @@ serde = { workspace = true }
 # Object keys keep the order a config file writes them in: a report lists MCP
 # servers, hooks and plugins in that order, as the TypeScript package does.
 serde_json = { workspace = true, features = ["preserve_order"] }
-serde_yaml = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tiered-dirs = { workspace = true }
@@ -47,6 +46,8 @@ typed-git = { workspace = true }
 unicode-normalization = { workspace = true }
 # `preserve_order`: Codex's `[mcp_servers]` tables are reported in file order.
 toml = { workspace = true, features = ["preserve_order"] }
+# `read`: front matter as the `yaml` package reads it.
+yaml-splice = { workspace = true, features = ["read"] }
 
 # tests/conformance.rs writes each case's files to a temporary folder.
 [dev-dependencies]
