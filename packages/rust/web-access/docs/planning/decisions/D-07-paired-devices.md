@@ -16,7 +16,7 @@ created: 2026-12-25
 - A device's token is refused in a `?token=` link.
 - Turning admin off forgets the devices paired with the admin grant. Rotating a
   shared token leaves paired devices alone.
-- `Tokens::with_label` is removed. Nothing read the label, and the name now
+- `Tokens::with_label` is deprecated, and still works. Nothing read the label, and the name now
   lives with the device.
 
 ## Why
