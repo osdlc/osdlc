@@ -158,6 +158,9 @@ by default.
 | `npm-version`     | `11.19.1`                   | The npm that publishes. Trusted publishing needs 11.5.1 or later.  |
 | `ts-checks`       | `true`                      | Build the packages and run `package-checks ts` before the pack.    |
 | `package-globs`   | empty                       | Globs of the package folders. Empty means `tsDir`.                 |
+| `test-os`         | empty                       | JSON array of runners whose tests must pass before a publish.      |
+| `test-node`       | `24`                        | The Node version those tests run on.                               |
+| `tooling-build`   | empty                       | `tooling-build` for those tests, as in the CI table above.         |
 
 What a run does:
 
@@ -165,6 +168,8 @@ What a run does:
   and whether changesets are pending. It asks npm also while changesets are
   pending: a Version Packages merge can land with changesets merged after
   the pull request was last updated, and its versions must still publish.
+- `platforms`, with `test-os` set, runs `ts-packages-ci.yml` on those runners
+  when there is a version to publish, and the publish waits for it.
 - `pack` and `publish` publish those versions, by trusted publishing with
   provenance.
 - `tag` tags each published version `<name>@<version>` and makes its GitHub
@@ -195,6 +200,23 @@ files, sets `ts-checks: false` and lists its package folders in
 `package-globs`, for example `profiles/* corpora/*`. It then needs no
 `package-checks.json`; `package-checks` is used only to stage a new package.
 Entries may be separated by spaces or newlines.
+
+### Testing macOS or Windows before a release
+
+macOS runners are scarce, so a repository may leave macOS out of its pull
+request and `main` checks. Set `test-os` so that a release still tests it, on
+the commit that is published:
+
+```yaml
+with:
+  app-client-id: <the App's client ID>
+  test-os: '["macos-latest"]'
+```
+
+A push with nothing to publish starts no such job. A release waits until a
+runner is free, and a later push waits behind it. When a test fails, or its job
+is cancelled, nothing is published: re-run the failed jobs, or merge a fix, and
+that push publishes the version. Only list an OS the packages support.
 
 ## Versioning
 
