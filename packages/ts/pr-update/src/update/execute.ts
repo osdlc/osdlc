@@ -42,7 +42,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import {
@@ -376,26 +376,32 @@ function syncSubmodulesToIndex(
 }
 
 /**
- * Name the two commits a submodule pointer conflict is between. A gitlink on both sides
- * has no built-in resolver, and "no resolver claims it" does not say which commit to pick.
+ * Say which of the unclaimed conflicts are in a submodule, and name the commits each is between.
+ * `submodule` is set when any is: no file holds that conflict and a wrong commit would be pushed
+ * unseen, so a person settles it, never a repair.
  * In a rebase stage 2 is the base and stage 3 the PR's commit; in a merge, the reverse.
  */
 function withGitlinkCommits<T extends { path: string; why: string }>(
   git: Git,
-  needsHuman: readonly T[],
+  unclaimed: readonly T[],
   rebasing: boolean,
-): T[] {
-  if (needsHuman.length === 0) return [...needsHuman]
-  const entries = git.try.lsFilesUnmerged()
-  if (!entries.ok) return [...needsHuman]
-  return needsHuman.map((c) => {
-    const at = (stage: 2 | 3) =>
-      entries.value.find((e) => e.path === c.path && e.stage === stage && e.mode === '160000')?.sha
+): { needsHuman: T[]; submodule: boolean } {
+  if (unclaimed.length === 0) return { needsHuman: [], submodule: false }
+  const links = git.lsFilesUnmerged().filter((e) => e.mode === '160000')
+  let submodule = false
+  const needsHuman = unclaimed.map((c) => {
+    const at = (stage: 2 | 3) => links.find((e) => e.path === c.path && e.stage === stage)?.sha
     const [base, branch] = rebasing ? [at(2), at(3)] : [at(3), at(2)]
-    return base === undefined || branch === undefined
-      ? c
-      : { ...c, why: `submodule pointer moved on both sides: base ${base}, branch ${branch}` }
+    if (base === undefined && branch === undefined) return c
+    submodule = true
+    const what =
+      base === undefined || branch === undefined
+        ? 'submodule moved on one side and removed or replaced on the other'
+        : 'submodule pointer moved on both sides'
+    const commits = `base ${base ?? 'has none'}, branch ${branch ?? 'has none'}`
+    return { ...c, why: `${what}: ${commits}; it has to be settled by hand` }
   })
+  return { needsHuman, submodule }
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
@@ -697,7 +703,7 @@ async function rebaseThroughRungs(
       const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
       earlier.push(...stop.paths)
       const { plans } = stop
-      const needsHuman = withGitlinkCommits(git, unclaimed(plans), true)
+      const { needsHuman, submodule } = withGitlinkCommits(git, unclaimed(plans), true)
       const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
         reset()
         // The repaired stops are discarded with the rebase; say they happened.
@@ -707,13 +713,15 @@ async function rebaseThroughRungs(
       }
       if (
         needsHuman.length > 0 &&
-        (limits.repair === null || repaired.length >= limits.maxRepairs)
+        (limits.repair === null || submodule || repaired.length >= limits.maxRepairs)
       ) {
         return stuck(needsHuman)
       }
       const failure = rebuild(git, plans, settings, runVerb, worktree)
       if (failure !== null) return failed(failure)
       if (needsHuman.length > 0 && limits.repair !== null) {
+        // Let the repair see each submodule where the base put it. The sync below reports a failure.
+        syncSubmodulesToIndex(git, worktree, settings)
         const sha = git.resolveRef('REBASE_HEAD')
         const res = await tryRepair(
           git,
@@ -838,15 +846,17 @@ async function integrateAndPush(
   if (outcome?.status === 'conflict') {
     const stop = planStop(git, settings, opts.worktree, rerere ? outcome : null)
     const { plans } = stop
-    const needsHuman = withGitlinkCommits(git, unclaimed(plans), false)
+    const { needsHuman, submodule } = withGitlinkCommits(git, unclaimed(plans), false)
     const repair = repairFor('conflict')
-    if (needsHuman.length > 0 && repair === null) {
+    if (needsHuman.length > 0 && (repair === null || submodule)) {
       git.try.mergeAbort({ env })
       return { status: 'conflict', needsHuman }
     }
     const failure = rebuild(git, plans, settings, runVerb, opts.worktree)
     if (failure !== null) return fail(failure)
     if (needsHuman.length > 0 && repair !== null) {
+      // As in `rebaseThroughRungs`.
+      syncSubmodulesToIndex(git, opts.worktree, settings)
       const res = await tryRepair(git, repair, conflictRequest(target, opts.worktree, needsHuman))
       if (!res.ok) return fail(res.reason)
       repaired.push({ kind: 'conflict', note: res.note })
@@ -1355,26 +1365,48 @@ function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegEx
   return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
 }
 
+/** The content of the file at `path`; null when there is none, or it is a folder (a submodule's, say). */
+function fileContent(path: string): Buffer | null {
+  return existsSync(path) && statSync(path).isFile() ? readFileSync(path) : null
+}
+
 function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
-  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
+  const content = fileContent(file)
+  return content !== null && conflictMarker(sizes).test(content.toString('utf8'))
 }
 
 function refNames(git: Git): Set<string> {
   return new Set(git.forEachRef('refs', { format: '%(refname)' }))
 }
 
-/** Each changed or untracked path, with a hash of its content (empty when deleted). */
+/** Each changed or untracked path, with a hash of its content (empty when it is no file). */
 function dirtyFiles(git: Git, worktree: string): Map<string, string> {
   const out = new Map<string, string>()
   for (const { path } of git.statusEntries()) {
-    const file = join(worktree, path)
-    const hash = existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ''
-    out.set(path, hash)
+    const content = fileContent(join(worktree, path))
+    out.set(path, content === null ? '' : createHash('sha1').update(content).digest('hex'))
   }
   return out
 }
 
-/** Paths whose content differs between two {@link dirtyFiles} snapshots. */
+/**
+ * Each submodule, and each untracked repository in the worktree, which `add .` would stage as one:
+ * the commit the index pins it at and the commit checked out in it.
+ */
+function submoduleCommits(git: Git, worktree: string): Map<string, string> {
+  const pins = new Map(git.submodules().map((s) => [s.path, s.commit]))
+  for (const { path } of git.statusEntries())
+    if (path.endsWith('/')) pins.set(path.slice(0, -1), '')
+  return new Map(
+    [...pins].map(([path, pin]) => {
+      const folder = join(worktree, path)
+      const at = existsSync(join(folder, '.git')) ? git.at(folder).soft.resolveRef('HEAD') : null
+      return [path, `${pin} ${at ?? ''}`]
+    }),
+  )
+}
+
+/** Paths that differ between two {@link dirtyFiles} or {@link submoduleCommits} snapshots. */
 function touchedSince(before: Map<string, string>, after: Map<string, string>): string[] {
   const touched = [...after].filter(([path, hash]) => before.get(path) !== hash).map(([p]) => p)
   return [...touched, ...[...before.keys()].filter((p) => !after.has(p))]
@@ -1382,7 +1414,7 @@ function touchedSince(before: Map<string, string>, after: Map<string, string>): 
 
 /**
  * Call the repair once, then reject it if it broke the {@link Repair} contract
- * or left conflict markers or `git diff --check` errors behind.
+ * or left a submodule at another commit, conflict markers or `git diff --check` errors behind.
  */
 async function tryRepair(
   git: Git,
@@ -1392,6 +1424,7 @@ async function tryRepair(
   const headBefore = git.resolveRef('HEAD')
   const refsBefore = refNames(git)
   const dirtyBefore = dirtyFiles(git, req.worktree)
+  const submodulesBefore = submoduleCommits(git, req.worktree)
   // What a rejected repair's own git commands recorded in a clone's cache is cleared with the
   // PR's failure (`RerereCache.clear`).
   let res: RepairResult
@@ -1414,6 +1447,10 @@ async function tryRepair(
   const created = [...refNames(git)].filter((r) => !refsBefore.has(r))
   if (created.length > 0) return rejected(`created refs: ${created.join(', ')}`)
   if (!res.ok) return rejected('gave up')
+  const moved = touchedSince(submodulesBefore, submoduleCommits(git, req.worktree))
+  if (moved.length > 0) {
+    return rejected(`changed the submodule ${moved.join(', ')}, which has to be settled by hand`)
+  }
   // Only what the repair wrote. Output from a rebuild that ran earlier is not its fault.
   const touched = [
     ...new Set([...req.paths, ...touchedSince(dirtyBefore, dirtyFiles(git, req.worktree))]),

@@ -80,7 +80,8 @@ export interface RepairResult {
 
 /**
  * Edits the worktree to fix one problem. It must not commit, move HEAD or
- * create refs: the executor checks that, then stages, commits and verifies.
+ * create refs, nor change the commit a submodule is at: the executor checks that, then stages,
+ * commits and verifies. A conflict in a submodule is never given to it.
  * Async because the usual repair is an agent run, which takes minutes.
  */
 export type Repair = (req: RepairRequest) => Promise<RepairResult>

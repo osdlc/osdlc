@@ -772,9 +772,10 @@ repaired is reported as a conflict.
 resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`), and a failed verify step when `repair.on`
 lists `verify-failed` (for either strategy). It is async, because an agent run takes minutes.
 `repair.timeout_seconds` kills one that runs too long. The repair only edits files. `update`
-rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors
-remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
-under `repaired`. A rehearsal never calls the repair.
+rejects it if HEAD moved or a ref was created, if a [submodule](#git-submodules) is at another
+commit, or if conflict markers or `git diff --check` errors remain. Otherwise `update` stages,
+commits, re-runs `verify` and pushes. The result lists each fix under `repaired`. A rehearsal never
+calls the repair.
 
 A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
 marker size of `<` or `>`. The size comes from the file's `conflict-marker-size`, read as any
@@ -855,9 +856,9 @@ end. tmux is the only agent-seat host that holds a launch until the session ends
 one `terminal` uses, and the run waits on that session before the next PR. The prompt is the same
 `repairPrompt(req)`, given as the session's first message, and the agent CLI runs without the
 host's GitHub tokens. When the session ends, the same checks as a headless repair decide: HEAD
-unmoved, no refs, no conflict markers, `git diff --check` clean, then stage, commit, verify and
-push. A session that exits non-zero, or that you quit without a fix, gives `conflict` or `failed`
-as a headless repair that gave up does. `repair.mode` other than `headless` in the project file
+unmoved, no refs, no submodule at another commit, no conflict markers, `git diff --check` clean, then
+stage, commit, verify and push. A session that exits non-zero, or that you quit without a fix, gives
+`conflict` or `failed` as a headless repair that gave up does. `repair.mode` other than `headless` in the project file
 needs trust like `repair.agent`; `--repair-mode` is your own consent. `config set pr_update.repair.mode`
 works from the command line only and is refused over MCP and HTTP.
 
@@ -878,9 +879,14 @@ names, not PR content, so it does not apply here.
 
 A submodule that will not check out ends that PR as `failed` with
 `submodule setup failed: <detail>`. It says nothing about the PR, so it is not
-recorded as a failed attempt and the next run tries again. A pointer both sides
-moved has no built-in resolver; the conflict names the two commits, so a person
-or `repair` can pick one.
+recorded as a failed attempt and the next run tries again.
+
+A conflict in a submodule, such as a pointer both sides moved, has to be settled
+by hand. No built-in resolver claims it, and `repair` is not called for a PR that
+has one, even when the PR has other conflicts too. The PR is reported as a
+`conflict` that names the commits, its branch stays as it was, and the run goes on
+with the next PR. A `repair` for anything else that changes the commit a submodule
+is at, or adds a repository to the worktree, is rejected.
 
 ## Checking before a push
 

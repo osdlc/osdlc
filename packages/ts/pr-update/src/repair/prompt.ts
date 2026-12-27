@@ -48,6 +48,7 @@ export function repairPrompt(req: RepairRequest): string {
     'Rules. Your work is checked against them and rejected if any is broken:',
     '- Edit files in this working directory only.',
     '- Do not commit, amend, merge, rebase, cherry-pick, push, switch branches, or create any branch, tag or other ref. The caller stages and commits what you leave.',
+    '- Do not change the commit a submodule is at, and add no repository inside this one.',
     '- Leave no conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) in any file.',
     '- Leave no whitespace errors: `git diff --check` must be clean.',
     '- Change only what the problem needs. Do not reformat or refactor other code.',
