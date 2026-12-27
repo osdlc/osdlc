@@ -8,7 +8,14 @@
  * The Rust crate reports byte offsets.
  */
 
-export { type CodeRules, codeRanges, stripCode, stripCodeWith } from './code.ts'
+export {
+  type CodeRules,
+  type FenceLine,
+  Fences,
+  codeRanges,
+  stripCode,
+  stripCodeWith,
+} from './code.ts'
 export {
   ATTACHMENT_EXTENSIONS,
   type Size,
