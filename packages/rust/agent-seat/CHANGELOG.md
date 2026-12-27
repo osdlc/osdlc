@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `wait` and returned at once. **Breaking** for a caller that
   passed `wait` to it and relied on that. `WindowOptions` has `sleep` and
   `now`: **Breaking** for code that builds it field by field.
+- `list_harness_processes` lists Grok Build's sessions, as `grok`. A process
+  called `agent` that does not name Cursor's folder is left out:
+  `@osdlc/agent-seat`'s `allowExec`, which runs the program to tell, has no
+  counterpart here yet.
+  **Breaking**: the re-exported `Platform` comes from `detect-harness` 0.10.
+  The crate moves to 0.18.0 with it.
 - `ListHarnessProcessesOptions::env_keys` names environment variables to
   return for each process, in the new `HarnessProcess::env`. They come from
   the read that gives `session_id`. A variable the process does not have is

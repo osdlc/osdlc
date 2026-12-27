@@ -26,7 +26,7 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-969 cases.
+970 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
@@ -55,7 +55,7 @@ case they skip without a `platforms` or `skip` reason.
 | `host_vscode` | 30 | the VS Code host over a scripted window transport |
 | `host_jetbrains` | 45 | the JetBrains host over its registry files and a scripted `curl` |
 | `host_window` | 10 | the window host over a scripted opener, without a wait (each package tests its wait on real shells) |
-| `list_harness_processes` | 40 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
+| `list_harness_processes` | 41 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
 
 Each section's `description` says what its inputs mean.
 
