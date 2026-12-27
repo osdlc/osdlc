@@ -109,9 +109,9 @@ at the path for a moment.
   `VfsError::kept` names the file that has it.
 
 Programs that use this crate take turns for the swap, by a lock on the
-directory, so they do not meet in that moment. A write waits a second at most
-for that lock and then goes on without it. On Windows only the writers of one
-process take turns.
+directory, so they do not meet in that moment. When
+something else keeps the directory locked, a write goes on without the lock after
+about two seconds. On Windows only the writers of one process take turns.
 
 `remove_if` and `rename_if` move the file first, check it, and move it back if
 it is not the one you read.
