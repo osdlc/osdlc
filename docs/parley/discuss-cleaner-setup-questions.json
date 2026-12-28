@@ -1,0 +1,707 @@
+{
+  "id": "discuss-cleaner-setup-questions",
+  "title": "workstation-cleaner: asking the user for settings",
+  "summary": "Add a `setup` command that asks for `targets` and saves the answer, then `config set`. Keep optional plugin questions designed but not built, because no built-in plugin needs them yet. Six decisions.",
+  "created": "2026-12-28",
+  "revision": 1,
+  "repo": {
+    "remote": "https://github.com/osdlc/osdlc",
+    "commit": "8f8efeac3"
+  },
+  "blocks": [
+    {
+      "id": "short",
+      "type": "prose",
+      "title": "In short",
+      "text": "`workstation-cleaner` should be able to ask for settings, but the core should learn to do it before the plugin contract does.\n\n- Build `workstation-cleaner setup`. It asks one question, `targets`, and saves the answer. Then add `config set` for every other setting.\n- Do not add questions to the plugin contract yet. No built-in plugin needs them, and a contract is hard to take back. The addition is designed below, so it can go in when a plugin does need it.\n- Plugins never prompt, `clean` never asks for settings, and `status` only says that something is unanswered.\n\nThis is a proposal. Nothing is built. The decisions at the end are the owner's."
+    },
+    {
+      "id": "s-problem",
+      "type": "heading",
+      "title": "1. The problem",
+      "level": 2
+    },
+    {
+      "id": "problem",
+      "type": "prose",
+      "title": "What happens today",
+      "text": "A new user installs the tool, has no config file, and runs `status` from their home folder or any folder that holds no code. I ran this in a throwaway home that held one repository with an old cargo `target/`."
+    },
+    {
+      "id": "today-run",
+      "type": "code",
+      "title": "Today, with no config",
+      "language": "text",
+      "code": "$ workstation-cleaner status --plugin git,cargo,node\nplugins: git, cargo\n$ echo $?\n10",
+      "caption": "Nothing was found, and nothing says why. With no `targets`, a run looks only in the current folder. With `targets` naming the repository, the same command lists its `target/` for deletion."
+    },
+    {
+      "id": "problem-why",
+      "type": "prose",
+      "title": "Why it matters",
+      "text": "`toolchains` does say something: with no targets it notes that it \"proposes nothing\". The other plugins stay silent.\n\nTo fix it, the user must learn that `targets` exists, find the config path, and write JSON by hand. `config` prints settings but cannot change them. A misspelt key then stops every command that reads the config with exit 2.\n\nA related gap: a target that is a folder of repositories, such as `~/dev/repos`, also gave `cargo` nothing in my run, again with no message. The local branch `sksizer/workstation-cleaner-cargo-targets` fixes that. This proposal does not touch it, but should follow it: until it lands, `setup` must suggest repositories, not the folders that hold them.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/cli.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/config.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/toolchains.ts"
+        }
+      ]
+    },
+    {
+      "id": "s-who",
+      "type": "heading",
+      "title": "2. Which plugins would ask",
+      "level": 2
+    },
+    {
+      "id": "who-text",
+      "type": "prose",
+      "title": "Almost none",
+      "text": "I went through every setting of the eleven built-in plugins and the ten shipped descriptors. Only the core has a question worth asking. One plugin, `docker`, has a question that would be nice to have."
+    },
+    {
+      "id": "who",
+      "type": "table",
+      "title": "Every setting, and whether to ask",
+      "columns": [
+        {
+          "id": "who",
+          "title": "Who"
+        },
+        {
+          "id": "setting",
+          "title": "Setting"
+        },
+        {
+          "id": "ask",
+          "title": "Ask?"
+        },
+        {
+          "id": "why",
+          "title": "Why"
+        }
+      ],
+      "rows": [
+        {
+          "id": "w-core",
+          "cells": {
+            "who": "core",
+            "setting": "`targets`",
+            "ask": "Yes",
+            "why": "\"Which folders hold your code?\" Only the user knows, and `git`, `cargo`, `node` and `toolchains` depend on it."
+          }
+        },
+        {
+          "id": "w-core2",
+          "cells": {
+            "who": "core",
+            "setting": "`ignore`, `agentFolders`",
+            "ask": "No",
+            "why": "A person learns what to protect by reading `status`. `config set` serves that better."
+          }
+        },
+        {
+          "id": "w-idle",
+          "cells": {
+            "who": "core, `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, descriptors",
+            "setting": "`idleHours`",
+            "ask": "No",
+            "why": "24 is a safe default, and unset means \"inherit\". Saving a value would switch that off."
+          }
+        },
+        {
+          "id": "w-docker",
+          "cells": {
+            "who": "`docker`",
+            "setting": "`keepVolumes`",
+            "ask": "Maybe later",
+            "why": "\"Which volumes must never be proposed?\" The daemon can list them. But volumes are already held for review and need `--allow discard-user-data`."
+          }
+        },
+        {
+          "id": "w-orca",
+          "cells": {
+            "who": "`orca`",
+            "setting": "`repos`",
+            "ask": "No",
+            "why": "On by default, and it only adds repositories Orca already knows."
+          }
+        },
+        {
+          "id": "w-desc",
+          "cells": {
+            "who": "descriptors",
+            "setting": "`vars.<NAME>`",
+            "ask": "No",
+            "why": "The tool or the environment already gives these folders."
+          }
+        },
+        {
+          "id": "w-none",
+          "cells": {
+            "who": "`git`, `vscode`, `cursor`, `agent-history`",
+            "setting": "none",
+            "ask": "No",
+            "why": "They have no settings."
+          }
+        },
+        {
+          "id": "w-guard",
+          "cells": {
+            "who": "any plugin",
+            "setting": "`enabled`, `outsideHome`, `package`",
+            "ask": "Never",
+            "why": "The core owns these. `package` loads code and `outsideHome` lifts a safety guard."
+          }
+        }
+      ],
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/docker.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/orca.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/settings.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/builtins.ts"
+        }
+      ]
+    },
+    {
+      "id": "s-options",
+      "type": "heading",
+      "title": "3. Options",
+      "level": 2
+    },
+    {
+      "id": "options-text",
+      "type": "prose",
+      "title": "Three ways to do it",
+      "text": "The first question under Decisions picks one of these. The scores are my judgement.\n\n- **Core only:** `setup` for `targets`, then `config set`. No contract change.\n- **Core and contract together:** the same, plus optional plugin questions, with `docker` as the first user.\n- **`config set` only:** the smallest. It removes hand-written JSON, but a new user still has to know that `targets` exists.\n\nLetting plugins prompt by themselves is ruled out. It would break `serve`, agents, tests and the per-hook time limits."
+    },
+    {
+      "id": "scores",
+      "type": "tradeoffs",
+      "title": "How the options compare",
+      "question": "q-approach",
+      "scale": {
+        "min": 1,
+        "max": 5,
+        "better": "higher"
+      },
+      "criteria": [
+        {
+          "id": "c-new",
+          "title": "Helps a new user",
+          "weight": 3
+        },
+        {
+          "id": "c-all",
+          "title": "Covers every setting",
+          "weight": 2
+        },
+        {
+          "id": "c-undo",
+          "title": "Easy to change later",
+          "weight": 2
+        },
+        {
+          "id": "c-cost",
+          "title": "Small to build",
+          "weight": 1
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "c-new",
+          "option": "core",
+          "score": 5,
+          "reason": "Asks the one question that matters."
+        },
+        {
+          "criterion": "c-new",
+          "option": "both",
+          "score": 5
+        },
+        {
+          "criterion": "c-new",
+          "option": "set",
+          "score": 2,
+          "reason": "The user must already know the key."
+        },
+        {
+          "criterion": "c-all",
+          "option": "core",
+          "score": 5,
+          "reason": "Through `config set`."
+        },
+        {
+          "criterion": "c-all",
+          "option": "both",
+          "score": 5
+        },
+        {
+          "criterion": "c-all",
+          "option": "set",
+          "score": 5
+        },
+        {
+          "criterion": "c-undo",
+          "option": "core",
+          "score": 5,
+          "reason": "Only a command changes."
+        },
+        {
+          "criterion": "c-undo",
+          "option": "both",
+          "score": 2,
+          "reason": "Outside plugins would depend on it."
+        },
+        {
+          "criterion": "c-undo",
+          "option": "set",
+          "score": 5
+        },
+        {
+          "criterion": "c-cost",
+          "option": "core",
+          "score": 3
+        },
+        {
+          "criterion": "c-cost",
+          "option": "both",
+          "score": 2
+        },
+        {
+          "criterion": "c-cost",
+          "option": "set",
+          "score": 5
+        }
+      ]
+    },
+    {
+      "id": "s-contract",
+      "type": "heading",
+      "title": "4. The contract addition, for when it is needed",
+      "level": 2
+    },
+    {
+      "id": "contract-text",
+      "type": "prose",
+      "title": "Two optional parts",
+      "text": "The sketch had a plugin return its questions from a hook. I split that in two, because `status` must be able to say \"unanswered\" without running anything slow.\n\n- `questions` is plain data on the definition. `status` reads it for free.\n- `suggest` finds answers on the machine, such as Docker's volumes. Only `setup` calls it.\n\nA plugin with neither behaves exactly as today. `PLUGIN_API` stays 1, since both are optional and the loader ignores fields it does not know. One exception: a plugin that sets a time limit for `suggest` is refused by an older version, which does not know that hook.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/types.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/load.ts"
+        }
+      ]
+    },
+    {
+      "id": "contract",
+      "type": "code",
+      "title": "Types",
+      "language": "ts",
+      "code": "/** One question about one setting. Data only: the core asks it. */\nexport interface SettingQuestion {\n  /** One line, such as \"Which volumes must never be proposed?\" */\n  ask: string\n  /** What the answer changes. Unset: the setting's own help text. */\n  why?: string | undefined\n}\n\n/** An answer found on this machine. For a list setting, one item of the list. */\nexport interface Suggestion {\n  value: unknown\n  /** Shown beside it, such as \"used by nothing, 1.2 GB\". */\n  label?: string | undefined\n}\n\n// added to PluginDefinition<S>: keys are checked against the settings schema\nquestions?: { readonly [K in keyof z.input<S> & string]?: SettingQuestion } | undefined\n\n// added to Plugin\nsuggest?(setting: string, ctx: Ctx): MaybePromise<readonly Suggestion[]>",
+      "caption": "I compiled these against the real types: a question about a setting the plugin does not have is a type error."
+    },
+    {
+      "id": "contract-rules",
+      "type": "prose",
+      "title": "Rules the core keeps",
+      "text": "- **The schema stays the one source.** The type, the choices, the help text and the safe default come from the zod schema, through `configFields` as `config` does today. A question does not repeat them. A setting with no default can be answered or skipped, not declined.\n- **`suggest` is a hook like the others.** It joins `HOOKS`, so it gets a time limit, the loader's check, and the guard that keeps `docker` and `orca` out when `HOME` is not the real home. If it fails, the question is asked without suggestions, with a warning.\n- **A suggestion is only a suggestion.** It is validated, printed with control characters removed, and never ticked in advance.\n- **Some settings are off limits:** `enabled`, `outsideHome`, `package` and `idleHours`.\n- **Descriptors get no questions.** Their `vars` already find what they need."
+    },
+    {
+      "id": "s-cli",
+      "type": "heading",
+      "title": "5. The command",
+      "level": 2
+    },
+    {
+      "id": "cli-tty",
+      "type": "code",
+      "title": "On a terminal",
+      "language": "text",
+      "code": "$ workstation-cleaner setup\ntargets: which folders hold your code?\nPlugins such as git, cargo and node look in these.\n  1 [ ] ~/dev/repos  (31 repositories)\n  2 [ ] ~/src  (4 repositories)\nToggle numbers (1 3-5), or Enter to accept: 1\n  1 [x] ~/dev/repos  (31 repositories)\n  2 [ ] ~/src  (4 repositories)\nToggle numbers (1 3-5), or Enter to accept:\nAnother folder (Enter for none):\nSave targets = [\"~/dev/repos\"] to ~/.config/workstation-cleaner/config.json? [y/N] y\nSaved. Next: workstation-cleaner status",
+      "caption": "A mock-up, as it would look once the cargo-targets branch has landed. If nothing is chosen, it asks \"Keep targets empty and stop asking? [y/N]\". No means skip. The prompts already exist in cli-tool: `askChecklist`, `askText`, `askYesNo`."
+    },
+    {
+      "id": "cli-suggest",
+      "type": "prose",
+      "title": "Where the suggested folders come from",
+      "text": "- **Repositories Orca lists.** Its `scope` hook already returns them, so this needs no new contract.\n- **Common folder names under home that exist:** `~/dev`, `~/src`, `~/code`, `~/projects`, `~/repos`, `~/Developer`. The search for repositories in them has a depth and time limit.\n\nIt never scans the whole home folder, and never suggests home itself or a personal folder such as `~/Documents`.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/orca.ts"
+        },
+        {
+          "uri": "packages/ts/workstation-cleaner/src/roots.ts"
+        }
+      ]
+    },
+    {
+      "id": "cli-notty",
+      "type": "prose",
+      "title": "Without a terminal",
+      "text": "I would change the sketch here. It has the output switch to JSON when there is no terminal. This repository's rule (cli-tool decision D-04) is that a command that needs a person fails with exit 2 and names the flag to use. `clean -i` already does that. So:\n\n- `setup` with no terminal and no flag: exit 2, naming the two flags below.\n- `setup --format json` prints the questions and never prompts, on a terminal or not.\n- `setup --answers <file>`, or `-` for stdin, saves answers without asking.",
+      "source": [
+        {
+          "uri": "packages/ts/cli-tool/docs/planning/decisions/D-04-prompts-fail-instead-of-guessing.md"
+        }
+      ]
+    },
+    {
+      "id": "json-q",
+      "type": "code",
+      "title": "setup --format json",
+      "language": "json",
+      "code": "{\n  \"version\": 1,\n  \"file\": \"/Users/me/.config/workstation-cleaner/config.json\",\n  \"fileExists\": false,\n  \"questions\": [\n    {\n      \"key\": \"targets\",\n      \"ask\": \"Which folders hold your code?\",\n      \"why\": \"Plugins such as git, cargo and node look in these.\",\n      \"answered\": false,\n      \"value\": [],\n      \"default\": [],\n      \"schema\": { \"type\": \"array\", \"items\": { \"type\": \"string\", \"minLength\": 1 } },\n      \"suggestions\": [{ \"value\": \"~/dev/repos\", \"label\": \"31 repositories\" }]\n    }\n  ],\n  \"warnings\": []\n}",
+      "caption": "`schema` is JSON Schema made from the zod schema, so an agent knows what a valid answer is. A plugin's key would be `plugins.docker.keepVolumes`."
+    },
+    {
+      "id": "json-a",
+      "type": "code",
+      "title": "Answers, given to --answers",
+      "language": "json",
+      "code": "{ \"targets\": [\"~/dev/repos\"] }",
+      "caption": "One key per answer. Leave a key out to skip it. Give the default value to decline it. With `--format json` the reply is `{ \"file\": \"…\", \"saved\": [\"targets\"] }`."
+    },
+    {
+      "id": "exits",
+      "type": "table",
+      "title": "Exit codes",
+      "columns": [
+        {
+          "id": "code",
+          "title": "Code"
+        },
+        {
+          "id": "when",
+          "title": "When"
+        }
+      ],
+      "rows": [
+        {
+          "id": "e0",
+          "cells": {
+            "code": "0",
+            "when": "Answers saved, questions printed, everything skipped, or nothing left to ask."
+          }
+        },
+        {
+          "id": "e1",
+          "cells": {
+            "code": "1",
+            "when": "The file changed while asking or could not be written, input ended early, or it runs as root. Nothing is saved."
+          }
+        },
+        {
+          "id": "e2",
+          "cells": {
+            "code": "2",
+            "when": "No terminal and no flag, a config that is not valid, or an answer that is refused. Nothing is saved."
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-others",
+      "type": "prose",
+      "title": "The other commands",
+      "text": "- **`setup`** asks only what is unanswered. `setup --all` asks everything again and shows the current value. With `--config <file>` it writes that file, and creates it if needed.\n- **`status`** adds one line on stderr when `targets` is not in the config and none were typed: \"no targets are set, so this looked only in /x; run workstation-cleaner setup\". Its JSON gets `\"unanswered\": [\"targets\"]`. Its exit code does not change. After a decline the line is gone.\n- **`plan` and `clean`** do not mention or ask questions. `clean` still asks before it deletes, as now.\n- **`config set <key> <value>` and `config unset <key>`** use the same schemas and the same writer. They refuse `package`, and refuse to run as root, which `config` alone allows today. cli-tool already has these commands (`configCommands`), so the names and meaning come from there. Whether to use its code is a decision below."
+    },
+    {
+      "id": "s-write",
+      "type": "heading",
+      "title": "6. Writing the config",
+      "level": 2
+    },
+    {
+      "id": "write-answered",
+      "type": "prose",
+      "title": "Answered, declined or skipped",
+      "text": "No new record is needed. The config file itself says it:\n\n- **Answered:** the key is in the file.\n- **Declined:** the default is written, such as `\"targets\": []`. It works as if unset, and nobody is asked again.\n- **Skipped:** nothing is written, so `setup` asks next time.\n\nA `setup` section in the config would not work: today's version refuses an unknown top-level key with exit 2, so an older install would stop. A separate state file would work, but it can disagree with the config.\n\nThe cost: writing a default fixes it in place. That is why `idleHours` is never a question. In my run, a saved `cargo` value of 24 beat a top-level value of 100.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/config.ts"
+        }
+      ]
+    },
+    {
+      "id": "write-steps",
+      "type": "prose",
+      "title": "Steps, in order",
+      "text": "1. **Refuse when only an old-name config exists,** as `clean` does. This matters: that refusal applies only while there is no new `config.json`. If `setup` created one, `clean` would go on without the old `ignore` list.\n2. **Read the file and its etag.** If it is not valid JSON, or has an unknown key or a wrong type, stop with exit 2 and leave it alone. An entry for a plugin that is not installed is kept, with a warning.\n3. **Change only the answered keys,** in the file as read, not in the version with defaults filled in.\n4. **Check the whole result** against the config and plugin schemas. One bad answer saves nothing. A target must also be an existing folder, given in full or from `~`: a relative one means a different folder in each place you run from. `setup` also refuses `/`, the home folder and personal folders such as `~/Documents`, typed or sent. `config set` allows them, as the file does today.\n5. **Write atomically with `writeCas`** from `@osdlc/etag-write`, already a dependency. If the user saved an edit meanwhile, the write is refused and their edit stays. The old text is kept as `config.json.bak`.\n\nTwo things I found by trying them:\n\n- **Formatting.** `setPath` from `@osdlc/config-layers` edits YAML, and failed on all three edits I tried on a JSON config. So the file is written again with its own indent. Values, unknown plugin entries and key order stay. Hand-made spacing does not. JSON has no comments to lose.\n- **Symlinks.** The atomic write replaces a symlink with a plain file. People who keep dotfiles in a repository would lose the link, so the writer must resolve it first and write the real file. The machine-file writer in `@osdlc/config-layers` already follows links and keeps a `.bak`, but for YAML. This one copies its rules.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/src/cli.ts"
+        },
+        {
+          "uri": "packages/ts/etag-write/README.md"
+        },
+        {
+          "uri": "packages/ts/config-layers/src/edit.ts"
+        },
+        {
+          "uri": "packages/ts/config-layers/README.md"
+        }
+      ]
+    },
+    {
+      "id": "write-safety",
+      "type": "prose",
+      "title": "Is it safe to let an agent answer?",
+      "text": "`--answers` gives an agent nothing new: one with a shell can already edit the file. But `targets` widens what a later `clean` may propose. So `--answers` takes only keys that are questions, and prints what it saved. `clean` still shows its steps and asks, unless `--yes` is given. The attended-only decision stands: `setup` deletes nothing and starts nothing.",
+      "source": [
+        {
+          "uri": "packages/ts/workstation-cleaner/docs/planning/decisions/attended-only.md"
+        }
+      ]
+    },
+    {
+      "id": "s-plan",
+      "type": "heading",
+      "title": "7. Plan and tests",
+      "level": 2
+    },
+    {
+      "id": "plan",
+      "type": "table",
+      "title": "Small steps, one pull request each",
+      "columns": [
+        {
+          "id": "step",
+          "title": "Step"
+        },
+        {
+          "id": "what",
+          "title": "What"
+        },
+        {
+          "id": "tests",
+          "title": "Main tests"
+        }
+      ],
+      "rows": [
+        {
+          "id": "p1",
+          "cells": {
+            "step": "1",
+            "what": "The config writer, used by nothing yet.",
+            "tests": "New file, existing file, bad JSON, unknown key, unknown plugin kept, indent and key order kept, symlink, file mode, `.bak`, edit made meanwhile."
+          }
+        },
+        {
+          "id": "p2",
+          "cells": {
+            "step": "2",
+            "what": "`setup` with `--format json` and `--answers`, for `targets`.",
+            "tests": "JSON shape, each exit code, relative or missing folder refused, one bad answer saves nothing, old-name config refused, root refused."
+          }
+        },
+        {
+          "id": "p3",
+          "cells": {
+            "step": "3",
+            "what": "`setup` on a terminal.",
+            "tests": "Fake prompts through `MainDeps`, as `clean -i` does: answer, decline, skip, input ended, `--all`."
+          }
+        },
+        {
+          "id": "p4",
+          "cells": {
+            "step": "4",
+            "what": "Suggested folders. Needs the cargo-targets branch to have landed.",
+            "tests": "Throwaway home: Orca's list, common names, limits, never home or `~/Documents`."
+          }
+        },
+        {
+          "id": "p5",
+          "cells": {
+            "step": "5",
+            "what": "The line in `status`.",
+            "tests": "Shown only when `targets` is not in the config and none were typed. Gone after an answer or a decline. Exit code unchanged. `clean` never asks."
+          }
+        },
+        {
+          "id": "p6",
+          "cells": {
+            "step": "6",
+            "what": "`config set` and `config unset`.",
+            "tests": "Every setting's type, unknown key, `package` refused, `unset` brings the default back."
+          }
+        },
+        {
+          "id": "p7",
+          "cells": {
+            "step": "Later",
+            "what": "The contract addition, once a plugin needs it.",
+            "tests": "A plugin without it is unchanged; bad key; slow or failing `suggest`; `status` never calls `suggest`; a check in `contractSuite`."
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-notes",
+      "type": "prose",
+      "title": "Notes on the plan",
+      "text": "Each step needs an issue first, plus its README section, guide update and changeset. No issue exists yet.\n\nOverlap with the cargo-targets branch is small: both edit the README's config section and `tests/cli.test.ts`, and the later contract step edits `src/types.ts` near its new `ctx.warn`. Step 4 could reuse its repository search."
+    },
+    {
+      "id": "out",
+      "type": "prose",
+      "title": "Out of scope",
+      "text": "Plugins that prompt. Questions in descriptor files. Starting `setup` by itself on first run. Answering in the `serve` page. A YAML config or one with comments. Unattended cleaning and profiles. Any change to the cargo-targets branch."
+    },
+    {
+      "id": "s-decisions",
+      "type": "heading",
+      "title": "8. Decisions for the owner",
+      "level": 2
+    },
+    {
+      "id": "decisions",
+      "type": "question",
+      "title": "Decisions",
+      "questions": [
+        {
+          "id": "q-approach",
+          "prompt": "What should be built first?",
+          "kind": "single",
+          "priority": "blocking",
+          "recommended": "core",
+          "options": [
+            {
+              "id": "core",
+              "title": "`setup` for `targets`, then `config set`; no contract change yet",
+              "detail": "My pick. It fixes the real problem, and nothing in it is wasted if the contract addition comes later. Cost: a plugin from outside cannot ask anything yet. Its users run `config set`. Add the contract part when a plugin has a setting that only the user knows and that has no safe default."
+            },
+            {
+              "id": "both",
+              "title": "The same, plus optional plugin questions now",
+              "detail": "Closest to the original idea. Costs one more step, a new hook and a public contract whose only user would be `docker`, for a setting that is already protected. Choose this if you know of an outside plugin that needs it."
+            },
+            {
+              "id": "set",
+              "title": "`config set` only",
+              "detail": "The smallest change: steps 1 and 6. No more hand-written JSON, but the new user in the example still sees an empty result and no reason."
+            }
+          ]
+        },
+        {
+          "id": "q-declined",
+          "prompt": "How should \"no, keep the default\" be recorded?",
+          "kind": "single",
+          "priority": "high",
+          "recommended": "default",
+          "options": [
+            {
+              "id": "default",
+              "title": "Write the default into the config",
+              "detail": "My pick. One place to look, nothing new to keep in step, and older versions still read the file. Cost: the value no longer follows a later change of the default."
+            },
+            {
+              "id": "state",
+              "title": "Keep a list of declined questions in the state folder",
+              "detail": "The config stays minimal. Costs a second file that can disagree with the config and needs one list per `--config` file."
+            }
+          ]
+        },
+        {
+          "id": "q-notty",
+          "prompt": "What should `setup` do with no terminal and no flag?",
+          "kind": "single",
+          "recommended": "fail",
+          "options": [
+            {
+              "id": "fail",
+              "title": "Exit 2 and name `--format json` and `--answers`",
+              "detail": "My pick. It follows D-04 and `clean -i`, and the output format never depends on where it runs."
+            },
+            {
+              "id": "json",
+              "title": "Print the questions as JSON",
+              "detail": "The original sketch. One flag less for an agent, but it breaks the repository's rule, and a script can take exit 0 to mean that setup is done."
+            }
+          ]
+        },
+        {
+          "id": "q-serve",
+          "prompt": "Who may submit answers in the first version?",
+          "kind": "single",
+          "recommended": "cli",
+          "options": [
+            {
+              "id": "cli",
+              "title": "Only the command line",
+              "detail": "My pick. Today the page's only route that changes anything is `clean`. Add answers there when someone asks for it. The JSON shapes are ready for it."
+            },
+            {
+              "id": "page",
+              "title": "The `serve` page as well",
+              "detail": "Friendlier for some. Costs a second route that changes things, a form, and a review of what a page may change in `targets`."
+            }
+          ]
+        },
+        {
+          "id": "q-order",
+          "prompt": "Should this wait for the cargo-targets branch?",
+          "kind": "single",
+          "recommended": "wait",
+          "options": [
+            {
+              "id": "wait",
+              "title": "Land that branch before suggesting folders (step 4)",
+              "detail": "My pick. Steps 1 to 3 can start before it. Without it, saving `~/dev/repos` gives `cargo` and `node` nothing."
+            },
+            {
+              "id": "now",
+              "title": "Do not wait; suggest single repositories",
+              "detail": "Independent of the branch, but the list is long, and it misses each repository cloned later."
+            }
+          ]
+        },
+        {
+          "id": "q-config",
+          "prompt": "How should `config set` be built?",
+          "kind": "single",
+          "recommended": "own",
+          "options": [
+            {
+              "id": "own",
+              "title": "Add `set` and `unset` beside today's `config`",
+              "detail": "My pick. `config` and `config --format json` keep their output, which the `serve` page also shows. The names and meaning match cli-tool's, so moving to its code later stays possible. Cost: a little code that cli-tool already has."
+            },
+            {
+              "id": "shared",
+              "title": "Mount cli-tool's `configCommands`",
+              "detail": "Less code of our own, and `get`, `path` and `explain` come with it. But plain `config` would print something else, its JSON would change shape, and this command line would have to move to cli-tool's command groups. That code is still marked experimental."
+            }
+          ]
+        },
+        {
+          "id": "q-missed",
+          "prompt": "What did this miss?",
+          "kind": "text",
+          "priority": "low"
+        }
+      ]
+    },
+    {
+      "id": "checked",
+      "type": "prose",
+      "title": "What I checked, and how",
+      "text": "**By running it,** in a throwaway home with `--config` files: the empty result with exit 10, the same for a folder of repositories, the row once the repository is a target, a relative target finding nothing, the exit 2 cases for bad JSON and unknown keys, the warning for an unknown plugin, the `idleHours` effect, and `clean -i` with no terminal (it stops before it looks at anything). In small scripts: `setPath` on JSON, the symlink, the edit made meanwhile, the kept file mode, the JSON Schema output. The contract types were compiled.\n\n**By reading only:** the old-name refusal in `clean`, Orca's `scope` hook, `docker`'s hold on volumes, the note `toolchains` gives, the refusal to run as root, `configCommands`, the machine-file writer, the loader ignoring unknown fields, the `serve` routes, and the cargo-targets branch."
+    }
+  ]
+}
