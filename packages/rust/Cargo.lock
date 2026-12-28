@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "command-seam"
-version = "0.16.4"
+version = "0.16.5"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.7"
+version = "0.8.8"
 dependencies = [
  "etag-write",
  "serde",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "etag-write"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1810,7 +1810,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "glob-intersect"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.12.3"
+version = "0.12.4"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -2695,7 +2695,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-tags"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "criterion",
  "markdown-link",
@@ -2855,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "note-merge"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "diffy",
  "frontmatter-lossless",
@@ -3073,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-cli-tool"
-version = "0.27.1"
+version = "0.27.2"
 dependencies = [
  "clap",
  "jsonschema",
@@ -5116,7 +5116,7 @@ version = "0.4.2"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "etag-write",
  "path-guard",
@@ -5165,7 +5165,7 @@ dependencies = [
 
 [[package]]
 name = "typed-git"
-version = "0.25.4"
+version = "0.25.5"
 dependencies = [
  "command-seam",
  "regex",
@@ -5351,7 +5351,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vfs-seam"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "rustix",
  "sha2",
