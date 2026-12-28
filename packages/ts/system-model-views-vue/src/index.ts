@@ -12,16 +12,16 @@ export { default as ModelGraph } from './components/ModelGraph.vue'
 
 /**
  * The detail panel for one selected element: the rollup of its level with a treemap of its
- * modules, and for a package its full view too. Props: `client`, `id` and `hrefOf`. Emits
- * `select`.
+ * modules, and for a package its full view too. Props: `client`, `id`, `hrefOf` and
+ * `theme`, the colours of the treemap. Emits `select`.
  *
  * @experimental
  */
 export { default as EntityDetails } from './components/EntityDetails.vue'
 
 /**
- * The overview page for one element, from a `DetailsClient`. Props: `client`, `id` and
- * `hrefOf`. Emits `select`.
+ * The overview page for one element, from a `DetailsClient`. Props: `client`, `id`,
+ * `hrefOf` and `theme`, the colours of the treemap. Emits `select`.
  *
  * @experimental
  */

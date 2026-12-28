@@ -5,7 +5,7 @@
  * the parser reads, so the two cannot disagree.
  */
 
-import { Command, CommanderError, Option } from 'commander'
+import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 
 import type { CliIo } from './io.ts'
 import { wrapText } from './wrap.ts'
@@ -50,6 +50,27 @@ export interface StringFlag extends FlagCommon {
   required?: boolean
 }
 
+/**
+ * A flag taking one number, written in decimal: `5`, `-0.5`, `1e3`. Empty
+ * text, `NaN`, `Infinity`, `0x10` and trailing letters are refused, and so is
+ * a number outside the limits. The help states the limits.
+ */
+export interface NumberFlag extends FlagCommon {
+  kind: 'number'
+  /** What the value is called in the help: `--port <port>`. `number` when left out. */
+  valueName?: string
+  /** Refuse a fraction, and a number too large to be exact. */
+  integer?: boolean
+  /** The smallest number allowed. */
+  min?: number
+  /** The largest number allowed. */
+  max?: number
+  /** Must itself keep to the limits. */
+  default?: number
+  /** Refuse the run when it is absent. Not together with a `default`. */
+  required?: boolean
+}
+
 /** A flag taking one of a fixed set of values. */
 export interface EnumFlag<C extends string = string> extends FlagCommon {
   kind: 'enum'
@@ -89,10 +110,11 @@ export interface CountFlag extends FlagCommon {
 }
 
 /**
- * The declaration of one flag, of any kind: boolean, tristate, string, enum,
- * list or count.
+ * The declaration of one flag, of any kind: boolean, tristate, string,
+ * number, enum, list or count.
  */
-export type FlagDecl = BooleanFlag | TristateFlag | StringFlag | EnumFlag | ListFlag | CountFlag
+export type FlagDecl =
+  BooleanFlag | TristateFlag | StringFlag | NumberFlag | EnumFlag | ListFlag | CountFlag
 
 /**
  * The flags of a command line, keyed by the name each value is read under.
@@ -122,9 +144,13 @@ type FlagValue<D extends FlagDecl> = D extends BooleanFlag
           ? D extends { default: string } | { required: true }
             ? C
             : C | undefined
-          : D extends { default: string } | { required: true }
-            ? string
-            : string | undefined
+          : D extends NumberFlag
+            ? D extends { default: number } | { required: true }
+              ? number
+              : number | undefined
+            : D extends { default: string } | { required: true }
+              ? string
+              : string | undefined
 
 /**
  * The parsed values of a command line's flags, keyed like the declaration.
@@ -243,13 +269,76 @@ function assertNotNegated(name: string): void {
   }
 }
 
+/**
+ * What a {@link NumberFlag} takes: `a whole number from 1 to 100`.
+ * @internal
+ */
+export function numberLimits(decl: NumberFlag): string {
+  const what = decl.integer === true ? 'a whole number' : 'a number'
+  const { min, max } = decl
+  if (min !== undefined && max !== undefined) return `${what} from ${min} to ${max}`
+  if (min !== undefined) return `${what}, ${min} or more`
+  if (max !== undefined) return `${what}, ${max} or less`
+  return what
+}
+
+/**
+ * Whether `value` is a number that `decl` allows.
+ * @internal
+ */
+export function numberAllowed(decl: NumberFlag, value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    (decl.integer !== true || Number.isSafeInteger(value)) &&
+    (decl.min === undefined || value >= decl.min) &&
+    (decl.max === undefined || value <= decl.max)
+  )
+}
+
+/**
+ * What is wrong with the declaration of a {@link NumberFlag}: limits that no
+ * number meets, a default outside them, or a default for a required flag.
+ * @internal
+ */
+export function numberMistake(decl: NumberFlag): string | undefined {
+  const { min, max } = decl
+  if (min !== undefined && max !== undefined && min > max) {
+    return `has a min of ${min} above its max of ${max}`
+  }
+  if (decl.default === undefined) return undefined
+  if (decl.required === true) return 'is required and has a default, which would never be used'
+  return numberAllowed(decl, decl.default)
+    ? undefined
+    : `has the default ${decl.default}, which is not ${numberLimits(decl)}`
+}
+
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/**
+ * A flag's help, with the limits of a {@link NumberFlag} that has any.
+ * @internal
+ */
+export function flagHelp(decl: FlagDecl): string {
+  if (decl.kind !== 'number') return decl.help
+  const limited = decl.integer === true || decl.min !== undefined || decl.max !== undefined
+  return limited ? `${decl.help} (${numberLimits(decl)})` : decl.help
+}
+
+/**
+ * What the help calls the value of a flag that takes one.
+ * @internal
+ */
+export function valueName(decl: StringFlag | NumberFlag | EnumFlag | ListFlag): string {
+  return decl.valueName ?? (decl.kind === 'number' ? 'number' : 'value')
+}
+
 function optionFlags(name: string, decl: Exclude<FlagDecl, TristateFlag>): string {
   const long = kebab(name)
   const short = decl.short === undefined ? '' : `-${decl.short}, `
   if (decl.kind === 'boolean') return `${short}--${decl.negatable === true ? 'no-' : ''}${long}`
   if (decl.kind === 'count') return `${short}--${long}`
-  const value = decl.valueName ?? 'value'
-  return `${short}--${long} <${value}>`
+  return `${short}--${long} <${valueName(decl)}>`
 }
 
 /**
@@ -257,7 +346,7 @@ function optionFlags(name: string, decl: Exclude<FlagDecl, TristateFlag>): strin
  * @internal
  */
 export function equalsTerm(name: string, decl: ListFlag): string {
-  return `--${kebab(name)}[=<${decl.valueName ?? 'value'}>]`
+  return `--${kebab(name)}[=<${valueName(decl)}>]`
 }
 
 /** The `valueAfterEquals` flags, by long form (`--remote`), each with its help term. */
@@ -292,7 +381,12 @@ export function flagWords(flags: FlagSpec): FlagWords {
   const value = new Set<string>()
   const switches = new Set<string>()
   for (const [name, decl] of Object.entries(flags)) {
-    if (decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list') {
+    if (
+      decl.kind === 'string' ||
+      decl.kind === 'number' ||
+      decl.kind === 'enum' ||
+      decl.kind === 'list'
+    ) {
       if (decl.kind === 'list' && decl.valueAfterEquals === true) continue
       value.add(`--${kebab(name)}`)
       if (decl.short !== undefined) value.add(`-${decl.short}`)
@@ -381,7 +475,7 @@ function buildOptions(name: string, decl: FlagDecl): Option[] {
 }
 
 function buildOption(name: string, decl: Exclude<FlagDecl, TristateFlag>): Option {
-  const option = new Option(optionFlags(name, decl), decl.help)
+  const option = new Option(optionFlags(name, decl), flagHelp(decl))
   switch (decl.kind) {
     case 'boolean':
       // No explicit default: commander renders "(default: false)" in the help
@@ -389,6 +483,19 @@ function buildOption(name: string, decl: Exclude<FlagDecl, TristateFlag>): Optio
       return option
     case 'count':
       return option.argParser((_, previous: number | undefined) => (previous ?? 0) + 1)
+    case 'number': {
+      const parsed = option.argParser((text: string) => {
+        // `+ 0` makes `-0` a plain 0.
+        const value = DECIMAL.test(text) ? Number(text) + 0 : NaN
+        // Commander puts the flag and the text in front of this.
+        if (!numberAllowed(decl, value)) {
+          throw new InvalidArgumentError(`It takes ${numberLimits(decl)}.`)
+        }
+        return value
+      })
+      if (decl.default !== undefined) return parsed.default(decl.default)
+      return decl.required === true ? parsed.makeOptionMandatory(true) : parsed
+    }
     case 'enum': {
       const withChoices = option.choices([...decl.choices])
       if (decl.default !== undefined) return withChoices.default(decl.default)
@@ -425,6 +532,10 @@ function buildOption(name: string, decl: Exclude<FlagDecl, TristateFlag>): Optio
 export function defineCli<F extends FlagSpec>(decl: CliDecl<F>): Cli<F> {
   const terms = equalsFlags(decl.flags)
   const words = flagWords(decl.flags)
+  for (const [name, flag] of Object.entries(decl.flags)) {
+    const mistake = flag.kind === 'number' ? numberMistake(flag) : undefined
+    if (mistake !== undefined) throw new Error(`defineCli: flag '${name}' ${mistake}.`)
+  }
   const build = (io: CliIo, all = true): Command => {
     const command = new Command(decl.name)
       .description(decl.summary)

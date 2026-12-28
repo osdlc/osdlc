@@ -20,7 +20,7 @@ import { join } from 'node:path'
 
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { sh } from './helpers.ts'
+import { interposedRunner, sh } from './helpers.ts'
 import type { Approval } from '../src/approval.ts'
 import { check, run, type RunOptions } from '../src/clean.ts'
 import { coverageOf, leftOutReason, mayContribute, pushArchive } from '../src/archive.ts'
@@ -397,6 +397,32 @@ describe('archive before delete', () => {
       expect(readFileSync(late, 'utf-8')).toBe('late\n')
     },
   )
+
+  test('a file saved while the other checks run stops the remove', () => {
+    const fx = buildFixture()
+    dirty(fx)
+    const late = join(fx.worktree, 'late.txt')
+    let archived = false
+    const { receipt } = apply(
+      fx,
+      makePlan(fx.root),
+      { select: [wt(fx.worktree)], allow: ['discard-archived'] },
+      {
+        onStepDone: () => (archived = true),
+        git: interposedRunner((argv) => {
+          // Asked when the files and the submodules have been looked at.
+          if (archived && argv.includes('symbolic-ref')) writeFileSync(late, 'late\n')
+          return undefined
+        }),
+      },
+    )
+    expect(receipt.steps.map((s) => [s.action, s.result])).toEqual([
+      ['archive', 'ok'],
+      ['remove-worktree', 'failed'],
+    ])
+    expect(receipt.steps[1]!.error).toContain('changed since it was archived')
+    expect(existsSync(late)).toBe(true)
+  })
 
   test.each(['undone in the file', 'deleted', 'ignored'])(
     'a change staged after the archive and then %s stops the remove',

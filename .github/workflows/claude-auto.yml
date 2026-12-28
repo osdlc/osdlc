@@ -1,0 +1,99 @@
+# Runs the skills in .github/auto-skills.json on a pull request without anyone
+# asking: when it opens ready for review, or leaves draft. Each run only
+# reports, in one comment per skill that later runs update.
+# packages/gh-actions/pr-common/README.md, "Automatic runs", has the settings.
+#
+# Off until the repository variable PR_AGENT_AUTO is "true": every run spends
+# the ANTHROPIC_API_KEY account's credit.
+#
+# pull_request_target, so this file, the actions and the configuration all come
+# from the default branch and a pull request cannot change what runs with the
+# key. The `if` keeps out forks and drafts, and needs both the author and
+# whoever caused the event to be a trigger user.
+name: claude-auto
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+
+permissions: {}
+
+# A second event waits for the first run, then finds its comment and skips.
+concurrency:
+  group: claude-auto-${{ github.event.pull_request.number }}
+
+jobs:
+  pick:
+    if: >-
+      vars.PR_AGENT_AUTO == 'true'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && !contains(github.event.pull_request.labels.*.name, 'no-auto-skills')
+      && contains(format(',{0},', vars.PR_AGENT_TRIGGER_USERS), format(',{0},', github.event.pull_request.user.login))
+      && contains(format(',{0},', vars.PR_AGENT_TRIGGER_USERS), format(',{0},', github.event.sender.login))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      skills: ${{ steps.pick.outputs.skills }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          sparse-checkout: |
+            .github
+            packages/gh-actions/pr-common
+          persist-credentials: false
+      # Only read: `git diff` runs here, nothing of the pull request does.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - id: pick
+        working-directory: head
+        env:
+          AGENT: claude
+          CONFIG: ${{ github.workspace }}/tools/.github/auto-skills.json
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: ../tools/packages/gh-actions/pr-common/auto-pick.sh
+
+  run:
+    name: ${{ matrix.skill.name }}
+    needs: pick
+    if: needs.pick.outputs.skills != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        skill: ${{ fromJSON(needs.pick.outputs.skills) }}
+    steps:
+      # claude-pr's own checkout empties the workspace, so the actions go next to it.
+      - name: Fetch the agent actions
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          d="$GITHUB_WORKSPACE/../pr-agent-tools"
+          rm -rf "$d"
+          git clone -q --depth 1 --filter=blob:none --sparse --branch "$REF" "$REPO_URL" "$d"
+          git -C "$d" sparse-checkout set --no-cone /packages/gh-actions/
+      - uses: ./../pr-agent-tools/packages/gh-actions/claude-pr
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          request: ${{ matrix.skill.request }}
+          model: ${{ matrix.skill.model }}
+          max-usd: ${{ matrix.skill.maxUsd }}
+          auto-name: ${{ matrix.skill.name }}

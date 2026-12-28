@@ -278,6 +278,24 @@ In token mode, every request must pass these checks, in order, before any handle
 
 The routes exist only where a caller builds a `TerminalHttp` and mounts its router.
 
+**Show who is attached.** A browser that may use the terminal can attach to any session, also one the
+desktop started. `on_activity` is told of each spawn, attach and detach over HTTP, with the peer
+address and `AccessContext`, and `attachments()` lists the open ones for a settings page:
+
+```rust,ignore
+let terminal = TerminalHttp::guarded(host.clone(), admit).on_activity(move |activity| {
+    if let HttpActivity::Attached(view) = activity {
+        notices.send(view.clone()).ok(); // show it from another thread
+    }
+});
+for view in terminal.attachments() {
+    host.detach(&view.session, view.attachment)?; // cut one view off
+}
+```
+
+A page that reloads attaches again, so each reload is told of too. Behind a reverse proxy, `peer` is
+the proxy's address.
+
 ### Dev server
 
 `cargo run -p terminal-host --features http --example dev_server` serves a real shell in token

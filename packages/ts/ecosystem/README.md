@@ -136,7 +136,9 @@ store counts as the store's folder: `proj` for `proj/.bare` or a bare
 `proj/.git`. A store named without a dot is its own folder, so
 `~/dev/acme/widgets.git` gives `~/dev`, as a checkout there would, while
 `~/src/acme/widgets/widgets.git` gives `~/src/acme/widgets`, since `widgets`
-is not the owner. Outside the home directory, a folder others can write to is
+is not the owner. With git's `safe.bareRepository=explicit`, a caller inside
+the store itself (`proj/.bare`) gives none, since git reads no repository
+there. One in `proj` or in a worktree is not affected. Outside the home directory, a folder others can write to is
 never a default root: a checkout at `/tmp/proj` gets none, since anyone can
 put a checkout in `/tmp` (POSIX only, from the `o+w` bit, sticky or not).
 

@@ -145,6 +145,7 @@ for every row, the default branch it was judged against
 (`evidence.landedAgainst`); for a branch, its commit and its pull request's
 number and state; for a
 worktree, its head and branch, how much unlanded work it holds, whether its
-lock was stale, whether it is on disk, its submodules' state, and the remote
-branches that hold its head. Two looks agree on a row when its fingerprints
-match.
+lock was stale, whether it is on disk, its submodules' state, the remote
+branches that hold its head, and the newest entry of each HEAD reflog. Two looks
+agree on a row when its fingerprints match. A reflog entry that is gone since the
+earlier look still matches, because `git gc` expires them.

@@ -5,7 +5,13 @@
  * against the same declaration the parser reads.
  */
 
-import type { FlagDecl, FlagSpec, PositionalDecl } from '../define-cli.ts'
+import {
+  numberAllowed,
+  numberLimits,
+  type FlagDecl,
+  type FlagSpec,
+  type PositionalDecl,
+} from '../define-cli.ts'
 import { UsageError } from './define.ts'
 
 /** What {@link inputFromArgs} gives: the values a command's `run` receives. */
@@ -38,6 +44,12 @@ function flagValue(name: string, decl: FlagDecl, value: unknown): unknown {
         return decl.default
       }
       return typeof value === 'string' ? value : wrong('a string')
+    case 'number':
+      if (value === undefined) {
+        if (decl.required === true) throw new UsageError(`'${name}' is required`)
+        return decl.default
+      }
+      return numberAllowed(decl, value) ? value : wrong(numberLimits(decl))
     case 'enum':
       if (value === undefined) {
         if (decl.required === true) throw new UsageError(`'${name}' is required`)

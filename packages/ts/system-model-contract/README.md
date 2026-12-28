@@ -36,7 +36,7 @@ const producer: Producer = {
       kind: 'package',
       label: '@acme/lib',
       parent: ctx.repo.id,
-      props: {},
+      props: { manifestKind: 'package' },
     })
     ctx.edge({ from: ctx.repo.id, to: pkg.id, rel: 'contains', evidence: [] })
     return { ran: true }

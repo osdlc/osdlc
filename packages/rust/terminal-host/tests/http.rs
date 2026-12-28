@@ -11,7 +11,7 @@ use axum::body::Body as HttpBody;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use futures::{SinkExt, StreamExt};
-use terminal_host::http::{TOKEN_HEADER, TerminalHttp};
+use terminal_host::http::{HttpActivity, TOKEN_HEADER, TerminalHttp};
 use terminal_host::wire::decode_attach_reply;
 use terminal_host::{Body, Frame, HostConfig, InProcessHost, SessionHost};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -766,9 +766,13 @@ async fn guarded_only_mode_does_not_serve_the_token_endpoint() {
 
 /// Serves a guarded router behind a stand-in guard that stamps `WebRemote` and `grant`.
 async fn serve_guarded(host: Arc<dyn SessionHost>, grant: Grant) -> SocketAddr {
+    serve_stamped(TerminalHttp::guarded(host, admin_only), grant).await
+}
+
+async fn serve_stamped(terminal: TerminalHttp, grant: Grant) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = TerminalHttp::guarded(host, admin_only)
+    let app = terminal
         .router::<()>()
         .layer(axum::middleware::from_fn(
             move |mut req: axum::extract::Request, next: axum::middleware::Next| async move {
@@ -826,6 +830,74 @@ async fn a_guarded_websocket_attaches_without_a_token_and_refuses_the_rest() {
 
     let read_only = serve_guarded(Arc::clone(&host), Grant::Read).await;
     assert!(connect_guarded(read_only, id.as_str(), None).await.is_err());
+    host.kill(&id, None).unwrap();
+}
+
+#[tokio::test]
+async fn an_app_is_told_who_attaches_and_can_detach_or_kill_them() {
+    let host = host();
+    // The desktop's own session: a browser may attach to it all the same.
+    let id = host
+        .spawn(terminal_host::SpawnRequest::default().with_command("/bin/cat"))
+        .unwrap()
+        .id;
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    let terminal = TerminalHttp::guarded(Arc::clone(&host), admin_only)
+        .on_activity(move |a| tell.send(a.clone()).unwrap());
+    let addr = serve_stamped(terminal.clone(), Grant::Admin).await;
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(10), told.recv())
+            .await
+            .expect("no activity in time")
+            .unwrap()
+    };
+
+    let mut ws = connect_guarded(addr, id.as_str(), None).await.unwrap();
+    let HttpActivity::Attached(view) = next().await else {
+        panic!("expected the attach");
+    };
+    assert_eq!(view.session, id);
+    assert!(view.peer.unwrap().ip().is_loopback());
+    assert_eq!(view.context, AccessContext::WebRemote);
+    assert!(view.since > 1_700_000_000_000);
+    assert_eq!(terminal.attachments(), std::slice::from_ref(&view));
+    let json = serde_json::to_value(&view).unwrap();
+    assert_eq!(json["session"], id.as_str());
+    assert_eq!(json["context"], "webRemote");
+
+    // Detach from the app's list: the socket ends and the session runs on.
+    host.detach(&view.session, view.attachment).unwrap();
+    while let Some(Ok(_)) = ws.next().await {}
+    assert_eq!(next().await, HttpActivity::Detached(view));
+    assert!(terminal.attachments().is_empty());
+    assert!(host.list()[0].exit.is_none());
+
+    // A session started over HTTP is told of, and killing it empties the list.
+    let (status, body) = http(addr, "/api/terminal/spawn", r#"{"command":"/bin/cat"}"#).await;
+    assert_eq!(status, 200, "{body}");
+    let spawned = json_of(&body)["id"].as_str().unwrap().to_owned();
+    let HttpActivity::Spawned { session, peer, .. } = next().await else {
+        panic!("expected the spawn");
+    };
+    assert_eq!(session.as_str(), spawned);
+    assert!(peer.is_some());
+    let mut ws = connect_guarded(addr, &spawned, None).await.unwrap();
+    assert!(matches!(next().await, HttpActivity::Attached(_)));
+    // The first kill ends the session; the second has the host forget it.
+    host.kill(&session, None).unwrap();
+    let ended = Instant::now() + Duration::from_secs(10);
+    while host
+        .list()
+        .iter()
+        .any(|s| s.id == session && s.exit.is_none())
+    {
+        assert!(Instant::now() < ended, "the session did not end");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    host.kill(&session, None).unwrap();
+    while let Some(Ok(_)) = ws.next().await {}
+    assert!(matches!(next().await, HttpActivity::Detached(_)));
+    assert!(terminal.attachments().is_empty());
     host.kill(&id, None).unwrap();
 }
 
