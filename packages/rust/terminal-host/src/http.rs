@@ -598,7 +598,11 @@ impl Drop for AttachGuard {
             .attached
             .list()
             .retain(|a| a.attachment != self.view.attachment);
-        self.http.tell(&HttpActivity::Detached(self.view.clone()));
+        // A callback that panicked on the attach would panic again here, and a
+        // second panic while unwinding aborts the whole app.
+        if !std::thread::panicking() {
+            self.http.tell(&HttpActivity::Detached(self.view.clone()));
+        }
     }
 }
 
@@ -835,6 +839,31 @@ mod tests {
         fn send(&self, _: &Frame) -> Delivery {
             Delivery::Sent
         }
+    }
+
+    #[test]
+    fn a_callback_that_panics_still_detaches_and_does_not_abort() {
+        let host: Arc<dyn SessionHost> = Arc::new(InProcessHost::new(HostConfig::default()));
+        let id = host
+            .spawn(crate::SpawnRequest::default().with_command("/bin/cat"))
+            .unwrap()
+            .id;
+        let info = host.attach(&id, Arc::new(Null)).unwrap();
+        let http = TerminalHttp::new(Arc::clone(&host), "t".into()).on_activity(|_| panic!("app"));
+        let view = HttpAttachment {
+            session: id.clone(),
+            attachment: info.attachment,
+            peer: None,
+            context: AccessContext::WebRemote,
+            since: 0,
+        };
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            AttachGuard::new(http.clone(), view)
+        }));
+        assert!(made.is_err());
+        assert!(http.attachments().is_empty());
+        assert_eq!(host.list()[0].attachments, 0);
+        host.kill(&id, None).unwrap();
     }
 
     #[test]
