@@ -1328,6 +1328,7 @@ a phase is named; the bare command explains them and exits 2.
 workstation-cleaner status [target...]   # every candidate, what deleting it costs, and what objects to it; deletes nothing
 workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
+workstation-cleaner setup [--answers <file|->] [--format json]   # saves the folders to sweep in the config; deletes nothing
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
 workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
@@ -1433,7 +1434,7 @@ repositories, worktrees, build folders and editor state to try it on.
 
 The text output writes the home folder in an id as `~`
 (`worktree:~/dev/wt`, `branch:~/dev/repo:main`), and `--pick` and `--spare`
-take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean`, `plugins` and `serve` refuse to run as root (exit 1); `config` and `report` still answer. `status`,
+take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean`, `setup`, `plugins` and `serve` refuse to run as root (exit 1); `config` and `report` still answer. `status`,
 `plan` and `clean` print each plugin's `detect` note as a warning line naming
 the plugin, with the survey's warnings. A plan's `warnings`, which its receipt
 copies, hold what the setup warned of too: a descriptor the run leaves out, a
@@ -1666,6 +1667,42 @@ would be missing too. A package the config disables, or that `--skip-plugin`
 names, is not loaded, except by `workstation-cleaner config`, which loads every
 package the config names to print and check its settings, and names each with
 its version and folder.
+
+### Setup
+
+`git`, `cargo`, `node` and other plugins look in the config's `targets`, the
+folders that hold your code. With none set, a run looks in the directory you
+are in. `setup` saves them, so a program or a script can set a machine up:
+
+```sh
+workstation-cleaner setup --format json      # the questions, and what is set now
+echo '{"targets": ["~/dev", "~/src"]}' | workstation-cleaner setup --answers -
+```
+
+- `--format json` prints `questions`, each with its `key`, its wording (`ask`,
+  `why`), whether it is `answered`, its `value`, its `default`, and the JSON
+  Schema of an answer; also `file`, `fileExists` and `warnings`. It writes
+  nothing.
+- `--answers <file>` saves a JSON object with a value per key; `-` reads it
+  from stdin. With `--format json` it prints the `file` and which keys it
+  `saved` and left `unchanged`.
+- A question is answered once its key is in the config file. A key left out of
+  the answers stays unanswered. `{"targets": []}` is an answer too: no targets,
+  as when there is no config.
+- `targets` takes any number of folders; one named twice is saved once.
+- A target must be a folder that exists, written in full or from `~/`. `setup`
+  refuses `/`, the home folder, a folder that holds it, and personal folders
+  such as `~/Documents`.
+- One answer it refuses (exit 2) means it saves none of them.
+- `--config <file>` writes that file instead, and makes it when there is none.
+- While your only config is one that is not read, such as one under the old
+  name, `setup` refuses with exit 2: move that file first.
+
+`setup` changes only the keys it asked about. It checks the whole config before
+it writes, keeps every other setting, the indent and the file's mode, and
+writes through a symlink. The text it replaced stays beside the config as
+`config.json.bak`. A config it cannot read (exit 2), or one that something else
+changed while it ran (exit 1), is left as it is.
 
 ### Files and config
 

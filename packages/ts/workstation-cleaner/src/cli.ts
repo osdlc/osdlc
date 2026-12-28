@@ -20,6 +20,7 @@ import {
   writeSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import {
   EXIT,
@@ -35,13 +36,14 @@ import {
   type FlagSpec,
   type FlagValues,
 } from '@osdlc/cli-tool'
+import { WriteConflictError } from '@osdlc/etag-write'
 import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-cleaner'
 import { stripControls } from '@osdlc/ux'
 import { z } from 'zod'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
 import { core, shellQuote, type Explanation } from './explain.ts'
-import { errorText, homeFrom, realOr } from './helpers.ts'
+import { errorText, homeFrom, isObject, realOr } from './helpers.ts'
 import { expandHome, ignorePaths } from './ignore.ts'
 import {
   ConfigError,
@@ -58,6 +60,7 @@ import {
   type Config,
   type HostDirs,
 } from './config.ts'
+import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-write.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,
@@ -109,6 +112,7 @@ import {
   resolveSettings,
   type SettingRow,
 } from './settings.ts'
+import { BadAnswer, checkAnswers, questionsDocument, savedLine } from './setup.ts'
 import {
   SelectionError,
   StalePlan,
@@ -209,6 +213,7 @@ const PHASES = `phases:
   ${NAME} plan     save what status found, to clean later or hand over
   ${NAME} clean    check again, show the steps, ask, delete
 
+  ${NAME} setup    choose the folders to sweep, and save them in the config
   ${NAME} config   print the effective settings of every plugin
   ${NAME} plugins  list every plugin: where it came from, detected or why not, its roots
   ${NAME} report   a saved plan or receipt as one HTML file
@@ -229,6 +234,7 @@ It works in phases, as repo-cleaner does. Nothing is deleted until clean.
                 $ ${NAME} clean -i          choose from a checklist
                 $ ${NAME} clean --plan plan.json
 
+\`${NAME} setup\` saves the folders to sweep in the config.
 \`${NAME} config\` prints each plugin's settings and where each value came from.
 \`${NAME} plugins\` lists each plugin, whether it applies here and why not, and its roots.
 \`${NAME} report plan.json -o plan.html\` writes a plan or a receipt as a web page.
@@ -286,6 +292,36 @@ const configCli = () =>
       },
       ...HELP_FLAGS,
     },
+  })
+
+const setupCli = () =>
+  defineCli({
+    name: `${NAME} setup`,
+    summary:
+      'Save the settings only you know, the folders to sweep first, in the config file. ' +
+      'Deletes nothing.',
+    autoHelp: false,
+    flags: {
+      config: {
+        ...SWEEP_FLAGS.config,
+        help: 'write this config file instead of the one in the config directory; made when there is none',
+      },
+      answers: {
+        kind: 'string',
+        valueName: 'file',
+        help: 'save the answers in this JSON file (- reads stdin): an object with a value per key, such as {"targets": ["~/dev", "~/src"]}',
+      },
+      format: {
+        kind: 'enum',
+        choices: ['text', 'json'] as const,
+        valueName: 'form',
+        default: 'text',
+        help: 'json prints the questions, or with --answers what was saved',
+      },
+      ...HELP_FLAGS,
+    },
+    epilogue: `A key left out of the answers stays unanswered. Its default, such as
+{"targets": []}, is an answer too: it keeps the default.`,
   })
 
 const pluginsCli = () =>
@@ -529,6 +565,7 @@ function refusal(ctx: CliContext, name: string, err: unknown): number {
     err instanceof UnknownPlugin ||
     err instanceof BadInput ||
     err instanceof SelectionError ||
+    err instanceof BadAnswer ||
     err instanceof StalePlan
   ) {
     return usageError(ctx, name, err.message)
@@ -602,17 +639,18 @@ const resolveConfigDir = (ctx: CliContext, dirs: HostDirs | undefined): string |
 const NO_HOME = `no home directory to place the folders in: set ${process.platform === 'win32' ? 'USERPROFILE' : 'HOME, XDG_CONFIG_HOME with XDG_STATE_HOME'}, or WORKSTATION_CLEANER_ROOT`
 
 /**
- * The config: `--config`, which must exist, else `config.json` in the config
- * folder if present. Its warnings name each config that goes unread (see
- * {@link unreadConfigs}), such as one under the old name, each descriptor
- * folder of the old name that holds descriptors, and each variable of the old
- * name that is set. Its `plugins` are not checked here: {@link findRun} checks
+ * The config: `--config`, which must exist unless the command `creates` it,
+ * else `config.json` in the config folder if present. Its warnings name each
+ * config that goes unread (see {@link unreadConfigs}), such as one under the
+ * old name, each descriptor folder of the old name that holds descriptors, and
+ * each variable of the old name that is set. Its `plugins` are not checked here: {@link findRun} checks
  * them against the run's plugins.
  */
 function loadConfig(
   v: { config?: string | undefined },
   ctx: CliContext,
   configDir: string | undefined,
+  { creates = false }: { creates?: boolean } = {},
 ): { file: string; fileExists: boolean; config: Config; warnings: string[] } {
   const old = oldVariableWarnings(oldVariables(ctx.env))
   // The user descriptors come from the config folder with --config too (see sourcesFor).
@@ -624,7 +662,7 @@ function loadConfig(
   }
   if (v.config !== undefined) {
     const file = resolve(ctx.cwd, v.config)
-    return { file, ...readConfig(file, { required: true, plugins: [] }), warnings: old }
+    return { file, ...readConfig(file, { required: !creates, plugins: [] }), warnings: old }
   }
   if (configDir === undefined) throw new Error(NO_HOME)
   const file = configFile({ config: configDir })
@@ -632,6 +670,23 @@ function loadConfig(
     (u) => `${u} is not read; the config is now ${file}`,
   )
   return { file, ...readConfig(file, { plugins: [] }), warnings: [...old, ...unread] }
+}
+
+/**
+ * What to do when the only config is one that is not read (see
+ * {@link unreadConfigs}), such as one under the old name; undefined when there
+ * is one to read, none at all, or `--config` names it.
+ */
+function onlyUnread(
+  v: { config?: string | undefined },
+  ctx: CliContext,
+  dirs: Pick<HostDirs, 'config'>,
+): string | undefined {
+  const file = configFile(dirs)
+  const unread = v.config === undefined ? unreadConfigs(ctx.env, file) : []
+  if (unread.length === 0 || existsSync(file)) return undefined
+  const one = unread.length === 1
+  return `${unread.join(' and ')} ${one ? 'is' : 'are'} not read, and there is no config at ${file}: move ${one ? 'the file' : 'one of them'} there, or pass --config`
 }
 
 /**
@@ -652,13 +707,9 @@ function refuseUnread(
   const old = oldVariables(ctx.env)
   if (old.length > 0) throw new ConfigError(oldVariablesRefusal(old))
   if (dirs === undefined) return
-  const file = configFile(dirs)
-  const unread = v.config === undefined ? unreadConfigs(ctx.env, file) : []
-  if (unread.length > 0 && !existsSync(file)) {
-    const one = unread.length === 1
-    throw new ConfigError(
-      `${unread.join(' and ')} ${one ? 'is' : 'are'} not read, and there is no config at ${file}: move ${one ? 'the file' : 'one of them'} there, or pass --config; clean deletes nothing until then`,
-    )
+  const unread = onlyUnread(v, ctx, dirs)
+  if (unread !== undefined) {
+    throw new ConfigError(`${unread}; clean deletes nothing until then`)
   }
   // With --config too: the user descriptors still come from the config folder.
   const now = descriptorsDir(dirs)
@@ -759,15 +810,17 @@ interface Loading extends Found {
  * package's code, so what it refuses is refused before any is imported.
  *
  * @param dirs - The folders, as the command resolved them once ({@link resolveDirs}).
+ * @param opts.creates - The command writes the config, so a `--config` file need not exist yet.
  */
 function findRun(
   v: { config?: string | undefined; descriptor: readonly string[] },
   ctx: CliContext,
   deps: MainDeps,
   dirs: HostDirs | undefined,
+  opts: { creates?: boolean } = {},
 ): Found {
   const configDir = resolveConfigDir(ctx, dirs)
-  const read = loadConfig(v, ctx, configDir)
+  const read = loadConfig(v, ctx, configDir, opts)
   const { config, file: path } = read
   const entries = packageEntries(config.plugins)
   const from = deps.plugins === undefined ? sourcesFor(v, ctx, deps, configDir) : undefined
@@ -1328,6 +1381,94 @@ async function runConfig(
       }
     }
     ctx.io.stdout(block(lines))
+  } catch (err) {
+    return refusal(ctx, name, err)
+  }
+  return EXIT.ok
+}
+
+const NO_WAY_TO_ASK =
+  'setup needs a flag: --format json prints the questions, and --answers <file> saves the answers'
+
+/** {@link writeConfig}'s conflict, told for the person who ran the command. */
+function writeOrExplain(
+  file: ConfigFile,
+  changes: readonly ConfigChange[],
+  plugins: readonly PluginDefinition[],
+): boolean {
+  try {
+    return writeConfig(file, changes, plugins)
+  } catch (err) {
+    if (!(err instanceof WriteConflictError)) throw err
+    throw new Error(`${file.path} changed while this ran, so nothing was saved; run it again`, {
+      cause: err,
+    })
+  }
+}
+
+/** The JSON object `--answers` names, `-` for stdin. */
+function readAnswers(named: string, ctx: CliContext, deps: MainDeps): Record<string, unknown> {
+  const source = named === '-' ? 'stdin' : resolve(ctx.cwd, named)
+  let answers: unknown
+  try {
+    answers = JSON.parse(
+      named === '-' ? (deps.readStdin ?? readAllStdin)() : readFileSync(source, 'utf8'),
+    )
+  } catch (err) {
+    throw new BadInput(`cannot read the answers in ${source}: ${errorText(err)}`)
+  }
+  if (!isObject(answers)) {
+    throw new BadInput(`the answers in ${source} are not a JSON object with a value per key`)
+  }
+  return answers
+}
+
+async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
+  const name = `${NAME} setup`
+  const parsed = parseWith(setupCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const v = parsed.values
+  if (v.answers === undefined && v.format !== 'json') return usageError(ctx, name, NO_WAY_TO_ASK)
+  try {
+    const dirs = resolveDirs(ctx)
+    // Once there is a config here, `clean` no longer stops for the one that is not read.
+    const unread = dirs === undefined ? undefined : onlyUnread(v, ctx, dirs)
+    if (unread !== undefined) throw new ConfigError(`${unread}; setup saves nothing until then`)
+    const run = findRun({ ...v, descriptor: [] }, ctx, deps, dirs, { creates: true })
+    const file = openConfig(run.path)
+    const warnings = [
+      ...run.warnings,
+      ...run.found.problems.map((p) => p.error.message),
+      ...(run.unknown.length > 0 ? [unknownMessage(run.unknown)] : []),
+    ]
+    if (v.answers === undefined) {
+      ctx.io.stdout(`${JSON.stringify(questionsDocument(file, warnings), null, 2)}\n`)
+      return EXIT.ok
+    }
+    writeWarnings(ctx, name, warnings)
+    const answers = checkAnswers(readAnswers(v.answers, ctx, deps), {
+      expand: targetHome(ctx),
+      home: homeOf(ctx),
+    })
+    const changed = answers.filter((a) => !isDeepStrictEqual(file.raw[a.key], a.value))
+    writeOrExplain(
+      file,
+      changed.map((a) => ({ path: [a.key], value: a.value })),
+      run.found.definitions,
+    )
+    const saved = changed.map((a) => a.key)
+    if (v.format === 'json') {
+      const unchanged = answers.map((a) => a.key).filter((k) => !saved.includes(k))
+      ctx.io.stdout(`${JSON.stringify({ file: file.path, saved, unchanged }, null, 2)}\n`)
+      return EXIT.ok
+    }
+    ctx.io.stdout(
+      block(
+        changed.length === 0
+          ? [`Nothing to save: ${file.path} has these answers already`]
+          : changed.map((a) => savedLine(a, file.path)),
+      ),
+    )
   } catch (err) {
     return refusal(ctx, name, err)
   }
@@ -2793,6 +2934,7 @@ const RUNS = {
   status: runStatus,
   plan: runPlan,
   clean: runClean,
+  setup: runSetup,
   config: runConfig,
   plugins: runPlugins,
   report: runReport,

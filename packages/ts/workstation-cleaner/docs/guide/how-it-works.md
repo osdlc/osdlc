@@ -63,7 +63,8 @@ It runs only when a person runs it.
 | `src/vscode.ts` | The `vscode` and `cursor` plugins, one code over each editor's folders. |
 | `src/docker.ts`, `src/ollama.ts`, `src/agent-history.ts`, `src/jetbrains.ts`, `src/toolchains.ts` | The `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins. |
 | `src/helpers.ts` | What the core and the plugins share: wording, objections, and the check a plugin makes again right before it deletes. |
-| `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `config`, `plugins`, `report`, `serve`. |
+| `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `setup`, `config`, `plugins`, `report`, `serve`. |
+| `src/setup.ts` | What `setup` asks, as data, and the check of an answer. |
 | `src/results.ts`, `src/view.ts`, `src/report.ts` | A plan or a receipt made ready to show, and `report`'s HTML file. |
 | `src/serve/`, `src/web/` | The `serve` web view: its server and routes, and its page. |
 | `src/plugin.ts` | `@osdlc/workstation-cleaner/plugin`: what a code plugin is written with, `z` included. |
@@ -263,9 +264,14 @@ still answers active, with the reason as its note.
 
 ## Command line
 
-`status`, `plan`, `clean`, `config`, `plugins`, `report` and `serve`, in repo-cleaner's words
+`status`, `plan`, `clean`, `setup`, `config`, `plugins`, `report` and `serve`, in repo-cleaner's words
 (`--pick`, `--spare`, `--allow`, `-i`). What each command and flag does is in
 the README's [command line](../../README.md#command-line).
+
+`setup` asks only for settings of the core, from the list in `src/setup.ts`; a
+plugin cannot add a question. It loads no plugin package, runs no hook, and
+`serve` has no route to it. The config file is the only record: a question is
+answered when its key is in the file.
 
 `plugins` runs `detect`, `scope` and `roots` and nothing else (`inspect` in
 `src/run.ts`), with the same limits and the same root checks as the survey.

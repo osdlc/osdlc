@@ -22,7 +22,7 @@ person there to answer?
 ## Decision
 
 workstation-cleaner runs only when a person runs it: `status`, `plan`,
-`clean`, `report`, `serve`, `config` and `plugins`. `clean` shows the steps
+`clean`, `setup`, `report`, `serve`, `config` and `plugins`. `clean` shows the steps
 and asks before it deletes, unless the person passes `--yes`. There is no
 scheduled run, no `--auto`, no profiles and no plugin that closes agent
 sessions. All four were built, then taken out before the first release.

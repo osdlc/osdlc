@@ -1,0 +1,240 @@
+/** `workstation-cleaner setup`: its questions as JSON, the answers it saves, and what it refuses to save. */
+
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import { captureContext } from '@osdlc/cli-tool'
+import { afterEach, describe, expect, test } from 'vitest'
+
+import { main, type MainDeps } from '../src/cli.ts'
+
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()!()
+})
+
+/** A throwaway home with `~/dev`, a config when `config` is given, and the command run in it. */
+function machine(config?: unknown) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'workstation-cleaner-setup-')))
+  cleanups.push(() => rmSync(home, { recursive: true, force: true }))
+  mkdirSync(join(home, 'dev'))
+  const file = join(home, '.config', 'workstation-cleaner', 'config.json')
+  const write = (path: string, value: unknown): void => {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  if (config !== undefined) write(file, config)
+  const env: Record<string, string> = { HOME: home, PATH: process.env.PATH ?? '' }
+  return {
+    home,
+    file,
+    env,
+    write,
+    /** The config file's JSON, or null when there is none. */
+    saved: (): unknown => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null),
+    async run(argv: string[], deps: MainDeps = {}) {
+      const ctx = captureContext({ cwd: home, env })
+      const code = await main(argv, ctx, deps)
+      return { code, out: ctx.io.out, err: ctx.io.err }
+    },
+    /** `setup --answers -` with `answers` on stdin. */
+    answer(answers: unknown, ...flags: string[]) {
+      const text = typeof answers === 'string' ? answers : JSON.stringify(answers)
+      return this.run(['setup', '--answers', '-', ...flags], { readStdin: () => text })
+    },
+  }
+}
+
+describe('setup --format json', () => {
+  test('prints each question, with what a valid answer is, and writes nothing', async () => {
+    const m = machine()
+    const r = await m.run(['setup', '--format', 'json'])
+    expect([r.code, r.err]).toEqual([0, ''])
+    expect(JSON.parse(r.out)).toEqual({
+      version: 1,
+      file: m.file,
+      fileExists: false,
+      questions: [
+        {
+          key: 'targets',
+          ask: 'Which folders hold your code?',
+          why: 'Plugins such as git, cargo and node look in these.',
+          answered: false,
+          value: [],
+          default: [],
+          schema: { type: 'array', items: { type: 'string', minLength: 1 } },
+        },
+      ],
+      warnings: [],
+    })
+    expect(existsSync(dirname(m.file))).toBe(false)
+  })
+
+  test('a question whose key is in the config is answered, its default too', async () => {
+    const question = async (config: unknown) =>
+      JSON.parse((await machine(config).run(['setup', '--format', 'json'])).out).questions[0]
+    expect(await question({ targets: ['~/dev'] })).toMatchObject({
+      answered: true,
+      value: ['~/dev'],
+    })
+    expect(await question({ targets: [] })).toMatchObject({ answered: true, value: [] })
+    expect(await question({ idleHours: 3 })).toMatchObject({ answered: false })
+  })
+
+  test('what is wrong with the config but does not stop it is in warnings', async () => {
+    const r = await machine({ plugins: { ghost: {} } }).run(['setup', '--format', 'json'])
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out).warnings).toEqual([
+      expect.stringContaining('config names no plugin ghost'),
+    ])
+  })
+})
+
+describe('setup --answers', () => {
+  test('saves the answer and keeps the rest of the config', async () => {
+    const m = machine({ plugins: { cargo: { idleHours: 48 }, ghost: { a: 1 } } })
+    const r = await m.answer({ targets: ['~/dev'] })
+    expect(r).toMatchObject({ code: 0, out: `Saved targets = ["~/dev"] to ${m.file}\n` })
+    expect(m.saved()).toEqual({
+      plugins: { cargo: { idleHours: 48 }, ghost: { a: 1 } },
+      targets: ['~/dev'],
+    })
+  })
+
+  test('saves several folders in the order given, one named twice once', async () => {
+    const m = machine()
+    for (const name of ['src', 'work']) mkdirSync(join(m.home, name))
+    const again = [join(m.home, 'dev'), '~/dev/']
+    const r = await m.answer({ targets: ['~/work', '~/dev', '~/src', ...again] })
+    expect(r.code).toBe(0)
+    expect(m.saved()).toEqual({ targets: ['~/work', '~/dev', '~/src'] })
+  })
+
+  test('reads a file, and with --format json says what was saved and what was so already', async () => {
+    const m = machine()
+    const answers = join(m.home, 'answers.json')
+    m.write(answers, { targets: ['~/dev'] })
+    const go = async () =>
+      JSON.parse((await m.run(['setup', '--answers', answers, '--format', 'json'])).out)
+    expect(await go()).toEqual({ file: m.file, saved: ['targets'], unchanged: [] })
+    expect(await go()).toEqual({ file: m.file, saved: [], unchanged: ['targets'] })
+    expect((await m.answer({ targets: ['~/dev'] })).out).toContain('Nothing to save')
+  })
+
+  test('the default declines the question, and no key leaves it unanswered', async () => {
+    const m = machine()
+    expect((await m.answer({})).code).toBe(0)
+    expect(m.saved()).toBeNull()
+    expect((await m.answer({ targets: [] })).code).toBe(0)
+    expect(m.saved()).toEqual({ targets: [] })
+  })
+
+  test('--config names the file, made when there is none; the default one is left alone', async () => {
+    const m = machine()
+    const other = join(m.home, 'other', 'c.json')
+    expect((await m.answer({ targets: ['~/dev'] }, '--config', other)).code).toBe(0)
+    expect(JSON.parse(readFileSync(other, 'utf8'))).toEqual({ targets: ['~/dev'] })
+    expect(m.saved()).toBeNull()
+  })
+
+  test.each([
+    ['a relative folder', { targets: ['dev'] }, 'dev cannot be a target: it is not a full path'],
+    ['a folder that is not there', { targets: ['~/gone'] }, 'there is no such folder'],
+    ['a file', { targets: ['~/file'] }, 'there is no such folder'],
+    ['the home folder', { targets: ['~'] }, 'it is the home folder'],
+    ['the filesystem root', { targets: ['/'] }, 'it is the filesystem root'],
+    ['a personal folder', { targets: ['~/Documents'] }, 'it is the personal folder ~/Documents'],
+    ['one bad folder of two', { targets: ['~/dev', '~/gone'] }, '~/gone cannot be a target'],
+    ['a value of the wrong type', { targets: '~/dev' }, 'targets: '],
+    ['an empty folder name', { targets: [''] }, 'targets.0: '],
+    [
+      'a key that is no question',
+      { targets: ['~/dev'], idleHours: 0 },
+      'idleHours is not a question; have targets',
+    ],
+    ['a list', ['~/dev'], 'not a JSON object'],
+    ['no JSON', '{', 'cannot read the answers in stdin'],
+  ])('%s is refused with exit 2, and nothing is saved', async (_what, answers, said) => {
+    const m = machine()
+    mkdirSync(join(m.home, 'Documents'))
+    m.write(join(m.home, 'file'), '')
+    const r = await m.answer(answers)
+    expect([r.code, r.out]).toEqual([2, ''])
+    expect(r.err).toContain(said)
+    expect(m.saved()).toBeNull()
+  })
+
+  test('an answers file that is not there is refused with exit 2', async () => {
+    const r = await machine().run(['setup', '--answers', 'nope.json'])
+    expect(r.code).toBe(2)
+    expect(r.err).toContain('cannot read the answers')
+  })
+})
+
+test('setup --help says what leaving a key out means', async () => {
+  const r = await machine().run(['setup', '--help'])
+  expect(r.code).toBe(0)
+  expect(r.out).toContain('A key left out of the answers stays unanswered.')
+})
+
+describe('what setup refuses', () => {
+  test('neither flag: exit 2, naming both', async () => {
+    const r = await machine().run(['setup'])
+    expect(r.code).toBe(2)
+    expect(r.err).toMatch(/--format json.*--answers <file>/)
+  })
+
+  test.each([
+    ['not JSON', '{ "targets": [], }'],
+    ['a misspelt key', '{ "plugins": { "cargo": { "idelHours": 1 } } }'],
+  ])('a config that is %s: exit 2, and the file is left alone', async (_what, text) => {
+    const m = machine(text)
+    for (const r of [
+      await m.answer({ targets: ['~/dev'] }),
+      await m.run(['setup', '--format', 'json']),
+    ]) {
+      expect(r.code).toBe(2)
+    }
+    expect(readFileSync(m.file, 'utf8')).toBe(text)
+    expect(readdirSync(dirname(m.file))).toEqual(['config.json'])
+  })
+
+  // A new config here would end clean's refusal to run without the old one's ignore list.
+  test('the only config is under the old name: exit 2, and none is made', async () => {
+    const m = machine()
+    const old = join(m.home, '.config', 'host-cleaner', 'config.json')
+    m.write(old, { ignore: ['~/keep'] })
+    const r = await m.answer({ targets: ['~/dev'] })
+    expect(r.code).toBe(2)
+    expect(r.err).toContain(`${old} is not read`)
+    expect(r.err).toContain('setup saves nothing until then')
+    expect(m.saved()).toBeNull()
+  })
+
+  test('root: exit 1', async () => {
+    const m = machine()
+    const r = await m.run(['setup', '--format', 'json'], { uid: 0 })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('refusing to run as root')
+  })
+
+  test('a config that leads nowhere through a link: exit 1', async () => {
+    const m = machine()
+    mkdirSync(dirname(m.file), { recursive: true })
+    symlinkSync('gone.json', m.file)
+    const r = await m.answer({ targets: ['~/dev'] })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('a link to a file that does not exist')
+  })
+})
