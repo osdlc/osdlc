@@ -3,17 +3,22 @@
 
 #![cfg(unix)]
 
+use std::ffi::OsString;
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use command_seam::ProcessGroups;
+use command_seam::testing::FakeRunner;
+use command_seam::{
+    CommandResult, CommandRunner, EnvMode, ProcessGroups, RunOptions, SpawnRunner, StopReason,
+};
 use osdlc_agent_call::{
-    AgentCallSpec, CallErrorReason, CallOptions, CancelToken, ClaudeAdapterOptions,
-    CodexAdapterOptions, CursorAdapterOptions, CustomAdapterOptions, InheritEnv, OutputFormat,
-    OutputSpec, PermissionSpec, PromptVia, Stream, call_agent, claude_adapter, codex_adapter,
-    cursor_adapter, custom_adapter,
+    AgentAdapter, AgentCallSpec, CallAgentError, CallErrorReason, CallOptions, CancelToken,
+    ClaudeAdapterOptions, CodexAdapterOptions, CursorAdapterOptions, CustomAdapterOptions,
+    InheritEnv, McpSpec, OutputFormat, OutputSpec, ParseError, ParsedOutput, PermissionMode,
+    PermissionSpec, PlanError, PlannedCall, PromptVia, RawProcessOutput, Stream, call_agent,
+    claude_adapter, codex_adapter, cursor_adapter, custom_adapter, plan_call,
 };
 
 /// An adapter that runs `script` with `/bin/sh -c`, the prompt on stdin.
@@ -458,4 +463,181 @@ fn a_temp_file_name_that_leaves_the_temp_dir_is_refused() {
         );
     }
     assert!(!marker.exists(), "nothing ran");
+}
+
+/// A host's own runner: the first argument is the program, and it does not
+/// watch the run.
+struct ArgvRunner;
+
+impl CommandRunner for ArgvRunner {
+    fn run(&self, args: &[OsString], opts: &RunOptions) -> CommandResult {
+        SpawnRunner::new(&args[0]).run(&args[1..], opts)
+    }
+}
+
+fn with_runner(runner: &dyn CommandRunner) -> CallOptions<'_> {
+    CallOptions {
+        runner: Some(runner),
+        ..CallOptions::default()
+    }
+}
+
+#[test]
+fn a_callers_runner_gets_the_whole_call() {
+    let runner = FakeRunner::from_fn(|args, opts| {
+        // The temp file is there while the runner has the call.
+        let config = args.iter().position(|a| a == "--mcp-config").unwrap() + 1;
+        assert_eq!(
+            fs::read_to_string(&args[config]).unwrap(),
+            r#"{"mcpServers":{}}"#
+        );
+        assert_eq!(opts.input.as_deref(), Some(&b"the prompt"[..]));
+        assert_eq!(opts.timeout, Some(Duration::from_secs(9)));
+        assert_eq!(opts.max_output_bytes, Some(1001));
+        let EnvMode::Replace(env) = &opts.env else {
+            panic!("the child's environment is given whole")
+        };
+        assert_eq!(env.len(), 1, "{env:?}");
+        Some(CommandResult::exited(0).stdout(r#"{"result":"pong","session_id":"s"}"#))
+    });
+    let spec = AgentCallSpec {
+        inherit_env: Some(InheritEnv::only(["NOT_SET_ANYWHERE"])),
+        env: Some([("ONLY".to_string(), "x".to_string())].into()),
+        mcp: Some(McpSpec {
+            servers: Some([].into()),
+            strict: None,
+        }),
+        timeout_ms: Some(9000),
+        max_output_bytes: Some(1000),
+        ..spec()
+    };
+    let adapter = claude_adapter(ClaudeAdapterOptions::binary("/opt/claude"));
+    let seen = Arc::new(Mutex::new(String::new()));
+    let sink = Arc::clone(&seen);
+    let options = CallOptions {
+        on_output: Some(Box::new(move |text, _| sink.lock().unwrap().push_str(text))),
+        ..with_runner(&runner)
+    };
+    let result = call_agent(&adapter, &spec, options).unwrap();
+    assert!(result.ok, "{:?}", result.error);
+    assert_eq!(result.text, "pong");
+    assert_eq!(result.session_id.as_deref(), Some("s"));
+    assert_eq!(*seen.lock().unwrap(), result.raw.stdout);
+    assert_eq!(runner.calls()[0].args[..2], ["/opt/claude", "-p"]);
+}
+
+#[test]
+fn a_callers_runner_still_gets_an_absolute_binary() {
+    let runner = FakeRunner::from_fn(|_, _| Some(CommandResult::exited(0)));
+    let bare = |path: &str| AgentCallSpec {
+        env: Some([("PATH".to_string(), path.to_string())].into()),
+        ..spec()
+    };
+    let mut options = CustomAdapterOptions::new("sh", |_: &AgentCallSpec, _: &str| Ok(Vec::new()));
+    options.prompt_via = PromptVia::Stdin;
+    let adapter = custom_adapter(options);
+
+    call_agent(&adapter, &bare("/bin"), with_runner(&runner)).unwrap();
+    assert_eq!(runner.calls()[0].args, ["/bin/sh"]);
+
+    let result = call_agent(&adapter, &bare("bin:."), with_runner(&runner)).unwrap();
+    assert_eq!(result.error.unwrap().reason, CallErrorReason::SpawnFailed);
+    assert_eq!(runner.calls().len(), 1, "the runner was not asked");
+}
+
+#[test]
+fn a_callers_runner_that_does_not_watch_keeps_the_limits() {
+    let timed = AgentCallSpec {
+        timeout_ms: Some(300),
+        ..spec()
+    };
+    let result = call_agent(&sh("echo a; sleep 30"), &timed, with_runner(&ArgvRunner)).unwrap();
+    let error = result.error.as_ref().unwrap();
+    assert_eq!(error.reason, CallErrorReason::Timeout);
+    assert_eq!(error.detail, "killed after 300ms");
+    assert_eq!(result.raw.stdout, "a\n");
+
+    let capped = AgentCallSpec {
+        max_output_bytes: Some(101),
+        ..spec()
+    };
+    let flood = sh("while :; do printf 'éééééééééé' >&2; done");
+    let result = call_agent(&flood, &capped, with_runner(&ArgvRunner)).unwrap();
+    assert_eq!(result.error.unwrap().reason, CallErrorReason::OutputLimit);
+    assert_eq!(result.raw.output_limit, Some(Stream::Stderr));
+    assert!(result.raw.stderr.len() <= 101);
+
+    // A stop with no output at all still names its reason.
+    let fake =
+        |reason: StopReason| FakeRunner::from_fn(move |_, _| Some(CommandResult::stopped(reason)));
+    for (stop, reason) in [
+        (StopReason::Timeout, CallErrorReason::Timeout),
+        (StopReason::Output, CallErrorReason::OutputLimit),
+    ] {
+        let result = call_agent(&sh("true"), &spec(), with_runner(&fake(stop))).unwrap();
+        assert_eq!(result.error.unwrap().reason, reason);
+    }
+}
+
+#[test]
+fn a_runner_bound_to_a_binary_is_refused() {
+    let bound = SpawnRunner::new("/bin/echo");
+    let result = call_agent(&sh("echo hi"), &spec(), with_runner(&bound)).unwrap();
+    let error = result.error.unwrap();
+    assert_eq!(error.reason, CallErrorReason::SpawnFailed);
+    assert!(
+        error.detail.contains("bound to /bin/echo"),
+        "{}",
+        error.detail
+    );
+}
+
+/// An adapter written outside this crate, before `permissions.locked` existed.
+struct Unaware(osdlc_agent_call::CustomAdapter);
+
+impl AgentAdapter for Unaware {
+    fn name(&self) -> &str {
+        "unaware"
+    }
+    fn binary(&self) -> &str {
+        self.0.binary()
+    }
+    fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        let open = AgentCallSpec {
+            permissions: None,
+            ..spec.clone()
+        };
+        self.0.plan(&open)
+    }
+    fn parse_result(
+        &self,
+        planned: &PlannedCall,
+        raw: &RawProcessOutput,
+    ) -> Result<ParsedOutput, ParseError> {
+        self.0.parse_result(planned, raw)
+    }
+}
+
+#[test]
+fn a_locked_call_never_runs_on_an_adapter_that_ignores_the_lock() {
+    let locked = AgentCallSpec {
+        permissions: Some(PermissionSpec {
+            mode: Some(PermissionMode::ReadOnly),
+            locked: Some(true),
+            ..PermissionSpec::default()
+        }),
+        ..spec()
+    };
+    let runner = FakeRunner::from_fn(|_, _| Some(CommandResult::exited(0)));
+    let adapter = Unaware(sh("true"));
+    assert!(matches!(
+        plan_call(&adapter, &locked),
+        Err(PlanError::LockedRefused { .. })
+    ));
+    assert!(matches!(
+        call_agent(&adapter, &locked, with_runner(&runner)),
+        Err(CallAgentError::Plan(PlanError::LockedRefused { .. }))
+    ));
+    assert!(runner.calls().is_empty());
+    assert!(plan_call(&adapter, &spec()).is_ok());
 }

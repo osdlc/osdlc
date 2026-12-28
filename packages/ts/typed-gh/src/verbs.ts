@@ -20,12 +20,12 @@ import { notAnOption, stderrOrError, type CommandResult } from '@osdlc/command-s
 import { parseLabels, parsePrActivity } from './parse.ts'
 import { parseJsonPages } from './pages.ts'
 import { isAbsent, type Thing } from './failure.ts'
-import { isRepoSlug } from './repo.ts'
+import { readRepoSlug, trimAscii } from './repo.ts'
 import type { IssueRow, PrActivityItem, PullRequest } from './types.ts'
 
-/** Whether a failed run says GitHub has no such `thing`. Reads the same text the classifier reads. */
+/** Whether a failed run says GitHub has no such `thing`. Reads stderr, as the classifier does. */
 export function noSuch(thing: Thing): (r: CommandResult) => boolean {
-  return (r) => isAbsent(thing, `${r.stderr}\n${r.stdout}`)
+  return (r) => isAbsent(thing, r.stderr)
 }
 
 /** One `gh` invocation: what to run, and how to read what came back. */
@@ -113,15 +113,19 @@ export function isSteps<T>(call: GhCall<T>): call is GhSteps<T> {
  *
  * With `repo` and no `hostname`, a call goes to gh's default host: `GH_HOST`,
  * else the host gh is signed in to when there is just one, else github.com.
- * With neither, it goes to the clone's host, except `api`, `graphql`,
- * `prActivity`, `prReviewThreads`, `createReview` and `issueCommentEdit`: for
- * those gh fills in the clone's owner and name but still sends the call to
- * its default host. `repoList` and `searchPrs` read no clone and go to the
- * default host too. In a clone of a GitHub Enterprise repository, name the
- * host for all of these.
+ * With neither, a client's call about the clone's repository goes to the
+ * clone's host. A call that names nothing of the clone goes to the default
+ * host: `repoList`, `searchPrs`, an `api` endpoint with no placeholder, and a
+ * `graphql` query with no {@link fromTarget} variable. In a clone of a GitHub
+ * Enterprise repository, name the host for these.
+ *
+ * A single-run verb used without a client (`api`, `graphql`, `prActivity`,
+ * `prReviewThreads`, `createReview`, `issueCommentEdit`) cannot look the clone
+ * up. With no target, gh fills in the clone's owner and name and sends the
+ * call to its default host, so name the target.
  */
 export interface GhTarget {
-  /** `owner/name`. */
+  /** `owner/name`. Surrounding space and one trailing `.git` are dropped. */
   repo?: string | undefined
   /**
    * A GitHub host: `github.com`, a GitHub Enterprise Server host such as
@@ -147,15 +151,33 @@ export function hostOf(target: GhTarget | undefined): string | undefined {
   return target?.hostname === '' ? undefined : target?.hostname
 }
 
+/** The targets {@link lookedUp} made. */
+const LOOKED_UP = new WeakSet<GhTarget>()
+
+/** `target`, with the repository taken as it is: gh named it, so it exists, whatever {@link repoOf} would say of its name. */
+export function lookedUp(target: GhTarget): GhTarget {
+  LOOKED_UP.add(target)
+  return target
+}
+
+/** The target's repository as `owner/name`, or `undefined` when it names none. Throws `RangeError` for anything else. */
+export function repoOf(target: GhTarget | undefined): string | undefined {
+  if (target?.repo === undefined) return undefined
+  if (LOOKED_UP.has(target)) return target.repo
+  const slug = readRepoSlug(target.repo)
+  if (slug === null) {
+    throw new RangeError(`repo must be owner/name, got ${JSON.stringify(target.repo)}`)
+  }
+  return slug
+}
+
 /**
  * Throw `RangeError` unless `target.repo` is `owner/name` and
  * `target.hostname` is a bare host. Run by every verb that uses a target, so
  * no text can reach gh as a flag or change the endpoint a call hits.
  */
 export function checkTarget(target: GhTarget | undefined): void {
-  if (target?.repo !== undefined && !isRepoSlug(target.repo)) {
-    throw new RangeError(`repo must be owner/name, got ${JSON.stringify(target.repo)}`)
-  }
+  repoOf(target)
   const hostname = hostOf(target)
   if (hostname !== undefined && !HOSTNAME.test(hostname)) {
     throw new RangeError(`hostname must be a bare host, got ${JSON.stringify(hostname)}`)
@@ -185,8 +207,7 @@ export function qualifiedRepo(
   repo?: string | undefined,
 ): string | undefined {
   checkTarget(target)
-  if (repo !== undefined) checkTarget({ repo })
-  const slug = repo ?? target?.repo
+  const slug = repoOf({ repo }) ?? repoOf(target)
   if (slug === undefined) return undefined
   const hostname = hostOf(target)
   return hostname === undefined ? slug : `${hostname}/${slug}`
@@ -248,16 +269,34 @@ const GH_PLACEHOLDER = /\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)(?![A-Za
  */
 function fillRepo(endpoint: string, target: GhTarget | undefined): string {
   checkTarget(target)
-  if (target?.repo === undefined) return endpoint
-  const [owner, name] = target.repo.split('/') as [string, string]
+  const slug = repoOf(target)
+  if (slug === undefined) return endpoint
+  const [owner, name] = slug.split('/') as [string, string]
   const filled = endpoint.replaceAll('{owner}', owner).replaceAll('{repo}', name)
   const left = GH_PLACEHOLDER.exec(filled)?.[0]
   if (left !== undefined) {
     throw new RangeError(
-      `api endpoint: gh would fill ${left} from the clone, not from ${target.repo}; write its value into the endpoint`,
+      `api endpoint: gh would fill ${left} from the clone, not from ${slug}; write its value into the endpoint`,
     )
   }
   return filled
+}
+
+/** Whether gh would fill any part of `endpoint` from the clone. */
+export function readsClone(endpoint: string): boolean {
+  return GH_PLACEHOLDER.test(endpoint)
+}
+
+/**
+ * `endpoint` with every placeholder for the owner and the name filled from
+ * `slug`, gh's older `:owner` and `:repo` included. `{branch}` and `:branch`
+ * are left for gh, which reads the branch from the clone.
+ */
+export function fillFromClone(endpoint: string, slug: string): string {
+  const [owner, name] = slug.split('/') as [string, string]
+  return endpoint.replace(new RegExp(GH_PLACEHOLDER, 'g'), (placeholder) =>
+    placeholder.includes('owner') ? owner : placeholder.includes('repo') ? name : placeholder,
+  )
 }
 
 /**
@@ -511,7 +550,8 @@ export interface ApiOptions {
 /**
  * `gh api [-i] [-H If-None-Match: …] <endpoint>`: a GET against the REST API. `{owner}` and
  * `{repo}` placeholders in the endpoint are filled from the target's repo, or by gh from the
- * cwd's repo when the target names none. Unchecked. Failure is a value (`ok: false`), so a
+ * cwd's repo when the target names none. gh then sends the call to its default host, not the
+ * clone's. The clients' `api` looks the clone up first. Unchecked. Failure is a value (`ok: false`), so a
  * caller can tell a 304 from an outage.
  *
  * Throws `RangeError` before gh runs for a target whose repo is not `owner/name` or whose host
@@ -633,6 +673,12 @@ export interface GraphqlOptions {
    * connection's cursor, and the pages are wrong with no error. This is not
    * checked: telling which connection a `pageInfo` belongs to needs the
    * whole document parsed, fragments included.
+   *
+   * A query without `$endCursor`, `pageInfo`, `hasNextPage` or `endCursor`
+   * throws `RangeError`. A last page in which any connection has a next page
+   * fails the call, as gh did not read it: read a nested connection that does
+   * not fit in one page with a query of its own. With `partial`, the pages are
+   * returned as they came.
    */
   paginate?: boolean | undefined
   /**
@@ -707,9 +753,16 @@ function readGraphqlError(entry: unknown): GraphqlError {
  * A page's `errors`. None when the field is missing or `null`. gh counts a
  * string as an error, as an array of entries is, so both are read here.
  */
-function readGraphqlErrors(errors: unknown): GraphqlError[] {
+export function readGraphqlErrors(errors: unknown): GraphqlError[] {
   if (errors === undefined || errors === null) return []
   return Array.isArray(errors) ? errors.map(readGraphqlError) : [readGraphqlError(errors)]
+}
+
+/** Whether `test` holds for any object in `value`, at any depth. */
+function anyObject(value: unknown, test: (rec: Record<string, unknown>) => boolean): boolean {
+  if (value === null || typeof value !== 'object') return false
+  if (!Array.isArray(value) && test(value as Record<string, unknown>)) return true
+  return Object.values(value).some((inner) => anyObject(inner, test))
 }
 
 /**
@@ -719,11 +772,31 @@ function readGraphqlErrors(errors: unknown): GraphqlError[] {
  * would not have.
  */
 function mentionsNextPage(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(mentionsNextPage)
-  if (value === null || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  if (rec['hasNextPage'] === true) return true
-  return Object.values(rec).some(mentionsNextPage)
+  return anyObject(value, (rec) => rec['hasNextPage'] === true)
+}
+
+/** Whether any connection in `value` says, in its `pageInfo`, that it has a next page. */
+function hasUnreadPage(value: unknown): boolean {
+  return anyObject(value, (rec) => {
+    const info = rec['pageInfo'] as { hasNextPage?: unknown } | null | undefined
+    return info?.hasNextPage === true
+  })
+}
+
+/**
+ * The first thing gh needs to page `query` that it lacks. Without one, gh
+ * reads the first page and says nothing.
+ */
+function missingToPage(query: string): string | undefined {
+  if (!query.includes('$endCursor')) return '$endCursor'
+  // The variable's own name would pass for the field.
+  const rest = query.replaceAll('$endCursor', '')
+  return ['pageInfo', 'hasNextPage', 'endCursor'].find((needed) => !rest.includes(needed))
+}
+
+/** Whether `data` is an object, as a GraphQL answer's always is. */
+export function isData(data: unknown): data is Record<string, unknown> {
+  return data !== null && typeof data === 'object' && !Array.isArray(data)
 }
 
 /**
@@ -745,7 +818,7 @@ function readPartialPages(r: CommandResult, paginate: boolean): GraphqlPage[] | 
   for (const page of pages) {
     if (page === null || typeof page !== 'object') return null
     const rec = page as Record<string, unknown>
-    if (rec['data'] === null || typeof rec['data'] !== 'object') return null
+    if (!isData(rec['data'])) return null
     out.push({ data: rec['data'], errors: readGraphqlErrors(rec['errors']) })
   }
   if (r.exitCode !== 0) {
@@ -790,8 +863,9 @@ function writesOrStreams(document: string): boolean {
  * `gh api graphql -f query=… [--paginate]`: a GraphQL query.
  *
  * Returns each page's `data`, one entry per page (one without `paginate`).
- * Returns null when the call failed, the output did not parse, or any page
- * carries `errors` or lacks `data`. A partial answer counts as a failure. Read one
+ * Returns null when the call failed, the output did not parse, any page
+ * carries `errors` or lacks `data`, or the last page of a paged read says a
+ * connection has more. A partial answer counts as a failure. Read one
  * connection across the pages with {@link nodesAt}.
  *
  * With `partial: true` ({@link GraphqlPartialOptions}), returns each page as
@@ -805,7 +879,8 @@ function writesOrStreams(document: string): boolean {
  * fetched.
  *
  * A {@link fromTarget} variable is filled from the target's repo, or by gh
- * from the clone. A plain string is sent as written. A document holding any mutation or
+ * from the clone. gh then sends the query to its default host, not the
+ * clone's. The clients' `graphql` looks the clone up first. A plain string is sent as written. A document holding any mutation or
  * subscription throws `RangeError`, as does a variable named `query` or
  * `operationName`, which gh would send as the request's own fields. This is a
  * read, and changes go through `raw`.
@@ -841,12 +916,15 @@ export function graphql(
     throw new RangeError('graphql: only queries are allowed; send a mutation through raw')
   }
   const paginate = opts.paginate === true
-  if (paginate && !query.includes('$endCursor')) {
-    throw new RangeError('graphql: paginate needs a query that takes $endCursor')
+  if (paginate) {
+    const missing = missingToPage(query)
+    if (missing !== undefined) {
+      throw new RangeError(`graphql: paginate needs a query that has ${missing}`)
+    }
   }
   const argv = ['api', 'graphql']
   if (paginate) argv.push('--paginate')
-  const [owner, name] = target?.repo?.split('/') ?? []
+  const [owner, name] = repoOf(target)?.split('/') ?? []
   for (const [key, value] of Object.entries(variables)) {
     // gh lifts `query` and `operationName` out of the variables into the
     // request itself, so either would replace the checked document or pick
@@ -902,10 +980,12 @@ export function graphql(
       for (const page of pages) {
         if (page === null || typeof page !== 'object') return null
         const rec = page as Record<string, unknown>
-        if (Array.isArray(rec['errors']) && rec['errors'].length > 0) return null
-        if (rec['data'] === null || typeof rec['data'] !== 'object') return null
+        if (readGraphqlErrors(rec['errors']).length > 0) return null
+        if (!isData(rec['data'])) return null
         out.push(rec['data'])
       }
+      // gh follows one connection. Any other with more to read was cut short.
+      if (paginate && hasUnreadPage(out.at(-1))) return null
       return out
     },
   }
@@ -1010,9 +1090,10 @@ function parseApi(r: CommandResult, withHeaders: boolean): ApiResponse {
   }
   let body: unknown = null
   let malformed = false
-  if (bodyText.trim() !== '') {
+  const json = trimAscii(bodyText)
+  if (json !== '') {
     try {
-      body = JSON.parse(bodyText)
+      body = JSON.parse(json)
     } catch {
       malformed = true
     }
@@ -1253,7 +1334,7 @@ const REVIEW_THREADS_QUERY =
 export function prReviewThreads(number: number, target?: GhTarget): GhVerb<ReviewThread[] | null> {
   checkTarget(target)
   // `-F` lets gh fill the placeholders from the clone. Real values go as plain strings.
-  const [owner, name] = target?.repo?.split('/') ?? []
+  const [owner, name] = repoOf(target)?.split('/') ?? []
   const repo =
     owner === undefined || name === undefined
       ? ['-F', 'owner={owner}', '-F', 'name={repo}']

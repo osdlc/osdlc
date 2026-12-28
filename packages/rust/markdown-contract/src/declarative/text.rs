@@ -11,7 +11,7 @@
 //! so is a count bound the code builders refuse (the shared
 //! [`crate::text_match::count_bound_problem`]).
 
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 use super::yaml::{self, render};
@@ -46,7 +46,7 @@ fn compile_match_spec(
     kind: &str,
     path: &str,
 ) -> Result<CompiledSpec, DeclarativeError> {
-    let Value::Mapping(map) = raw else {
+    let Value::Object(map) = raw else {
         return Err(err(format!(
             "{path}: a match spec must be a mapping (pattern | regex, …)"
         )));
@@ -54,11 +54,11 @@ fn compile_match_spec(
 
     // Reject any key outside the closed vocabulary.
     for key in map.keys() {
-        let known = key.as_str().is_some_and(|k| SPEC_KEYS.contains(&k));
+        let known = SPEC_KEYS.contains(&key.as_str());
         if !known {
             return Err(err(format!(
                 "{path}: unknown match-spec key '{}' (allowed: {})",
-                key.as_str().unwrap_or("?"),
+                key,
                 SPEC_KEYS.join(", ")
             )));
         }
@@ -84,7 +84,7 @@ fn compile_match_spec(
 
 /// Resolve the needle: exactly one of `pattern` (a literal) or `regex` (a source).
 fn assign_needle(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     spec: &mut TextMatchSpec,
     path: &str,
 ) -> Result<(), DeclarativeError> {
@@ -110,7 +110,7 @@ fn assign_needle(
 
 /// Copy each present scalar tuning / shaper field, type-checking it.
 fn assign_scalar_fields(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     spec: &mut TextMatchSpec,
     path: &str,
 ) -> Result<(), DeclarativeError> {
@@ -125,7 +125,7 @@ fn assign_scalar_fields(
 
 /// Validate and assign the finding `level` override (`error` | `warn`).
 fn assign_level(
-    map: &serde_yaml::Mapping,
+    map: &Map<String, Value>,
     spec: &mut TextMatchSpec,
     path: &str,
 ) -> Result<(), DeclarativeError> {
@@ -175,7 +175,7 @@ fn compile_match_specs(
     kind: &str,
     path: &str,
 ) -> Result<Vec<CompiledSpec>, DeclarativeError> {
-    let Value::Sequence(entries) = raw else {
+    let Value::Array(entries) = raw else {
         return Err(err(format!("{path}: {kind} must be a list of match specs")));
     };
     let specs: Vec<CompiledSpec> = entries
@@ -197,7 +197,7 @@ fn compile_match_specs(
 }
 
 /// Does this node carry either text-constraint key?
-pub fn has_text_keys(node: &serde_yaml::Mapping) -> bool {
+pub fn has_text_keys(node: &Map<String, Value>) -> bool {
     node.get("requires").is_some() || node.get("forbids").is_some()
 }
 
@@ -205,7 +205,7 @@ pub fn has_text_keys(node: &serde_yaml::Mapping) -> bool {
 /// contradiction check: a literal `pattern` both required and forbidden at one scope is
 /// unsatisfiable (regex needles carry no identity here — no overlap analysis).
 fn compile_scope_text_specs(
-    node: &serde_yaml::Mapping,
+    node: &Map<String, Value>,
     path: &str,
     scope_label: &str,
 ) -> Result<(Vec<CompiledSpec>, Vec<CompiledSpec>), DeclarativeError> {
@@ -239,7 +239,7 @@ fn compile_scope_text_specs(
 /// then `forbids(...)`, the order a TS author writes them. Empty when the node carries
 /// neither key (or only empty lists).
 pub fn compile_section_text_rules(
-    node: &serde_yaml::Mapping,
+    node: &Map<String, Value>,
     path: &str,
     scope_label: &str,
 ) -> Result<Vec<Box<dyn Rule>>, DeclarativeError> {
@@ -257,7 +257,7 @@ pub fn compile_section_text_rules(
 /// The single cross-plane `DocRule` for the body root's `requires` / `forbids` — one
 /// `text_rule({ requires, forbids })`. `None` when neither key carries entries.
 pub fn compile_body_text_rule(
-    node: &serde_yaml::Mapping,
+    node: &Map<String, Value>,
     path: &str,
 ) -> Result<Option<Box<dyn DocRule>>, DeclarativeError> {
     let (req, forb) = compile_scope_text_specs(node, path, "the document")?;
@@ -271,8 +271,8 @@ pub fn compile_body_text_rule(
 mod tests {
     use super::*;
 
-    fn map(yaml: &str) -> serde_yaml::Mapping {
-        serde_yaml::from_str(yaml).unwrap()
+    fn map(yaml: &str) -> Map<String, Value> {
+        serde_json::from_value(yaml_splice::read::to_json(yaml).unwrap()).unwrap()
     }
 
     // Contract first: a well-formed section scope compiles to requires-then-forbids.

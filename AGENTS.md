@@ -10,8 +10,8 @@
 - To maintain a library, run `/craft:lib-maintain <package>`: it gathers the
   library's open issues and PRs, its twin's parity gaps and its consumers,
   plans the work, and once you pick the scope carries it out in PRs.
-  `.claude/settings.json` enables `craft` from this repository's own
-  marketplace. The code-host owners we control, searched for issues, PRs and
+  `.claude/settings.json` enables `craft` from
+  [osdlc/marketplace](https://github.com/osdlc/marketplace). The code-host owners we control, searched for issues, PRs and
   consumers, are `osdlc` and `sksizer`.
 
 ## Work starts from an issue

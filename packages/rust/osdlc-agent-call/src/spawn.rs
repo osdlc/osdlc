@@ -162,6 +162,8 @@ pub(crate) struct SpawnOptions<'a> {
     pub(crate) on_output: Option<OnOutput<'a>>,
     pub(crate) on_spawn: Option<OnSpawn<'a>>,
     pub(crate) groups: ProcessGroups,
+    /// The caller's runner; `None` spawns the process.
+    pub(crate) runner: Option<&'a dyn CommandRunner>,
 }
 
 /// Watches the run: decodes and caps output, calls the callbacks, and asks
@@ -178,6 +180,8 @@ struct Watch<'a, 'b> {
     cut_short_by: Option<CutShortBy>,
     output_limit: Option<Stream>,
     stdin_error: Option<String>,
+    /// The runner reported the run as it happened.
+    observed: bool,
 }
 
 impl Watch<'_, '_> {
@@ -222,6 +226,7 @@ impl Watch<'_, '_> {
 
 impl RunObserver for Watch<'_, '_> {
     fn spawned(&mut self, pid: u32) {
+        self.observed = true;
         if let Some(callback) = self.on_spawn.as_mut() {
             // A caller's callback must not end the run.
             let _ = catch_unwind(AssertUnwindSafe(|| callback(pid, self.argv)));
@@ -229,6 +234,7 @@ impl RunObserver for Watch<'_, '_> {
     }
 
     fn output(&mut self, stream: OutputStream, bytes: &[u8]) {
+        self.observed = true;
         let (collector, stream) = match stream {
             OutputStream::Stdout => (&mut self.out, Stream::Stdout),
             OutputStream::Stderr => (&mut self.err, Stream::Stderr),
@@ -315,6 +321,17 @@ pub(crate) fn spawn_collect(argv: &[String], options: SpawnOptions<'_>) -> RawPr
         );
     };
 
+    if let Some(bound) = options.runner.and_then(CommandRunner::binary) {
+        return not_started(
+            format!(
+                "not started: the caller's runner is bound to {}, and a call needs one that takes the whole argv",
+                bound.to_string_lossy()
+            ),
+            false,
+            None,
+        );
+    }
+
     // The host is stopping: its process-group handle was stopped, as a
     // forwarded signal does (`ProcessGroups::stop_on_signals`). Start nothing.
     if options.groups.is_stopped() {
@@ -335,6 +352,15 @@ pub(crate) fn spawn_collect(argv: &[String], options: SpawnOptions<'_>) -> RawPr
         ..RunOptions::default()
     };
     run = run.process_group(&options.groups).kill_grace(KILL_GRACE);
+    if options.runner.is_some() {
+        // A caller's runner may not watch the run, so it is told the limits
+        // too. One byte over the cap, so the watch sees that it was passed.
+        run.timeout = options.timeout;
+        if let Some(cap) = options.max_output_bytes {
+            run.max_output_bytes =
+                Some(usize::try_from(cap).unwrap_or(usize::MAX).saturating_add(1));
+        }
+    }
 
     let mut watch = Watch {
         out: StreamCollector::new(options.max_output_bytes),
@@ -348,11 +374,42 @@ pub(crate) fn spawn_collect(argv: &[String], options: SpawnOptions<'_>) -> RawPr
         cut_short_by: None,
         output_limit: None,
         stdin_error: None,
+        observed: false,
     };
-    let runner = SpawnRunner::new(target);
-    let args: Vec<OsString> = argv[1..].iter().map(OsString::from).collect();
-    let result = runner.run_observed(&args, &run, &mut watch);
+    let args = argv[1..].iter().map(OsString::from);
+    let result = match options.runner {
+        None => {
+            let args: Vec<OsString> = args.collect();
+            SpawnRunner::new(target).run_observed(&args, &run, &mut watch)
+        }
+        Some(runner) => {
+            let whole: Vec<OsString> = std::iter::once(target).chain(args).collect();
+            let result = runner.run_observed(&whole, &run, &mut watch);
+            if !watch.observed {
+                watch.output(OutputStream::Stdout, &result.stdout);
+                watch.output(OutputStream::Stderr, &result.stderr);
+            }
+            result
+        }
+    };
     watch.finish();
+    if let Outcome::Stopped(stop) = &result.outcome {
+        match stop.reason {
+            StopReason::Timeout if watch.output_limit.is_none() => {
+                watch.timed_out = true;
+                watch.cut_short_by.get_or_insert(CutShortBy::Timeout);
+            }
+            StopReason::Output if watch.output_limit.is_none() && !watch.timed_out => {
+                // The runner kept less than it read: the fuller stream passed the cap.
+                watch.output_limit = Some(if result.stderr.len() > result.stdout.len() {
+                    Stream::Stderr
+                } else {
+                    Stream::Stdout
+                });
+            }
+            _ => {}
+        }
+    }
 
     let mut raw = RawProcessOutput {
         stdout: std::mem::take(&mut watch.out.text),

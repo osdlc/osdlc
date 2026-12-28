@@ -74,8 +74,10 @@ export interface CommandContribution {
    * Portable chord, e.g. `'mod+n'` (see `parseChord`/`matchChord`/`chordHint` in
    * `@osdlc/ui`'s `utils/chords.ts`),
    * or a map that varies by runtime and OS (`utils/keybinding.ts`), e.g.
-   * `{ desktop: 'mod+w' }` for a chord the browser keeps for itself.
-   * `useWindowCommands()` resolves it to one string for this window.
+   * `{ desktop: 'mod+w' }` for a chord the browser keeps for itself. A list
+   * binds several chords, the primary one first: `['mod+d', 'mod+\\']`.
+   * `useWindowCommands()` resolves it for this window and lays the person's own
+   * shortcuts over it.
    */
   keybinding?: KeybindingSpec
   /**
@@ -109,15 +111,20 @@ export interface CommandContribution {
 }
 
 /**
- * A command as `useWindowCommands()` hands it out: its chord resolved for this
- * runtime and OS. `keybindingMap` keeps the declared map, so the shortcuts
- * panel can show the other runtime's chord.
+ * A command as `useWindowCommands()` hands it out: its chords resolved for this
+ * runtime and OS, with the person's own over the declared ones.
  *
  * @experimental
  */
 export type WindowCommand = Omit<CommandContribution, 'keybinding'> & {
+  /** The primary chord, the one a hint shows. Absent when the command has none. */
   keybinding?: string
+  /** Every chord, the primary one first, when there are several. Read them with `commandChords`. */
+  keybindings?: readonly string[]
+  /** The declared map, so the shortcuts panel can show the other runtime's chord. */
   keybindingMap?: KeybindingMap
+  /** The declared chords; present only when the person changed them. */
+  defaultKeybindings?: readonly string[]
 }
 
 /**
@@ -144,6 +151,12 @@ export interface ContextMenuItemDecl<S = unknown> {
   intent?: 'neutral' | 'danger'
   /** The hint shown on the row; resolved like a command's. */
   keybinding?: KeybindingSpec
+  /**
+   * The command this row stands for. The hint is then that command's chord in
+   * this window, the person's own included; `keybinding` is used while no such
+   * command exists here.
+   */
+  command?: string
   when?: (s: S) => boolean
   order?: number
   /** Permissions the viewer must hold for the row to appear; absent = none. */
@@ -386,7 +399,7 @@ export interface ShortcutDecl {
   id: string
   title: string
   /** Portable chord, several that do the same thing, or a runtime/OS map. */
-  keybinding: KeybindingSpec | readonly string[]
+  keybinding: KeybindingSpec
   /** Where the chord works, the panel's group heading, e.g. `'Editor'`. */
   context: string
   /**

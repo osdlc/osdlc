@@ -74,7 +74,8 @@ Instance format:
 - `Node`: one model element.
 - `Edge`: a typed relation between two nodes.
 - `Aspect`: a technology a node uses, with evidence.
-- `Evidence`: one reason a claim holds.
+- `Evidence`: one reason a claim holds. It has the same shape as `Evidence` in
+  `@osdlc/system-model`, so evidence from one model fits the other.
 - `ProducerRun`: one producer's run report.
 
 Ports:
@@ -136,7 +137,11 @@ The experimental exports of `@osdlc/system-model-contract/registry`:
 
 - [`@osdlc/system-model`](https://github.com/osdlc/osdlc/tree/main/packages/ts/system-model) is the
   wire graph: five node kinds and evidence tiers. It has a Rust twin. This package sits beside it
-  and does not replace it. `Evidence` has the same shape in both. `Aspect` here has no `tier`.
+  and does not replace it. `Aspect` here has no `tier`. `Evidence` has the same shape in both: each
+  package declares its own, and a type test in this one fails when they differ. Installing
+  this package does not install `@osdlc/system-model`.
+  [decisions/evidence-type.md](https://github.com/osdlc/osdlc/blob/main/packages/ts/system-model-contract/decisions/evidence-type.md)
+  gives the reason.
 - [`@backstage/catalog-model`](https://www.npmjs.com/package/@backstage/catalog-model) models
   entities of a Backstage catalog. It has no kind registry with standards alignments, no instance
   format and no query or producer ports.

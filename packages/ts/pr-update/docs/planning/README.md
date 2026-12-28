@@ -22,11 +22,11 @@ They are never reused.
 - [D-0001](decisions/D-0001-engine-hosts-and-one-judgement-seam.md): pr-update
   is a host-neutral update engine with one judgement seam
 - [D-0002](decisions/D-0002-restack-a-whole-stack-in-one-run.md): restack a
-  whole stack in one run, opt-in
+  whole stack in one run
 - [D-0003](decisions/D-0003-survey-and-update-on-the-command-model.md): survey
   and update run on cli-tool's command model
 - [D-0004](decisions/D-0004-update-repositories-in-parallel-with-jobs.md): update
-  repositories in parallel with `--jobs`, one child process per repository
+  repositories in parallel with `--jobs`, in one process
 - [D-0005](decisions/D-0005-managed-bare-mirror-checkout.md): update every
   `--repo` target in a managed bare clone
 

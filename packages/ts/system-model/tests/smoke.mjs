@@ -18,9 +18,10 @@ import { createProject, tasks } from '@osdlc/system-model/detect'
 import { builtins, BUILTIN_TOOL_IDS } from '@osdlc/system-model/builtins'
 import { humanMs } from '@osdlc/system-model/duration'
 import { terms } from '@osdlc/system-model/match'
-import { nodeTools } from '@osdlc/system-model/node'
+import { nodeTools, parsePackageJson } from '@osdlc/system-model/node'
 import { paramShape } from '@osdlc/system-model/params'
 import { just } from '@osdlc/system-model/runners'
+import { parseCargo } from '@osdlc/system-model/rust'
 import { lefthook } from '@osdlc/system-model/tools'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'system-model-smoke-')))
@@ -57,6 +58,12 @@ try {
 
   const small = createProject({ tools: [...nodeTools, just, lefthook] })
   assert.deepEqual((await small.detect(root, { discovery: 'walk' })).ecosystems, ['node'])
+
+  assert.equal(parsePackageJson('{"name":"a"}', 'package.json').name, 'a')
+  assert.equal(
+    parseCargo('[workspace.dependencies]\nserde = "1"\n', 'Cargo.toml').workspaceDeps[0].name,
+    'serde',
+  )
 
   assert.deepEqual(terms('Build Web'), ['build', 'web'])
   assert.equal(paramShape([{ name: 'env', required: true, variadic: false }]), '<env>')

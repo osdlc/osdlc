@@ -4,6 +4,12 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-26
+
+### Changed
+
+- 1ce69a2: `Evidence` is now checked against `Evidence` in `@osdlc/system-model`: a type test fails when the two shapes differ. The type is unchanged, and installing this package still does not install `@osdlc/system-model`.
+
 ## [0.1.4] - 2026-12-25
 
 ### Changed

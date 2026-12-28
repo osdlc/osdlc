@@ -6,6 +6,28 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+### Added
+
+- ae239a4: a shipped `bun` descriptor, and two descriptor fields it needs.
+
+  - `bun` prunes bun's package cache with `bun pm cache prune --max-age 30`, which removes the package versions bun downloaded more than 30 days ago. The cache is found as bun finds it: `BUN_INSTALL_CACHE_DIR`, `install.cache.dir` in the global bunfig, `BUN_INSTALL`, `XDG_CACHE_HOME`, then `~/.bun/install/cache`. Its cost is `re-download`, since bun does not record when an install last used a version. A running `bun` or `bunx` refuses it as `in-use`.
+  - `removes: old` marks a command that removes only what is older than an age it sets. It runs with no idle check, as `removes: unused` does, but may not say `costDescription: none`.
+  - `minVersion` names the first version of the command's program that has the command. The program's `--version` is read once per survey, and an older program, one that prints no version, or one whose `--version` fails or times out, counts as not on PATH: a prune is listed with a `no-prune-tool` protest and left alone. bun before 1.4.4 reads `bun pm cache prune` as `bun pm cache` and removes nothing, so the `bun` descriptor sets `minVersion: 1.4.4`.
+
+### Changed
+
+- 376267a: The main entry exports the types its public signatures use: `ResultSummary` and the types inside it (`ResultOutcome`, `ResultSection`, `ResultCard`, `ResultRow`, `Tally`), `Tilde`, `GrantedFor`, `MountOptions` and `DescriptorSettings`, so a caller can name what `summarize`, `outcomeOf`, `CleanOptions`, `ToolchainsOptions` and `descriptorPlugin` take and return. The TSDoc of `RunOutcome`, `DropReason`, `DeleteOutcome` and `Level` says that more values may be added in a minor release. Tests pin the exports of the main entry and `./testing`, values and types, as one already pins `./plugin`'s. No export is removed.
+- 0ee4c72: Every export of each entry point has TSDoc, so the shipped `.d.ts` files explain each item in an editor; a test keeps it so. The README has one Install section, for the command and the library, a library quick start right after the command line's, and an API reference: a table of the entry points and their main items, with a link to the shipped declaration files.
+- 70002d1: The README links three short decision notes written for readers outside the project: the plugin model, why it runs only when a person runs it, and the name.
+- e8fbd7c: The examples run against the built package, as a user's program would, with `pnpm run examples` (CI runs it as `check:extra`, after the build), and no longer against the source. Every TypeScript block in the README is in an example that runs it, and a test fails when one is not. That fixed two blocks that did not compile as shown: the `readDescriptor` example now uses what it reads, and the delete example drops an unused parameter. New examples cover the built-in plugins, saved plans and receipts, descriptors and the plugin helpers. The README lists the exports no example runs, as reference only, and a test keeps that list complete.
+- 3aa6614: The README, the shipped `.d.ts` comments and the error messages no longer name internal ids or tools a reader outside the repository cannot look up, and the README's links to the package's guides use absolute GitHub URLs, so they work on npm too. A descriptor command that names no folder is refused with `must name the checked folder, as a {path} argument or in env`, without the trailing `(D13)`.
+- 949f917: The package's npm keywords add `disk-space`, `cache`, `git` and `cli`, so a search for those finds it.
+- e7c9a05: The README states the platforms: macOS and Linux; Windows untested. It says what to expect on Windows today: the package installs and runs, but the plugins that check running programs refuse what they cannot check, since Windows has no `ps` or `lsof`, and the shipped descriptors have no Windows folders.
+- 369f4bd: The README opens with the problem it solves, who it is for and when not to use it, and a "Compared with" section: npkill, kondo, disk-space-saviour, single-tool prune commands and repo-cleaner on its own, each with when to pick it instead.
+- 05cc7ce: The README has a Stability section. The package stays on 0.x. `./plugin`, `./testing` and the rest of the main entry are stable: a change that breaks one comes only in a minor release marked **Breaking:**. The main entry's command-line and web-view parts are marked `@experimental` and may change in any minor release: the plan and receipt file functions, the result summaries (`summarize`, `summaryText`, `outcomeOf`), the selection checks, loading plugins and descriptors as the command line does, and a few helpers the built-in plugins share. Nothing is removed. A test fails when the README's list and the `@experimental` tags disagree.
+
 ## [0.10.10] - 2026-12-25
 
 ### Changed

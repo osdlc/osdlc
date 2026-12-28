@@ -308,6 +308,51 @@ In YAML, `label` sits inside the leaf:
 The [section content guide](./docs/guide/section-content.md#labelled-parts)
 has the details.
 
+## Starting a document from a contract
+
+`scaffold()` goes the other way: it writes a document to start from. For the
+quick start's contract:
+
+```ts
+const draft = decision.scaffold()
+const left = decision.validate(draft, { path: 'decisions/new.md' }).findings
+// left is []: with no pattern or rule to satisfy, nothing is reported
+```
+
+```markdown
+---
+title: ""
+status: proposed
+---
+
+## Context
+
+## Decision
+
+## Options
+
+| Option | Cost |
+| --- | --- |
+```
+
+- **What is in it:** the frontmatter keys the schema requires, the required
+  sections in declared order with their `^anchor`s, and a block for each
+  content leaf: a table's header and `minRows` rows, `minItems` list items (at
+  least one), a code fence, or a paragraph. Optional keys and sections, and
+  keys with a default, are left out. A `oneOf` gives its first name, and a
+  `gap` gives sections only for its `min`.
+- **Values:** the plainest the schema accepts. That is an empty string, `0` or
+  the nearest bound, `false`, `null` for a nullable value, an enum's first
+  option, or a fixed sample of a `format`, such as `1970-01-01` for a date. The
+  same contract always gives the same text.
+- **What is left to fill in:** where no value is known to pass, such as for a
+  `pattern`, the text is `TODO`. List items and paragraphs are `TODO` too.
+  Custom rules, `requires`, `forbids` and `.refine()` are not looked at.
+  Validate the document to list what the contract still asks for. An empty
+  string, a sample date or a `TODO` that the contract accepts gives no finding.
+- **Limits:** no more than 1000 of anything is written for one minimum. A
+  section nested below a sixth-level heading cannot be written.
+
 ## YAML contracts
 
 A contract can be data instead of code. `loadContract`, `loadContractFile`
@@ -429,6 +474,48 @@ const sectionSource = span && lines.slice(span.start - 1, span.end).join('\n')
 // '\n+ **2026-12-02**: shipped\n  + nested\n'
 ```
 
+### Selecting part of a note
+
+The `select*` functions pick part of a note body the way an Obsidian link
+fragment does: `#Heading`, `#Parent#Child` and `#^block-id`. They read the
+body as lines, not through the tree. Every ATX heading counts, an H1
+included; a section runs to the next heading of the same or a shallower
+level; a heading inside fenced code is not a heading; and a path needs its
+leading segments to be the nearest headings above the last one. A selector is
+tried as one heading's whole text before it is split on `#`. A `^id` marker
+counts only outside fenced code, fences in list items and block quotes
+included; one under fenced code selects the whole fence, and one on a heading
+line, or alone right under a heading, selects just that heading. Fenced code
+is what `Fences` from `@osdlc/markdown-link` reads as fenced, the scan the Rust
+crate uses, so both read the same lines as code. It does not track lazy
+continuation lines: a paragraph line not indented to its list item ends the
+item. Each `select*` function returns the selection trimmed, or `undefined`:
+
+- `selectFragment(body, fragment?)`: no fragment the whole body, `^id` a
+  block, anything else a heading selector;
+- `selectHeading(body, selector)`, `selectHeadingPath(body, path)` and
+  `selectBlock(body, id)`;
+- `selectFragmentRange`, `selectHeadingRange`, `selectHeadingPathRange` and
+  `selectBlockRange`: the same as a `BodyRange`, UTF-16 offsets into `body`
+  (the Rust crate gives byte offsets);
+- `atxHeading(line)`: an `AtxHeading`, the `depth` and `text` of one heading
+  line, or `undefined`.
+
+```ts
+import { atxHeading, parse, selectFragment, selectHeadingPath, selectHeadingRange } from '@osdlc/markdown-contract/core'
+
+const note = '---\ntitle: x\n---\n# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n'
+const { body } = parse(note)
+
+const setup = selectHeadingPath(body, ['Guide', 'Setup']) // '## Setup\n\nInstall it. ^install'
+const install = selectFragment(body, '^install') // 'Install it.'
+const range = selectHeadingRange(body, 'Setup') // UTF-16 offsets into `body`
+const heading = atxHeading('## Learn C#') // { depth: 2, text: 'Learn C#' }
+```
+
+`blockById(root, id)` is the tree's view of a `^id`: the block it binds to,
+in a section or any section below it, or `undefined`.
+
 ## Command line
 
 ```sh
@@ -489,12 +576,19 @@ files, and needs no Node.
 - Validate: `ValidateCtx`, `ValidationResult`, `Finding`, `FindingLevel`,
   `TextEdit`, `ContractError`, and the finding helpers `countByLevel`,
   `filterFindings`, `findingLocation`, `formatFinding` and `hasErrors`.
+- Start a document: `scaffold()` on a `Contract`. See
+  [Starting a document from a contract](#starting-a-document-from-a-contract).
 - The typed model: `Doc`, `Infer`, `BodyOf`, `SectionValue`, `SectionGroup`,
   `SectionView`, `TableView`, `ListView`, `ListItem`, `CodeView`,
   `ParagraphView` and `BlockView`.
 - Read the parse tree: `findSection`, `sectionsAt`, `sectionForLine`,
-  `sectionSpans` with `SectionSpan`, `blocksOfKind`, `codeBlockLines`,
-  `tableRowLines`, `rawTableRow` and `rawTableRows`.
+  `sectionSpans` with `SectionSpan`, `blocksOfKind`, `blockById`,
+  `codeBlockLines`, `tableRowLines`, `rawTableRow` and `rawTableRows`.
+- Select part of a note as a link fragment does: `selectFragment`,
+  `selectHeading`, `selectHeadingPath`, `selectBlock`, their `*Range` forms
+  `selectFragmentRange`, `selectHeadingRange`, `selectHeadingPathRange` and
+  `selectBlockRange` with `BodyRange`, and `atxHeading` with `AtxHeading`.
+  See [Selecting part of a note](#selecting-part-of-a-note).
 - Wikilinks: `extractVaultRefs(text)` finds the `[[wikilink]]` and
   `![[transclusion]]` references in flattened text and returns a `VaultRef`
   for each, with its `target`, `alias` and `fragment`. `parse()` leaves them
@@ -527,7 +621,8 @@ The experimental exports:
 
 Config inference and the in-process command work and are tested, but their
 shape is not settled. `TextEdit` is the type of `Finding.fix.edit`, and no check
-fills it yet. The `markdown-contract` command, its flags and its output
+fills it yet. The `scaffold()` method of a `Contract` is experimental too: the
+text it writes may change. The `markdown-contract` command, its flags and its output
 formats are experimental in the same way.
 
 ## Runtimes and platforms
@@ -571,10 +666,11 @@ See [SECURITY.md](./SECURITY.md).
 
 The tests run on [Vitest](https://vitest.dev) under Node. From the package
 folder, `pnpm test` builds `dist/` once, then runs the unit tests, the fixture
-suites and `examples/`. The shared validation corpus (YAML contracts,
-documents and expected findings) is the conformance suite
+suites and `examples/`. The conformance suite
 `packages/conformance/markdown-contract/suite.json`, which the Rust crate runs
-too. See [CONTRIBUTING.md](./CONTRIBUTING.md).
+too, holds the shared validation corpus (YAML contracts, documents and
+expected findings) and the cases for `scaffold()`, the read helpers, the
+finding views and the link-fragment selection. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Running from a checkout
 

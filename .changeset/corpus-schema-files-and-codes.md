@@ -2,7 +2,9 @@
 "@osdlc/corpus-schema": minor
 ---
 
-Breaking: an `x-files` pattern that meant the characters `{n}` now matches digits.
+**Breaking:** an `x-files` pattern that meant the characters `{n}` now matches digits.
+
+**Breaking:** `CorpusModel` and `LoadedCorpus` have a new required member, `problems`. Code that builds one by hand, such as a test double, must add it; `[]` means none.
 
 Added:
 

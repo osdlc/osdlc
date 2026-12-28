@@ -12,7 +12,9 @@
  * `--sandbox workspace-write`, which also allows workspace commands. That is
  * all a repair needs. The executor (`../update/execute.ts`)
  * checks the result afterwards (no commit, no new ref, no conflict markers), so
- * the agent's own sandbox is a second check, not the only one.
+ * the agent's own sandbox is a second check, not the only one. A repair that is handed a whole
+ * rebase (`RepairRequest.handoff`) also needs git, so only an agent that can be allowed single
+ * commands takes one (`HANDOFF_AGENTS`).
  *
  * The agent's API key variable (`REPAIR_KEY_VARS`) may hold several keys, as a CI
  * secret set to `work-key,personal-key` does. Each is tried in order with
@@ -20,6 +22,8 @@
  * over, with a notice that names it by position, and is not tried again for the
  * rest of the run.
  */
+
+import { randomUUID } from 'node:crypto'
 
 import {
   callAgent,
@@ -40,12 +44,13 @@ import { forwardedSignal } from '@osdlc/command-seam'
 import { REPOSITORY_VARS } from '@osdlc/typed-git'
 
 import type { Repair, RepairRequest } from '../ports.ts'
-import type { RepairAgent } from './names.ts'
+import { HANDOFF_AGENTS, type RepairAgent } from './names.ts'
 import { repairPrompt } from './prompt.ts'
 
 export {
   REPAIR_AGENTS,
   REPAIR_AGENT_SUMMARIES,
+  HANDOFF_AGENTS,
   REPAIR_MODES,
   type RepairAgent,
   type RepairMode,
@@ -149,23 +154,43 @@ const CLAUDE_ISOLATION: Pick<AgentCallSpec, 'extraArgs' | 'mcp'> = {
   mcp: { servers: {}, strict: true },
 }
 
-/** The agent-call spec for one repair: shared prompt, edit-only permissions, worktree, timeout. */
+/**
+ * The commands a handed-over rebase needs besides reading, as claude's permission rules. Claude
+ * runs git's read-only commands (`status`, `diff`, `log`, `show`) without a rule.
+ */
+const HANDOFF_COMMANDS = ['Bash(git add *)', 'Bash(git rm *)', 'Bash(git rebase --continue)']
+
+/**
+ * The agent-call spec for one repair: shared prompt, worktree, timeout, and permission to edit
+ * files and, with `req.handoff`, to run `HANDOFF_COMMANDS`. `resume` is the id of the agent
+ * session kept from an earlier stop.
+ */
 export function repairCallSpec(
   req: RepairRequest,
   opts: AgentRepairOptions = {},
   agent?: RepairAgent,
+  resume?: string,
 ): AgentCallSpec {
   return {
     prompt: repairPrompt(req),
-    permissions: { mode: 'edits' },
+    permissions: {
+      mode: 'edits',
+      ...(req.handoff === undefined ? {} : { allowTools: HANDOFF_COMMANDS }),
+    },
     cwd: req.worktree,
-    // A repair is one-off; leave no session log behind where the CLI allows it.
-    session: { persist: false },
+    // A repair is one-off; leave no session log behind where the CLI allows it. One that a later
+    // stop resumes has to stay on disk.
+    session:
+      resume !== undefined
+        ? { resume }
+        : req.session !== undefined
+          ? { id: req.session.id }
+          : { persist: false },
     // The worktree is the PR branch's own content, which its author controls. Keep credentials
     // out of the agent's environment (an empty value overrides the inherited one), and for
     // claude keep that branch's project settings, hooks and MCP servers from loading. An
     // inherited `GIT_DIR` would make the agent's git act on another repository: unset it.
-    env: SCRUBBED_ENV,
+    env: { ...req.handoff?.env, ...SCRUBBED_ENV },
     unsetEnv: REPOSITORY_VARS,
     ...(agent === 'claude' ? CLAUDE_ISOLATION : {}),
     ...(opts.model ? { model: opts.model } : {}),
@@ -196,6 +221,10 @@ function lastLine(text: string): string {
 /**
  * A `Repair` that runs `agent` on the request. The exit status gives `ok`. The
  * agent's final text gives the note, or why it failed when it said nothing.
+ *
+ * With `req.session`, the session of a PR's first stop is kept under the id the agent reports,
+ * and its later stops resume it. An agent that reports none starts a new session each time, with
+ * a notice.
  */
 export function agentRepair(
   agent: RepairAgent,
@@ -204,17 +233,30 @@ export function agentRepair(
 ): Repair {
   // One ring for the run: a key found dead on one repair is not tried on the next.
   const ring = opts.keys === undefined ? repairKeyRing(agent) : opts.keys
+  /** The agent's session of each `req.session` that has had one. */
+  const kept = new Map<string, string>()
+  let saidNoSession = false
   return async (req) => {
     // The host got SIGINT/SIGTERM/SIGHUP and is stopping: agent-call would refuse to start it.
     if (forwardedSignal() !== undefined) return { ok: false, note: `${agent}: interrupted` }
+    if (req.handoff !== undefined && !HANDOFF_AGENTS.includes(agent)) {
+      return { ok: false, note: `${agent}: cannot be given a rebase to finish` }
+    }
     let result: AgentResult
     try {
       const adapter = ADAPTERS[agent]()
-      const spec = repairCallSpec(req, opts, agent)
+      const resume = req.session === undefined ? undefined : kept.get(req.session.id)
+      const spec = repairCallSpec(req, opts, agent, resume)
       if (ring === null) {
         result = await call(adapter, spec)
       } else {
-        const keyed = await callWithKeys(ring, spec, (s) => call(adapter, s))
+        let calls = 0
+        const keyed = await callWithKeys(ring, spec, (s) => {
+          calls += 1
+          // A key that was refused may have used up the id: the next key's session gets its own.
+          const again = calls > 1 && s.session?.id !== undefined
+          return call(adapter, again ? { ...s, session: { id: randomUUID() } } : s)
+        })
         for (const k of keyed.passedOver) {
           opts.notice?.(passedOverNotice(agent, ring.variable, k.position, k.cause))
         }
@@ -234,7 +276,21 @@ export function agentRepair(
     // Signalled during the call: even a clean agent exit must not be committed or pushed.
     if (forwardedSignal() !== undefined) return { ok: false, note: `${agent}: interrupted` }
     const said = lastLine(result.text)
-    if (result.ok) return { ok: true, note: said }
+    if (result.ok) {
+      if (req.session === undefined) return { ok: true, note: said }
+      const session = result.sessionId
+      if (session !== undefined) {
+        kept.set(req.session.id, session)
+        return { ok: true, note: said, session }
+      }
+      if (!saidNoSession) {
+        saidNoSession = true
+        opts.notice?.(
+          `repair (${agent}): the agent named no session to resume, so each stop gets a new one`,
+        )
+      }
+      return { ok: true, note: said }
+    }
     const why = result.error === undefined ? '' : `${result.error.reason}: ${result.error.detail}`
     return { ok: false, note: said === '' ? lastLine(`${agent} ${why}`) : said }
   }

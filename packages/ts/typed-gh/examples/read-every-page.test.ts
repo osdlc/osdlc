@@ -57,14 +57,14 @@ test('every label, across GraphQL pages', () => {
     data: { repository: { labels: { nodes: names.map((name) => ({ name })) } } },
   })
   const stdout = JSON.stringify(page(['bug'])) + JSON.stringify(page(['docs']))
-  const gh = new Gh('/repo', { runner: answering(stdout) })
+  const gh = new Gh({ repo: 'acme/widgets', runner: answering(stdout) })
   const query = `query($owner: String!, $name: String!, $endCursor: String) {
     repository(owner: $owner, name: $name) {
       labels(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { name } }
     }
   }`
-  // The client has no repo, so gh fills these from the clone. A plain string
-  // such as '{owner}' would be sent as written.
+  // Filled from the client's repo, or from the clone when it names none. A
+  // plain string such as '{owner}' would be sent as written.
   const owner: FromTarget = fromTarget('owner')
   const variables: Record<string, GraphqlVariable> = { owner, name: fromTarget('repo') }
   const opts: GraphqlOptions = { paginate: true }
@@ -72,9 +72,9 @@ test('every label, across GraphQL pages', () => {
   const pages = gh.graphql(query, variables, opts)
 
   expect(nodesAt(pages, ['repository', 'labels'])).toEqual([{ name: 'bug' }, { name: 'docs' }])
-  const argv = graphql(query, variables, opts).argv
+  const argv = graphql(query, variables, opts, { repo: 'acme/widgets' }).argv
   expect(argv).toContain('--paginate')
-  expect(argv).toEqual(expect.arrayContaining(['-F', 'owner={owner}', '-F', 'name={repo}']))
+  expect(argv).toEqual(expect.arrayContaining(['-f', 'owner=acme', '-f', 'name=widgets']))
 })
 
 test('a page with errors is no answer at all', () => {

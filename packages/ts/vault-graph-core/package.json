@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/vault-graph-core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pure vault-graph builder: Obsidian-style link resolution and a nodes+edges model computed from a neutral note input, with no filesystem access and no rendering. Private: a temporary home until its parts move into other libraries.",
   "license": "MIT OR Apache-2.0",
   "private": true,

@@ -32,6 +32,7 @@ import {
 import { registerContextMenu } from '../app/composables/useContextMenu'
 import { registerDeepLink } from '../app/composables/useDeepLinks'
 import { registerSettings } from '../app/composables/useSettings'
+import { useViewHost } from '../app/composables/useDetachedViews'
 import { resetContextKeys, useContextKeys } from '../app/composables/useContextKeys'
 import {
   PANEL_COMMAND_IDS,
@@ -282,6 +283,22 @@ describe('the region over a column pane group', () => {
     region.toggle()
     expect(panelState(controller).collapsed).toBe(false)
     expect(region.visible.value).toBe(true)
+  })
+
+  test("a panel moved back opens the collapsed region on its tab; another region's does not", () => {
+    let movedBack!: (id: string) => void
+    vi.spyOn(useViewHost(), 'onMovedBack').mockImplementation((listener) => {
+      movedBack = listener
+      return () => {}
+    })
+    const { region, controller } = harness()
+    region.toggle()
+    movedBack('elsewhere')
+    expect(panelState(controller).collapsed).toBe(true)
+    expect(region.activeId.value).toBe('term.shell')
+    movedBack('term.log')
+    expect(panelState(controller).collapsed).toBe(false)
+    expect(region.activeId.value).toBe('term.log')
   })
 
   test('a hidePanels claim hides the pane, keeps its height, and toggle is inert', async () => {

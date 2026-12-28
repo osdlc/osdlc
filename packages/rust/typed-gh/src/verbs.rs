@@ -143,6 +143,14 @@ fn json<T: DeserializeOwned>(stdout: &[u8]) -> Result<T, String> {
     serde_json::from_slice(stdout).map_err(|error| error.to_string())
 }
 
+/// [`json`], with an empty body, as a 204 gives, read as `null`.
+fn json_or_null<T: DeserializeOwned>(stdout: &[u8]) -> Result<T, String> {
+    match stdout.trim_ascii() {
+        b"" => typed(Value::Null),
+        answer => json(answer),
+    }
+}
+
 fn typed<T: DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
@@ -197,8 +205,8 @@ fn api_call<T>(
 /// `--hostname`, which refuses a host with a port in every gh release, where
 /// `GH_HOST` takes one.
 fn on_host<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
-    if let Some(host) = &target.hostname {
-        verb.env.push(("GH_HOST", host.clone()));
+    if let Some(host) = target.host() {
+        verb.env.push(("GH_HOST", host.to_owned()));
     }
     verb
 }
@@ -216,9 +224,10 @@ fn no_repository(target: &Target) -> Option<String> {
 /// `{owner}` and `{repo}` are filled from the target's repository, and refused
 /// when it has none. Any other placeholder gh fills from the clone, `{branch}`
 /// or gh's older `:owner`, `:repo` and `:branch`, is refused: write its value
-/// into the endpoint. A list endpoint gives its first page only.
+/// into the endpoint. A list endpoint gives its first page only. An empty
+/// answer is read as JSON `null`, as for [`api_write`].
 pub fn api<T: DeserializeOwned + 'static>(target: &Target, endpoint: &str) -> Verb<T> {
-    api_call(target, &[], endpoint, &[], json)
+    api_call(target, &[], endpoint, &[], json_or_null)
 }
 
 /// `gh api --paginate <endpoint>`: the items of every page of a REST list. A
@@ -253,12 +262,7 @@ pub fn api_write<T: DeserializeOwned + 'static>(
     endpoint: &str,
     body: &impl Serialize,
 ) -> Verb<T> {
-    write(target, method, endpoint, body, |stdout| {
-        match stdout.trim_ascii() {
-            b"" => typed(Value::Null),
-            answer => json(answer),
-        }
-    })
+    write(target, method, endpoint, body, json_or_null)
 }
 
 fn write<T>(
@@ -338,10 +342,17 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     query: &str,
     variables: &[(&str, GraphqlVariable)],
 ) -> Verb<Vec<T>> {
-    let unpaged = ["$endCursor", "pageInfo", "hasNextPage", "endCursor"]
-        .iter()
-        .find(|needed| !query.contains(*needed))
-        .map(|needed| format!("a paged query has {needed}"));
+    // The variable's own name would pass for the field.
+    let rest = query.replace("$endCursor", "");
+    let unpaged = [
+        ("$endCursor", query),
+        ("pageInfo", rest.as_str()),
+        ("hasNextPage", rest.as_str()),
+        ("endCursor", rest.as_str()),
+    ]
+    .iter()
+    .find(|(needed, text)| !text.contains(needed))
+    .map(|(needed, _)| format!("a paged query has {needed}"));
     graphql_call(target, &["--paginate"], query, variables, |stdout| {
         let pages = read_pages(stdout)?;
         if let Some(problem) = pages.last().and_then(unread_page) {
@@ -536,8 +547,8 @@ fn skip_block_string(chars: &mut impl Iterator<Item = char>) -> bool {
 /// `pr` and `repo` commands name a host in `--repo`. With no
 /// repository to carry it, `GH_HOST` does.
 fn hosted<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
-    if let (None, Some(host)) = (&target.repo, &target.hostname) {
-        verb.env.push(("GH_HOST", host.clone()));
+    if let (None, Some(host)) = (&target.repo, target.host()) {
+        verb.env.push(("GH_HOST", host.to_owned()));
     }
     verb.refuse_if(target.problem())
 }

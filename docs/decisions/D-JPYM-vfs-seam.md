@@ -30,7 +30,8 @@ run on disk, in memory for tests, as a dry-run preview and in a JS host.
 ## Consequences
 
 - Tests use `MemVfs` and `FixedClock` instead of temp dirs and sleeps.
-- Writes that need compare-and-swap (`etag-write`) stay native.
+- Writes that need compare-and-swap are `Vfs::write_if`. `etag-write` keeps its
+  own functions for callers on a real disk, and they write through `NativeVfs`.
 
 ## Reopen if
 

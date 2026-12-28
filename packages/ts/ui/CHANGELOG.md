@@ -7,6 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
+### Added
+
+- 7118158: `DsDataGrid` shows summaries, such as a sum, for each group and for the whole table, and your app can draw a group's name.
+
+  - `groups` gives each group a `label` and `summaries` by column id. The summaries show in the group's heading, each under its own column.
+  - `summaries` gives the whole table's, in a row that stays at the bottom while the rows scroll.
+  - The `#group` slot replaces a group's name, for example with a link.
+  - New types: `DsGridSummary` and `DsGridGroup`. New component: `DsDataGridSummary`, which the grid draws each summary with.
+  - A focused cell no longer ends up behind the column headers when the grid scrolls to it.
+
+## [0.16.0] - 2026-12-26
+
+### Changed
+
+- c3faf5b: which row of `useCommandPalette`, and so of `DsCommandPalette`, is active in three cases.
+
+  - A row the person moved to stays active when ranked rows change. With `filter: 'none'` or a ranker, results that arrived later used to move the active row back to the top, so Enter chose a row the person had not picked. Now a row reached by arrow key or pointer stays active wherever the new rows put it. A new query, another scope or reopening starts from the top hit again.
+  - A palette mounted already open starts on its first row. It used to have no active row, and Enter did nothing. An `activeKey` or `query` you pass in is kept. `DsCommandPalette` already did this.
+  - A finger that moves over a row, as when scrolling the list, no longer makes it active. A tap still chooses it.
+- Updated dependencies:
+  - @osdlc/command-palette@0.2.0
+
 ## [0.15.0] - 2026-12-25
 
 ### Changed
