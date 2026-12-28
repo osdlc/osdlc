@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.4](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.3...markdown-link/v0.12.4) - 2026-12-28
+
+### Added
+
+- *(markdown-link)* export Fences, the fence scan one line at a time
+
+### Other
+
+- Merge branch 'main' into claude/elegant-cannon-1o3489
+- Merge branch 'main' into claude/elegant-cannon-1o3489
+- *(markdown-link)* say Fences knows no HTML blocks, and test its none rules
+
 ## [0.12.3](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.2...markdown-link/v0.12.3) - 2026-12-25
 
 ### Fixed
