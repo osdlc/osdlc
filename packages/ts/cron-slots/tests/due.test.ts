@@ -25,6 +25,8 @@ describe('late-start rule', () => {
     expect(d.decision).toBe('skip')
     expect(slotIso(d)).toBe('2026-05-01T11:00:00.000Z')
     expect(d.reason).toContain('late start')
+    const later = due(at('2026-05-01T11:40:07.123Z'), last, hourly)
+    expect(later.reason).toContain('(19 of 60 min)')
   })
 
   test('less than half remaining is skipped', () => {
@@ -150,6 +152,8 @@ describe('contract and cost', () => {
     expect(() =>
       due(at('2026-05-01T11:00:00Z'), last, { cron: '* * * * *', tz: 'Mars/X' }),
     ).toThrow(RangeError)
+    expect(() => due(new Date(Number.NaN), last, hourly)).toThrow('now is not a valid time')
+    expect(() => due(last, new Date(Number.NaN), hourly)).toThrow('last is not a valid time')
   })
 
   test('the machine zone is accepted when tz is omitted', () => {

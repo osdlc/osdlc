@@ -64,12 +64,17 @@ you do, it gives the same answer again.
 Minute, hour, day of month, month and day of week. Each takes `*`, a number, a list (`1,5`), a range
 (`1-5`) and a step (`*/15`, `10/5`), and months and weekdays take three-letter English names. Sunday
 is 0 or 7. When the day of month and the day of week are both given, a day matches if either does.
+Only a bare `*` counts as not given: `0 0 */2 * mon` runs on odd days and on Mondays, where Vixie cron
+runs on odd days that are Mondays. A range cannot run backwards: write `6-7` for `sat-sun`.
 
 ## When the clocks change
 
 - A time that is skipped fires once, at the first minute after the gap.
 - A time that repeats fires once when the hour field names one hour, as in `30 1 * * *`. Otherwise, as
   in `*/30 * * * *`, it fires both times, so the job keeps its pace.
+
+Zones are read to the minute, so slots before a zone took a whole-minute offset, mostly before 1972, can
+be off by some seconds.
 
 ## Exports
 

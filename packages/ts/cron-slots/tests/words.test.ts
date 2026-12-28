@@ -50,6 +50,8 @@ const FALLBACKS = [
   '0 9 * * 5-1', // wrapping weekday range
   '0 9 1-5 * *', // range of days of month
   '0 9 1,15 * *', // list of days of month
+  '*/45 * * * *', // an uneven step: :00 and :45
+  '*/7 * * * *', // an uneven step
   '*/0 * * * *', // zero step
   '*/60 * * * *', // step past the minute range
   '60 9 * * *', // minute out of range

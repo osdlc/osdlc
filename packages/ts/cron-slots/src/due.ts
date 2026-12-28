@@ -21,11 +21,11 @@
  * `wait` needs no update.
  *
  * An invalid entry is a throw, not a decision: `CronParseError` for a bad
- * expression, `RangeError` for an unknown `tz`.
+ * expression, `RangeError` for an unknown `tz` or an invalid `Date`.
  */
 
 import { nextSlot, parseCron, prevSlot } from './cron.ts'
-import { assertZone } from './zone.ts'
+import { assertInstant, assertZone } from './zone.ts'
 
 const MINUTE = 60_000
 
@@ -63,7 +63,7 @@ export interface DueDecision {
 /**
  * Whether to run `entry` at `now`, given `last`, the slot handled last. The rules and what the caller
  * must record are in the README. Throws a `CronParseError` for a bad expression and a `RangeError` for
- * an unknown zone.
+ * an unknown zone or an invalid `Date`.
  *
  * @experimental
  */
@@ -71,6 +71,8 @@ export function due(now: Date, last: Date | null, entry: ScheduleEntry): DueDeci
   const spec = parseCron(entry.cron)
   assertZone(entry.tz)
   const nowMs = now.getTime()
+  assertInstant(nowMs, 'now')
+  if (last !== null) assertInstant(last.getTime(), 'last')
   const upcoming = (after: number): Date | null => {
     const s = nextSlot(spec, after, entry.tz)
     return s === null ? null : new Date(s)
@@ -121,6 +123,6 @@ export function due(now: Date, last: Date | null, entry: ScheduleEntry): DueDeci
   return {
     decision: 'skip',
     slot,
-    reason: `late start, half the interval or less remains (${remaining / MINUTE} of ${interval / MINUTE} min)${dropped}`,
+    reason: `late start, half the interval or less remains (${Math.floor(remaining / MINUTE)} of ${interval / MINUTE} min)${dropped}`,
   }
 }

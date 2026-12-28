@@ -14,7 +14,9 @@ describe('parseCron', () => {
     ['* * 0 * *', 'outside'],
     ['* * * 13 *', 'outside'],
     ['*/0 * * * *', 'bad step'],
-    ['5-1 * * * *', 'outside'],
+    ['5-1 * * * *', 'runs backwards'],
+    ['* * * * sat-sun', 'runs backwards'],
+    ['70-80 * * * *', 'outside'],
     ['* * * foo *', 'unrecognised'],
     ['1,,2 * * * *', 'malformed'],
   ])('rejects %j', (expr, message) => {
@@ -72,13 +74,21 @@ describe('nextSlot (UTC)', () => {
   })
 })
 
+test('a time that is not valid is refused by name', () => {
+  const spec = parseCron('* * * * *')
+  expect(() => nextSlot(spec, Number.NaN, 'UTC')).toThrow(
+    new RangeError('after is not a valid time'),
+  )
+  expect(() => prevSlot(spec, Infinity, 'UTC')).toThrow(new RangeError('now is not a valid time'))
+})
+
 describe('day-of-month and day-of-week', () => {
   test('dom * with a restricted dow is an AND (every Friday)', () => {
     expect(next('0 0 * * fri', '2026-05-01T00:00:00Z')).toBe('2026-05-08T00:00:00.000Z')
   })
 
   test('dom */2 is restricted for the OR rule, like dom 1-31/2', () => {
-    // pins the (Vixie) behaviour: both fields restricted, so a day matches on either;
+    // unlike Vixie cron: both fields are restricted, so a day matches on either;
     // the 3rd is odd, so it matches although it is a Sunday
     expect(next('0 0 */2 * mon', '2026-05-02T00:00:00Z')).toBe('2026-05-03T00:00:00.000Z')
   })

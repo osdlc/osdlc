@@ -4,8 +4,9 @@
  * Fields: minute hour day-of-month month day-of-week. Each field takes `*`,
  * lists (`1,5`), ranges (`1-5`), steps (`*\/15`, `1-30/5`, `10/5`), and month
  * and weekday names (`jan`, `mon-fri`). Weekday 7 is Sunday. When both
- * day-of-month and day-of-week are restricted a day matches if EITHER does
- * (classic cron); otherwise both must.
+ * day-of-month and day-of-week are restricted a day matches if EITHER does;
+ * otherwise both must. Only a bare `*` leaves a field unrestricted. Vixie cron
+ * differs there: it also counts `*\/2` as unrestricted.
  *
  * Slots are searched in naive wall-clock space (see ./zone.ts), then mapped
  * to instants. At a daylight-saving fall back, a wall-clock reading occurs
@@ -19,7 +20,7 @@
  * minute after it.
  */
 
-import { instantsOf, naiveOf, offsetOf } from './zone.ts'
+import { assertInstant, instantsOf, naiveOf, offsetOf } from './zone.ts'
 
 const MINUTE = 60_000
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -89,6 +90,9 @@ function parseField(
     } else {
       lo = parseValue(range, names, nameBase)
       hi = stepText === undefined ? lo : max
+    }
+    if (lo > hi && lo <= max && hi >= min) {
+      throw new CronParseError(`range "${range}" runs backwards; write it as two`)
     }
     if (lo < min || hi > max || lo > hi) {
       throw new CronParseError(`"${part}" is outside ${min}-${max}`)
@@ -201,11 +205,13 @@ function scanBack(spec: CronSpec, cursor: number, now: number, tz?: string): num
 /**
  * The first slot instant (epoch ms) strictly after `after` in zone `tz`
  * (machine zone when undefined), or null when there is none in the next eight years,
- * as for 31 February. Throws a `RangeError` for an unknown zone.
+ * as for 31 February. Throws a `RangeError` for an unknown zone or a time that
+ * is not valid.
  *
  * @experimental
  */
 export function nextSlot(spec: CronSpec, after: number, tz?: string): number | null {
+  assertInstant(after, 'after')
   const cursor = naiveOf(after, tz)
   const found = scanForward(spec, cursor, after, tz)
   if (found === null) return null
@@ -219,11 +225,12 @@ export function nextSlot(spec: CronSpec, after: number, tz?: string): number | n
  * The last slot instant (epoch ms) at or before `now` in zone `tz` (machine
  * zone when undefined), or null when there is none within the search window.
  * Costs a handful of zone lookups however long ago that slot was. Throws a
- * `RangeError` for an unknown zone.
+ * `RangeError` for an unknown zone or a time that is not valid.
  *
  * @experimental
  */
 export function prevSlot(spec: CronSpec, now: number, tz?: string): number | null {
+  assertInstant(now, 'now')
   const cursor = naiveOf(now, tz)
   const found = scanBack(spec, cursor, now, tz)
   if (found === null) return null

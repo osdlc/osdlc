@@ -4,7 +4,8 @@
  * Words exactly four shapes and returns anything else unchanged, so the text
  * never claims more than the expression says:
  *
- *   - a step in the minute field alone  "Every n minutes" ("Every minute" for n = 1)
+ *   - a step in the minute field alone, one that divides 60
+ *                           "Every n minutes" ("Every minute" for n = 1)
  *   - `M H * * *`           "Every day at HH:MM"
  *   - `M H * * <weekdays>`  "Every weekday at 09:00", "Every Monday at 09:00",
  *                           "Every Monday, Wednesday and Friday at 09:00"
@@ -70,7 +71,8 @@ export function describeCron(expr: string): string {
   const step = /^\*\/(\d{1,2})$/.exec(minute)
   if (step !== null && hour === '*' && dom === '*' && month === '*' && dow === '*') {
     const n = Number(step[1])
-    if (n < 1 || n > 59) return expr
+    // `*/45` runs at :00 and :45, so only a step that divides the hour is even.
+    if (n < 1 || n > 59 || 60 % n !== 0) return expr
     return n === 1 ? 'Every minute' : `Every ${n} minutes`
   }
 

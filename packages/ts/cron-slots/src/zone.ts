@@ -44,6 +44,11 @@ export function assertZone(tz: string | undefined): void {
   formatter(tz)
 }
 
+/** Throws a `RangeError` for a time that is not a number of milliseconds a `Date` can hold. */
+export function assertInstant(instant: number, what: string): void {
+  if (Number.isNaN(new Date(instant).getTime())) throw new RangeError(`${what} is not a valid time`)
+}
+
 /** The wall-clock reading of `instant` in `tz`, as a naive time. */
 export function naiveOf(instant: number, tz: string | undefined): number {
   const f: Record<string, number> = {}
