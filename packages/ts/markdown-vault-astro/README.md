@@ -109,7 +109,9 @@ With `symlinks: inside`, a symlink to a note, an asset or a folder is published 
 a place in the vault that is not a dot file or in a dot folder. `follow` publishes what a link leads
 to, wherever that is. A collection's `vaultDir` and `assets.vaultDir`, which is `_attachments` when the
 config does not say, may be symlinks out of the vault themselves, and a link into such a folder counts
-too. So who can write to the vault decides what those folders are. The links are checked when the transform lists the vault, not again when it reads a file.
+too. When a folder above a named one is the link (`A` for `A/B`), links may lead anywhere
+in what `A` leads to. A named collection folder that leads to a dot folder of the vault has its notes
+published but not the assets in it. So who can write to the vault decides what those folders are. The links are checked when the transform lists the vault, not again when it reads a file.
 
 `:slug` in a `route` is the note's path under `contentDir` without `.md`, as the file is named.
 Astro's `glob` loader slugs its entry ids (`Oak Lane Guide.md` has the id `oak-lane-guide`), so
