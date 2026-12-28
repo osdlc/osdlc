@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname, posix } from 'node:path'
 import { noteBasename as basename } from '@osdlc/markdown-render/plugins'
 import { byCodeUnit, isMarkdown, walkFiles } from './walk.ts'
+import type { LinkBoundary } from './walk.ts'
 
 interface AssetRef {
   /** Path of the asset relative to the vault root (the copy source). */
@@ -56,15 +57,19 @@ const fold = (path: string): string => nfc(path).toLowerCase()
  * vault-relative sub-path, so `images/diagram.png` → `/base/images/diagram.png`.
  * When the stripped path is another asset's too (`_attachments/x.png` beside a
  * vault-root `x.png`), the `vaultAssetDir` asset keeps its full path, so no two
- * assets share a URL.
+ * assets share a URL. `boundary` says where symlinks may lead.
  */
-export function buildAssetIndex(vaultRoot: string, vaultAssetDir: string): VaultAssetIndex {
+export function buildAssetIndex(
+  vaultRoot: string,
+  vaultAssetDir: string,
+  boundary?: LinkBoundary,
+): VaultAssetIndex {
   const byBasename = new Map<string, string[]>()
   const allPaths = new Set<string>()
   const byNfc = new Map<string, string>()
 
   if (existsSync(vaultRoot)) {
-    for (const { rel } of walkFiles(vaultRoot)) {
+    for (const { rel } of walkFiles(vaultRoot, boundary)) {
       if (isMarkdown(rel)) continue
       allPaths.add(rel)
       if (!byNfc.has(nfc(rel))) byNfc.set(nfc(rel), rel)

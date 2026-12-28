@@ -12,6 +12,7 @@ export type {
   CollectionMapping,
   AssetsConfig,
   DanglingRefPolicy,
+  SymlinkPolicy,
   LoadConfigOptions,
 } from './config.ts'
 export { transform, exportVault } from './run.ts'

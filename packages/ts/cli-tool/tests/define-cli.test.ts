@@ -201,6 +201,83 @@ describe('errors are values, not exits', () => {
     }
   })
 
+  describe('a number flag', () => {
+    const numeric = defineCli({
+      name: 'numeric',
+      summary: 'takes numbers',
+      flags: {
+        limit: { kind: 'number', integer: true, min: 1, max: 100, default: 20, help: 'how many' },
+        ratio: { kind: 'number', short: 'r', valueName: 'n', help: 'a share' },
+        offset: { kind: 'number', max: 0, help: 'how far back' },
+      },
+    })
+    const values = (...argv: string[]) => {
+      const result = numeric.parse(argv, captureIo())
+      if (result.status !== 'ok') throw new Error(JSON.stringify(result))
+      return result.values
+    }
+    const message = (...argv: string[]) => {
+      const result = numeric.parse(argv, captureIo())
+      return result.status === 'error' ? result.message : result.status
+    }
+
+    test('parses to a number, and to its default or undefined when absent', () => {
+      expect(values()).toEqual({ limit: 20, ratio: undefined, offset: undefined })
+      const limit: number = values('--limit', '5').limit
+      const ratio: number | undefined = values('--ratio=0.5').ratio
+      expect([limit, ratio]).toEqual([5, 0.5])
+      expect(values('--limit=1').limit).toBe(1)
+      expect(values('--limit', '100').limit).toBe(100)
+      expect(values('--limit', '1e2').limit).toBe(100)
+      expect(values('-r', '.5', '--offset', '-3')).toMatchObject({ ratio: 0.5, offset: -3 })
+    })
+
+    test.each(['', ' ', 'NaN', 'Infinity', '0x10', '5x', '5 ', '1_000', '1e999'])(
+      'refuses %j',
+      (text) => {
+        expect(message(`--ratio=${text}`)).toContain('--ratio')
+        expect(message(`--ratio=${text}`)).toContain('It takes a number.')
+      },
+    )
+
+    test.each(['0', '101', '2.5', '-1'])('refuses %s outside the limits, and says them', (text) => {
+      expect(message('--limit', text)).toContain('--limit')
+      expect(message('--limit', text)).toContain('It takes a whole number from 1 to 100.')
+    })
+
+    test('an integer too large to be exact is refused', () => {
+      const big = defineCli({
+        name: 'big',
+        summary: 'big',
+        flags: { n: { kind: 'number', integer: true, required: true, help: 'n' } },
+      })
+      expect(big.parse(['--n', '9007199254740993'], captureIo()).status).toBe('error')
+      expect(big.parse([], captureIo()).status).toBe('error')
+    })
+
+    test('the help states the limits and the default', () => {
+      const help = numeric.help().replace(/\s+/g, ' ')
+      expect(help).toContain(
+        '--limit <number> how many (a whole number from 1 to 100) (default: 20)',
+      )
+      expect(help).toContain('-r, --ratio <n> a share --offset')
+      expect(help).toContain('how far back (a number, 0 or less)')
+    })
+
+    test.each([
+      [{ min: 1, default: 0 }, "flag 'n' has the default 0, which is not a number, 1 or more"],
+      [{ min: 5, max: 1 }, "flag 'n' has a min of 5 above its max of 1"],
+      [{ default: 1, required: true }, "flag 'n' is required and has a default"],
+    ])('a mistake in the declaration %j is refused at once', (limits, message) => {
+      const flags = { n: { kind: 'number' as const, help: 'n', ...limits } }
+      expect(() => defineCli({ name: 'wrong', summary: 'wrong', flags })).toThrow(message)
+    })
+
+    test('-0 is 0', () => {
+      expect(Object.is(values('--offset', '-0').offset, 0)).toBe(true)
+    })
+  })
+
   test('a mandatory enum left out is an error, and a bad choice too', () => {
     const strict = defineCli({
       name: 'strict',

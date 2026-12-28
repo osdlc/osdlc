@@ -700,7 +700,8 @@ export function focusReader(
   }
 }
 
-function errorMessage(thrown: unknown): string {
+/** What a runner that threw said. */
+export function errorMessage(thrown: unknown): string {
   return thrown instanceof Error ? thrown.message : String(thrown)
 }
 

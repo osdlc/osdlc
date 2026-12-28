@@ -119,7 +119,7 @@ Runnable versions of these snippets are in [`examples/`](./examples/). The test 
 | `tag-click` | `tag: string` | Reading view. |
 | `task-toggle` | `line: number, checked: boolean` | Task checkbox in the reading view. |
 | `fold-toggle` | `payload: FoldTogglePayload` | Reading-view fold chrome. |
-| `outline` | `entries: OutlineEntry[]` | On editor mount and doc change in the edit modes. |
+| `outline` | `entries: OutlineEntry[]` | On editor mount and doc change in the edit modes. A long note's later headings follow in another event a moment later. |
 | `ready` | `view: EditorView` | Editor mounted. |
 | `update:findOpen` | `open: boolean` | Find bar opened or closed (prop, `findFocusTick`, Escape, close button). |
 | `rendered` | `payload: { tree, outline }` | Reading view committed to the DOM — the renderer's `rendered`, forwarded. |

@@ -14,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { REPOSITORIES_ENV, defaultRoots, resolveRoots } from '../src/repositories.ts'
 import { makeSandbox, type Sandbox } from './helpers.ts'
 
+const { major, minor } = new Git(tmpdir()).version()
+const gitHasSafeBareRepository = major > 2 || (major === 2 && minor >= 38)
+
 let sb: Sandbox
 beforeEach(() => {
   sb = makeSandbox()
@@ -169,6 +172,31 @@ describe('defaultRoots', () => {
     expect(roots(dir(join(store, 'main', 'src')))).toEqual([join(sb.home, 'dev')])
     expect(roots(store)).toEqual([join(sb.home, 'dev')])
   })
+
+  // git reads safe.bareRepository from 2.38 on.
+  test.skipIf(!gitHasSafeBareRepository)(
+    'safe.bareRepository=explicit: none for a caller in the bare store itself',
+    () => {
+      const seed = sb.checkout('../seed/widgets')
+      seed.commit('first')
+      const store = dir(join(sb.home, 'dev', 'acme', 'widgets'))
+      new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+      writeFileSync(join(store, '.git'), 'gitdir: ./.bare\n')
+      const bare = new Git(join(store, '.bare'))
+      bare.configSet('remote.origin.url', origin)
+      bare.worktreeAdd(join(store, 'main'))
+      const callers = [
+        store,
+        join(store, 'main'),
+        join(store, '.bare'),
+        join(store, '.bare', 'refs'),
+      ]
+      const dev = [join(sb.home, 'dev')]
+      expect(callers.map(roots)).toEqual([dev, dev, dev, dev])
+      writeFileSync(join(sb.root, 'gitconfig'), '[safe]\n\tbareRepository = explicit\n')
+      expect(callers.map(roots)).toEqual([dev, dev, [], []])
+    },
+  )
 
   test('a caller in a worktree of a bare store with no .git file resolves, not throws', () => {
     const seed = sb.checkout('../seed/widgets')

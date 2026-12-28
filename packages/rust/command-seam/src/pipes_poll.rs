@@ -180,14 +180,25 @@ pub(crate) fn drain(
         let grace_end = reaped_at.map(|r| stopped_late_at.unwrap_or(r) + PIPE_GRACE);
         if let Some(reaped) = reaped_at {
             let open = out.pipe.is_some() || err.pipe.is_some();
-            // A `stop_all` while something still holds a pipe stops the group
-            // too: the leader's exit is not the run's end. The group is
-            // signalled by the reaped leader's id, as `stop_group` does. If the
-            // holder has left and the group is empty, that id is free and,
-            // once the system has cycled every other id, could name another.
-            if open && killed.is_none() && group_stopped(opts) {
+            // A `stop_all`, or the observer's late stop, while something still
+            // holds a pipe stops the group too: the leader's exit is not the
+            // run's end. The group is signalled by the reaped leader's id, as
+            // `stop_group` does. If the holder has left and the group is
+            // empty, that id is free and, once the system has cycled every
+            // other id, could name another.
+            let late: Option<fn(i32) -> Killed> =
+                if !open || killed.is_some() || opts.process_group.is_none() {
+                    None
+                } else if group_stopped(opts) {
+                    Some(Killed::Abort)
+                } else if observer.should_stop_late() {
+                    Some(Killed::Observer)
+                } else {
+                    None
+                };
+            if let Some(why) = late {
                 let (_, signal) = stop(child, opts);
-                killed = Some(Killed::Abort(signal));
+                killed = Some(why(signal));
                 // What the group wrote while it stopped gets a grace of its
                 // own, and a look at the pipes that comes after the stop.
                 stopped_late_at = Some(Instant::now());

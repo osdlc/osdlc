@@ -64,8 +64,8 @@ test('EntityDetails and EntityOverview read a DetailsClient', async () => {
     entity: async (id) => (asked.push(id), undefined),
     level: async () => undefined,
   }
-  await mountInto(EntityDetails, { client, id: 'pkg:npm/a' })
-  await mountInto(EntityOverview, { client, id: 'pkg:npm/b' })
+  await mountInto(EntityDetails, { client, id: 'pkg:npm/a', theme: 'dark' })
+  await mountInto(EntityOverview, { client, id: 'pkg:npm/b', theme: 'dark' })
   expect(asked).toEqual(['pkg:npm/a', 'pkg:npm/b'])
 })
 

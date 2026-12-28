@@ -1,0 +1,25 @@
+{
+  "maxRuns": 3,
+  "skills": [
+    {
+      "name": "comment-review",
+      "run": "/craft:comment-review --report-only",
+      "model": "claude-sonnet-5-6",
+      "maxUsd": 1,
+      "maxLines": 5000,
+      "paths": [
+        "*.ts",
+        "*.tsx",
+        "*.mts",
+        "*.js",
+        "*.mjs",
+        "*.vue",
+        "*.astro",
+        "*.rs",
+        "*.py",
+        "*.sh",
+        ":!*.generated.*"
+      ]
+    }
+  ]
+}
