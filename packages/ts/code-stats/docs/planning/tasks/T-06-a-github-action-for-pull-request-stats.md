@@ -34,8 +34,10 @@ Marketplace lists only an `action.yml` at a repository's root.
    (`src/peer.ts`), so a fork could run its own code with the write token.
 4. Publish: a publish-only mirror, `osdlc/code-stats-action`, generated on release with
    `action.yml` at its root, tagged `v1.2.3` with a moving `v1`. The `name:` is
-   `osdlc code-stats`, unique on the Marketplace, with `branding:`. The first listing is made by
-   hand in GitHub's UI.
+   `osdlc code-stats`, unique on the Marketplace (`code-stats` is a GitHub user), with
+   `branding:`. The `code-stats-action release` workflow writes it from a `gh-actions/vX.Y.Z`
+   tag, so both share one version, and `build-mirror.sh` writes its tree. The listing is set on
+   a release in GitHub's UI.
 
 ## Later
 
@@ -44,9 +46,12 @@ Marketplace lists only an `action.yml` at a repository's root.
   comment from the artifact.
 - A bundled JavaScript action (`runs: using: node24`) if the `npx` install time matters.
 - A `fail-on` threshold, such as a complexity jump.
+- If a release made by the workflow is not listed on the Marketplace without the UI checkbox,
+  that click stays a manual step per release: GitHub documents no API for it.
 
 ## Acceptance criteria
 
-- [ ] A pull request in a test repository gets one stats comment, and a second push edits it.
+- [x] A pull request gets one stats comment, and a second push edits it: #1363, and 39
+  pull requests in osdlc/osdlc since.
 - [ ] A fork pull request gets the job summary and no failed step.
 - [ ] `osdlc/code-stats-action` is generated from a release and listed on the Marketplace.

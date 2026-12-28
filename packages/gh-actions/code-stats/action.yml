@@ -1,4 +1,4 @@
-name: code-stats
+name: osdlc code-stats
 description: Measure a pull request with @osdlc/code-stats (lines by kind, change categories, dependencies, exported API, complexity) and keep the table in one comment, edited on each push, and in the job summary.
 author: osdlc
 
@@ -10,7 +10,7 @@ inputs:
     default: ${{ github.token }}
   code-stats-version:
     description: Exact @osdlc/code-stats version to run.
-    default: 0.3.3
+    default: 0.4.0
   comment:
     description: >-
       true keeps the table in one comment on the pull request. false writes

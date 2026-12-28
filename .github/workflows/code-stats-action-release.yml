@@ -1,0 +1,105 @@
+# Publishes the code-stats action (packages/gh-actions/code-stats) to
+# osdlc/code-stats-action, its GitHub Marketplace copy, which holds the action
+# at its root as the Marketplace requires. Run it by hand from the Actions tab
+# with a version X.Y.Z that gh-actions-release.yml has already tagged: the
+# mirror gets the action's files from gh-actions/vX.Y.Z as one commit on main,
+# the tag vX.Y.Z, the moving tag vX, and a release vX.Y.Z whose notes are the
+# action's CHANGELOG entry.
+#
+# It pushes with the osdlc-release App's token, from the release-plz
+# environment that holds its key; the App must be installed on
+# osdlc/code-stats-action. It refuses a version that is not X.Y.Z, a run from a
+# branch other than the default, a version gh-actions has not tagged, a tag the
+# mirror already has, and a version older than the mirror's newest in its major
+# line.
+#
+# The Marketplace listing is set on a release in GitHub's UI: edit the release
+# and tick "Publish this Action to the GitHub Marketplace".
+name: code-stats-action release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: gh-actions release version, X.Y.Z
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: code-stats-action-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-plz
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      MIRROR: osdlc/code-stats-action
+    steps:
+      - name: Check the version
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          die() { echo "::error::$*"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version must be X.Y.Z, not '$VERSION'"
+          [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] || die "run this from $DEFAULT_BRANCH, not $GITHUB_REF"
+          git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/gh-actions/v$VERSION" >/dev/null ||
+            die "gh-actions/v$VERSION does not exist; run gh-actions release first"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/gh-actions/v${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Build the mirror tree
+        run: |
+          set -euo pipefail
+          packages/gh-actions/code-stats/build-mirror.sh "$RUNNER_TEMP/tree"
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' \
+            packages/gh-actions/code-stats/CHANGELOG.md >"$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::no '## $VERSION' entry in the action's CHANGELOG.md"; exit 1; }
+
+      - name: Get a GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_PLZ_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLZ_APP_PRIVATE_KEY }}
+          owner: osdlc
+          repositories: code-stats-action
+          permission-contents: write
+
+      - name: Commit, tag and release
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          die() { echo "::error::$*"; exit 1; }
+          src="$(git rev-parse HEAD)"
+          full="v$VERSION"
+          major="v${VERSION%%.*}"
+          mirror="$RUNNER_TEMP/mirror"
+          git clone -q "https://x-access-token:${TOKEN}@github.com/${MIRROR}.git" "$mirror"
+          cd "$mirror"
+          if git ls-remote --exit-code --tags origin "refs/tags/$full" >/dev/null; then die "$MIRROR already has $full"; fi
+          newest="$(git ls-remote --tags --refs origin "refs/tags/$major.*" | sed 's|.*refs/tags/v||' | sort -V | tail -n1)"
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -n1)" != "$VERSION" ]; then die "$MIRROR has v$newest, newer than $full; moving $major back would downgrade callers"; fi
+          # The mirror holds only what build-mirror.sh wrote.
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/tree/." .
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q --allow-empty -m "code-stats-action $VERSION" -m "From $GITHUB_REPOSITORY@$src (gh-actions/v$VERSION)."
+          git tag -a "$full" -m "code-stats-action $VERSION"
+          git tag -f -a "$major" -m "code-stats-action $VERSION" "$full^{}"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$full" "+refs/tags/$major"
+          gh release create "$full" --repo "$MIRROR" --verify-tag --title "$full" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Published $MIRROR $full from $src and moved $major."

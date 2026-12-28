@@ -34,19 +34,29 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: osdlc/osdlc/packages/gh-actions/code-stats@<commit-sha> # gh-actions/v1
+      - uses: osdlc/code-stats-action@v1
 ```
 
 `fetch-depth: 0` gives code-stats the base, the head and their merge base. A
 shallow checkout also works: the action fetches the history itself, which takes
 longer.
 
+`@v1` moves to each 1.x release. Pin a release's commit instead to run only code
+you have read: `osdlc/code-stats-action@<commit-sha> # v1.2.3`.
+
+[osdlc/code-stats-action](https://github.com/osdlc/code-stats-action) is the
+GitHub Marketplace copy of this action. The source is
+[`packages/gh-actions/code-stats`](https://github.com/osdlc/osdlc/tree/main/packages/gh-actions/code-stats)
+in osdlc/osdlc: its gh-actions release `X.Y.Z` is code-stats-action `vX.Y.Z`.
+The same code can be called from osdlc/osdlc by path:
+`osdlc/osdlc/packages/gh-actions/code-stats@<commit-sha> # gh-actions/v1`.
+
 ## Inputs
 
 | Input                | Default                 | Meaning                                                                                     |
 | -------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
 | `github-token`       | `github.token`          | Reads and writes the PR's comments.                                                         |
-| `code-stats-version` | `0.3.3`                 | Exact `@osdlc/code-stats` version, run with `npx`.                                          |
+| `code-stats-version` | `0.4.0`                 | Exact `@osdlc/code-stats` version, run with `npx`.                                          |
 | `comment`            | `true`                  | `false` writes the job summary only.                                                        |
 | `detail`             | `false`                 | `true` adds every file and every complexity mover.                                          |
 | `base`               | the pull request's base | Base commit, for a run outside `pull_request`.                                              |
@@ -87,10 +97,11 @@ from the checked-out project before its own copy, so a fork could commit a
 ## Tests
 
 `test-dry-run.sh` runs `run.sh` in a scratch git repository with a fake `gh`
-and a fake `code-stats` on `PATH`: no network and no secrets.
+and a fake `code-stats` on `PATH`: no network and no secrets. Run it from the
+action's directory:
 
 ```sh
-packages/gh-actions/code-stats/test-dry-run.sh
+./test-dry-run.sh
 ```
 
 ## Licence
