@@ -41,6 +41,12 @@ default branch, lists the skills:
 | `maxLines` | A change with more added and removed lines than this, in the matching files, is skipped.           |
 | `paths`    | git pathspecs. The skill runs when a changed file matches; `:!x` leaves `x` out.                   |
 
+An automatic run never sees the pull request's comments. Anyone can write one on
+a public repository, and nobody has read them when the run starts, so one could
+tell the agent to leak the API key. The run gets the diff, the commits and the
+title, and `gh`, `node` and web access are denied. A skill that needs one of
+those has to be asked for in a comment.
+
 Each skill keeps one comment, which later runs update. Its marker,
 `<!-- claude-auto: <name> done|failed head=<sha> runs=<n> -->`, is how a skill
 is not run twice for one head commit. A `review` is also skipped when the head

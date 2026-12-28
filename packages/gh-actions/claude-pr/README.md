@@ -164,7 +164,7 @@ that nothing was pushed.
 | `model`               | empty                 | Passed as `--model`, for example `claude-fable-5-2`. Empty is Claude Code's default. A `--model <id>` on a comment's first line overrides it for that run. |
 | `request`             | the comment's text    | The request, in the words of a comment such as `@claude review`, for a workflow that no comment started. |
 | `max-usd`             | empty                 | The most one run may spend, in US dollars, counted for each key tried. Empty means no cap. |
-| `auto-name`           | empty                 | Name of an automatic run; its result goes in one comment that later runs update. See [Automatic runs](../pr-common/README.md#automatic-runs). |
+| `auto-name`           | empty                 | Name of an automatic run; its result goes in one comment that later runs update, and it cannot read the pull request's comments. See [Automatic runs](../pr-common/README.md#automatic-runs). |
 | `push-job`            | `false`               | `"true"` when a later job runs `pr-apply`; that job then posts the result of a patched `--apply` run. Left `false`, this action posts it and says nothing was pushed.                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Review on Claude Fable 5.2:

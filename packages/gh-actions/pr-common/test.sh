@@ -59,6 +59,7 @@ cat > "$T/bin/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "$ANTHROPIC_API_KEY" >> "$FAKE_DIR/keys"
 echo "$*" > "$FAKE_DIR/args"
+echo "${GH_TOKEN:-none}" > "$FAKE_DIR/gh_token"
 printf '%s' "$2" > "$FAKE_DIR/prompt"
 for a in "$@"; do
   if [ "${prev:-}" = --append-system-prompt ]; then printf '%s' "$a" > "$FAKE_DIR/system"; fi
@@ -682,6 +683,12 @@ AUTO_NAME=a MAX_USD=1 run claude run good "@claude /craft:a"
 check "auto: the first run posts" grep -q -- '-X POST repos/o/r/issues/7/comments' "$FAKE_DIR/api"
 check "auto: marker" grep -qx "<!-- claude-auto: a done head=$AH runs=1 -->" "$FAKE_DIR/posted"
 check "auto: the cap reaches claude" grep -q -- '--max-budget-usd 1' "$FAKE_DIR/args"
+check "auto: gh, node and the web are denied" grep -qE -- '--disallowedTools [^ ]*Edit.*WebFetch,WebSearch,Bash\(gh:\*\),Bash\(node:\*\)' "$FAKE_DIR/args"
+check "auto: gh and node are not allowed either" bash -c "! grep -oE -- '--allowedTools .* --disallowedTools' '$FAKE_DIR/args' | grep -qE 'gh |node'"
+check "auto: the prompt does not point at the comments" bash -c "! grep -qE -- 'gh pr|--comments' '$FAKE_DIR/system' '$FAKE_DIR/prompt'"
+check "auto: the agent gets no GitHub token" grep -qx none "$FAKE_DIR/gh_token"
+run claude run good "@claude /craft:a"
+check "a run someone asked for keeps gh and its token" bash -c "grep -q 'Bash(gh pr view' '$FAKE_DIR/args' && grep -qx tok '$FAKE_DIR/gh_token'"
 comment "<!-- claude-auto: a done head=abc runs=1 -->"
 AUTO_NAME=a run claude run good "@claude /craft:a"
 check "auto: a later run updates that comment" grep -q -- '-X PATCH repos/o/r/issues/comments/42' "$FAKE_DIR/api"

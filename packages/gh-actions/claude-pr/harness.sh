@@ -9,6 +9,10 @@ harness_review_intro() {
 harness_uses_system_prompt() { :; }
 
 harness_limits() {
+  if [ -n "${AUTO_NAME:-}" ]; then
+    echo "at most ${MAX_TURNS:-60} turns; editing, gh, node and the network are denied. Work from git and the files."
+    return
+  fi
   if [ "$1" = 1 ]; then
     echo "at most ${MAX_TURNS:-60} turns; git commit, git push, gh pr comment and notebook edits are denied."
   else
@@ -23,9 +27,17 @@ harness_run() {
     allowed="$allowed,Edit,Write,MultiEdit"
     denied="NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*)"
   fi
+  local env=()
+  # Anyone can comment on a public pull request, and nobody read the comments before an
+  # automatic run. The run holds $KEY, so it gets no way to fetch them.
+  if [ -n "${AUTO_NAME:-}" ]; then
+    allowed="Read,Glob,Grep,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+    denied="$denied,WebFetch,WebSearch,Bash(gh:*),Bash(node:*)"
+    env=(env -u GH_TOKEN -u GITHUB_TOKEN)
+  fi
   local sys=()
   if [ -n "${SYSTEM_PROMPT:-}" ]; then sys=(--append-system-prompt "$SYSTEM_PROMPT"); fi
-  ANTHROPIC_API_KEY="$KEY" claude -p "$PROMPT" ${sys[@]+"${sys[@]}"} \
+  ANTHROPIC_API_KEY="$KEY" ${env[@]+"${env[@]}"} claude -p "$PROMPT" ${sys[@]+"${sys[@]}"} \
     ${MODEL:+--model "$MODEL"} \
     --output-format json \
     --max-turns "$MAX_TURNS" \

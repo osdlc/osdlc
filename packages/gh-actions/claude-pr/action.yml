@@ -53,7 +53,8 @@ inputs:
   auto-name:
     description: >-
       Name of an automatic run (pr-common/auto-pick.sh). When set, the result
-      goes in one comment per name, updated in place.
+      goes in one comment per name, updated in place, and the agent cannot read
+      the pull request's comments: no gh, node or web access.
     default: ""
   push-job:
     description: >-
@@ -115,6 +116,7 @@ runs:
         MAX_TURNS: ${{ inputs.max-turns }}
         MODEL: ${{ inputs.model }}
         MAX_USD: ${{ inputs.max-usd }}
+        AUTO_NAME: ${{ inputs.auto-name }}
         MODE: ${{ steps.mention.outputs.mode }}
         RESULT: ${{ runner.temp }}/claude-pr-result.json
         REPO: ${{ github.repository }}
