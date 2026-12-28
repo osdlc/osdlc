@@ -571,9 +571,12 @@ requests here.
    `## [Unreleased]`.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
-4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
-   the package checks again, then publishes every library whose version is
-   not on npm yet. It does this on every push to main, also while new
+4. On that merge, `packages-publish.yml` runs `verify` on Linux and the
+   package checks again, then tests every library on macOS, and only if that
+   passes publishes every library whose version is not on npm yet. The macOS
+   job can wait an hour or more for a runner, and when GitHub gives up on it,
+   `retry-no-runner.yml` starts it again; a push with nothing to publish does
+   not start it. The publish happens on every push to main, also while new
    changesets are pending, and it updates the Version Packages pull request
    only after the publish has succeeded. So a version set on main always
    reaches npm before a later Version Packages pull request can replace it.
@@ -656,9 +659,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    request. It bumps the version and changelog of each crate with unreleased
    changes. Merge it when its checks pass.
 2. On each push to `main`, the workflow also checks crates.io. When a
-   crate's version is not published yet, the release job waits for approval
-   of the `crates-io` environment. Once approved, it publishes the crate,
-   tags it `<name>/vX.Y.Z` and creates a GitHub release.
+   crate's version is not published yet, it runs clippy and the tests of every
+   crate on Linux, macOS and Windows. Once they pass, the release job waits for
+   approval of the `crates-io` environment. Once approved, it publishes the
+   crate, tags it `<name>/vX.Y.Z` and creates a GitHub release.
 3. The owner publishes a new crate's first release from their machine, because
    crates.io can only add a trusted publisher to a crate that already exists:
    `pnpm exec package-checks first-release <crate> ...` (build the package
@@ -721,8 +725,8 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
 - A non-breaking change leaves the version alone. release-plz bumps the
   patch in its release pull request.
 - A bumped version is not on crates.io, so the push that merges it starts a
-  release. Once the `crates-io` environment is approved, the crate is
-  published and tagged. No release pull request is needed.
+  release. Once the tests pass and the `crates-io` environment is approved, the
+  crate is published and tagged. No release pull request is needed.
 - Pull requests are squash-merged, and the squash commit takes the pull
   request title. release-plz writes the CHANGELOG from commits, so the title
   becomes a CHANGELOG line. Write it for readers.
