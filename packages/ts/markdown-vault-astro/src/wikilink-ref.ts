@@ -4,6 +4,7 @@ import type { WikilinkCollection } from './remark-wikilinks.ts'
 import { slugify } from './slug.ts'
 import { noteBasename } from '@osdlc/markdown-render/plugins'
 import { isMarkdown, walkFiles } from './walk.ts'
+import type { LinkBoundary } from './walk.ts'
 
 /**
  * A single collection, indexed for resolution. `byKey` maps a normalised lookup
@@ -62,8 +63,8 @@ function lookup(col: IndexedCollection, p: string): string | undefined {
 }
 
 /** List markdown files under `dir` as `/`-separated relative paths (see {@link walkFiles}). */
-export function listMarkdown(dir: string): string[] {
-  return walkFiles(dir)
+export function listMarkdown(dir: string, boundary?: LinkBoundary): string[] {
+  return walkFiles(dir, boundary)
     .filter((f) => isMarkdown(f.rel))
     .map((f) => f.rel)
 }
