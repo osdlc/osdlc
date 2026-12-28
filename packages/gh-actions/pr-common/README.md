@@ -31,15 +31,15 @@ Drafts, forks, and pull requests or events by anyone outside
 [`.github/auto-skills.json`](../../../.github/auto-skills.json), read from the
 default branch, lists the skills:
 
-| Field      | Meaning                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| `maxRuns`  | The most runs of one skill on one pull request.                                                  |
-| `name`     | Names the job and the comment.                                                                   |
+| Field      | Meaning                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `maxRuns`  | The most runs of one skill on one pull request.                                                    |
+| `name`     | Names the job and the comment.                                                                     |
 | `run`      | What follows `@claude` in a comment: `review [focus]` or `/<plugin>:<skill> [args]`. No `--apply`. |
-| `model`    | The Claude model id.                                                                             |
-| `maxUsd`   | The most one run may spend, in US dollars.                                                       |
-| `maxLines` | A change with more added and removed lines than this, in the matching files, is skipped.         |
-| `paths`    | git pathspecs. The skill runs when a changed file matches; `:!x` leaves `x` out.                 |
+| `model`    | The Claude model id.                                                                               |
+| `maxUsd`   | The most one run may spend, in US dollars.                                                         |
+| `maxLines` | A change with more added and removed lines than this, in the matching files, is skipped.           |
+| `paths`    | git pathspecs. The skill runs when a changed file matches; `:!x` leaves `x` out.                   |
 
 Each skill keeps one comment, which later runs update. Its marker,
 `<!-- claude-auto: <name> done|failed head=<sha> runs=<n> -->`, is how a skill
