@@ -127,10 +127,8 @@ describe('shareWorktrees', () => {
     const worktree = join(base, 'wt')
     mkdirSync(main)
     const fixture = makeGitFixture({ dir: main })
-    writeFileSync(join(main, 'a.txt'), 'a')
+    fixture.commit('a', { 'a.txt': 'a' })
     const git = (...args: string[]) => runChecked(spawnRunner('git'), args, { cwd: main })
-    git('add', 'a.txt')
-    git('commit', '-qm', 'a')
     git('worktree', 'add', '-q', worktree)
     const options = { tool: 'tooly', dir: join(base, 'state') }
     return {
