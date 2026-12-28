@@ -11,28 +11,38 @@ import ts from 'typescript'
 import { expect, test } from 'vitest'
 
 const SRC = join(import.meta.dirname, '..', 'src')
-/** The specifiers of `file`'s import and export statements. A dynamic `import()` is not one. */
-function staticSpecifiers(file: string): string[] {
-  const parsed = ts.createSourceFile(file, readFileSync(file, 'utf-8'), ts.ScriptTarget.ESNext)
-  return parsed.statements.flatMap((s) =>
-    (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) &&
-    s.moduleSpecifier !== undefined &&
-    ts.isStringLiteral(s.moduleSpecifier)
-      ? [s.moduleSpecifier.text]
-      : [],
-  )
+/**
+ * The specifiers that loading `source` loads: its import and export statements,
+ * and each `import()` outside a function, which runs as the module loads.
+ */
+function loadedSpecifiers(source: string): string[] {
+  const parsed = ts.createSourceFile('source.ts', source, ts.ScriptTarget.ESNext)
+  const out: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return
+    const from =
+      ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+        ? node.moduleSpecifier
+        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+          ? node.arguments[0]
+          : undefined
+    if (from !== undefined && ts.isStringLiteral(from)) out.push(from.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(parsed)
+  return out
 }
 
 /**
  * Every package specifier (not relative) in the `src/` files reachable from
- * `entries` through import and export statements: what loading them loads.
+ * `entries` by {@link loadedSpecifiers}: what loading them loads.
  */
 function packageSpecifiers(...entries: string[]): Set<string> {
   const out = new Set<string>()
   const queue = entries.map((e) => join(SRC, e))
   const seen = new Set(queue)
   for (const file of queue) {
-    for (const name of staticSpecifiers(file)) {
+    for (const name of loadedSpecifiers(readFileSync(file, 'utf-8'))) {
       if (name.startsWith('.')) {
         const next = join(dirname(file), name)
         if (!seen.has(next)) {
@@ -47,7 +57,17 @@ function packageSpecifiers(...entries: string[]): Set<string> {
 
 test('the dev verbs do load zod, which is why cli.ts imports them dynamically', () => {
   expect([...packageSpecifiers('devlink/dev-app.ts')]).toContain('zod')
-  expect(staticSpecifiers(join(SRC, 'devlink/cli.ts'))).not.toContain('./dev-app.ts')
+  const cli = readFileSync(join(SRC, 'devlink/cli.ts'), 'utf-8')
+  expect(cli).toContain("import('./dev-app.ts')")
+  expect(loadedSpecifiers(cli)).not.toContain('./dev-app.ts')
+})
+
+test('an import() counts when it runs as the module loads, not inside a function', () => {
+  expect(loadedSpecifiers("const a = import('./a.ts')\nawait import('./b.ts')")).toEqual([
+    './a.ts',
+    './b.ts',
+  ])
+  expect(loadedSpecifiers("const load = () => import('./a.ts')")).toEqual([])
 })
 
 for (const entry of [

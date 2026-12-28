@@ -34,6 +34,23 @@ const base = () => ({
   cwd: sb.root,
 })
 
+describe('runDevCli words after --', () => {
+  test.each(['install', 'link', 'use', 'off', 'status', 'history'])(
+    'dev %s refuses them and writes nothing',
+    async (verb) => {
+      const self = seedCheckout(join(sb.root, 'self'))
+      const other = seedCheckout(join(sb.root, 'other'))
+      const io = capture()
+      const target = verb === 'use' ? [other] : []
+      const argv = [verb, ...target, '--', '--dry-run']
+      expect(await runDevCli(SPEC, argv, { ...base(), self, io })).toBe(2)
+      expect(io.err).toContain(`dev ${verb} takes no words after --`)
+      expect(readActive(SPEC, base())).toBeNull()
+      expect(readHistory(SPEC, base())).toEqual([])
+    },
+  )
+})
+
 describe('runDevCli option values', () => {
   test.each([
     [['install', '--bin-dir']],

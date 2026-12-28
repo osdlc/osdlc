@@ -142,6 +142,14 @@ function valueOf(flag: string, value: string | undefined): string | undefined {
 }
 
 /**
+ * Refuses words after `--`. Ignored, they would turn `link -- <path>` into a
+ * link to this checkout, and `link <path> -- --dry-run` into a write.
+ */
+function noRest(verb: string, rest: readonly string[]): void {
+  if (rest.length > 0) throw new UsageError(`dev ${verb} takes no words after --`)
+}
+
+/**
  * `<tool> dev` as an app. `opts` is what {@link runDevCli} was given; the
  * working directory and the environment come from the context of each run.
  * @internal
@@ -175,7 +183,8 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         },
         output: InstallSchema,
         kind: 'dev-install',
-        run({ flags, globals, positionals }, ctx) {
+        run({ flags, globals, positionals, rest }, ctx) {
+          noRest('install', rest)
           const binDir = valueOf('--bin-dir', flags.binDir)
           const checkout = positionals[0] ?? opts.self
           if (checkout === undefined || checkout === null) {
@@ -199,7 +208,8 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         flags: { label: LABEL },
         output: LinkSchema,
         kind: 'dev-link',
-        run({ flags, globals, positionals }, ctx) {
+        run({ flags, globals, positionals, rest }, ctx) {
+          noRest('link', rest)
           const label = valueOf('--label', flags.label)
           return link(spec, { checkout: positionals[0], label }, ops(ctx, globals.dryRun))
         },
@@ -217,7 +227,8 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         flags: { label: LABEL },
         output: UseSchema,
         kind: 'dev-use',
-        run({ flags, globals, positionals }, ctx) {
+        run({ flags, globals, positionals, rest }, ctx) {
+          noRest('use', rest)
           const label = valueOf('--label', flags.label)
           const target = positionals[0]!
           // `kind` is the document's own key, so what was selected is `selected`.
@@ -235,7 +246,10 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         summary: 'go back to the canonical install',
         output: OffSchema,
         kind: 'dev-off',
-        run: ({ globals }, ctx) => off(spec, ops(ctx, globals.dryRun)),
+        run({ globals, rest }, ctx) {
+          noRest('off', rest)
+          return off(spec, ops(ctx, globals.dryRun))
+        },
         text: (out) => renderOff(spec, out),
       }),
       status: kit.command({
@@ -244,7 +258,10 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         output: StatusSchema,
         kind: 'dev-status',
         readOnly: true,
-        run: ({ globals }, ctx) => status(spec, ops(ctx, globals.dryRun)),
+        run({ globals, rest }, ctx) {
+          noRest('status', rest)
+          return status(spec, ops(ctx, globals.dryRun))
+        },
         text: (out) => renderStatus(spec, out),
       }),
       history: kit.command({
@@ -253,7 +270,10 @@ export function devApp(spec: ToolSpec, opts: RunOptions = {}): App {
         kind: 'dev-history',
         items: { field: 'checkouts', kind: 'dev-checkout' },
         readOnly: true,
-        run: ({ globals }, ctx) => ({ checkouts: history(spec, ops(ctx, globals.dryRun)) }),
+        run({ globals, rest }, ctx) {
+          noRest('history', rest)
+          return { checkouts: history(spec, ops(ctx, globals.dryRun)) }
+        },
         text: (out) => renderHistory(out.checkouts),
       }),
     },

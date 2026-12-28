@@ -309,7 +309,8 @@ what it chose in `selected` (`checkout` or `canonical`). `history` lists its
 rows in `checkouts`, and `--output jsonl` prints one `dev-checkout` per line.
 A failure prints an `error` document.
 
-The command model and zod load only when `dev` is typed.
+The command model and zod load only when `dev` is typed. zod is a peer
+dependency, so list it in your tool's own `dependencies`.
 
 Branch and HEAD are read from `.git` directly (a plain repo or a worktree's
 `gitdir:` file), never by spawning git. Anything unreadable is `null`.
