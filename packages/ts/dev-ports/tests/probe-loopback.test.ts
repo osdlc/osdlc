@@ -24,7 +24,7 @@ vi.mock('node:net', async (importOriginal) => {
 const { isFree } = await import('../src/resolve.ts')
 
 test('isFree never listens on a wildcard address', async () => {
-  await isFree(39460)
+  await isFree(29460)
   expect(hosts.length).toBeGreaterThan(0)
   for (const h of hosts) expect(['127.0.0.1', '::1']).toContain(h)
 })

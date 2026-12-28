@@ -49,6 +49,7 @@ test('a test runner, a plain process and a child with its own root share one lea
   const plain = childLeaseDir({})
   expect(runnerLeaseDir()).toBe(plain)
   expect(childLeaseDir({ DEV_PORTS_ROOT: join(import.meta.dirname, 'scratch-root') })).toBe(plain)
+  expect(childLeaseDir({ XDG_RUNTIME_DIR: '/run/user/1', XDG_DATA_HOME: '/data' })).toBe(plain)
   expect(childLeaseDir({ DEV_PORTS_RUNTIME_DIR: join(import.meta.dirname, 'scratch-run') })).toBe(
     plain,
   )

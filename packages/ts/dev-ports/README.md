@@ -49,9 +49,10 @@ ports:
 
 - A **band** is a range of ports with one owner, a path in the repository.
 - A **port** has a name, a number inside its band, and the project it is for.
-- A **reserved** number is one that something else needs, so it is never handed out.
+- A **reserved** number is one that something else needs, so it is never handed out. A plain list,
+  `reserved: [14050]`, works too.
 
-`dev-ports check` reports a port declared twice or outside its band, bands that overlap, and ports
+`dev-ports check` reports a port declared twice, reserved or outside its band, bands that overlap, and ports
 that browsers refuse to load. Run it before each commit.
 
 ## From a script

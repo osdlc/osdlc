@@ -17,7 +17,7 @@ This package lives in [osdlc/osdlc](https://github.com/osdlc/osdlc) under
 ## Running the tests
 
 The repository is a pnpm workspace. Install from the repository root, then work in the package
-directory. The tests run on [Vitest](https://vitest.dev) under Node 22 or later and need no
+directory. The tests run on [Vitest](https://vitest.dev) under Node 22.18 or later, which runs TypeScript as it is, and need no
 network.
 
 ```sh

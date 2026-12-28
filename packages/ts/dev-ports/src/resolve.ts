@@ -10,7 +10,15 @@ import { mkdirSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 
-import { claimLock, holderGone, NotALockError, releaseLock, updateLock } from '@osdlc/file-lock'
+import {
+  claimLock,
+  type Holder,
+  holderGone,
+  NotALockError,
+  processIdentity,
+  releaseLock,
+  updateLock,
+} from '@osdlc/file-lock'
 import { envVars, TieredDirs } from '@osdlc/tiered-dirs'
 
 import { candidatesFor, loadRegistry, portFor, type Registry } from './registry.ts'
@@ -62,8 +70,21 @@ export type ResolveOptions = {
   honourOverrides?: boolean
 }
 
-/** `holders` is absent in leases written before it existed. */
-type Lease = { pid: number; holders?: number[]; name: string; cwd: string; at: string }
+/** Leases from older versions may have no `startedAt` or `holders`, and plain pids as holders. */
+type Lease = {
+  pid: number
+  startedAt?: string
+  holders?: Holder[]
+  name: string
+  cwd: string
+  at: string
+}
+
+/** A process with its start time, so that a later process with the same pid is not taken for it. */
+function identify(pid: number): { pid: number; startedAt?: string } {
+  const startedAt = processIdentity(pid)
+  return startedAt === null ? { pid } : { pid, startedAt }
+}
 
 /** The env var that pins `name`'s port: `DEV_PORT_<NAME>`. */
 export function overrideKey(name: string): string {
@@ -91,8 +112,9 @@ export function portOverride(name: string): number | undefined {
  * set. A port belongs to the whole machine, so the directory must not move with
  * settings that isolate a test run or one process: two processes that lease in
  * different directories both win the port. So the environment is passed in,
- * which turns off `@osdlc/tiered-dirs`'s own test root, without the
- * `DEV_PORTS_*` variables that would move it.
+ * which turns off `@osdlc/tiered-dirs`'s own test root, without the variables
+ * that would move it. The `XDG_*` ones are among them, since a login session
+ * has `XDG_RUNTIME_DIR` and a cron job or a container shell does not.
  *
  * `DEV_PORTS_LEASE_DIR` replaces the directory outright. It is for a test suite
  * that must not take ports from a real dev server; leave it unset otherwise.
@@ -103,7 +125,7 @@ export function leaseDir(): string {
   const override = process.env['DEV_PORTS_LEASE_DIR']
   if (override) return override
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith('DEV_PORTS_')),
+    Object.entries(process.env).filter(([key]) => !/^(DEV_PORTS|XDG)_/.test(key)),
   )
   return TieredDirs.fromEnv('osdlc', envVars('DEV_PORTS'), { env })
     .standalone('dev-ports')
@@ -114,13 +136,13 @@ function leasePath(port: number): string {
   return join(leaseDir(), `${port}.lease`)
 }
 
-/** The holder pids a lease records; `holders` is absent in older leases. */
-function holdersOf(lease: Partial<Lease>): number[] {
+/** The holders a lease records besides its owner. */
+function holdersOf(lease: Partial<Lease>): Holder[] {
   return Array.isArray(lease.holders) ? lease.holders : []
 }
 
 /** A lease is stale once its owner and every holder pid are gone. */
-const leaseGone = holderGone<Partial<Lease>>((lease) => [lease.pid, ...holdersOf(lease)])
+const leaseGone = holderGone<Partial<Lease>>((lease) => [lease, ...holdersOf(lease)])
 
 /**
  * Take the lease on `port`, reclaiming one whose owner and every holder have
@@ -132,7 +154,7 @@ const leaseGone = holderGone<Partial<Lease>>((lease) => [lease.pid, ...holdersOf
 export function takeLease(port: number, name: string): string | null {
   mkdirSync(leaseDir(), { recursive: true })
   const record: Lease = {
-    pid: process.pid,
+    ...identify(process.pid),
     name,
     cwd: process.cwd(),
     at: new Date().toISOString(),
@@ -168,7 +190,7 @@ export function addLeaseHolder(port: number, token: string, pid: number): void {
   try {
     updateLock<Partial<Lease>>(leasePath(port), token, (held) => ({
       ...held,
-      holders: [...holdersOf(held), pid],
+      holders: [...holdersOf(held), identify(pid)],
     }))
   } catch {
     // Best effort: the owner pid still protects the lease.
@@ -230,7 +252,7 @@ export async function resolveDevPort(name: string, opts: ResolveOptions = {}): P
   if (pinned !== undefined) {
     // No lease: taking one only to drop it would race a peer for a port this
     // caller was never going to use.
-    const declared = reg.ports[name]?.port ?? pinned
+    const declared = (Object.hasOwn(reg.ports, name) ? reg.ports[name]?.port : undefined) ?? pinned
     return {
       name,
       port: pinned,
@@ -273,7 +295,7 @@ export async function resolveDevPort(name: string, opts: ResolveOptions = {}): P
   }
 
   throw new Error(
-    `dev-ports: no free port for '${name}' — its declared port ${declared} and ` +
+    `no free port for '${name}' — its declared port ${declared} and ` +
       `every free port in band '${reg.ports[name]?.band}' are taken.`,
   )
 }
@@ -294,7 +316,8 @@ export async function resolveDevPorts(
   const reg = opts.registry ?? loadRegistry(opts.cwd)
   const got: Resolution[] = []
   try {
-    for (const name of names) {
+    // Once each: a second lease for one name would have nobody to release it.
+    for (const name of new Set(names)) {
       got.push(await resolveDevPort(name, { ...opts, registry: reg }))
     }
   } catch (err) {

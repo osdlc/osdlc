@@ -29,7 +29,7 @@ other's leases.
 
 ## `run` and `resolve`
 
-`resolve` prints a port and exits, so its lease is over before you use the port. A second `resolve`
+`resolve` prints a port and gives its lease back, so nothing holds the port when you use it. A second `resolve`
 can print the same one. Use it to look, and `run` for anything that has to keep the port.
 
 `run` does not expand variables in the command, so a port passed as an argument needs a shell, as in

@@ -22,10 +22,10 @@ process.env.DEV_PORTS_LEASE_DIR = join(root, 'leases')
 try {
   writeFileSync(
     join(root, 'dev-ports.yaml'),
-    'bands:\n  a:\n    range: [39490, 39499]\n    owner: .\nports:\n  web:\n    port: 39490\n    band: a\n    project: .\n',
+    'bands:\n  a:\n    range: [29490, 29499]\n    owner: .\nports:\n  web:\n    port: 29490\n    band: a\n    project: .\n',
   )
   const web = await resolveDevPort('web', { cwd: root })
-  assert.equal(web.declared, 39490)
+  assert.equal(web.declared, 29490)
   web.release()
 
   // The command sits beside dist/ in the package, installed or not.
@@ -38,11 +38,11 @@ try {
     assert.equal(r.status, 0, `dev-ports ${args.join(' ')} exited ${r.status}: ${r.stderr}`)
     return r.stdout.trim()
   }
-  assert.equal(devPorts('get', 'web'), '39490')
+  assert.equal(devPorts('get', 'web'), '29490')
   const { version } = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'))
   assert.ok(devPorts('--version').includes(version))
   const print = 'process.stdout.write(process.env.DEV_PORT_WEB)'
-  assert.match(devPorts('run', 'web', '--', process.execPath, '-e', print), /^394\d\d$/)
+  assert.match(devPorts('run', 'web', '--', process.execPath, '-e', print), /^294\d\d$/)
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

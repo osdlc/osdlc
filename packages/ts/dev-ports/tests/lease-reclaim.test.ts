@@ -8,11 +8,12 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { processIdentity } from '@osdlc/file-lock'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 import { addLeaseHolder, dropLease, leaseDir, takeLease } from '../src/resolve.ts'
 
-const PORT = 39450
+const PORT = 29450
 // Above every platform's pid_max, so it can never name a live process.
 const DEAD_PID = 2147483646
 
@@ -47,6 +48,7 @@ test('a lease keeps its fields, with a token added', () => {
   const token = taken()
   expect(lease()).toEqual({
     pid: process.pid,
+    startedAt: processIdentity(process.pid),
     name: 'a',
     cwd: process.cwd(),
     at: expect.any(String),
@@ -59,6 +61,11 @@ test('a lease written before tokens existed is still judged by its pids', () => 
   writeLease({ pid: process.ppid, holders: [] })
   expect(takeLease(PORT, 'a')).toBeNull()
   writeLease({ pid: DEAD_PID, holders: [DEAD_PID - 1] })
+  expect(takeLease(PORT, 'a')).not.toBeNull()
+})
+
+test('a live process that only reuses the pid does not hold the lease', () => {
+  writeLease({ pid: process.ppid, startedAt: 'start:1000' })
   expect(takeLease(PORT, 'a')).not.toBeNull()
 })
 
@@ -81,7 +88,7 @@ test('addHolder records a pid only with the lease token', () => {
   addLeaseHolder(PORT, 'not-ours', 4242)
   expect(lease().holders).toBeUndefined()
   addLeaseHolder(PORT, token, 4242)
-  expect(lease()).toMatchObject({ pid: process.pid, holders: [4242], token })
+  expect(lease()).toMatchObject({ pid: process.pid, holders: [{ pid: 4242 }], token })
 })
 
 test('release removes the lease only with its token', () => {

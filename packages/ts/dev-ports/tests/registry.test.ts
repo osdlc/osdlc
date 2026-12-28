@@ -256,10 +256,34 @@ describe('values that are not ports', () => {
     )
   })
 
+  test('reserved may be a list, and a section of any other shape is refused', () => {
+    const list = SAMPLE.replace(
+      'reserved:\n  8787:\n    why: external convention.',
+      'reserved: [8787]',
+    )
+    expect(parseRegistry(list)).toEqual(reg())
+    expect(() => parseRegistry('ports: [web]')).toThrow(
+      'dev-ports.yaml: ports must be a map of names',
+    )
+    expect(() => parseRegistry('just text')).toThrow('must be a map of sections')
+  })
+
+  test('a declared port that is reserved is a registry problem', () => {
+    const r = parseRegistry(SAMPLE.replace('  8787:', '  5000:'))
+    expect(registryProblems(r)).toEqual([
+      "dev-ports.yaml: 'product-blank' is 5000, which is reserved",
+    ])
+  })
+
+  test('a name every object has is not a declared one', () => {
+    expect(() => portFor('toString', reg())).toThrow(/not declared/)
+    expect(() => candidatesFor('constructor', reg())).toThrow(/not declared/)
+  })
+
   test('a reserved key that is not a number is a registry problem', () => {
     const r = parseRegistry(SAMPLE.replace('  8787:', '  worker:'))
     expect(registryProblems(r)).toEqual([
-      'dev-ports.yaml: a key under reserved is not a port number',
+      'dev-ports.yaml: something under reserved is not a port number',
     ])
   })
 

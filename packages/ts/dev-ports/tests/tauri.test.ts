@@ -15,15 +15,15 @@ const CLI = join(import.meta.dirname, '..', 'src', 'bin.ts')
 const TABLE = `
 bands:
   testing:
-    range: [39470, 39480]
+    range: [29470, 29480]
     owner: app
 ports:
   notes:
-    port: 39470
+    port: 29470
     band: testing
     project: app
   notes-mcp:
-    port: 39471
+    port: 29471
     band: testing
     project: app
 `
@@ -31,7 +31,7 @@ ports:
 const FAKE_TAURI = `
 const fs = require('node:fs')
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.endsWith('_PORT')))
-const leases = fs.readdirSync(process.env.DEV_PORTS_LEASE_DIR).filter((f) => f.startsWith('3947'))
+const leases = fs.readdirSync(process.env.DEV_PORTS_LEASE_DIR).filter((f) => f.startsWith('2947'))
 fs.writeFileSync('seen.json', JSON.stringify({ args: process.argv.slice(2), env, leases }))
 process.exit(4)
 `
@@ -73,13 +73,13 @@ test('dev gets its ports, a matching devUrl and leases that end with it', () => 
   expect(seen?.args).toEqual([
     'dev',
     '--config',
-    '{"build":{"devUrl":"http://localhost:39470"}}',
+    '{"build":{"devUrl":"http://localhost:29470"}}',
     '--verbose',
   ])
-  expect(seen?.env).toMatchObject({ TAURI_DEV_PORT: '39470', MCP_PORT: '39471' })
+  expect(seen?.env).toMatchObject({ TAURI_DEV_PORT: '29470', MCP_PORT: '29471' })
   expect(seen?.env).not.toHaveProperty('HTTP_PORT')
-  expect(seen?.leases.sort()).toEqual(['39470.lease', '39471.lease'])
-  expect(existsSync(join(leaseDir(), '39470.lease'))).toBe(false)
+  expect(seen?.leases.sort()).toEqual(['29470.lease', '29471.lease'])
+  expect(existsSync(join(leaseDir(), '29470.lease'))).toBe(false)
 }, 30_000)
 
 test('a pinned port is used as is', () => {

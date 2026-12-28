@@ -21,16 +21,16 @@ const CLI = join(import.meta.dirname, '..', 'src', 'bin.ts')
 const SAMPLE = `
 bands:
   testing:
-    range: [39420, 39430]
+    range: [29420, 29430]
     owner: packages/ts/dev-ports
 
 ports:
   gamma:
-    port: 39420
+    port: 29420
     band: testing
     project: packages/ts/dev-ports
   gamma-two:
-    port: 39425
+    port: 29425
     band: testing
     project: packages/ts/dev-ports
 `
@@ -75,7 +75,7 @@ function readEnv(path: string): Record<string, string> {
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>
 }
 
-type LeaseRecord = { pid: number; holders?: number[] }
+type LeaseRecord = { pid: number; holders?: { pid: number }[] }
 
 /** Every lease on disk, by file name. */
 function leases(): Map<string, LeaseRecord> {
@@ -120,7 +120,7 @@ test('passes the ports to the child, holds the lease while it runs, releases it 
     await waitFor(out)
     const env = JSON.parse(readFileSync(out, 'utf8')) as Record<string, string>
     const port = Number(env['gamma'])
-    expect(port).toBeGreaterThanOrEqual(39420)
+    expect(port).toBeGreaterThanOrEqual(29420)
     expect(env['DEV_PORT_GAMMA']).toBe(String(port))
 
     const lease = JSON.parse(readFileSync(leaseFile(port), 'utf8')) as { pid: number }
@@ -144,6 +144,18 @@ test('passes the ports to the child, holds the lease while it runs, releases it 
   }
 }, 20_000)
 
+test('resolve leaves no lease behind, and a name given twice is one port', async () => {
+  const resolved = spawnRunner(process.execPath).run([CLI, 'resolve', 'gamma-two', 'gamma-two'], {
+    cwd: dir,
+    env: { DEV_PORT_GAMMA_TWO: undefined },
+    timeoutMs: 10_000,
+  })
+  const [first, second] = resolved.stdout.trim().split('\n')
+  expect(first).toMatch(/^gamma-two=294\d\d$/)
+  expect(second).toBe(first)
+  expect(existsSync(leaseFile(Number(first!.split('=')[1])))).toBe(false)
+}, 20_000)
+
 test("passes through the child's exit code", async () => {
   const run = startRun('process.exit(7)')
   const exit = await run.exited
@@ -159,8 +171,8 @@ test('releases the leases after a normal exit, and sets bare NAME only for ident
   const env = readEnv(out)
   const port = Number(env['DEV_PORT_GAMMA'])
   const portTwo = Number(env['DEV_PORT_GAMMA_TWO'])
-  expect(port).toBeGreaterThanOrEqual(39420)
-  expect(portTwo).toBeGreaterThanOrEqual(39420)
+  expect(port).toBeGreaterThanOrEqual(29420)
+  expect(portTwo).toBeGreaterThanOrEqual(29420)
   expect(env['gamma']).toBe(String(port))
   expect('gamma-two' in env).toBe(false)
 
@@ -304,7 +316,7 @@ test('a SIGKILLed run leaves the lease held while its child lives', async () => 
     port = Number(env['DEV_PORT_GAMMA'])
     const lease = JSON.parse(readFileSync(leaseFile(port), 'utf8')) as LeaseRecord
     expect(lease.pid).toBe(run.pid)
-    expect(lease.holders).toEqual([childPid])
+    expect(lease.holders?.map((h) => h.pid)).toEqual([childPid])
 
     run.kill('SIGKILL')
     await run.exited

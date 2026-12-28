@@ -22,16 +22,16 @@ import { isFree, leaseDir, resolveDevPort, resolveDevPorts } from '../src/resolv
 const SAMPLE = `
 bands:
   testing:
-    range: [39400, 39410]
+    range: [29400, 29410]
     owner: packages/ts/dev-ports
 
 ports:
   alpha:
-    port: 39400
+    port: 29400
     band: testing
     project: packages/ts/dev-ports
   beta:
-    port: 39402
+    port: 29402
     band: testing
     project: packages/ts/dev-ports
 `
@@ -56,22 +56,22 @@ afterEach(async () => {
 
 describe('isFree', () => {
   test('true for an unused port, false once something listens', async () => {
-    expect(await isFree(39409)).toBe(true)
-    await occupy(39409)
-    expect(await isFree(39409)).toBe(false)
+    expect(await isFree(29409)).toBe(true)
+    await occupy(29409)
+    expect(await isFree(29409)).toBe(false)
   })
 
   // A dev server bound to `localhost` sits on ::1, and one run with --host on
   // a wildcard. A probe of 127.0.0.1 alone binds beside either on macOS.
   test.each(['::1', '0.0.0.0', '::'])('false while something listens on %s', async (host) => {
     try {
-      await occupy(39408, host)
+      await occupy(29408, host)
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
       if (code === 'EADDRNOTAVAIL' || code === 'EAFNOSUPPORT') return // no IPv6 here
       throw err
     }
-    expect(await isFree(39408)).toBe(false)
+    expect(await isFree(29408)).toBe(false)
   })
 })
 
@@ -79,7 +79,7 @@ describe('resolveDevPort', () => {
   test('returns the declared port when it is free', async () => {
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).toBe(39400)
+      expect(r.port).toBe(29400)
       expect(r.fellForward).toBe(false)
     } finally {
       r.release()
@@ -88,24 +88,24 @@ describe('resolveDevPort', () => {
 
   test('falls forward when the declared port is taken', async () => {
     // The second worktree case, which a static table alone cannot answer.
-    await occupy(39400)
+    await occupy(29400)
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).not.toBe(39400)
-      expect(r.declared).toBe(39400)
+      expect(r.port).not.toBe(29400)
+      expect(r.declared).toBe(29400)
       expect(r.fellForward).toBe(true)
-      expect(r.port).toBeGreaterThanOrEqual(39400)
-      expect(r.port).toBeLessThanOrEqual(39410)
+      expect(r.port).toBeGreaterThanOrEqual(29400)
+      expect(r.port).toBeLessThanOrEqual(29410)
     } finally {
       r.release()
     }
   })
 
   test('fall-forward never lands on another project’s declared port', async () => {
-    await occupy(39400)
+    await occupy(29400)
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).not.toBe(39402) // beta's
+      expect(r.port).not.toBe(29402) // beta's
     } finally {
       r.release()
     }
@@ -128,12 +128,12 @@ describe('resolveDevPort', () => {
 
   test('a released port is offered again', async () => {
     const first = await resolveDevPort('alpha', { registry })
-    expect(first.port).toBe(39400)
+    expect(first.port).toBe(29400)
     first.release()
 
     const second = await resolveDevPort('alpha', { registry })
     try {
-      expect(second.port).toBe(39400)
+      expect(second.port).toBe(29400)
     } finally {
       second.release()
     }
@@ -148,19 +148,19 @@ describe('resolveDevPort', () => {
   test('DEV_PORT_<NAME> pins the port only for a caller that opts in', async () => {
     // The command opts in. A library caller that needs a probed port does not,
     // and a pin left in a shell must not skip that probe.
-    process.env['DEV_PORT_ALPHA'] = '39555'
+    process.env['DEV_PORT_ALPHA'] = '29555'
     try {
       const plain = await resolveDevPort('alpha', { registry })
       plain.release()
-      expect(plain.port).toBe(39400)
+      expect(plain.port).toBe(29400)
       const r = await resolveDevPort('alpha', { registry, honourOverrides: true })
       r.release()
-      expect(r.port).toBe(39555)
+      expect(r.port).toBe(29555)
       expect(r.fellForward).toBe(false)
       const block = await resolveDevPorts(['alpha', 'beta'], { registry, honourOverrides: true })
       try {
-        expect(block['alpha']!.port).toBe(39555)
-        expect(block['beta']!.port).toBe(39402)
+        expect(block['alpha']!.port).toBe(29555)
+        expect(block['beta']!.port).toBe(29402)
       } finally {
         for (const b of Object.values(block)) b.release()
       }
@@ -170,9 +170,9 @@ describe('resolveDevPort', () => {
   })
 
   test('declaredOnly skips the lease entirely', async () => {
-    await occupy(39400)
+    await occupy(29400)
     const r = await resolveDevPort('alpha', { registry, declaredOnly: true })
-    expect(r.port).toBe(39400)
+    expect(r.port).toBe(29400)
     expect(r.fellForward).toBe(false)
   })
 
@@ -180,16 +180,16 @@ describe('resolveDevPort', () => {
     const tiny = parseRegistry(`
 bands:
   testing:
-    range: [39411, 39411]
+    range: [29411, 29411]
     owner: packages/ts/dev-ports
 
 ports:
   solo:
-    port: 39411
+    port: 29411
     band: testing
     project: packages/ts/dev-ports
 `)
-    await occupy(39411)
+    await occupy(29411)
     await expect(resolveDevPort('solo', { registry: tiny })).rejects.toThrow(/no free port/)
   })
 })
@@ -213,10 +213,10 @@ function writeLease(port: number, lease: Record<string, unknown>): string {
 
 describe('lease reclaim', () => {
   test('reclaims a lease whose owner and every holder are dead', async () => {
-    const path = writeLease(39400, { pid: deadPid(), holders: [deadPid(), deadPid()] })
+    const path = writeLease(29400, { pid: deadPid(), holders: [deadPid(), deadPid()] })
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).toBe(39400)
+      expect(r.port).toBe(29400)
       expect((JSON.parse(readFileSync(path, 'utf8')) as { pid: number }).pid).toBe(process.pid)
     } finally {
       r.release()
@@ -224,10 +224,10 @@ describe('lease reclaim', () => {
   })
 
   test('keeps a lease while one holder is alive, even with a dead owner', async () => {
-    const path = writeLease(39400, { pid: deadPid(), holders: [deadPid(), process.pid] })
+    const path = writeLease(29400, { pid: deadPid(), holders: [deadPid(), process.pid] })
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).not.toBe(39400)
+      expect(r.port).not.toBe(29400)
     } finally {
       r.release()
       rmSync(path, { force: true })
@@ -235,10 +235,10 @@ describe('lease reclaim', () => {
   })
 
   test('reclaims an old lease with no holders field and a dead owner', async () => {
-    writeLease(39400, { pid: deadPid() })
+    writeLease(29400, { pid: deadPid() })
     const r = await resolveDevPort('alpha', { registry })
     try {
-      expect(r.port).toBe(39400)
+      expect(r.port).toBe(29400)
     } finally {
       r.release()
     }
@@ -249,8 +249,8 @@ describe('resolveDevPorts', () => {
   test('resolves a block', async () => {
     const got = await resolveDevPorts(['alpha', 'beta'], { registry })
     try {
-      expect(got['alpha']!.port).toBe(39400)
-      expect(got['beta']!.port).toBe(39402)
+      expect(got['alpha']!.port).toBe(29400)
+      expect(got['beta']!.port).toBe(29402)
     } finally {
       for (const r of Object.values(got)) r.release()
     }
@@ -287,7 +287,7 @@ describe('resolveDevPorts', () => {
     // alpha must be free again, not stranded by the failed call.
     const after = await resolveDevPort('alpha', { registry })
     try {
-      expect(after.port).toBe(39400)
+      expect(after.port).toBe(29400)
     } finally {
       after.release()
     }

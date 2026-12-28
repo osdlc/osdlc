@@ -93,11 +93,18 @@ export function isUnsafePort(port: number): boolean {
 
 type Fields = Record<string, unknown>
 
-/** The entries of one section, each as its fields; a missing section has none. */
-function section(doc: unknown, name: string): [string, Fields][] {
-  const found = isFields(doc) ? doc[name] : undefined
-  if (!isFields(found)) return []
+/** The entries of one section, each as its fields; a missing or empty section has none. */
+function section(doc: Fields, name: string): [string, Fields][] {
+  const found = doc[name] ?? {}
+  if (!isFields(found)) throw new Error(`${REGISTRY_FILE}: ${name} must be a map of names`)
   return Object.entries(found).map(([key, value]) => [key, isFields(value) ? value : {}])
+}
+
+/** The reserved numbers: the keys of a map, or a plain list. */
+function reservedIn(doc: Fields): Set<number> {
+  const found = doc['reserved'] ?? {}
+  if (Array.isArray(found)) return new Set(found.map(port))
+  return new Set(section(doc, 'reserved').map(([key]) => (key.trim() ? Number(key) : Number.NaN)))
 }
 
 function isFields(value: unknown): value is Fields {
@@ -112,15 +119,17 @@ const noted = (fields: Fields): { note?: string } =>
 
 /**
  * Parse the registry. Sections other than `bands`, `reserved` and `ports` are
- * ignored. A value of the wrong type does not throw here: `registryProblems`
- * reports it. Text that is not YAML throws.
+ * ignored. A field of the wrong type does not throw here: `registryProblems`
+ * reports it. Text that is not YAML, and a section that is not a map, throw.
  *
  * @experimental
  */
 export function parseRegistry(yaml: string): Registry {
-  const doc: unknown = parse(yaml)
+  const doc: unknown = parse(yaml) ?? {}
+  if (!isFields(doc)) throw new Error(`${REGISTRY_FILE}: the file must be a map of sections`)
   const bands = section(doc, 'bands').map(([name, f]): [string, Band] => {
-    const range = Array.isArray(f['range']) ? f['range'] : [0, 0]
+    const given: unknown[] = Array.isArray(f['range']) ? f['range'] : [0, 0]
+    const range = given.length === 2 ? given : []
     return [name, { range: [port(range[0]), port(range[1])], owner: text(f['owner']), ...noted(f) }]
   })
   const ports = section(doc, 'ports').map(([name, f]): [string, Entry] => [
@@ -129,7 +138,7 @@ export function parseRegistry(yaml: string): Registry {
   ])
   return {
     bands: Object.fromEntries(bands),
-    reserved: new Set(section(doc, 'reserved').map(([key]) => Number(key))),
+    reserved: reservedIn(doc),
     ports: Object.fromEntries(ports),
   }
 }
@@ -251,8 +260,8 @@ export function registryProblems(reg: Registry): string[] {
   }
 
   for (const number of reg.reserved) {
-    if (!Number.isInteger(number)) {
-      problems.push(`${REGISTRY_FILE}: a key under reserved is not a port number`)
+    if (!Number.isInteger(number) || number < 1 || number > 65535) {
+      problems.push(`${REGISTRY_FILE}: something under reserved is not a port number`)
     }
   }
 
@@ -266,7 +275,10 @@ export function registryProblems(reg: Registry): string[] {
         `${REGISTRY_FILE}: '${name}' is ${entry.port}, which browsers refuse to load and nuxt dev will not bind`,
       )
     }
-    const band = reg.bands[entry.band]
+    if (reg.reserved.has(entry.port)) {
+      problems.push(`${REGISTRY_FILE}: '${name}' is ${entry.port}, which is reserved`)
+    }
+    const band = Object.hasOwn(reg.bands, entry.band) ? reg.bands[entry.band] : undefined
     if (!band) {
       problems.push(`${REGISTRY_FILE}: '${name}' names unknown band '${entry.band}'`)
       continue
@@ -294,15 +306,15 @@ export function registryProblems(reg: Registry): string[] {
  * @experimental
  */
 export function portFor(name: string, reg: Registry): number {
-  const entry = reg.ports[name]
+  const entry = Object.hasOwn(reg.ports, name) ? reg.ports[name] : undefined
   if (!entry) {
     throw new Error(
-      `dev-ports: '${name}' is not declared in ${REGISTRY_FILE}. ` +
+      `'${name}' is not declared in ${REGISTRY_FILE}. ` +
         `Add it to your band rather than picking a number.`,
     )
   }
   if (Number.isNaN(entry.port)) {
-    throw new Error(`dev-ports: '${name}' has no port number in ${REGISTRY_FILE}.`)
+    throw new Error(`'${name}' has no port number in ${REGISTRY_FILE}.`)
   }
   return entry.port
 }
@@ -320,10 +332,10 @@ export function portFor(name: string, reg: Registry): number {
  * @experimental
  */
 export function candidatesFor(name: string, reg: Registry): number[] {
-  const entry = reg.ports[name]
-  if (!entry) throw new Error(`dev-ports: '${name}' is not declared in ${REGISTRY_FILE}`)
-  const band = reg.bands[entry.band]
-  if (!band) throw new Error(`dev-ports: '${name}' names unknown band '${entry.band}'`)
+  const entry = Object.hasOwn(reg.ports, name) ? reg.ports[name] : undefined
+  if (!entry) throw new Error(`'${name}' is not declared in ${REGISTRY_FILE}`)
+  const band = Object.hasOwn(reg.bands, entry.band) ? reg.bands[entry.band] : undefined
+  if (!band) throw new Error(`'${name}' names unknown band '${entry.band}'`)
 
   const taken = new Set<number>()
   for (const [other, e] of Object.entries(reg.ports)) {

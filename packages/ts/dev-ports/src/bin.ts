@@ -1,6 +1,6 @@
 /**
  * What `dev-ports` runs: `bin/dev-ports.js` loads the built copy, and a development checkout that
- * devlink selects runs this file under Bun.
+ * devlink selects runs this file.
  */
 
 import { runMain } from '@osdlc/cli-tool'

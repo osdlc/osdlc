@@ -26,9 +26,9 @@ const USAGE = `dev-ports — the dev-port registry
   dev-ports tauri --app <name> [args...]  run this app's tauri CLI on its ports
   dev-ports list [band]                   the allocation table
   dev-ports check                         verify the registry is self-consistent
-  dev-ports free [band]                   unallocated numbers in a band
+  dev-ports free <band>                   unallocated numbers in a band
 
-resolve's lease ends when resolve exits, so a second resolve right after can
+resolve holds nothing once it has printed, so a second resolve right after can
 print the same port. Use run for anything that must hold the port.
 
 run sets DEV_PORT_<NAME>=PORT in the child's env, and NAME=PORT as well when
@@ -108,9 +108,9 @@ export async function main(argv: readonly string[]): Promise<number> {
         warn('dev-ports resolve: name required')
         return 1
       }
-      // TODO: these leases are stale on arrival, as USAGE warns. Print without leasing.
-      const { ports } = await leasePorts(rest, reg)
+      const { ports, release } = await leasePorts(rest, reg)
       for (const [name, port] of ports) print(`${name}=${port}`)
+      release()
       return 0
     }
 
