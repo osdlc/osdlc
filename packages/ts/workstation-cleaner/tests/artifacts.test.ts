@@ -448,6 +448,17 @@ describe.skipIf(process.getuid?.() === 0)('a folder whose idle time cannot be re
     expect(existsSync(join(wt, 'node_modules', 'a', 'index.js'))).toBe(true)
   })
 
+  test('a folder the search cannot read is warned of, among checkouts and inside one', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const app = repoAt(join(root, 'app'))
+    lock(join(root, 'shut'))
+    lock(join(app, 'closed'))
+    expect((await cargo(root)).warnings).toEqual([
+      `cargo: a checkout under the target ${root} may be missing: ${join(root, 'shut')} could not be read`,
+      `cargo: ${join(app, 'closed')} could not be read, so Cargo.toml files and nested checkouts in ${app} may be missing`,
+    ])
+  })
+
   test('a cargo target/ whose fingerprints cannot be read is listed and refused', async () => {
     const root = repo()
     const dir = target(root, 48)
@@ -556,6 +567,18 @@ function crate(dir: string, hoursOld = 48): string {
 
 const paths = (s: { candidates: readonly { path?: string | undefined }[] }): string[] =>
   s.candidates.map((c) => c.path!).sort()
+
+/** Real git, except that a call `fails` holds of exits 128. */
+const gitFailing = (fails: (argv: string[], cwd: string | undefined) => boolean): CommandRunner => {
+  const real = spawnRunner('git')
+  return {
+    ...real,
+    run: (argv: string[], o: Parameters<CommandRunner['run']>[1]) =>
+      fails(argv, o?.cwd)
+        ? { exitCode: 128, stdout: '', stderr: 'fatal: index file corrupt' }
+        : real.run(argv, o),
+  } as CommandRunner
+}
 
 /** A clock a minute later at every read, so every time budget is over at once. */
 const spent = (): (() => number) => {
@@ -672,13 +695,32 @@ describe('a target that is a folder of checkouts', () => {
       },
     } as CommandRunner
     const s = await cargo(root, { git })
-    // Its own checkout is still swept; only the worktrees it may have are not known.
+    // Its own target/ is listed but refused, since git cannot say what is in it.
     expect(paths(s)).toEqual(dirs)
+    expect(s.refused).toEqual([
+      expect.objectContaining({ candidate: `artifact:${dirs[0]}`, code: 'git-unknown' }),
+    ])
     expect(s.warnings).toEqual([
       expect.stringMatching(new RegExp(`^cargo: the worktrees of ${stuck} could not be listed`)),
     ])
     // Every question has a time limit of its own.
     expect(new Set(limits)).toEqual(new Set([10_000]))
+  })
+
+  test('a search stopped by one plugin’s time limit does not stop the next plugin', async () => {
+    const root = tmp('workstation-cleaner-dev-')
+    const wts = ['a', 'b', 'c'].map((name) => {
+      const wt = join(root, `${name}-idle`)
+      sh(repoAt(join(root, name)), ['worktree', 'add', '-q', wt, '-b', 'idle'])
+      put(join(wt, 'package.json'), 72, '{}')
+      put(join(wt, 'node_modules', 'a', 'index.js'), 72)
+      return join(wt, 'node_modules')
+    })
+    const first = cargoPlugin(options())
+    first.limits = { ...first.limits, discover: 1 }
+    const s = await survey([first, nodePlugin(options())], ctxOf(root))
+    expect(s.warnings).toEqual([expect.stringMatching(/^cargo: discover failed: timed out/)])
+    expect(paths(s)).toEqual(wts)
   })
 
   test('each survey searches again, so a checkout made since is found', async () => {
@@ -837,7 +879,10 @@ describe('a target/ cargo did not mark', () => {
     writeFileSync(join(root, '.gitignore'), '/target\n')
     const dir = target(root, hoursOld, false)
     put(join(dir, '.rustc_info.json'), hoursOld, '{}')
-    put(join(dir, 'package', 'a-0.1.0.crate'), hoursOld)
+    // A build for a named platform, whose folder cargo makes and so marks, and an empty tmp/.
+    put(join(dir, 'x86_64-unknown-linux-gnu', 'CACHEDIR.TAG'), hoursOld)
+    put(join(dir, 'x86_64-unknown-linux-gnu', 'release', '.fingerprint', 'a', 'lib-a'), hoursOld)
+    mkdirSync(join(dir, 'tmp'))
     return { root, dir }
   }
 
@@ -867,36 +912,57 @@ describe('a target/ cargo did not mark', () => {
     ],
     [
       'no fingerprints',
-      ({ dir }) => rmSync(join(dir, 'debug', '.fingerprint'), { recursive: true }),
+      ({ dir }) => {
+        rmSync(join(dir, 'debug', '.fingerprint'), { recursive: true })
+        rmSync(join(dir, 'x86_64-unknown-linux-gnu'), { recursive: true })
+      },
       /no profile in it has a \.fingerprint folder/,
     ],
     [
       'something cargo does not write',
       ({ dir }) => put(join(dir, 'notes', 'a.md'), 72),
-      /it holds notes, which cargo does not write/,
+      /it holds notes, which may not be cargo's/,
+    ],
+    // Names cargo uses too, so the name alone proves nothing.
+    ...['release', 'doc', 'package', 'tmp'].map(
+      (name): [string, (at: { root: string; dir: string }) => void, RegExp] => [
+        `a file in ${name}/`,
+        ({ dir }) => put(join(dir, name, 'mine.txt'), 72),
+        new RegExp(`it holds ${name}, which may not be cargo's`),
+      ],
+    ),
+    [
+      'a file beside a platform’s profiles',
+      ({ dir }) => put(join(dir, 'x86_64-unknown-linux-gnu', 'mine.txt'), 72),
+      /it holds x86_64-unknown-linux-gnu\/mine\.txt, which may not be cargo's/,
     ],
     [
       'no ignore rule',
       ({ root }) => rmSync(join(root, '.gitignore')),
       /git does not ignore all of it/,
     ],
-  ])('with %s it is held for review, and runs when picked', async (_, change, why) => {
+  ])('with %s it is held for review, and runs when picked and allowed', async (_, change, why) => {
     const at = unmarked()
     change(at)
     const plugin = cargoPlugin(options())
     const s = await survey([plugin], ctxOf(at.root))
     const [row] = s.candidates
-    expect(row).toMatchObject({ path: at.dir, held: true })
+    // A build may not bring back what caused the doubt.
+    expect(row).toMatchObject({ path: at.dir, held: true, costDescription: 'lost' })
     expect(row!.heldBecause).toMatchObject({
       title: CARGO_LEGEND['held:unmarked']!.title,
       why: expect.stringMatching(why),
     })
     expect(row!.heldBecause!.todo).toContainEqual(
-      expect.objectContaining({ flag: `--pick ${row!.id}` }),
+      expect.objectContaining({ flag: `--pick ${row!.id} --allow discard-user-data` }),
     )
-    expect((await clean(plan(s), [plugin], ctxOf(at.root))).steps).toEqual([])
-    expect(existsSync(at.dir)).toBe(true)
-    const picked = await clean(plan(s, { pick: [row!.id] }), [plugin], ctxOf(at.root))
+    for (const pick of [[], [row!.id]]) {
+      expect((await clean(plan(s, { pick }), [plugin], ctxOf(at.root))).steps).toEqual([])
+      expect(existsSync(at.dir)).toBe(true)
+    }
+    const allow = ['discard-user-data']
+    const allowed = { ...ctxOf(at.root), allow }
+    const picked = await clean(plan(s, { pick: [row!.id], allow }), [plugin], allowed)
     expect(picked.status).toBe('complete')
     expect(existsSync(at.dir)).toBe(false)
   })
@@ -912,14 +978,14 @@ describe('a target/ cargo did not mark', () => {
 
   test('with files git tracks in it, it is refused even when picked', async () => {
     const { root, dir } = unmarked()
-    sh(root, ['add', '-f', 'target/package/a-0.1.0.crate'])
+    sh(root, ['add', '-f', 'target/debug/deps/liba.rlib'])
     const plugin = cargoPlugin(options())
     const s = await survey([plugin], ctxOf(root))
     expect(s.objections).toEqual([
       expect.objectContaining({
         level: 'refuse',
         code: 'tracked-files',
-        reason: 'git tracks files in it, such as target/package/a-0.1.0.crate',
+        reason: 'git tracks files in it, such as target/debug/deps/liba.rlib',
         explain: expect.objectContaining({ title: CARGO_LEGEND['tracked-files']!.title }),
       }),
     ])
@@ -930,14 +996,7 @@ describe('a target/ cargo did not mark', () => {
 
   test('with a git that does not answer it is refused', async () => {
     const { root } = unmarked()
-    const real = spawnRunner('git')
-    const git = {
-      ...real,
-      run: (argv: string[], o: Parameters<CommandRunner['run']>[1]) =>
-        argv.includes('ls-files')
-          ? { exitCode: 128, stdout: '', stderr: 'fatal: index file corrupt' }
-          : real.run(argv, o),
-    } as CommandRunner
+    const git = gitFailing((argv) => argv.includes('ls-files'))
     expect((await cargo(root, { git })).refused).toEqual([
       expect.objectContaining({ code: 'git-unknown' }),
     ])
@@ -983,6 +1042,46 @@ describe('a target/ cargo did not mark', () => {
     await expect(plugin.delete!(row!, ctxOf(root))).rejects.toThrow(/git tracks files in it/)
     expect(existsSync(dir)).toBe(true)
   })
+})
+
+describe('a target/ cargo marked, and git', () => {
+  test('one with files git tracks in it, such as a fixture, is refused', async () => {
+    const root = repo()
+    const dir = crate(join(root, 'tests', 'fixtures', 'proj'))
+    const other = crate(root)
+    sh(root, ['add', '-f', 'tests/fixtures/proj/target/debug/deps/liba.rlib'])
+    const s = await cargo(root)
+    expect(paths(s)).toEqual([dir, other].sort())
+    expect(s.refused).toEqual([
+      expect.objectContaining({ candidate: `artifact:${dir}`, code: 'tracked-files' }),
+    ])
+  })
+
+  test.each(['worktree', 'ls-files'])(
+    'delete removes nothing when git %s fails after the survey',
+    async (command) => {
+      const root = repo()
+      const dir = crate(root)
+      const wt = linked(root)
+      put(join(wt, 'package.json'), 72, '{}')
+      put(join(wt, 'node_modules', 'a', 'index.js'), 72)
+      let broken = false
+      const git = gitFailing((argv) => broken && argv.includes(command))
+      const made = [cargoPlugin(options({ git })), nodePlugin(options({ git }))]
+      const s = await survey(made, ctxOf(root))
+      expect(paths(s)).toEqual([dir, join(wt, 'node_modules')].sort())
+      expect(s.objections).toEqual([])
+      broken = true
+      const row = (owner: string) => s.candidates.find((c) => c.owner === owner)!
+      await expect(made[0]!.delete!(row('cargo'), ctxOf(root))).rejects.toThrow(/git could not/)
+      expect(existsSync(dir)).toBe(true)
+      // node asks only which checkout is the primary one.
+      if (command === 'worktree') {
+        await expect(made[1]!.delete!(row('node'), ctxOf(root))).rejects.toThrow(/git could not/)
+        expect(existsSync(join(wt, 'node_modules'))).toBe(true)
+      }
+    },
+  )
 })
 
 describe('the contract suite', () => {

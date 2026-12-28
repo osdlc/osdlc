@@ -100,6 +100,8 @@ interface Walked {
   projects: string[]
   /** The folders at the depth limit with more folders in them, which were not entered. */
   deeper: string[]
+  /** The folders that could not be read. */
+  unreadable: string[]
   /** The time budget ran out. */
   late: boolean
 }
@@ -107,20 +109,22 @@ interface Walked {
 /**
  * Reads the folders below `roots`, nearest first, within one time budget.
  * Links, folders whose name starts with a dot, those named in `skip` and
- * ignored ones are not entered; one that cannot be read is passed over.
+ * ignored ones are not entered; one that cannot be read is named.
  */
 async function walk(
   { kit, ctx }: SearchEnv,
   roots: readonly string[],
   { maxDepth, skip }: { maxDepth: number; skip: readonly string[] },
 ): Promise<Walked> {
-  const out: Walked = { checkouts: [], projects: [], deeper: [], late: false }
+  const out: Walked = { checkouts: [], projects: [], deeper: [], unreadable: [], late: false }
   const ignore = ctx.ignore ?? []
   const late = kit.overBudget()
   const read = async (dir: string): Promise<Dirent[]> => {
     try {
       return await readdir(dir, { withFileTypes: true })
-    } catch {
+    } catch (err) {
+      // One removed since its parent was read hides nothing.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') out.unreadable.push(dir)
       return []
     }
   }
@@ -161,7 +165,7 @@ export const someOf = (names: readonly string[]): string =>
   names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
 
 /** Why a walk of a folder of checkouts may have missed one; empty when it read all of it. */
-const cutShort = ({ late, deeper }: Walked): string =>
+const cutShort = ({ late, deeper, unreadable }: Walked): string =>
   [
     ...(late ? ['the search ran out of time'] : []),
     ...(deeper.length > 0
@@ -169,6 +173,7 @@ const cutShort = ({ late, deeper }: Walked): string =>
           `the folders in ${someOf(deeper)}, more than ${DEFAULT_MAX_DEPTH} levels down, were not searched (name such a folder as a target, or ignore it)`,
         ]
       : []),
+    ...(unreadable.length > 0 ? [`${someOf(unreadable)} could not be read`] : []),
   ].join('; ')
 
 /** Whether `path` is a folder that can be read. */
@@ -276,14 +281,20 @@ async function search(env: SearchEnv): Promise<Search> {
         `the search of ${checkout.path} for Cargo.toml files and nested checkouts ran out of time; some may be missing`,
       )
     }
+    if (found.unreadable.length > 0) {
+      problems.push(
+        `${someOf(found.unreadable)} could not be read, so Cargo.toml files and nested checkouts in ${checkout.path} may be missing`,
+      )
+    }
     for (const dir of found.checkouts) await addRepository(dir)
   }
   return { checkouts, problems }
 }
 
-/** A search and the kits of the plugins that have used it. */
+/** A search, the time limit it runs under, and the kits of the plugins that have used it. */
 interface Shared {
   search: Promise<Search>
+  signal: AbortSignal
   usedBy: Set<Kit>
 }
 
@@ -295,13 +306,14 @@ const searches = new WeakMap<readonly string[], Shared>()
  * The checkouts of every repository the run's targets lead to, each once, for
  * a plugin's `discover`. Bare, missing and ignored ones are left out. The first
  * plugin of a survey to ask searches, and warns of what the search could not
- * cover; the others get its answer. One that asks again gets a new search.
+ * cover; the others get its answer. One that asks again gets a new search, and
+ * so does one that comes after a search its plugin's time limit has stopped.
  */
 export async function checkoutsOf(env: SearchEnv): Promise<Checkout[]> {
   const { targets } = env.ctx
   let shared = searches.get(targets)
-  if (shared === undefined || shared.usedBy.has(env.kit)) {
-    shared = { search: search(env), usedBy: new Set() }
+  if (shared === undefined || shared.signal.aborted || shared.usedBy.has(env.kit)) {
+    shared = { search: search(env), signal: env.ctx.signal, usedBy: new Set() }
     searches.set(targets, shared)
   }
   const first = shared.usedBy.size === 0
@@ -310,8 +322,8 @@ export async function checkoutsOf(env: SearchEnv): Promise<Checkout[]> {
   try {
     found = await shared.search
   } catch (err) {
-    // Stopped by one plugin's time limit: the next one searches itself.
-    searches.delete(targets)
+    // The next plugin searches itself, unless another already does.
+    if (searches.get(targets) === shared) searches.delete(targets)
     throw err
   }
   if (first) for (const problem of found.problems) env.ctx.warn?.(problem)
@@ -356,8 +368,9 @@ export async function anyCheckout(
 /**
  * The checkout at `path` as git has it now, for the check right before a
  * delete, or undefined when it is gone or ignored. Only its own repository is
- * asked; the core checks that it is still inside the targets. Its `projects`
- * is the one folder whose `target/` holds `artifact`, else the checkout.
+ * asked; the core checks that it is still inside the targets. Throws when git
+ * does not answer, so that nothing is deleted on what git said before. Its
+ * `projects` is the one folder whose `target/` holds `artifact`, else the checkout.
  */
 export async function checkoutAt(
   env: SearchEnv,
@@ -367,18 +380,21 @@ export async function checkoutAt(
   if (!present(join(path, '.git')) || coveredBy(path, env.ctx.ignore ?? []) !== undefined) {
     return undefined
   }
-  let trees: Worktree[] = []
+  let trees: Worktree[]
   try {
     trees = await listWorktrees(env, path)
-  } catch {
-    // As in the search: one git cannot tell counts as primary.
+  } catch (err) {
     env.ctx.signal.throwIfAborted()
+    throw new Error(`git could not list the worktrees of ${path}: ${errorText(err)}`, {
+      cause: err,
+    })
   }
   const at = trees.findIndex((t) => samePath(t.path, path))
   const parts = relative(path, artifact).split(sep)
   const target = parts.indexOf('target')
   return {
     path,
+    // As in the search: one that is not in git's list, such as a submodule, counts as primary.
     primary: at <= 0,
     projects: [target <= 0 ? path : join(path, ...parts.slice(0, target))],
   }

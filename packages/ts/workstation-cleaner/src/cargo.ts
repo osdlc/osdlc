@@ -14,7 +14,7 @@
  */
 
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 import { z } from 'zod'
 
@@ -38,10 +38,10 @@ import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 /** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const CARGO_PLUGIN = 'cargo'
 
-/** The refusal of a `target/` without cargo's marker that holds files git tracks. */
+/** The refusal of a `target/` that holds files git tracks. */
 const TRACKED_FILES = 'tracked-files'
 
-/** The refusal of a `target/` without cargo's marker that git could not be asked about. */
+/** The refusal of a `target/` that git could not be asked about. */
 const GIT_UNKNOWN = 'git-unknown'
 
 /** What the `cargo` plugin's refusals and holds mean, for a person. */
@@ -50,7 +50,7 @@ export const CARGO_LEGEND: Legend = {
   [TRACKED_FILES]: {
     title: 'Holds files git tracks',
     means:
-      'Cargo did not mark this target folder as its own, and the repository tracks files in it, so it is not only build output. It is not deleted.',
+      'The repository tracks files in this target folder, so it is not only build output. It is not deleted.',
     todo: [
       { text: 'Move the tracked files out of it, or remove them from the repository' },
       SWEEP_AGAIN,
@@ -59,13 +59,13 @@ export const CARGO_LEGEND: Legend = {
   [GIT_UNKNOWN]: {
     title: 'Git could not say what is in it',
     means:
-      'Cargo did not mark this target folder as its own, and git could not say whether the repository tracks or ignores it. It is not deleted.',
+      'Git could not say whether the repository tracks files in this target folder, so it may not be only build output. It is not deleted.',
     todo: [{ text: 'Check that git status works in the checkout' }, SWEEP_AGAIN],
   },
   'held:unmarked': {
     title: 'May not be only build output',
     means:
-      'Cargo did not mark this target folder as its own, and something about it leaves room for doubt. It is held for review and runs only when you pick it.',
+      'Cargo did not mark this target folder as its own, and something about it leaves room for doubt. It is held for review and runs only when you pick it and allow the loss, since a build may not bring back all of it.',
     todo: [{ text: 'Look inside it, and pick it if it holds only build output' }],
   },
 }
@@ -114,21 +114,35 @@ const profileDirs = (target: string): string[] =>
 /** Whether `path` is a file, a link to one included. */
 const isFile = (path: string): boolean => present(path) && !lstatSync(path).isDirectory()
 
-/** What cargo and its usual subcommands put at the top of a `target/`, besides a folder per profile and platform. */
-const CARGO_ENTRIES: ReadonlySet<string> = new Set([
+/** The files cargo puts at the top of a `target/` and of a platform's folder in it. */
+const CARGO_FILES: ReadonlySet<string> = new Set([
   '.cargo-lock',
   '.future-incompat-report.json',
   '.rustc_info.json',
   '.rustdoc_fingerprint.json',
-  'cargo-timings',
-  'debug',
-  'doc',
-  'package',
-  'release',
-  'tmp',
+  'CACHEDIR.TAG',
   // Not cargo's, but macOS writes it in any folder a person opens.
   '.DS_Store',
 ])
+
+/**
+ * What is in `target` besides cargo's own files, the `profiles` cargo built and
+ * empty folders. A folder counts by its fingerprints, never by its name: cargo
+ * writes `release`, `doc`, `package` and `tmp`, but so may a person.
+ */
+function strangers(target: string, profiles: readonly string[]): string[] {
+  const platforms = new Set(profiles.map(dirname).filter((dir) => dir !== target))
+  const look = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const path = join(dir, e.name)
+      if (platforms.has(path)) return look(path)
+      const known = e.isDirectory()
+        ? profiles.includes(path) || readdirSync(path).length === 0
+        : CARGO_FILES.has(e.name)
+      return known ? [] : [relative(target, path)]
+    })
+  return look(target).sort()
+}
 
 /** A `target/` being judged: `path`, in `checkout`, and what works in that checkout. */
 interface Target {
@@ -138,12 +152,54 @@ interface Target {
 }
 
 /**
+ * Why git keeps `t` from being deleted: files it tracks in it, such as a test
+ * fixture, are not build output, and git that does not answer cannot say.
+ */
+async function gitRefusals(env: Env, t: Target): Promise<Row['blockers']> {
+  const refuse = (code: string, reason: string): Row['blockers'] => [
+    { code, reason, explain: fromLegend(CARGO_LEGEND, code, reason) },
+  ]
+  try {
+    const [tracked] = await gitAt(env, t.checkout).lsFiles({ ...inTarget(env, t), cached: true })
+    return tracked === undefined
+      ? []
+      : refuse(TRACKED_FILES, `git tracks files in it, such as ${tracked}`)
+  } catch (err) {
+    env.ctx.signal.throwIfAborted()
+    return refuse(GIT_UNKNOWN, `git could not be asked: ${errorText(err)}`)
+  }
+}
+
+/** A git call about what is in `t`. */
+const inTarget = (env: Env, t: Target) => ({
+  ...gitCall(env.ctx),
+  // Whatever the case: on a disk that ignores it, a tracked `Target/` is this folder.
+  paths: [`:(literal,icase)${relative(t.checkout, t.path).split(sep).join('/')}`],
+})
+
+/** Whether git ignores all of `t`; false when it cannot be asked, which {@link gitRefusals} refuses. */
+async function ignoredByGit(env: Env, t: Target): Promise<boolean> {
+  try {
+    const loose = await gitAt(env, t.checkout).lsFiles({
+      ...inTarget(env, t),
+      others: true,
+      excludeStandard: true,
+      directory: true,
+    })
+    return loose.length === 0
+  } catch {
+    env.ctx.signal.throwIfAborted()
+    return false
+  }
+}
+
+/**
  * The row of a `target/` with no `CACHEDIR.TAG`. Something other than cargo made
  * the folder first, so it may hold more than cargo's files. With neither of
  * cargo's own traces, `.rustc_info.json` and a profile's `.fingerprint/`, it is
  * only a folder of that name: no row. It is a candidate when it has both, holds
- * nothing cargo does not write, and git ignores all of it; with less it is held
- * for review. Files git tracks in it, or a git that does not answer, refuse it.
+ * nothing else (see {@link strangers}), and git ignores all of it. With less it
+ * is held for review and costed `lost`, since a build may not bring all of it back.
  * It is dated by everything in it, not by its fingerprints alone.
  */
 async function unmarkedRows(env: Env, t: Target): Promise<Row[]> {
@@ -160,36 +216,13 @@ async function unmarkedRows(env: Env, t: Target): Promise<Row[]> {
   }
   if (!last.unmeasured && (last.hours === null || last.hours < threshold)) return []
 
-  const built = new Set(profiles.map((p) => relative(t.path, p).split(sep)[0]!))
-  const others = readdirSync(t.path)
-    .filter((name) => !CARGO_ENTRIES.has(name) && !built.has(name))
-    .sort()
+  const others = strangers(t.path, profiles)
   const doubts = [
     ...(info ? [] : ['it has no .rustc_info.json']),
     ...(profiles.length > 0 ? [] : ['no profile in it has a .fingerprint folder']),
-    ...(others.length === 0 ? [] : [`it holds ${someOf(others)}, which cargo does not write`]),
+    ...(others.length === 0 ? [] : [`it holds ${someOf(others)}, which may not be cargo's`]),
+    ...((await ignoredByGit(env, t)) ? [] : ['git does not ignore all of it']),
   ]
-  const refusals: Array<{ code: string; reason: string }> = []
-  try {
-    const git = gitAt(env, t.checkout)
-    // Whatever the case: on a disk that ignores it, a tracked `Target/` is this folder.
-    const paths = [`:(literal,icase)${relative(t.checkout, t.path).split(sep).join('/')}`]
-    const call = { ...gitCall(env.ctx), paths }
-    const [tracked] = await git.lsFiles({ ...call, cached: true })
-    if (tracked !== undefined) {
-      refusals.push({ code: TRACKED_FILES, reason: `git tracks files in it, such as ${tracked}` })
-    }
-    const loose = await git.lsFiles({
-      ...call,
-      others: true,
-      excludeStandard: true,
-      directory: true,
-    })
-    if (loose.length > 0) doubts.push('git does not ignore all of it')
-  } catch (err) {
-    env.ctx.signal.throwIfAborted()
-    refusals.push({ code: GIT_UNKNOWN, reason: `git could not be asked: ${errorText(err)}` })
-  }
 
   const why = `${
     last.unmeasured
@@ -198,6 +231,7 @@ async function unmarkedRows(env: Env, t: Target): Promise<Row[]> {
   }; it has no CACHEDIR.TAG, ${doubts.length === 0 ? 'but cargo built into it' : `and ${doubts.join('; ')}`}`
   const row = artifactRow(env, {
     kind: 'cargo-target',
+    cost: doubts.length === 0 ? undefined : 'lost',
     path: t.path,
     checkout: t.checkout,
     held: t.held,
@@ -215,14 +249,11 @@ async function unmarkedRows(env: Env, t: Target): Promise<Row[]> {
             [
               {
                 text: 'Pick it, if it holds only build output',
-                flag: `--pick ${shellQuote(`artifact:${t.path}`)}`,
+                flag: `--pick ${shellQuote(`artifact:${t.path}`)} --allow discard-user-data`,
               },
             ],
           ),
   })
-  row.blockers.push(
-    ...refusals.map((r) => ({ ...r, explain: fromLegend(CARGO_LEGEND, r.code, r.reason) })),
-  )
   return [row]
 }
 
@@ -306,9 +337,13 @@ async function projectRows(env: Env, checkout: Checkout, project: string): Promi
     checkout: checkout.path,
     held: env.kit.running({ in: checkout.path }, env.ctx),
   }
-  if (existsSync(join(path, 'CACHEDIR.TAG'))) return markedRows(env, project, t)
+  let rows: Row[] = []
+  if (existsSync(join(path, 'CACHEDIR.TAG'))) rows = await markedRows(env, project, t)
   // Cargo's traces in it are not enough without the project that made them.
-  return isFile(join(project, CARGO_PROJECT.marker)) ? unmarkedRows(env, t) : []
+  else if (isFile(join(project, CARGO_PROJECT.marker))) rows = await unmarkedRows(env, t)
+  if (rows.length === 0) return []
+  const refusals = await gitRefusals(env, t)
+  return rows.map((row) => ({ ...row, blockers: [...row.blockers, ...refusals] }))
 }
 
 async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {

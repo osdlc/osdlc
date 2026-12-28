@@ -104,6 +104,8 @@ export interface ArtifactFacts {
   hours?: number | null
   /** Why it is held for review although it is idle. */
   hold?: Explanation | undefined
+  /** What deleting it costs, when that is not what its kind costs. */
+  cost?: CostDescription | undefined
   why: string
   notes?: string[]
 }
@@ -214,7 +216,7 @@ export function artifactRow(
     kind: 'artifact',
     path: f.path,
     why: f.why,
-    costDescription: ARTIFACT_COSTS[f.kind],
+    costDescription: f.cost ?? ARTIFACT_COSTS[f.kind],
     ...(bytes === null ? {} : { bytes }),
     ...(held ? { held: true } : {}),
     ...(f.unmeasured === true ? { unmeasured: true } : {}),

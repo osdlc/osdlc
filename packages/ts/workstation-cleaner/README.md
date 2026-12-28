@@ -926,7 +926,8 @@ their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
   `CACHEDIR.TAG` is judged [by what else is in it](#a-target-cargo-did-not-mark). Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
-  held for review while it is not idle.
+  held for review while it is not idle. A `target/` with a file git tracks in it, such as a test
+  fixture, is refused `tracked-files`, and one git cannot be asked about `git-unknown`.
 - `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
   checkout is never proposed. A `.pnpm` tree frees less than it measures.
@@ -956,9 +957,11 @@ entry in the [config](#files-and-config) covers every repository below it:
 What the search could not cover is a warning, so nothing to sweep is never the
 only answer: a target that is not a folder or leads to no checkout, folders
 below the depth limit (named, so you can make one a target or ignore it), a
-search that ran out of its 10 seconds for one checkout, and a repository whose
-worktrees git could not list within 10 seconds. That repository's own checkout
-is still swept, as a primary one, which `node` leaves alone. With no targets
+folder that cannot be read, a search that ran out of its 10 seconds for one
+checkout, and a repository whose worktrees git could not list within 10
+seconds. That repository's own checkout still counts, as a primary one, which
+`node` leaves alone; `cargo` refuses a `target/` git cannot be asked about, and
+neither deletes in a checkout git does not answer for. With no targets
 given, a current folder that holds no checkout is not warned of.
 
 The rules for a row do not depend on how its checkout was found. A target such
@@ -975,9 +978,14 @@ put there. So one without it needs a `Cargo.toml` beside it and more proof:
 | What is found | What happens |
 | --- | --- |
 | Neither `.rustc_info.json` nor a profile with a `.fingerprint/` | Not listed: it is only a folder of that name. |
-| Both, nothing at its top that cargo does not write, and git ignores all of it | A candidate, like a marked one. |
-| Only one of the two, or something else at its top, or git does not ignore all of it | Held for review; the row says which. It runs only when picked. |
-| Git tracks a file in it, or cannot be asked | Refused: `tracked-files`, `git-unknown`. |
+| Both, nothing else in it, and git ignores all of it | A candidate, like a marked one. |
+| Only one of the two, or something else in it, or git does not ignore all of it | Held for review; the row says which. A build may not bring all of it back, so its cost is `lost`: it runs only when picked and allowed with `--allow discard-user-data`. |
+
+"Something else" is anything at its top, or beside the profiles of a platform
+such as `target/x86_64-unknown-linux-gnu/`, that is not a file cargo puts there,
+a profile with a `.fingerprint/`, or an empty folder. A name proves nothing:
+`doc/`, `package/` and `tmp/` with anything in them hold the row, since cargo and
+a person both use those names. What sits inside a profile is not looked at.
 
 Its idle time is that of everything in it, not of its fingerprints alone, and
 its `incremental/` folders are not listed on their own.
