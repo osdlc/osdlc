@@ -13,7 +13,8 @@ import { expect, test } from 'vitest'
 const SRC = join(import.meta.dirname, '..', 'src')
 /**
  * The specifiers that loading `source` loads: its import and export statements,
- * and each `import()` outside a function, which runs as the module loads.
+ * and each `import()` outside a function, which runs as the module loads. A
+ * function that the module calls while it loads is not followed.
  */
 function loadedSpecifiers(source: string): string[] {
   const parsed = ts.createSourceFile('source.ts', source, ts.ScriptTarget.ESNext)
@@ -26,7 +27,7 @@ function loadedSpecifiers(source: string): string[] {
         : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
           ? node.arguments[0]
           : undefined
-    if (from !== undefined && ts.isStringLiteral(from)) out.push(from.text)
+    if (from !== undefined && ts.isStringLiteralLike(from)) out.push(from.text)
     ts.forEachChild(node, visit)
   }
   visit(parsed)

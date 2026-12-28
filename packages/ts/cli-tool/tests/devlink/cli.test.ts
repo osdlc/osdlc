@@ -44,7 +44,7 @@ describe('runDevCli words after --', () => {
       const target = verb === 'use' ? [other] : []
       const argv = [verb, ...target, '--', '--dry-run']
       expect(await runDevCli(SPEC, argv, { ...base(), self, io })).toBe(2)
-      expect(io.err).toContain(`dev ${verb} takes no words after --`)
+      expect(io.err).toContain(`tooly dev: ${verb} takes no words after --`)
       expect(readActive(SPEC, base())).toBeNull()
       expect(readHistory(SPEC, base())).toEqual([])
     },

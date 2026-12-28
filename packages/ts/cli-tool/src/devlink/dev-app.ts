@@ -146,7 +146,7 @@ function valueOf(flag: string, value: string | undefined): string | undefined {
  * link to this checkout, and `link <path> -- --dry-run` into a write.
  */
 function noRest(verb: string, rest: readonly string[]): void {
-  if (rest.length > 0) throw new UsageError(`dev ${verb} takes no words after --`)
+  if (rest.length > 0) throw new UsageError(`${verb} takes no words after --`)
 }
 
 /**
