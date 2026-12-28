@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::adapters::{AgentAdapter, PlanError};
+use crate::locked::held_lock;
 use crate::spec::{AgentCallSpec, OutputFormat};
 
 /// How faithfully a spec field survived translation to a concrete CLI call.
@@ -202,12 +203,14 @@ impl PlannedCall {
 /// # Errors
 /// Whatever the adapter's `plan` returns: a [`template_adapter`](crate::template_adapter)
 /// whose slots do not fit the spec's model or effort, or a
-/// [`custom_adapter`](crate::custom_adapter) whose `args` failed.
+/// [`custom_adapter`](crate::custom_adapter) whose `args` failed. Also
+/// [`PlanError::LockedRefused`] when `spec.permissions.locked` is set and the
+/// adapter cannot hold to it, or another field of the spec would loosen it.
 pub fn plan_call(
     adapter: &dyn AgentAdapter,
     spec: &AgentCallSpec,
 ) -> Result<PlannedCall, PlanError> {
-    adapter.plan(spec)
+    held_lock(adapter.plan(spec)?, spec)
 }
 
 pub(crate) fn note(

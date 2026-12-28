@@ -17,6 +17,9 @@ created: 2026-10-19
   found, for at most three seconds each, to fill `install.version`. The
   program runs through `@osdlc/command-seam`. A provider of kind `exec` is
   skipped without `allowExec`, and the report says so in `diagnostics`.
+- `harnessOfProgram(path)` runs `<path> --help`, for at most three seconds, to
+  tell Cursor's CLI from Grok Build when both are installed as `agent` (#1514).
+  Calling it is the opt-in: no other function calls it.
 - Hook commands in a harness's settings are returned as data. They are never
   run.
 - `detect({ mode: 'project' })` reads inside the project root only. It reads

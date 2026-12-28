@@ -18,6 +18,7 @@
     "stories/TerminalModule.stories.ts",
     "stories/TerminalDetach.stories.ts",
     "stories/frameGlobals.ts",
+    "tests/chordRouting.test.ts",
     "tests/terminalPlugin.test.ts",
     "node_modules"
   ]

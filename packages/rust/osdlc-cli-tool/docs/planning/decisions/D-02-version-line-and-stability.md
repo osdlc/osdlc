@@ -21,8 +21,8 @@ created: 2026-12-08
   `schema` group: everything public from `src/builtins.rs`, `src/help.rs` and
   `src/schema.rs`. Those are experimental and may change in a patch release.
   An experimental item says `**Experimental.**` in its docs, and
-  `tests/stability.rs` checks that the README list and those markers name the
-  same items. A type that derives `JsonSchema` carries the marker in
+  `pnpm run check:crates` checks that the README list and those markers name
+  the same items. A type that derives `JsonSchema` carries the marker in
   `#[cfg_attr(doc, doc = ...)]`, so schemars does not copy it into a
   published schema.
 - `CommandError`, `FailureClass`, `Failure`, `RunOptions`, `HelpDepth` and

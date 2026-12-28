@@ -5,6 +5,7 @@ import {
   type Part,
   type Usage,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import {
@@ -53,6 +54,7 @@ export function piAdapter(options: PiAdapterOptions = {}): AgentAdapter {
     binary,
     command,
     plan(spec) {
+      refuseLocked('pi', spec)
       return planPi(command, spec)
     },
     parseResult(planned, raw) {

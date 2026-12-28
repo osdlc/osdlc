@@ -1,8 +1,8 @@
 # detect-harness
 
 Find the coding-agent harnesses on a machine and in a project, and read what
-each one has configured, from Rust. It knows six harnesses: Claude Code,
-Codex, Cursor, opencode, pi and Antigravity.
+each one has configured, from Rust. It knows seven harnesses: Claude Code,
+Codex, Cursor, opencode, pi, Antigravity and Grok Build.
 
 It is the Rust twin of
 [`@osdlc/detect-harness`](https://www.npmjs.com/package/@osdlc/detect-harness):
@@ -211,6 +211,9 @@ and plugin sources alone.
 Every export of `@osdlc/detect-harness`, `./locations` and `./model` has a
 counterpart. The differences:
 
+- `harnessOfProgram`, `harnessOfProgramAsync` and `isSharedCommand`, which
+  tell Cursor's CLI from Grok Build when both are installed as `agent`, are
+  not here yet.
 - `detect` is synchronous: providers run one after the other, and the
   `--version` probe blocks for at most 3 seconds per harness. The
   TypeScript `AbortSignal` is `command_seam::ProcessGroups` here.
@@ -246,16 +249,17 @@ counterpart. The differences:
   number past the range of a double, or nested more than 127 deep, is an error
   here too. Half of a surrogate pair in JSON (`"\ud83d"`) reads as U+FFFD
   here, and JavaScript keeps it.
-- YAML front matter is read with `serde_yaml` rather than `yaml`. The suite
+- YAML front matter is read with `serde-saphyr` rather than `yaml`. The suite
   holds them equal on the forms skills and commands use, and on YAML 1.1
   scalars (`yes`, `on`, `0o12`, `1_000`, timestamps, `~`), anchors, merge
   keys, multi-document and tab cases. Where they differ, the case is
-  skipped for Rust (`parse_frontmatter`): an integer that does not fit in 64
-  bits, which makes the block invalid here; plain `012`, `09`, `0b101`,
-  `-0o7`, `+0x10` and `1e400`, which `yaml` resolves by YAML 1.2's core
-  schema; a collection used as a key (named by its YAML text in
-  TypeScript); and the tags `!!null ""`, `!!float 1`, `!!binary`, `!!set`,
-  `!!omap` and `!!timestamp`.
+  skipped for Rust (`parse_frontmatter`): plain `0b101`, `-0o7` and
+  `+0x10`, which are numbers here and strings by YAML 1.2's core schema; a
+  collection used as a key (named by its YAML text in TypeScript) or a
+  `!!timestamp` tag, which make the block invalid here; and the tags
+  `!!float 1`, `!!binary`, `!!set` and `!!omap`. A block nested more than 64
+  levels deep is invalid here too. The docs of `yaml_splice::read::to_json`
+  list the rest.
 
 ## Platforms
 

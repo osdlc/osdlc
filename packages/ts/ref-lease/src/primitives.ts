@@ -23,7 +23,7 @@
  * locale; the fetches run in the C locale too.
  *
  * Each call is one attempt. The one retry is local: a fetch that collides with
- * another process on a local ref backs off and tries again. Retrying a
+ * another process on a local ref or object backs off and tries again. Retrying a
  * lost compare-and-swap is the caller's decision, after it has read the ref
  * again.
  */
@@ -259,8 +259,9 @@ export function casDelete(
  * Run a fetch that force-updates local refs, retrying while another process
  * gets to one of them first. Two concurrent fetches of one ref collide on its
  * `.lock` file, or one finds that the other moved or deleted the ref, and the
- * loser fails. The lock is held for milliseconds, so a short bounded backoff
- * clears it; the compare-and-swap, not git's lock, then decides who wins. Any
+ * loser fails. On Windows two that write the same object can collide on its
+ * file too. Each is held for milliseconds, so a short bounded backoff clears
+ * it; the compare-and-swap, not git's lock, then decides who wins. Any
  * other failure, or contention that outlasts the attempts, is returned to the
  * caller.
  */

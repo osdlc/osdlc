@@ -36,7 +36,13 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
-import type { CommandResult, CommandRunner, StreamResult, StreamRunner } from '@osdlc/command-seam'
+import {
+  asAsync,
+  type CommandResult,
+  type CommandRunner,
+  type StreamResult,
+  type StreamRunner,
+} from '@osdlc/command-seam'
 
 import {
   HOST_NAMES,
@@ -85,6 +91,7 @@ import {
   cmuxSendEnterArgv,
   cmuxSessionMarker,
   cmuxSessionsArgv,
+  cmuxSetProgressArgv,
   cmuxTextIsUnsafe,
   cmuxWorkspaceListArgv,
   makeCmuxHost,
@@ -146,6 +153,7 @@ import {
   orcaFindArgv,
   orcaInterruptArgv,
   orcaListArgv,
+  orcaRenameArgv,
   orcaSendArgv,
   orcaSwitchArgv,
   parseOrcaCreatedHandle,
@@ -193,6 +201,7 @@ import {
   tmuxPaneArgv,
   tmuxPaneStatusArgv,
   tmuxPasteBufferArgv,
+  tmuxRenameWindowArgv,
   tmuxRunSessionName,
   tmuxSendEnterArgv,
   tmuxSessionName,
@@ -228,9 +237,10 @@ import {
   windowShellCommand,
   type WindowOpener,
 } from '../src/hosts/window.ts'
+import { windowWaitCommand } from '../src/hosts/window-wait.ts'
 import type { JsonValue } from '../src/json.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
-import { listHarnessProcesses } from '../src/processes.ts'
+import { listHarnessProcesses, listHarnessProcessesAsync } from '../src/processes.ts'
 import { hostRegistry } from '../src/index.ts'
 import { sessionIdSlug } from '../src/util.ts'
 
@@ -767,6 +777,10 @@ function step(host: Host, s: Obj, w: World): Json {
     case 'close':
     case 'interrupt':
       return (requirePart(host, part as HostPart) as (q: unknown) => unknown)(args)
+    case 'retitle':
+      return requirePart(host, 'retitle')(args as never, String(args['title']))
+    case 'progress':
+      return requirePart(host, 'progress')(args as never, args as never)
     default:
       throw new Error(`no part ${part}`)
   }
@@ -855,6 +869,7 @@ const ARGV_FNS: Record<string, Fn> = {
   tmuxCapturePaneArgv: ([n]) => tmuxCapturePaneArgv(str(n)),
   tmuxKillSessionArgv: ([n]) => tmuxKillSessionArgv(str(n)),
   tmuxInterruptArgv: ([n]) => tmuxInterruptArgv(str(n)),
+  tmuxRenameWindowArgv: ([n, t]) => tmuxRenameWindowArgv(str(n), str(t)),
   weztermSpawnArgv: ([r, nw]) => weztermSpawnArgv(req(r), nw === true),
   weztermListArgv: () => weztermListArgv(),
   weztermSendTextArgv: ([id, noPaste, text]) =>
@@ -870,6 +885,7 @@ const ARGV_FNS: Record<string, Fn> = {
   cmuxFocusArgv: ([h]) => cmuxFocusArgv(str(h)),
   cmuxCloseArgv: ([h]) => cmuxCloseArgv(str(h)),
   cmuxReadScreenArgv: ([h]) => cmuxReadScreenArgv(str(h)),
+  cmuxSetProgressArgv: ([h, f, l]) => cmuxSetProgressArgv(str(h), f as number, opt(l)),
   ottyCreateArgv: ([r]) => ottyCreateArgv(req(r)),
   ottyListArgv: () => ottyListArgv(),
   ottySendArgv: ([p, t]) => ottySendArgv(str(p), str(t)),
@@ -906,6 +922,7 @@ const ARGV_FNS: Record<string, Fn> = {
   orcaSwitchArgv: ([h]) => orcaSwitchArgv(str(h)),
   orcaCloseArgv: ([h, tab]) => orcaCloseArgv(str(h), { tab: tab === true }),
   orcaInterruptArgv: ([h]) => orcaInterruptArgv(str(h)),
+  orcaRenameArgv: ([h, t]) => orcaRenameArgv(str(h), str(t)),
   orcaFindArgv: ([q, limit]) =>
     orcaFindArgv(q as never, limit === null || limit === undefined ? undefined : (limit as number)),
   orcaListArgv: ([limit]) =>
@@ -916,6 +933,7 @@ const ARGV_FNS: Record<string, Fn> = {
       focus === null || focus === undefined ? {} : { focus: focus as boolean },
     ),
   windowShellCommand: ([r]) => windowShellCommand(req(r)),
+  windowWaitCommand: ([shell, dir]) => windowWaitCommand(str(shell), str(dir)),
   curlRequest: ([ide, path, body, timeoutSec]) =>
     curlRequest(
       ide as JetbrainsEndpoint,
@@ -1114,6 +1132,8 @@ const PARTS: HostPart[] = [
   'capture',
   'close',
   'interrupt',
+  'retitle',
+  'progress',
   'openWorkspace',
 ]
 
@@ -1268,6 +1288,31 @@ function orcaHandle(input: Obj): Json {
  * the files it reads, and `hosts` built as a host case builds them, on the same script.
  */
 function harnessProcesses(input: Obj): Json {
+  const { w, opts } = harnessMachine(input)
+  try {
+    return w.normalize({ listing: json(listHarnessProcesses(opts)), calls: w.calls })
+  } finally {
+    w.close()
+  }
+}
+
+/** {@link harnessProcesses} by `listHarnessProcessesAsync`, which answers every case the same. */
+export async function harnessProcessesAsync(input: Obj): Promise<Json> {
+  const { w, opts } = harnessMachine(input)
+  try {
+    const listing = await listHarnessProcessesAsync({
+      ...opts,
+      ps: asAsync(opts.ps),
+      lsof: asAsync(opts.lsof),
+    })
+    return w.normalize({ listing: json(listing), calls: w.calls })
+  } finally {
+    w.close()
+  }
+}
+
+/** The scripted machine of a `list_harness_processes` case. The caller closes `w`. */
+function harnessMachine(input: Obj) {
   const w = new World([], Number(input['now'] ?? 1_000_000))
   try {
     const ex = w.expand(input) as Obj
@@ -1277,20 +1322,21 @@ function harnessProcesses(input: Obj): Json {
     const hosts = ((ex['hosts'] ?? []) as Obj[]).map((h) =>
       buildHost(String(h['name']), (h['options'] ?? {}) as Obj, w),
     )
-    const listing = listHarnessProcesses({
+    const opts = {
       hosts,
       envKeys: ex['envKeys'] as string[] | undefined,
       platform: String(ex['platform'] ?? 'darwin') as NodeJS.Platform,
       ps: w.runner('ps'),
       lsof: w.runner('lsof'),
-      readText: (p) => (Object.hasOwn(texts, p) ? (texts[p] ?? null) : null),
-      readLink: (p) => (Object.hasOwn(links, p) ? (links[p] ?? null) : null),
+      readText: (p: string) => (Object.hasOwn(texts, p) ? (texts[p] ?? null) : null),
+      readLink: (p: string) => (Object.hasOwn(links, p) ? (links[p] ?? null) : null),
       home: String(ex['home'] ?? '/home/me'),
       env: (ex['env'] ?? {}) as Record<string, string>,
-    })
-    return w.normalize({ listing: json(listing), calls: w.calls })
-  } finally {
+    }
+    return { w, opts }
+  } catch (e) {
     w.close()
+    throw e
   }
 }
 

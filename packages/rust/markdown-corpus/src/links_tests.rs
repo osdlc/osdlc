@@ -4,6 +4,8 @@ use vfs_seam::{FixedClock, MemVfs};
 
 use super::hooks::{mid_apply, mid_sweep};
 use super::*;
+#[cfg(all(unix, feature = "native"))]
+use crate::Symlinks;
 
 const V: &str = "/v";
 
@@ -1652,6 +1654,21 @@ mod native {
 
     #[cfg(unix)]
     #[test]
+    fn a_note_linked_from_outside_the_corpus_adds_no_links() {
+        let d = native_linked();
+        let outside = tempvault(&[("Private.md", "[[Alpha]]\n")]);
+        std::os::unix::fs::symlink(outside.path().join("Private.md"), d.path().join("Link.md"))
+            .unwrap();
+        let g = LinkGraph::new();
+        g.refresh_now(&NativeVfs, &SystemClock, d.path());
+        assert!(!g.paths().contains(&"Link.md".to_string()));
+        assert!(!g.backlink_sources("Alpha").contains(&"Link.md".to_string()));
+        g.apply_changes(&NativeVfs, d.path(), &["Link.md".to_string()]);
+        assert!(!g.paths().contains(&"Link.md".to_string()));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_dangling_symlink_or_one_to_a_folder_is_not_an_unreadable_note() {
         let d = native_linked();
         std::os::unix::fs::symlink(d.path().join("not-yet.md"), d.path().join("Link.md")).unwrap();
@@ -1661,6 +1678,7 @@ mod native {
         for errors in [Errors::Report, Errors::Propagate] {
             let g = LinkGraph::new().with_walk(WalkOptions {
                 errors,
+                symlinks: Symlinks::List,
                 ..LinkGraph::default_walk()
             });
             g.try_refresh_now(&NativeVfs, &SystemClock, d.path())
@@ -1670,6 +1688,7 @@ mod native {
             assert!(g.unreadable().is_empty(), "{errors:?}");
             let index = crate::FrontmatterIndex::new().with_walk(WalkOptions {
                 errors,
+                symlinks: Symlinks::List,
                 ..crate::FrontmatterIndex::default_walk()
             });
             index
@@ -1688,7 +1707,10 @@ mod native {
         // as a note with nothing read.
         std::os::unix::fs::symlink(elsewhere.path(), d.path().join("assets")).unwrap();
         std::os::unix::fs::symlink(d.path().join("Gone.md"), d.path().join("Dangling.md")).unwrap();
-        let g = LinkGraph::new();
+        let g = LinkGraph::new().with_walk(WalkOptions {
+            symlinks: Symlinks::List,
+            ..LinkGraph::default_walk()
+        });
         g.refresh_now(&NativeVfs, &SystemClock, d.path());
         let swept = g.paths();
         assert!(swept.contains(&"assets".to_string()));

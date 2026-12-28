@@ -7,6 +7,7 @@
  */
 
 import { redactPatternProblem } from './redact-pattern.ts'
+import { type SecretRuleFile, secretRuleFinder, shannonEntropy } from './secret-rules.ts'
 
 /**
  * Text that has passed {@link Redactor.redact}. Only the redactor mints it, so
@@ -15,9 +16,9 @@ import { redactPatternProblem } from './redact-pattern.ts'
 export type Redacted = string & { readonly __brand: 'Redacted' }
 
 /**
- * How many matches each rule replaced, by rule id: a secretlint rule id
- * without its `@secretlint/secretlint-rule-` prefix, a built-in rule id (the
- * README lists them), `env:<NAME>` for an environment value, `custom:<id>` for
+ * How many matches each rule replaced, by rule id: a secret rule's id (most
+ * are betterleaks' ids), a built-in rule id (the README lists them),
+ * `env:<NAME>` for an environment value, `custom:<id>` for
  * an extra pattern, or `redactor-error` when a pass failed and the whole text
  * was replaced.
  */
@@ -40,7 +41,7 @@ export interface RedactorOptions {
    * can still backtrack badly, so keep custom patterns simple and bounded.
    */
   extraPatterns?: { id: string; regex: string }[]
-  /** Replaces secretlint, for a test that must reach the fail-closed path. */
+  /** Replaces the secret rules, for a test that must reach the fail-closed path. */
   lint?: (text: string) => Promise<readonly RedactionRange[]>
 }
 
@@ -98,77 +99,24 @@ const MAX_JSON_DEPTH = 64
 const ENV_MIN_LENGTH = 8
 /** What a text or a value becomes when redacting it failed. Internal, not exported from the package entry. */
 export const FAILED_CLOSED = '[REDACTED:redactor-error]'
-const SECRETLINT_PREFIX = '@secretlint/secretlint-rule-'
 const ENTROPY_MIN = 4.0
 /** An unterminated PEM block is redacted to its end, up to this many chars. */
 const PEM_OPEN_CAP = 16384
 
-type Lint = (text: string) => Promise<RedactionRange[]>
-
-let secretlint: Promise<Lint> | undefined
+let secretRules: Promise<(text: string) => RedactionRange[]> | undefined
 
 /**
- * secretlint, loaded on the first text that could hold a secret, so importing
- * this entry stays cheap. A load failure rejects, so that call fails closed, and
- * is forgotten, so the next call tries again.
+ * The secret rules, loaded on the first text, so importing this entry stays cheap. A load
+ * failure rejects, so that call fails closed, and is forgotten, so the next call tries again.
  */
-function loadSecretlint(): Promise<Lint> {
-  secretlint ??= Promise.all([
-    import('@secretlint/core'),
-    import('@secretlint/secretlint-rule-preset-recommend'),
-  ]).then(([{ lintSource }, { rules }]) => {
-    // The preset's rules one by one, as the preset itself registers them, minus its comment
-    // filter: a `secretlint-disable` comment in the text being logged must not switch a rule off.
-    const config = {
-      rules: rules
-        .filter((rule) => rule.meta.id !== LINT_COMMENT_FILTER)
-        .map((rule) => ({ id: rule.meta.id, rule })),
-    }
-    return async (text: string) => {
-      const result = await lintSource({
-        source: {
-          content: sameOffsets(text),
-          filePath: '/log.txt',
-          ext: '.txt',
-          contentType: 'text',
-        },
-        options: { config },
-      })
-      // Never read `message.message`: it echoes the secret.
-      return result.messages.map((m): RedactionRange => [
-        m.range[0],
-        m.range[1],
-        m.ruleId.replace(SECRETLINT_PREFIX, ''),
-      ])
-    }
+async function secretRuleRanges(text: string): Promise<RedactionRange[]> {
+  secretRules ??= import('./secret-rules.json', { with: { type: 'json' } }).then((file) =>
+    secretRuleFinder(file.default as SecretRuleFile),
+  )
+  secretRules.catch(() => {
+    secretRules = undefined
   })
-  secretlint.catch(() => {
-    secretlint = undefined
-  })
-  return secretlint
-}
-
-/** The preset's rule that obeys `secretlint-disable` comments. */
-export const LINT_COMMENT_FILTER = '@secretlint/secretlint-rule-filter-comments'
-
-/**
- * `text` with a leading byte-order mark turned into a space, so secretlint's ranges index the
- * original: secretlint drops the mark before it counts offsets.
- */
-function sameOffsets(text: string): string {
-  return text.startsWith('\uFEFF') ? ` ${text.slice(1)}` : text
-}
-
-/**
- * Whether secretlint can find anything in `text`. Every shape in its recommended preset is a
- * contiguous token of 16+ characters, a `://` connection string or a `-----BEGIN` block, so
- * short keys and prose of short words (most of a transcript line) skip the lint call.
- */
-const LINT_CANDIDATE = /\S{16}|:\/\/|-----/
-
-async function secretlintRanges(text: string): Promise<RedactionRange[]> {
-  if (!LINT_CANDIDATE.test(text)) return []
-  return (await loadSecretlint())(text)
+  return (await secretRules)(text)
 }
 
 /** A regex whose one capture group is the secret; the rest of the match is kept as context. */
@@ -205,8 +153,7 @@ const GROUP_RULES: GroupRule[] = [
     re: /(eyJ[A-Za-z0-9_-]{5,200}\.eyJ[A-Za-z0-9_-]{5,4000}\.[A-Za-z0-9_-]{5,600})/dg,
   },
   {
-    // Provider API keys the preset's strict shapes can miss (it also needs the
-    // AWS secret beside an access key id before it reports either).
+    // Provider API keys the secret rules' strict shapes can miss.
     id: 'provider-key',
     re: /\b(sk-(?:ant-|proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}\b)/dg,
   },
@@ -398,17 +345,6 @@ function looksLikeCode(v: string, referencesOnly = false): boolean {
       !/\d/.test(v) &&
       CODE_RECEIVERS.has(v.slice(0, v.indexOf('.')).toLowerCase()))
   )
-}
-
-function shannonEntropy(s: string): number {
-  const freq = new Map<string, number>()
-  for (const ch of s) freq.set(ch, (freq.get(ch) ?? 0) + 1)
-  let h = 0
-  for (const n of freq.values()) {
-    const p = n / s.length
-    h -= p * Math.log2(p)
-  }
-  return h
 }
 
 function groupRanges(text: string, rule: GroupRule): RedactionRange[] {
@@ -710,7 +646,7 @@ export function mergeRedactions(into: Redactions, from: Readonly<Redactions>): v
  */
 export function createRedactor(opts: RedactorOptions = {}): Redactor {
   const envValues = secretEnvValues(opts.env ?? process.env, opts.envNames ?? [])
-  const lint = opts.lint ?? secretlintRanges
+  const lint = opts.lint ?? secretRuleRanges
   const custom = (opts.extraPatterns ?? []).map(({ id, regex }) => {
     const problem = redactPatternProblem(regex)
     if (problem !== null) throw new Error(`invalid redaction pattern '${id}': ${problem}`)

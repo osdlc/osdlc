@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::error::VfsError;
+#[cfg(feature = "native")]
+use crate::native;
 use crate::write_if::{
-    Expect, Step, WriteIfGuarantee, WriteOutcome, check, etag, write_if_by_check,
+    CheckedOutcome, Expect, Step, WriteIfGuarantee, WriteOutcome, check, etag, write_if_by_check,
 };
 
 /// One entry in a directory listing. Deliberately the minimum a walk needs:
@@ -220,8 +222,66 @@ pub trait Vfs {
         expect: Expect<'_>,
     ) -> Result<WriteOutcome, VfsError>;
 
-    /// How this backend keeps [`Vfs::write_if`]'s promise.
+    /// How this backend keeps [`Vfs::write_if`]'s promise: the least it gives
+    /// anywhere. [`Vfs::write_if_guarantee_at`] answers for one directory.
     fn write_if_guarantee(&self) -> WriteIfGuarantee;
+
+    /// How this backend keeps the promise of [`Vfs::write_if`],
+    /// [`Vfs::remove_if`] and [`Vfs::rename_if`] for the files in `dir`. On
+    /// disks it depends on the filesystem.
+    ///
+    /// The default is [`Vfs::write_if_guarantee`]. [`NativeVfs`] tries it out
+    /// with two small temp files in `dir`, so ask once and keep the answer.
+    ///
+    /// # Errors
+    ///
+    /// When `dir` cannot be written to.
+    fn write_if_guarantee_at(&self, dir: &Path) -> Result<WriteIfGuarantee, VfsError> {
+        let _ = dir;
+        Ok(self.write_if_guarantee())
+    }
+
+    /// Removes the file at `path` only if its etag is `expected` (see
+    /// [`etag`]). A different file, or none, is a
+    /// [`CheckedOutcome::Conflict`] and stays.
+    ///
+    /// The default reads, checks, then calls [`Vfs::remove`], so a write in
+    /// between is lost with the file. [`MemVfs`] and [`NativeVfs`] do better.
+    ///
+    /// # Errors
+    ///
+    /// An unreadable file or a directory is an error, never taken for an
+    /// absent file; so is a failed removal.
+    fn remove_if(&self, path: &Path, expected: &str) -> Result<CheckedOutcome, VfsError> {
+        match checked(self.read_file(path), expected)? {
+            CheckedOutcome::Done => self.remove(path).map(|()| CheckedOutcome::Done),
+            conflict => Ok(conflict),
+        }
+    }
+
+    /// Renames the file at `from` to `to` only if its etag is `expected` (see
+    /// [`etag`]). A different file, or none, is a
+    /// [`CheckedOutcome::Conflict`] and stays. For `to`, the rules are those of
+    /// [`Vfs::rename`]: it must be free, and its parent must exist.
+    ///
+    /// The default reads, checks, then calls [`Vfs::rename`], so what is
+    /// renamed can be a newer file. [`MemVfs`] and [`NativeVfs`] do better.
+    ///
+    /// # Errors
+    ///
+    /// An unreadable file or a directory at `from`; an occupied `to`, or one
+    /// without a parent.
+    fn rename_if(
+        &self,
+        from: &Path,
+        to: &Path,
+        expected: &str,
+    ) -> Result<CheckedOutcome, VfsError> {
+        match checked(self.read_file(from), expected)? {
+            CheckedOutcome::Done => self.rename(from, to).map(|()| CheckedOutcome::Done),
+            conflict => Ok(conflict),
+        }
+    }
 
     /// Is this path itself a symlink — the link, not what it points at?
     ///
@@ -304,6 +364,31 @@ pub trait Vfs {
 pub struct NativeVfs;
 
 #[cfg(feature = "native")]
+impl NativeVfs {
+    /// [`Vfs::write_file`], flushed to the drive like [`Vfs::write_if`], so the
+    /// new bytes survive a power cut. A blind write: it replaces whatever is
+    /// there.
+    ///
+    /// `mode` is the exact Unix permission bits of the file, whatever the umask
+    /// and the old file's mode. Only the `0o777` bits are used. `None` keeps the
+    /// old file's bits, or gives a new file the platform default. Ignored off
+    /// Unix.
+    ///
+    /// # Errors
+    ///
+    /// The parent directory does not exist, or a step of the write failed. The
+    /// file at `path` is then as it was.
+    pub fn write_durable(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        mode: Option<u32>,
+    ) -> Result<(), VfsError> {
+        crate::atomic::replace(path, bytes, true, mode).map_err(|e| VfsError::io(path, e))
+    }
+}
+
+#[cfg(feature = "native")]
 impl Vfs for NativeVfs {
     fn metadata(&self, path: &Path) -> Result<Metadata, VfsError> {
         let meta = std::fs::symlink_metadata(path).map_err(|e| VfsError::io(path, e))?;
@@ -349,11 +434,33 @@ impl Vfs for NativeVfs {
     /// The file's mode is kept. A symlink at `path` is replaced by a regular
     /// file, not written through.
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
-        crate::atomic::replace(path, bytes, false).map_err(|e| VfsError::io(path, e))
+        crate::atomic::replace(path, bytes, false, None).map_err(|e| VfsError::io(path, e))
     }
 
-    /// Read, check, then [`NativeVfs::write_file`]'s temp file and rename,
-    /// with the temp file and the directory flushed to the drive, so the new
+    /// Read, check, then swap a temp file with the file at `path` and check
+    /// what came out. Linux and macOS swap in one step. On Windows nothing is
+    /// at `path` for a moment. A write by another program in between comes out there, is
+    /// swapped back, and is a [`WriteOutcome::Conflict`]. For the moment that
+    /// takes, other programs see the new bytes.
+    ///
+    /// The file that came out is read once more before it is deleted, because a
+    /// program that still has it open can write to it. A write that program
+    /// makes after that is lost, as it is with any save by replacement.
+    ///
+    /// Programs that write through this crate take turns, by a lock on the
+    /// directory that they hold for the swap and the check. On Windows only the
+    /// writers of one process do.
+    ///
+    /// Two writes by other programs in the same moment can leave a text that
+    /// has no place to go back to. That is an error, and [`VfsError::kept`]
+    /// names the file that text is in. A crash in the same moment can leave the
+    /// other program's text in a `.vfs-seam-*.tmp` file beside `path`.
+    ///
+    /// Not every disk can swap ([`Vfs::write_if_guarantee_at`]). On one that
+    /// cannot, this renames over the target right after a second check.
+    /// [`Expect::Any`] always renames.
+    ///
+    /// The temp file and the directory are flushed to the drive, so the new
     /// bytes survive a power cut.
     ///
     /// The check reads through a symlink at `path`, and the write replaces the
@@ -364,20 +471,38 @@ impl Vfs for NativeVfs {
         bytes: &[u8],
         expect: Expect<'_>,
     ) -> Result<WriteOutcome, VfsError> {
-        let current = crate::write_if::read_current(self, path)?;
-        match check(current.as_deref(), bytes, expect) {
-            Step::Done(outcome) => Ok(outcome),
-            Step::Write => {
-                crate::atomic::replace(path, bytes, true).map_err(|e| VfsError::io(path, e))?;
-                Ok(WriteOutcome::Written { etag: etag(bytes) })
-            }
-        }
+        native::write_if(&native::Disk, path, bytes, expect)
     }
 
-    /// Another process can write between the check and the rename; the
-    /// rename itself is atomic.
+    /// The least any disk gives: [`WriteIfGuarantee::CheckThenReplace`].
     fn write_if_guarantee(&self) -> WriteIfGuarantee {
         WriteIfGuarantee::CheckThenReplace
+    }
+
+    /// [`WriteIfGuarantee::SwapThenCheck`] where a swap works: the usual disks
+    /// of Linux, macOS (APFS) and Windows (NTFS). A network drive, a FAT disk
+    /// or a path longer than Windows' 260 characters often cannot.
+    fn write_if_guarantee_at(&self, dir: &Path) -> Result<WriteIfGuarantee, VfsError> {
+        native::guarantee_at(&native::Disk, dir)
+    }
+
+    /// Moves the file out of the way, reads it there, and deletes it only when
+    /// it is still the expected one. Otherwise it goes back. [`VfsError::kept`]
+    /// names it when a new file has taken its place meanwhile.
+    fn remove_if(&self, path: &Path, expected: &str) -> Result<CheckedOutcome, VfsError> {
+        native::remove_if(&native::Disk, path, expected)
+    }
+
+    /// Renames, reads the file at its new name, and renames it back when it is
+    /// not the expected one. [`VfsError::kept`] names it when a new file has
+    /// taken the old name meanwhile.
+    fn rename_if(
+        &self,
+        from: &Path,
+        to: &Path,
+        expected: &str,
+    ) -> Result<CheckedOutcome, VfsError> {
+        native::rename_if(&native::Disk, from, to, expected, || occupied(to))
     }
 
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
@@ -428,21 +553,17 @@ impl Vfs for NativeVfs {
         // `NotFound` from the rename below can only be `to`'s parent.
         std::fs::symlink_metadata(from).map_err(|e| VfsError::io(from, e))?;
         // The occupied-destination refusal is the contract's, not the
-        // platform's: `std::fs::rename` would replace a file here.
-        // `symlink_metadata`, so
-        // a destination that is a link counts as occupied — the link, not its
+        // platform's: `std::fs::rename` would replace a file here. A
+        // destination that is a link counts as occupied: the link, not its
         // target, is what a rename onto it would clobber.
-        if let Ok(meta) = std::fs::symlink_metadata(to) {
-            let what = if meta.is_dir() {
-                "a directory"
-            } else {
-                "a file"
-            };
-            return Err(in_the_way(to, what));
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(occupied(to));
         }
-        std::fs::rename(from, to).map_err(|e| {
-            let missing_parent = e.kind() == io::ErrorKind::NotFound;
-            VfsError::io(if missing_parent { to } else { from }, e)
+        native::move_new(&native::Disk, from, to).map_err(|e| match e.kind() {
+            // It appeared since the look above.
+            io::ErrorKind::AlreadyExists => occupied(to),
+            io::ErrorKind::NotFound => VfsError::io(to, e),
+            _ => VfsError::io(from, e),
         })
     }
 
@@ -539,6 +660,15 @@ impl Tree {
     fn is_dir(&self, path: &Path) -> bool {
         always_there(path) || self.dirs.contains(path)
     }
+
+    fn read(&self, path: &Path) -> Result<Vec<u8>, VfsError> {
+        let path = normalize(path);
+        match self.files.get(&path) {
+            Some(file) => Ok(file.bytes.clone()),
+            None if self.is_dir(&path) => Err(is_a_directory(&path)),
+            None => Err(missing(&path)),
+        }
+    }
 }
 
 impl MemVfs {
@@ -616,6 +746,80 @@ impl MemVfs {
         );
         Ok(())
     }
+
+    fn rename_locked(inner: &mut Tree, from: &Path, to: &Path) -> Result<(), VfsError> {
+        let from = normalize(from);
+        let to = normalize(to);
+        if always_there(&from) {
+            return Err(stays(&from));
+        }
+
+        let moving_file = inner.files.contains_key(&from);
+        if !moving_file && !inner.is_dir(&from) {
+            return Err(missing(&from));
+        }
+        if inner.files.contains_key(&to) {
+            return Err(in_the_way(&to, "a file"));
+        }
+        if inner.is_dir(&to) {
+            return Err(in_the_way(&to, "a directory"));
+        }
+        match to.parent() {
+            Some(parent) if inner.is_dir(parent) => {}
+            _ => return Err(missing(&to)),
+        }
+
+        if moving_file {
+            let file = inner.files.remove(&from).expect("presence checked above");
+            // Moved whole, mode and all — a rename never touches content.
+            inner.files.insert(to, file);
+            return Ok(());
+        }
+
+        // A directory into its own subtree has nowhere coherent to land; the
+        // real filesystems refuse it (EINVAL) and so does this one.
+        if to.starts_with(&from) {
+            return Err(into_itself(&from));
+        }
+        let relocate = |path: &Path| to.join(path.strip_prefix(&from).expect("prefix-filtered"));
+        let dirs: Vec<PathBuf> = inner
+            .dirs
+            .iter()
+            .filter(|d| d.starts_with(&from))
+            .cloned()
+            .collect();
+        for dir in dirs {
+            inner.dirs.remove(&dir);
+            inner.dirs.insert(relocate(&dir));
+        }
+        let files: Vec<PathBuf> = inner
+            .files
+            .keys()
+            .filter(|f| f.starts_with(&from))
+            .cloned()
+            .collect();
+        for file in files {
+            let value = inner.files.remove(&file).expect("listed above");
+            inner.files.insert(relocate(&file), value);
+        }
+        Ok(())
+    }
+
+    fn remove_locked(inner: &mut Tree, path: &Path) -> Result<(), VfsError> {
+        let path = normalize(path);
+        if always_there(&path) {
+            return Err(stays(&path));
+        }
+        if inner.files.remove(&path).is_some() {
+            return Ok(());
+        }
+        if !inner.is_dir(&path) {
+            return Err(missing(&path));
+        }
+        inner.dirs.retain(|d| !d.starts_with(&path));
+        inner.files.retain(|f, _| !f.starts_with(&path));
+        Ok(())
+    }
 }
 
 impl Vfs for MemVfs {
@@ -636,13 +840,7 @@ impl Vfs for MemVfs {
     }
 
     fn read_file(&self, path: &Path) -> Result<Vec<u8>, VfsError> {
-        let path = normalize(path);
-        let inner = self.tree();
-        match inner.files.get(&path) {
-            Some(file) => Ok(file.bytes.clone()),
-            None if inner.is_dir(&path) => Err(is_a_directory(&path)),
-            None => Err(missing(&path)),
-        }
+        self.tree().read(path)
     }
 
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
@@ -748,79 +946,36 @@ impl Vfs for MemVfs {
     }
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
-        let from = normalize(from);
-        let to = normalize(to);
-        if always_there(&from) {
-            return Err(stays(&from));
-        }
-        let mut inner = self.tree();
-
-        let moving_file = inner.files.contains_key(&from);
-        if !moving_file && !inner.is_dir(&from) {
-            return Err(missing(&from));
-        }
-        if inner.files.contains_key(&to) {
-            return Err(in_the_way(&to, "a file"));
-        }
-        if inner.is_dir(&to) {
-            return Err(in_the_way(&to, "a directory"));
-        }
-        match to.parent() {
-            Some(parent) if inner.is_dir(parent) => {}
-            _ => return Err(missing(&to)),
-        }
-
-        if moving_file {
-            let file = inner.files.remove(&from).expect("presence checked above");
-            // Moved whole, mode and all — a rename never touches content.
-            inner.files.insert(to, file);
-            return Ok(());
-        }
-
-        // A directory into its own subtree has nowhere coherent to land; the
-        // real filesystems refuse it (EINVAL) and so does this one.
-        if to.starts_with(&from) {
-            return Err(into_itself(&from));
-        }
-        let relocate = |path: &Path| to.join(path.strip_prefix(&from).expect("prefix-filtered"));
-        let dirs: Vec<PathBuf> = inner
-            .dirs
-            .iter()
-            .filter(|d| d.starts_with(&from))
-            .cloned()
-            .collect();
-        for dir in dirs {
-            inner.dirs.remove(&dir);
-            inner.dirs.insert(relocate(&dir));
-        }
-        let files: Vec<PathBuf> = inner
-            .files
-            .keys()
-            .filter(|f| f.starts_with(&from))
-            .cloned()
-            .collect();
-        for file in files {
-            let value = inner.files.remove(&file).expect("listed above");
-            inner.files.insert(relocate(&file), value);
-        }
-        Ok(())
+        Self::rename_locked(&mut self.tree(), from, to)
     }
 
     fn remove(&self, path: &Path) -> Result<(), VfsError> {
-        let path = normalize(path);
-        if always_there(&path) {
-            return Err(stays(&path));
-        }
+        Self::remove_locked(&mut self.tree(), path)
+    }
+
+    /// The check and the removal under one lock.
+    fn remove_if(&self, path: &Path, expected: &str) -> Result<CheckedOutcome, VfsError> {
         let mut inner = self.tree();
-        if inner.files.remove(&path).is_some() {
-            return Ok(());
+        let outcome = checked(inner.read(path), expected)?;
+        if outcome == CheckedOutcome::Done {
+            Self::remove_locked(&mut inner, path)?;
         }
-        if !inner.is_dir(&path) {
-            return Err(missing(&path));
+        Ok(outcome)
+    }
+
+    /// The check and the rename under one lock.
+    fn rename_if(
+        &self,
+        from: &Path,
+        to: &Path,
+        expected: &str,
+    ) -> Result<CheckedOutcome, VfsError> {
+        let mut inner = self.tree();
+        let outcome = checked(inner.read(from), expected)?;
+        if outcome == CheckedOutcome::Done {
+            Self::rename_locked(&mut inner, from, to)?;
         }
-        inner.dirs.retain(|d| !d.starts_with(&path));
-        inner.files.retain(|f, _| !f.starts_with(&path));
-        Ok(())
+        Ok(outcome)
     }
 }
 
@@ -1469,6 +1624,28 @@ fn missing(path: &Path) -> VfsError {
         path,
         io::Error::new(io::ErrorKind::NotFound, "no such file or directory"),
     )
+}
+
+/// The refusal of a rename onto a taken name on a disk.
+#[cfg(feature = "native")]
+fn occupied(to: &Path) -> VfsError {
+    let is_dir = std::fs::symlink_metadata(to).is_ok_and(|m| m.is_dir());
+    in_the_way(to, if is_dir { "a directory" } else { "a file" })
+}
+
+/// The check of [`Vfs::remove_if`] and [`Vfs::rename_if`] on what was read at
+/// the path: `Done` is go ahead.
+fn checked(read: Result<Vec<u8>, VfsError>, expected: &str) -> Result<CheckedOutcome, VfsError> {
+    let current = match read {
+        Ok(bytes) => Some(etag(&bytes)),
+        Err(e) if e.is_not_found() => None,
+        Err(e) => return Err(e),
+    };
+    Ok(if current.as_deref() == Some(expected) {
+        CheckedOutcome::Done
+    } else {
+        CheckedOutcome::Conflict { current }
+    })
 }
 
 fn in_the_way(path: &Path, what: &str) -> VfsError {
@@ -2254,6 +2431,82 @@ mod tests {
         assert_eq!((b.len, b.modified_ns), (6, None));
         preview.remove(Path::new("/v/a.md")).unwrap();
         assert!(preview.metadata(Path::new("/v/a.md")).is_err());
+    }
+
+    fn checked_edits_contract(vfs: &dyn Vfs, base: &Path) {
+        let (a, b) = (base.join("a.md"), base.join("b.md"));
+        let tag = etag(b"one");
+        let conflict = |current: Option<&[u8]>| CheckedOutcome::Conflict {
+            current: current.map(etag),
+        };
+        // Nothing there.
+        assert_eq!(vfs.remove_if(&a, &tag).unwrap(), conflict(None));
+        assert_eq!(vfs.rename_if(&a, &b, &tag).unwrap(), conflict(None));
+
+        // Not the file that was read.
+        vfs.write_file(&a, b"two").unwrap();
+        assert_eq!(vfs.remove_if(&a, &tag).unwrap(), conflict(Some(b"two")));
+        assert_eq!(vfs.rename_if(&a, &b, &tag).unwrap(), conflict(Some(b"two")));
+        assert_eq!(vfs.read_file(&a).unwrap(), b"two");
+        assert!(!vfs.exists(&b));
+
+        // The one that was read, to a taken name, a missing folder, a free name.
+        vfs.write_file(&a, b"one").unwrap();
+        vfs.write_file(&b, b"theirs").unwrap();
+        let err = vfs.rename_if(&a, &b, &tag).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(err.path(), b);
+        let nowhere = base.join("no/b.md");
+        assert!(
+            vfs.rename_if(&a, &nowhere, &tag)
+                .unwrap_err()
+                .is_not_found()
+        );
+        assert_eq!(vfs.read_file(&a).unwrap(), b"one");
+        assert_eq!(vfs.read_file(&b).unwrap(), b"theirs");
+        vfs.remove(&b).unwrap();
+        assert_eq!(vfs.rename_if(&a, &b, &tag).unwrap(), CheckedOutcome::Done);
+        assert_eq!(names(vfs, base), ["b.md"]);
+        assert_eq!(vfs.remove_if(&b, &tag).unwrap(), CheckedOutcome::Done);
+        assert!(names(vfs, base).is_empty());
+
+        // A folder is no file.
+        vfs.create_dir_all(&a).unwrap();
+        vfs.remove_if(&a, &tag).unwrap_err();
+        vfs.rename_if(&a, &b, &tag).unwrap_err();
+        assert!(vfs.metadata(&a).unwrap().is_dir);
+    }
+
+    #[test]
+    fn checked_edits_on_every_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        checked_edits_contract(&NativeVfs, dir.path());
+
+        let mem = MemVfs::new();
+        mem.create_dir_all(Path::new("/v")).unwrap();
+        checked_edits_contract(&PreviewVfs::over(&mem), Path::new("/v"));
+        assert!(names(&mem, Path::new("/v")).is_empty());
+        checked_edits_contract(&mem, Path::new("/v"));
+        assert_eq!(
+            mem.write_if_guarantee_at(Path::new("/v")).unwrap(),
+            WriteIfGuarantee::Atomic
+        );
+    }
+
+    #[test]
+    fn a_durable_write_replaces_what_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.md");
+        NativeVfs.write_durable(&path, b"one", None).unwrap();
+        NativeVfs.write_durable(&path, b"two", Some(0o600)).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert_eq!(names(&NativeVfs, dir.path()), ["a.md"]);
     }
 
     /// The compare-and-swap rules every backend owes callers.

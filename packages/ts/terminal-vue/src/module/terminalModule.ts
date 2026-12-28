@@ -91,12 +91,13 @@ export interface TerminalFrameHost {
     select(id: string): void
     toggle(): void
   } | null
-  /** The commands live in this window, in registration order. */
-  commands(): readonly HostCommand[]
-  /** Evaluate a `when` clause against the context keys, with `overrides` laid over them. */
-  holds(when: string, overrides: Record<string, boolean>): boolean
+  /**
+   * The command this press runs in the frame, by the selection its own
+   * dispatcher uses, with `context` laid over the context keys. Undefined for
+   * none.
+   */
+  pickCommand(event: KeyboardEvent, context: Record<string, boolean>): HostCommand | undefined
   mac(): boolean
-  matches(event: KeyboardEvent, chord: string): boolean
   /** Names this window for the stored layout. */
   windowKey(): string
   /**
@@ -187,7 +188,7 @@ export interface TerminalModuleContext {
     id: string
     title: string
     run: () => void | Promise<void>
-    keybinding?: string
+    keybinding?: string | readonly string[] | { mac?: string | readonly string[]; default?: string }
     when?: string
   }): () => void
   registerContextKey(key: string, initial: boolean): { set(value: boolean): void }
@@ -220,6 +221,8 @@ export interface TerminalModuleContext {
       label: string
       order?: number
       keybinding?: string
+      /** The frame command whose chord the row shows. */
+      command?: string
       when?(subject: unknown): boolean
       run(subject: unknown): void | Promise<void>
     }>,
@@ -437,18 +440,11 @@ export function createTerminalModule(options: TerminalModuleOptions): TerminalMo
 
 /** The xterm key handler for this module: the skip-shell policy against this window's commands. */
 function keyHandlerFor(controller: TerminalController, host: TerminalFrameHost) {
-  return createKeyHandler({
-    commands: () => host.commands(),
-    config: () => controller.settings.get(),
-    matches: (event, chord) => host.matches(event, chord),
+  return createKeyHandler<HostCommand>({
     // The key handler only runs for a focused terminal.
-    holds: (when) => host.holds(when, { terminalFocus: true, inputFocus: true }),
-    run: (id) => {
-      const commands = host.commands()
-      for (let i = commands.length - 1; i >= 0; i--) {
-        if (commands[i]!.id === id) return void commands[i]!.run('keybinding')
-      }
-    },
+    pick: (event) => host.pickCommand(event, { terminalFocus: true, inputFocus: true }),
+    config: () => controller.settings.get(),
+    run: (command) => void command.run('keybinding'),
     mac: () => host.mac(),
     hasSelection: () => controller.activeView()?.term.hasSelection() ?? false,
     perform: (action) => perform(controller, action),
@@ -576,6 +572,7 @@ function tabMenuItems(controller: TerminalController, strip: TabStrip) {
       id: 'terminalTab.moveLeft',
       label: 'Move left',
       keybinding: 'mod+shift+left',
+      command: 'shell.moveTabLeft',
       order: 30,
       when: (subject: unknown) => strip.stepFor(tabOf(subject), -1) !== null,
       run: moveBy(-1),
@@ -584,6 +581,7 @@ function tabMenuItems(controller: TerminalController, strip: TabStrip) {
       id: 'terminalTab.moveRight',
       label: 'Move right',
       keybinding: 'mod+shift+right',
+      command: 'shell.moveTabRight',
       order: 40,
       when: (subject: unknown) => strip.stepFor(tabOf(subject), 1) !== null,
       run: moveBy(1),
@@ -634,10 +632,9 @@ function terminalCommands(
 ) {
   const inTerminal = 'terminalFocus'
   const detach = tabDetach(controller, host)
+  const focusActive = () => controller.activeView()?.focus()
   // Off macOS `mod` is ctrl, whose chords are the shell's readline keys, so some
   // defaults differ there. See the README's platform table.
-  const mac = host.mac()
-  const focusActive = () => controller.activeView()?.focus()
   return [
     {
       id: 'terminal.toggle',
@@ -673,18 +670,19 @@ function terminalCommands(
     {
       id: 'terminal.split',
       title: 'Terminal: Split Terminal Right',
-      // cmd+d on macOS, as in iTerm2, Ghostty and Warp. Shift turns `5` into `%`
-      // in `KeyboardEvent.key`, which is what a chord matches.
-      keybinding: mac ? 'mod+d' : 'ctrl+shift+%',
+      // cmd+d on macOS, as in iTerm2, Ghostty and Warp, and cmd+\ as in VS Code.
+      // Shift turns `5` into `%` in `KeyboardEvent.key`, which is what a chord matches.
+      keybinding: { mac: ['mod+d', 'mod+\\'], default: 'ctrl+shift+%' },
       when: inTerminal,
       run: async () => void (await controller.split('right', splitIn())),
     },
     {
       id: 'terminal.splitDown',
       title: 'Terminal: Split Terminal Down',
-      // cmd+shift+d on macOS, as in iTerm2, Ghostty and Warp. Off macOS it has no
-      // chord, like VS Code: ctrl+shift+d is still ctrl+d (EOF) to the shell.
-      ...(mac ? { keybinding: 'mod+shift+d' } : {}),
+      // cmd+shift+d on macOS, as in iTerm2, Ghostty and Warp, and cmd+shift+\ as in
+      // VS Code. Off macOS it has no chord, like VS Code: ctrl+shift+d is still
+      // ctrl+d (EOF) to the shell.
+      keybinding: { mac: ['mod+shift+d', 'mod+shift+|'] },
       when: inTerminal,
       run: async () => void (await controller.split('down', splitIn())),
     },
@@ -727,7 +725,7 @@ function terminalCommands(
       id: 'terminal.clear',
       title: 'Terminal: Clear',
       // macOS only: elsewhere ctrl+k belongs to the shell (kill-line).
-      ...(mac ? { keybinding: 'mod+k' } : {}),
+      keybinding: { mac: 'mod+k' },
       // Names `inputFocus` so the window dispatcher runs it from xterm's textarea,
       // and beats `shell.commandPalette` on the shared chord.
       when: 'terminalFocus && inputFocus',

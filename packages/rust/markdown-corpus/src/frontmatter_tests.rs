@@ -5,6 +5,8 @@ use yaml_splice::Value;
 
 use super::*;
 use crate::Errors;
+#[cfg(all(unix, feature = "native"))]
+use crate::Symlinks;
 use crate::links::hooks::{mid_apply, mid_sweep};
 
 const V: &str = "/v";
@@ -900,6 +902,52 @@ mod native {
         assert_eq!(status(&index, "Notes/b.md").as_deref(), Some("the second"));
     }
 
+    /// The default walk never reads through a link that leads out, whether a
+    /// sweep or an apply meets it, and takes one that leads to a note inside.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_out_of_the_corpus_is_not_read() {
+        use std::os::unix::fs::symlink;
+        let d = tempfile::tempdir().unwrap();
+        let v = d.path().join("vault");
+        write(d.path(), "private.md", "---\nstatus: secret\n---\n");
+        write(&v, "Notes/a.md", "---\nstatus: draft\n---\n");
+        let link = v.join("Notes/link.md");
+        let point_at = |target: &str| {
+            let _ = std::fs::remove_file(&link);
+            symlink(target, &link).unwrap();
+        };
+        let index = FrontmatterIndex::new();
+        let seen = || status(&index, "Notes/link.md");
+
+        point_at("../../private.md");
+        index.refresh_now(&NativeVfs, &SystemClock, &v);
+        assert_eq!((index.len(), seen()), (1, None));
+
+        point_at("a.md");
+        index.apply_change(&NativeVfs, &v, "Notes/link.md");
+        assert_eq!(seen().as_deref(), Some("draft"));
+
+        // Pointed out again: the cached note goes, by an apply or a sweep.
+        point_at("../../private.md");
+        index.apply_change(&NativeVfs, &v, "Notes/link.md");
+        assert_eq!((index.len(), seen()), (1, None));
+        point_at("a.md");
+        index.refresh_now(&NativeVfs, &SystemClock, &v);
+        assert_eq!(seen().as_deref(), Some("draft"));
+        point_at("../../private.md");
+        index.refresh_now(&NativeVfs, &SystemClock, &v);
+        assert_eq!((index.len(), seen()), (1, None));
+
+        // A link whose target arrives later is taken by the next sweep.
+        point_at("later.md");
+        index.refresh_now(&NativeVfs, &SystemClock, &v);
+        assert_eq!(index.len(), 1);
+        write(&v, "Notes/later.md", "---\nstatus: final\n---\n");
+        index.refresh_now(&NativeVfs, &SystemClock, &v);
+        assert_eq!(seen().as_deref(), Some("final"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_dangling_symlink_is_retried_until_its_target_arrives() {
@@ -910,7 +958,10 @@ mod native {
             d.path().join("Notes/dangling.md"),
         )
         .unwrap();
-        let index = FrontmatterIndex::new();
+        let index = FrontmatterIndex::new().with_walk(WalkOptions {
+            symlinks: Symlinks::List,
+            ..FrontmatterIndex::default_walk()
+        });
         assert_eq!(index.refresh(&NativeVfs, &SystemClock, d.path()).added, 2);
         // Read again, and still unreadable, so unchanged.
         let second = index.refresh_now(&NativeVfs, &SystemClock, d.path());
@@ -938,7 +989,10 @@ mod native {
             d.path().join("Notes/dangling.md"),
         )
         .unwrap();
-        let index = FrontmatterIndex::new();
+        let index = FrontmatterIndex::new().with_walk(WalkOptions {
+            symlinks: Symlinks::List,
+            ..FrontmatterIndex::default_walk()
+        });
         index.refresh(&NativeVfs, &SystemClock, d.path());
         assert!(index.get("Notes/dangling.md").is_some());
         index.apply_change(&NativeVfs, d.path(), "Notes/dangling.md");

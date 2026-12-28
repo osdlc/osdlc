@@ -15,6 +15,7 @@
 // `useEditorSettings()`.
 import { z } from 'zod'
 import { EDITOR_SETTINGS_NAMESPACE } from '../composables/useEditorSettings'
+import { KEYBINDINGS_SECTION_ID } from '../composables/useKeybindingOverrides'
 import {
   shellNotifyLabels,
   shellNotifyRequires,
@@ -74,6 +75,15 @@ export default defineNuxtPlugin(() => {
     icon: 'i-lucide-toggle-left',
     order: 30,
     component: defineAsyncComponent(() => import('../components/SettingsEffectsSection.vue')),
+  })
+
+  registerSettings({
+    id: KEYBINDINGS_SECTION_ID,
+    title: 'Keyboard shortcuts',
+    description: 'See and change the shortcut of every command.',
+    icon: 'i-lucide-command',
+    order: 35,
+    component: defineAsyncComponent(() => import('../components/SettingsKeybindingsSection.vue')),
   })
 
   registerSettings({

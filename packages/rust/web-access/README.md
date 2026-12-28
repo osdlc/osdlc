@@ -39,9 +39,9 @@ tool's browser view. The crate has no dependency on any desktop framework.
 
 ## When not to use it
 
-- **On an untrusted network.** The token travels over plain HTTP, so anyone who
-  can read the traffic can take it. Put the app behind TLS or a VPN, or do not
-  share it.
+- **On an untrusted network, without TLS.** By default the token travels over
+  plain HTTP, so anyone who can read the traffic can take it. See
+  [HTTPS](#https), or do not share the app there.
 - **Behind a reverse proxy on the same machine.** The access context comes from
   the peer address, so every proxied request looks local. A TLS proxy on
   another machine is supported: see [Behind a TLS proxy](#behind-a-tls-proxy).
@@ -73,6 +73,10 @@ cargo add web-access
 ```
 
 The guard and the server run on Tokio, through axum.
+
+One feature, off by default: `tls` lets `serve` speak HTTPS with your
+certificate (see [HTTPS](#https)). It brings in rustls with aws-lc-rs, which
+compiles C code.
 
 ## Quick start
 
@@ -149,7 +153,9 @@ Every request, whatever its method, passes these checks in order:
    does not replace it.
 6. Otherwise the `web_access_<port>` cookie, the `web_access_admin_<port>`
    cookie or the `x-web-access-token` header must hold one of the tokens, else
-   401. If they hold different tokens, the highest grant wins.
+   401. If they hold different tokens, the highest grant wins. An address that
+   keeps presenting wrong tokens gets 429 instead (see
+   [Wrong tokens](#wrong-tokens)).
 7. A `read` grant may not use a method other than `GET`, `HEAD` or `OPTIONS`,
    or open a WebSocket, else 403 `{"error":"read_only"}`, unless a read-safe
    rule names the route.
@@ -183,6 +189,59 @@ Every response carries `Referrer-Policy: no-referrer` and
 origins, and an admin link refused off a public name, can be reported to a
 callback (`GuardState::with_on_denied`), at most 30 a minute.
 
+## Paired devices
+
+Share links hand every device the same token. With `SharingRuntime`, a device
+can have a token of its own, so you can cut off one and leave the rest:
+
+```rust
+use web_access::{Grant, RuntimeError, SharingRuntime};
+
+async fn pair_then_revoke(runtime: &SharingRuntime) -> Result<(), RuntimeError> {
+    let (device, token) = runtime.pair_device("iPad", Grant::Full).await?;
+    // Hand `token` to the device in a cookie or a header. It is not shown again.
+    let _ = token;
+
+    for d in runtime.devices()? {
+        println!("{} (paired {}, last seen {:?})", d.name, d.paired_at, d.last_seen);
+    }
+    runtime.revoke_device(&device.id).await?;
+    Ok(())
+}
+```
+
+- `web-access-devices.json` in the token directory holds each token's SHA-256,
+  never the token.
+- Revoking closes the device's open connections at once. Its next request gets
+  401. Nothing restarts.
+- The guard refuses a device's token in a `?token=` link, so it is never in a
+  URL.
+- Rotating a shared token does not sign paired devices out. Turning admin off
+  forgets every device paired with the `admin` grant.
+- A damaged file is an error that names it, and the server does not start.
+  Delete the file to forget every device.
+
+The crate has no pairing page or pairing code yet: your app decides how a
+device asks to be paired.
+
+## Wrong tokens
+
+An address may present ten wrong tokens in a minute. After that, a wrong token
+from it is answered with `429 too many wrong tokens` and a `Retry-After` header.
+The first wait is 30 seconds. Each later one is twice as long, up to 15
+minutes, and an hour without a wrong token clears the count.
+
+- Loopback is counted like any other address. IPv6 addresses are counted per
+  /64.
+- A valid token always passes, from a limited address too. Devices can share an
+  address, for example behind a proxy, so one device's failures must not lock
+  out another. This is safe because a token is too long to guess.
+- A request with no token is a plain 401 and is not counted.
+- Wrong tokens refused with 429 are not reported to `on_denied`, so one address
+  cannot use up the 30 reports a minute.
+
+There is nothing to turn on, and no setting for the numbers.
+
 ## Grants and contexts
 
 - `read` may look but not change anything; `full` may do what the context
@@ -197,6 +256,53 @@ callback (`GuardState::with_on_denied`), at most 30 a minute.
   `HostPolicy` with a route table and an `allows` function, and install
   `host_policy_layer` inside the guard.
 
+## HTTPS
+
+There are two ways to keep the token and the traffic from being read on the
+network.
+
+**A tunnel that ends TLS.** The app stays on loopback and needs no certificate.
+With [Tailscale Serve](https://tailscale.com/kb/1312/serve), a device on your
+tailnet opens the app at a name with a certificate browsers already trust:
+
+```sh
+tailscale serve --bg 20015   # https://<machine>.<tailnet>.ts.net -> 127.0.0.1:20015
+```
+
+Listen on `Listen::Loopback`, put `<machine>.<tailnet>.ts.net` in
+`public_hosts`, and hand out the link from
+`ServerHandle::public_share_urls_for`. The next section says what a public name
+changes. A request through the tunnel needs a token although it arrives from
+loopback.
+
+**A certificate of your own.** Turn on the `tls` feature and give `serve_opts`
+the certificate and key:
+
+```rust
+use web_access::ServeOptions;
+# #[cfg(feature = "tls")]
+use web_access::Tls;
+
+# #[cfg(feature = "tls")]
+fn https(cert_pem: &[u8], key_pem: &[u8]) -> Result<ServeOptions, web_access::TlsError> {
+    Ok(ServeOptions {
+        tls: Some(Tls::from_pem(cert_pem, key_pem)?),
+        ..ServeOptions::default()
+    })
+}
+```
+
+- Every listen address speaks HTTPS only. `share_urls` gives `https://` links,
+  the share cookies carry `Secure`, and an `Origin` must be `https://`.
+- The certificate must name each address in the links, as an IP address entry
+  in `subjectAltName`. A browser shows a warning for a self-signed one until
+  the device is told to trust it.
+- The crate does not create, store or renew the certificate.
+- A client has ten seconds to finish the TLS handshake.
+
+[`serve_tls`](examples/serve_tls.rs) is a runnable version:
+`cargo run -p web-access --features tls --example serve_tls -- cert.pem key.pem`.
+
 ## Behind a TLS proxy
 
 An app can run behind a reverse proxy that ends TLS on another machine, such as
@@ -210,7 +316,8 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
   from loopback, so a proxy on the same machine is covered too. The share
   cookie on a public name carries `Secure` (and is named `web_access_80` when
   the `Host` has no port), and the request carries `PublicHost` in its
-  extensions. `origin_matches_public_host` is the Origin check for a handler on
+  extensions (`OverTls` when `serve_opts` itself ends TLS).
+  `origin_matches_public_host` is the Origin check for a handler on
   such a request. `serve` refuses to start on a name `normalize_public_host`
   drops, such as `https://app.example.com`.
 - `admin_public_only` (`GuardState::with_admin_over_public_only`): the admin
@@ -227,7 +334,8 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
 
 ## Security notes
 
-- The token travels over plain HTTP. Use the crate on networks you trust.
+- Without [HTTPS](#https) the token travels in clear text. Use the crate that
+  way only on networks you trust.
 - Browsers do not keep cookies apart by port. The `web_access_<port>` cookie
   goes to every server on the same host name or address, so another server
   there can read the token. The port in the name only keeps two servers from
@@ -260,10 +368,18 @@ described above.
 This is a 0.x crate. Breaking changes are possible between minor versions and
 are listed in the [changelog](CHANGELOG.md).
 
-Every public item is stable within the 0.6 line, except these, which are
+Every public item is stable within the 0.7 line, except these, which are
 experimental and may change in a patch release:
 
-- `Tokens::with_label`
+- `Device`
+- `DevicesError`
+- `SharingRuntime::pair_device`
+- `SharingRuntime::revoke_device`
+- `SharingRuntime::devices`
+- `Tls`
+- `TlsError`
+- `ServeOptions::tls`
+- `OverTls`
 
 ## Design decisions
 

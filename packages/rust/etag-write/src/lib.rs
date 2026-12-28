@@ -28,10 +28,10 @@
 //! The third row matters most. No etag on an existing file is a blind write,
 //! and blind writes lose edits.
 //!
-//! Temp files are named `.<name>.<12 hex>.tmp` in the target's directory, the
-//! name plus 18 bytes, so a target name of up to 237 bytes still fits a
-//! 255-byte file-name limit. A failed write removes its temp file. One that
-//! cannot be removed stays, and the error is still the one that failed the write.
+//! The writes themselves are [`vfs_seam::NativeVfs`]'s. Temp files are named
+//! `.vfs-seam-<12 hex>.tmp` in the target's directory. A failed write
+//! removes its temp file. One that cannot be removed stays, and the error is
+//! still the one that failed the write.
 //!
 //! **Stability.** Each public item's docs say "stable in 0.x": it is not
 //! expected to change. The crate stays on 0.x for now, so a breaking change,
@@ -40,12 +40,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::missing_panics_doc)]
 
-use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use vfs_seam::{Expect, NativeVfs, Vfs, VfsError, WriteOutcome};
 
 /// Runs the README's code blocks as doc-tests.
 #[cfg(doctest)]
@@ -91,6 +90,21 @@ pub enum WriteError {
         #[source]
         source: std::io::Error,
     },
+    /// Other programs changed the file more than once during the write, and one
+    /// of the texts could not be put back. It is in `kept`, and nothing deletes
+    /// it there: show it to the person, or merge it. Read `path` again to see
+    /// which text it has.
+    #[error(
+        "{} was changed by other programs during the write, and one of the texts is now in {}",
+        path.display(),
+        kept.display()
+    )]
+    Kept {
+        /// The target path, as given.
+        path: PathBuf,
+        /// The file that holds the text.
+        kept: PathBuf,
+    },
 }
 
 /// Why a read did not happen.
@@ -122,9 +136,7 @@ pub struct ReadError {
 /// ```
 #[must_use]
 pub fn etag(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    format!("{:x}", hasher.finalize())
+    vfs_seam::etag(bytes)
 }
 
 /// The etag of a file, or `None` when it does not exist.
@@ -164,78 +176,6 @@ fn read_or_none(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
-    }
-}
-
-/// A fresh temp name for `path`, in the format the crate docs give and the
-/// TypeScript package shares. The 48 random bits come from std's random hash
-/// keys, so the crate needs no random-number dependency; the caller retries a
-/// taken name.
-fn temp_name(path: &Path) -> OsString {
-    use std::hash::{BuildHasher, Hasher};
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    // The keys are per thread and a forked child inherits them; without the
-    // pid a parent and child draw the same names.
-    hasher.write_u32(std::process::id());
-    let bits = hasher.finish() & 0xffff_ffff_ffff;
-    let mut name = OsString::from(".");
-    // Raw `OsStr`, so a non-UTF-8 name still grows by exactly 18 bytes.
-    name.push(path.file_name().unwrap_or_default());
-    name.push(format!(".{bits:012x}.tmp"));
-    name
-}
-
-/// Removes the temp file it names when dropped, unless disarmed.
-///
-/// Four steps can fail between creating the temp file and a successful
-/// rename: the write, setting permissions, the sync and the rename. Each
-/// failure must leave the directory as it found it. The guard does that on
-/// drop, so a new early return cannot forget it. A leaked temp file stays,
-/// but its random name is not tried again, so it costs nothing beyond disk.
-struct TempGuard {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl TempGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Stop tracking the file. Call once the rename has succeeded and the
-    /// temp path no longer names anything.
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for TempGuard {
-    fn drop(&mut self) {
-        if self.armed {
-            // The temp file may carry the target's read-only flag, and
-            // Windows refuses to delete a read-only file.
-            #[cfg(windows)]
-            clear_readonly(&self.path);
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-}
-
-#[cfg(windows)]
-fn clear_readonly(path: &Path) {
-    if let Ok(meta) = fs::metadata(path) {
-        let mut perms = meta.permissions();
-        if perms.readonly() {
-            // On Windows this clears only the read-only attribute; the lint
-            // is about Unix, where it would make the file world-writable.
-            #[allow(clippy::permissions_set_readonly_false)]
-            perms.set_readonly(false);
-            let _ = fs::set_permissions(path, perms);
-        }
     }
 }
 
@@ -279,7 +219,7 @@ fn clear_readonly(path: &Path) {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), WriteError> {
-    write_atomic_with(path, content, temp_name, |from, to| fs::rename(from, to))
+    write_atomic_opts(path, content, &AtomicWriteOptions::default())
 }
 
 /// How [`write_atomic_opts`] writes a file. The default is [`write_atomic`]'s
@@ -339,157 +279,63 @@ pub fn write_atomic_opts(
     content: &[u8],
     opts: &AtomicWriteOptions,
 ) -> Result<(), WriteError> {
-    write_atomic_steps(path, content, opts.mode, temp_name, |from, to| {
-        fs::rename(from, to)
-    })
+    create_parent(path)?;
+    NativeVfs
+        .write_durable(path, content, opts.mode)
+        .map_err(|e| write_error(path, e))
 }
 
-/// [`write_atomic`] with the temp-name and rename steps passed in, so a test
-/// can force a taken name, fail the rename or look at the files just before it.
-fn write_atomic_with(
-    path: &Path,
-    content: &[u8],
-    name_for: impl FnMut(&Path) -> OsString,
-    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<(), WriteError> {
-    write_atomic_steps(path, content, None, name_for, rename)
-}
-
-/// The write itself: `mode`, when set, replaces the permissions kept from
-/// the old file.
-fn write_atomic_steps(
-    path: &Path,
-    content: &[u8],
-    mode: Option<u32>,
-    mut name_for: impl FnMut(&Path) -> OsString,
-    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<(), WriteError> {
-    let io = |source: std::io::Error| WriteError::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-
-    let dir = parent_dir(path);
-    fs::create_dir_all(dir).map_err(io)?;
-
-    // The rename puts the temp file's permissions on the target, so the
-    // temp file takes the old file's (or the given mode) before the rename.
-    let keep = given_permissions(mode).or_else(|| {
-        fs::metadata(path)
-            .ok()
-            .filter(fs::Metadata::is_file)
-            .map(|m| kept_permissions(&m))
-    });
-
-    // Same directory, so the rename below cannot cross a filesystem
-    // boundary. `create_new` (O_EXCL) fails on a taken name, so two
-    // concurrent writers cannot share a temp file.
-    let mut attempt = 0u32;
-    let mut tmp = loop {
-        let candidate = dir.join(name_for(path));
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        // Created with the kept mode (less the umask), so the content of an
-        // owner-only file is never readable by others while it is written.
-        // `set_permissions` below then makes the mode exact.
-        #[cfg(unix)]
-        if let Some(perms) = &keep {
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            options.mode(perms.mode());
-        }
-        match options.open(&candidate) {
-            Ok(mut f) => {
-                // Armed before the first call that can fail, so a failed
-                // write, set-permissions or fsync removes the file.
-                let guard = TempGuard::new(candidate);
-                f.write_all(content).map_err(io)?;
-                if let Some(perms) = keep.clone() {
-                    f.set_permissions(perms).map_err(io)?;
-                }
-                // Sync before the rename. Otherwise a crash can leave the
-                // name pointing at a file whose contents never reached disk.
-                f.sync_all().map_err(io)?;
-                break guard;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt < 64 => {
-                attempt += 1;
-            }
-            Err(e) => return Err(io(e)),
-        }
-    };
-
-    rename(tmp.path(), path).map_err(io)?;
-    tmp.disarm();
-
-    // Best effort: not every platform lets you open a directory (Windows does
-    // not, so this is a no-op there), and a failure here costs durability of
-    // the rename, not correctness of the contents.
-    if let Ok(d) = fs::File::open(dir) {
-        let _ = d.sync_all();
-    }
-    Ok(())
-}
-
-/// The directory that holds `path`. A bare name such as `x.md` has the
-/// empty path as its parent, which cannot be opened, so it maps to `.`.
-fn parent_dir(path: &Path) -> &Path {
-    path.parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-}
-
-/// The permissions an explicit `mode` gives the file: on Unix its `0o777`
-/// bits, elsewhere none (the mode is ignored).
-fn given_permissions(mode: Option<u32>) -> Option<fs::Permissions> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        mode.map(|m| fs::Permissions::from_mode(m & 0o777))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = mode;
-        None
-    }
-}
-
-/// The permissions the replacement takes from the file it replaces.
-///
-/// On Unix only the `0o777` bits. The new file belongs to the writing
-/// process, so carrying setuid, setgid or sticky over would hand them to a
-/// different owner.
-fn kept_permissions(old: &fs::Metadata) -> fs::Permissions {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::Permissions::from_mode(old.permissions().mode() & 0o777)
-    }
-    #[cfg(not(unix))]
-    {
-        old.permissions()
-    }
-}
-
-/// The file's bytes, or `None` if it does not exist. Any other read error
-/// (e.g. permission denied) is `Io`, so a write never replaces a file the
-/// caller could not read.
-fn read_existing(path: &Path) -> Result<Option<Vec<u8>>, WriteError> {
-    read_or_none(path).map_err(|source| WriteError::Io {
+/// Creates `path`'s directory, which `vfs-seam` expects to be there.
+fn create_parent(path: &Path) -> Result<(), WriteError> {
+    // A bare name has the empty path as its parent, which is fine here.
+    fs::create_dir_all(path.parent().unwrap_or(Path::new(""))).map_err(|source| WriteError::Io {
         path: path.to_path_buf(),
         source,
     })
+}
+
+fn write_error(path: &Path, e: VfsError) -> WriteError {
+    let path = path.to_path_buf();
+    if let Some(kept) = e.kept() {
+        let kept = kept.to_path_buf();
+        return WriteError::Kept { path, kept };
+    }
+    WriteError::Io {
+        path,
+        source: e.into_io_error(),
+    }
+}
+
+/// Writes only if what is at `path` matches `expect`, with the parent
+/// directory created first.
+fn write_if(path: &Path, content: &[u8], expect: Expect<'_>) -> Result<WriteOutcome, WriteError> {
+    create_parent(path)?;
+    NativeVfs
+        .write_if(path, content, expect)
+        .map_err(|e| write_error(path, e))
 }
 
 /// Atomic write behind a compare-and-swap. Returns the new etag.
 ///
 /// **Stability:** stable in 0.x, including the rules in the crate docs.
 ///
-/// # Not atomic with the check
+/// Content that is already there is left alone, so its mtime does not change.
 ///
-/// The etag check and the write are not one step. This function reads the
-/// file, compares the etag and then renames. Another writer that changes the
-/// file between the check and the rename is not detected, and its change is
-/// lost. This narrows the race but does not close it. It is not a lock.
+/// # A save by another program at the same moment
+///
+/// Where the disk can swap two files (the usual disks of Linux,
+/// macOS and Windows), the new file is swapped in and what came out is checked
+/// again. If another program saved in between, its text goes back to `path`
+/// and the result is [`WriteError::Conflict`]. For that moment other programs
+/// see the new content.
+///
+/// On a disk that cannot (a network drive, FAT), the file is checked right
+/// before the rename, and a save between the two is lost.
+/// `vfs_seam::Vfs::write_if_guarantee_at` tells which one a directory gets.
+///
+/// It is not a lock against other programs. When they save twice in that same
+/// moment, one text can have no place to go back to. The result is then
+/// [`WriteError::Kept`], which names the file that text is in.
 ///
 /// # Errors
 ///
@@ -497,6 +343,8 @@ fn read_existing(path: &Path) -> Result<Option<Vec<u8>>, WriteError> {
 ///   `expected_etag`.
 /// - [`WriteError::ExistsWithoutEtag`] when the file exists and
 ///   `expected_etag` is `None`.
+/// - [`WriteError::Kept`] when other programs changed the file more than once
+///   during the write.
 /// - [`WriteError::Io`] when the existing file cannot be read, or the write
 ///   fails as in [`write_atomic`].
 ///
@@ -527,22 +375,27 @@ pub fn write_cas(
     content: &[u8],
     expected_etag: Option<&str>,
 ) -> Result<String, WriteError> {
-    let current = read_existing(path)?;
-    match (&current, expected_etag) {
-        (Some(bytes), Some(tag)) if etag(bytes) != tag => {
-            return Err(WriteError::Conflict {
-                path: path.to_path_buf(),
-            });
-        }
-        (Some(_), None) => {
-            return Err(WriteError::ExistsWithoutEtag {
-                path: path.to_path_buf(),
-            });
-        }
-        _ => {}
+    let outcome = match expected_etag {
+        None => match write_if(path, content, Expect::Absent)? {
+            WriteOutcome::Conflict { .. } => {
+                return Err(WriteError::ExistsWithoutEtag {
+                    path: path.to_path_buf(),
+                });
+            }
+            outcome => outcome,
+        },
+        Some(tag) => match write_if(path, content, Expect::Etag(tag))? {
+            // Deleted since it was read: create it again.
+            WriteOutcome::Conflict { current: None } => write_if(path, content, Expect::Absent)?,
+            outcome => outcome,
+        },
+    };
+    match outcome {
+        WriteOutcome::Written { etag } | WriteOutcome::Unchanged { etag } => Ok(etag),
+        WriteOutcome::Conflict { .. } => Err(WriteError::Conflict {
+            path: path.to_path_buf(),
+        }),
     }
-    write_atomic(path, content)?;
-    Ok(etag(content))
 }
 
 /// Write only if the content differs. Returns whether it wrote.
@@ -572,11 +425,8 @@ pub fn write_cas(
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn write_if_changed(path: &Path, content: &[u8]) -> Result<bool, WriteError> {
-    if read_existing(path)?.as_deref() == Some(content) {
-        return Ok(false);
-    }
-    write_atomic(path, content)?;
-    Ok(true)
+    let outcome = write_if(path, content, Expect::Any)?;
+    Ok(matches!(outcome, WriteOutcome::Written { .. }))
 }
 
 #[cfg(test)]
@@ -723,33 +573,6 @@ mod tests {
         assert_eq!(fs::read(&p).unwrap(), b"body");
     }
 
-    /// A write that fails after the temp file exists must remove it.
-    ///
-    /// This tests the guard, not each failing call. A test can make the
-    /// rename fail, by argument or through `write_atomic_with`. Making
-    /// `write_all`, `set_permissions` or `sync_all` fail on the temp file
-    /// needs a filesystem the test can fill or a process-wide rlimit, and
-    /// neither is portable. The guard is armed before those three calls, so
-    /// it covers them.
-    #[test]
-    fn the_temp_guard_removes_its_file_unless_disarmed() {
-        let d = tempfile::tempdir().unwrap();
-
-        let dropped = d.path().join("half-written.tmp");
-        fs::write(&dropped, b"partial").unwrap();
-        drop(TempGuard::new(dropped.clone()));
-        assert!(!dropped.exists(), "an armed guard must remove its file");
-
-        // Disarmed is the post-rename state: the path no longer names the
-        // temp, and the guard must not touch whatever is there now.
-        let renamed = d.path().join("already-renamed.tmp");
-        fs::write(&renamed, b"someone else's file").unwrap();
-        let mut guard = TempGuard::new(renamed.clone());
-        guard.disarm();
-        drop(guard);
-        assert!(renamed.exists(), "a disarmed guard must remove nothing");
-    }
-
     /// The file's mode, special bits included.
     #[cfg(unix)]
     fn mode_of(p: &Path) -> u32 {
@@ -772,55 +595,6 @@ mod tests {
             .collect();
         names.sort();
         names
-    }
-
-    /// Up to the rename, the target holds its old bytes and the temp file
-    /// already holds all of the new ones. So a reader that opens the target
-    /// at any point before the rename sees the old file, and the rename
-    /// swaps in a complete file.
-    #[test]
-    fn the_target_keeps_its_old_bytes_until_the_rename() {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("x.md");
-        fs::write(&p, b"old").unwrap();
-
-        write_atomic_with(&p, b"new and longer", temp_name, |from, to| {
-            assert_eq!(fs::read(to).unwrap(), b"old");
-            assert_eq!(fs::read(from).unwrap(), b"new and longer");
-            assert_eq!(
-                from.parent(),
-                to.parent(),
-                "temp file in the same directory"
-            );
-            fs::rename(from, to)
-        })
-        .unwrap();
-
-        assert_eq!(fs::read(&p).unwrap(), b"new and longer");
-        assert_eq!(names_in(d.path()), vec!["x.md".to_string()]);
-    }
-
-    /// Fault injection at the last step: everything up to the rename has
-    /// happened, then it fails. This is the state a crash before the rename
-    /// leaves, minus the temp file that only a crash can leave behind.
-    #[test]
-    fn a_failure_before_the_rename_leaves_the_target_untouched() {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("x.md");
-        fs::write(&p, b"old").unwrap();
-
-        let err = write_atomic_with(&p, b"new", temp_name, |_, _| {
-            Err(io::Error::other("injected"))
-        })
-        .unwrap_err();
-
-        assert!(matches!(err, WriteError::Io { .. }), "got {err:?}");
-        assert_eq!(fs::read(&p).unwrap(), b"old");
-        assert_eq!(
-            names_in(d.path()),
-            vec!["x.md".to_string()],
-            "temp file left"
-        );
     }
 
     #[cfg(unix)]
@@ -876,22 +650,6 @@ mod tests {
         assert_eq!(names_in(d.path()), ["link", "plain"]);
     }
 
-    #[test]
-    fn a_bare_name_lives_in_the_current_directory() {
-        assert_eq!(parent_dir(Path::new("x.md")), Path::new("."));
-        assert_eq!(parent_dir(Path::new("a/x.md")), Path::new("a"));
-        // The directory fsync opens this path, so it has to be openable. That
-        // holds on Unix only: Windows cannot open a directory with
-        // `File::open`, so the fsync is skipped there.
-        #[cfg(unix)]
-        {
-            let _cwd = CWD
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            fs::File::open(parent_dir(Path::new("x.md"))).unwrap();
-        }
-    }
-
     /// Held by every test that reads or changes the working directory,
     /// which is process-wide. All other tests use absolute paths.
     static CWD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -935,83 +693,73 @@ mod tests {
         assert_eq!(names_in(d.path()), vec!["x.md".to_string()]);
     }
 
-    #[test]
-    fn the_temp_name_is_the_file_name_plus_18_bytes_and_differs_per_call() {
-        let p = Path::new("dir/x.md");
-        let a = temp_name(p).into_string().unwrap();
-        assert_eq!(a.len(), "x.md".len() + 18);
-        assert!(a.starts_with(".x.md.") && a.ends_with(".tmp"), "{a}");
-        assert!(a[6..18].bytes().all(|b| b.is_ascii_hexdigit()), "{a}");
-        assert_ne!(a, temp_name(p).into_string().unwrap());
-    }
-
     #[cfg(unix)]
     #[test]
-    fn a_non_utf8_file_name_still_grows_by_18_bytes() {
-        use std::os::unix::ffi::OsStrExt;
-        let name = std::ffi::OsStr::from_bytes(b"bad\xff\xfe.md");
-        let tmp = temp_name(Path::new("dir").join(name).as_path());
-        assert_eq!(tmp.len(), name.len() + 18);
-        assert!(tmp.as_bytes().starts_with(b".bad\xff\xfe.md."));
-    }
-
-    #[test]
-    fn a_taken_temp_name_moves_on_and_leaves_the_squatter_alone() {
+    fn a_save_by_another_program_during_a_checked_write_is_never_lost() {
+        // The other program saves as soon as it sees the temp file, which is
+        // after the check. Whoever comes last, its text must be there.
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("x.md");
-        fs::write(d.path().join(".squat"), b"mine").unwrap();
-        let mut names = [".squat", ".fresh"].into_iter();
-        write_atomic_with(
-            &p,
-            b"new",
-            |_| names.next().unwrap().into(),
-            |from, to| fs::rename(from, to),
-        )
-        .unwrap();
-        assert_eq!(fs::read(&p).unwrap(), b"new");
-        assert_eq!(fs::read(d.path().join(".squat")).unwrap(), b"mine");
-        assert_eq!(
-            names_in(d.path()),
-            vec![".squat".to_string(), "x.md".to_string()]
+        let mut conflicts = 0;
+        for round in 0..200 {
+            let theirs = format!("theirs {round}");
+            // `done` is set after our write, for a round in which it saw no temp file.
+            let ready = std::sync::atomic::AtomicBool::new(false);
+            let done = std::sync::atomic::AtomicBool::new(false);
+            let ordering = std::sync::atomic::Ordering::SeqCst;
+            write_atomic(&p, b"read").unwrap();
+            std::thread::scope(|s| {
+                s.spawn(|| {
+                    let new = d.path().join("other");
+                    fs::write(&new, &theirs).unwrap();
+                    ready.store(true, ordering);
+                    while names_in(d.path()).len() == 2 && !done.load(ordering) {}
+                    fs::rename(&new, &p).unwrap();
+                });
+                let start = std::time::Instant::now();
+                while !ready.load(ordering) {
+                    assert!(start.elapsed().as_secs() < 60, "the other program is stuck");
+                }
+                let result = write_cas(&p, b"ours", Some(&etag(b"read")));
+                done.store(true, ordering);
+                match result {
+                    Ok(_) => {}
+                    Err(WriteError::Conflict { .. }) => conflicts += 1,
+                    Err(e) => panic!("{e}"),
+                }
+            });
+            assert_eq!(fs::read_to_string(&p).unwrap(), theirs);
+            assert_eq!(names_in(d.path()), ["x.md"]);
+        }
+        // With one processor the other program may never get its moment.
+        let processors = std::thread::available_parallelism().map_or(1, usize::from);
+        assert!(
+            conflicts > 0 || processors == 1,
+            "no save came between the check and the write"
         );
     }
 
     #[test]
-    fn when_every_temp_name_is_taken_the_write_fails_and_adds_no_file() {
+    fn cas_leaves_content_that_is_already_there_alone() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("x.md");
-        fs::write(d.path().join(".squat"), b"mine").unwrap();
-        let mut calls = 0;
-        let err = write_atomic_with(
-            &p,
-            b"new",
-            |_| {
-                calls += 1;
-                ".squat".into()
-            },
-            |from, to| fs::rename(from, to),
-        )
-        .unwrap_err();
-        match err {
-            WriteError::Io { source, .. } => {
-                assert_eq!(source.kind(), io::ErrorKind::AlreadyExists)
-            }
-            other => panic!("expected Io, got {other:?}"),
-        }
-        assert_eq!(calls, 65);
-        assert_eq!(names_in(d.path()), vec![".squat".to_string()]);
-        assert_eq!(fs::read(d.path().join(".squat")).unwrap(), b"mine");
+        let tag = write_cas(&p, b"same", None).unwrap();
+        let before = fs::metadata(&p).unwrap().modified().unwrap();
+        assert_eq!(write_cas(&p, b"same", Some(&tag)).unwrap(), tag);
+        assert_eq!(fs::metadata(&p).unwrap().modified().unwrap(), before);
     }
 
+    // Windows' limit on the whole path is close to this name alone.
+    #[cfg(unix)]
     #[test]
-    fn a_file_name_of_237_bytes_is_written() {
+    fn a_file_name_of_255_bytes_is_written() {
         let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("a".repeat(237));
+        let p = d.path().join("a".repeat(255));
 
         write_atomic(&p, b"hello").unwrap();
 
         assert_eq!(fs::read(&p).unwrap(), b"hello");
-        assert_eq!(names_in(d.path()), vec!["a".repeat(237)]);
+        assert_eq!(names_in(d.path()), vec!["a".repeat(255)]);
     }
 
     #[test]

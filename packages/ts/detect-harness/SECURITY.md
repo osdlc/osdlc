@@ -14,7 +14,8 @@ code sample helps.
 ## What counts
 
 This package reads other tools' configuration files. A way to make it write a
-file, run a program without `allowExec: true`, read outside the project root
+file, run a program without `allowExec: true` (`harnessOfProgram` and
+`harnessOfProgramAsync` aside, which run the one they are given), read outside the project root
 in `mode: 'project'`, or return a secret value that the README says is
 redacted is a vulnerability. Report it as above.
 
