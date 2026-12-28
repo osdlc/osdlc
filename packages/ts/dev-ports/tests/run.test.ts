@@ -225,7 +225,10 @@ test('a nested dev-ports call reuses the port and takes no second lease', async 
     const port = Number(env['DEV_PORT_GAMMA'])
     expect(env['gamma']).toBe(String(port))
 
-    const live = [...leases()].filter(([, l]) => l.pid !== run.pid && isAlive(l.pid))
+    // This file's band only: other test files lease ports at the same time.
+    const live = [...leases()].filter(
+      ([file, l]) => /^294[23]\d\.lease$/.test(file) && l.pid !== run.pid && isAlive(l.pid),
+    )
     expect(live).toEqual([])
     const owned = leasesOwnedBy(run.pid)
     expect(owned).toEqual([`${port}.lease`])
