@@ -5,7 +5,7 @@
  * second process can observe. So each test starts the CLI with a
  * throwaway registry and a `node -e` child, and checks the lease files.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -317,7 +317,10 @@ test('a SIGKILLed run leaves the lease held while its child lives', async () => 
     const env = readEnv(out)
     childPid = Number(env['CHILD_PID'])
     port = Number(env['DEV_PORT_GAMMA'])
-    const lease = JSON.parse(readFileSync(leaseFile(port), 'utf8')) as LeaseRecord
+    // The child can write its file before run has recorded it in the lease.
+    const read = () => JSON.parse(readFileSync(leaseFile(port), 'utf8')) as LeaseRecord
+    await vi.waitFor(() => expect(read().holders).toBeDefined(), 10_000)
+    const lease = read()
     expect(lease.pid).toBe(run.pid)
     expect(lease.holders?.map((h) => h.pid)).toEqual([childPid])
 
