@@ -180,6 +180,8 @@ describe('shareWorktrees', () => {
 
   test('a relative registration counts', async () => {
     const { main, worktree, shared } = setup()
+    // Git hides the file on Windows, and a hidden file cannot be opened to replace it.
+    rmSync(join(worktree, '.git'))
     writeFileSync(join(worktree, '.git'), 'gitdir: ../main/.git/worktrees/wt\n')
     writeFileSync(join(main, '.git', 'worktrees', 'wt', 'gitdir'), '../../../../wt/.git\n')
     await shared.trust(main)
