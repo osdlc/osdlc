@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.7](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.6...markdown-tags/v0.4.7) - 2026-12-28
+
+### Other
+
+- updated the following local packages: markdown-link
+
 ## [0.4.6](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.5...markdown-tags/v0.4.6) - 2026-12-25
 
 ### Fixed

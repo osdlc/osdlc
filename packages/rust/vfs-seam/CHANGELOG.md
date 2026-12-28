@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.3](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.3.2...vfs-seam/v0.3.3) - 2026-12-28
+
+### Other
+
+- Say how long a write waits for a locked folder
+- Let writers in other folders go on while one waits for a folder's lock
+- Take turns between processes, name a stranded file on Windows, and pass the kept file on
+- vfs-seam, etag-write: find and keep a save made during a checked write
+
 ## [0.3.2](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.3.1...vfs-seam/v0.3.2) - 2026-12-25
 
 ### Other

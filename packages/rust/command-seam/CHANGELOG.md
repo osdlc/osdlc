@@ -9,13 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `ProgramRunner`, a `CommandRunner` whose first argument is the program, for a
-  host that runs programs known only at each call.
 - `run_in_background` and `run_in_background_observed`: a run as a future, for
   any async runtime. Dropping it stops the command.
 - `OutputLines`, an observer that hands a closure whole lines of output.
 - `RunObserver::should_stop_late`, asked once the child has exited while
   something in its process group still holds a pipe.
+
+## [0.16.5](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.4...command-seam/v0.16.5) - 2026-12-28
+
+### Added
+
+- *(command-seam)* ProgramRunner, a runner whose first argument is the program
+
+### Other
+
+- Answer the review: a child test that is inert by hand, and what a ProgramRunner failure says
+
+### Added
+
+- `ProgramRunner`, a `CommandRunner` whose first argument is the program, for a
+  host that runs programs known only at each call.
 
 ## [0.16.4](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.3...command-seam/v0.16.4) - 2026-12-25
 
