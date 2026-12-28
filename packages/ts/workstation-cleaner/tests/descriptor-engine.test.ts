@@ -2348,6 +2348,19 @@ describe('what is walked and asked once', () => {
     expect(s.candidates.find((c) => c.path === join(tree, 'obj'))!.evidence.checkout).toBe(tree)
   })
 
+  test('a build folder is kept when git does not answer for its checkout at the delete', async () => {
+    const b = build('dotnet', DOTNET_PROJECT)
+    const repo = dotnetCheckout(b.home)
+    const s = await survey([b.plugin], ctxOf({ targets: [repo] }))
+    const row = s.candidates.find((c) => c.path?.startsWith(repo))!
+    // A plugin that has made no survey has to ask git itself.
+    const { plugin } = build('dotnet', DOTNET_PROJECT)
+    rmSync(join(repo, '.git', 'HEAD'))
+    const ctx = fakeContext({ targets: [repo] })
+    await expect(plugin.delete!(row, ctx)).rejects.toThrow(/git could not list the worktrees/)
+    expect(existsSync(row.path!)).toBe(true)
+  })
+
   /** A `git` first on PATH that logs each call; `lists` counts the `worktree list` calls since the last `reset`. */
   const gitLog = () => {
     const real = execFileSync('which', ['git'], { encoding: 'utf-8' }).trim()

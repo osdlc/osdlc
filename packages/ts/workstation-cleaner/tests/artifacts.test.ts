@@ -916,7 +916,7 @@ describe('a target/ cargo did not mark', () => {
         rmSync(join(dir, 'debug', '.fingerprint'), { recursive: true })
         rmSync(join(dir, 'x86_64-unknown-linux-gnu'), { recursive: true })
       },
-      /no profile in it has a \.fingerprint folder/,
+      /no profile in it has cargo’s fingerprints/,
     ],
     [
       'something cargo does not write',
@@ -931,6 +931,14 @@ describe('a target/ cargo did not mark', () => {
         new RegExp(`it holds ${name}, which may not be cargo's`),
       ],
     ),
+    [
+      'a file named .fingerprint in a folder of someone else',
+      ({ dir }) => {
+        put(join(dir, 'mine', '.fingerprint'), 72)
+        put(join(dir, 'mine', 'data.sqlite'), 72)
+      },
+      /it holds mine, which may not be cargo's/,
+    ],
     [
       'a file beside a platform’s profiles',
       ({ dir }) => put(join(dir, 'x86_64-unknown-linux-gnu', 'mine.txt'), 72),
@@ -1041,6 +1049,36 @@ describe('a target/ cargo did not mark', () => {
     sh(root, ['add', '-f', 'target/debug'])
     await expect(plugin.delete!(row!, ctxOf(root))).rejects.toThrow(/git tracks files in it/)
     expect(existsSync(dir)).toBe(true)
+  })
+})
+
+describe('the fingerprints of cargo 1.100 and later', () => {
+  const unit = join('debug', 'build', 'a', '0123456789abcdef')
+
+  test('a target/ with only those is dated by them, marked or not', async () => {
+    const root = repo()
+    put(join(root, 'Cargo.toml'), 72, '[package]\n')
+    writeFileSync(join(root, '.gitignore'), '/target\n')
+    const dir = join(root, 'target')
+    put(join(dir, 'CACHEDIR.TAG'), 72)
+    put(join(dir, '.rustc_info.json'), 72, '{}')
+    put(join(dir, unit, 'fingerprint', 'lib-a'), 72)
+    put(join(dir, unit, 'out', 'liba.rlib'), 72)
+    expect((await cargo(root)).candidates).toEqual([
+      expect.objectContaining({ path: dir, why: 'no build for 72 hours (threshold 24)' }),
+    ])
+    rmSync(join(dir, 'CACHEDIR.TAG'))
+    const [row] = (await cargo(root)).candidates
+    expect(row).toMatchObject({ path: dir, costDescription: 'rebuild' })
+    expect(row!.held).toBeUndefined()
+  })
+
+  test('one in use is not idle, however old the fingerprints an older cargo left', async () => {
+    const root = repo()
+    const dir = crate(root, 120)
+    expect(paths(await cargo(root))).toEqual([dir])
+    put(join(dir, unit, 'fingerprint', 'lib-a'), 1)
+    expect((await cargo(root)).candidates).toEqual([])
   })
 })
 

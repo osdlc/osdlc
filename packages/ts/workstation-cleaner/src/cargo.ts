@@ -6,8 +6,8 @@
  * Detected when `cargo` is on PATH, a swept checkout has a `Cargo.toml`, or a
  * target is in no repository. It looks at the `target/` at the top of each
  * checkout and beside each `Cargo.toml` in it. One with a `CACHEDIR.TAG`, the
- * marker cargo writes in a `target/` it makes, is dated by the newest file under
- * `target/*\/.fingerprint/`. Cargo leaves the marker out of a folder that was
+ * marker cargo writes in a `target/` it makes, is dated by the newest file in its
+ * fingerprints (see {@link fingerprintsOf}). Cargo leaves the marker out of a folder that was
  * there before its first build, so one without it is judged by what else shows
  * that cargo filled it (see {@link unmarkedRows}).
  * Settings: `plugins.cargo.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
@@ -103,13 +103,34 @@ const subdirs = (dir: string): string[] =>
     .filter((e) => e.isDirectory())
     .map((e) => join(dir, e.name))
 
-/** The profile directories: `target/<profile>` and, for `--target`, `target/<triple>/<profile>`. */
-const profileDirs = (target: string): string[] =>
-  subdirs(target).flatMap((d) =>
-    existsSync(join(d, '.fingerprint'))
-      ? [d]
-      : subdirs(d).filter((p) => existsSync(join(p, '.fingerprint'))),
+/** Whether `path` is a folder with something in it, or one that cannot be read; not a link to one. */
+function filledDir(path: string): boolean {
+  if (!present(path) || !lstatSync(path).isDirectory()) return false
+  try {
+    return readdirSync(path).length > 0
+  } catch {
+    return true
+  }
+}
+
+/**
+ * The folders in `profile` that cargo writes to at every build it does work in:
+ * `.fingerprint/`, and since cargo 1.100 `build/<package>/<hash>/fingerprint/`.
+ * A `target/` built before and after that change has both, the first one stale.
+ */
+function fingerprintsOf(profile: string): string[] {
+  const build = join(profile, 'build')
+  const units = filledDir(build) ? subdirs(build).flatMap(subdirs) : []
+  return [join(profile, '.fingerprint'), ...units.map((u) => join(u, 'fingerprint'))].filter(
+    filledDir,
   )
+}
+
+/** The profile directories: `target/<profile>` and, for `--target`, `target/<triple>/<profile>`. */
+function profileDirs(target: string): string[] {
+  const built = (dir: string): boolean => fingerprintsOf(dir).length > 0
+  return subdirs(target).flatMap((d) => (built(d) ? [d] : subdirs(d).filter(built)))
+}
 
 /** Whether `path` is a file, a link to one included. */
 const isFile = (path: string): boolean => present(path) && !lstatSync(path).isDirectory()
@@ -196,7 +217,7 @@ async function ignoredByGit(env: Env, t: Target): Promise<boolean> {
 /**
  * The row of a `target/` with no `CACHEDIR.TAG`. Something other than cargo made
  * the folder first, so it may hold more than cargo's files. With neither of
- * cargo's own traces, `.rustc_info.json` and a profile's `.fingerprint/`, it is
+ * cargo's own traces, `.rustc_info.json` and a profile's fingerprints, it is
  * only a folder of that name: no row. It is a candidate when it has both, holds
  * nothing else (see {@link strangers}), and git ignores all of it. With less it
  * is held for review and costed `lost`, since a build may not bring all of it back.
@@ -219,7 +240,7 @@ async function unmarkedRows(env: Env, t: Target): Promise<Row[]> {
   const others = strangers(t.path, profiles)
   const doubts = [
     ...(info ? [] : ['it has no .rustc_info.json']),
-    ...(profiles.length > 0 ? [] : ['no profile in it has a .fingerprint folder']),
+    ...(profiles.length > 0 ? [] : ['no profile in it has cargo’s fingerprints']),
     ...(others.length === 0 ? [] : [`it holds ${someOf(others)}, which may not be cargo's`]),
     ...((await ignoredByGit(env, t)) ? [] : ['git does not ignore all of it']),
   ]
@@ -264,9 +285,9 @@ async function markedRows(env: Env, project: string, t: Target): Promise<Row[]> 
   const profiles = profileDirs(target)
   let last
   try {
-    last = kit.idle(profiles.map((p) => join(p, '.fingerprint')))
+    last = kit.idle(profiles.flatMap(fingerprintsOf))
   } catch (err) {
-    const fingerprints = join(target, '*', '.fingerprint')
+    const fingerprints = `a fingerprint folder in ${target}`
     return [unreadableRow(kit, 'cargo-target', target, checkout, fingerprints, err)]
   }
   const facts = { kind: 'cargo-target' as const, path: target, checkout, held }

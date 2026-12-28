@@ -921,8 +921,8 @@ their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
 - `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. The `target/` at the top of a checkout,
   and beside each `Cargo.toml` in it such as `packages/rust/target`, with a
-  `CACHEDIR.TAG` and whose newest file under
-  `target/*/.fingerprint/` is at least `idleHours` old. One with no
+  `CACHEDIR.TAG` and whose newest fingerprint is at least `idleHours` old. Cargo writes those at a
+  build, in `target/*/.fingerprint/` and since 1.100 in `target/*/build/*/*/fingerprint/`; both are read. One with no
   `CACHEDIR.TAG` is judged [by what else is in it](#a-target-cargo-did-not-mark). Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
@@ -977,13 +977,13 @@ put there. So one without it needs a `Cargo.toml` beside it and more proof:
 
 | What is found | What happens |
 | --- | --- |
-| Neither `.rustc_info.json` nor a profile with a `.fingerprint/` | Not listed: it is only a folder of that name. |
+| Neither `.rustc_info.json` nor a profile with cargo's fingerprints | Not listed: it is only a folder of that name. |
 | Both, nothing else in it, and git ignores all of it | A candidate, like a marked one. |
 | Only one of the two, or something else in it, or git does not ignore all of it | Held for review; the row says which. A build may not bring all of it back, so its cost is `lost`: it runs only when picked and allowed with `--allow discard-user-data`. |
 
 "Something else" is anything at its top, or beside the profiles of a platform
 such as `target/x86_64-unknown-linux-gnu/`, that is not a file cargo puts there,
-a profile with a `.fingerprint/`, or an empty folder. A name proves nothing:
+a profile with fingerprints, or an empty folder. A name proves nothing:
 `doc/`, `package/` and `tmp/` with anything in them hold the row, since cargo and
 a person both use those names. What sits inside a profile is not looked at.
 
@@ -1001,7 +1001,7 @@ fire between two checkouts.
 
 Any busy process working in the checkout, not only `cargo` or `rustc` (an idle
 shell is not busy), or a process table that cannot be read, is a `refuse`. So is an artifact whose
-idle time cannot be read (a folder in the worktree, or in `target/*/.fingerprint`,
+idle time cannot be read (a folder in the worktree, or among cargo's fingerprints,
 gives `EACCES`, say): `folder-unreadable`, not sized. A path that leads outside
 its checkout (checked with `@osdlc/path-guard`) is a `refuse` and is never
 measured; it says no cost, since what it leads to is not known. `delete` reads the candidate's checkout and project again over a fresh process
