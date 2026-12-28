@@ -380,7 +380,7 @@ describe.skipIf(process.platform === 'win32')('findOnPath', () => {
 })
 
 describe('status', () => {
-  test('points at a pre-0.8 macOS link file when the current one is missing', () => {
+  test('points at a pre-0.8 macOS link file when the current one is missing', async () => {
     const legacyDirs = systemDirs(SPEC.vendorDirs, {
       home: sb.home,
       env: {},
@@ -393,14 +393,14 @@ describe('status', () => {
     const s = status(SPEC, opts({ legacyDirs }))
     expect(s.link.legacy).toBe(old)
     const io = captureIo()
-    runDevCli(SPEC, ['status'], { ...opts({ legacyDirs }), io, platform: 'darwin' })
+    await runDevCli(SPEC, ['status'], { ...opts({ legacyDirs }), io, platform: 'darwin' })
     expect(io.out).toContain(`note: an old link file is at ${old}`)
     expect(io.out).toContain(`mv ${shellQuote(old)} ${shellQuote(s.link.path)}`)
     link(SPEC, { checkout: seedCheckout(join(sb.root, 'c')) }, opts())
     expect(status(SPEC, opts({ legacyDirs })).link.legacy).toBeNull()
   })
 
-  test("the printed mv quotes a path that holds a '", () => {
+  test("the printed mv quotes a path that holds a '", async () => {
     const home = join(sb.root, "it's home")
     const legacyDirs = systemDirs(SPEC.vendorDirs, {
       home,
@@ -412,7 +412,7 @@ describe('status', () => {
     mkdirSync(dirname(old), { recursive: true })
     writeFileSync(old, `${sb.root}\n`)
     const io = captureIo()
-    runDevCli(SPEC, ['status'], { ...opts({ legacyDirs }), io, platform: 'darwin' })
+    await runDevCli(SPEC, ['status'], { ...opts({ legacyDirs }), io, platform: 'darwin' })
     const line = io.out.split('\n').find((l) => l.includes('move it:'))!
     const quoted = `'${old.replaceAll("'", "'\\''")}'`
     expect(line).toContain(`mv ${quoted} `)
