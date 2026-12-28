@@ -328,6 +328,9 @@ const eventAbortController = ref<AbortController | null>(null)
 // Re-fits the board when the CONTAINER resizes; see `viewportTouched`.
 let resizeObserver: ResizeObserver | null = null
 
+// True when the last `drawEdges` could not measure a label, as on a board that is not displayed.
+let labelsUnmeasured = false
+
 // Pointer capture state for preventing text selection outside component
 const capturedPointerId = ref<number | null>(null)
 const captureElement = ref<HTMLElement | null>(null)
@@ -1427,6 +1430,8 @@ onMounted(() => {
   // so no extra debounce.)
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
+      // The observer also reports when a hidden board is shown.
+      if (labelsUnmeasured) drawEdges()
       if (viewportTouched.value) return
       adjustCanvasToViewport()
     })
@@ -2450,6 +2455,7 @@ function drawEdges() {
 
   pathContainer.innerHTML = '' // Clear existing edges for redraw
   labelContainer.innerHTML = '' // Clear existing labels for redraw
+  labelsUnmeasured = false
 
   // Clear dynamically created markers (keep the default ones)
   defs.querySelectorAll('marker:not(#arrowhead):not(#arrowhead-start)').forEach((m) => m.remove())
@@ -2541,6 +2547,7 @@ function drawEdges() {
 
         // Size background to fit text
         const bbox = labelText.getBBox()
+        if (bbox.width === 0) labelsUnmeasured = true
         const padding = 4
         labelBg.setAttribute('x', String(bbox.x - padding))
         labelBg.setAttribute('y', String(bbox.y - padding / 2))

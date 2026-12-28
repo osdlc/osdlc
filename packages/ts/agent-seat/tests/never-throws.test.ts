@@ -296,6 +296,44 @@ describe("the process's own folder was removed", () => {
     expect(cwds).toEqual(Array(4).fill(tmpdir()))
   })
 
+  test.each(['', 'sub'])('a cwd of %j, which names no folder then, finds nothing', (cwd) => {
+    const pane = { pane_id: 'p', tab_id: 't', workspace_id: 'w', cwd: tmpdir(), agent: 'claude' }
+    const reply = {
+      result: { panes: [pane, { ...pane, cwd: join(tmpdir(), 'sub') }] },
+      workspaces: [{ ref: 'w', cwd: join(tmpdir(), cwd) }],
+      protocol: JETBRAINS_PROTOCOL,
+      pid: process.pid,
+      projects: ['/', tmpdir()],
+      accepted: true,
+      terminals: [{ id: 't1', cwd: '/w', alive: true }],
+    }
+    const runner: CommandRunner = {
+      run: (argv) => ({
+        exitCode: 0,
+        stdout: JSON.stringify(reply) + (argv[0] === '-q' ? '\n200' : ''),
+        stderr: '',
+      }),
+    }
+    const vscode = makeVscodeHost({
+      runtimeDir: root,
+      windows: () => [window],
+      transport: () => ({ ok: true, result: { ...reply, closed: true } }),
+    })
+    const hosts = [
+      HOSTS.herdr!(runner),
+      HOSTS.cmux!(runner),
+      makeJetbrainsHost({ runner, runtimeDir: runtimeWithIde() }),
+      vscode,
+    ]
+    vi.spyOn(process, 'cwd').mockImplementation(enoent)
+    for (const host of hosts) {
+      for (const [part, [call, failed]] of Object.entries(PARTS)) {
+        if (part === 'list' || host[part as keyof typeof PARTS] === undefined) continue
+        expect(call(host, { cwd }), `${host.name} ${part}`).toEqual(failed)
+      }
+    }
+  })
+
   test('a binary is still looked up on PATH', () => {
     vi.stubEnv('PATH', dirname(process.execPath))
     vi.spyOn(process, 'cwd').mockImplementation(enoent)

@@ -143,14 +143,20 @@ export function sessionIdSlug(sessionId: string, hashChars = 8): string {
   return `${safeName(sessionId.slice(0, 12))}-${shortHash(sessionId, hashChars)}`
 }
 
-/** `p` made absolute against the cwd. */
+/** `p` made absolute against the cwd, or as given when that folder was removed and `p` needs it. */
 function absolute(p: string): string {
-  return isAbsolute(p) && process.platform !== 'win32' ? p : resolve(p)
+  if (isAbsolute(p) && process.platform !== 'win32') return p
+  try {
+    return resolve(p)
+  } catch {
+    return p
+  }
 }
 
 /**
  * The real path of `p`: symlinks in the part that exists resolved, the rest re-attached. `p` made
  * absolute and otherwise as given when it is or leads to a path too long for the operating system.
+ * A relative `p` stays as given when this process's own folder was removed.
  */
 export function realResolve(p: string): string {
   const abs = absolute(p)
@@ -166,7 +172,14 @@ export function samePath(a: string, b: string): boolean {
   return a === b || realResolve(a) === realResolve(b)
 }
 
-/** Whether `child` is `parent` or inside it, comparing real paths. */
+/**
+ * Whether `child` is `parent` or inside it, comparing real paths. False when either is relative
+ * and this process's own folder was removed.
+ */
 export function isWithin(child: string, parent: string): boolean {
-  return nodeGuard.contains(absolute(parent), absolute(child))
+  try {
+    return nodeGuard.contains(absolute(parent), absolute(child))
+  } catch {
+    return false
+  }
 }
