@@ -45,12 +45,13 @@ function machine(config?: unknown) {
     write,
     /** The config file's JSON, or null when there is none. */
     saved: (): unknown => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null),
-    async run(argv: string[], { prompts, readStdin, uid }: MainDeps = {}) {
+    async run(argv: string[], { prompts, readStdin, uid, plugins }: MainDeps = {}) {
       const ctx = captureContext({ cwd: home, env })
       const code = await main(argv, ctx, {
         ...(prompts && { prompts }),
         ...(readStdin && { readStdin }),
         ...(uid !== undefined && { uid }),
+        ...(plugins && { plugins }),
       })
       return { code, out: ctx.io.out, err: ctx.io.err }
     },
@@ -406,5 +407,64 @@ describe('what setup refuses', () => {
     const r = await m.answer({ targets: ['~/dev'] })
     expect(r.code).toBe(1)
     expect(r.err).toContain('a link to a file that does not exist')
+  })
+})
+
+describe('what status says of an unanswered question', () => {
+  // No plugins, so a run reads nothing outside the throwaway home.
+  const sweep = (m: ReturnType<typeof machine>, ...argv: string[]) => m.run(argv, { plugins: [] })
+  const line = (home: string, flags = '') =>
+    `workstation-cleaner status: no targets are set, so this run used the folder you are in, ${home}; to choose them, run workstation-cleaner setup${flags}\n`
+
+  test('one line while targets are neither set nor typed; the exit code stays', async () => {
+    const m = machine({ idleHours: 3 })
+    expect(await sweep(m, 'status')).toMatchObject({ code: 10, err: line(m.home) })
+    expect(await sweep(m, 'status', '~/dev')).toMatchObject({ code: 10, err: '' })
+  })
+
+  test('it names the --config file the run read', async () => {
+    const m = machine()
+    const other = join(m.home, 'c.json')
+    m.write(other, {})
+    const r = await sweep(m, 'status', '--config', other)
+    expect(r.err).toBe(line(m.home, ` --config ${other}`))
+  })
+
+  test.each([
+    ['an answer', ['~/dev']],
+    ['a decline', []],
+  ])('%s ends it', async (_what, targets) => {
+    const m = machine()
+    expect((await m.answer({ targets })).code).toBe(0)
+    expect(await sweep(m, 'status')).toMatchObject({ code: 10, err: '' })
+    const json = JSON.parse((await sweep(m, 'status', '--format', 'json')).out)
+    expect(json.unanswered).toEqual([])
+  })
+
+  test('--format json lists it in unanswered, with targets typed too, and prints no line', async () => {
+    const m = machine()
+    for (const typed of [[], ['~/dev']]) {
+      const r = await sweep(m, 'status', '--format', 'json', ...typed)
+      expect(r.err).toBe('')
+      expect(JSON.parse(r.out)).toMatchObject({ unanswered: ['targets'], warnings: [] })
+    }
+  })
+
+  test('with only a config that is not read, it does not send the person to setup, which refuses', async () => {
+    const m = machine()
+    m.write(join(m.home, '.config', 'host-cleaner', 'config.json'), {})
+    const r = await sweep(m, 'status')
+    expect(r.err).toContain('host-cleaner/config.json')
+    expect(r.err).not.toContain('no targets are set')
+  })
+
+  test('plan and clean do not say it, and never ask', async () => {
+    const m = machine()
+    const p = person()
+    for (const argv of [['plan'], ['clean'], ['clean', '--dry-run']]) {
+      const r = await m.run(argv, { plugins: [], ...p })
+      expect(r.err).not.toContain('no targets are set')
+    }
+    expect(p.asked).toEqual([])
   })
 })

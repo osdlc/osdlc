@@ -24,6 +24,7 @@ import {
 } from '@osdlc/cli-tool'
 
 import { filesIn } from './descriptor/load.ts'
+import { isObject } from './helpers.ts'
 import { OLD_DIRS } from './old-name.ts'
 import { settingsIssues } from './settings.ts'
 import type { PluginDefinition } from './types.ts'
@@ -226,19 +227,19 @@ export class ConfigError extends Error {
 }
 
 /**
- * The config at `path`, and whether the file exists; empty when it does not,
- * unless `required` (a file the person named). Its `plugins` are checked by
- * {@link checkPlugins} against `opts.plugins`.
+ * The config at `path`, the file's own JSON (`raw`), and whether the file
+ * exists; empty when it does not, unless `required` (a file the person named).
+ * Its `plugins` are checked by {@link checkPlugins} against `opts.plugins`.
  *
  * @throws ConfigError for a file that is not valid, or whose plugin entry has an unknown key or a wrong type
  */
 export function readConfig(
   path: string,
   opts: { required?: boolean; plugins?: readonly PluginDefinition[] } = {},
-): { fileExists: boolean; config: Config } {
+): { fileExists: boolean; raw: Record<string, unknown>; config: Config } {
   if (!existsSync(path)) {
     if (opts.required) throw new ConfigError(`config ${path} does not exist`)
-    return { fileExists: false, config: ConfigSchema.parse({}) }
+    return { fileExists: false, raw: {}, config: ConfigSchema.parse({}) }
   }
   let text: string
   try {
@@ -246,7 +247,9 @@ export function readConfig(
   } catch (err) {
     throw new ConfigError(`cannot read config ${path}: ${(err as Error).message}`)
   }
-  return { fileExists: true, config: checkConfig(parseConfigText(text, path), path, opts.plugins) }
+  const raw = parseConfigText(text, path)
+  const config = checkConfig(raw, path, opts.plugins)
+  return { fileExists: true, raw: isObject(raw) ? raw : {}, config }
 }
 
 /**

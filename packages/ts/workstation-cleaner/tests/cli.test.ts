@@ -1934,7 +1934,7 @@ describe('packages', () => {
       writeFileSync(join(home, '.fixture', name, 'blob'), 'x')
     }
     const config = join(home, 'config.json')
-    writeFileSync(config, JSON.stringify({ plugins }))
+    writeFileSync(config, JSON.stringify({ targets: [], plugins }))
     const nm = nodeModules(tempDir())
     const path = nm.add(FIXTURE, source)
     const shipped = tempDir()

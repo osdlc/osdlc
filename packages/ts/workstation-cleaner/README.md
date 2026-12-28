@@ -1719,6 +1719,12 @@ targets will be:
 Save targets to /Users/me/.config/workstation-cleaner/config.json? [y/N] y
 ```
 
+While the config does not answer it, `status` with no target typed says on
+stderr that it looked in the folder you are in, and names `setup`. Its exit
+code stays the same. `status --format json` lists the open questions in
+`unanswered` (`["targets"]`, else `[]`) and prints no such line. `plan` and
+`clean` never mention it, and none of the three ever asks.
+
 A program or a script uses these flags instead:
 
 ```sh

@@ -124,6 +124,7 @@ import {
   type Answer,
   type Places,
   type Prompts,
+  type QuestionKey,
 } from './setup.ts'
 import {
   SelectionError,
@@ -681,7 +682,7 @@ function loadConfig(
   ctx: CliContext,
   configDir: string | undefined,
   { creates = false }: { creates?: boolean } = {},
-): { file: string; fileExists: boolean; config: Config; warnings: string[] } {
+): ReturnType<typeof readConfig> & { file: string; warnings: string[] } {
   const old = oldVariableWarnings(oldVariables(ctx.env))
   // The user descriptors come from the config folder with --config too (see sourcesFor).
   if (configDir !== undefined) {
@@ -811,6 +812,8 @@ interface Found {
   path: string
   /** Whether that file exists; the defaults apply when it does not. */
   fileExists: boolean
+  /** The questions of `setup` that file does not answer. */
+  unanswered: QuestionKey[]
   /** The built-ins and the descriptors. */
   found: Loaded
   /** The config's entries with a `package`. */
@@ -868,6 +871,7 @@ function findRun(
     config,
     path,
     fileExists: read.fileExists,
+    unanswered: unanswered(read.raw),
     found,
     entries,
     unknown: Object.keys(config.plugins).filter((n) => !known.has(n)),
@@ -929,6 +933,8 @@ async function setUp(
   opts: { dirs: HostDirs | undefined; strict?: boolean; archive?: ArchiveOptions | undefined },
 ): Promise<{
   config: Config
+  /** The questions of `setup` the config does not answer. */
+  unanswered: QuestionKey[]
   plugins: Plugin[]
   /** The descriptor plugins this run uses, as a plan records them. */
   descriptors: DescriptorRecord[]
@@ -963,6 +969,7 @@ async function setUp(
   const names = new Set(plugins.map((p) => p.name))
   return {
     config,
+    unanswered: run.unanswered,
     plugins,
     descriptors: loading.loaded.descriptors
       .filter((d) => names.has(d.name))
@@ -1243,6 +1250,10 @@ function renderCandidates(
   return block(lines)
 }
 
+/** That a run with no targets, typed or set, looked in the folder it started in, and how to set them. */
+const noTargetsLine = (ctx: CliContext, config: string | undefined): string =>
+  `no targets are set, so this run used the folder you are in, ${ctx.cwd}; to choose them, run ${NAME} setup${config === undefined ? '' : ` --config ${shellQuote(config)}`}`
+
 async function runStatus(
   argv: readonly string[],
   ctx: CliContext,
@@ -1254,9 +1265,18 @@ async function runStatus(
   const v = parsed.values
   let s: Survey
   let warnings: string[]
+  let open: QuestionKey[]
+  let hint: string[] = []
   try {
-    const run = await setUp(v, ctx, deps, { dirs: resolveDirs(ctx) })
+    const dirs = resolveDirs(ctx)
+    const run = await setUp(v, ctx, deps, { dirs })
     warnings = [...run.warnings, ...run.failed.map(notLoaded)]
+    open = run.unanswered
+    // With only a config that is not read, `setup` refuses too, and the warnings say what to do.
+    const settable = dirs === undefined || onlyUnread(v, ctx, dirs) === undefined
+    if (open.includes('targets') && parsed.positionals.length === 0 && settable) {
+      hint = [noTargetsLine(ctx, v.config)]
+    }
     s = await survey(
       run.plugins,
       contextFor(
@@ -1274,10 +1294,10 @@ async function runStatus(
   const ignored = s.ctx.ignore ?? []
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: notesOf(s), candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
+      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: notesOf(s), unanswered: open, candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
     )
   } else {
-    writeWarnings(ctx, name, [...warnings, ...surveyWarnings(s)])
+    writeWarnings(ctx, name, [...warnings, ...surveyWarnings(s), ...hint])
     ctx.io.stdout(
       `plugins: ${s.plugins.map((p) => p.name).join(', ') || '(none)'}\n` +
         (ignored.length > 0 ? `ignoring: ${ignored.join(', ')}\n` : '') +
