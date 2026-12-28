@@ -63,6 +63,12 @@ export function settingsIssues(
   })
 }
 
+/** The path of each setting of the plugin `name` in its entry, such as `['idleHours']`; undefined for a name no definition has. */
+export function settingPaths(name: string, defs: Definitions): string[][] | undefined {
+  const schema = schemaOf(name, defs)
+  return schema && configFields({ [name]: schema }).map((f) => f.path.slice(1))
+}
+
 /** What every plugin inherits when it does not set its own: the config's top-level settings. */
 export interface Shared {
   idleHours?: number | undefined

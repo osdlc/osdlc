@@ -105,6 +105,19 @@ function render(raw: unknown, old: string | null): string {
   return old?.includes('\r\n') === true ? text.replaceAll('\n', '\r\n') : text
 }
 
+/** `raw` with `changes` made; `raw` itself stays as it is. */
+export function changed(
+  raw: ConfigFile['raw'],
+  changes: readonly ConfigChange[],
+): Record<string, unknown> {
+  const next = structuredClone(raw) as Record<string, unknown>
+  for (const c of changes) {
+    if (c.value === undefined) withoutValue(next, c.path)
+    else withValue(next, c.path, c.value)
+  }
+  return next
+}
+
 /**
  * `file` with `changes` made, and whether that wrote it. The keys keep their
  * order and the text its indent; other spacing is not kept, so the old text is
@@ -120,11 +133,7 @@ export function writeConfig(
   changes: readonly ConfigChange[],
   plugins: readonly PluginDefinition[],
 ): boolean {
-  const next = structuredClone(file.raw) as Record<string, unknown>
-  for (const c of changes) {
-    if (c.value === undefined) withoutValue(next, c.path)
-    else withValue(next, c.path, c.value)
-  }
+  const next = changed(file.raw, changes)
   checkConfig(next, file.path, plugins)
   if (isDeepStrictEqual(next, file.raw)) return false
   const target = realFile(file.path)

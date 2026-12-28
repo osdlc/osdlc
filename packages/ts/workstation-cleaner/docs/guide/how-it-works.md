@@ -64,6 +64,7 @@ It runs only when a person runs it.
 | `src/docker.ts`, `src/ollama.ts`, `src/agent-history.ts`, `src/jetbrains.ts`, `src/toolchains.ts` | The `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins. |
 | `src/helpers.ts` | What the core and the plugins share: wording, objections, and the check a plugin makes again right before it deletes. |
 | `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `setup`, `config`, `plugins`, `report`, `serve`. |
+| `src/config-set.ts` | The settings `config set` and `config unset` may change, and the check of a change. |
 | `src/setup.ts` | What `setup` asks, as data, the questions on a terminal, and the check of an answer. |
 | `src/results.ts`, `src/view.ts`, `src/report.ts` | A plan or a receipt made ready to show, and `report`'s HTML file. |
 | `src/serve/`, `src/web/` | The `serve` web view: its server and routes, and its page. |
@@ -273,6 +274,10 @@ plugin cannot add a question. It loads no plugin package, runs no hook, and
 `serve` has no route to it. The config file is the only record: a question is
 answered when its key is in the file. Only `status` mentions an open one, in
 one line, or as `unanswered` in its JSON.
+
+`config set` and `config unset` change one setting, by the names the plugins'
+schemas give them. They never change `plugins.<name>.package`, which decides
+which code runs. Like `setup`, they write through `src/config-write.ts`.
 
 `plugins` runs `detect`, `scope` and `roots` and nothing else (`inspect` in
 `src/run.ts`), with the same limits and the same root checks as the survey.
