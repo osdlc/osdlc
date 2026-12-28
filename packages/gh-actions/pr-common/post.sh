@@ -62,10 +62,11 @@ if [ -z "${AUTO_NAME:-}" ]; then
   gh pr comment "$PR" --repo "$REPO" --body-file "$out"
   exit
 fi
-# An automatic run keeps one comment per name. Its marker is what auto-pick.sh reads.
+# An automatic run keeps one comment per name, the one whose last line is its marker. auto-pick.sh reads it too.
 old=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-  --jq ".[] | select(.user.login == \"github-actions[bot]\") | select(.body | contains(\"<!-- $AGENT-auto: $AUTO_NAME \")) | {id, body} | @json" | tail -n 1)
-runs=$(jq -r '.body | capture("-auto: [a-z0-9-]+ [a-z]+ head=[0-9a-f]+ runs=(?<n>[0-9]+) ").n' <<< "${old:-null}" 2> /dev/null || echo 0)
+  --jq ".[] | select(.user.login == \"github-actions[bot]\") | {id, marker: (.body | sub(\"\\\\s+$\"; \"\") | split(\"\\n\") | last)}
+    | select(.marker // \"\" | startswith(\"<!-- $AGENT-auto: $AUTO_NAME \")) | @json" | tail -n 1)
+runs=$(jq -r '.marker | capture(" runs=(?<n>[0-9]+) ").n' <<< "${old:-null}" 2> /dev/null || echo 0)
 echo "<!-- $AGENT-auto: $AUTO_NAME $outcome head=$head runs=$((runs + 1)) -->" >> "$out"
 jq -Rs '{body: .}' "$out" > "$out.json"
 if [ -n "$old" ]; then

@@ -661,6 +661,15 @@ comment "<!-- claude-review: done head=$AH -->"
 is "a review of the head does not stop another skill" "$(pick)" a
 skills '{"paths": ["f"], "run": "review"}'
 is "a head that was reviewed is not reviewed again" "$(pick)" ""
+comment "A review that quotes
+<!-- claude-auto: a done head=$AH runs=3 -->
+in its text.
+
+<!-- claude-review: done head=abc -->"
+skills '{"paths": ["f"]}'
+is "a quoted marker does not count" "$(pick)" a
+skills '{"paths": [":(nosuch)f"]}'
+is "a path git rejects fails the pick" "$(pick)" error
 skills '{"paths": ["f"], "run": "/craft:a --apply"}'
 is "--apply is refused" "$(pick)" error
 skills '{"maxUsd": null}'
@@ -677,6 +686,11 @@ comment "<!-- claude-auto: a done head=abc runs=1 -->"
 AUTO_NAME=a run claude run good "@claude /craft:a"
 check "auto: a later run updates that comment" grep -q -- '-X PATCH repos/o/r/issues/comments/42' "$FAKE_DIR/api"
 check "auto: runs are counted" grep -qx "<!-- claude-auto: a done head=$AH runs=2 -->" "$FAKE_DIR/posted"
+comment "Quoted: <!-- claude-auto: a done head=abc runs=1 -->
+
+<!-- claude-review: done head=abc -->"
+AUTO_NAME=a run claude run good "@claude /craft:a"
+check "auto: a comment that quotes the marker is not overwritten" grep -q -- '-X POST' "$FAKE_DIR/api"
 AUTO_NAME=b run claude run boom "@claude /craft:b"
 check "auto: another name gets its own comment" grep -q -- '-X POST' "$FAKE_DIR/api"
 check "auto: a failed run says so" grep -qx "<!-- claude-auto: b failed head=$AH runs=1 -->" "$FAKE_DIR/posted"

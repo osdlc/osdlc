@@ -18,7 +18,9 @@ jq -e '(.maxRuns | type == "number") and (.skills | type == "array") and all(.sk
   || { echo "::error::$CONFIG is not a valid configuration of automatic skills"; exit 1; }
 
 head=$(git rev-parse HEAD)
-comments=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
+# post.sh ends a comment with its markers; the same text further up is a quote.
+markers=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+  --jq '.[] | select(.user.login == "github-actions[bot]") | .body | sub("\\s+$"; "") | split("\n")[-2:][]')
 max_runs=$(jq .maxRuns "$CONFIG")
 picked='[]'
 while IFS= read -r skill; do
@@ -27,14 +29,15 @@ while IFS= read -r skill; do
   paths=()
   while IFS= read -r p; do paths+=("$p"); done < <(jq -r '.paths[]' <<< "$skill")
   # Binary files count "-", which awk adds as 0.
-  read -r files lines < <(git diff --numstat "origin/$BASE...HEAD" -- "${paths[@]}" | awk '{ f++; n += $1 + $2 } END { print f + 0, n + 0 }')
-  last=$(grep -oE "^<!-- $AGENT-auto: $name (done|failed) head=[0-9a-f]+ runs=[0-9]+ -->" <<< "$comments" | tail -n 1 || true)
+  stats=$(git diff --numstat "origin/$BASE...HEAD" -- "${paths[@]}" | awk '{ f++; n += $1 + $2 } END { print f + 0, n + 0 }')
+  read -r files lines <<< "$stats"
+  last=$(grep -oE "^<!-- $AGENT-auto: $name (done|failed) head=[0-9a-z]+ runs=[0-9]+ -->" <<< "$markers" | tail -n 1 || true)
   runs=$(sed -E 's/.* runs=([0-9]+) .*/\1/' <<< "${last:-<!-- runs=0 -->}")
 
   if [ "$files" -eq 0 ]; then why="no changed file matches its paths"
   elif [ "$lines" -gt "$(jq .maxLines <<< "$skill")" ]; then why="$lines changed lines is over its maxLines"
   elif [[ $last == *" done head=$head "* ]]; then why="it already ran on $head"
-  elif [ "${run%% *}" = review ] && grep -qF "<!-- $AGENT-review: done head=$head -->" <<< "$comments"; then why="$head already has a review"
+  elif [ "${run%% *}" = review ] && grep -qF "<!-- $AGENT-review: done head=$head -->" <<< "$markers"; then why="$head already has a review"
   elif [ "$runs" -ge "$max_runs" ]; then why="it ran $runs times on this pull request"
   else
     echo "$name: runs ($files files, $lines lines)"

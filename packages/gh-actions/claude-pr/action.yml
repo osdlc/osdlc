@@ -48,7 +48,7 @@ inputs:
       workflow that no comment started. Default: the comment's or review's text.
     default: ""
   max-usd:
-    description: The most one run may spend, in US dollars. Empty means no cap.
+    description: The most one run may spend, in US dollars, counted for each key tried. Empty means no cap.
     default: ""
   auto-name:
     description: >-
