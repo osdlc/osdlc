@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.3...trust-repo/v0.6.4) - 2026-12-28
+
+### Other
+
+- Take turns between processes, name a stranded file on Windows, and pass the kept file on
+
 ### Fixed
 
 - A root whose real path is too long for the system to name is refused with
