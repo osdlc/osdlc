@@ -432,6 +432,9 @@ Developed here, in this repository:
   front end for a PTY terminal session host, with the binary frame codec,
   Tauri and WebSocket transports, an ack-paced client and an xterm 6 view,
   themed through `--terminal-*` variables)
+- `packages/ts/dev-ports` (`@osdlc/dev-ports`, not on npm yet: one table of
+  development ports for a repository, a resolver that gives the declared port or
+  the next free one in its band under a lease, and a `dev-ports` command)
 - `packages/ts/detect-harness` (`@osdlc/detect-harness` on npm, finds the
   coding-agent harnesses on a machine and in a project and reads what each has
   configured; read-only, with secrets redacted)
