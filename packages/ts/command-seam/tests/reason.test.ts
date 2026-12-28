@@ -243,8 +243,13 @@ describe('streamRunner', () => {
   })
 
   test('a timeout is timeout, killed by SIGKILL, with the error', () => {
+    // Node, not `sh -c 'sleep 10'`: on Windows the kill ends `sh` and leaves `sleep`, which holds
+    // the stdout it inherited from this test worker, and Vitest waits for that to close.
     const { value: r } = quietly(() =>
-      streamRunner('sh').run(['-c', 'sleep 10'], { cwd: CWD, timeoutMs: 200 }),
+      streamRunner(process.execPath).run(['-e', 'setTimeout(() => {}, 10_000)'], {
+        cwd: CWD,
+        timeoutMs: 200,
+      }),
     )
     expect(r).toMatchObject({ neverExited: true, reason: 'timeout', signal: 'SIGKILL' })
     expect(r.error).toContain('ETIMEDOUT')

@@ -17,8 +17,11 @@
 
 import type { CommandResult } from '@osdlc/command-seam'
 
-/** Runs one shell verb in `cwd`. Tests inject a fake instead of a subprocess. */
-export type RunVerb = (verb: string, cwd: string) => CommandResult
+/**
+ * Runs one shell verb in `cwd`. Tests inject a fake instead of a subprocess. A promise keeps the
+ * host's event loop free while the verb runs; a plain result blocks it for that long.
+ */
+export type RunVerb = (verb: string, cwd: string) => CommandResult | Promise<CommandResult>
 
 /**
  * A host-supplied rebuild step for the paths it claims. It runs after
@@ -28,8 +31,11 @@ export interface Generator {
   /** Shown in reports and failure reasons. */
   name: string
   claims: (path: string) => boolean
-  /** Rebuild every claimed artifact in `worktree`. A non-zero exit fails the update. */
-  run: (worktree: string) => CommandResult
+  /**
+   * Rebuild every claimed artifact in `worktree`. A non-zero exit fails the update. May return a
+   * promise, as {@link RunVerb} may.
+   */
+  run: (worktree: string) => CommandResult | Promise<CommandResult>
 }
 
 /** Which verb list a `verify` setting other than `none` names. */
@@ -70,17 +76,36 @@ export interface RepairRequest {
    * branch's final state.
    */
   replaying?: { sha: string; subject: string; onto: string } | undefined
+  /**
+   * Set at a rebase stop with `repair.session: resume`: one id for every stop of this PR's
+   * rebase, a UUID no other PR gets. A repair that can keeps one agent session under it, and
+   * says which in {@link RepairResult.session}.
+   */
+  session?: { id: string } | undefined
+  /**
+   * Set at a rebase stop with `on_rebase_conflict: handoff`: the repair finishes the rebase
+   * itself, running `git add` and `git rebase --continue` until none is left. `env` is for every
+   * git it runs: hooks off, no editor. The rules of {@link Repair} give way to `update`'s check of
+   * the history it leaves (`update/handoff.ts`).
+   */
+  handoff?: { maxStops: number; env: Readonly<Record<string, string>> } | undefined
 }
+
+/** How the agent was used at a rebase stop: a session of its own, one kept for the PR, or the whole rebase. */
+export type RepairSessionMode = 'new' | 'resume' | 'handoff'
 
 export interface RepairResult {
   /** True when the repair claims it fixed the tree. The executor still checks. */
   ok: boolean
   note: string
+  /** The agent's own id of the session it kept for {@link RepairRequest.session}. Absent: it kept none. */
+  session?: string | undefined
 }
 
 /**
  * Edits the worktree to fix one problem. It must not commit, move HEAD or
- * create refs: the executor checks that, then stages, commits and verifies.
+ * create refs, except with {@link RepairRequest.handoff}: the executor checks
+ * that, then stages, commits and verifies.
  * Async because the usual repair is an agent run, which takes minutes.
  */
 export type Repair = (req: RepairRequest) => Promise<RepairResult>
@@ -240,6 +265,18 @@ export interface TargetHome {
   lease?: BranchLease | undefined
 }
 
+/** See {@link Ports.locate}. */
+export type Locate = (repo: string, target?: LocateTarget) => string | FoundCheckout | null
+
+/**
+ * The ports `runUpdate` takes: {@link Ports}, whose `locate` may also return a promise, so a host
+ * can look a checkout up without blocking its event loop. `runSurvey` returns its report, not a
+ * promise, so it needs the plain `locate` of {@link Ports}.
+ */
+export type UpdatePorts = Omit<Ports, 'locate'> & {
+  locate: (...args: Parameters<Locate>) => ReturnType<Locate> | Promise<ReturnType<Locate>>
+}
+
 export interface Ports {
   /**
    * Resolve `owner/name` to a local checkout, or null when this machine has
@@ -254,7 +291,7 @@ export interface Ports {
    * `update` runs in the checkout it returns. Its run worktree and kept
    * worktrees go where {@link targetHome} says.
    */
-  locate: (repo: string, target?: LocateTarget) => string | FoundCheckout | null
+  locate: Locate
   /**
    * Where `update` keeps the run worktrees, kept worktrees, failed-attempt
    * record and lease of each repository it updates, the project root

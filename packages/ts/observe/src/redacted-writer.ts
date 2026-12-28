@@ -42,7 +42,7 @@ const CONVERTED = [Map, Set, Error, Date, String, Number, Boolean, BigInt]
  * {@link Redactor.redactJson}. If that call fails as a whole (a getter on the
  * line, or a getter or `toJSON` inside one of its fields, throws), the line
  * keeps the envelope keys alone and the result counts `redactor-error`. If
- * secretlint cannot load, each string it would have read becomes
+ * the secret rules cannot load, each string it would have read becomes
  * `[REDACTED:redactor-error]`, the envelope's included. A `line` that is an
  * array, a `Map`, an `Error` or has a `toJSON` is redacted whole, as
  * {@link Redactor.redactJson} converts it, and is that marker alone when this

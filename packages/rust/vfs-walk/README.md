@@ -12,9 +12,9 @@ It knows nothing about Markdown or vaults. The caller passes its rules in:
   asked before any stat. A folder it refuses is not entered. Rules such as a
   vault's excluded files (Obsidian's `userIgnoreFilters`, for example) get in
   here.
-- `symlinks`: list a symlink as a file (the default), skip it, or refuse it
-  with an error. A symlinked folder is never entered, unless it is the one
-  the walk starts in.
+- `symlinks`: list a symlink as a file (the default), list it only when it
+  leads to a file inside the root, skip it, or refuse it with an error. A
+  symlinked folder is never entered, unless it is the one the walk starts in.
 - `errors`: when a folder cannot be listed or a file cannot be statted, carry
   on (the default), carry on and report it (`walk_subtree` returns the
   reports), or fail the walk. When the walk carries on, the folder yields
@@ -64,6 +64,26 @@ assert_eq!(entries[0].rel, "a.md");
 ```
 
 On a native host, pass `&vfs_seam::NativeVfs` instead.
+
+## Symlinks
+
+By default a link is listed whatever it points at, so reading a listed file can
+read one outside the root. A caller that reads what it lists, in a folder that
+someone else may have written to, asks for `Symlinks::Inside`:
+
+```rust
+use vfs_walk::{Symlinks, WalkOptions};
+
+let opts = WalkOptions {
+    symlinks: Symlinks::Inside,
+    ..Default::default()
+};
+```
+
+It leaves out a link that leads out of the root or to a folder, or that dangles,
+and `Entry::target` says where each listed link leads. `link_target` answers the
+same for one path. The answer holds for the moment of the walk: a link changed
+before the read is not seen.
 
 ## Stability
 

@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `SessionRequest::name` and `CommandRequest::name`: a readable name for the
+  session, which the `tmux` host gives the tmux session. Later parts find it
+  by its `session_id`, stored on the tmux session. **Breaking** for code that
+  builds `SessionRequest` or `CommandRequest` field by field.
+- The `retitle` part (`RetitlePart`, `HostPart::Retitle`) changes the title a
+  host shows for a session, on `tmux` and `orca`. `tmux_rename_window_argv`
+  and `orca_rename_argv` build its commands. **Breaking** for a `match` on
+  `HostPart` with no wildcard.
+- The `progress` part (`ProgressPart`, `HostPart::Progress`,
+  `SessionProgress`) shows how far a session has come, on `cmux`
+  (`cmux_set_progress_argv`).
+- The `window` host honours `wait`: the launch holds until the command in the
+  window ends and returns its exit code, or stops it at `timeout_ms`
+  (an error when it cannot find or stop it).
+  `host_can_wait(HostName::Window)` is now true. Before this the host ignored
+  `wait` and returned at once. **Breaking** for a caller that
+  passed `wait` to it and relied on that. `WindowOptions` has `sleep` and
+  `now`: **Breaking** for code that builds it field by field.
+- `list_harness_processes` lists Grok Build's sessions, as `grok`. A process
+  called `agent` that does not name Cursor's folder is left out:
+  `@osdlc/agent-seat`'s `allowExec`, which runs the program to tell, has no
+  counterpart here yet.
+  **Breaking**: the re-exported `Platform` comes from `detect-harness` 0.10.
+  The crate moves to 0.18.0 with it.
 - `ListHarnessProcessesOptions::env_keys` names environment variables to
   return for each process, in the new `HarnessProcess::env`. They come from
   the read that gives `session_id`. A variable the process does not have is

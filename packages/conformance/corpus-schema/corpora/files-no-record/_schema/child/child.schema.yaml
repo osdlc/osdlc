@@ -1,0 +1,3 @@
+x-extends: steps
+x-files:
+  no-record: ["failure.md"]

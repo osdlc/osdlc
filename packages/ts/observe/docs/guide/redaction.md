@@ -29,19 +29,19 @@ const { text, redactions } = await redactor.redact(
 
 | | |
 |---|---|
-| `text` | `curl -H "Authorization: Bearer [REDACTED:auth-scheme]" https://api.example.com` |
-| `redactions` | `{ "auth-scheme": 1 }` |
+| `text` | `curl -H "Authorization: Bearer [REDACTED:curl-auth-header]" https://api.example.com` |
+| `redactions` | `{ "curl-auth-header": 1 }` |
 
 The rest of the line is untouched, so the log still says what happened. Only
-the secret is gone, and `auth-scheme` says why it was taken.
+the secret is gone, and `curl-auth-header` says why it was taken.
 
 More examples, each run through the same redactor:
 
 | Logged text | Becomes |
 |---|---|
 | `DB_PASSWORD=correct-horse-battery-staple npm run migrate` | `DB_PASSWORD=[REDACTED:assigned-secret] npm run migrate` |
-| `connecting to postgres://app:s3cr3t-pa55@db.internal/prod` | `connecting to [REDACTED:database-connection-string]` |
-| `git push https://x-access-token:ghp_…@github.com/acme/app.git` | `git push [REDACTED:basicauth]` |
+| `connecting to postgres://app:s3cr3t-pa55@db.internal/prod` | `connecting to postgres://app:[REDACTED:generic-credential-uri]@db.internal/prod` |
+| `git push https://x-access-token:ghp_…@github.com/acme/app.git` | `git push https://x-access-token:[REDACTED:generic-credential-uri]@github.com/acme/app.git` |
 | `commit 4f3a9c2e11b4d8e7…, usage {"input_tokens": 12048}` | unchanged: a git SHA and a token count are not secrets |
 | `const token = session.id` | unchanged: the value is code, not a secret |
 
@@ -73,7 +73,7 @@ await appendRedactedJsonl(
 The file gets:
 
 ```json
-{"v":1,"ts":"2026-11-07T10:00:00.000Z","kind":"tool.output","source":"hook","session":"s-01JABCDEFGHJKMNPQRSTVWXYZ0","tool":"Bash","output":"pushed with [REDACTED:github]"}
+{"v":1,"ts":"2026-11-07T10:00:00.000Z","kind":"tool.output","source":"hook","session":"s-01JABCDEFGHJKMNPQRSTVWXYZ0","tool":"Bash","output":"pushed with [REDACTED:github-pat]"}
 ```
 
 The envelope's own fields (`v`, `ts`, `kind`, `writer`, `source`, `session`,
@@ -112,10 +112,14 @@ writer to use.
 Four passes run over the original text, and every range any of them finds is
 replaced:
 
-1. **secretlint's recommended preset.** Cloud, chat, package-registry and
-   payment provider keys (AWS, GCP, GitHub, Slack, npm, OpenAI, Anthropic,
-   Stripe, SendGrid...), private keys, basic-auth URLs and database connection
-   strings.
+1. **The secret rules.** The keys and tokens of some 200 cloud, chat,
+   package-registry, payment and AI providers (AWS, GCP, GitHub, Slack, npm,
+   OpenAI, Anthropic, Stripe, SendGrid...), private keys, and passwords in URLs.
+   Most are the rules of
+   [betterleaks](https://github.com/betterleaks/betterleaks). The rest are ours,
+   for tokens that stand where a log puts them, such as before a comma. A match
+   that looks like a placeholder (`$TOKEN`, `****`) or is not random enough to be
+   a key is left alone.
 2. **Rules for what logs hold that files seldom do.**
    - `Authorization` and `Cookie` headers, and `Bearer ...` tokens.
    - A value assigned to a secret-sounding name: `DB_PASSWORD=...`,
@@ -139,6 +143,9 @@ Redaction lowers the chance that a secret reaches a log. It is not a guarantee.
 - **A secret with no shape and no context.** A bare 40-character AWS secret key
   with no key name or access key id nearby looks like any other base64 string.
 - **A secret split across a line wrap.**
+- **A secret far from the words that give it away.** Where a rule needs text around
+  the secret, such as the provider's name, it reads at most 500 characters of it.
+  The Rust twin has no such limit, so it can find one this misses.
 - **Your own secret formats**, until you add them.
 
 Keep logs as private as the things they record.
@@ -171,9 +178,29 @@ redactPatternProblem('(') // 'Invalid regular expression: /(/g: Unterminated gro
 
 The check is a heuristic. Keep your patterns simple and bounded.
 
+## Where the secret rules come from
+
+`src/secret-rules.json` is generated. To take a newer betterleaks, clone the
+tag you want and run
+
+```sh
+pnpm --filter @osdlc/observe rules:import <checkout>
+pnpm --filter @osdlc/observe conformance:write
+```
+
+The first writes the rules, the Rust crate's copy of them, and a made-up sample
+for each rule in the conformance suite. It stops at a pattern or a filter it
+does not know. Read the diff, then run the tests of both packages. Our own rules
+are in `scripts/local-secret-rules.ts`.
+
+Not every rule is taken: one that needs a file's path, one betterleaks itself
+holds in low confidence, and one that finds a client id or a host name, which is
+no secret, are left out. The import lists them. No rule ever calls a provider to
+try a key.
+
 ## When something goes wrong
 
-The redactor fails closed. If a pass throws, or secretlint cannot be loaded,
+The redactor fails closed. If a pass throws, or the secret rules cannot be loaded,
 the whole string is replaced:
 
 ```ts
@@ -185,11 +212,11 @@ You lose that string, not your secrets. In a line written by
 If a `toJSON` or a getter in the value throws, `redactJson` replaces the whole
 value. When that happens in one of a line's fields, `appendRedactedJsonl` writes
 the envelope's fields alone. Count `redactor-error` if you
-want to know it happened. If secretlint failed to load, the next call tries
+want to know it happened. If the secret rules failed to load, the next call tries
 again.
 
 The text being logged cannot switch the redactor off either. A file an agent
-printed may contain a `// secretlint-disable` comment. The redactor ignores it.
+printed may contain a `// gitleaks:allow` comment. The redactor ignores it.
 
 ## Making the type system help
 
@@ -215,10 +242,12 @@ A cast (`rawOutput as Redacted`) still gets past it, so treat a cast to
 
 ## Cost
 
-- Importing `@osdlc/observe/redact` loads nothing heavy. secretlint loads the
-  first time a text could hold a secret.
-- Text with no run of 16 or more non-space characters, no `://` and no `-----`
-  skips secretlint, which is most of a chat transcript.
+- Importing `@osdlc/observe/redact` loads nothing heavy. The secret rules, half
+  a megabyte of JSON, load with the first text.
+- A secret rule runs only on a text that holds one of its keywords, and is
+  compiled the first time that happens, so most lines run few of them.
+- The cost grows with the keywords a text holds. An ordinary log line takes about
+  50 µs, and 100 KiB of markdown about 50 ms.
 - No built-in rule nests an unbounded quantifier, and a line is read a
   bounded number of times to find where its quoted values end. Each has a test that feeds
   it 100 KiB of input built to make it backtrack and requires it to finish
@@ -234,7 +263,7 @@ A cast (`rawOutput as Redacted`) still gets past it, so treat a cast to
 | `appendRedactedJsonl(path, line, redactor, options?)` | Redacts all but the envelope's fields, then appends the line. |
 | `redactPatternProblem(regex)` | Why a pattern would be refused, or `null`. |
 | `mergeRedactions(into, from)` | Adds one set of per-rule counts into another. |
-| `RedactorOptions` | `env`, `envNames`, `extraPatterns`, and `lint`, a stand-in for secretlint in tests. |
+| `RedactorOptions` | `env`, `envNames`, `extraPatterns`, and `lint`, a stand-in for the secret rules in tests. |
 | `Redacted`, `Redactions`, `RedactionRange` | The branded string, the per-rule counts, and a `[start, end, rule]` range. |
 
 Why the redactor lives in this package, and the full rule list, are in

@@ -4,6 +4,7 @@ import {
   type ConversationMessage,
   type Usage,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import {
@@ -51,6 +52,7 @@ export function copilotAdapter(options: CopilotAdapterOptions = {}): AgentAdapte
     binary,
     command,
     plan(spec) {
+      refuseLocked('copilot', spec)
       return planCopilot(command, spec)
     },
     parseResult(planned, raw) {

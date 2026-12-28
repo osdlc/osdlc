@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest'
 
-import { harnessOfCommand, processRecordPath } from '../src/index.ts'
+import { harnessOfCommand, isSharedCommand, processRecordPath } from '../src/index.ts'
 
 describe('harnessOfCommand', () => {
   test('a harness is recognised by the name its process runs under, with or without a folder', () => {
@@ -14,6 +14,7 @@ describe('harnessOfCommand', () => {
     expect(harnessOfCommand(['codex', 'resume', '--last'])).toBe('codex')
     expect(harnessOfCommand(['opencode'])).toBe('opencode')
     expect(harnessOfCommand(['pi', ''])).toBe('pi')
+    expect(harnessOfCommand(['grok', '--resume'])).toBe('grok')
     expect(harnessOfCommand(['C:\\Users\\me\\bin\\claude.exe'])).toBe('claude')
   })
 
@@ -24,6 +25,12 @@ describe('harnessOfCommand', () => {
     expect(harnessOfCommand(['/home/me/.local/bin/cursor-agent', ...flags])).toBe('cursor')
     expect(harnessOfCommand(['agent', '--port', '8080'])).toBeNull()
     expect(harnessOfCommand(['cursor-agent'])).toBeNull()
+  })
+
+  test('`agent` is a name more than one harness is installed under', () => {
+    expect(isSharedCommand('/home/me/.local/bin/agent')).toBe(true)
+    expect(isSharedCommand('cursor-agent')).toBe(false)
+    expect(isSharedCommand('grok')).toBe(false)
   })
 
   test('a helper process that carries the name is not a session', () => {
@@ -47,6 +54,7 @@ describe('harnessOfCommand', () => {
     expect(harnessOfCommand(['opencode', 'serve', '--port', '4096'])).toBeNull()
     expect(harnessOfCommand(['pi', 'install', 'some-extension'])).toBeNull()
     expect(harnessOfCommand(['codex', 'login'])).toBeNull()
+    expect(harnessOfCommand(['grok', 'agent', 'stdio'])).toBeNull()
     // These run a session.
     expect(harnessOfCommand(['codex', 'exec', 'fix the build'])).toBe('codex')
     expect(harnessOfCommand(['codex', 'fork', '--last'])).toBe('codex')
@@ -67,7 +75,7 @@ describe('processRecordPath', () => {
 
   test('null for a harness that keeps none', () => {
     const ctx = { home: '/home/me', env: {} }
-    for (const harness of ['codex', 'cursor', 'opencode', 'pi', 'antigravity'] as const) {
+    for (const harness of ['codex', 'cursor', 'opencode', 'pi', 'antigravity', 'grok'] as const) {
       expect(processRecordPath(harness, 501, ctx)).toBeNull()
     }
   })

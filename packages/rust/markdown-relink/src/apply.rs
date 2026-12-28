@@ -216,6 +216,10 @@ pub fn execute(
                     reason: "drifted".to_string(),
                 });
             }
+            Err(WriteError::Kept { kept, .. }) => result.skipped.push(Skip {
+                path: file.path.clone(),
+                reason: format!("text_kept: {}", kept.display()),
+            }),
             Err(_) => result.skipped.push(Skip {
                 path: file.path.clone(),
                 reason: "write_failed".to_string(),

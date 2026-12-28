@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4](https://github.com/osdlc/osdlc/compare/etag-write/v0.3.3...etag-write/v0.3.4) - 2026-12-28
+
+### Other
+
+- Keep the order of WriteError's variants
+- Do not expect a race on one processor
+- Take turns between processes, name a stranded file on Windows, and pass the kept file on
+- vfs-seam, etag-write: find and keep a save made during a checked write
+
 ## [0.3.3](https://github.com/osdlc/osdlc/compare/etag-write/v0.3.2...etag-write/v0.3.3) - 2026-12-24
 
 ### Other

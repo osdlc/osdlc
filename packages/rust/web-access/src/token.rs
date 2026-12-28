@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq;
 
 /// File name inside the caller's token directory.
@@ -72,6 +73,11 @@ impl Token {
         }
     }
 
+    /// What the guard compares, and what a device file keeps.
+    pub(crate) fn hash(&self) -> TokenHash {
+        TokenHash::of(self.0.as_bytes())
+    }
+
     /// The secret, for a share link or a header.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -97,6 +103,52 @@ impl PartialEq for Token {
 }
 
 impl Eq for Token {}
+
+/// The SHA-256 of a presented or accepted token. Comparing two takes the same
+/// time whatever they hold. In a file it is 64 hex digits.
+#[derive(Clone)]
+pub(crate) struct TokenHash([u8; 32]);
+
+/// Redacted: a short token could be guessed from its hash.
+impl fmt::Debug for TokenHash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TokenHash(<redacted>)")
+    }
+}
+
+impl TokenHash {
+    pub(crate) fn of(presented: &[u8]) -> Self {
+        Self(Sha256::digest(presented).into())
+    }
+}
+
+impl PartialEq for TokenHash {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ct_eq(&other.0).into()
+    }
+}
+
+impl serde::Serialize for TokenHash {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let hex: String = self.0.iter().map(|b| format!("{b:02x}")).collect();
+        s.serialize_str(&hex)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TokenHash {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        let bad = || serde::de::Error::custom("not 64 hex digits");
+        if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(bad());
+        }
+        let mut hash = [0u8; 32];
+        for (i, byte) in hash.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| bad())?;
+        }
+        Ok(Self(hash))
+    }
+}
 
 /// The token rule, for error messages.
 const RULE: &str = "a token is at least 32 characters of A-Z a-z 0-9 - _";
@@ -189,8 +241,9 @@ fn check_file_name(file_name: &str) -> io::Result<()> {
     }
 }
 
-/// Write `token` to `dir/file_name`. Callers have checked `file_name`.
-fn persist(dir: &Path, file_name: &str, token: &Token) -> io::Result<()> {
+/// Write `text` and a newline to `dir/file_name`, owner-only on Unix. Callers
+/// have checked `file_name`.
+pub(crate) fn persist(dir: &Path, file_name: &str, text: &str) -> io::Result<()> {
     use std::io::Write;
     #[cfg(unix)]
     let created_dir = !dir.exists();
@@ -221,7 +274,7 @@ fn persist(dir: &Path, file_name: &str, token: &Token) -> io::Result<()> {
             opened => break (tmp, opened?),
         }
     };
-    let written = writeln!(f, "{token}").and_then(|()| f.sync_all());
+    let written = writeln!(f, "{text}").and_then(|()| f.sync_all());
     drop(f);
     if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, &path)) {
         let _ = std::fs::remove_file(&tmp);
@@ -277,7 +330,7 @@ pub fn load_or_mint_named(dir: &Path, file_name: &str) -> Result<Token, TokenErr
         Err(e) => return Err(e.into()),
     }
     let token = Token::mint()?;
-    persist(dir, file_name, &token)?;
+    persist(dir, file_name, token.as_str())?;
     Ok(token)
 }
 
@@ -376,7 +429,7 @@ pub fn rotate_admin(dir: &Path) -> Result<Token, TokenError> {
 pub fn rotate_named(dir: &Path, file_name: &str) -> Result<Token, TokenError> {
     check_file_name(file_name)?;
     let token = Token::mint()?;
-    persist(dir, file_name, &token)?;
+    persist(dir, file_name, token.as_str())?;
     Ok(token)
 }
 

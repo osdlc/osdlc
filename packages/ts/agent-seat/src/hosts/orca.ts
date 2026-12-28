@@ -10,8 +10,8 @@
  * request for that session targets that terminal among the worktree's, so two
  * sessions in one worktree reach two terminals. A request without a remembered
  * handle (no id, or a terminal opened before handles were remembered) targets the
- * worktree's one live, writable agent terminal, and none when there are several. `close` and
- * `interrupt` with an id act only on its remembered terminal.
+ * worktree's one live, writable agent terminal, and none when there are several. `close`,
+ * `interrupt` and `retitle` with an id act only on its remembered terminal.
  */
 
 import { existsSync } from 'node:fs'
@@ -23,7 +23,7 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { delivery, samePath, tempCwd } from '../util.ts'
+import { delivery, oneLine, samePath, tempCwd } from '../util.ts'
 
 import {
   FOCUSED,
@@ -51,6 +51,7 @@ import {
   orcaFoundSession,
   orcaInterruptArgv,
   orcaListArgv,
+  orcaRenameArgv,
   orcaSendArgv,
   orcaSwitchArgv,
   parseOrcaCreatedHandle,
@@ -206,7 +207,7 @@ export function makeOrcaHost(
   const binary = () => (opts.binary === undefined ? orcaBinary() : opts.binary)
   const registryDir = registryDirOf('orca', opts)
   const boundHandle = (target: FindQuery): string | null => boundPane(registryDir, target)
-  // Destructive calls (close, interrupt): a session whose terminal was never remembered (opened
+  // Calls that must not reach another session (close, interrupt, retitle): a session whose terminal was never remembered (opened
   // before handles were) is left alone rather than acting on whichever agent terminal is first there.
   const runOnBoundTerminal = (query: FindQuery, argv: (handle: string) => string[]): boolean => {
     const bin = binary()
@@ -370,6 +371,10 @@ export function makeOrcaHost(
     },
     interrupt(query: FindQuery): boolean {
       return runOnBoundTerminal(query, orcaInterruptArgv)
+    },
+    retitle(query: FindQuery, title: string): boolean {
+      const line = oneLine(title)
+      return line !== '' && runOnBoundTerminal(query, (handle) => orcaRenameArgv(handle, line))
     },
   }
 }

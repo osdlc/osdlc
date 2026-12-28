@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
+### Added
+
+- `WalkOptions::admissions_sharing` and `Listings`: two walks asked about the
+  same changed paths list each folder once between them.
+
+### Changed
+
+- **Breaking:** `WalkOptions::symlinks` replaces `refuse_symlinks`. Write
+  `symlinks: Symlinks::Refuse` for `refuse_symlinks: true`, and
+  `symlinks: Symlinks::List` for `false`.
+- **Breaking:** a walk lists a symlink only when it leads to a file in the
+  vault that the walk's own rules do not hide, exclude, skip or prune
+  (`Symlinks::Inside`). `min_bytes` measures that file and not the link. Every
+  symlink was listed, so a caller that read the listed files could read one
+  outside the vault, or `.git/config`. A walk that must see every link, such as
+  a backup, asks for `Symlinks::List`.
+- **Breaking:** built on `vfs-walk` 0.4.
+
 ## [0.9.4](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.9.3...markdown-vault-fs/v0.9.4) - 2026-12-25
 
 ### Other

@@ -41,10 +41,10 @@ describe('appendRedactedJsonl', () => {
       },
       r,
     )
-    expect(redactions).toEqual({ github: 1, 'assigned-secret': 1 })
+    expect(redactions).toEqual({ 'github-pat': 1, 'assigned-secret': 1 })
     const [line] = readJsonl(file) as Record<string, unknown>[]
     expect(line).toMatchObject(envelope)
-    expect(line!['output']).toBe('pushed with [REDACTED:github]')
+    expect(line!['output']).toBe('pushed with [REDACTED:github-pat]')
     expect(line!['nested']).toEqual({ password: '[REDACTED:assigned-secret]', count: 3 })
   })
 
@@ -64,7 +64,7 @@ describe('appendRedactedJsonl', () => {
   test('a value that is not a plain object is redacted whole', async () => {
     await appendRedactedJsonl(file, `token ${ghp}`, r)
     await appendRedactedJsonl(file, [`${ghp}`], r)
-    expect(readJsonl(file)).toEqual(['token [REDACTED:github]', ['[REDACTED:github]']])
+    expect(readJsonl(file)).toEqual(['token [REDACTED:github-pat]', ['[REDACTED:github-pat]']])
   })
 
   test('a failed pass keeps the envelope alone and counts the error', async () => {
@@ -108,7 +108,7 @@ describe('appendRedactedJsonl', () => {
     await appendRedactedJsonl(file, new Error(`failed with ${ghp}`), r)
     await appendRedactedJsonl(file, new Map([['prompt', 'hi']]), r)
     const lines = readJsonl(file) as Record<string, unknown>[]
-    expect(lines[0]!['message']).toBe('failed with [REDACTED:github]')
+    expect(lines[0]!['message']).toBe('failed with [REDACTED:github-pat]')
     expect(lines[1]).toEqual({ prompt: 'hi' })
   })
 })
@@ -123,10 +123,10 @@ test('free text in an envelope field passes the text filter; ids are unchanged',
       r,
     )
     const [line] = readJsonl(out) as Record<string, unknown>[]
-    expect(line!['subject']).toBe('curl -H "Authorization: Bearer [REDACTED:github]"')
+    expect(line!['subject']).toBe('curl -H "Authorization: Bearer [REDACTED:curl-auth-header]"')
     expect(line!['session']).toBe(envelope.session)
     expect(line!['run']).toBe(envelope.run)
-    expect(redactions).toEqual({ github: 1 })
+    expect(redactions).toEqual({ 'curl-auth-header': 1 })
   } finally {
     rmSync(dir2, { recursive: true, force: true })
   }
@@ -148,7 +148,7 @@ test('a class-instance line keeps its envelope fields, as a literal does', async
         v: 1,
         kind: 'tool.output',
         session: 's-01JABCDEFGHJKMNPQRSTVWXYZ0',
-        output: 'pushed with [REDACTED:github]',
+        output: 'pushed with [REDACTED:github-pat]',
       },
     ])
   } finally {

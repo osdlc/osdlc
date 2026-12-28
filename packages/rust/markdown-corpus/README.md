@@ -65,9 +65,11 @@ assert_eq!(corpus.resolve("Alpha", "Home.md").as_deref(), Some("Alpha.md"));
   watch) is reused. `apply_changes` updates named paths without a walk.
 - **Two walks.** The link graph walks every file a link could reach, excluded
   files included, so a link into one still resolves. The frontmatter index
-  walks content notes only. Both are yours to change in `LoadOptions`
-  (`link_walk`, `frontmatter_walk`): roots, dot files, pruned folders such as
-  `node_modules`, refused symlinks, read errors and your own excluded files.
+  walks content notes only. Both leave out a symlink that leads out of the
+  corpus or to a hidden file; `Symlinks::List` lists every one. Both are yours
+  to change in `LoadOptions` (`link_walk`, `frontmatter_walk`): roots, dot
+  files, pruned folders such as `node_modules`, symlinks, read errors and your
+  own excluded files.
   `Corpus::try_load` returns a walk error instead of skipping it. Under
   `Errors::Report` a load keeps going past a folder it cannot list or a note
   it cannot read, and `Corpus::unreadable` names each one.
