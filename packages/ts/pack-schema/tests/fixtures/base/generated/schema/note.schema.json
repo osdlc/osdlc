@@ -113,10 +113,7 @@
           "state": {
             "const": "open"
           }
-        },
-        "required": [
-          "state"
-        ]
+        }
       },
       "then": {
         "not": {

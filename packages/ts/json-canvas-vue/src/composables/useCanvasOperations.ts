@@ -91,8 +91,9 @@ export interface UseCanvasOperationsReturn {
 /**
  * Vue composable for managing canvas operations with undo/redo support.
  *
- * Uses Immer-based immutable state management internally. Each operation
- * returns a new canvas instance, enabling simple snapshot-based undo/redo.
+ * A canvas is never edited in place. An operation that changes something puts a
+ * new canvas in `canvas` and records an undo step. One that changes nothing keeps
+ * the same canvas and records no step.
  *
  * @example
  * ```vue

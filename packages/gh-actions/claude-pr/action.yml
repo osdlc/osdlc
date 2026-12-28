@@ -42,6 +42,20 @@ inputs:
       Model id for claude --model, for example claude-fable-5-2. Empty means
       Claude Code's default. A comment can override it with --model <id>.
     default: ""
+  request:
+    description: >-
+      The request, in the words of a comment, such as "@claude review". For a
+      workflow that no comment started. Default: the comment's or review's text.
+    default: ""
+  max-usd:
+    description: The most one run may spend, in US dollars, counted for each key tried. Empty means no cap.
+    default: ""
+  auto-name:
+    description: >-
+      Name of an automatic run (pr-common/auto-pick.sh). When set, the result
+      goes in one comment per name, updated in place, and the agent cannot read
+      the pull request's comments: no gh, node or web access.
+    default: ""
   push-job:
     description: >-
       "true" when the workflow has a later job that runs pr-apply on the
@@ -66,7 +80,7 @@ runs:
       shell: bash
       env:
         AGENT: claude
-        REQUEST: ${{ github.event.comment.body || github.event.review.body }}
+        REQUEST: ${{ inputs.request || github.event.comment.body || github.event.review.body }}
       run: '"$GITHUB_ACTION_PATH/../pr-common/mention.sh"'
 
     - if: steps.mention.outputs.real == '1'
@@ -101,11 +115,13 @@ runs:
         KEYS: ${{ inputs.anthropic-api-key }}
         MAX_TURNS: ${{ inputs.max-turns }}
         MODEL: ${{ inputs.model }}
+        MAX_USD: ${{ inputs.max-usd }}
+        AUTO_NAME: ${{ inputs.auto-name }}
         MODE: ${{ steps.mention.outputs.mode }}
         RESULT: ${{ runner.temp }}/claude-pr-result.json
         REPO: ${{ github.repository }}
         PR: ${{ github.event.issue.number || github.event.pull_request.number }}
-        REQUEST: ${{ github.event.comment.body || github.event.review.body }}
+        REQUEST: ${{ inputs.request || github.event.comment.body || github.event.review.body }}
         SOURCE_URL: ${{ github.event.comment.html_url || github.event.review.html_url }}
       run: '"$GITHUB_ACTION_PATH/../pr-common/ask.sh"'
 
@@ -119,7 +135,7 @@ runs:
         PUSH_JOB: ${{ inputs.push-job }}
         REPO: ${{ github.repository }}
         PR: ${{ github.event.issue.number || github.event.pull_request.number }}
-        REQUEST: ${{ github.event.comment.body || github.event.review.body }}
+        REQUEST: ${{ inputs.request || github.event.comment.body || github.event.review.body }}
       run: '"$GITHUB_ACTION_PATH/../pr-common/apply.sh" patch'
 
     - id: upload
@@ -140,7 +156,8 @@ runs:
         PR: ${{ github.event.issue.number || github.event.pull_request.number }}
         REPO: ${{ github.repository }}
         MODE: ${{ steps.mention.outputs.mode }}
-        REQUEST: ${{ github.event.comment.body || github.event.review.body }}
+        AUTO_NAME: ${{ inputs.auto-name }}
+        REQUEST: ${{ inputs.request || github.event.comment.body || github.event.review.body }}
         RESULT: ${{ runner.temp }}/claude-pr-result.json
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: '"$GITHUB_ACTION_PATH/../pr-common/post.sh"'

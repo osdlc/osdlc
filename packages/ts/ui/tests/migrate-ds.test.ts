@@ -15,6 +15,13 @@ describe('migrate', () => {
     )
   })
 
+  test('renames the components that came back after the rename', () => {
+    const before = `<DPathChange /> <d-path-change-tree /> DAttachmentView DFileSaveBanners`
+    expect(migrate(before)).toBe(
+      `<DsPathChange /> <ds-path-change-tree /> DsAttachmentView DsFileSaveBanners`,
+    )
+  })
+
   test('renames tokens, data attributes and class names', () => {
     const before = `var(--d-bg-base) var(--dpe-bg) var(--dg-row-h) [data-d-zoom] .d-quiet-scroll`
     expect(migrate(before)).toBe(

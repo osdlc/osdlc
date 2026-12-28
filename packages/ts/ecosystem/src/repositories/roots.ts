@@ -95,7 +95,9 @@ export function resolveRoots(opts: RootsOptions = {}): ResolvedRoots {
  * is named after the owner in the caller's own `origin` (in any letter case),
  * so an `<owner>/<name>` layout resolves to the directory above every owner.
  * A caller in a repository kept as a bare store, which has no main checkout,
- * uses the store's folder in its place (see {@link storeFolder}).
+ * uses the store's folder in its place (see {@link storeFolder}). A caller
+ * inside the store itself gives none when git's `safe.bareRepository` is
+ * `explicit`, since git reads no repository there.
  *
  * It never steps to or above the home directory. A checkout directly in the
  * home directory keeps the home directory, an owner directory directly in it

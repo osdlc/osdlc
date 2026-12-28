@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import {
   normalizeTrustPath,
@@ -238,6 +238,28 @@ describe('list and listGrants', () => {
     expect(await store.list()).toEqual(['z:/w', 'a.com/x/y'])
     expect((await store.listGrants()).map((g) => g.kind)).toEqual(['path', 'repo'])
   })
+})
+
+test('list and listGrants leave out a marker whose key or scope the store refuses', async () => {
+  const { store } = await setup()
+  const sha = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 16)
+  await store.trust(API, 'just')
+  // What an older release wrote for a key, and for a scope, that holds U+0085.
+  const key = 'github.com/acme/a\u0085pi'
+  await writeFile(join(store.dir(), `a-pi-${sha(key)}`), `${key}\n`)
+  const folder = join(store.dir(), `a-pi-${sha(key)}.scopes`)
+  await mkdir(folder)
+  await writeFile(join(folder, `just-${sha('just')}`), `${key}\njust\n`)
+  const scope = 'mi\u0085se'
+  const odd = join(dirname(await store.markerPath(API, 'just')), `mi-se-${sha(scope)}`)
+  await writeFile(odd, `${API.repo}\n${scope}\n`)
+
+  await expect(store.isTrusted({ repo: key })).rejects.toThrow(TypeError)
+  await expect(store.isTrusted(API, scope)).rejects.toThrow(TypeError)
+  expect(await store.list()).toEqual([])
+  expect((await store.listGrants()).map((g) => [g.root, g.scope])).toEqual([[API.repo, 'just']])
+  expect(await store.untrustAll(API)).toEqual(['just'])
+  expect(await store.listGrants()).toEqual([])
 })
 
 describe('the gate and the policy', () => {

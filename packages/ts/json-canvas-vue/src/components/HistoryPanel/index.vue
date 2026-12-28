@@ -93,7 +93,8 @@ function handleEntryClick(index: number) {
 <style scoped>
 .vjc-history-panel {
   position: fixed;
-  top: 1rem;
+  /* Below the toolbar button, which is at 1rem and up to 42px high. */
+  top: calc(1rem + 48px);
   left: 1rem;
   bottom: 1rem;
   z-index: var(--vjc-z-output);
@@ -156,7 +157,7 @@ function handleEntryClick(index: number) {
   flex-direction: column;
   width: 18em;
   max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 2rem);
+  max-height: 100%;
   background: var(--vjc-color-bg-1);
   border: 1px solid var(--vjc-color-ui-1);
   border-radius: 12px;
@@ -181,7 +182,7 @@ function handleEntryClick(index: number) {
 .entry-count {
   flex: 1;
   font-size: 11px;
-  color: var(--vjc-color-tx-3);
+  color: var(--vjc-color-tx-2);
 }
 
 .close-btn {
@@ -210,7 +211,7 @@ function handleEntryClick(index: number) {
 .empty-state {
   padding: 24px 16px;
   text-align: center;
-  color: var(--vjc-color-tx-3);
+  color: var(--vjc-color-tx-2);
   font-size: 13px;
 }
 
@@ -254,7 +255,7 @@ function handleEntryClick(index: number) {
 }
 
 .entry-index {
-  color: var(--vjc-color-tx-3);
+  color: var(--vjc-color-tx-2);
   font-family: var(--vjc-font-mono);
   font-size: 11px;
   min-width: 2em;

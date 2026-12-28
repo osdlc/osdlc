@@ -63,6 +63,10 @@ const client = createDetailsClient('/system-model-data/')
 `EntityDetails` and `EntityOverview` load when `id` or `client` changes. Make the client once, not in
 the template, where each render would make a new one and load again.
 
+`theme` is `'light'` (the default) or `'dark'`. In these two components it sets the colours of the
+treemap. Their text takes its colour from the page. Where the page sets the `--d-viz-*` tokens of
+`@osdlc/graph-canvas-vue`, those decide the colours.
+
 Draw a treemap as an SVG string. The entry has no Vue components, but it imports `@osdlc/graph-canvas-vue/palette`, which imports `vue`, so `vue` must be installed:
 
 ```ts
@@ -101,10 +105,10 @@ The code in `examples/` runs as part of the tests.
 
 - `ModelGraph`: draws a `GraphView`. Props: `graph`, `links` (element id to URL, opened by a click),
   `height` and `theme`.
-- `EntityDetails`: the detail panel for one element. Props: `client`, `id` and `hrefOf` (where a
-  capability links). Emits `select`.
-- `EntityOverview`: the overview page for one element. Props: `client`, `id` and `hrefOf`. Emits
-  `select`.
+- `EntityDetails`: the detail panel for one element. Props: `client`, `id`, `hrefOf` (where a
+  capability links) and `theme`. Emits `select`.
+- `EntityOverview`: the overview page for one element. Props: `client`, `id`, `hrefOf` and `theme`.
+  Emits `select`.
 - `ModuleTreemap`: draws a `ModuleCell` as a treemap. Props: `root`, `width`, `height` and `theme`.
   Emits `select`.
 

@@ -33,8 +33,8 @@ export function helpWidth(columns?: number): number {
 }
 
 /**
- * The columns `text` takes on a terminal: wide characters count 2,
- * nonspacing marks 0, and escape sequences nothing.
+ * The columns `text` takes on a terminal, as `displayWidth` in `@osdlc/ux`
+ * counts them. Escape sequences and other controls count nothing.
  */
 export function textWidth(text: string): number {
   return displayWidth(stripControls(text))

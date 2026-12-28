@@ -231,10 +231,21 @@ error comes back as a value.
 |---|---|---|
 | `boolean` | `boolean` | `negatable: true` starts it at `true` and spells it `--no-<name>` |
 | `string` | `string`, or `string \| undefined` with no default | `required: true` refuses the run when absent |
+| `number` | `number`, or `number \| undefined` with no default | decimal text only; `integer`, `min` and `max` limit it, and the help states the limits |
 | `enum` | one of `choices` | commander rejects anything else |
 | `list` | `string[]` | comma-separated and repeatable; `valueAfterEquals: true` takes a value only after `=`, so a bare `--remote` adds `''` and `--remote x` leaves `x` a positional |
 | `count` | `number` | `-vv` is 2 |
 | `tristate` | `boolean \| undefined` | `--x`, `--no-x`, or neither |
+
+A port or a limit is a `number` flag, so the tool never parses text itself:
+
+```ts
+port: { kind: 'number', integer: true, min: 1, max: 65535, default: 8080, help: 'port to listen on' },
+```
+
+`--port 80x` is then a usage error that names the flag and says it takes a
+whole number from 1 to 65535. Empty text, `NaN`, `Infinity` and `0x50` are
+refused too.
 
 Keys are camelCase and the flag is the kebab of the key: `binDir` is
 `--bin-dir`. `parse` returns one of three states: `ok` with typed values and
