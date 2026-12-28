@@ -724,6 +724,29 @@ async fn guarded_mode_checks_origin_against_host() {
     assert_eq!(ok("null").await, StatusCode::FORBIDDEN);
 }
 
+/// The guard marks a request it served over TLS; its page is https, on 443 when
+/// the `Host` names no port.
+#[tokio::test]
+async fn guarded_mode_over_tls_wants_an_https_origin() {
+    for (host, origin, want) in [
+        ("lan", "https://lan", StatusCode::OK),
+        ("lan:3000", "https://lan:3000", StatusCode::OK),
+        ("lan:3000", "http://lan:3000", StatusCode::FORBIDDEN),
+        ("lan", "http://lan", StatusCode::FORBIDDEN),
+    ] {
+        let mut req = Request::post("/api/terminal/profiles")
+            .header("host", host)
+            .header("origin", origin)
+            .body(HttpBody::empty())
+            .unwrap();
+        req.extensions_mut().insert(AccessContext::WebRemote);
+        req.extensions_mut().insert(Grant::Admin);
+        req.extensions_mut().insert(web_access::OverTls);
+        let status = guarded_router().oneshot(req).await.unwrap().status();
+        assert_eq!(status, want, "{origin} on {host}");
+    }
+}
+
 #[tokio::test]
 async fn guarded_only_mode_does_not_serve_the_token_endpoint() {
     let router = TerminalHttp::guarded(host(), admin_only)

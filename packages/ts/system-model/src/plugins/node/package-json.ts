@@ -15,7 +15,12 @@ const NODE_DEP_FIELDS: ReadonlyArray<[string, DepFactKind]> = [
   ['optionalDependencies', 'optional'],
 ]
 
-/** Parse `package.json` text. Throws on invalid JSON or a non-object. */
+/**
+ * Parse the text of a `package.json`. `path` is only copied to
+ * `manifestPath`: no file is read. Throws on invalid JSON or a non-object.
+ *
+ * @experimental
+ */
 export function parsePackageJson(text: string, path: string): PackageJsonFact {
   const parsed: unknown = JSON.parse(stripBom(text))
   if (!isTable(parsed)) throw new Error('package.json is not a JSON object')

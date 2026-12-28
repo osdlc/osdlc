@@ -145,6 +145,59 @@ Four presentational components. None of them reads a file, writes one or keeps s
 <DsPathChange kind="rename" from="docs/guide/intro.md" to="docs/guide/start.md" />
 ```
 
+### Groups and summaries in a data grid
+
+Rows of a `DsDataGrid` that share a `group` show under one heading with a row count. Your app can add three things to it. The grid draws them and works nothing out.
+
+- `groups` holds what to show for each group, by the rows' `group` (use `''` for rows without one). `label` is the heading's text, so two groups with the same text can have different keys. `summaries` are values such as a sum, by column id.
+- `summaries` holds the values for the whole table, by column id. They show in a row that stays at the bottom while the rows scroll.
+- The `#group` slot replaces a group's name, for example with a link. It gets `group`, `label` and `count`. Tab reaches a link there; the arrow keys skip headings.
+
+A summary is a `DsGridSummary`: a `name`, such as `Sum`, and a `value`, formatted as a cell of its column is. Each one sits under its column. When the column is too narrow for both, only the value shows, and hovering shows the name too. A summary for a column the grid does not have is not drawn, so show it elsewhere.
+
+```vue
+<DsDataGrid
+  :columns="[
+    { id: 'item', label: 'Item', type: 'text' },
+    { id: 'cost', label: 'Cost', type: 'number' },
+  ]"
+  :rows="[
+    { key: 'lamp', group: 'ada', cells: { item: 'Lamp', cost: 20 } },
+    { key: 'mug', group: 'ada', cells: { item: 'Mug', cost: 6.5 } },
+  ]"
+  :groups="{ ada: { label: 'Ada', summaries: { cost: { name: 'Sum', value: 26.5 } } } }"
+  :summaries="{ cost: { name: 'Sum', value: 26.5 } }"
+>
+  <template #group="{ group, label }">
+    <a :href="`/people/${group}`">{{ label }}</a>
+  </template>
+</DsDataGrid>
+```
+
+### Property editor
+
+`DsPropertyEditor` shows a note's frontmatter as rows and edits it. It emits what the person asked for; your app writes the file.
+
+```vue
+<DsPropertyEditor
+  v-model:edit="edit"
+  :rows="[
+    { key: 'status', value: 'open' },
+    { key: 'due', value: '2026-09-22' },
+  ]"
+  save="instant"
+  type-scope="note"
+  :suggestions="{ status: ['open', 'done'] }"
+  @set="(key, value, kind) => write(key, value, kind)"
+  @add="(key, value, kind) => write(key, value, kind)"
+  @rename="rename"
+  @delete="remove"
+/>
+```
+
+- **Types.** A type a person picks is the key's type in every note, which your app gets from `setType` and gives back in `vaultTypes`. With `type-scope="note"` it shapes that one value, and `set` and `add` carry the kind. Give it back in `vaultTypes` too, so that an empty date stays a date.
+- **Completions.** `suggestions` holds them by key, for a list's items or a text value.
+
 ### Keyboard shortcuts
 
 A chord is a string such as `mod+shift+p`: one key, with `mod`, `ctrl`, `shift` and `alt` in any order. `mod` is ⌘ on macOS and Ctrl elsewhere. `left`, `esc` and `space` are short names for keys. `matchChord` checks a key press, and `chordHint` gives the label:
@@ -161,6 +214,15 @@ function onKeydown(event: KeyboardEvent) {
 chordHint('mod+shift+p', 'mac') // '⇧⌘P'
 chordHint('mod+shift+p', 'windows') // 'Ctrl+Shift+P'
 ```
+
+To let a person choose a shortcut, record it from their next key press. `recording` is true while it waits, and `rejected` when the last press cannot be a shortcut. Escape cancels:
+
+```ts
+const recorder = useChordRecorder(os)
+recorder.start((chord) => save(chord)) // 'mod+shift+p'
+```
+
+`chordFromEvent` gives the chord of one key press, and `isValidChord` checks a stored one.
 
 [TanStack Hotkeys](https://tanstack.com/hotkeys) does the matching and most of the labels. The rules are:
 

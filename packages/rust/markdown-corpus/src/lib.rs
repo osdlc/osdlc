@@ -42,10 +42,15 @@
 //! resolves links to excluded files. The frontmatter index walks the content
 //! notes only, excluded files left out.
 //!
+//! Both list a symlink only when it leads to a file in the corpus, and one
+//! that is not hidden or excluded ([`Symlinks::Inside`]), so nothing outside
+//! the corpus is read. The link graph excludes no files, so there only a
+//! hidden one counts.
+//!
 //! Both walks are the caller's to change ([`LoadOptions::link_walk`],
 //! [`LoadOptions::frontmatter_walk`], or `with_walk` on each cache): the
-//! roots walked, dot files, pruned folders such as `node_modules`, refused
-//! symlinks, read errors ([`Errors`]), and excluded files of the caller's own
+//! roots walked, dot files, pruned folders such as `node_modules`, symlinks
+//! ([`Symlinks`]), read errors ([`Errors`]), and excluded files of the caller's own
 //! as [`Hide::Rules`], or [`Hide::Source`] when the list changes while the
 //! caches live (change it, then `refresh_now`; see [`HideSource`]).
 //! [`Corpus::try_load`] returns a walk error that [`Corpus::load`] would leave
@@ -83,7 +88,7 @@ pub use links::{
 };
 pub use markdown_link::{BodyLink, LinkIndex, RawLink, ResolveError};
 pub use markdown_vault_fs;
-pub use markdown_vault_fs::walk::{Errors, Hide, HideSource, WalkError, WalkOptions};
+pub use markdown_vault_fs::walk::{Errors, Hide, HideSource, Symlinks, WalkError, WalkOptions};
 pub use note::{Note, SplitMode, note_title, read_note, read_note_with, split_with};
 pub use tags::{NoTags, TagCount, TagLexer, census};
 pub use vfs_seam;

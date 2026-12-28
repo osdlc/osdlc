@@ -41,6 +41,38 @@ fn fold(name: &OsStr, windows: bool) -> OsString {
     }
 }
 
+/// The names an [`InheritEnv::Only`] or `unset_env` list holds, where an
+/// entry that ends in `*` is a prefix.
+struct NameMatcher {
+    names: Vec<OsString>,
+    prefixes: Vec<OsString>,
+}
+
+impl NameMatcher {
+    fn new(entries: &[String], windows: bool) -> Self {
+        Self {
+            names: entries
+                .iter()
+                .map(|e| fold(OsStr::new(e), windows))
+                .collect(),
+            prefixes: entries
+                .iter()
+                .filter_map(|e| e.strip_suffix('*'))
+                .map(|p| fold(OsStr::new(p), windows))
+                .collect(),
+        }
+    }
+
+    /// Whether `folded`, a name already folded, is in the list.
+    fn holds(&self, folded: &OsStr) -> bool {
+        self.names.iter().any(|n| n == folded)
+            || self
+                .prefixes
+                .iter()
+                .any(|p| folded.as_encoded_bytes().starts_with(p.as_encoded_bytes()))
+    }
+}
+
 /// Whether this build targets Windows, where variable names match in any
 /// case.
 pub(crate) const WINDOWS: bool = cfg!(windows);
@@ -67,26 +99,19 @@ where
     K: Into<OsString>,
     V: Into<OsString>,
 {
-    let keep: Option<Vec<OsString>> = match &spec.inherit_env {
+    let keep = match &spec.inherit_env {
         None | Some(InheritEnv::All) => None,
-        Some(InheritEnv::Only(names)) => {
-            Some(names.iter().map(|n| fold(OsStr::new(n), windows)).collect())
-        }
+        Some(InheritEnv::Only(names)) => Some(NameMatcher::new(names, windows)),
     };
-    let drop: Vec<OsString> = spec
-        .unset_env
-        .iter()
-        .flatten()
-        .map(|n| fold(OsStr::new(n), windows))
-        .collect();
+    let drop = NameMatcher::new(spec.unset_env.as_deref().unwrap_or_default(), windows);
     let mut env: IndexMap<OsString, OsString> = IndexMap::new();
     for (key, value) in parent {
         let (key, value) = (key.into(), value.into());
         let folded = fold(&key, windows);
-        if keep.as_ref().is_some_and(|keep| !keep.contains(&folded)) {
+        if keep.as_ref().is_some_and(|keep| !keep.holds(&folded)) {
             continue;
         }
-        if drop.contains(&folded) {
+        if drop.holds(&folded) {
             continue;
         }
         env.insert(key, value);

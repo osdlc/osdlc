@@ -2,7 +2,7 @@
 //! mirroring the TS `parseDeclarativeDoc`. `mcVersion: 2` is the only supported
 //! version; `mcVersion: 1` gets an error naming the migrate command.
 
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 use super::yaml::render;
@@ -22,7 +22,7 @@ pub(super) enum DeclarativeKind {
 /// A parsed declarative document with a valid envelope.
 pub(super) struct DeclarativeDoc {
     pub(super) kind: DeclarativeKind,
-    pub(super) raw: serde_yaml::Mapping,
+    pub(super) raw: Map<String, Value>,
 }
 
 /// Parse YAML text into a validated declarative envelope. Errors on invalid YAML, a
@@ -30,22 +30,22 @@ pub(super) struct DeclarativeDoc {
 /// `contract` nor `config`. `mcVersion: 1` gets its dedicated retirement error, which
 /// names the migrate command. An unknown version is never best-effort parsed.
 pub(super) fn parse_declarative_doc(yaml_text: &str) -> Result<DeclarativeDoc, DeclarativeError> {
-    let raw: Value = serde_yaml::from_str(yaml_text)
+    let raw: Value = yaml_splice::read::to_json(yaml_text)
         .map_err(|e| DeclarativeError::InvalidYaml(e.to_string()))?;
-    let Value::Mapping(map) = raw else {
+    let Value::Object(map) = raw else {
         return Err(DeclarativeError::InvalidDocument(
             "a declarative document must be a YAML mapping with mcVersion and kind".into(),
         ));
     };
 
-    let version = map.get(Value::String("mcVersion".into()));
+    let version = map.get("mcVersion");
     match version.and_then(Value::as_f64) {
         Some(1.0) => return Err(DeclarativeError::RetiredVersion),
         Some(v) if SUPPORTED_VERSIONS.contains(&v) => {}
         _ => return Err(DeclarativeError::UnsupportedVersion(render(version))),
     }
 
-    let kind_val = map.get(Value::String("kind".into()));
+    let kind_val = map.get("kind");
     let kind = match kind_val.and_then(Value::as_str) {
         Some("contract") => DeclarativeKind::Contract,
         Some("config") => DeclarativeKind::Config,

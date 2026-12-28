@@ -10,9 +10,10 @@ import {
   type ControllerOptions,
 } from '../src/module/controller.ts'
 import { PANEL_INSTANCE, tabInstanceKey } from '../src/module/detach.ts'
-import { createSettingsStore } from '../src/core/settings.ts'
+import { createSettingsStore, normalizeSettings } from '../src/core/settings.ts'
 import { activeLeaf, sessionIds } from '../src/core/layout.ts'
 import { TerminalHttpError } from '../src/core/ws-transport.ts'
+import type { TerminalClient } from '../src/core/client.ts'
 import type { Profile, SessionInfo, TerminalTransport } from '../src/core/transport.ts'
 
 const info = (id: string): SessionInfo => ({
@@ -274,6 +275,84 @@ describe('kill', () => {
     await controller.open()
     await controller.kill()
     expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+})
+
+describe('sessionExited', () => {
+  const clean = { code: 0, signal: null }
+  const failed = { code: 3, signal: null }
+  const byName = { code: 0, signal: 'Hangup: 1' }
+
+  test('a clean exit removes the pane from its split, then the tab, and the host forgets both', async () => {
+    const transport = transportOf()
+    const { controller } = make(transport)
+    await controller.open()
+    await controller.split('right')
+    expect(await controller.sessionExited('s2', clean)).toBe(true)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+    expect(controller.layout().tabs[0]!.root.kind).toBe('leaf')
+    expect(controller.canReopen()).toBe(false)
+    expect(await controller.sessionExited('s1', clean)).toBe(true)
+    expect(controller.layout().tabs).toEqual([])
+    expect(controller.canReopen()).toBe(true)
+    expect(vi.mocked(transport.kill).mock.calls).toEqual([['s2'], ['s1']])
+  })
+
+  test.each([
+    ['onCleanExit', failed, false],
+    ['onCleanExit', byName, false],
+    ['always', failed, true],
+    ['never', clean, false],
+  ] as const)('%s with %o closes: %s', async (closeOnExit, exit, closes) => {
+    const transport = transportOf()
+    const { controller } = make(transport)
+    controller.settings.set({ closeOnExit })
+    await controller.open()
+    expect(await controller.sessionExited('s1', exit)).toBe(closes)
+    expect(sessionIds(controller.layout())).toEqual(closes ? [] : ['s1'])
+    expect(transport.kill).toHaveBeenCalledTimes(closes ? 1 : 0)
+    if (!closes) expect(controller.meta('s1')?.exited).toBe(true)
+  })
+
+  test('a host that cannot forget the session keeps the pane', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const transport = transportOf({ kill: vi.fn(async () => Promise.reject(new Error('down'))) })
+    const { controller } = make(transport)
+    await controller.open()
+    expect(await controller.sessionExited('s1', clean)).toBe(false)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+
+  test('a module disposed while the host is asked leaves the layout alone', async () => {
+    const asked = deferred<void>()
+    const { controller } = make(transportOf({ kill: vi.fn(() => asked.promise) }))
+    await controller.open()
+    const closing = controller.sessionExited('s1', clean)
+    controller.dispose()
+    asked.resolve()
+    expect(await closing).toBe(true)
+    expect(sessionIds(controller.layout())).toEqual(['s1'])
+  })
+
+  test.each([undefined, 'sometimes', 1])('a stored closeOnExit of %s reads as the default', (v) => {
+    expect(normalizeSettings({ closeOnExit: v }).closeOnExit).toBe('onCleanExit')
+  })
+})
+
+describe('wasAttached', () => {
+  test('holds from the first client until the session leaves, or is asked for again', async () => {
+    const { controller } = make(transportOf({ list: async () => [info('s1')] }))
+    await controller.open()
+    expect(controller.wasAttached('s1')).toBe(false)
+    controller.registerClient('s1', {} as TerminalClient)()
+    expect(controller.wasAttached('s1')).toBe(true)
+    await controller.discard(PANEL_INSTANCE, controller.serializeInstance(PANEL_INSTANCE), 'redock')
+    expect(controller.wasAttached('s1')).toBe(true)
+    await controller.reattach('s1')
+    expect(controller.wasAttached('s1')).toBe(false)
+    controller.registerClient('s1', {} as TerminalClient)
+    await controller.kill('s1')
+    expect(controller.wasAttached('s1')).toBe(false)
   })
 })
 

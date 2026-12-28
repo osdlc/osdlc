@@ -4,9 +4,9 @@
 use std::time::{Duration, Instant};
 
 use command_seam::{
-    ClassifyContext, CommandFailureKind, CommandRunner, Outcome, RunOptions, SpawnProblem,
-    SpawnRunner, SpawnStreamRunner, StopReason, StreamRunner, args, classify_failure, run_checked,
-    shell_join,
+    ClassifyContext, CommandFailureKind, CommandRunner, Outcome, ProgramRunner, RunOptions,
+    SpawnProblem, SpawnRunner, SpawnStreamRunner, StopReason, StreamRunner, args, classify_failure,
+    run_checked, shell_join,
 };
 
 fn sh(script: &str, opts: &RunOptions) -> command_seam::CommandResult {
@@ -533,4 +533,41 @@ fn fan_out_over_threads_uses_the_runner_concurrently() {
         }
     });
     assert!(started.elapsed() < Duration::from_millis(1800));
+}
+
+#[test]
+fn a_program_runner_runs_its_first_argument() {
+    let opts = RunOptions::default().env("WORD", "hi").input("in");
+    let r = ProgramRunner.run(
+        &args(["sh", "-c", "printf \"$WORD $1 \"; cat", "sh", "a b"]),
+        &opts,
+    );
+    assert_eq!(r.exit_code(), Some(0));
+    assert_eq!(r.stdout_lossy(), "hi a b in");
+}
+
+#[test]
+fn a_program_runner_with_no_arguments_is_a_failed_spawn() {
+    let r = ProgramRunner.run(&[], &RunOptions::default());
+    let stop = r.stop().unwrap();
+    assert_eq!(stop.reason, StopReason::Spawn(SpawnProblem::Other));
+    assert_eq!(stop.error.as_deref(), Some("no program given"));
+}
+
+#[test]
+fn a_program_runners_failure_shows_the_program_once() {
+    let missing = args(["no-such-program-here", "x"]);
+    let err = run_checked(&ProgramRunner, &missing, &RunOptions::default()).unwrap_err();
+    assert_eq!(err.failure.kind, CommandFailureKind::NotInstalled);
+    assert_eq!(err.failure.binary, None);
+    assert_eq!(err.failure.args, missing);
+    assert_eq!(
+        err.failure.message,
+        "The command is not installed or not on PATH."
+    );
+    let first = err.to_string().lines().next().unwrap().to_owned();
+    assert_eq!(
+        first,
+        "command failed (did not exit: not-installed): no-such-program-here x"
+    );
 }

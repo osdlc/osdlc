@@ -25,6 +25,8 @@
 //! # Ok::<(), markdown_contract::DeclarativeError>(())
 //! ```
 //!
+//! [`scaffold`] goes the other way: from a contract to a document to start from.
+//!
 //! The core takes strings and does no I/O, so it builds for `wasm32-unknown-unknown`.
 //! Reading files lives behind the `native` feature (on by default; build with
 //! `default-features = false` for wasm32).
@@ -39,6 +41,17 @@
 //! [`DocTree`] has the same as methods, and every [`SectionNode`] and
 //! [`BlockNode`] carries its byte range in [`DocTree::body`].
 //!
+//! The tree has the TypeScript package's read helpers, as methods:
+//! [`SectionNode::find_section`], [`SectionNode::sections_at`],
+//! [`SectionNode::section_for_line`], [`SectionNode::section_spans`],
+//! [`SectionNode::blocks_of_kind`], [`SectionNode::table_row_lines`],
+//! [`DocTree::code_block_lines`], [`BlockNode::raw_table_row`] and
+//! [`BlockNode::raw_table_rows`]. Findings have [`Finding::location`],
+//! [`Finding::format`], [`filter_findings`], [`has_errors`], [`count_by_level`] and
+//! [`ContractError`]; contracts have the presets [`LENIENT`], [`STRICT`],
+//! [`lenient_body`], [`strict_body`], [`optional_section`] and
+//! [`optional_section_with`].
+//!
 //! This file is a barrel only: it re-exports, it holds no logic.
 
 mod camel;
@@ -47,15 +60,20 @@ mod contract;
 mod declarative;
 mod dialect;
 mod finding;
+mod finding_view;
 mod frontmatter;
 mod js;
+mod navigate;
 mod parse;
+mod presets;
 mod registry;
 mod runner;
+mod scaffold;
 mod schema;
 pub mod select;
 mod slots;
 mod structure;
+mod table_source;
 mod text_constraints;
 mod text_match;
 mod tree;
@@ -75,14 +93,24 @@ pub use declarative::{
 pub use declarative::{load_config_file, load_contract_file};
 pub use dialect::{VaultRef, VaultRefKind, extract_vault_refs};
 pub use finding::{EditRange, Finding, FindingLevel, Fix, SourcePos, TextEdit};
+pub use finding_view::{
+    ContractError, FindingFilter, FindingStyle, LevelCounts, LocationOpts, count_by_level,
+    filter_findings, has_errors,
+};
+pub use navigate::{FindSectionOpts, SectionSpan};
 pub use parse::{FrontmatterSplit, parse_document, split_frontmatter};
+pub use presets::{
+    LENIENT, STRICT, lenient_body, optional_section, optional_section_with, strict_body,
+};
 pub use registry::{Ctx, FindingSpec, Registry};
 pub use runner::{
     CorpusConfig, CorpusRule, GlobError, RunOptions, RunOutcome, RunStats, run_corpus,
 };
 #[cfg(feature = "native")]
 pub use runner::{NativeRunError, run_corpus_dir, walk_dir};
+pub use scaffold::scaffold;
 pub use schema::{ConstValue, Schema, StringFormat};
+pub use table_source::{RawTableRows, TablePad};
 pub use text_constraints::{TextRuleSpec, forbids, requires, text_rule};
 pub use text_match::TextMatchSpec;
 pub use tree::{BlockKind, BlockNode, DocTree, Frontmatter, ListItem, ListMarker, SectionNode};

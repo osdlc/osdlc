@@ -45,8 +45,8 @@ of them.
   too ([`packages/gh-actions/ts-packages`](gh-actions/ts-packages/)). Only a
   new library's placeholder version is published by hand (see below).
 - Each published npm version gets a git tag and a GitHub release named
-  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The sdlc
-  CLI's own tags are plain `vX.Y.Z`.
+  `<package>@<version>`, for example `@osdlc/command-seam@0.4.0`. The plain
+  `vX.Y.Z` tags are earlier releases of the sdlc CLI.
 - Rust crates are published to crates.io from CI with
   [release-plz](https://release-plz.dev), through
   `.github/workflows/release-plz.yml`. Each release is tagged
@@ -212,6 +212,10 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/note-merge` (`note-merge`: a three-way merge for two edits to
+  one Markdown note, front matter by key and text by lines and then words,
+  with every clash reported; a library and a Git merge driver; not on
+  crates.io yet)
 - `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
   of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
   run and normalized; not on crates.io yet)
@@ -323,6 +327,10 @@ Developed here, in this repository:
   tags, links, embeds and backlinks, or the same index built from note data;
   the TypeScript side of the `markdown-corpus` crate, with known differences in
   the walk, link resolution and symbolic links; every export is experimental)
+- `packages/ts/vault-graph-core` (`@osdlc/vault-graph-core`, private and
+  temporary, never on npm: a pure builder that turns note facts into a graph of
+  notes, links, attachments and unresolved targets; its parts will move into
+  other libraries)
 - `packages/ts/markdown-vault-bases` (`@osdlc/markdown-vault-bases` on npm,
   a tool and library that runs Obsidian Bases (`.base`) queries over a
   `@osdlc/markdown-corpus` index, with no Obsidian app)
@@ -383,6 +391,10 @@ Developed here, in this repository:
   framework)
 - `packages/ts/system-model-views-vue` (`@osdlc/system-model-views-vue` on npm: Vue 3
   components that draw those view models, a treemap SVG renderer and a custom element)
+- `packages/ts/calendar-layout` (`@osdlc/calendar-layout`, not on npm yet: where
+  events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
+  overlapping events with a "+N" fold, month and all-day bars, the current-time
+  line and paging between views; no framework, no markup)
 - `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
@@ -394,6 +406,10 @@ Developed here, in this repository:
   tree that opens one level at a time over a paged node source, with branch
   caching, a multi-root scope that survives a failing item, reveal and a
   keyboard-navigable pane; themed through `--ds-*` variables)
+- `packages/ts/code-editor` (`@osdlc/code-editor`, not on npm yet: a CodeMirror 6
+  editor for one file's text, with a grammar picked by file extension and loaded
+  on demand and unified diff lines; a core with no framework and a Vue 3
+  component at `./vue`; themed through `--ds-*` variables)
 - `packages/ts/frontmatter-edit` (`@osdlc/frontmatter-edit` on npm, set or
   remove top-level keys in a Markdown note's YAML frontmatter and rewrite only
   those keys' lines, so a one-field change is a one-line diff)
@@ -453,8 +469,9 @@ Developed here, in this repository:
 - `packages/ts/npm-binary` (`@osdlc/npm-binary` on npm, ships a compiled
   binary through npm as one launcher package plus one `os`/`cpu`-gated package
   per platform: platform names, the two `package.json` shapes, a
-  dependency-free Node launcher, platform-first publishing and cargo's target
-  directory)
+  dependency-free Node launcher, platform-first publishing, cargo's target
+  directory, and the release steps around them, from the version check to the
+  Homebrew formula)
 - `packages/ts/repo-cleaner` (`@osdlc/repo-cleaner` on npm, a tool and library
   that finds the branches, worktrees and remote branches that have been merged
   and can go away, with the evidence and the command for each, and applies an
@@ -473,8 +490,9 @@ Developed here, in this repository:
   and runs their generators; any repository with the same layout can use it)
 - `packages/ts/package-checks` (`@osdlc/package-checks` on npm, the
   `package-checks` command: the TypeScript and Rust package shape, the
-  packed tarball in a clean consumer, breaking changes and crate versions, the
-  packages a pull request affects, and staging a new package on npm;
+  packed tarball in a clean consumer, breaking changes to crates and to
+  TypeScript packages, the packages a pull request affects, and staging a
+  new package on npm;
   `package-checks.json` holds a repository's own settings)
 - `packages/ts/ref-lease` (`@osdlc/ref-lease` on npm, compare-and-swap leases
   on git refs: create, replace and delete a ref at any git remote only if it
@@ -520,6 +538,14 @@ requests here.
    `Security:`. A summary without one goes under Changed. Start a breaking
    change's summary with `**Breaking:**`, before or after the group:
    `**Breaking:** Removed: the --old flag.`
+   A breaking change takes a minor bump before 1.0 and a major bump from
+   1.0. On a pull request, `package-checks ts-api` in the `verify` job
+   compares each changed package's built type declarations with its latest
+   release on npm, and fails when an export, entry point or property is
+   removed, a property becomes required, or a function needs more arguments
+   or takes fewer, unless a changeset gives the package that bump and has a
+   `**Breaking:**` line. It does not compare the types themselves, so
+   reviewers still check.
    Do not edit `version` or `CHANGELOG.md` by hand, except for a library's
    [first release](#publishing-a-new-library-for-the-first-time) and when an
    implementation skips versions to catch up (see
@@ -545,9 +571,12 @@ requests here.
    `## [Unreleased]`.
 3. The osdlc-release GitHub App opens the Version Packages pull request, so
    its checks start on their own. Merge it when `test` and `verify` pass.
-4. On that merge, `packages-publish.yml` runs the full `verify` matrix and
-   the package checks again, then publishes every library whose version is
-   not on npm yet. It does this on every push to main, also while new
+4. On that merge, `packages-publish.yml` runs `verify` on Linux and the
+   package checks again, then tests every library on macOS, and only if that
+   passes publishes every library whose version is not on npm yet. The macOS
+   job can wait an hour or more for a runner, and when GitHub gives up on it,
+   `retry-no-runner.yml` starts it again; a push with nothing to publish does
+   not start it. The publish happens on every push to main, also while new
    changesets are pending, and it updates the Version Packages pull request
    only after the publish has succeeded. So a version set on main always
    reaches npm before a later Version Packages pull request can replace it.
@@ -630,9 +659,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    request. It bumps the version and changelog of each crate with unreleased
    changes. Merge it when its checks pass.
 2. On each push to `main`, the workflow also checks crates.io. When a
-   crate's version is not published yet, the release job waits for approval
-   of the `crates-io` environment. Once approved, it publishes the crate,
-   tags it `<name>/vX.Y.Z` and creates a GitHub release.
+   crate's version is not published yet, it runs clippy and the tests of every
+   crate on Linux, macOS and Windows. Once they pass, the release job waits for
+   approval of the `crates-io` environment. Once approved, it publishes the
+   crate, tags it `<name>/vX.Y.Z` and creates a GitHub release.
 3. The owner publishes a new crate's first release from their machine, because
    crates.io can only add a trusted publisher to a crate that already exists:
    `pnpm exec package-checks first-release <crate> ...` (build the package
@@ -695,8 +725,8 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
 - A non-breaking change leaves the version alone. release-plz bumps the
   patch in its release pull request.
 - A bumped version is not on crates.io, so the push that merges it starts a
-  release. Once the `crates-io` environment is approved, the crate is
-  published and tagged. No release pull request is needed.
+  release. Once the tests pass and the `crates-io` environment is approved, the
+  crate is published and tagged. No release pull request is needed.
 - Pull requests are squash-merged, and the squash commit takes the pull
   request title. release-plz writes the CHANGELOG from commits, so the title
   becomes a CHANGELOG line. Write it for readers.
@@ -720,6 +750,11 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
   from a dependency's types, so reviewers still check.
 
 ## Working on a library
+
+Run `mise install` at the repository root first. It installs Node, pnpm, Rust
+and the other tools CI uses, at the same versions.
+[docs/developer-tools.md](../docs/developer-tools.md) lists them, and says how
+to change a version.
 
 ### TypeScript
 

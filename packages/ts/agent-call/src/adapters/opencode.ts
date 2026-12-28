@@ -4,6 +4,7 @@ import {
   type ConversationMessage,
   type Part,
 } from '../conversation.js'
+import { refuseLocked } from '../locked.js'
 import { note, type CapabilityNote, type PlannedCall } from '../plan.js'
 import type { AgentCallSpec, OutputFormat, PermissionMode } from '../spec.js'
 import {
@@ -54,6 +55,7 @@ export function opencodeAdapter(options: OpencodeAdapterOptions = {}): AgentAdap
     binary,
     command,
     plan(spec) {
+      refuseLocked('opencode', spec)
       return planOpencode(command, spec, variantInModelString(options.version))
     },
     parseResult(planned, raw) {

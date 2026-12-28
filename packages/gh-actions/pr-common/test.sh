@@ -157,6 +157,15 @@ export RUNNER_TEMP="$T/runner"
 export GITHUB_ACTION_PATH="$gha/cursor-pr"
 mkdir -p "$RUNNER_TEMP"
 
+# A stand-in for osdlc/marketplace, which cursor-pr clones for its skills.
+export CURSOR_MARKETPLACE="$T/marketplace"
+(
+  mkdir -p "$CURSOR_MARKETPLACE/.cursor-plugin/packs/craft/skills/code-review" && cd "$CURSOR_MARKETPLACE" || exit 1
+  echo '# code-review — the review itself' > .cursor-plugin/packs/craft/skills/code-review/SKILL.md
+  git init -q -b main . && git add -A
+  git -c user.email=t@example.com -c user.name=t commit -qm one
+)
+
 # run <agent> <mode> <keys> [request]: runs ask.sh then post.sh; sets $status.
 run() {
   local agent="$1" mode="$2" keys="$3" keyvar
@@ -339,6 +348,20 @@ check "cursor: skill text inlined" grep -q 'code-review — the review itself' "
 check "cursor: ask mode, trusted workspace" grep -q -- '-p --trust --output-format json --mode ask' "$FAKE_DIR/args"
 check "cursor: writes denied while running" grep -q '"deny":\["Write(\*\*)"' "$FAKE_DIR/cli.json"
 check "cursor: cli.json removed afterwards" test ! -e "$T/repo/.cursor/cli.json"
+# The marketplace cannot be cloned: the run says so and the agent never starts.
+for clone_req in "review|@cursor review" "run|@cursor /craft:code-review"; do
+  rm -rf "$RUNNER_TEMP/cursor-pr-marketplace"
+  CURSOR_MARKETPLACE="$T/missing" run cursor "${clone_req%%|*}" good "${clone_req#*|}"
+  [ "$status" != 0 ] && ok "cursor ${clone_req%%|*}: a failed clone fails the run" || bad "cursor ${clone_req%%|*}: a failed clone fails the run"
+  check "cursor ${clone_req%%|*}: the reason is the result" grep -q 'Could not clone osdlc/marketplace' "$RUNNER_TEMP/cursor-pr-result.json"
+  check "cursor ${clone_req%%|*}: the agent did not start" test ! -e "$FAKE_DIR/keys"
+done
+# A skill the repository has itself does not need the marketplace.
+mkdir -p "$T/repo/.cursor/skills/own"
+echo '# own skill text' > "$T/repo/.cursor/skills/own/SKILL.md"
+CURSOR_MARKETPLACE="$T/missing" run cursor run good "@cursor /own"
+[ "$status" = 0 ] && ok "cursor run: the repository's own skill runs without the marketplace" || bad "cursor run: the repository's own skill runs without the marketplace"
+rm -rf "$T/repo/.cursor/skills"
 mkdir -p "$T/repo/.cursor"
 echo '{"keep":1}' > "$T/repo/.cursor/cli.json"
 run cursor answer good

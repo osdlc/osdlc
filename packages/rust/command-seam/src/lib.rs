@@ -45,7 +45,8 @@ pub use result::{
     first_line, ran, run_failed, signal_name, stderr_or_error,
 };
 pub use runner::{
-    CommandFailed, CommandRunner, EnvMode, RunOptions, SpawnRunner, args, run_checked,
+    CommandFailed, CommandRunner, EnvMode, ProgramRunner, RunOptions, SpawnRunner, args,
+    run_checked,
 };
 /// SIGBUS on this platform, for a caller that reads a child's end by signal: a program that maps a
 /// file gets it when the file shrinks under it.

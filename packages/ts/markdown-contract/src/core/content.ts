@@ -65,19 +65,19 @@ function asZod(schema: ZodType): RuntimeZod {
 
 // ── Leaf options (`LeafSpec.config`, as the builders store them) ───────────
 
-interface TableConfig {
+export interface TableConfig {
   columns: string[]
   anchor?: string
   minRows?: number
   cells?: Record<string, ZodType>
   extraColumns?: 'ignore' | 'error'
 }
-interface ListConfig {
+export interface ListConfig {
   ordered?: boolean
   everyItem?: 'checkbox' | ZodType
   minItems?: number
 }
-interface CodeConfig {
+export interface CodeConfig {
   lang?: string
 }
 interface MaxWordsConfig {

@@ -1,0 +1,31 @@
+[package]
+name = "note-merge"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Three-way merge for two edits to one Markdown note: front matter by key, text by lines and then words. A clash comes back with both versions and the base, never a guess. Also a Git merge driver."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["markdown", "merge", "frontmatter", "sync", "git"]
+categories = ["text-processing", "command-line-utilities"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+diffy = { workspace = true }
+frontmatter-lossless = { workspace = true }
+markdown-link = { workspace = true }
+yaml-splice = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

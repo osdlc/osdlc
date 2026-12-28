@@ -5,6 +5,7 @@ import {
   type Part,
 } from '../conversation.js'
 import { isBelowLow } from '../models.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import { claudeStyleConversation, claudeStyleUsage, parseClaudeStyle } from './claude-style.js'
@@ -49,6 +50,7 @@ export function droidAdapter(options: DroidAdapterOptions = {}): AgentAdapter {
     binary,
     command,
     plan(spec) {
+      refuseLocked('droid', spec)
       return planDroid(command, spec)
     },
     parseResult(planned, raw) {

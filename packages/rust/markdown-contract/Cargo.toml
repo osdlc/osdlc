@@ -1,6 +1,6 @@
 [package]
 name = "markdown-contract"
-version = "0.10.4"
+version = "0.11.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Contracts for markdown documents: declare the frontmatter, headings, tables and lists a document must have, and get findings with line numbers. The Rust twin of @osdlc/markdown-contract."
@@ -33,9 +33,10 @@ globset = { workspace = true }
 markdown-link = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
-serde_yaml = { workspace = true }
+# A contract's properties, columns and leaves are checked in the order written.
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror = { workspace = true }
+yaml-splice = { workspace = true, features = ["read"] }
 
 [lints]
 workspace = true

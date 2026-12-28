@@ -25,10 +25,12 @@
 //! ([`Vfs::write_if`], [`Vfs::write_if_guarantee`]). `rename` and `remove`
 //! are the two mutations an atomic swap is made of.
 //!
-//! Four more have defaults, so they cost no host anything:
+//! The rest have defaults, so they cost no host anything.
 //! [`Vfs::canonicalize`], [`Vfs::read_link`], [`Vfs::is_symlink`] and
-//! [`Vfs::sees_links`], the questions only a real filesystem can answer about
-//! links. A host that cannot resolve links inherits the lexical answer.
+//! [`Vfs::sees_links`] are the questions only a real filesystem can answer
+//! about links. A host that cannot resolve links inherits the lexical answer.
+//! [`Vfs::remove_if`] and [`Vfs::rename_if`] are the checked delete and rename,
+//! and [`Vfs::write_if_guarantee_at`] is the guarantee for one directory.
 //!
 //! # Three implementations
 //!
@@ -48,10 +50,16 @@
 //! nothing.
 //!
 //! Each backend states how it keeps that promise ([`WriteIfGuarantee`]).
-//! [`MemVfs`] checks and writes under one lock. [`NativeVfs`] checks, then
-//! writes a flushed temp file and renames it over the target: no torn file,
-//! but another process can write between the check and the rename. A
+//! [`MemVfs`] checks and writes under one lock. [`NativeVfs`] checks, swaps a
+//! flushed temp file with the target, and checks what came out.
+//! When another program saved in between, its text is swapped back and the
+//! outcome is a conflict. On a disk that cannot swap two files it renames over
+//! the target instead, and a save between the check and the rename is lost:
+//! [`Vfs::write_if_guarantee_at`] says which of the two a directory gets. A
 //! backend with nothing better calls [`write_if_by_check`].
+//!
+//! [`Vfs::remove_if`] and [`Vfs::rename_if`] do the same for a delete and a
+//! rename.
 //!
 //! ```
 //! use std::path::Path;
@@ -96,10 +104,18 @@
 //! - `native` (default): [`NativeVfs`] and [`SystemClock`]. Leave it off for
 //!   `wasm32-unknown-unknown`; the rest of the crate uses no `std::fs`.
 
+#[cfg(all(doctest, feature = "native"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 #[cfg(feature = "native")]
 mod atomic;
 mod clock;
+#[cfg(feature = "native")]
+mod disk;
 mod error;
+#[cfg(feature = "native")]
+mod native;
 mod vfs;
 mod write_if;
 
@@ -113,4 +129,6 @@ pub use vfs::{
     DirEntry, MemVfs, Metadata, PlannedOp, PreviewVfs, PreviewWrite, Vfs, ms_f64_to_ns, normalize,
     ns_to_ms, ns_to_ms_f64,
 };
-pub use write_if::{Expect, WriteIfGuarantee, WriteOutcome, etag, write_if_by_check};
+pub use write_if::{
+    CheckedOutcome, Expect, WriteIfGuarantee, WriteOutcome, etag, write_if_by_check,
+};

@@ -6,6 +6,7 @@
  *   package-checks rust                      check the shape of every crate in the Cargo workspace
  *   package-checks semver <Cargo.toml> <base-rev>
  *                                            a breaking change to a published crate sets its version
+ *   package-checks ts-api [<package dir> ...] a breaking change to a package on npm has a breaking changeset
  *   package-checks affected [base] [head]    pick the packages a CI run checks
  *   package-checks affected-crates [base] [head]
  *                                            pick the crates a CI run checks
@@ -51,12 +52,14 @@ import { publish } from './publish.ts'
 import { printSemverReport, semverCheck } from './semver.ts'
 import { checkWorkspace } from './shape-rs.ts'
 import { stage } from './stage.ts'
+import { printTsApiReport, tsApiCheck } from './ts-api.ts'
 import { findUnpublished, unpublishedText } from './unpublished.ts'
 
 const USAGE = `usage: package-checks ts [<package dir> ...]
        package-checks layer-smoke [<layer dir>]
        package-checks rust
        package-checks semver <path/to/Cargo.toml> <base-rev>
+       package-checks ts-api [<package dir> ...]
        package-checks affected [base] [head]
        package-checks affected-crates [base] [head]
        package-checks stage [--dry-run] [--workflow <file>] [--environment <name>] <package dir> ...
@@ -91,6 +94,8 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
           return usage('semver takes a Cargo.toml and a base revision')
         return printSemverReport(await semverCheck(manifest, base, root))
       }
+      case 'ts-api':
+        return printTsApiReport(tsApiCheck(root, rest, { settings: loadConfig(root) }))
       case 'affected':
         return affected(root, rest)
       case 'affected-crates':

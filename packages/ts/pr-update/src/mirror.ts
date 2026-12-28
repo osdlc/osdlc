@@ -88,6 +88,7 @@ import {
   type RepoTarget,
 } from './survey.ts'
 import { targetGitOptions } from './update/execute.ts'
+import { readAccessAhead } from './windows-access.ts'
 
 /** The variable that names the clone directory for a run. Setting it is consent to clone. */
 export const MIRROR_DIR_ENV = 'PR_UPDATE_MIRROR_DIR'
@@ -188,7 +189,9 @@ export function checkClone(
   owned: OwnedCheck = ownedByMe,
   group: GroupOptions = {},
 ): CloneState {
-  const folders = foldersProblem(root, [dirname(dirname(path)), dirname(path)], owned, {
+  const between = [dirname(dirname(path)), dirname(path)]
+  readAccessAhead([root, ...between, path, join(path, CLONE_MARKER), join(path, 'config')])
+  const folders = foldersProblem(root, between, owned, {
     ...group,
     ...cloneFolders,
   })
@@ -319,7 +322,13 @@ function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneSta
     [path, at],
     [marker, mark],
   ] as const) {
-    if (!owned(st)) return { foreign: `${what} belongs to another user, so ${path} is not used` }
+    let mine: boolean
+    try {
+      mine = owned(st, what)
+    } catch (e) {
+      return { foreign: `${(e as Error).message}, so ${path} is not used`, readError: e }
+    }
+    if (!mine) return { foreign: `${what} belongs to another user, so ${path} is not used` }
   }
   const config = join(path, 'config')
   const conf = lstatOrNull(config)
@@ -332,7 +341,8 @@ function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneSta
   ] as const) {
     const why = st === null ? null : folderProblem(what, st, owned, { ...group, ...cloneFolders })
     if (why !== null) {
-      return { foreign: `${why.problem}, so ${path} is not used${fixSuffix(why)}` }
+      const foreign = `${why.problem}, so ${path} is not used${fixSuffix(why)}`
+      return why.readError === undefined ? { foreign } : { foreign, readError: why.readError }
     }
   }
   return 'clone'
@@ -565,7 +575,11 @@ export function checkMirrorDir(
   if (!statSync(dir).isDirectory()) {
     throw new MirrorDirError(`the clone directory ${dir} is not a directory`)
   }
+  readAccessAhead([dir, join(dir, MIRROR_MARKER)])
   const why = folderProblem(dir, statSync(dir), owned, cloneFolders)
+  if (why?.readError !== undefined) {
+    throw new MirrorDirError(`the clone directory ${dir} cannot be checked: ${why.problem}`)
+  }
   if (why !== null) {
     throw new MirrorDirError(`the clone directory ${why.problem}${fixSuffix(why)}`)
   }
@@ -581,7 +595,15 @@ export function checkMirrorDir(
   if (!mark.isFile()) {
     throw new MirrorDirError(`${marker} is not a plain file, so ${dir} is not used`)
   }
-  if (!owned(mark)) {
+  let mine: boolean
+  try {
+    mine = owned(mark, marker)
+  } catch (e) {
+    throw new MirrorDirError(
+      `the clone directory ${dir} cannot be checked: ${(e as Error).message}`,
+    )
+  }
+  if (!mine) {
     throw new MirrorDirError(`${marker} belongs to another user, so ${dir} is not used`)
   }
 }

@@ -67,6 +67,8 @@ export interface WhenExpression {
   readonly source: string
   /** Every context key the clause reads. */
   readonly keys: ReadonlySet<string>
+  /** The strings the clause compares each key with; a key it only tests for truth is absent. */
+  readonly literals: ReadonlyMap<string, ReadonlySet<string>>
   evaluate(lookup: (key: string) => ContextValue | undefined): boolean
 }
 
@@ -113,9 +115,13 @@ function tokenize(source: string): Token[] {
   return out
 }
 
-function parseTokens(tokens: Token[], source: string): { node: Node; keys: Set<string> } {
+function parseTokens(
+  tokens: Token[],
+  source: string,
+): { node: Node; keys: Set<string>; literals: Map<string, Set<string>> } {
   let pos = 0
   const keys = new Set<string>()
+  const literals = new Map<string, Set<string>>()
   const peek = () => tokens[pos]!
   const isOp = (v: string) => peek().t === 'op' && (peek() as { v: string }).v === v
   const fail = (message: string): never => {
@@ -158,6 +164,11 @@ function parseTokens(tokens: Token[], source: string): { node: Node; keys: Set<s
         )
       }
       if (isOp('==') || isOp('!=')) fail('comparisons do not chain; combine them with && or ||')
+      const [key, literal] = l.kind === 'key' ? [l, r] : [r, l]
+      if (key.kind === 'key' && literal.kind === 'lit' && typeof literal.value === 'string') {
+        const values = literals.get(key.name) ?? new Set<string>()
+        literals.set(key.name, values.add(literal.value))
+      }
       return { kind, left: l, right: r }
     }
     return left
@@ -189,7 +200,7 @@ function parseTokens(tokens: Token[], source: string): { node: Node; keys: Set<s
 
   const node = parseOr()
   if (peek().t !== 'end') fail(`unexpected ${describe(peek())}`)
-  return { node, keys }
+  return { node, keys, literals }
 }
 
 function describe(tok: Token): string {
@@ -239,10 +250,11 @@ const cache = new Map<string, WhenExpression>()
 export function parseWhen(source: string): WhenExpression {
   const hit = cache.get(source)
   if (hit) return hit
-  const { node, keys } = parseTokens(tokenize(source), source)
+  const { node, keys, literals } = parseTokens(tokenize(source), source)
   const expression: WhenExpression = {
     source,
     keys,
+    literals,
     evaluate: (lookup) => run(node, lookup),
   }
   cache.set(source, expression)

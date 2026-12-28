@@ -131,6 +131,15 @@ describe('prUpdateBranch, as gh pr update-branch', () => {
   })
 })
 
+test.each(['boom', { message: 'boom' }])('errors that are no list fail a read: %j', (errors) => {
+  const github = fakeGitHub({ prs: [prRow({ number: 5 })] })
+  const { runner } = overriding(github, (argv) =>
+    argv[1] === 'graphql' ? ok({ ...JSON.parse(github.answer(argv)!.stdout), errors }) : undefined,
+  )
+  const read = new Gh('/repo', { runner }).try.prView(5)
+  expect(read.ok === false && read.error.kind).toBe('unreadable')
+})
+
 describe('prMerge, as gh pr merge', () => {
   test('an already merged PR is left as it is, and the call succeeds', () => {
     const { gh, github } = client({ prs: [prRow({ number: 5, state: 'MERGED' })] })

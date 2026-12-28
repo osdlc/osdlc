@@ -57,6 +57,23 @@
 //! # Ok::<(), glob_intersect::Error>(())
 //! ```
 //!
+//! # Containment
+//!
+//! [`contains`] says whether one set of patterns matches every path another one
+//! does, and names a path it misses when it does not.
+//!
+//! ```
+//! use glob_intersect::{Containment, Options, contains};
+//!
+//! let o = Options::default();
+//! assert!(contains(&["src/**"], &["src/api/*.ts"], o)?.holds());
+//! assert_eq!(
+//!     contains(&["src/api/**"], &["src/*.ts"], o)?,
+//!     Containment::Not("src/a.ts".to_string()),
+//! );
+//! # Ok::<(), glob_intersect::Error>(())
+//! ```
+//!
 //! # Supported syntax and errors
 //!
 //! A pattern with syntax this crate does not support is refused when it is
@@ -99,7 +116,9 @@ pub mod registry;
 pub mod segments;
 
 pub use parse::{SEPARATOR, parse, parse_with};
-pub use path::{Matcher, compile, intersects, matches, overlapping, which_match, witness};
+pub use path::{
+    Containment, Matcher, compile, contains, intersects, matches, overlapping, which_match, witness,
+};
 pub use registry::{Labeled, Registry, index};
 
 /// Matching semantics, shared by the segment core and the path API.
@@ -142,6 +161,10 @@ pub enum Error {
     /// A pattern nests `{...}` groups deeper than the limit (64).
     #[error("pattern nests {{...}} groups more than 64 deep")]
     PatternTooDeep,
+    /// [`contains`] would take too much work to answer. Shorter patterns, or fewer
+    /// wildcards, take less.
+    #[error("comparing these patterns takes too much work; use shorter ones, or fewer wildcards")]
+    PatternTooComplex,
     /// A pattern uses syntax this crate does not support: a `{a..b}` number
     /// range, a `{...}` group or `[...]` class that holds a `/`, or an extglob
     /// such as `+(a|b)`.
@@ -161,11 +184,13 @@ pub enum Error {
 impl Error {
     /// The stable code for this error, the same string as the TypeScript
     /// peer's `IntersectError.code`: `DUPLICATE_REGISTRY_ID`,
-    /// `PATTERN_TOO_DEEP`, `UNSUPPORTED_SYNTAX` or `IO_ERROR`.
+    /// `PATTERN_TOO_DEEP`, `PATTERN_TOO_COMPLEX`, `UNSUPPORTED_SYNTAX` or
+    /// `IO_ERROR`.
     pub fn code(&self) -> &'static str {
         match self {
             Error::DuplicateRegistryId(_) => "DUPLICATE_REGISTRY_ID",
             Error::PatternTooDeep => "PATTERN_TOO_DEEP",
+            Error::PatternTooComplex => "PATTERN_TOO_COMPLEX",
             Error::UnsupportedSyntax { .. } => "UNSUPPORTED_SYNTAX",
             #[cfg(feature = "fs")]
             Error::Io(_) => "IO_ERROR",

@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.16.3",
+  "referenceVersion": "0.17.0",
   "sections": {
     "contract": {
       "description": "The built-in hosts of `hostRegistry`: each one's name, platforms (`\"all\"` or a list of Node platform names), whether its send acks, whether it can wait, its per-platform hints, the variable it sets in each pane to its handle (`paneEnv`, or null) and the parts it fulfils; `requirePart` for a part (true, or `host_part_missing` with the message naming the part); and `supportsPlatform`.",
@@ -48,7 +48,8 @@
               "focusResult",
               "canFocus",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -75,7 +76,8 @@
               "focusResult",
               "canFocus",
               "capture",
-              "close"
+              "close",
+              "progress"
             ]
           }
         },
@@ -107,7 +109,8 @@
               "canFocus",
               "capture",
               "close",
-              "interrupt"
+              "interrupt",
+              "retitle"
             ]
           }
         },
@@ -285,7 +288,7 @@
               "darwin"
             ],
             "acksSend": false,
-            "canWait": false,
+            "canWait": true,
             "platformHint": {},
             "paneEnv": null,
             "parts": [
@@ -1015,6 +1018,36 @@
             "platform": "linux"
           },
           "expect": false
+        },
+        {
+          "name": "retitle asked of terminal",
+          "input": {
+            "host": "terminal",
+            "part": "retitle"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot change the title it shows for a session"
+          }
+        },
+        {
+          "name": "retitle asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "retitle"
+          },
+          "expect": true
+        },
+        {
+          "name": "progress asked of tmux",
+          "input": {
+            "host": "tmux",
+            "part": "progress"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'tmux' cannot show the progress of a session"
+          }
         }
       ]
     }

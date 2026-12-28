@@ -23,15 +23,23 @@ export type KeybindingRuntime = 'desktop' | 'web'
 export type KeybindingOs = 'mac' | 'windows' | 'linux'
 
 /**
+ * One portable chord (`'mod+k'`), or several that run the same command. The
+ * first is the primary one, the chord a hint shows. An empty list binds none.
+ *
+ * @experimental
+ */
+export type Chords = string | readonly string[]
+
+/**
  * Per-OS chords; `default` covers any OS not named.
  *
  * @experimental
  */
 export interface OsKeybindings {
-  default?: string
-  mac?: string
-  windows?: string
-  linux?: string
+  default?: Chords
+  mac?: Chords
+  windows?: Chords
+  linux?: Chords
 }
 
 /**
@@ -40,19 +48,19 @@ export interface OsKeybindings {
  * @experimental
  */
 export interface KeybindingMap extends OsKeybindings {
-  desktop?: string | OsKeybindings
-  web?: string | OsKeybindings
+  desktop?: Chords | OsKeybindings
+  web?: Chords | OsKeybindings
 }
 
 /**
- * A plain portable chord (`'mod+k'`), or a map that varies by runtime and OS.
+ * A plain portable chord (`'mod+k'`), several, or a map that varies by runtime and OS.
  *
  * @experimental
  */
-export type KeybindingSpec = string | KeybindingMap
+export type KeybindingSpec = Chords | KeybindingMap
 
 /**
- * The runtime and OS that {@link resolveKeybinding} picks a chord for.
+ * The runtime and OS that {@link resolveChords} picks chords for.
  * {@link keybindingEnv} makes the one of this window.
  *
  * @experimental
@@ -62,18 +70,46 @@ export interface KeybindingEnv {
   os: KeybindingOs
 }
 
-function fromOs(map: OsKeybindings, os: KeybindingOs): string | undefined {
+/**
+ * Is this binding plain chords, the same in every runtime and OS, not a map?
+ *
+ * @experimental
+ */
+export function isChords(binding: KeybindingSpec): binding is Chords {
+  return typeof binding === 'string' || Array.isArray(binding)
+}
+
+const toList = (chords: Chords | undefined): readonly string[] =>
+  chords === undefined ? [] : typeof chords === 'string' ? [chords] : chords
+
+function fromOs(map: OsKeybindings, os: KeybindingOs): Chords | undefined {
   return map[os] ?? map.default
 }
 
 /**
- * The chord for one runtime and OS, or undefined when it is unbound there.
- * Most specific wins:
+ * Every chord for one runtime and OS, the primary one first; empty when it is
+ * unbound there. Most specific wins, and its list replaces the wider ones:
  *
  *   1. `<runtime>.<os>`
- *   2. `<runtime>` as a string, or `<runtime>.default`
+ *   2. `<runtime>` as chords, or `<runtime>.default`
  *   3. `<os>`
  *   4. `default`
+ *
+ * @experimental
+ */
+export function resolveChords(
+  binding: KeybindingSpec | undefined,
+  env: KeybindingEnv,
+): readonly string[] {
+  if (binding === undefined || isChords(binding)) return toList(binding)
+  const runtime = binding[env.runtime]
+  if (runtime !== undefined && isChords(runtime)) return toList(runtime)
+  return toList((runtime && fromOs(runtime, env.os)) ?? fromOs(binding, env.os))
+}
+
+/**
+ * The primary chord for one runtime and OS, the first of {@link resolveChords},
+ * or undefined when it is unbound there.
  *
  * @experimental
  */
@@ -81,10 +117,7 @@ export function resolveKeybinding(
   binding: KeybindingSpec | undefined,
   env: KeybindingEnv,
 ): string | undefined {
-  if (binding === undefined || typeof binding === 'string') return binding
-  const runtime = binding[env.runtime]
-  if (typeof runtime === 'string') return runtime
-  return (runtime && fromOs(runtime, env.os)) ?? fromOs(binding, env.os)
+  return resolveChords(binding, env)[0]
 }
 
 /**

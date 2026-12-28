@@ -1,0 +1,9 @@
+{
+  // Emit config for dist/; the dev tsconfig.json stays noEmit.
+  "extends": ["./tsconfig.json", "@osdlc/tsconfig/build"],
+  "compilerOptions": {
+    "rootDir": "src",
+    "declarationMap": false
+  },
+  "include": ["src"]
+}
