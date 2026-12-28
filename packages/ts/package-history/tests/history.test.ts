@@ -8,7 +8,7 @@
  * at the repository root, and a Cargo crate.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -222,6 +222,7 @@ describe('package history: moves, units and PRs', () => {
         'publicFiles',
         'ref',
         'refSha',
+        'shallow',
         'truncated',
         'units',
       ].sort(),
@@ -406,6 +407,66 @@ describe('package history: other package shapes', () => {
   })
 })
 
+describe('package history: awkward names and clones', () => {
+  let ax: GitFixture
+
+  beforeEach(() => {
+    ax = makeGitFixture()
+  })
+
+  afterEach(() => ax.cleanup())
+
+  test('a package that moved up to the top level keeps its old directory', () => {
+    ax.commit('seed (#1)', {
+      'packages/foo/package.json': '{ "exports": "./i.js" }\n',
+      'packages/foo/i.js': BODY('i'),
+      'packages/foo/gone.js': BODY('gone'),
+    })
+    rmSync(join(ax.dir, 'packages/foo/gone.js'))
+    ax.commit('chore: drop gone (#2)')
+    ax.git.rawChecked(['mv', 'packages/foo', 'foo'])
+    ax.commit('refactor: move (#3)')
+    const res = history(ax, { packageDir: 'foo' })
+    expect(res.homes.map((h) => [h.kind, h.paths])).toEqual([
+      ['dir', ['foo']],
+      ['dir', ['packages/foo']],
+    ])
+    expect(res.units.map((u) => u.pr)).toEqual([1, 2, 3])
+  })
+
+  test('a directory with the default branch\u2019s name does not confuse git', () => {
+    ax.commit('seed (#1)', { 'main/a.txt': 'a\n' })
+    expect(history(ax, { packageDir: 'main' }).units).toHaveLength(1)
+  })
+
+  test('paths with a space, a quote or an accent', () => {
+    ax.commit('seed (#1)', {
+      'p/package.json': '{ "exports": { ".": "./my src/i.js" } }\n',
+      'p/my src/i.js': 'export const a = 1\n',
+    })
+    ax.commit('feat: b (#2)', { 'p/my src/i.js': 'export const a = 1\nexport const b = 2\n' })
+    ax.commit('docs: names (#3)', { 'p/we"ird\\.txt': 'x\n', 'p/ünï.txt': 'x\n' })
+    const { units } = history(ax, { packageDir: 'p' })
+    expect(units[1]!.publicDeclChanges.map((d) => d.line)).toEqual(['export const b = 2'])
+    expect(units[2]!.files).toEqual(['we"ird\\.txt', 'ünï.txt'])
+  })
+
+  test('a shallow clone says so', () => {
+    ax.commit('one', { 'p/a.txt': 'a\n' })
+    ax.commit('two', { 'p/a.txt': 'b\n' })
+    expect(history(ax, { packageDir: 'p' }).shallow).toBe(false)
+    const clone = mkdtempSync(join(tmpdir(), 'package-history-'))
+    try {
+      ax.git.rawChecked(['clone', '--quiet', '--depth', '1', `file://${ax.dir}`, clone])
+      const res = packageHistory(new Git(clone), { packageDir: 'p' })
+      expect(res.shallow).toBe(true)
+      expect(res.units).toHaveLength(1)
+    } finally {
+      rmSync(clone, { recursive: true, force: true })
+    }
+  })
+})
+
 // ── errors and the default branch ──────────────────────────────────────────
 
 describe('package history: what is not there', () => {
@@ -429,6 +490,7 @@ describe('package history: what is not there', () => {
 
   test.each<[PackageHistoryOptions, string]>([
     [{ packageDir: '..' }, 'NO_FILES'],
+    [{ packageDir: '/' }, 'NO_FILES'],
     [{ packageDir: 'empty' }, 'NO_FILES'],
     [{ packageDir: 'p', ref: 'no-such-ref' }, 'REF_NOT_FOUND'],
     [{ packageDir: 'p', defaultBranch: 'no-such-branch' }, 'REF_NOT_FOUND'],
@@ -451,9 +513,11 @@ describe('package history: what is not there', () => {
     expect(want.units).toHaveLength(1)
   })
 
-  test('defaultBranchRef: origin/<name>, then the bare name, then origin HEAD, then main', () => {
+  test('defaultBranchRef: the name given, else origin HEAD, else main, each at origin when it is there', () => {
     expect(defaultBranchRef(ex.git)).toBe('main')
     expect(defaultBranchRef(ex.git, 'dev')).toBe('dev')
+    ex.git.rawChecked(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+    expect(defaultBranchRef(ex.git)).toBe('origin/main')
     ex.git.rawChecked(['update-ref', 'refs/remotes/origin/trunk', 'HEAD'])
     expect(defaultBranchRef(ex.git, 'trunk')).toBe('origin/trunk')
     ex.git.rawChecked(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'])

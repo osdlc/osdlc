@@ -74,7 +74,7 @@ export const DEFAULT_BOILERPLATE: readonly string[] = [
 export const SHARED_MIN = 2
 
 /**
- * The most homes the walk follows. Each home costs two `git log` calls; real
+ * The most homes the walk follows, the current one included. Each home costs two `git log` calls; real
  * packages have a handful, so hitting this means a loop or a pathological
  * history, and the output says `truncated`.
  */
@@ -187,6 +187,8 @@ export interface PackageHistory {
   homes: Home[]
   /** True when the walk stopped at {@link MAX_HOMES}; older history may be missing. */
   truncated: boolean
+  /** True in a shallow clone: commits before its cut-off are missing, and the oldest one it has looks as if it added everything. */
+  shallow: boolean
   units: ReleaseUnit[]
 }
 
@@ -243,6 +245,36 @@ function pathspecs(paths: string[]): string[] {
   return paths.map((p) => (p === '' ? '.' : p))
 }
 
+const ESCAPES: Record<string, string> = {
+  a: '\x07',
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  v: '\v',
+}
+
+/**
+ * A path as git prints it. Even with `core.quotePath=false`, git puts one that holds a quote, a
+ * backslash or a control character in quotes, with C escapes.
+ */
+function unquote(path: string): string {
+  if (!path.startsWith('"')) return path
+  return path
+    .slice(1, -1)
+    .replace(/\\([0-7]{3}|.)/g, (_, e: string) =>
+      e.length === 3 ? String.fromCharCode(Number.parseInt(e, 8)) : (ESCAPES[e] ?? e),
+    )
+}
+
+/** The path of a `---` or `+++` line, without its `a/` or `b/`; empty for `/dev/null`. */
+function headerPath(line: string): string {
+  // git ends the line with a tab when the path has a space in it.
+  const path = unquote(line.slice(4).replace(/\t$/, ''))
+  return path === '/dev/null' ? '' : path.slice(2)
+}
+
 interface LogEntry {
   status: string
   path: string
@@ -283,7 +315,7 @@ function logRecords(git: Git, walk: HomeWalk, paths: string[]): LogRecord[] {
     const entries: LogEntry[] = []
     for (const line of rest) {
       if (line === '') continue
-      const [status = '', a = '', b] = line.split('\t')
+      const [status = '', a = '', b] = line.split('\t').map(unquote)
       entries.push(b === undefined ? { status, path: a } : { status, path: b, from: a })
     }
     records.push({ sha, date, subject, entries })
@@ -443,11 +475,11 @@ function declChanges(
     let oldPath = ''
     for (const line of lines.slice(1)) {
       if (line.startsWith('--- ')) {
-        oldPath = line === '--- /dev/null' ? '' : line.slice(6)
+        oldPath = headerPath(line)
         continue
       }
       if (line.startsWith('+++ ')) {
-        path = line === '+++ /dev/null' ? oldPath : line.slice(6)
+        path = headerPath(line) || oldPath
         continue
       }
       if (line.startsWith('diff --git') || line.startsWith('@@')) continue
@@ -474,9 +506,9 @@ interface FirstParentLine {
  * calls. Walking the first-parent line oldest first, each commit claims the
  * unclaimed commits behind its other parents.
  */
-function firstParentLine(git: Git, defaultRef: string): FirstParentLine {
+function firstParentLine(git: Git, defaultSha: string): FirstParentLine {
   const parents = new Map<string, string[]>()
-  for (const line of gitText(git, ['rev-list', '--parents', defaultRef]).split('\n')) {
+  for (const line of gitText(git, ['rev-list', '--parents', defaultSha]).split('\n')) {
     if (line === '') continue
     const [sha = '', ...ps] = line.split(' ')
     parents.set(sha, ps)
@@ -488,7 +520,7 @@ function firstParentLine(git: Git, defaultRef: string): FirstParentLine {
     '--first-parent',
     '--reverse',
     `--format=%H${US}%cs${US}%s`,
-    defaultRef,
+    defaultSha,
   ])
   for (const line of out.split('\n')) {
     if (line === '') continue
@@ -513,22 +545,23 @@ function firstParentLine(git: Git, defaultRef: string): FirstParentLine {
 // ── the whole walk ──────────────────────────────────────────────────────────
 
 /**
- * The ref of the default branch: `origin/<name>` when it exists, else `<name>`. With no name, the
- * branch that `origin/HEAD` points at, else `main`.
+ * The ref of the default branch. With a name, `origin/<name>` when it exists, else `<name>`. With no
+ * name, the branch that `origin/HEAD` points at, else the same for `main`.
  *
  * @experimental
  */
 export function defaultBranchRef(git: Git, name?: string): string {
-  if (name !== undefined) {
-    return git.resolveRef(`refs/remotes/origin/${name}`) !== null ? `origin/${name}` : name
-  }
-  const head = git.symbolicRef('refs/remotes/origin/HEAD')
-  return head === null ? 'main' : head.replace(/^refs\/remotes\//, '')
+  const head = name === undefined ? git.symbolicRef('refs/remotes/origin/HEAD') : null
+  if (head !== null) return head.replace(/^refs\/remotes\//, '')
+  const branch = name ?? 'main'
+  return git.resolveRef(`refs/remotes/origin/${branch}`) !== null ? `origin/${branch}` : branch
 }
 
-function commitOf(git: Git, ref: string): string {
+function commitOf(git: Git, ref: string, what = 'ref'): string {
   const sha = git.resolveRef(`${ref}^{commit}`)
-  if (sha === null) throw new PackageHistoryError('REF_NOT_FOUND', `ref does not resolve: ${ref}`)
+  if (sha === null) {
+    throw new PackageHistoryError('REF_NOT_FOUND', `${what} does not resolve: ${ref}`)
+  }
   return sha
 }
 
@@ -544,11 +577,20 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
   const top = client.topLevel()
   if (top === null) throw new PackageHistoryError('NO_REPOSITORY', 'not in a git repository')
   const git = client.at(top)
-  const pkg = posix.normalize(opts.packageDir).replace(/\/+$/, '').replace(/^\.$/, '')
+  const pkg = posix
+    .normalize(opts.packageDir)
+    .replace(/(?<=.)\/$/, '')
+    .replace(/^\.$/, '')
+  if (posix.isAbsolute(pkg) || pkg === '..' || pkg.startsWith('../')) {
+    throw new PackageHistoryError(
+      'NO_FILES',
+      `not a path inside the repository: ${opts.packageDir}`,
+    )
+  }
   const ref = opts.ref ?? 'HEAD'
   const refSha = commitOf(git, ref)
   const defaultRef = defaultBranchRef(git, opts.defaultBranch)
-  commitOf(git, defaultRef)
+  const defaultSha = commitOf(git, defaultRef, 'default branch')
   const inPackage = (path: string): string | null =>
     pkg === '' ? path : path.startsWith(`${pkg}/`) ? path.slice(pkg.length + 1) : null
 
@@ -677,7 +719,7 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
   }
 
   // Group into release units.
-  const line = firstParentLine(git, defaultRef)
+  const line = firstParentLine(git, defaultSha)
   type Building = Omit<ReleaseUnit, 'files' | 'touchesPublicApi' | 'boilerplateOnly'> & {
     files: Set<string>
     order: number
@@ -724,6 +766,7 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
     ignoreRule: { basenames, sharedMin: SHARED_MIN, boilerplateFiles: [...boilerplate].sort() },
     homes,
     truncated,
+    shallow: gitText(git, ['rev-parse', '--is-shallow-repository']).trim() === 'true',
     units: ordered.map(({ order: _order, files: fileSet, ...u }): ReleaseUnit => {
       const files = [...fileSet].sort()
       u.commits.sort((a, b) => a.date.localeCompare(b.date) || a.sha.localeCompare(b.sha))
@@ -788,7 +831,7 @@ function inferHomes(
         break
       }
       oldDir = `${oldDir}/${first}`
-      newDir = `${newDir}/${first}`
+      newDir = posix.join(newDir, first)
       rels = rels.map((r) => r.slice(first.length + 1))
     }
   }

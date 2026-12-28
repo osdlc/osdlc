@@ -39,9 +39,9 @@ units.map((u) => [u.pr, u.subject, u.touchesPublicApi])
 | --- | --- |
 | `packageDir` | The package, from the top of the repository; `.` for the top itself |
 | `ref` | Where to read the package; `HEAD` by default |
-| `defaultBranch` | The default branch's name; by default the one `origin` names, else `main` |
+| `defaultBranch` | The default branch's name; by default the one `origin` names, else `main`. The copy at `origin` is used when there is one |
 | `boilerplate` | More file names to treat as boilerplate, with `*` for any characters |
-| `hostPr` | Called with a commit when its subject names no pull request, to look one up on your code host |
+| `hostPr` | Called with a commit when its subject names no pull request, to look one up on your code host; it must answer at once, not with a promise |
 
 It throws a `PackageHistoryError` when there is no repository, no such ref or no file in the package,
 with `code` set to `NO_REPOSITORY`, `REF_NOT_FOUND` or `NO_FILES`.
@@ -61,9 +61,12 @@ with `code` set to `NO_REPOSITORY`, `REF_NOT_FOUND` or `NO_FILES`.
 
 - A move that git does not see as a rename: a file rewritten in the same commit, or a copy whose
   original stayed.
-- Moves after the fiftieth earlier home. `truncated` is then true.
+- Commits that a shallow clone does not have. `shallow` is then true, and the oldest commit it does
+  have looks as if it added everything. In CI, fetch the whole history.
+- Homes past the fiftieth, the current one included. `truncated` is then true.
 - Files copied into many packages, such as a licence, are never followed, because git pairs identical
   files at random.
+- The commit that moves the package counts every public line of the files it moved as added.
 - `touchesPublicApi` is a hint. It looks at lines, not types, and at the files that are public at
   `ref`.
 
