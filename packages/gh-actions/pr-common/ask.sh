@@ -23,7 +23,9 @@
 #                              system prompt; reads $SKILL_FILE
 #   harness_skill_resolve NAME (optional) print the path of the skill's text, or where
 #                              it looked and return 1; sets SKILL_FILE for harness_skill_suffix
-# and may set HARNESS_OFFLINE=1 (the agent cannot reach gh, so the pull request
+# $AUTO_NAME is set for an automatic run (README.md, "Automatic runs"), which must not
+# read the pull request's comments; harness_run has to deny the ways to fetch them.
+# A harness may set HARNESS_OFFLINE=1 (the agent cannot reach gh, so the pull request
 # text and diff are written to files) and define harness_prompt_suffix (text
 # appended to the review prompt).
 # The result JSON has is_error (false on success) and result (the final message).
@@ -73,6 +75,8 @@ how_called() {
   [ -n "$fence" ] || fence='```'
   if [ "${HARNESS_OFFLINE:-}" = 1 ]; then
     where="the pull request text is in $ctx/pr.md, its diff in $ctx/pr.diff and the diff against origin/$2 in $ctx/review.diff (prefetched; you cannot reach the network or run gh)"
+  elif [ -n "${AUTO_NAME:-}" ]; then
+    where="\`git diff origin/$2...HEAD\` and \`git log origin/$2..HEAD\`"
   else
     where="\`git diff origin/$2...HEAD\`, \`gh pr diff $PR\` and \`gh pr view $PR --comments\`"
   fi

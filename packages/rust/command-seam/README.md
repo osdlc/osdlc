@@ -9,8 +9,8 @@ checked form turns any run that did not exit 0, or whose output was cut short,
 into a typed error.
 
 Synchronous, on `std::process`; on unix `rustix` provides `poll` and the group
-kill, and `signal-hook` the opt-in signal forwarding. For fan-out, run the sync
-runner on threads.
+kill, and `signal-hook` the opt-in signal forwarding. For async code
+and fan-out, `run_in_background` runs the sync runner on a thread.
 
 ## Install
 
@@ -82,6 +82,24 @@ impl RunObserver for Echo {
 
 let result = SpawnRunner::new("sh").run_observed(&args(["-c", "echo hi"]), &RunOptions::default(), &mut Echo);
 ```
+
+In async code, `run_in_background` gives the run as a future, on any runtime.
+Dropping the future stops the command, with its process group as a whole:
+
+```rust
+use std::sync::Arc;
+use command_seam::{args, run_in_background_observed, OutputLines, ProcessGroups, RunOptions, SpawnRunner};
+
+async fn build() -> bool {
+    let make = Arc::new(SpawnRunner::new("make"));
+    let opts = RunOptions::default().process_group(&ProcessGroups::new());
+    let progress = OutputLines::new(|_, line: &str| println!("{line}"));
+    run_in_background_observed(make, args(["all"]), opts, progress).await.exit_code() == Some(0)
+}
+```
+
+`OutputLines` hands an observer whole lines; without progress to show, use
+`run_in_background`.
 
 For a program a person must see and answer while it runs, a `StreamRunner`
 shares this process's terminal: stdin, stdout and stderr are inherited and
@@ -163,8 +181,15 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
   hands over each piece of output as it is read (on unix; elsewhere once per
   stream when the run ends), says when the input could not all be written, and
   stops the run when `should_stop` says so (reason `Abort`, the same group
-  stop as `stop_all`, for that run alone). A runner that cannot watch, such as
+  stop as `stop_all`, for that run alone). Once the child has exited and
+  something in its group still holds a pipe, `should_stop_late` is asked
+  instead. A runner that cannot watch, such as
   the fake, runs as `run` does and tells the observer nothing.
+- `run_in_background` starts the run at the call, on a thread of its own, and
+  that thread is the only cost: the run, its limits and its result are those of
+  the runner it is given, the fake included. A dropped future stops the run
+  within 20 ms plus `kill_grace`. The stop happens on that thread, so a host
+  that ends its process sooner leaves the command running.
 - `#![forbid(unsafe_code)]`.
 
 ## Ported and left out
@@ -191,7 +216,8 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 | `streamRunner`, `StreamRunner` | `StreamRunner`, `SpawnStreamRunner` | ported: inherited stdio, cwd, env and timeout; the result is a `CommandResult` with empty output. The `stdio` redirection to file descriptors and `quiet` are left out |
 | `stdio` option of the capture runners | none | left out |
 | `groups.ts` (`processGroup`, grace, `installGroupSignalForwarding`, `forwardedSignal`) | `RunOptions::process_group`, `ProcessGroups`, `kill_grace`, `ProcessGroups::stop_on_signals`, `Forwarded` | ported in part: signals are forwarded to the handles given, on request. No registry of live groups (a host that exits before its runs return leaves their groups running), no uninstall, and the host owns the exit, where the original sets the exit code and ends the process |
-| `async.ts`, `stream.ts`, `process.ts`, `shell.ts`, fake process | none | out of scope: no async, no long-lived processes |
+| `async.ts`, `stream.ts`'s lines | `run_in_background`, `OutputLines` | ported in another shape: a future over the blocking runner, stopped by dropping it where the original takes an `AbortSignal` |
+| `process.ts`, `shell.ts`, fake process | none | out of scope: no long-lived processes |
 
 ## Existing crates considered
 

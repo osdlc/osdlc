@@ -59,7 +59,7 @@ const producer: Producer = {
       parent: ctx.repo.id,
       dir: 'packages/lib',
       aspects: [aspect],
-      props: { loc },
+      props: { manifestKind: 'package', loc },
     })
     ctx.edge({ from: ctx.repo.id, to: pkg.id, rel: 'contains', evidence: [evidence] })
     return { ran: true }

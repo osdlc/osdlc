@@ -54,7 +54,7 @@ kinds:
     props:
       id: { type: string, pattern: '^N-[0-9]{4}$', required: true, description: The id. }
       state: { enum: [open, closed], default: open }
-      parent: { ref: note, nullable: true, default: null }
+      parent: { ref: note, nullable: true }
       see: { list: { ref: [note, package] } }
       mentions: { list: { ref: '*' } }
       owner: { ref: package }

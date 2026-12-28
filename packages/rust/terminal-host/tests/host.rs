@@ -740,12 +740,15 @@ fn a_lagging_secondary_is_resynced_with_a_reset_and_a_fresh_snapshot() {
 #[test]
 fn osc_events_become_frames_and_update_session_info() {
     let h = host();
+    // The shell waits for a line, so that nothing is printed before the client attaches: an
+    // event sent earlier is not replayed.
     let id = sh(
         &h,
-        "printf '\\033]0;my title\\007\\033]7;file://h/tmp/a%%20b\\033\\\\\
+        "read go; printf '\\033]0;my title\\007\\033]7;file://h/tmp/a%%20b\\033\\\\\
          \\033]633;E;make test\\007\\033]133;C\\007\\033]133;D;2\\007\\007'; sleep 0.2",
     );
-    let (_, rec) = attach(&h, &id);
+    let (info, rec) = attach(&h, &id);
+    h.write(&id, Some(info.attachment), b"\n").unwrap();
     let frames = rec.wait_until("osc", |f| f.iter().any(|x| x.body == Body::Bell));
     let bodies: Vec<_> = frames.iter().map(|f| &f.body).collect();
     assert!(bodies.contains(&&Body::Title {
