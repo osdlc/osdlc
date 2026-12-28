@@ -1,5 +1,6 @@
 import type { Conversation } from '../conversation.js'
 import { isBelowLow } from '../models.js'
+import { refuseLocked } from '../locked.js'
 import { note, TMP_TOKEN, type CapabilityNote, type PlannedCall, type TempFile } from '../plan.js'
 import type { AgentCallSpec, OutputFormat } from '../spec.js'
 import { claudeStyleConversation, parseClaudeStyle } from './claude-style.js'
@@ -39,6 +40,7 @@ export function qwenAdapter(options: QwenAdapterOptions = {}): AgentAdapter {
     binary,
     command,
     plan(spec) {
+      refuseLocked('qwen', spec)
       return planQwen(command, spec)
     },
     parseResult(planned, raw) {

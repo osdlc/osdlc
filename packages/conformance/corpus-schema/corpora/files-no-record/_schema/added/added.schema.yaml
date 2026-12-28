@@ -1,0 +1,3 @@
+x-extends: plain
+x-files:
+  no-record: ["*.md", "*.txt"]

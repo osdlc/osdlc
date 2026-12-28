@@ -1,7 +1,7 @@
 {
   "name": "@osdlc/package-checks",
   "version": "0.11.0",
-  "description": "Checks for a repository of TypeScript and Rust packages: package shape, the packed tarball in a clean consumer, breaking changes and crate versions, the packages a pull request affects, staging a new package on npm, and a new crate's first release. A library and a `package-checks` command.",
+  "description": "Checks for a repository of TypeScript and Rust packages: package shape, the packed tarball in a clean consumer, breaking changes to crates and to TypeScript packages, crate versions, the packages a pull request affects, staging a new package on npm, and a new crate's first release. A library and a `package-checks` command.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
   "repository": {
@@ -70,6 +70,7 @@
     "publint": "catalog:",
     "semver": "catalog:",
     "smol-toml": "catalog:",
+    "typescript": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
@@ -80,7 +81,6 @@
     "@vitest/coverage-v8": "catalog:",
     "oxlint": "catalog:",
     "prettier": "catalog:",
-    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }

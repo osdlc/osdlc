@@ -1,6 +1,6 @@
 [package]
 name = "etag-write"
-version = "0.3.3"
+version = "0.3.4"
 edition.workspace = true
 rust-version.workspace = true
 description = "Atomic file writes with sha256 etags and compare-and-swap, so a reader never sees a torn file and a stale write never overwrites newer changes."
@@ -19,8 +19,9 @@ include = [
 ]
 
 [dependencies]
-sha2 = { workspace = true }
 thiserror = { workspace = true }
+# Every write, and the etag.
+vfs-seam = { workspace = true, features = ["native"] }
 
 # tests/conformance.rs only: it reads packages/conformance/etag-write/suite.json,
 # the suite the TypeScript package (packages/ts/etag-write) runs too. The crate

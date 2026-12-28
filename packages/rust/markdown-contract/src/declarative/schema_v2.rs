@@ -12,7 +12,7 @@
 //! unknown key. Each known key must have the type TS requires.
 
 use regex::Regex;
-use serde_yaml::Value;
+use serde_json::{Map, Value};
 
 use super::errors::DeclarativeError;
 use super::yaml::{self, describe, num, render, string, strings};
@@ -76,7 +76,7 @@ const OUTSIDE_SUBSET: &[&str] = &[
 ];
 
 fn check_keys(
-    n: &serde_yaml::Mapping,
+    n: &Map<String, Value>,
     allowed: &[&str],
     path: &str,
 ) -> Result<(), DeclarativeError> {
@@ -87,7 +87,7 @@ fn check_keys(
 
 /// Compile one v2 schema node (the JSON Schema subset) into a [`Schema`].
 pub(super) fn compile_schema_v2(node: &Value, path: &str) -> Result<Schema, DeclarativeError> {
-    let Value::Mapping(n) = node else {
+    let Value::Object(n) = node else {
         return Err(err(format!(
             "{path}: a schema must be a mapping (got {})",
             describe(node)
@@ -97,7 +97,7 @@ pub(super) fn compile_schema_v2(node: &Value, path: &str) -> Result<Schema, Decl
     // Exactly one of type / enum / const supplies the base.
     let bases: Vec<&str> = ["type", "enum", "const"]
         .into_iter()
-        .filter(|k| n.get(k).is_some())
+        .filter(|k| n.contains_key(*k))
         .collect();
     if bases.len() != 1 {
         let got = if bases.len() > 1 {
@@ -136,7 +136,7 @@ pub(super) fn compile_schema_v2(node: &Value, path: &str) -> Result<Schema, Decl
     Ok(schema)
 }
 
-fn compile_enum(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, DeclarativeError> {
+fn compile_enum(n: &Map<String, Value>, path: &str) -> Result<Schema, DeclarativeError> {
     match strings(n, "enum") {
         Some(s) if !s.is_empty() => Ok(Schema::Enum(s)),
         _ => Err(err(format!(
@@ -146,7 +146,7 @@ fn compile_enum(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, Declarati
 }
 
 /// `const`: a string, number or boolean.
-fn compile_const(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, DeclarativeError> {
+fn compile_const(n: &Map<String, Value>, path: &str) -> Result<Schema, DeclarativeError> {
     let value = match n.get("const").expect("base checked") {
         Value::String(s) => ConstValue::String(s.clone()),
         Value::Number(x) => ConstValue::Number(x.as_f64().unwrap_or(f64::NAN)),
@@ -166,7 +166,7 @@ const TYPE_NAMES: &[&str] = &["string", "number", "integer", "boolean", "array",
 /// Resolve the `type` keyword: a type name, or the two-element null union, `[T, "null"]`
 /// or `["null", T]`, as `(T, nullable)`. Any other union is outside the subset.
 fn resolve_type<'a>(
-    n: &'a serde_yaml::Mapping,
+    n: &'a Map<String, Value>,
     path: &str,
 ) -> Result<(&'a str, bool), DeclarativeError> {
     let ty = n.get("type").expect("base checked");
@@ -175,7 +175,7 @@ fn resolve_type<'a>(
         Value::String(t) => Err(err(format!(
             "{path}: unsupported type '{t}' (string | number | integer | boolean | array | object)"
         ))),
-        Value::Sequence(seq) => {
+        Value::Array(seq) => {
             let others: Vec<&Value> = seq.iter().filter(|v| v.as_str() != Some("null")).collect();
             if let ([base], 2) = (others.as_slice(), seq.len())
                 && let Some(base) = base.as_str()
@@ -195,7 +195,7 @@ fn resolve_type<'a>(
     }
 }
 
-fn compile_typed(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, DeclarativeError> {
+fn compile_typed(n: &Map<String, Value>, path: &str) -> Result<Schema, DeclarativeError> {
     let (ty, nullable) = resolve_type(n, path)?;
     let base = match ty {
         "string" => {
@@ -280,7 +280,7 @@ fn compile_typed(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, Declarat
 
 /// `type: string`. A named `format` composes with `minLength` / `maxLength` / `pattern`:
 /// each violated constraint reports its own issue.
-fn string_schema(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, DeclarativeError> {
+fn string_schema(n: &Map<String, Value>, path: &str) -> Result<Schema, DeclarativeError> {
     let format = string(n, "format", path, err)?;
     let min = num(n, "minLength", path, err)?;
     let max = num(n, "maxLength", path, err)?;
@@ -314,14 +314,14 @@ fn string_schema(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, Declarat
 /// `type: object`: `properties` (required), `required` and `additionalProperties`. A
 /// property is optional unless listed in `required`, and each `required` entry must name
 /// a declared property. `additionalProperties: false` rejects unknown keys.
-fn object_schema(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, DeclarativeError> {
+fn object_schema(n: &Map<String, Value>, path: &str) -> Result<Schema, DeclarativeError> {
     let properties = match n.get("properties") {
         None => {
             return Err(err(format!(
                 "{path}: an object schema needs a 'properties' map of key → schema"
             )));
         }
-        Some(Value::Mapping(map)) => map,
+        Some(Value::Object(map)) => map,
         Some(_) => {
             return Err(err(format!(
                 "{path}.properties must be a mapping of key → schema"
@@ -354,9 +354,6 @@ fn object_schema(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, Declarat
 
     let mut fields = Vec::with_capacity(properties.len());
     for (key, value) in properties {
-        let Some(key) = key.as_str() else {
-            return Err(err(format!("{path}: property keys must be strings")));
-        };
         let mut field = compile_schema_v2(value, &format!("{path}.{key}"))?;
         if !required.iter().any(|r| r == key) {
             field = Schema::Optional(Box::new(field));
@@ -369,7 +366,7 @@ fn object_schema(n: &serde_yaml::Mapping, path: &str) -> Result<Schema, Declarat
 /// Compile the `frontmatter:` block: a schema node that must be an explicit
 /// `type: object`, as the TS `compileObjectSchemaV2` requires.
 pub(super) fn compile_frontmatter_v2(fm: &Value) -> Result<Schema, DeclarativeError> {
-    let is_object = matches!(fm, Value::Mapping(node) if node.get("type").and_then(Value::as_str) == Some("object"));
+    let is_object = matches!(fm, Value::Object(node) if node.get("type").and_then(Value::as_str) == Some("object"));
     if !is_object {
         return Err(err("frontmatter: a v2 frontmatter is an object schema — a mapping with an explicit 'type: object' (plus 'properties' / 'required' / 'additionalProperties'); the v1 'strict' / 'fields' form is not v2 (markdown-contract migrate rewrites v1 files)".into()));
     }
@@ -383,7 +380,7 @@ mod tests {
     use serde_json::json;
 
     fn compile(yaml: &str) -> Result<Schema, DeclarativeError> {
-        let v: Value = serde_yaml::from_str(yaml).unwrap();
+        let v: Value = yaml_splice::read::to_json(yaml).unwrap();
         compile_schema_v2(&v, "schema")
     }
 
@@ -582,7 +579,7 @@ mod tests {
         assert!(msg(compile("type: ['null', 'null']")).contains("outside the supported v2 subset"));
         assert!(compile("type: wibble").is_err());
         assert!(compile("type: string\nformat: zipcode").is_err());
-        let v: Value = serde_yaml::from_str("- a").unwrap();
+        let v: Value = yaml_splice::read::to_json("- a").unwrap();
         assert!(compile_schema_v2(&v, "schema").is_err());
         assert_eq!(
             msg(compile("type: string\nenum: [a]")),
@@ -630,7 +627,7 @@ mod tests {
     // `description` is STORED (needed for Finding.hint) and validation-transparent.
     #[test]
     fn descriptions_are_stored_on_nodes() {
-        let v: Value = serde_yaml::from_str(
+        let v: Value = yaml_splice::read::to_json(
             "type: object\nproperties:\n  id:\n    type: string\n    description: the D-number\nrequired: [id]\ndescription: decision frontmatter",
         )
         .unwrap();
@@ -650,13 +647,14 @@ mod tests {
     // The frontmatter root is itself a schema node — explicit `type: object` required.
     #[test]
     fn frontmatter_root_requires_explicit_type_object() {
-        let ok: Value = serde_yaml::from_str(
+        let ok: Value = yaml_splice::read::to_json(
             "type: object\nproperties:\n  id: { type: string }\nrequired: [id]",
         )
         .unwrap();
         assert!(compile_frontmatter_v2(&ok).is_ok());
 
-        let missing: Value = serde_yaml::from_str("properties:\n  id: { type: string }").unwrap();
+        let missing: Value =
+            yaml_splice::read::to_json("properties:\n  id: { type: string }").unwrap();
         assert_eq!(
             compile_frontmatter_v2(&missing).unwrap_err().to_string(),
             "frontmatter: a v2 frontmatter is an object schema — a mapping with an explicit 'type: object' (plus 'properties' / 'required' / 'additionalProperties'); the v1 'strict' / 'fields' form is not v2 (markdown-contract migrate rewrites v1 files)"

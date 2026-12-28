@@ -160,6 +160,43 @@ describe('parseCargo', () => {
     ).toBeUndefined()
   })
 
+  test('[workspace.dependencies] entries of every form, in key order and not in deps', () => {
+    const text = [
+      '[workspace.dependencies]',
+      'serde = { version = "1", features = ["derive"] }',
+      'anyhow = "1.0"',
+      'bee = { package = "real-b", path = "b", version = "0.2" }',
+      'forked = { git = "https://example.com/forked" }',
+      '[dependencies]',
+      'serde.workspace = true',
+    ].join('\n')
+    const fact = parseCargo(text, 'Cargo.toml')
+    expect(fact.workspaceDeps).toEqual([
+      { key: 'anyhow', name: 'anyhow', specifier: '1.0', specifierKind: 'registry' },
+      { key: 'bee', name: 'real-b', specifier: 'b', specifierKind: 'path' },
+      {
+        key: 'forked',
+        name: 'forked',
+        specifier: 'https://example.com/forked',
+        specifierKind: 'other',
+      },
+      { key: 'serde', name: 'serde', specifier: '1', specifierKind: 'registry' },
+    ])
+    expect(fact.deps).toEqual([
+      { name: 'serde', kind: 'prod', specifier: 'workspace', specifierKind: 'workspace' },
+    ])
+    expect(parseCargo('[workspace]\nmembers = ["a"]\n', 'Cargo.toml').workspaceDeps).toBeUndefined()
+  })
+
+  test('a renamed dependency the root itself inherits keeps its key in deps', () => {
+    const text =
+      '[dependencies]\nbee.workspace = true\n[workspace.dependencies]\nbee = { package = "real-b", version = "1" }\n'
+    const fact = parseCargo(text, 'Cargo.toml')
+    expect(fact.deps?.map((dep) => dep.name)).toEqual(['bee'])
+    expect(fact.workspaceDeps?.map((dep) => [dep.key, dep.name])).toEqual([['bee', 'real-b']])
+    expect(fact.workspaceRenames).toEqual({ bee: 'real-b' })
+  })
+
   test('invalid TOML still yields a fact, with the error and the [workspace] header', () => {
     const fact = parseCargo('[workspace]\nmembers = ["crates/*"\n', 'Cargo.toml')
     expect(fact.error).toMatch(/^parse failed/)

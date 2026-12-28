@@ -27,3 +27,5 @@ They are never reused. Each decision has a `state`: `accepted` or
   arguments fix identity
 - [D-04](decisions/D-04-name-api-and-first-version.md): The name, the public
   API and the first version
+- [D-05](decisions/D-05-release-steps.md): The release steps around the npm
+  packages live here

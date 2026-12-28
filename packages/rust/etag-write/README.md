@@ -15,7 +15,9 @@ notes, config files, state files.
   it over the target and then fsyncs the directory (not on Windows, which
   cannot open a directory as a file).
 - `write_cas` takes the etag you read and refuses the write if the file
-  changed since then, or if the file exists and you sent no etag.
+  changed since then, or if the file exists and you sent no etag. A save by
+  another program in the middle of the write is found too, on a disk that can
+  swap two files.
 - `write_if_changed` skips the write when the bytes are the same, so the
   mtime does not change and file watchers and mtime-keyed caches are not
   triggered.
@@ -105,10 +107,10 @@ for `etag_of_file`, `WriteError` for the write functions.
   less the umask on Unix. So does a target that is not a regular file, or whose
   metadata cannot be read. On Unix the temp file is created with the kept mode,
   so an owner-only file's new content is never readable by others mid-write.
-- **Temp files** are named `.<name>.<12 hex>.tmp` in the target's directory:
-  the name plus 18 bytes, as in the TypeScript package, so a file name of up to
-  237 bytes (on a 255-byte limit) can be written. The 12 hex digits are random.
-  If a name is taken, a new one is tried, up to 65 names in all.
+- **Temp files** are named `.vfs-seam-<12 hex>.tmp` in the target's directory.
+  The name does not depend on the target's, so any file name the disk takes can
+  be written. The digits are random. If a name is taken, a new one is tried, up
+  to 65 names in all.
 - **An exact mode.** `write_atomic_opts(path, bytes, &AtomicWriteOptions::default().mode(0o600))`
   gives the file exactly that mode, new or overwritten, whatever the umask and
   the old file's mode. Only the `0o777` bits are used: setuid, setgid and
@@ -119,27 +121,42 @@ for `etag_of_file`, `WriteError` for the write functions.
   regular file. It does not write through the link. The new file takes the
   mode of the file the link pointed to, or a new file's mode when the link is
   dangling.
-- **The check and the write are not one step.** `write_cas` reads, compares
-  and then renames. Another writer that lands in that short window is not
-  detected. This narrows the race but does not close it. It is not a lock.
+- **Content that is already there** is left alone by `write_cas` and
+  `write_if_changed`, so the file's mtime does not change.
+- **A save by another program at the same moment.** `write_cas` checks the file,
+  swaps the new one in, and checks what came out. Programs that use this crate
+  take turns for that (on Windows, only the writers of one process). If another program saved in
+  between, that text goes back and the result is `WriteError::Conflict`. For
+  that moment other programs see your text. It needs a disk that can swap two
+  files: the usual ones of Linux, macOS (APFS) and Windows (NTFS). On others,
+  such as a network drive or FAT, the file is checked right before the rename,
+  and a save between the two is lost. `Vfs::write_if_guarantee_at` in `vfs-seam`
+  tells which one a directory gets.
+- **It is not a lock.** When other programs save twice in that same moment, one
+  text can have no place to go back to. The result is then `WriteError::Kept`,
+  which names the file that text is in. A crash in that moment can leave
+  the other program's text in a `.vfs-seam-*.tmp` file. A program that keeps the
+  old file open and writes to it after the save has finished loses that write.
 
 ## Which test shows what
 
 | Claim | Test |
 |---|---|
-| Target keeps its old bytes until the rename; temp file holds all the new ones | `the_target_keeps_its_old_bytes_until_the_rename` |
-| A failed rename leaves the target untouched and no temp file (end to end) | `a_failure_before_the_rename_leaves_the_target_untouched`, `a_failed_rename_removes_the_temp_file` |
-| A failed write, set-permissions or sync removes the temp file (through the guard: the guard is tested alone, and it is armed before those calls, but no test makes them fail) | `the_temp_guard_removes_its_file_unless_disarmed` |
+| Target keeps its old bytes until the rename; temp file holds all the new ones | `the_temp_file_is_whole_and_the_target_is_untouched` in `vfs-seam` |
+| A failed rename leaves the target untouched and no temp file (end to end) | `a_failed_rename_removes_the_temp_file` |
+| A failed write, set-permissions or sync removes the temp file (through the guard: the guard is tested alone, and it is armed before those calls, but no test makes them fail) | `the_temp_file_is_whole_and_the_target_is_untouched`, `a_disarmed_guard_removes_nothing` in `vfs-seam` |
 | No temp file is left after a write | `atomic_write_creates_parents_and_leaves_no_temp_files` |
 | Parent directories are created | `atomic_write_creates_parents_and_leaves_no_temp_files` |
-| A bare name such as `x.md` is written in, and fsyncs, the current directory | `a_bare_name_is_written_in_the_current_directory`, `a_bare_name_lives_in_the_current_directory` |
+| A bare name such as `x.md` is written in the current directory | `a_bare_name_is_written_in_the_current_directory` |
 | A parent path that is a file is an error | `a_parent_that_is_a_file_is_an_io_error` |
 | Overwriting keeps the mode | `an_overwrite_keeps_the_old_file_mode` |
 | Overwriting drops setuid | `an_overwrite_drops_the_setuid_bit` |
 | A new file gets the `fs::write` mode | `a_new_file_gets_the_same_mode_as_fs_write` |
 | A given mode is exact, new or overwritten | `a_given_mode_is_the_exact_mode_new_or_overwritten` |
 | A given mode's setuid, setgid and sticky bits are dropped | `a_given_mode_drops_setuid_setgid_and_sticky` |
-| The temp name is the file name plus 18 bytes; a 237-byte file name is written | `the_temp_name_is_the_file_name_plus_18_bytes_and_differs_per_call`, `a_file_name_of_237_bytes_is_written` |
+| The longest file name a disk takes is written | `a_file_name_of_255_bytes_is_written` |
+| A save by another program during a checked write is never lost | `a_save_by_another_program_during_a_checked_write_is_never_lost`, and the tests of `vfs-seam` |
+| `write_cas` leaves content that is already there alone | `cas_leaves_content_that_is_already_there_alone` |
 | A symlink is replaced, not written through, and takes its target's mode | `a_symlink_at_the_target_is_replaced_not_written_through` |
 | A dangling symlink is replaced, with a new file's mode | `a_dangling_symlink_is_replaced_and_gets_a_new_files_mode` |
 | Compare-and-swap rules, rows 1 to 6 | `cas_rejects_a_stale_etag_and_accepts_a_fresh_one`, `cas_rejects_a_blind_overwrite`, `cas_creates_when_absent_and_no_etag_is_sent`, `cas_creates_when_the_file_was_deleted_under_us`, `cas_refuses_to_overwrite_an_unreadable_file` |
@@ -154,7 +171,7 @@ measured.
 
 ## Platforms
 
-The code uses only the standard library, `sha2` and `thiserror`, and is written
+The code uses the standard library, `thiserror` and `vfs-seam`, and is written
 for Linux, macOS and Windows. CI runs the tests on all three. The directory
 fsync is skipped where a directory cannot be opened as a file, which is the case
 on Windows.
@@ -178,6 +195,7 @@ Minimum supported Rust version: 1.89, checked by running the tests on 1.89.
 | Atomic replace via temp file and rename | yes | yes | yes | yes |
 | Etag of a file (sha256) | yes | no | no | no |
 | Refuses a write if the file changed since it was read | yes | no | no | no |
+| Finds a save made during the write, where the disk can | yes | no | no | no |
 | Skips a write of identical bytes | yes | no | no | no |
 | Write API | bytes in one call | closure over a `File` | `File`-like writer | write a `NamedTempFile`, then `persist` it |
 
@@ -189,7 +207,9 @@ than one writer edits the same file and a lost update matters.
 
 `@osdlc/etag-write` is the TypeScript implementation. Both run one conformance
 suite, `packages/conformance/etag-write/suite.json` in the repository, so they
-agree on every case in it. No case covers the `mode` option, and there they
+agree on every case in it, but for a file name over 237 bytes, which only this
+one writes. Node cannot swap two files, so the TypeScript `writeCas` still loses
+a save made between its check and its rename. No case covers the `mode` option, and there they
 differ: the TypeScript package also sets the setuid, setgid and sticky bits, and
 takes `mode` in `writeCas` and `writeIfChanged` too. Here it is
 `AtomicWriteOptions::mode`, only `write_atomic_opts` takes it, and only its

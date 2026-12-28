@@ -165,4 +165,28 @@ describe('keybinding hints', () => {
     expect(hints(), 'desktop').toEqual(['⌘W', '⇧⌘P'])
     dispose()
   })
+
+  test('a row that names a command hints that command’s chord in this window', () => {
+    vi.stubGlobal('useDsOs', () => ({ os: ref('mac') }))
+    vi.stubGlobal('chordHint', chordHint)
+    vi.stubGlobal('useWindowCommands', () =>
+      ref([{ id: 'tab.left', keybinding: 'mod+u' }, { id: 'tab.unbound' }]),
+    )
+    const row = (id: string, command: string) => ({
+      id,
+      label: id,
+      keybinding: 'mod+shift+left',
+      command,
+      run: () => {},
+    })
+    const dispose = registerContextMenu('hint-command', [
+      row('changed', 'tab.left'),
+      row('unbound', 'tab.unbound'),
+      row('absent', 'tab.elsewhere'),
+    ])
+    const menu = useContextMenu()
+    menu.openFor('hint-command', 'a', 0, 0)
+    expect(menu.state.groups[0]?.items.map((i) => i.trailingHint)).toEqual(['⌘U', undefined, '⇧⌘←'])
+    dispose()
+  })
 })

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-27
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-link@0.13.0
+  - @osdlc/markdown-tags@0.4.7
+
 ## [0.3.2] - 2026-12-23
 
 ### Fixed

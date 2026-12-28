@@ -32,6 +32,7 @@ export function repairPrompt(req: RepairRequest): string {
           `This is a rebase, stopped while replaying commit ${req.replaying.sha.slice(0, 12)} ("${req.replaying.subject}") onto ${req.replaying.onto}. Resolve it so that commit keeps its own intent on top of the new base. Do not apply later commits' changes or the branch's final state.`,
           '',
         ]
+  const handoff = req.handoff
   const files = req.paths.length === 0 ? '(none listed)' : req.paths.map((p) => `- ${p}`).join('\n')
   return [
     `You are repairing pull request #${req.pr}: branch \`${req.head}\` is being updated onto \`${req.base}\`.`,
@@ -39,6 +40,12 @@ export function repairPrompt(req: RepairRequest): string {
     TASK[req.kind],
     '',
     ...replay,
+    ...(handoff === undefined
+      ? []
+      : [
+          `You finish this rebase yourself. Resolve the files, stage each with \`git add <file>\` (or \`git rm <file>\`), then run exactly \`git rebase --continue\`. When it stops again, do the same for that commit, until no rebase is in progress. If it stops at more than ${handoff.maxStops} commit(s), this one included, leave it and say so.`,
+          '',
+        ]),
     'What went wrong:',
     req.reason,
     '',
@@ -47,11 +54,21 @@ export function repairPrompt(req: RepairRequest): string {
     '',
     'Rules. Your work is checked against them and rejected if any is broken:',
     '- Edit files in this working directory only.',
-    '- Do not commit, amend, merge, rebase, cherry-pick, push, switch branches, or create any branch, tag or other ref. The caller stages and commits what you leave.',
+    ...(handoff === undefined
+      ? [
+          '- Do not commit, amend, merge, rebase, cherry-pick, push, switch branches, or create any branch, tag or other ref. The caller stages and commits what you leave.',
+        ]
+      : [
+          '- Run no git command that changes anything other than those three. Do not skip, abort, commit, amend, push, stash, switch branches, or create any branch, tag or other ref.',
+          '- Keep every commit, in order, with its author and message. A commit you leave empty counts as dropped.',
+          '- Change only commits that stop on a conflict, and in them only what the conflict needs. Stage only the files you resolved.',
+        ]),
     '- Leave no conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) in any file.',
     '- Leave no whitespace errors: `git diff --check` must be clean.',
     '- Change only what the problem needs. Do not reformat or refactor other code.',
-    '- If you cannot fix it with confidence, change nothing and say why.',
+    handoff === undefined
+      ? '- If you cannot fix it with confidence, change nothing and say why.'
+      : '- If you cannot resolve a stop with confidence, leave the rebase where it is and say why.',
     '',
     'Finish with one line saying what you did. That line is recorded as the repair note.',
   ].join('\n')

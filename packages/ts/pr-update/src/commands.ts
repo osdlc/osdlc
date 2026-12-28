@@ -28,7 +28,12 @@ import {
   outcome,
   type CommandContext,
 } from '@osdlc/cli-tool/command'
-import { forwardedExitCode, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
+import {
+  forwardedExitCode,
+  spawnRunner,
+  spawnRunnerAsync,
+  type CommandRunner,
+} from '@osdlc/command-seam'
 import { describe, type Failure } from '@osdlc/result'
 import { Git, sshAliasResolver, type SshAliasResolver } from '@osdlc/typed-git'
 import { CONFIG_INVALID_EXIT, ConfigInvalidError, type ConfigFileSpec } from '@osdlc/config-layers'
@@ -47,6 +52,7 @@ import {
 import { formatBytes, pruneMirror } from './prune.ts'
 import { gitMissingFailure, preflight, repositoryVarsRefusal, type WhichSeam } from './preflight.ts'
 import {
+  HANDOFF_AGENTS,
   REPAIR_AGENTS,
   REPAIR_AGENT_SUMMARIES,
   REPAIR_MODES,
@@ -61,6 +67,7 @@ import {
   repoFailuresOf,
   runSurvey,
   type PrSelector,
+  type SurveyEnv,
 } from './survey.ts'
 import { EXIT_UNTRUSTED, targetTrustGate, untrustedMessage, withoutRepairChoice } from './trust.ts'
 import {
@@ -175,6 +182,25 @@ function parseIntFlag(name: string, raw: string): number {
   const n = Number(raw)
   if (!Number.isInteger(n)) throw new UsageError(`--${name} must be an integer, got '${raw}'`)
   return n
+}
+
+/**
+ * How many repositories `update` works on at once: `--jobs`, else the configured count, but 1,
+ * with a note, when something in `terminal` is on, since each prompt needs the terminal to itself.
+ *
+ * @throws UsageError when `--jobs` is not a whole number from 1.
+ */
+function jobsOf(
+  flag: string | undefined,
+  configured: number,
+  terminal: Readonly<Record<string, boolean>>,
+): { count: number; note?: string } {
+  const count = flag === undefined ? configured : parseIntFlag('jobs', flag)
+  if (count < 1) throw new UsageError(`--jobs must be 1 or more, got '${flag}'`)
+  const why = Object.keys(terminal).find((name) => terminal[name])
+  return count === 1 || why === undefined
+    ? { count }
+    : { count: 1, note: `jobs: 1, not ${count}: ${why} needs the terminal` }
 }
 
 /** `--pr` values: a PR number (every repository) or `owner/name#N` (one repository). */
@@ -302,7 +328,7 @@ function runEnv(
   remote = 'origin',
   notice: (line: string) => void = () => {},
   mirror: MirrorRun = { apply: false },
-): UpdateEnv & { clones: StandaloneClones } {
+): UpdateEnv & SurveyEnv & { clones: StandaloneClones } {
   const git = gitRunner(seams)
   const gh = seams.gh ?? spawnRunner('gh', { absolutePathOnly: true })
   const projectRoot = ctx.cwd
@@ -334,6 +360,10 @@ function runEnv(
     projectRoot,
     dryRun: false,
     git,
+    // A replaced git runner serves the updates too.
+    ...(seams.git === undefined
+      ? { gitAsync: spawnRunnerAsync('git', { absolutePathOnly: true }) }
+      : {}),
     gh,
     codeHost: selectedCodeHostFor({
       projectRoot,
@@ -370,15 +400,16 @@ export function touchedCache(out: UpdateOutput): boolean {
  * has let go of its locks. A run that never touched the cache, or that a signal stopped, removes
  * nothing. Each thing removed, each thing left for a folder someone else could write to or one
  * pr-update did not make, and the space freed are noted; a failure is noted and does not change
- * the run's exit.
+ * the run's exit. Returns the whole of it for the output's `pruned`, or undefined when nothing was
+ * walked.
  */
 function pruneAfterRun(
   ctx: CommandContext,
   seams: CliSeams,
   out: UpdateOutput,
   dir: string | undefined,
-): void {
-  if (!touchedCache(out)) return
+): UpdateOutput['pruned'] {
+  if (!touchedCache(out)) return undefined
   try {
     const report = pruneMirror({
       env: ctx.env,
@@ -403,8 +434,12 @@ function pruneAfterRun(
     }
     for (const e of report.failed) ctx.note(`could not prune ${e.path}: ${e.reason ?? ''}`)
     if (report.removed.length > 0) ctx.note(`pruning freed ${formatBytes(report.freedBytes)}`)
+    const { removed, skipped, failed, freedBytes } = report
+    return { removed, skipped, failed, freedBytes }
   } catch (e) {
-    ctx.note(`pruning after the run failed: ${(e as Error).message.split('\n')[0]}`)
+    const error = (e as Error).message.split('\n')[0] ?? ''
+    ctx.note(`pruning after the run failed: ${error}`)
+    return { removed: [], skipped: [], failed: [], freedBytes: 0, error }
   }
 }
 
@@ -631,8 +666,8 @@ export function updateCommand(seams: CliSeams) {
       },
       restack: {
         kind: 'tristate',
-        offHelp: 'Do not restack this run, overriding a configured pr_update.restack: true.',
-        help: "Update a whole stack in one run: a PR blocked on its parent is updated right after it, onto the parent's new head. With --pr or --branch, their stack ancestors are updated too.",
+        offHelp: 'Do not restack this run: a PR blocked on its parent waits for a later run.',
+        help: "Update a whole stack in one run: a PR blocked on its parent is updated right after it, onto the parent's new head. On by default, except with --pr or --branch: there, passing it updates the named PRs' stack ancestors too.",
       },
       retryFailed: {
         kind: 'boolean',
@@ -664,6 +699,11 @@ export function updateCommand(seams: CliSeams) {
         choices: REPAIR_MODES,
         valueName: 'mode',
         help: "How the repair agent runs. headless (default) is unattended; interactive runs the agent's own CLI in this terminal (needs a terminal); terminal opens it in a detached tmux session and waits. Beats repair.mode in config. Needs a repair agent.",
+      },
+      jobs: {
+        kind: 'string',
+        valueName: 'n',
+        help: "Update up to this many repositories at once; default pr_update.jobs, else 1. One repository's PRs are still updated one after another. --confirm-push and an interactive repair need the terminal, so a run with either uses 1.",
       },
       strategy: {
         kind: 'enum',
@@ -758,6 +798,18 @@ export function updateCommand(seams: CliSeams) {
           `repair mode ${mode} runs an agent; it cannot be used with a repair command`,
         )
       }
+      const onConflict = layers.merged.pr_update.on_rebase_conflict
+      if (
+        flags.apply &&
+        onConflict === 'handoff' &&
+        agent !== null &&
+        mode === 'headless' &&
+        !HANDOFF_AGENTS.includes(agent)
+      ) {
+        throw new UsageError(
+          `on_rebase_conflict: handoff cannot use ${agent} headless, which cannot run git in the update worktree; use ${HANDOFF_AGENTS.join(', ')}, a repair command, or an attended repair mode`,
+        )
+      }
       // The agent shares stdout, which `--json` and a pipe own.
       if (
         flags.apply &&
@@ -767,6 +819,11 @@ export function updateCommand(seams: CliSeams) {
       ) {
         throw new UsageError('repair mode interactive needs a terminal on stdin, stdout and stderr')
       }
+      const jobs = jobsOf(flags.jobs, layers.merged.pr_update.jobs, {
+        '--confirm-push': flags.confirmPush && flags.apply,
+        'repair mode interactive': flags.apply && agent !== null && mode === 'interactive',
+      })
+      if (jobs.note !== undefined) ctx.note(jobs.note)
       const ask = terminalAsker(seams)
       const base = runEnv(
         ctx,
@@ -817,6 +874,7 @@ export function updateCommand(seams: CliSeams) {
             ...(branch !== undefined ? { branch } : {}),
             trust: flags.trust === true,
             retryFailed: flags.retryFailed,
+            jobs: jobs.count,
             ...(flags.restack !== undefined ? { restack: flags.restack } : {}),
             ...(flags.keepFailed !== undefined ? { keepFailed: flags.keepFailed } : {}),
             ...(flags.discardKept ? { discardKept: true } : {}),
@@ -838,7 +896,8 @@ export function updateCommand(seams: CliSeams) {
       const interrupted = forwardedExitCode()
       // A stopped run cleans up nothing more: the host wants it gone.
       if (out.applied && interrupted === undefined) {
-        pruneAfterRun(ctx, seams, out, mirrorDirFlag(ctx, flags.mirrorDir))
+        const pruned = pruneAfterRun(ctx, seams, out, mirrorDirFlag(ctx, flags.mirrorDir))
+        if (pruned !== undefined) out = { ...out, pruned }
       }
       if (reportFile !== undefined) {
         try {

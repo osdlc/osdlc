@@ -196,6 +196,7 @@ const KindFile = z
           .regex(RECORD_FILE, 'not a file name ending .md, .yaml or .json')
           .optional(),
         links: z.enum(LINKS).optional(),
+        crossProject: z.boolean().optional(),
         body: z
           .object({
             order: z.enum(['strict', 'none']),

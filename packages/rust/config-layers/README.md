@@ -375,7 +375,7 @@ ships only in a new 0.x minor release, with a CHANGELOG entry.
   `FileProblem`, and `set` takes a `serde_json::Value`, so changing the YAML
   crate does not change the API.
 
-`tests/stability.rs` checks that every item carries the marker and that this
+`pnpm run check:crates` checks that every item carries the marker and that this
 section names it.
 
 ## License

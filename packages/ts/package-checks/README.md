@@ -7,9 +7,12 @@ osdlc/osdlc keeps them:
   checks the tarball: the package shape, publint, Are The Types Wrong, and a
   clean consumer that installs the tarball, loads every entry point and runs
   the package's smoke check.
-- **`rust`** checks the shape of every crate in the Cargo workspace.
+- **`rust`** checks the shape of every crate in the Cargo workspace, and that a
+  crate's stability markers and its README agree.
 - **`semver`** checks that a breaking change to a crate on crates.io also sets
   its new version.
+- **`ts-api`** checks that a breaking change to the API of a TypeScript
+  package on npm comes with a breaking changeset.
 - **`affected`** picks the packages a pull request changed, plus the ones that
   depend on them, for CI.
 - **`affected-crates`** picks the crates a pull request changed, plus the ones
@@ -45,6 +48,7 @@ Wrong come with the package. `ts` needs pnpm, npm and tar on the PATH, and git
 for a package with a `stamp-version` script; `layer-smoke` needs pnpm; `rust`
 needs nothing else; `affected` needs git; `semver` needs git, cargo and
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks);
+`ts-api` needs npm and tar;
 `stage` needs pnpm, npm (it runs a pinned npm through `npx`) and an npm
 login; `first-release` needs git, cargo, tar, the `gh` CLI logged in, and a
 crates.io token.
@@ -72,6 +76,7 @@ package-checks ts packages/ts/a packages/ts/b
 package-checks layer-smoke packages/ts/a-layer
 package-checks rust
 package-checks semver packages/rust/Cargo.toml HEAD^1
+package-checks ts-api packages/ts/a          # built packages; every one with no arguments
 EVENT=pull_request package-checks affected HEAD^1 HEAD
 EVENT=pull_request package-checks affected-crates HEAD^1 HEAD
 package-checks logins                       # are you logged in to all three
@@ -95,6 +100,16 @@ package-checks first-release --dry-run new-crate
 - `semver` runs `cargo semver-checks` on each crate that is on crates.io and
   changed since the base revision, and fails naming the version to set. It
   writes a table to `$GITHUB_STEP_SUMMARY` when that is set.
+- `ts-api` checks each package named, or all of them, against its highest
+  release on npm (pre-releases such as `0.0.1-stage` do not count). A
+  private package, or one with no release, is skipped. A package passes at
+  once when its version is already the breaking bump over that release, or
+  when a changeset in `.changeset/` gives it the breaking bump (minor before
+  1.0, major from 1.0) and has a line that starts with `**Breaking:**`.
+  Otherwise it downloads the release and compares its type declarations
+  with the built package's, entry point by entry point, and fails listing
+  each breaking change. It writes a table to `$GITHUB_STEP_SUMMARY` when
+  that is set. See [What `ts-api` counts as breaking](#what-ts-api-counts-as-breaking).
 - `affected` reads `EVENT`. On `pull_request` it picks from the diff;
   otherwise, when a shared file changed, or when the diff fails, it picks every
   package. It prints `packages`, `filter`, `build`
@@ -145,6 +160,40 @@ package-checks first-release --dry-run new-crate
 The exit code is 0 when everything passes, 1 on a problem, and 2 on a bad
 command line.
 
+### What `ts-api` counts as breaking
+
+It compares names, optional marks and argument counts, with the TypeScript
+compiler API:
+
+- an entry point or an export removed;
+- an export that is no longer a value, or no longer a type;
+- a property, method, static member or enum member removed (private members
+  do not count);
+- an optional property made required;
+- a function, method or constructor that needs more arguments, or takes
+  fewer;
+- a public member made private or protected;
+- a new required property on an interface or type alias that an exported
+  function, constructor or method takes as a parameter, or that such a type
+  holds. A type the library only returns may gain properties, and so may one
+  a caller's own callback or interface receives.
+
+It does not compare the types themselves, so a narrowed parameter, return
+or union type, or a changed property type, passes. A new required property
+behind `Partial`, `Omit` or `Pick` passes too, and so does the removal of a
+module that only a `*` pattern of `exports` exposed. When the library takes
+an interface as a parameter, a caller may implement it, so what its methods
+take is not checked, even if the library also returns it. A function field
+of a class counts as taking its parameters. A package whose `exports` has
+only patterns is skipped. Reviewers still check those.
+
+```
+@osdlc/lib (packages/ts/lib) has breaking changes against 0.4.2 on npm:
+  - @osdlc/lib: Options.retries is now required
+  - @osdlc/lib/plugin: definePlugin is removed
+Add a changeset that gives @osdlc/lib a minor bump, with a `**Breaking:**` line that says what changed and what replaces it.
+```
+
 ## Settings
 
 `package-checks.json` at the repository root is optional. Every key is
@@ -178,6 +227,49 @@ optional; the defaults are osdlc's rules (`OSDLC`).
 | `rustReads`      | `{}`                                 | A path prefix to the crates whose tests read files under it           |
 | `unreleasedCrates` | `[]` | Crates that are never released; `unpublished` and `first-release` leave them out |
 | `scope`          | `@osdlc`                             | The npm scope `stage` accepts and `unpublished` lists; `null` for any |
+
+## Stability markers
+
+`rust` compares the stability markers in a published crate's `src/` with the
+`## Stability` section of its README. A crate without markers is not checked,
+unless that section still lists items: a `Stable in 0.x:` paragraph, or
+experimental items that no source file calls experimental or unstable.
+
+```rust
+/// **Stability:** stable in 0.x.
+pub struct Tokens;
+
+impl Tokens {
+    /// **Experimental.** The label is not read yet.
+    pub fn with_label() {}
+}
+```
+
+```md
+## Stability
+
+Stable in 0.x: `Tokens`.
+
+These items are experimental and may change in a patch release:
+
+- `Tokens::with_label`
+```
+
+- `**Experimental.**` and `**Stability:** unstable` mean the same. As
+  `//! **Stability:** unstable` it covers a module and its sub-modules, listed by its file name.
+  `**Experimental**:` and `**Stability:** experimental` are reported as misspelt.
+- The experimental items are the names that open the bullets of a list whose
+  introduction says "experimental" or "unstable" and ends with a colon. They
+  and the marked items must be the same.
+- Once one item is marked `**Stability:** stable in 0.x`, every public item
+  needs a marker, and the section names each stable one. A `**Stability:**` line
+  in other words, such as `follows serde_json 1.x`, is a marker too, and the
+  section names that item as well. A paragraph that
+  starts `Stable in 0.x:` must name exactly those, in its text or in the bullets
+  under it. A re-export of one marked item needs no marker of its own.
+- Items match by their last path segment, and a macro is written `name!`.
+
+From code it is `stabilityRs.stabilityProblems(readme, sources)`.
 
 ## What a change picks
 
@@ -240,6 +332,7 @@ unless a rule above names it. List such a folder in `rustReads`, or in
 
 ```ts
 import {
+  apiBreaks,
   checkTsPackages,
   loadConfig,
   pick,
@@ -255,6 +348,9 @@ process.exitCode = checkTsPackages(root, [], settings)
 
 // The checks are functions over data.
 shapeTs.readmeProblems('@acme/lib', '# @acme/lib\n')
+
+// The breaking changes between two built packages, one line each.
+apiBreaks('/tmp/lib-0.4.2/package', 'packages/ts/lib')
 
 // The packages a change touches, and their dependents.
 pick({ event: 'pull_request', files: ['packages/ts/lib/a.ts'], manifests: readWorkspace(root, settings), settings })

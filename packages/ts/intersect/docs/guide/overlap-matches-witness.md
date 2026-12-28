@@ -2,7 +2,7 @@
 title: Overlap, matches, witness
 sidebar:
   order: 3
-description: The path API functions intersects, matches, whichMatch, overlapping, witness and compile.
+description: The path API functions intersects, matches, whichMatch, overlapping, witness, contains and compile.
 ---
 
 The path API is a small set of functions. All of them answer the same question about two
@@ -16,6 +16,7 @@ then calls the segment core.
 | `whichMatch(path, patterns)` | path ↔ set | The patterns that match the path, in input order. |
 | `overlapping(query, candidates)` | set ↔ set | The `query` subset that overlaps a candidate. |
 | `witness(a, b)` | set ↔ set | A concrete common path, or `null`. |
+| `contains(outer, inner)` | set ↔ set | Whether `outer` matches every path `inner` does, with a path it misses. |
 | `compile(patterns)` | — | A reusable `Matcher` for a fixed scope. |
 
 ## intersects and matches
@@ -95,6 +96,47 @@ when every common path ends in an empty segment. In `*/{,.a}` against
 last. `intersects` works on segment arrays rather than strings, so it still returns `true` for such
 a pair.
 
+## contains: does one set hold another?
+
+`intersects` says two sets share a path. `contains(outer, inner)` says that `outer` matches
+every path `inner` matches. Use it to rank a narrow scope under a wide one, or to check that a
+claim stays inside what was granted. When the answer is no, `witness` is a path that `inner`
+matches and `outer` does not.
+
+```ts
+import { contains } from "@osdlc/intersect";
+
+contains("src/**", "src/api/*.ts");
+contains("src/api/**", "src/*.ts");
+contains(["a/*.ts", "a/*.js"], "a/*.{ts,js}");
+contains("src/**/*", "src/**");
+contains("**", ".env");
+```
+
+| Outer | Inner | Result | Why |
+|---|---|---|---|
+| `src/**` | `src/api/*.ts` | holds | every such file is under `src` |
+| `src/api/**` | `src/*.ts` | `src/a.ts` | a path only the inner set matches |
+| `a/*.ts`, `a/*.js` | `a/*.{ts,js}` | holds | the outer patterns are read as a union |
+| `src/**/*` | `src/**` | `src` | `src/**` also matches the folder's own path |
+| `**` | `.env` | `.env` | wildcards do not match a leading dot by default |
+
+The answer is exact: it holds when no path makes `matches(path, inner)` true and
+`matches(path, outer)` false. A string with half of a surrogate pair in it is not counted as a
+path. The witness comes from the first inner pattern that is not held.
+
+**Files and folders.** Nothing here reads the disk, so a path is not known to be a file or a
+folder. A witness can be the path of a folder, like `src` above. To ask only about what is under a
+folder, write the inner pattern as `src/**/*`, or set `globstarMatchesZero: false`. A single
+trailing `/` does not make another path: `src/` is `src`.
+
+**Empty segments.** `*` matches an empty segment, so `src/?*` does not hold `src/*`, and the
+witness is `src//`, the path with an empty last segment. A segment of a witness is empty only when
+no other segment does the same there.
+
+**Cost.** Some patterns, such as `*a` followed by many `?`, take exponential time to compare this
+way. `contains` counts its work and throws `PATTERN_TOO_COMPLEX` instead of running on.
+
 ## compile: reuse one scope
 
 For a scope tested against many paths or patterns, `compile` parses each pattern once. Every
@@ -109,6 +151,7 @@ scope.matches("src/api/user.ts");
 scope.matches("test/api/user.test.ts");
 scope.overlapping(["docs/**", "src/db/pool.ts"]);
 scope.witness("src/**/*.ts");
+scope.contains("src/api/*.ts");
 ```
 
 | Call | Returns |
@@ -117,3 +160,4 @@ scope.witness("src/**/*.ts");
 | `scope.matches("test/api/user.test.ts")` | `false` |
 | `scope.overlapping(["docs/**", "src/db/pool.ts"])` | `["src/db/pool.ts"]` |
 | `scope.witness("src/**/*.ts")` | `"src/api/a.ts"` |
+| `scope.contains("src/api/*.ts")` | `{ holds: true }` |

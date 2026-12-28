@@ -94,6 +94,7 @@ error:
 | `needs_prompt_slot` | `Error` "…: promptVia 'argv' needs a {prompt} slot" | `TemplateError::NeedsPromptSlot` |
 | `prompt_slot_on_stdin` | `Error` "…: promptVia 'stdin' cannot have a {prompt} slot" | `TemplateError::PromptSlotOnStdin` |
 | `template_refused` | `Error` "…: its headless template …" at plan time | `PlanError` from a template adapter |
+| `locked_refused` | `Error` "…: permissions.locked …" at plan time | `PlanError::LockedRefused` |
 | `no_interactive_launch` | `Error` "… has no interactive launch" | `InteractiveError::NoInteractiveLaunch` |
 | `model_args_refused` | `Error` with the text `modelArgsRefusal` gives | `ModelArgsRefused` |
 | `parse_error` | an adapter parser that throws (no case does today) | — |

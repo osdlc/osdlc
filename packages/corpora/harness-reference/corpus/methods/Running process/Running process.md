@@ -6,6 +6,7 @@ harnesses:
   - "[Cursor](../../harnesses/Cursor.md)"
   - "[OpenCode](../../harnesses/OpenCode.md)"
   - "[Pi](../../harnesses/Pi.md)"
+  - "[Grok Build](../../harnesses/Grok%20Build.md)"
 subjects:
   - "[Running process](../../subjects/cli/Running%20process.md)"
   - "[Process session record](../../subjects/cli/Process%20session%20record.md)"
@@ -24,6 +25,9 @@ commands:
     - sh fixture/probe.sh opencode 10
   pi:
     - sh fixture/probe.sh pi 10
+  grok-build:
+    - sh fixture/probe.sh grok 10
+    - sh fixture/probe.sh agent 10
 record:
   - The harness version.
   - The arguments and `comm` of each process on the pane's tty, and each one's working folder.

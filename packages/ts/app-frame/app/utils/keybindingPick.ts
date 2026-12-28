@@ -1,3 +1,4 @@
+import type { KeybindingOs } from './keybinding'
 import { parseWhen, type ContextValue } from './when'
 
 /**
@@ -59,12 +60,24 @@ export function pickBinding<C extends BoundCommand>(
   return fallback
 }
 
+/** What Shift types on a US keyboard, each symbol at the index of its key in {@link UNSHIFTED}. */
+const SHIFTED = '~!@#$%^&*()_+{}|:"<>?'
+const UNSHIFTED = "`1234567890-=[]\\;',./"
+
 /**
- * One spelling per chord, so `shift+mod+k` and `mod+shift+k` compare equal.
+ * One spelling per chord, so `shift+mod+k` and `mod+shift+k` compare equal, and
+ * so do `mod+?`, `mod+shift+?` and `mod+shift+/`, which one press matches on a
+ * US keyboard. With `os`, chords that are the same keys there compare equal
+ * too: `ctrl` is `mod` off macOS.
  *
  * @experimental
  */
-export function chordIdentity(chord: string): string {
+export function chordIdentity(chord: string, os: KeybindingOs = 'mac'): string {
   const p = parseChord(chord)
-  return `${p.mod ? 'mod+' : ''}${p.ctrl ? 'ctrl+' : ''}${p.shift ? 'shift+' : ''}${p.alt ? 'alt+' : ''}${p.key}`
+  const mod = p.mod || (os !== 'mac' && p.ctrl === true)
+  const ctrl = p.ctrl === true && os === 'mac'
+  const symbol = p.key.length === 1 ? SHIFTED.indexOf(p.key) : -1
+  const shift = p.shift || symbol >= 0
+  const key = symbol >= 0 ? UNSHIFTED[symbol] : p.key
+  return `${mod ? 'mod+' : ''}${ctrl ? 'ctrl+' : ''}${shift ? 'shift+' : ''}${p.alt ? 'alt+' : ''}${key}`
 }

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-27
+
+### Added
+
+- The optional feature `read`, with `read::to_json`: it reads a YAML document
+  as the `serde_json::Value` the `yaml` npm package gives, apart from the
+  differences its docs list. `ReadError` has the
+  message, line and column. It uses `serde-saphyr`, which is not in the API.
+
 ## [0.5.3](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.5.2...yaml-splice/v0.5.3) - 2026-12-25
 
 ### Fixed
