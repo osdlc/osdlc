@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.2](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.27.1...osdlc-cli-tool/v0.27.2) - 2026-12-28
+
+### Added
+
+- *(osdlc-cli-tool)* keep variables that are not UTF-8 in Context, for vars_os and env_os
+
+### Other
+
+- Merge #1651: Pin every tool in mise.toml, and check stability markers in one place
+- *(osdlc-cli-tool)* show why the child failed in the parent's message
+- *(osdlc-cli-tool)* the child says it checked, so one that skips fails the parent
+- Answer the review: a child test that is inert by hand, and what a ProgramRunner failure says
+
 ### Added
 
 - `Context::vars_os` and `Context::env_os` read every environment variable,

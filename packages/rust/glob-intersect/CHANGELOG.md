@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4](https://github.com/osdlc/osdlc/compare/glob-intersect/v0.3.3...glob-intersect/v0.3.4) - 2026-12-28
+
+### Added
+
+- *(intersect)* say whether one set of globs contains another
+
+### Fixed
+
+- *(intersect)* leave half surrogate pairs out of contains
+- *(intersect)* count all the work contains does
+
 ## [0.3.3](https://github.com/osdlc/osdlc/compare/glob-intersect/v0.3.2...glob-intersect/v0.3.3) - 2026-12-25
 
 ### Fixed
