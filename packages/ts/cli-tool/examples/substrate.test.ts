@@ -46,6 +46,7 @@ import {
   isYes,
   NotInteractiveError,
   type NotInteractiveReason,
+  type NumberFlag,
   openTty,
   processContext,
   processIo,
@@ -116,9 +117,10 @@ const output: EnumFlag<'text' | 'json'> = {
 const name: StringFlag = { kind: 'string', valueName: 'name', help: 'a name' }
 const scope: ListFlag = { kind: 'list', valueName: 'list', default: [], help: 'what to sweep' }
 const color: TristateFlag = { kind: 'tristate', help: 'force color', offHelp: 'no color' }
+const jobs: NumberFlag = { kind: 'number', integer: true, min: 1, help: 'how many at once' }
 const path: PositionalDecl = { name: 'path', variadic: true, help: 'a checkout' }
 
-const flags = { verbose, all, output, name, scope, color } satisfies FlagSpec
+const flags = { verbose, all, output, name, scope, color, jobs } satisfies FlagSpec
 const decl: CliDecl<typeof flags> = {
   name: 'tooly',
   summary: 'Say what can go away.',
@@ -131,13 +133,13 @@ const anyFlag: FlagDecl = verbose
 test('flags are declared once and parsed to typed values', () => {
   const io: CliIo = captureIo()
   const result: ParseResult<typeof flags> = cli.parse(
-    ['-vv', '--all', '--output=json', '--scope', 'a,b', '/repo'],
+    ['-vv', '--all', '--output=json', '--scope', 'a,b', '--jobs', '2', '/repo'],
     io,
   )
   expect(result.status).toBe('ok')
   if (result.status !== 'ok') return
   const values: FlagValues<typeof flags> = result.values
-  expect(values).toMatchObject({ verbose: 2, all: true, output: 'json', scope: ['a', 'b'] })
+  expect(values).toMatchObject({ verbose: 2, all: true, output: 'json', scope: ['a', 'b'], jobs: 2 })
   expect(values.color).toBeUndefined()
   expect(result.positionals).toEqual(['/repo'])
   expect(anyFlag.kind).toBe('count')
