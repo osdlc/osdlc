@@ -138,8 +138,13 @@ function leasePath(port: number): string {
   return join(leaseDir(), `${port}.lease`)
 }
 
-/** This process, read once: off Linux it takes a run of `ps`. */
-let self: ReturnType<typeof identify> | undefined
+let own: ReturnType<typeof identify> | undefined
+
+/** This process, read once: off Linux it takes a run of `ps`. A read that failed is tried again. */
+function ownIdentity(): ReturnType<typeof identify> {
+  if (own?.startedAt === undefined) own = identify(process.pid)
+  return own
+}
 
 /** The holders a lease records besides its owner. */
 function holdersOf(lease: Partial<Lease>): Holder[] {
@@ -159,7 +164,7 @@ const leaseGone = holderGone<Partial<Lease>>((lease) => [lease, ...holdersOf(lea
 export function takeLease(port: number, name: string): string | null {
   mkdirSync(leaseDir(), { recursive: true })
   const record: Lease = {
-    ...(self ??= identify(process.pid)),
+    ...ownIdentity(),
     name,
     cwd: process.cwd(),
     at: new Date().toISOString(),
