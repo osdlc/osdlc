@@ -127,11 +127,31 @@ function swapIn(dst: string, tmp: string): void {
 const listMarkdown = (dir: string, boundary?: LinkBoundary): string[] =>
   existsSync(dir) ? listMarkdownIn(dir, boundary) : []
 
-/** Where links in the vault may lead, by `config.symlinks`; undefined for anywhere. */
+/** `path` with links resolved, or undefined when nothing is there. */
+function realPath(path: string): string | undefined {
+  return existsSync(path) ? realpathSync.native(path) : undefined
+}
+
+/**
+ * Where links in the vault may lead, by `config.symlinks`; undefined for
+ * anywhere. The vault, and each folder the config names when a link takes it
+ * out of the vault: the folder itself, or one above it (`A` for `A/B`).
+ */
 function vaultBoundary(config: MarkdownVaultAstroConfig): LinkBoundary | undefined {
-  if (config.symlinks === 'follow' || !existsSync(config.vault)) return undefined
-  const named = [config.assets.vaultDir, ...config.collections.map((c) => c.vaultDir)]
-  return { dir: config.vault, allow: named.map((dir) => resolve(config.vault, dir)) }
+  if (config.symlinks === 'follow') return undefined
+  const vault = realPath(config.vault)
+  const folders = new Set(vault === undefined ? [] : [vault])
+  for (const named of [config.assets.vaultDir, ...config.collections.map((c) => c.vaultDir)]) {
+    let dir = resolve(config.vault, named)
+    for (;;) {
+      const real = realPath(dir)
+      if (real !== undefined && !(vault !== undefined && isInside(vault, real))) folders.add(real)
+      const above = dirname(dir)
+      if (!isInside(config.vault, above) || above === resolve(config.vault)) break
+      dir = above
+    }
+  }
+  return [...folders]
 }
 
 function collectionDirs(
@@ -317,7 +337,7 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
   const publicDir = resolve(config.astroRoot, config.assets.publicDir)
   const copySrcRoot = direction === 'toAstro' ? config.vault : publicDir
 
-  const boundary = vaultBoundary(config)
+  const boundary = direction === 'toAstro' ? vaultBoundary(config) : undefined
   const vaultIndex = buildAssetIndex(config.vault, config.assets.vaultDir, boundary)
   const assetIndex = direction === 'toAstro' ? vaultIndex : undefined
   // toVault: the transform's manifest says where each media embed was published.
@@ -367,7 +387,7 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
       // Only the swap needs the link's target: reads and writes go through the link.
       const realDst = followLink(dstDir)
       if (!opts.dryRun) recoverInterruptedSwap(realDst)
-      const files = listMarkdown(srcDir, direction === 'toAstro' ? boundary : undefined)
+      const files = listMarkdown(srcDir, boundary)
       if (!files.length) {
         log(`  · ${col.name}: no files in ${srcDir}`)
         // A missing or empty source never cleans: a wrong path or a fresh clone would wipe the output.

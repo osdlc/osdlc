@@ -64,7 +64,7 @@ export interface MarkdownVaultAstroConfig {
   danglingRefPolicy: DanglingRefPolicy
   /**
    * Which symlinks in the vault are published. Default `inside`. A collection's
-   * `vaultDir` and `assets.vaultDir` may be symlinks themselves either way.
+   * `vaultDir` and `assets.vaultDir` may be symlinks out of the vault themselves.
    */
   symlinks?: SymlinkPolicy
 }

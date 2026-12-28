@@ -875,16 +875,67 @@ describe('symlinks in the vault', () => {
     assert.deepEqual(stats.assetsMissing, [])
   })
 
-  test('a folder the config names may lead out of the vault, and a link inside it may not', () => {
+  test('a named folder may lead out of the vault, and links may lead into it but not past it', () => {
     const { vault, outside, astroRoot } = linked()
     for (const dir of ['Notes', '_attachments']) {
-      renameSync(join(vault, dir), join(outside, dir))
+      rmSync(join(vault, dir), { recursive: true })
+      mkdirSync(join(outside, dir, 'sub'), { recursive: true })
       symlinkSync(join(outside, dir), join(vault, dir), 'dir')
     }
-    rmSync(join(outside, '_attachments/in.png'))
-    writeFileSync(join(outside, '_attachments/in.png'), 'pic')
+    writeFileSync(join(outside, 'Notes/a.md'), '![[p.png]] ![[out.png]] ![[Other/hero.png]]\n')
+    writeFileSync(join(outside, 'Notes/sub/real.md'), 'real\n')
+    writeFileSync(join(outside, '_attachments/p.png'), 'p')
+    writeFileSync(join(outside, '_attachments/sub/hero.png'), 'hero')
+    symlinkSync('sub/real.md', join(outside, 'Notes/alias.md'))
+    symlinkSync('../private.md', join(outside, 'Notes/out.md'))
+    symlinkSync('../private.png', join(outside, '_attachments/out.png'))
+    symlinkSync('../_attachments/sub/hero.png', join(vault, 'Other/hero.png'))
     const stats = transform(site(vault, astroRoot))
-    assert.deepEqual(notesIn(astroRoot), ['a.md'])
+    assert.deepEqual(notesIn(astroRoot), ['a.md', 'alias.md'])
     assert.deepEqual(stats.assetsMissing, ['out.png'])
+    assert.equal(stats.assetsCopied, 2)
+  })
+
+  test('a folder above a named one may lead out of the vault', () => {
+    const { vault, outside, astroRoot } = linked()
+    mkdirSync(join(outside, 'A/B'), { recursive: true })
+    writeFileSync(join(outside, 'A/B/n.md'), '![[p.png]]\n')
+    writeFileSync(join(outside, 'A/B/p.png'), 'p')
+    symlinkSync(join(outside, 'A'), join(vault, 'A'), 'dir')
+    const config = site(vault, astroRoot)
+    config.collections[0]!.vaultDir = 'A/B'
+    const stats = transform(config)
+    assert.deepEqual(stats.assetsMissing, [])
+    assert.equal(stats.assetsCopied, 1)
+  })
+
+  test('the asset folder does not open a dot folder of the vault', () => {
+    const { vault, astroRoot } = linked()
+    rmSync(join(vault, '_attachments'), { recursive: true })
+    symlinkSync('.git', join(vault, '_attachments'), 'dir')
+    writeFileSync(join(vault, 'Notes/a.md'), '![[packed.png]]\n')
+    writeFileSync(join(vault, '.git/packed.png'), 'x')
+    assert.deepEqual(transform(site(vault, astroRoot)).assetsMissing, ['packed.png'])
+  })
+
+  test('a linked folder of assets counts by the same rule', () => {
+    const { vault, outside, astroRoot } = linked()
+    mkdirSync(join(vault, 'media/set'))
+    writeFileSync(join(vault, 'media/set/one.png'), '1')
+    writeFileSync(join(outside, 'folder/two.png'), '2')
+    symlinkSync('../media/set', join(vault, '_attachments/in-set'), 'dir')
+    symlinkSync(join(outside, 'folder'), join(vault, '_attachments/out-set'), 'dir')
+    writeFileSync(join(vault, 'Notes/a.md'), '![[one.png]] ![[two.png]]\n')
+    assert.deepEqual(transform(site(vault, astroRoot)).assetsMissing, ['two.png'])
+  })
+
+  test('a missing vault does not open links in a collection folder elsewhere', () => {
+    const { root, outside, astroRoot } = linked()
+    writeFileSync(join(outside, 'folder/a.md'), 'a\n')
+    symlinkSync('../private.md', join(outside, 'folder/out.md'))
+    const config = site(join(root, 'gone'), astroRoot)
+    config.collections[0]!.vaultDir = join(outside, 'folder')
+    transform(config)
+    assert.deepEqual(notesIn(astroRoot), ['a.md', 'private.md'])
   })
 })
