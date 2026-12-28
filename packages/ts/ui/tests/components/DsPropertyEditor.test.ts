@@ -755,3 +755,179 @@ describe('DsPropertyEditor: guards', () => {
     m.unmount()
   })
 })
+
+describe('DsPropertyEditor: a type for this value alone', () => {
+  test('an edit sends the picked kind with the value, and no vault type', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'n', value: '3' }],
+      edit: { mode: 'value', key: 'n' },
+      typeScope: 'note',
+    })
+    await settle()
+    await pick(typeOf(m.row('n')), 'number')
+    expect(notes(m.row('n'))).not.toContain('every note')
+    click(saveOf(m.row('n')))
+    expect(m.emitted).toEqual([['set', 'n', 3, 'number']])
+    m.unmount()
+  })
+
+  test('a type change alone is still sent, with the value it keeps', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'due', value: 'sometime in May' }],
+      edit: { mode: 'value', key: 'due' },
+      typeScope: 'note',
+    })
+    await settle()
+    await pick(typeOf(m.row('due')), 'date')
+    click(saveOf(m.row('due')))
+    expect(m.emitted).toEqual([['set', 'due', 'sometime in May', 'date']])
+    m.unmount()
+  })
+
+  test('an empty property is added with the picked kind, and no vault type', async () => {
+    const m = mountEditor({ edit: { mode: 'add' }, typeScope: 'note' })
+    await settle()
+    const add = m.host.querySelector('[data-property-add]')!
+    await type(add.querySelector('[data-property-focus]') as HTMLInputElement, 'due')
+    await pick(typeOf(add), 'date')
+    expect(notes(add)).not.toContain('every note')
+    click(saveOf(add))
+    expect(m.emitted).toEqual([['add', 'due', '', 'date']])
+    m.unmount()
+  })
+
+  test("a type the note's key already has seeds the picker, with no line about other notes", async () => {
+    const m = mountEditor({
+      rows: [{ key: 'due', value: '' }],
+      edit: { mode: 'value', key: 'due' },
+      typeScope: 'note',
+      vaultTypes: { due: 'date' },
+    })
+    await settle()
+    expect(typeOf(m.row('due')).value).toBe('date')
+    expect(notes(m.row('due'))).toBe('')
+    await pick(typeOf(m.row('due')), 'text')
+    expect(notes(m.row('due'))).toBe('')
+    click(saveOf(m.row('due')))
+    expect(m.emitted).toEqual([['set', 'due', '', 'text']])
+    m.unmount()
+  })
+
+  test("a blueprint's line does not mention the vault", async () => {
+    const m = mountEditor({
+      rows: [{ key: 'due', value: 'x', blueprintKind: { kind: 'date', name: 'Meeting' } }],
+      edit: { mode: 'value', key: 'due' },
+      typeScope: 'note',
+    })
+    await settle()
+    expect(notes(m.row('due'))).toContain('The Meeting blueprint makes due Date')
+    expect(notes(m.row('due'))).not.toContain('vault')
+    m.unmount()
+  })
+})
+
+describe('DsPropertyEditor: completions and keys between rows', () => {
+  test('a text value offers its suggestions, and only then', async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'status', value: 'open' },
+        { key: 'title', value: 'x' },
+      ],
+      save: 'instant',
+      suggestions: { status: ['open', 'done'] },
+    })
+    await settle()
+    const list = m.row('status').querySelector('datalist')!
+    expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual(['open', 'done'])
+    expect(valueInput(m.row('status')).getAttribute('list')).toBe(list.id)
+    expect(m.row('title').querySelector('datalist')).toBeNull()
+    expect(valueInput(m.row('title')).hasAttribute('list')).toBe(false)
+    m.unmount()
+  })
+
+  test("Enter and Escape in another row's field leave the open edit alone", async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'a', value: 'x' },
+        { key: 'b', value: 'y' },
+      ],
+      edit: { mode: 'rename', key: 'a', name: 'half' },
+      save: 'instant',
+    })
+    await settle()
+    const other = valueInput(m.row('b'))
+    expect(press(other, 'Enter')).toBe(true)
+    expect(press(other, 'Escape')).toBe(true)
+    await settle()
+    expect(m.emitted).toEqual([])
+    expect(m.state.edit).toMatchObject({ mode: 'rename', key: 'a' })
+
+    // So it is for the row being added.
+    m.state.edit = { mode: 'add', name: 'c' }
+    await settle()
+    press(valueInput(m.row('b')), 'Enter')
+    expect(m.emitted).toEqual([])
+    m.state.edit = { mode: 'rename', key: 'a', name: 'half' }
+    await settle()
+
+    // The edit's own field still saves it.
+    press(m.row('a').querySelector('[data-property-focus]')!, 'Enter')
+    expect(m.emitted).toEqual([['rename', 'a', 'half']])
+    m.unmount()
+  })
+
+  test('the Enter that takes a suggestion does not save the text before it', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'status', value: '' }],
+      edit: { mode: 'value', key: 'status' },
+      suggestions: { status: ['open', 'done'] },
+    })
+    await settle()
+    const field = valueInput(m.row('status'))
+    await type(field, 'd')
+    press(field, 'ArrowDown')
+    press(field, 'Enter')
+    expect(m.emitted).toEqual([])
+    await type(field, 'done')
+    press(field, 'Enter')
+    expect(m.emitted).toEqual([['set', 'status', 'done', 'text']])
+    m.unmount()
+  })
+
+  test('an arrow key with no suggestion to take, or before another edit, costs no Enter', async () => {
+    const m = mountEditor({
+      rows: [
+        { key: 'status', value: '' },
+        { key: 'title', value: 'x' },
+      ],
+      edit: { mode: 'value', key: 'status' },
+      suggestions: { status: ['open', 'done'] },
+    })
+    await settle()
+    await type(valueInput(m.row('status')), 'zzz')
+    press(valueInput(m.row('status')), 'ArrowDown')
+    press(valueInput(m.row('status')), 'Enter')
+    expect(m.emitted).toEqual([['set', 'status', 'zzz', 'text']])
+
+    await type(valueInput(m.row('status')), 'o')
+    press(valueInput(m.row('status')), 'ArrowDown')
+    press(valueInput(m.row('status')), 'Escape')
+    m.state.edit = { mode: 'rename', key: 'title', name: 'name' }
+    await settle()
+    press(m.row('title').querySelector('[data-property-focus]')!, 'Enter')
+    expect(m.emitted[1]).toEqual(['rename', 'title', 'name'])
+    m.unmount()
+  })
+
+  test('Escape in a field cancels an edit whose row is gone', async () => {
+    const m = mountEditor({
+      rows: [{ key: 'b', value: 'y' }],
+      edit: { mode: 'value', key: 'gone' },
+      save: 'instant',
+    })
+    await settle()
+    press(valueInput(m.row('b')), 'Escape')
+    expect(m.state.edit).toBeNull()
+    m.unmount()
+  })
+})

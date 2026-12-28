@@ -1,11 +1,11 @@
 # @osdlc/detect-harness
 
 Find the coding-agent harnesses on a machine and in a project, and read what
-each one has configured. It knows six harnesses: Claude Code, Codex, Cursor,
-opencode, pi and Antigravity.
+each one has configured. It knows seven harnesses: Claude Code, Codex, Cursor,
+opencode, pi, Antigravity and Grok Build.
 
 The package only reads. It never writes a harness's files, and it runs a
-program only when you pass `allowExec: true`. Secret values in MCP settings
+program only when you pass `allowExec: true` or call `harnessOfProgram`. Secret values in MCP settings
 are redacted by default; see [Secrets](#secrets) for the exact rule.
 
 ## What it is for
@@ -14,7 +14,7 @@ Tools that work with coding agents often need to know which agents are on a
 machine, and what each one is configured with: plugins, skills, hooks, MCP
 servers, permissions, instruction files and whether the user is signed in. Each
 agent keeps this in its own files, formats and scopes. This package reads them
-and returns one report shape for all six harnesses.
+and returns one report shape for all seven harnesses.
 
 It is for authors of developer tools, editor extensions, CI checks and agent
 wrappers that need that picture, and for anyone who wants to audit what an
@@ -159,7 +159,7 @@ one per shape).
   `AGENTS.md` and `AGENTS.override.md`.
 - **cursor**: user and project `mcp.json` and `hooks.json`; `~/.cursor/skills`
   and `.cursor/skills`; `AGENTS.md`, `.cursorrules` and `.cursor/rules`.
-- **opencode**, **pi**, **antigravity**: install, folders and sign-in evidence.
+- **opencode**, **pi**, **antigravity**, **grok**: install, folders and sign-in evidence.
 
 Claude Code precedence: managed beats local, local beats project, project beats
 user. A single value (`defaultMode`, one `enabledPlugins` entry) takes the
@@ -236,6 +236,7 @@ because a login can live in a keychain.
 - **opencode**: `<data>/auth.json`.
 - **pi**: `<agent dir>/auth.json` with at least one provider key.
 - **antigravity**: none; its login lives in the OS keyring.
+- **grok**: `<GROK_HOME>/auth.json`.
 
 ## Locations
 
@@ -293,6 +294,7 @@ The signs are each harness's `process` in `LOCATIONS`:
 | `cursor` | `agent` or `cursor-agent` | an argument under `/cursor-agent/versions/` |
 | `opencode` | `opencode` | the first argument is not `serve`, `web` or another subcommand that runs no session |
 | `pi` | `pi` | the first argument is not `install`, `update` or another management subcommand |
+| `grok` | `grok` | the first argument is not `agent`, `mcp` or another subcommand that runs no session |
 
 Antigravity has none: no running process of it has been looked at. A harness
 started through an interpreter that keeps its own name
@@ -308,15 +310,35 @@ processRecordPath('claude', 501, { home: '/home/me', env: {} }) // '/home/me/.cl
 ```
 
 Pass the process's own home and environment where you know them: the folder
-follows `CLAUDE_CONFIG_DIR`. `harnessOfCommand`, `processRecordPath`,
-`ProcessSigns` and `ProcessRecord` are experimental: the signs and the file
-were seen on macOS only.
+follows `CLAUDE_CONFIG_DIR`.
+
+Cursor's CLI and Grok Build can both be installed as `agent`. `isSharedCommand`
+says that a name is shared like that, and `harnessOfProgram` says which harness
+the program at a path is, or `null`. **It runs the program**, as
+`<path> --help`, unless the path leads into Cursor's install folder. So call it
+only on a program you would run. The answer is kept until the file changes. A
+program that failed or took longer than `timeoutMs` (3 seconds) is not run again
+for a minute.
+
+`harnessOfProgramAsync` does the same without blocking the event loop, and stops
+a slow program with everything it started. On macOS and Linux, a process the
+program leaves holding its output is stopped too, also when the program itself
+ended in time. The sync call stops only the program:
+
+```ts
+if (isSharedCommand(argv[0])) harnessOfProgram(path) // 'grok'
+```
+
+`harnessOfCommand`, `processRecordPath`, `isSharedCommand`, `harnessOfProgram`,
+`ProcessSigns` and `ProcessRecord` are experimental: the signs were seen on
+macOS only, Grok Build's on Linux only.
 
 ## Ids
 
 The ids are: `claude`, `codex`, `cursor`,
-`opencode`, `pi`, `antigravity` (`BUILTIN_HARNESSES`). `HARNESS_ALIASES` maps
-other spellings (`claude-code`, `codex-cli`, `open-code`, `cursor-agent`, `agy`)
+`opencode`, `pi`, `antigravity`, `grok` (`BUILTIN_HARNESSES`). `HARNESS_ALIASES` maps
+other spellings (`claude-code`, `codex-cli`, `open-code`, `cursor-agent`, `agy`,
+`grok-build`)
 to them, and `harnessId(name)` takes either. The three are also at
 `@osdlc/detect-harness/harnesses`, which loads nothing else: import them from
 there when the rest of the package is not needed. `which` is likewise at
@@ -384,7 +406,7 @@ These packages are on npm. Each does a different job from this one.
 | [`agent-install`](https://www.npmjs.com/package/agent-install)               | Installs `SKILL.md` files, MCP servers and `AGENTS.md` guidance for coding agents, as an API and CLI. | Installs. This package only reads.                                                |
 
 This package's `current()` answers the same question as the first two for the
-six harnesses it knows. Its other work, reading what each harness has
+seven harnesses it knows. Its other work, reading what each harness has
 configured, is what those packages leave out.
 
 The author's own related libraries:
@@ -444,6 +466,11 @@ The location table and its resolvers (also on `@osdlc/detect-harness/locations`)
 Recognising a running process, on the package entry only:
 
 - `harnessOfCommand`
+- `isSharedCommand`
+- `harnessOfProgram`
+- `harnessOfProgramAsync`
+- `HarnessOfProgramOptions`
+- `AsyncHarnessOfProgramOptions`
 - `processRecordPath`
 
 The plugin reader, on `@osdlc/detect-harness/model` only:
@@ -482,8 +509,8 @@ The plugin reader, on `@osdlc/detect-harness/model` only:
 
 - Claude Code instruction files are looked for in the project root only, not
   in parent folders.
-- Codex and Cursor plugins and marketplaces, and the config of opencode, pi and
-  Antigravity, are not read yet.
+- Codex and Cursor plugins and marketplaces, and the config of opencode, pi,
+  Antigravity and Grok Build, are not read yet.
 - `install.version` is the first version-shaped text `--version` prints.
 - Hook commands are data. Nothing is run.
 

@@ -1,0 +1,16 @@
+type: object
+x-files:
+  type:
+    - { files: "*.json", schema: { type: object, required: [unit] } }
+    - "*.png"
+  record:
+    - "*.md"
+    - { files: "item-{n}.md", schema: { $ref: "#/$defs/item" } }
+    - { files: "data/*", schema: { type: object, required: [rows] } }
+$defs:
+  item:
+    type: object
+    required: [status]
+    additionalProperties: false
+    properties:
+      status: { enum: [open, done] }

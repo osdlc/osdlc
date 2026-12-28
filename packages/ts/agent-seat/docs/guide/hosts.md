@@ -11,7 +11,7 @@ from its documentation, is in [`../planning/research/`](../planning/research/).
 | Host | Platforms | Needs | send acks | Binds a pane to a session id | `list` |
 |---|---|---|---|---|---|
 | `terminal` | all | nothing | no `send` | no | no |
-| `tmux` | macOS, Linux | `tmux` on `PATH` | no | yes, by session name | yes |
+| `tmux` | macOS, Linux | `tmux` on `PATH` | no | yes, by session name or a session option | yes |
 | `wezterm` | all | `wezterm` on `PATH` (`wezterm.exe` on Windows) and a running WezTerm | no | yes, by pane id | yes |
 | `cmux` | macOS | `cmux` on `PATH` | no | yes, by a marker in the workspace's description | no |
 | `herdr` | macOS, Linux | `herdr` on `PATH` | yes | yes, by pane id | yes |
@@ -41,27 +41,30 @@ import { makeWindowHost } from '@osdlc/agent-seat'
 const host = makeWindowHost({
   opener: {
     available: () => true,
-    // `shellCommand` is `cd <cwd> && <command>`, ready for a shell.
+    // `shellCommand` is `cd <cwd> && <command>`, ready for a POSIX shell. A request that waits
+    // wraps it in a line that reports the exit code.
     argv: (shellCommand) => ['open', '-na', 'Ghostty', '--args', '-e', 'sh', '-c', shellCommand],
   },
 })
 ```
 
-The host keeps no state: it cannot find, focus, send to or close the window afterwards, and it
-cannot wait for the window's process to exit, so `wait` is ignored and the call returns 0 once the window is open. `focus: false` leaves out `activate`, but Terminal may still come to the front and, when it was not running, start with an empty window of its own. A supplied opener runs on any platform unless you pass `platforms`. With the built-in Terminal.app opener the window's shell stays open after the command ends; a supplied opener decides this itself.
+The host keeps no state: it cannot find, focus, send to or close the window afterwards. With `wait`
+on the request it holds until the command in the window ends, and returns its exit code (see
+[Working with open sessions](./sessions.md#wait-for-a-session-to-finish)); without it, the call returns 0 once the window is open. `focus: false` leaves out `activate`, but Terminal may still come to the front and, when it was not running, start with an empty window of its own. A supplied opener runs on any platform unless you pass `platforms`. With the built-in Terminal.app opener the window's shell stays open after the command ends; a supplied opener decides this itself.
 
 ## `tmux`
 
 Opens a detached tmux session named after the id, `sd-<first 12 characters>-<hash>` (or
-`sd-<hash of cwd>` with no id), and returns at once. `focus` switches the current tmux client to it,
+`sd-<hash of cwd>` with no id), or after the request's `name` when it has one, and returns at once. `focus` switches the current tmux client to it,
 so it works only when your process runs inside tmux; outside, `tryFocus` answers `unsupported`. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
 its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
-agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see
+agent's turn and leaves the session open. Like `window`, it can wait for a session to exit (see
 [Working with open sessions](./sessions.md#wait-for-a-session-to-finish)).
 
 A launch with a session id stores the id on the tmux session as a user option
-(`@agent-seat-session`), so `list` reports it for every session on the server. With no
+(`@agent-seat-session`), so `list` reports it for every session on the server, and a session
+opened with a `name` is found by its id. With no
 tmux server running, `list` answers a complete, empty listing. `list` asks tmux for UTF-8
 output (`tmux -u`), so it reads the same under cron or launchd as in a terminal.
 
@@ -85,7 +88,8 @@ adoption cannot make a create that already opened the terminal look failed. Pass
 brings it forward later. A create whose reply holds no handle cannot be switched to, so it
 stays in the background. `find` sees every terminal, not only Orca's first page.
 `interrupt` sends Orca's interrupt-style input (`orca terminal send --interrupt`) to the
-session's terminal; like `close`, it acts only on a terminal the host remembers for the id.
+session's terminal; like `close`, it acts only on a terminal the host remembers for the id. So
+does `retitle` (`orca terminal rename`), which names the terminal's tab.
 `list` reads every worktree's terminals in one call.
 
 To drive Orca yourself, take its builders and parsers from `@osdlc/agent-seat/orca`, which
@@ -158,7 +162,9 @@ which needs cmux's control socket: by default cmux refuses callers it did not st
 workspace carries the marker they work by directory, leaving out workspaces marked for another
 session. When the list is refused they work by directory alone. `close` is the exception: with an id it
 closes the marked workspace or nothing. `send` types only when exactly one agent is found, and
-`close` acts only when exactly one workspace with an agent is. `send` also refuses text that
+`close` acts only when exactly one workspace with an agent is. `progress` shows a bar and a label
+on the workspace's row in the sidebar (`cmux set-progress`); it needs the control socket, and with
+an id it acts only on the marked workspace. `send` also refuses text that
 holds a line break or a `\n`, `\r` or `\t` escape, which cmux would press as keys.
 
 otty puts a tag derived from the id, or from the directory without one, in the tab's title.

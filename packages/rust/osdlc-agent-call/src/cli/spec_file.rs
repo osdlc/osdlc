@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::UsageError;
 use super::contain::contained_path;
@@ -74,7 +74,7 @@ const RUN_KEYS: [&str; 7] = [
     "prompt",
     "context",
 ];
-const PERMISSION_KEYS: [&str; 4] = ["mode", "allowTools", "denyTools", "tools"];
+const PERMISSION_KEYS: [&str; 5] = ["mode", "allowTools", "denyTools", "tools", "locked"];
 
 fn usage(message: impl Into<String>) -> UsageError {
     UsageError::new(message)
@@ -124,66 +124,6 @@ fn parts(
         .collect()
 }
 
-/// A YAML value as the TypeScript twin's `yaml` package gives it: mapping
-/// keys become strings.
-fn yaml_to_json(value: serde_yaml::Value) -> Result<Value, String> {
-    use serde_yaml::Value as Y;
-    Ok(match value {
-        Y::Null => Value::Null,
-        Y::Bool(b) => Value::Bool(b),
-        Y::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                Value::from(i)
-            } else if let Some(u) = n.as_u64() {
-                Value::from(u)
-            } else {
-                n.as_f64()
-                    .and_then(serde_json::Number::from_f64)
-                    .map_or(Value::Null, Value::Number)
-            }
-        }
-        Y::String(s) => Value::String(s),
-        Y::Sequence(items) => Value::Array(
-            items
-                .into_iter()
-                .map(yaml_to_json)
-                .collect::<Result<_, _>>()?,
-        ),
-        Y::Mapping(mapping) => {
-            let mut out = Map::new();
-            for (key, value) in mapping {
-                let key = match key {
-                    Y::String(s) => s,
-                    Y::Bool(b) => b.to_string(),
-                    Y::Null => String::new(),
-                    Y::Number(n) => match yaml_to_json(Y::Number(n))? {
-                        Value::Number(n) => js::stringify(&Value::Number(n)),
-                        _ => return Err("unsupported mapping key".into()),
-                    },
-                    _ => return Err("unsupported mapping key".into()),
-                };
-                out.insert(key, yaml_to_json(value)?);
-            }
-            Value::Object(out)
-        }
-        Y::Tagged(tagged) => yaml_to_json(tagged.value)?,
-    })
-}
-
-/// One YAML document. A source with no content (empty, or blank and
-/// comment lines only) reads as null, as the `yaml` package's `parse` does;
-/// the oldest serde_yaml 0.9 releases refuse it with an end-of-input error.
-fn read_yaml(text: &str) -> Result<serde_yaml::Value, String> {
-    let no_content = text.lines().all(|line| {
-        let line = line.trim();
-        line.is_empty() || line.starts_with('#')
-    });
-    if no_content {
-        return Ok(serde_yaml::Value::Null);
-    }
-    serde_yaml::from_str(text).map_err(|e| e.to_string())
-}
-
 /// Parses YAML or JSON text (JSON when `ext` is `.json`, else YAML) into a
 /// validated [`RunFile`].
 ///
@@ -195,7 +135,7 @@ pub fn parse_spec_text(text: &str, ext: &str) -> Result<RunFile, UsageError> {
     let doc: Value = if ext == ".json" {
         serde_json::from_str(text).map_err(|e| e.to_string())
     } else {
-        read_yaml(text).and_then(yaml_to_json)
+        yaml_splice::read::to_json(text).map_err(|e| e.to_string())
     }
     .map_err(|e| usage(format!("cannot parse spec: {e}")))?;
     let Some(doc) = doc.as_object() else {
@@ -280,6 +220,12 @@ pub fn parse_spec_text(text: &str, ext: &str) -> Result<RunFile, UsageError> {
         }
         if let Some(v) = p.get("tools") {
             permissions.tools = Some(string_list(v, "run.permissions.tools")?);
+        }
+        if let Some(v) = p.get("locked") {
+            permissions.locked = Some(
+                v.as_bool()
+                    .ok_or_else(|| usage("run.permissions.locked must be true or false"))?,
+            );
         }
         out.permissions = Some(permissions);
     }

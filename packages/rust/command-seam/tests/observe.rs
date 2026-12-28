@@ -6,8 +6,8 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use command_seam::{
-    CommandResult, CommandRunner, OutputStream, ProcessGroups, RunObserver, RunOptions,
-    SpawnRunner, StopReason, args, testing::FakeRunner,
+    CommandResult, CommandRunner, OutputStream, ProcessGroups, ProgramRunner, RunObserver,
+    RunOptions, SpawnRunner, StopReason, args, testing::FakeRunner,
 };
 
 #[derive(Default)]
@@ -134,4 +134,14 @@ fn a_runner_that_cannot_watch_still_answers() {
     let result = fake.run_observed(&args(["x"]), &RunOptions::default(), &mut watch);
     assert_eq!(result.stdout, b"y");
     assert_eq!(watch.pid, None);
+}
+
+#[test]
+fn a_program_runner_watches_the_run() {
+    let mut watch = Watch::default();
+    let line = args(["sh", "-c", "echo one"]);
+    let result = ProgramRunner.run_observed(&line, &RunOptions::default(), &mut watch);
+    assert_eq!(result.exit_code(), Some(0));
+    assert!(watch.pid.is_some_and(|pid| pid > 0));
+    assert_eq!(watch.stdout, b"one\n");
 }

@@ -12,11 +12,21 @@ use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProc
 use crate::conversation::Conversation;
 use crate::failure::{ClassifyOptions, FailureCause, FailureOutput};
 use crate::js;
+use crate::locked::{FIELD as LOCKED, LOCKED_TOOLS, check_locked, lock_env};
 use crate::models::is_below_low;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode, PluginSpec};
 
 const MCP_CONFIG_FILE: &str = "mcp.json";
+
+/// The settings of a locked call, its only ones besides the machine's managed
+/// policy. `--restricted` keeps the file tools in the working directories. The
+/// first key states the same rule as a permission. The other two turn off auto
+/// memory and hooks, which the setting sources do not cover.
+const LOCKED_SETTINGS: &str = concat!(
+    r#"{"permissions":{"blockReadsOutsideWorkingDirectories":true},"#,
+    r#""autoMemoryEnabled":false,"disableAllHooks":true}"#,
+);
 
 /// Options for [`claude_adapter`].
 pub type ClaudeAdapterOptions = CommandOptions;
@@ -29,7 +39,8 @@ pub struct ClaudeAdapter {
 
 /// Claude Code (`claude -p`). It has flags for tool rules, system prompts,
 /// structured output, sessions and budget. `read-only` and `full-auto` are
-/// approximated.
+/// approximated, unless `permissions.locked` is set, which it holds to
+/// exactly.
 pub fn claude_adapter(options: ClaudeAdapterOptions) -> ClaudeAdapter {
     ClaudeAdapter {
         command: command_prefix(&options, "claude"),
@@ -165,7 +176,7 @@ fn plan_claude(command: &[String], spec: &AgentCallSpec) -> PlannedCall {
             format!("{TMP_TOKEN}/{MCP_CONFIG_FILE}"),
         ]);
         note(notes, "mcp.servers", Support::Native, "--mcp-config");
-        if spec.mcp_strict() {
+        if spec.mcp_strict() && !spec.locked() {
             argv.push("--strict-mcp-config".into());
         }
     }
@@ -194,10 +205,44 @@ fn plan_claude(command: &[String], spec: &AgentCallSpec) -> PlannedCall {
         );
     }
 
-    apply_permission_mode(&mut argv, notes, spec.mode(), claude_mode);
-    if let Some(tools) = spec.tool_set() {
+    let locked = spec.locked();
+    if locked {
+        argv.extend(
+            [
+                "--restricted",
+                "--setting-sources",
+                "",
+                "--settings",
+                LOCKED_SETTINGS,
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--permission-mode",
+                "dontAsk",
+            ]
+            .map(String::from),
+        );
+        note(
+            notes,
+            LOCKED,
+            Support::Native,
+            "--restricted, with no setting sources, hooks, MCP servers or skills",
+        );
+        note(
+            notes,
+            "permissions.mode",
+            Support::Native,
+            "read-only: only the tools that read files, under --permission-mode dontAsk",
+        );
+    }
+    let mode = spec.mode().filter(|_| !locked);
+    apply_permission_mode(&mut argv, notes, mode, claude_mode);
+    let tools = match spec.tool_set() {
+        Some(tools) => Some(tools.join(",")),
+        None => locked.then(|| LOCKED_TOOLS.join(",")),
+    };
+    if let Some(tools) = tools {
         // One comma list; `--tools` also takes `""` for no tools at all.
-        argv.extend(["--tools".into(), tools.join(",")]);
+        argv.extend(["--tools".into(), tools]);
         note(notes, "permissions.tools", Support::Native, "--tools");
     }
     if !spec.allow_tools().is_empty() {
@@ -297,7 +342,12 @@ impl AgentAdapter for ClaudeAdapter {
     command_methods!("claude");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
-        Ok(plan_claude(&self.command, spec))
+        check_locked("claude", spec)?;
+        let mut planned = plan_claude(&self.command, spec);
+        if spec.locked() {
+            lock_env(&mut planned.env);
+        }
+        Ok(planned)
     }
 
     fn parse_result(

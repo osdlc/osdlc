@@ -87,6 +87,17 @@ test('a crate in the shape has no problems', () => {
   assert.deepEqual(crateProblems(good()), [])
 })
 
+test('a published crate is held to its stability markers, when its sources are given', () => {
+  const readme = `${GOOD_README}\n## Stability\n\nExperimental:\n\n- \`b\`\n`
+  const sources = [{ path: 'lib.rs', text: '/// **Experimental.**\npub fn a() {}\n' }]
+  const problems = crateProblems({ ...good(), readme, sources })
+  assert.equal(problems.length, 2)
+  assert.match(problems.join('\n'), /marks `a` experimental[^]*lists `b` as experimental/)
+  assert.deepEqual(crateProblems({ ...good(), readme }), [])
+  const manifest = parseToml(GOOD_TOML.replace('[package]', '[package]\npublish = false'))
+  assert.deepEqual(crateProblems({ ...good(), manifest, readme, sources }), [])
+})
+
 test('every workspace field must come from the workspace', () => {
   for (const key of ['edition', 'rust-version', 'license', 'repository']) {
     const manifest = parseToml(GOOD_TOML)

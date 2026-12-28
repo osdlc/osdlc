@@ -159,6 +159,7 @@ function errorKind(err: unknown): { kind: string; message: string } {
   }
   // A template whose slots do not fit the spec's model or effort refuses at plan time.
   if (/^[^:]*: its headless template/.test(message)) return { kind: 'template_refused', message }
+  if (/: permissions\.locked /.test(message)) return { kind: 'locked_refused', message }
   if (message.endsWith('has no interactive launch'))
     return { kind: 'no_interactive_launch', message }
   // `modelArgs` throws the text `modelArgsRefusal` gives.

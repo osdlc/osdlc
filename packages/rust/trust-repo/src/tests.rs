@@ -207,11 +207,7 @@ fn list_is_sorted_and_ignores_temp_files_and_scope_folders() {
     let alpha = store.marker_path(&roots[1]).unwrap();
     let name = alpha.file_name().unwrap().to_string_lossy().into_owned();
     // A temp file holding a root, a per-scope folder, and a copy under another name.
-    std::fs::copy(
-        &alpha,
-        store.dir().join(format!(".{name}.etag-write-1-0.tmp")),
-    )
-    .unwrap();
+    std::fs::copy(&alpha, store.dir().join(".vfs-seam-0123456789ab.tmp")).unwrap();
     std::fs::create_dir(store.dir().join(format!("{name}.scopes"))).unwrap();
     std::fs::copy(&alpha, store.dir().join("old-repo")).unwrap();
     let mut expected = roots.clone();

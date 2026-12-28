@@ -47,6 +47,10 @@ describe('prUpdateSection', () => {
     const parsed = prUpdateSection.schema.parse({ on_rebase_conflict: 'repair' })
     expect(parsed.on_rebase_conflict).toBe('repair')
     expect(parsed.repair.max_rebase_stops).toBe(3)
+    expect(parsed.repair.session).toBe('new')
+    expect(prUpdateSection.schema.parse({ on_rebase_conflict: 'handoff' }).on_rebase_conflict).toBe(
+      'handoff',
+    )
     expect(prUpdateSection.schema.safeParse({ repair: { max_rebase_stops: 0 } }).success).toBe(
       false,
     )

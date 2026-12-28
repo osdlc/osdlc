@@ -31,6 +31,9 @@ focused. Darwin only.
 
 ## Docs-only
 
+- `cmux set-progress <0.0-1.0> [--label <text>] [--workspace <id|ref|index>]` shows a bar on the
+  workspace's sidebar row. Read in the CLI's source (`CLI/cmux.swift` on `main`, 2026-12-25), which
+  sends it over the socket and fails when the app answers `ERROR:`. Not run.
 - Enabling external socket access: `automation.socketControlMode` in `~/.config/cmux/cmux.json`
   (schema enum `off, cmuxOnly (default), automation, password, allowAll, ...`);
   `automation.socketPassword` with password mode; `cmux --help` "Socket Auth": `--password`, then

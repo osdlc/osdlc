@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::UsageError;
-use super::contain::resolve;
+use crate::paths::resolve;
 
 /// One `--input`: a literal value, or a file whose contents are the value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

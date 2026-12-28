@@ -97,9 +97,9 @@ export class AsyncGh {
     if (typeof cwdOrOptions !== 'string') v.requireRepo('AsyncGh', opts)
     v.checkTarget(opts)
     this.boundCwd = typeof cwdOrOptions === 'string' ? cwdOrOptions : undefined
-    this.repo = opts.repo
+    this.repo = v.repoOf(opts)
     this.hostname = opts.hostname
-    this.target = { repo: opts.repo, hostname: opts.hostname }
+    this.target = { repo: this.repo, hostname: opts.hostname }
     this.runner = opts.runner ?? spawnRunnerAsync('gh', { absolutePathOnly: true })
   }
 
@@ -272,7 +272,7 @@ export class AsyncGh {
    * `RangeError` before gh runs.
    */
   async api(endpoint: string, opts: ApiOptions & AsyncCallOptions = {}): Promise<ApiResponse> {
-    return this.exec(v.api(endpoint, opts, this.target), opts)
+    return this.exec(v.apiCall(endpoint, opts, this.target), opts)
   }
 
   /**
@@ -296,7 +296,7 @@ export class AsyncGh {
     variables: Record<string, v.GraphqlVariable> = {},
     opts: (v.GraphqlOptions | v.GraphqlPartialOptions) & AsyncCallOptions = {},
   ): Promise<unknown[] | v.GraphqlPage[]> {
-    return this.read(v.graphql(query, variables, opts, this.target), opts)
+    return this.read(v.graphqlCall(query, variables, opts, this.target), opts)
   }
 
   /** Every label on the repository (up to `opts.limit`, default 1000). Rejects when gh fails. */
@@ -410,7 +410,7 @@ export class AsyncGh {
    * @experimental
    */
   async createReview(number: number, opts: v.CreateReviewOptions): Promise<string> {
-    return this.exec(v.createReview(number, opts, this.target))
+    return this.exec(v.onClone(this.target, (at) => v.createReview(number, opts, at)))
   }
 
   /** Bring a PR's head branch up to date with its base. */
@@ -429,7 +429,7 @@ export class AsyncGh {
    * @experimental
    */
   async issueCommentEdit(commentId: string, body: string): Promise<void> {
-    return this.exec(v.issueCommentEdit(commentId, body, this.target))
+    return this.exec(v.onClone(this.target, (at) => v.issueCommentEdit(commentId, body, at)))
   }
 
   /** Merge a PR. GitHub refuses when its head is no longer `opts.headSha`. */
@@ -439,7 +439,7 @@ export class AsyncGh {
 
   /** A PR's review threads. Rejects when they could not be read completely. `soft.prReviewThreads` resolves null instead. */
   async prReviewThreads(number: number): Promise<v.ReviewThread[]> {
-    return this.read(v.prReviewThreads(number, this.target))
+    return this.read(v.onClone(this.target, (at) => v.prReviewThreads(number, at)))
   }
 
   /**
@@ -452,7 +452,10 @@ export class AsyncGh {
     number: number,
     opts: v.PrActivityOptions & AsyncCallOptions = {},
   ): Promise<ListResult<PrActivityItem> | null> {
-    return this.exec(v.prActivity(number, opts, this.target), opts)
+    return this.exec(
+      v.onClone(this.target, (at) => v.prActivity(number, opts, at)),
+      opts,
+    )
   }
 
   /** Create a label (or force it to `opts`'s color/description if it exists). */

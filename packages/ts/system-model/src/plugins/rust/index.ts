@@ -1,11 +1,11 @@
-/** `@osdlc/system-model/rust`: the rust ecosystem, cargo, and cargo's aliases. */
+/** `@osdlc/system-model/rust`: the rust ecosystem, cargo, cargo's aliases, and the `Cargo.toml` parser. */
 
 import { evidence } from '../../model.ts'
 import type { ToolDef } from '../../tool.ts'
 import { flagAtEnd, joinRel } from '../support/shared.ts'
 import { cargoAliasesRunner, configFiles } from './cargo-aliases.ts'
 import { cargoRunner, CARGO_BRAND } from './cargo.ts'
-import { rustEcosystem } from './ecosystem.ts'
+import { parseCargo, rustEcosystem } from './ecosystem.ts'
 
 /** cargo: fetches a crate's dependencies and runs its conventional verbs. */
 export const cargo: ToolDef = {
@@ -42,4 +42,4 @@ export const cargoAliases: ToolDef = {
 /** Every tool this plugin defines. */
 export const rustTools: readonly ToolDef[] = [cargo, cargoAliases]
 
-export { rustEcosystem }
+export { parseCargo, rustEcosystem }

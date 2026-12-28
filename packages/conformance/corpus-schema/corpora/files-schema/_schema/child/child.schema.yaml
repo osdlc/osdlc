@@ -1,0 +1,5 @@
+x-extends: steps
+x-files:
+  record:
+    - { files: "item-1.md", schema: { type: object, required: [by] } }
+    - { files: "item-{n}.md", schema: { type: object, required: [at] } }

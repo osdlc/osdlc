@@ -186,7 +186,7 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
     await expect(wrongRepo.agh.withRepo('typo/typo').prView(7)).rejects.toThrow(FailureError)
   })
 
-  test('the absence test reads stdout as the classifier does', () => {
+  test('the absence test does not read stdout, which can hold what people wrote', () => {
     const gone = clients(
       [
         {
@@ -197,7 +197,7 @@ describe('README: the plain door throws on a failure; soft answers null; try ans
       ],
       'o/r',
     )
-    expect(gone.gh.prView(99)).toBeNull()
+    expect(() => gone.gh.prView(99)).toThrow(FailureError)
   })
 
   test('output that exited 0 but cannot be read throws an unreadable FailureError', () => {

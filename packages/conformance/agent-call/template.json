@@ -1362,6 +1362,30 @@
             "kind": "prompt_slot_on_stdin",
             "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
           }
+        },
+        {
+          "name": "locked is refused",
+          "input": {
+            "options": {
+              "name": "mine",
+              "binary": "b",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "Judge this.",
+              "permissions": {
+                "mode": "read-only",
+                "locked": true
+              }
+            }
+          },
+          "error": {
+            "kind": "locked_refused",
+            "message": "mine: permissions.locked is not supported by this agent; only claude can hold to it"
+          }
         }
       ]
     }

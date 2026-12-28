@@ -10,6 +10,7 @@ use crate::adapters::shared::{
 use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProcessOutput};
 use crate::conversation::Conversation;
 use crate::js;
+use crate::locked::refuse_locked;
 use crate::models::is_below_low;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
@@ -288,6 +289,7 @@ impl AgentAdapter for QwenAdapter {
     command_methods!("qwen");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("qwen", spec)?;
         Ok(plan_qwen(&self.command, spec))
     }
 

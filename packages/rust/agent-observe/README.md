@@ -97,31 +97,19 @@ The TypeScript package's [README](https://github.com/osdlc/osdlc/blob/main/packa
 and guides describe the format, the state machine and the redactor's rules;
 they hold for this crate, except where this page says otherwise.
 
-## The redactor without a rule set
+## The redactor's rules
 
-The TypeScript redactor runs four passes: secretlint's recommended preset, the
-built-in rules, secret-named environment values and custom patterns. **This
-crate has no provider-key rule set yet.** Whether it ports secretlint's rules
-or adopts gitleaks is not decided, so it ships neither. The pass is a trait,
-`SecretRules`, and `RedactorOptions::secret_rules` plugs one in.
+The redactor runs the four passes of the TypeScript one: the secret rules
+(provider keys, tokens, private keys and URL credentials), the built-in rules,
+secret-named environment values and custom patterns. The secret rules are the
+same file in both packages. Most are the rules of
+[betterleaks](https://github.com/betterleaks/betterleaks), under the MIT
+license, which ships as `data/LICENSE-betterleaks`. A rule is compiled the first
+time one of its keywords is in a text.
 
-Without one, `Redactor::has_secret_rules` is `false` and the redactor runs the
-other three passes, which are ported in full:
-
-- **Caught:** PEM private keys; JWTs; `sk-` keys and AWS access key ids;
-  passwords in connection strings; `Authorization` and `Proxy-Authorization`
-  values; cookies; bearer tokens; `key=value` and `key: value` assignments
-  under secret-like names; long high-entropy tokens after a key-like word;
-  secret-named JSON keys in `redact_json`; the values of secret-named
-  environment variables (and of any listed with `env_name`); custom patterns.
-- **Missed, unless the text also matches a rule above:** the shapes only the
-  preset knows, such as GitHub, Slack, npm, Stripe, SendGrid and GCP keys, the
-  strict Anthropic and OpenAI shapes, an AWS secret access key beside its key
-  id, and basic-auth URLs. A database URL keeps everything but its password,
-  where secretlint would replace the whole URL.
-
-It fails safe: a rule set that returns an error, or a range that starts after
-it ends or falls inside a character, replaces the whole text with
+`RedactorOptions::secret_rules` runs a rule set of yours, a `SecretRules`, in
+place of those. It fails safe: a rule set that returns an error, or a range that
+starts after it ends or falls inside a character, replaces the whole text with
 `[REDACTED:redactor-error]`, as any failing pass does. An offset past the end
 reads as the end. A rule set's ranges are UTF-8 byte offsets.
 
@@ -132,7 +120,7 @@ runs against both libraries: the envelope, env propagation, the machine-id
 derivation and cache, the writer's framing and torn-line repair, hook
 normalisation per harness, the reducer and state machine, the session
 directory, the process scan's parsing per platform, reconcile, the lifecycle
-and the redactor. Its two skipped cases are the ones secretlint decides.
+and the redactor, with a sample for each secret rule.
 
 What only this crate has:
 
@@ -144,11 +132,14 @@ What only this crate has:
   `machine_id_cache_path`, `resolve_machine_id`, `parse_ps_environment`.
 - `SessionEnv::apply`, which sets a session's tags on a `command-seam`
   `RunOptions`.
-- `SecretRules` and `Redactor::has_secret_rules`.
+- `SecretRules`, the trait behind the TypeScript package's `lint` option.
 - `Reconcilable` and `ReconcileProbes`, which carry what `ReconcileDeps` holds.
 
 Differences:
 
+- **Context around a secret.** Where a secret rule reads the text around a
+  secret, the TypeScript package stops after 500 characters, because its regex
+  engine backtracks. This crate reads on, so it can find one the other misses.
 - **Vocabularies.** `defineSessionModel` with zod schemas becomes the
   `SessionVocabulary` trait: a harness, a host and a launch-flags type.
   `LooseVocabulary` is `looseSessionModel`.

@@ -2114,6 +2114,282 @@
             ],
             "input": "url = \"http://127.0.0.1:63342/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok\\\"\\\\en\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work\\\"}\"\n"
           }
+        },
+        {
+          "name": "tmuxCreateArgv with a caller's name",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t",
+                "name": "T-5829: a/b.c é😀",
+                "sessionId": "s",
+                "wait": {
+                  "runId": "r"
+                }
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "T-5829--a-b-c---",
+            "-c",
+            "/w",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=s",
+            "claude",
+            ";",
+            "set-option",
+            "-t",
+            "=T-5829--a-b-c---:",
+            "remain-on-exit",
+            "on",
+            ";",
+            "set-option",
+            "-t",
+            "=T-5829--a-b-c---:",
+            "@agent-seat-session",
+            "cw"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv cuts a caller's long name",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t",
+                "name": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd",
+            "-c",
+            "/w",
+            "--",
+            "claude"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxRenameWindowArgv",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "step 2 of 3"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "step 2 of 3"
+          ]
+        },
+        {
+          "name": "tmuxRenameWindowArgv keeps a format from running",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "#(touch x) ##{pane_pid};"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "##(touch x) ####{pane_pid}\\;"
+          ]
+        },
+        {
+          "name": "tmux rename-window doubles a # before a bracket too",
+          "input": {
+            "fn": "tmuxRenameWindowArgv",
+            "args": [
+              "s",
+              "fix #[bug]"
+            ]
+          },
+          "expect": [
+            "rename-window",
+            "-t",
+            "=s:",
+            "--",
+            "fix ##[bug]"
+          ]
+        },
+        {
+          "name": "orcaRenameArgv",
+          "input": {
+            "fn": "orcaRenameArgv",
+            "args": [
+              "term_1",
+              "step 2"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "rename",
+            "--terminal",
+            "term_1",
+            "--title",
+            "step 2",
+            "--json"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with a label",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1/sf1",
+              0.4,
+              "running tests"
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.4",
+            "--label",
+            "running tests",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with an empty label",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              0.5,
+              ""
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.5",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv at the end",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              1
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "1",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv above the end",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              7
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "1",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv below the start",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              -0.5
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv rounds",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              0.3333333333333333
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0.3333",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxSetProgressArgv with a tiny fraction",
+          "input": {
+            "fn": "cmuxSetProgressArgv",
+            "args": [
+              "ws1",
+              1e-7
+            ]
+          },
+          "expect": [
+            "set-progress",
+            "0",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "windowWaitCommand",
+          "input": {
+            "fn": "windowWaitCommand",
+            "args": [
+              "cd /w && claude 'go on'",
+              "/waits/a 1"
+            ]
+          },
+          "expect": "( trap : HUP INT QUIT TERM; sh -c 'echo $PPID' > '/waits/a 1/pid' && [ -e '/waits/a 1/pid' ] && cd /w && claude 'go on'; echo $? > '/waits/a 1/exit' )",
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

@@ -5,7 +5,7 @@
  * `./model` (experimental) reads one plugin folder.
  *
  * The package only reads. It never writes a harness's files, and it runs a
- * program only with `allowExec`.
+ * program only with `allowExec` or in `harnessOfProgram`.
  */
 
 export { detect, parseVersion, selectProviders } from './detect.ts'
@@ -22,7 +22,13 @@ export type {
 export { builtinProviders } from './providers/index.ts'
 export { current, type CurrentHarness } from './current.ts'
 export { which } from './which.ts'
-export { harnessOfCommand, processRecordPath } from './process.ts'
+export { harnessOfCommand, isSharedCommand, processRecordPath } from './process.ts'
+export {
+  harnessOfProgram,
+  harnessOfProgramAsync,
+  type AsyncHarnessOfProgramOptions,
+  type HarnessOfProgramOptions,
+} from './program.ts'
 export {
   BUILTIN_HARNESSES,
   HARNESS_ALIASES,
