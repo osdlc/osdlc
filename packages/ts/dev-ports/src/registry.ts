@@ -104,7 +104,12 @@ function section(doc: Fields, name: string): [string, Fields][] {
 function reservedIn(doc: Fields): Set<number> {
   const found = doc['reserved'] ?? {}
   if (Array.isArray(found)) return new Set(found.map(port))
-  return new Set(section(doc, 'reserved').map(([key]) => (key.trim() ? Number(key) : Number.NaN)))
+  if (!isFields(found)) {
+    throw new Error(
+      `${REGISTRY_FILE}: reserved must be a list of ports, or a map with ports as keys`,
+    )
+  }
+  return new Set(Object.keys(found).map((key) => (key.trim() ? Number(key) : Number.NaN)))
 }
 
 function isFields(value: unknown): value is Fields {

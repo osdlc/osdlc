@@ -265,6 +265,7 @@ describe('values that are not ports', () => {
     expect(() => parseRegistry('ports: [web]')).toThrow(
       'dev-ports.yaml: ports must be a map of names',
     )
+    expect(() => parseRegistry('reserved: 14050')).toThrow('reserved must be a list of ports')
     expect(() => parseRegistry('just text')).toThrow('must be a map of sections')
   })
 

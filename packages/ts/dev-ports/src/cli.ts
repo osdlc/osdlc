@@ -161,8 +161,9 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
 
     case 'free': {
-      const band = rest[0]
-      if (!band || !reg.bands[band]) {
+      const band = rest[0] ?? ''
+      const found = Object.hasOwn(reg.bands, band) ? reg.bands[band] : undefined
+      if (!found) {
         warn(`dev-ports free: band required — one of ${Object.keys(reg.bands).join(', ')}`)
         return 1
       }
@@ -170,7 +171,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       // declared port.
       const any = Object.entries(reg.ports).find(([, e]) => e.band === band)
       if (!any) {
-        const [lo, hi] = reg.bands[band].range
+        const [lo, hi] = found.range
         print(`${lo}-${hi} (band entirely free)`)
         return 0
       }

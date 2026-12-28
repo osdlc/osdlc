@@ -8,6 +8,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import {
@@ -115,6 +116,7 @@ export function portOverride(name: string): number | undefined {
  * which turns off `@osdlc/tiered-dirs`'s own test root, without the variables
  * that would move it. The `XDG_*` ones are among them, since a login session
  * has `XDG_RUNTIME_DIR` and a cron job or a container shell does not.
+ * Without `HOME`, the user's home directory is looked up.
  *
  * `DEV_PORTS_LEASE_DIR` replaces the directory outright. It is for a test suite
  * that must not take ports from a real dev server; leave it unset otherwise.
@@ -127,7 +129,7 @@ export function leaseDir(): string {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !/^(DEV_PORTS|XDG)_/.test(key)),
   )
-  return TieredDirs.fromEnv('osdlc', envVars('DEV_PORTS'), { env })
+  return TieredDirs.fromEnv('osdlc', envVars('DEV_PORTS'), { env: { HOME: homedir(), ...env } })
     .standalone('dev-ports')
     .runtime().path
 }
@@ -135,6 +137,9 @@ export function leaseDir(): string {
 function leasePath(port: number): string {
   return join(leaseDir(), `${port}.lease`)
 }
+
+/** This process, read once: off Linux it takes a run of `ps`. */
+let self: ReturnType<typeof identify> | undefined
 
 /** The holders a lease records besides its owner. */
 function holdersOf(lease: Partial<Lease>): Holder[] {
@@ -154,7 +159,7 @@ const leaseGone = holderGone<Partial<Lease>>((lease) => [lease, ...holdersOf(lea
 export function takeLease(port: number, name: string): string | null {
   mkdirSync(leaseDir(), { recursive: true })
   const record: Lease = {
-    ...identify(process.pid),
+    ...(self ??= identify(process.pid)),
     name,
     cwd: process.cwd(),
     at: new Date().toISOString(),
