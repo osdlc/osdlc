@@ -10,6 +10,14 @@ export interface WalkedFile {
   full: string
 }
 
+/** Where symlinks may lead, for {@link walkFiles}. */
+export interface LinkBoundary {
+  /** The folder a link must stay in. It must exist, and may be a symlink itself. */
+  dir: string
+  /** Links that count wherever they lead: folders the user named in the config. */
+  allow?: readonly string[]
+}
+
 const SKIPPABLE = new Set(['ENOENT', 'EACCES', 'EPERM'])
 const DANGLING = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM'])
 
@@ -43,9 +51,22 @@ export function isInside(root: string, path: string): boolean {
  * through two paths is listed once. A folder that cannot be read for want of
  * permission is skipped; any other I/O error is thrown, so a caller never
  * acts on a partial listing.
+ *
+ * With `boundary`, a link counts only when it leads into that folder and not
+ * to a dot entry there.
  */
-export function walkFiles(root: string): WalkedFile[] {
+export function walkFiles(root: string, boundary?: LinkBoundary): WalkedFile[] {
   const out: WalkedFile[] = []
+  const realBoundary = boundary && realpathSync.native(boundary.dir)
+  const allowed = new Set(boundary?.allow?.map((path) => resolve(path)))
+  /** Whether the link at `full`, which leads to `target`, counts. */
+  const counts = (full: string, target: string): boolean => {
+    if (realBoundary === undefined || allowed.has(resolve(full))) return true
+    if (!isInside(realBoundary, target)) return false
+    return !relative(realBoundary, target)
+      .split(sep)
+      .some((segment) => segment.startsWith('.'))
+  }
   const visited = new Set<string>()
   const seenFiles = new Set<string>()
   const walk = (dir: string, prefix: string): void => {
@@ -69,6 +90,7 @@ export function walkFiles(root: string): WalkedFile[] {
       let isFile = ent.isFile()
       if (ent.isSymbolicLink()) {
         try {
+          if (boundary && !counts(full, realpathSync.native(full))) continue
           const st = statSync(full)
           isDir = st.isDirectory()
           isFile = st.isFile()

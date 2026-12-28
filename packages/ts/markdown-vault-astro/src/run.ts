@@ -29,6 +29,7 @@ import type { MarkdownVaultAstroConfig } from './config.ts'
 import type { CopyOp } from './markdown.ts'
 import { rewriteFile } from './rewrite.ts'
 import { isInside, walkFiles } from './walk.ts'
+import type { LinkBoundary } from './walk.ts'
 import { listMarkdown as listMarkdownIn } from './wikilink-ref.ts'
 import type { Direction } from './rewrite.ts'
 
@@ -123,7 +124,15 @@ function swapIn(dst: string, tmp: string): void {
   rmSync(old, { recursive: true, force: true })
 }
 
-const listMarkdown = (dir: string): string[] => (existsSync(dir) ? listMarkdownIn(dir) : [])
+const listMarkdown = (dir: string, boundary?: LinkBoundary): string[] =>
+  existsSync(dir) ? listMarkdownIn(dir, boundary) : []
+
+/** Where links in the vault may lead, by `config.symlinks`; undefined for anywhere. */
+function vaultBoundary(config: MarkdownVaultAstroConfig): LinkBoundary | undefined {
+  if (config.symlinks === 'follow' || !existsSync(config.vault)) return undefined
+  const named = [config.assets.vaultDir, ...config.collections.map((c) => c.vaultDir)]
+  return { dir: config.vault, allow: named.map((dir) => resolve(config.vault, dir)) }
+}
 
 function collectionDirs(
   config: MarkdownVaultAstroConfig,
@@ -308,7 +317,8 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
   const publicDir = resolve(config.astroRoot, config.assets.publicDir)
   const copySrcRoot = direction === 'toAstro' ? config.vault : publicDir
 
-  const vaultIndex = buildAssetIndex(config.vault, config.assets.vaultDir)
+  const boundary = vaultBoundary(config)
+  const vaultIndex = buildAssetIndex(config.vault, config.assets.vaultDir, boundary)
   const assetIndex = direction === 'toAstro' ? vaultIndex : undefined
   // toVault: the transform's manifest says where each media embed was published.
   const mediaPath =
@@ -357,7 +367,7 @@ function run(config: MarkdownVaultAstroConfig, direction: Direction, opts: RunOp
       // Only the swap needs the link's target: reads and writes go through the link.
       const realDst = followLink(dstDir)
       if (!opts.dryRun) recoverInterruptedSwap(realDst)
-      const files = listMarkdown(srcDir)
+      const files = listMarkdown(srcDir, direction === 'toAstro' ? boundary : undefined)
       if (!files.length) {
         log(`  · ${col.name}: no files in ${srcDir}`)
         // A missing or empty source never cleans: a wrong path or a fresh clone would wipe the output.

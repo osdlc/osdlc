@@ -806,3 +806,85 @@ describe('--clean on a destination that is a symlink', () => {
     assert.equal(readFileSync(join(root, 'real/b.md'), 'utf8'), 'b\n')
   })
 })
+
+describe('symlinks in the vault', () => {
+  /** A vault with links that stay in it, links that leave it, and links to its dot entries. */
+  function linked() {
+    const root = mkdtempSync(join(tmpdir(), 'oa-links-'))
+    const vault = join(root, 'vault')
+    const outside = join(root, 'outside')
+    for (const dir of ['Notes', 'Other/sub', '_attachments', 'media', '.git', '.trash']) {
+      mkdirSync(join(vault, dir), { recursive: true })
+    }
+    mkdirSync(join(outside, 'folder'), { recursive: true })
+    writeFileSync(join(vault, 'Notes/a.md'), '![[in.png]] ![[out.png]]\n')
+    writeFileSync(join(vault, 'Other/real.md'), 'real\n')
+    writeFileSync(join(vault, 'Other/sub/deep.md'), 'deep\n')
+    writeFileSync(join(vault, 'media/pic.png'), 'pic')
+    writeFileSync(join(vault, '.git/config'), 'token\n')
+    writeFileSync(join(vault, '.trash/old.md'), 'old\n')
+    writeFileSync(join(outside, 'private.md'), 'private\n')
+    writeFileSync(join(outside, 'private.png'), 'private')
+    writeFileSync(join(outside, 'folder/private.md'), 'private\n')
+    symlinkSync('../Other/real.md', join(vault, 'Notes/in.md'))
+    symlinkSync('../Other/sub', join(vault, 'Notes/in-dir'), 'dir')
+    symlinkSync('../media/pic.png', join(vault, '_attachments/in.png'))
+    symlinkSync(join(outside, 'private.md'), join(vault, 'Other/hop.md'))
+    symlinkSync(join(outside, 'private.md'), join(vault, 'Notes/out.md'))
+    symlinkSync('../Other/hop.md', join(vault, 'Notes/out-chain.md'))
+    symlinkSync(join(outside, 'folder'), join(vault, 'Notes/out-dir'), 'dir')
+    symlinkSync(join(outside, 'private.png'), join(vault, '_attachments/out.png'))
+    symlinkSync('../.git/config', join(vault, 'Notes/hidden.md'))
+    symlinkSync('../.trash', join(vault, 'Notes/hidden-dir'), 'dir')
+    return { root, vault, outside, astroRoot: join(root, 'site') }
+  }
+
+  const notesIn = (astroRoot: string): string[] =>
+    readdirSync(join(astroRoot, 'src/content/notes'), { recursive: true, encoding: 'utf8' })
+      .filter((rel) => rel.endsWith('.md'))
+      .map((rel) => rel.replaceAll('\\', '/'))
+      .sort()
+
+  test('by default only those that stay in it, and lead to no dot entry, are published', () => {
+    const { vault, astroRoot } = linked()
+    const stats = transform(site(vault, astroRoot))
+    assert.deepEqual(notesIn(astroRoot), ['a.md', 'in-dir/deep.md', 'in.md'])
+    assert.deepEqual(readdirSync(join(astroRoot, 'public/_media')), ['in.png'])
+    assert.deepEqual(stats.assetsMissing, ['out.png'])
+  })
+
+  test('a vault that is itself a symlink publishes the same', () => {
+    const { root, vault, astroRoot } = linked()
+    symlinkSync(vault, join(root, 'alias'), 'dir')
+    transform(site(join(root, 'alias'), astroRoot))
+    assert.deepEqual(notesIn(astroRoot), ['a.md', 'in-dir/deep.md', 'in.md'])
+  })
+
+  test('symlinks: follow publishes what every link leads to', () => {
+    const { vault, astroRoot } = linked()
+    const stats = transform({ ...site(vault, astroRoot), symlinks: 'follow' })
+    assert.deepEqual(notesIn(astroRoot), [
+      'a.md',
+      'hidden-dir/old.md',
+      'hidden.md',
+      'in-dir/deep.md',
+      'in.md',
+      'out-chain.md',
+      'out-dir/private.md',
+    ])
+    assert.deepEqual(stats.assetsMissing, [])
+  })
+
+  test('a folder the config names may lead out of the vault, and a link inside it may not', () => {
+    const { vault, outside, astroRoot } = linked()
+    for (const dir of ['Notes', '_attachments']) {
+      renameSync(join(vault, dir), join(outside, dir))
+      symlinkSync(join(outside, dir), join(vault, dir), 'dir')
+    }
+    rmSync(join(outside, '_attachments/in.png'))
+    writeFileSync(join(outside, '_attachments/in.png'), 'pic')
+    const stats = transform(site(vault, astroRoot))
+    assert.deepEqual(notesIn(astroRoot), ['a.md'])
+    assert.deepEqual(stats.assetsMissing, ['out.png'])
+  })
+})

@@ -94,6 +94,7 @@ assets:
   vaultDir: _attachments # folder in the vault holding the assets
 frontmatterAssets: [cover]
 danglingRefPolicy: error # or `warn`: what a link to no note does to the build
+symlinks: inside # or `follow`: which symlinks in the vault are published
 collections:
   - { name: posts, vaultDir: Posts, contentDir: src/content/posts, route: /posts/:slug }
   - { name: people, vaultDir: People, contentDir: src/content/people, route: null, type: person }
@@ -101,7 +102,13 @@ collections:
 
 Only `collections` is required, with a `name`, `vaultDir` and `contentDir` each. Without the other
 keys, `astroRoot` is the config file's folder, `publicDir` is `public/assets`, `publicBase` is
-`/assets`, the vault's asset folder is `_attachments`, and `danglingRefPolicy` is `error`.
+`/assets`, the vault's asset folder is `_attachments`, `danglingRefPolicy` is `error` and
+`symlinks` is `inside`.
+
+With `symlinks: inside`, a symlink to a note, an asset or a folder is published only when it leads to
+a place in the vault that is not a dot file or in a dot folder. `follow` publishes what a link leads
+to, wherever that is. A collection's `vaultDir` and `assets.vaultDir` may be symlinks themselves with
+either. The links are checked when the transform lists the vault, not again when it reads a file.
 
 `:slug` in a `route` is the note's path under `contentDir` without `.md`, as the file is named.
 Astro's `glob` loader slugs its entry ids (`Oak Lane Guide.md` has the id `oak-lane-guide`), so
