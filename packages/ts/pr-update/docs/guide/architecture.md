@@ -124,8 +124,10 @@ flowchart TD
   keep --> rec
 ```
 
-A repair is accepted only if it did not move HEAD, create refs, give up, leave
-conflict markers, or leave whitespace errors (`tryRepair`, `update/execute.ts`).
+A repair is accepted only if it did not move HEAD, create refs, give up, change
+the commit a submodule is at, leave conflict markers, or leave whitespace errors
+(`tryRepair`, `update/execute.ts`). When a conflict is in a submodule, no
+resolver and no repair runs: that PR is a `conflict` for a person.
 
 At a rebase stop a repair can also be asked to keep one agent session for the
 PR (`repair.session: resume`: the executor makes one id per rebase, and

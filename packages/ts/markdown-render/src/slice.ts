@@ -196,8 +196,9 @@ const ATX_START = /^ {0,3}#{1,6}(?:[ \t]|$)/
 function oneLineBlock(lines: string[], k: number): boolean {
   const line = lines[k] ?? ''
   if (ATX_START.test(line) || THEMATIC_BREAK.test(line)) return true
-  const above = lines[k - 1]
-  return SETEXT_UNDERLINE.test(line) && !!above?.trim() && !CONTAINER_START.test(above)
+  const above = lines[k - 1] ?? ''
+  if (!above.trim() || ATX_START.test(above) || THEMATIC_BREAK.test(above)) return false
+  return SETEXT_UNDERLINE.test(line) && !CONTAINER_START.test(above)
 }
 
 /**
@@ -205,10 +206,10 @@ function oneLineBlock(lines: string[], k: number): boolean {
  * becomes an mdast `text` node, so a `%%` on it is not a comment marker.
  *
  * An approximation of CommonMark, as the slicers are: indented code needs no
- * paragraph open above it — a blank line, a fence, a heading, a thematic break
- * or another code line — and no list or footnote definition open, since inside
- * one an indented line is paragraph text. A heading or a rule at the
- * margin closes a list. An HTML block of types 1-6 may interrupt a paragraph;
+ * paragraph open above it — a blank line, a fence, a heading, a thematic break,
+ * an empty list item or another code line — and no list or footnote definition
+ * open, since inside one an indented line is paragraph text. A heading, a rule
+ * or raw HTML at the margin closes a list. An HTML block of types 1-6 may interrupt a paragraph;
  * a type 7 one needs a break above it. It runs to the next blank line; an
  * `<!--` one runs to its `-->`. Either ends with the list item that holds it, at
  * a line indented less than the item's text.
@@ -217,6 +218,8 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
   const skip = Array.from({ length: lines.length }, () => false)
   let inList = false
   let inCode = false
+  /** Did the line above open a list item and hold nothing else? */
+  let isEmptyItem = false
   let html: 'blank' | 'comment' | null = null
   /** The column of the item text that holds the open HTML block, or 0. */
   let htmlColumn = 0
@@ -234,41 +237,48 @@ function nonTextLines(lines: string[], fenced: boolean[]): boolean[] {
     }
     if (blank || fenced[i]) {
       inCode = false
+      // An item that starts with a blank line ends at a second one.
+      if (blank && isEmptyItem) inList = items.close() > 0
+      isEmptyItem = false
       // A fence closes the items it is indented less than.
       if (fenced[i] && !fenced[i - 1]) items.read(line, true)
       continue
     }
     const previous = i > 0 ? lines[i - 1] : undefined
-    const afterBreak =
+    const afterBreak: boolean =
       previous === undefined ||
       leavesItem ||
+      inCode ||
+      isEmptyItem ||
       // An empty `>` line holds no paragraph.
       !unquoted(previous).trim() ||
       (fenced[i - 1] ?? false) ||
       oneLineBlock(lines, i - 1)
-    if ((afterBreak || inCode) && !inList && INDENTED_CODE.test(line)) {
+    if (afterBreak && !inList && INDENTED_CODE.test(line)) {
       skip[i] = inCode = true
       continue
     }
     inCode = false
+    isEmptyItem = false
     if (HTML_BLOCK_START.test(line) || (afterBreak && HTML_TAG_LINE.test(line))) {
       skip[i] = true
       const comment = /^ {0,3}<!--/.test(line)
       if (!(comment && line.includes('-->'))) html = comment ? 'comment' : 'blank'
       htmlColumn = items.read(line, true)
+      if (!/^[ \t]/.test(line)) inList = false
       continue
     }
     const ownBlock = oneLineBlock(lines, i)
     if ((LIST_ITEM_START.test(line) || FOOTNOTE_START.test(line)) && !ownBlock) inList = true
     else if ((afterBreak || ownBlock) && !/^[ \t]/.test(line)) inList = false
-    const starts =
+    const starts: boolean =
       afterBreak ||
       ownBlock ||
       !!skip[i - 1] ||
       QUOTE_MARKER.test(line) ||
       QUOTE_MARKER.test(previous ?? '') ||
       FOOTNOTE_START.test(line)
-    if (inList) items.read(line, starts)
+    if (inList) isEmptyItem = items.read(line, starts) > indentOf(line) && EMPTY_ITEM.test(line)
     else items.clear()
   }
   return skip
@@ -633,6 +643,8 @@ function headings(lines: string[], fenced: boolean[]): Heading[] {
       .slice(start, i + 1)
       .map((text, at) => (at === 0 && content !== undefined ? text.slice(content) : text).trim())
       .join(' ')
+    // `-` over an indented `---` is an item that holds a thematic break.
+    if (!title) continue
     found.push({
       index: i,
       first: start,
@@ -797,7 +809,8 @@ export function sliceByHeading(markdown: string, heading: string): string | null
  * title line of a callout that has a body is taken for the callout's, and one
  * after a link definition or a footnote of several lines for that block's. A
  * lone tag right under a nested quote, or under an item inside a quote, hides
- * the marker above it when it is still in the outer block.
+ * the marker above it when it is still in the outer block. An empty item right
+ * after indented code reads as an item, where the page has it as text.
  */
 export function sliceByBlockId(markdown: string, blockId: string): string | null {
   const lines = splitLines(markdown)
@@ -970,6 +983,13 @@ export function sliceByBlockId(markdown: string, blockId: string): string | null
       return isBareMarker(line) && !marksQuote(i) ? -1 : i
     }
     if (!ends) return -1
+    // Under a bullet with no text, the marker is all the item holds, as in `- ^x`.
+    const bullet = lines[i - 1] ?? ''
+    const column = columns[i - 1] ?? 0
+    if (EMPTY_ITEM.test(bullet) && column > indentOf(bullet) && indentOf(line) >= column) {
+      alone.set(i, -1)
+      return -1
+    }
     // Indented code cannot take a lazy line, so a marker under it stands alone.
     const codeAbove = nonText[i - 1] && INDENTED_CODE.test(lines[i - 1] ?? '')
     if (!codeAbove && !standsAlone(lines[i - 1], fenced[i - 1] ?? false, headingStart.has(i - 1))) {

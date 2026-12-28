@@ -201,8 +201,20 @@ export interface SubmoduleEvidence {
   head: string | null
   recorded: string | null
   dirtyFiles: number
+  /**
+   * Commits that a ref or HEAD in its git dir holds, and no remote-tracking ref.
+   * One that only tags hold is not counted when the sweep fetched and a remote
+   * of the submodule has those tags.
+   */
   unpushedCommits: number
   stashes: number
+  /**
+   * As the worktree's own `headReflog`, with an entry for HEAD of each worktree
+   * linked to the submodule. Null when it has no git dir, or could not be read.
+   */
+  headReflog?: string[] | null
+  /** Set when a remote has the tags that alone hold unpushed commits: a digest of the tags. */
+  fetchedTags?: string
   error?: string
 }
 
@@ -290,6 +302,12 @@ export interface WorktreeEvidence extends LandingEvidence {
    * the row is never a `delete` and carries `abandon-unmerged`.
    */
   reflogOnlyCommits?: string[] | null
+  /**
+   * The newest entry in its HEAD reflog, for a worktree on disk: another one
+   * later says that HEAD has moved since. Empty when there is none (they expired,
+   * or git keeps none here), null when the reflog could not be read.
+   */
+  headReflog?: string[] | null
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
   /**

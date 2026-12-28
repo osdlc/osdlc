@@ -7,7 +7,12 @@
 
 import type { z } from 'zod'
 
-import type { FlagSpec, FlagValues, PositionalDecl } from '../define-cli.ts'
+import {
+  numberMistake,
+  type FlagSpec,
+  type FlagValues,
+  type PositionalDecl,
+} from '../define-cli.ts'
 import { DOMAIN_EXIT_MAX, DOMAIN_EXIT_MIN, EXIT, isDomainExit, type ExitCode } from '../exit.ts'
 import type { CliContext } from '../io.ts'
 import type { App } from './app.ts'
@@ -440,7 +445,8 @@ export function builtinsFor(
 }
 
 /**
- * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
+ * Refuse a flag the app provides (a builtin name, `version`, or the `-h`
+ * short) and a number flag declared wrongly.
  * @param options.command - true for a command's flags, which may declare a
  *   builtin in {@link COMMAND_MAY_OWN} as their own.
  * @internal
@@ -458,6 +464,8 @@ export function checkFlags(
     if (decl.short === 'h') {
       throw new Error(`${what} '${key}' takes -h, which is the app's short for --help`)
     }
+    const mistake = decl.kind === 'number' ? numberMistake(decl) : undefined
+    if (mistake !== undefined) throw new Error(`${what} '${key}' ${mistake}`)
   }
 }
 
