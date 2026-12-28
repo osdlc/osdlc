@@ -29,7 +29,8 @@
  * replay, and when the cache is emptied: `./rerere.ts`.
  *
  * With `on_rebase_conflict: repair`, a repository that refuses merges repairs
- * each stop instead, up to a cap, and never falls back to a merge.
+ * each stop instead, up to a cap, and never falls back to a merge. With
+ * `handoff`, one repair finishes the rebase itself (`./handoff.ts`).
  *
  * The caller decides the order. A stack must be updated parent first, because
  * updating a child before its parent is work that has to be redone as soon as
@@ -41,9 +42,9 @@
  * conflict an `apply` run would clear.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import {
   absolutePathEntries,
@@ -51,12 +52,15 @@ import {
   forwardedSignal,
   isCommandFailed,
   stderrOrError,
+  type AsyncCommandRunner,
   type CommandRunner,
 } from '@osdlc/command-seam'
 import {
+  AsyncGit,
   CommandFailed,
-  Git,
+  type Git,
   REPOSITORY_VARS,
+  cliBackend,
   gitConfigEnv,
   withoutRepositoryVars,
   type PushRefResult,
@@ -80,6 +84,7 @@ import {
 import { trackingRef } from '../tracking-ref.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
+import { checkHandoff, planHandoff } from './handoff.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
 import type {
   ConfirmPush,
@@ -90,6 +95,7 @@ import type {
   RepairKind,
   RepairRequest,
   RepairResult,
+  RepairSessionMode,
   RunVerb,
 } from '../ports.ts'
 import {
@@ -177,10 +183,13 @@ export interface UpdateSettings {
    * What a rebase does when the fixed resolvers cannot clear a stop: `merge`
    * (the default) retries the PR as a merge, `fail` reports it, and `repair`
    * calls `repair` at up to `maxRebaseStops` stops, then reports it.
+   * `handoff` calls it once, to finish the rebase itself.
    */
-  onRebaseConflict?: 'merge' | 'fail' | 'repair' | undefined
-  /** With `onRebaseConflict: 'repair'`, how many stops one rebase may repair. Absent means 3. */
+  onRebaseConflict?: 'merge' | 'fail' | 'repair' | 'handoff' | undefined
+  /** With `onRebaseConflict` `repair` or `handoff`, how many stops one rebase may repair. Absent means 3. */
   maxRebaseStops?: number | undefined
+  /** With `onRebaseConflict: 'repair'`, whether a PR's stops share one session. Absent means `new`. */
+  repairSession?: 'new' | 'resume' | undefined
   /** `pr_update.submodules`; see `submodules` in config.ts. Absent means `auto`. */
   submodules?: 'auto' | 'off' | undefined
   /**
@@ -196,6 +205,12 @@ export interface UpdateSettings {
 export interface Repaired {
   kind: RepairKind
   note: string
+  /** Set for a rebase stop: how the agent was used. */
+  mode?: RepairSessionMode
+  /** The agent's id of the session it kept, with `mode: 'resume'`. */
+  session?: string
+  /** Set for a rebase stop: how many stops this repair covers. */
+  stops?: number
 }
 
 /**
@@ -331,8 +346,8 @@ export function errorLine(e: unknown): string {
  * that can be translated, and it has no parseable form for rename/rename. It
  * is good for a report, not for a decision.
  */
-function conflictedPaths(git: Git): string[] {
-  return git.diffNameOnly({ diffFilter: 'U' })
+async function conflictedPaths(git: AsyncGit): Promise<string[]> {
+  return await git.diffNameOnly({ diffFilter: 'U' })
 }
 
 /** The reason prefix of a failure to check out the worktree's submodules. */
@@ -342,26 +357,30 @@ const SUBMODULE_FAILURE = 'submodule setup failed'
  * What the worktree's submodules are pinned to: `.gitmodules` and every gitlink, as one string,
  * or null when the worktree has no `.gitmodules` or submodules are off.
  */
-function submoduleState(git: Git, worktree: string, settings: UpdateSettings): string | null {
+async function submoduleState(
+  git: AsyncGit,
+  worktree: string,
+  settings: UpdateSettings,
+): Promise<string | null> {
   if ((settings.submodules ?? 'auto') === 'off') return null
   const file = join(worktree, '.gitmodules')
   if (!existsSync(file)) return null
-  const links = git.submodules().map((s) => `${s.path} ${s.commit}`)
+  const links = (await git.submodules()).map((s) => `${s.path} ${s.commit}`)
   return `${readFileSync(file, 'utf8')}\n${links.join('\n')}`
 }
 
 /** The path of each submodule {@link populateSubmodules} checked out through a client. */
-const checkedOut = new WeakMap<Git, Set<string>>()
+const checkedOut = new WeakMap<AsyncGit, Set<string>>()
 
 /** Sync submodule URLs and check out the worktree's submodules. @returns the failure reason, or null. */
-function populateSubmodules(git: Git): string | null {
+async function populateSubmodules(git: AsyncGit): Promise<string | null> {
   const paths = checkedOut.get(git) ?? new Set()
   checkedOut.set(git, paths)
   try {
-    for (const { path } of git.submodules()) paths.add(path)
+    for (const { path } of await git.submodules()) paths.add(path)
     // Without `sync`, `update --init` keeps the URL a submodule was first cloned from and ignores a changed `.gitmodules`.
-    git.submoduleSync({ recursive: true })
-    git.submoduleUpdate()
+    await git.submoduleSync({ recursive: true })
+    await git.submoduleUpdate()
     return null
   } catch (e) {
     return `${SUBMODULE_FAILURE}: ${errorLine(e)}`
@@ -372,12 +391,14 @@ function populateSubmodules(git: Git): string | null {
  * Check out each submodule at the commit the index pins, which the base may have moved.
  * @returns the failure reason, or null.
  */
-function syncSubmodulesToIndex(
-  git: Git,
+async function syncSubmodulesToIndex(
+  git: AsyncGit,
   worktree: string,
   settings: UpdateSettings,
-): string | null {
-  return submoduleState(git, worktree, settings) === null ? null : populateSubmodules(git)
+): Promise<string | null> {
+  return (await submoduleState(git, worktree, settings)) === null
+    ? null
+    : await populateSubmodules(git)
 }
 
 /**
@@ -385,20 +406,20 @@ function syncSubmodulesToIndex(
  * has. git keeps the folder of a submodule that one side of the integration removed, and `add .`
  * would commit it again: as a submodule, or as files where the other side put a folder in its place.
  */
-function dropRemovedSubmodules(git: Git, worktree: string): void {
-  const pinned = new Set(git.submodules().map((s) => s.path))
+async function dropRemovedSubmodules(git: AsyncGit, worktree: string): Promise<void> {
+  const pinned = new Set((await git.submodules()).map((s) => s.path))
   for (const path of checkedOut.get(git) ?? []) {
     const folder = join(worktree, path)
     if (pinned.has(path) || !existsSync(join(folder, '.git'))) continue
     // Through a symlink the other side put on the way, the folder is not this worktree's.
     if (realpathSync(folder) !== join(realpathSync(worktree), path)) continue
     const paths = [`:(literal)${path}`]
-    if (git.lsFiles({ paths }).length === 0) {
+    if ((await git.lsFiles({ paths })).length === 0) {
       rmSync(folder, { recursive: true, force: true })
       continue
     }
     rmSync(join(folder, '.git'), { recursive: true, force: true })
-    for (const file of git.lsFiles({ others: true, paths }))
+    for (const file of await git.lsFiles({ others: true, paths }))
       rmSync(join(worktree, file), { recursive: true, force: true })
   }
 }
@@ -408,8 +429,11 @@ function dropRemovedSubmodules(git: Git, worktree: string): void {
  * wrong commit would be pushed unseen, so a person settles it, never a resolver or a repair.
  * In a rebase stage 2 is the base and stage 3 the PR's commit; in a merge, the reverse.
  */
-function submoduleConflicts(git: Git, rebasing: boolean): { path: string; why: string }[] {
-  const links = git.lsFilesUnmerged().filter((e) => e.mode === '160000' && e.stage !== 1)
+async function submoduleConflicts(
+  git: AsyncGit,
+  rebasing: boolean,
+): Promise<{ path: string; why: string }[]> {
+  const links = (await git.lsFilesUnmerged()).filter((e) => e.mode === '160000' && e.stage !== 1)
   return [...new Set(links.map((e) => e.path))].map((path) => {
     const at = (stage: 2 | 3) => links.find((e) => e.path === path && e.stage === stage)?.sha
     const [base, branch] = rebasing ? [at(2), at(3)] : [at(3), at(2)]
@@ -428,10 +452,15 @@ function submoduleConflicts(git: Git, rebasing: boolean): { path: string; why: s
  * a repair or a verify verb made can be at an older commit. A path in conflict is staged: where
  * only the common ancestor had a submodule there, what replaces it is settled in the worktree.
  */
-function stageAll(git: Git): void {
-  const conflicted = new Set(git.lsFilesUnmerged().map((e) => e.path))
-  const kept = git.submodules().filter((s) => !conflicted.has(s.path))
-  git.add(['.', ...kept.map((s) => `:(exclude,literal)${s.path}`)])
+async function stageAll(git: AsyncGit): Promise<void> {
+  const kept = await keptSubmodules(git)
+  await git.add(['.', ...kept.map((path) => `:(exclude,literal)${path}`)])
+}
+
+/** The path of each submodule in the index that is not in conflict. */
+async function keptSubmodules(git: AsyncGit): Promise<string[]> {
+  const conflicted = new Set((await git.lsFilesUnmerged()).map((e) => e.path))
+  return (await git.submodules()).map((s) => s.path).filter((path) => !conflicted.has(path))
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
@@ -442,17 +471,17 @@ const SUBMODULE_CONFIG = '^submodule\\..*\\.(url|active|update)$'
  * there are none or git cannot read them. A key written with no value is left out: there is no
  * value to put back.
  */
-function submoduleConfig(git: Git): Map<string, string> {
+async function submoduleConfig(git: AsyncGit): Promise<Map<string, string>> {
   const keys = new Map<string, string>()
-  for (const { key, value } of git.soft.configGetRegexp(SUBMODULE_CONFIG)) {
+  for (const { key, value } of await git.soft.configGetRegexp(SUBMODULE_CONFIG)) {
     if (value !== null) keys.set(key, value)
   }
   return keys
 }
 
-function restore(change: () => unknown): void {
+async function restore(change: () => Promise<unknown>): Promise<void> {
   try {
-    change()
+    await change()
   } catch {
     // Best effort: the temporary worktree is going away either way.
   }
@@ -479,20 +508,31 @@ interface UpdateOneOptions {
  * folders. A tree of any other name is not a run's, so nothing cleans it up after a kill; one
  * named for this process with a time more than 10 minutes before the process started counts as a
  * dead run's, and a concurrent `updateAll` in this repository can remove it.
+ *
+ * With an `AsyncGit` and a `runVerb` that returns a promise, nothing here blocks the event loop
+ * for the length of a git call or a verb. With a sync `Git`, each git call blocks it.
  */
 export async function updateOne(
-  git: Git,
+  git: Git | AsyncGit,
   target: UpdateTarget,
   settings: UpdateSettings,
   runVerb: RunVerb,
   opts: { apply: boolean; worktree: string },
 ): Promise<UpdateOutcome> {
-  return updateOneIn(git, target, settings, runVerb, opts)
+  return updateOneIn(awaited(git), target, settings, runVerb, opts)
+}
+
+/**
+ * `git` as the client the update steps await. A sync `Git` has the same methods, and a plain
+ * value awaits to itself, so it serves too; each of its calls blocks the event loop.
+ */
+function awaited(git: Git | AsyncGit): AsyncGit {
+  return git as AsyncGit
 }
 
 /** {@link updateOne}, with rerere on when `updateAll` says so. */
 async function updateOneIn(
-  git: Git,
+  git: AsyncGit,
   target: UpdateTarget,
   settings: UpdateSettings,
   runVerb: RunVerb,
@@ -500,16 +540,16 @@ async function updateOneIn(
 ): Promise<UpdateOutcome> {
   if ((settings.submodules ?? 'auto') === 'off')
     return updateOneUnscoped(git, target, settings, runVerb, opts)
-  const before = submoduleConfig(git)
+  const before = await submoduleConfig(git)
   try {
     return await updateOneUnscoped(git, target, settings, runVerb, opts)
   } finally {
-    const after = submoduleConfig(git)
+    const after = await submoduleConfig(git)
     for (const key of after.keys()) {
-      if (!before.has(key)) restore(() => git.configUnsetAll(key))
+      if (!before.has(key)) await restore(async () => git.configUnsetAll(key))
     }
     for (const [key, value] of before) {
-      if (after.get(key) !== value) restore(() => git.configSet(key, value))
+      if (after.get(key) !== value) await restore(async () => git.configSet(key, value))
     }
   }
 }
@@ -523,7 +563,7 @@ async function updateOneIn(
  * worktree left in the middle of one would break every PR after it.
  */
 async function updateOneUnscoped(
-  git: Git,
+  git: AsyncGit,
   target: UpdateTarget,
   settings: UpdateSettings,
   runVerb: RunVerb,
@@ -537,7 +577,7 @@ async function updateOneUnscoped(
     // `noTrack`: `head` is a remote-tracking branch, and git would otherwise write
     // `branch.<scratch>.remote` and `.merge` into the checkout's config, a located checkout's
     // included, and leave them there after the branch is gone.
-    git.checkout(head, {
+    await git.checkout(head, {
       branch: scratchBranch(opts.worktree),
       resetBranch: true,
       force: true,
@@ -548,12 +588,12 @@ async function updateOneUnscoped(
   }
   // A forced checkout keeps untracked files. Whatever the previous PR left (a
   // verify verb's report, say) would otherwise be committed by this PR's `add .`.
-  git.try.clean({ directories: true, nested: true })
+  await git.try.clean({ directories: true, nested: true })
 
   // The push lease pins `target.headOid`, the code host's view of the head. A
   // tracking ref behind it (after a skipped or failed fetch) would build on an
   // old head, and the lease would still pass, dropping the newer remote commits.
-  const tracked = git.resolveRef('HEAD')
+  const tracked = await git.resolveRef('HEAD')
   if (target.headOid !== null && tracked !== target.headOid) {
     return {
       status: 'failed',
@@ -563,12 +603,12 @@ async function updateOneUnscoped(
 
   // "Nothing to do" is the common answer in a run over every open PR, and it
   // must cost nothing: no integration, no rebuild, no push.
-  const counts = git.try.aheadBehind(base, 'HEAD')
+  const counts = await git.try.aheadBehind(base, 'HEAD')
   if (counts.ok && counts.value.behind === 0) return { status: 'up-to-date' }
 
-  const submodulesBefore = submoduleState(git, opts.worktree, settings)
+  const submodulesBefore = await submoduleState(git, opts.worktree, settings)
   if (submodulesBefore !== null) {
-    const reason = populateSubmodules(git)
+    const reason = await populateSubmodules(git)
     if (reason !== null) return { status: 'failed', reason, unrecorded: true }
   }
 
@@ -578,13 +618,17 @@ async function updateOneUnscoped(
   let rebaseRepaired: Repaired[] = []
   const rerere = opts.cache?.on === true
   if (strategy === 'rebase') {
-    const repairing = settings.onRebaseConflict === 'repair'
+    const handoff = settings.onRebaseConflict === 'handoff'
+    const repairing = handoff || settings.onRebaseConflict === 'repair'
     const attempt = await rebaseThroughRungs(git, base, settings, runVerb, opts.worktree, {
-      env: integrationEnv(rerere),
+      env: integrationEnv(rerere, handoff ? HANDOFF_REBASE : []),
       rerere,
       cache: opts.cache,
       repair: repairing ? repairOf(settings, 'conflict', opts.apply) : null,
       maxRepairs: settings.maxRebaseStops ?? 3,
+      // One id for this rebase, so a session is never carried to another PR.
+      session: settings.repairSession === 'resume' ? { id: randomUUID() } : undefined,
+      handoff: handoff ? integrationEnv(rerere, HANDOFF_SESSION) : null,
       target,
       // Each stop replays one commit. More stops than commits means git is
       // not making progress, and the loop would never end.
@@ -670,12 +714,13 @@ function conflictRequest(
  * Generated files tend to conflict on every commit that touches them. Clearing
  * only the first stop would leave exactly those files failing at the second.
  * A stop the resolvers cannot clear is repaired when `limits.repair` is set,
- * for at most `limits.maxRepairs` stops. Otherwise, or past that cap, it
+ * for at most `limits.maxRepairs` stops, or handed over with the rest of the
+ * rebase when `limits.handoff` is ({@link handOver}). Otherwise, or past that cap, it
  * aborts the rebase, leaves the worktree clean, and returns `stuck` for the
  * caller to merge or report.
  */
 async function rebaseThroughRungs(
-  git: Git,
+  git: AsyncGit,
   base: string,
   settings: UpdateSettings,
   runVerb: RunVerb,
@@ -691,6 +736,10 @@ async function rebaseThroughRungs(
     upstream?: string | undefined
     repair: Repair | null
     maxRepairs: number
+    /** The session every stop's repair is asked to share (`repair.session: resume`). */
+    session?: { id: string } | undefined
+    /** The git environment of the first stop's repair when it finishes the rebase itself. */
+    handoff: Record<string, string> | null
     target: UpdateTarget
   },
 ): Promise<RebaseAttempt> {
@@ -698,18 +747,19 @@ async function rebaseThroughRungs(
   // merge runs in this same worktree. A rebase that does not finish keeps none of the resolutions
   // it recorded at `--continue`, nor a rejected repair's, so the cache is emptied; when it cannot
   // be, the fallback merge runs without rerere (`cache.on`).
-  const reset = (): void => {
-    git.try.rebaseAbort({ env: limits.env })
+  const reset = async (): Promise<void> => {
+    await git.try.rebaseAbort({ env: limits.env })
     if (limits.rerere) limits.cache?.clear()
-    git.try.resetHard('HEAD')
-    git.clean({ directories: true, nested: true })
+    await git.try.resetHard('HEAD')
+    await git.clean({ directories: true, nested: true })
   }
-  const failed = (reason: string, unrecorded = false): RebaseAttempt => {
-    reset()
+  const failed = async (reason: string, unrecorded = false): Promise<RebaseAttempt> => {
+    await reset()
     return unrecorded ? { kind: 'failed', reason, unrecorded } : { kind: 'failed', reason }
   }
 
   const onto = baseLabel(limits.target, settings.remote)
+  const before = await git.resolveRef('HEAD')
   const resolved: PathPlan[] = []
   const replayed: string[] = []
   const repaired: Repaired[] = []
@@ -717,25 +767,26 @@ async function rebaseThroughRungs(
   const earlier: string[] = []
   let outcome
   try {
-    outcome = git.rebase(base, {
+    outcome = await git.rebase(base, {
       autostash: false,
       env: limits.env,
       // Without a known old parent head, let git look for it in the reflog.
       ...(limits.upstream === undefined ? { forkPoint: true } : { upstream: limits.upstream }),
     })
   } catch (e) {
-    return failed(`rebase ${onto}: ${errorLine(e)}`)
+    return await failed(`rebase ${onto}: ${errorLine(e)}`)
   }
   try {
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
-        return failed(`rebase ${onto}: no progress after ${stops} stops`)
-      const stop = planStop(git, settings, worktree, true, limits.rerere ? outcome : null, earlier)
+        return await failed(`rebase ${onto}: no progress after ${stops} stops`)
+      const rerereStop = limits.rerere ? outcome : null
+      const stop = await planStop(git, settings, worktree, true, rerereStop, earlier)
       earlier.push(...stop.paths)
       const { plans, needsHuman, submodule } = stop
-      dropRemovedSubmodules(git, worktree)
-      const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
-        reset()
+      await dropRemovedSubmodules(git, worktree)
+      const stuck = async (humans: { path: string; why: string }[]): Promise<RebaseAttempt> => {
+        await reset()
         // The repaired stops are discarded with the rebase; say they happened.
         const done =
           repaired.length === 0 ? '' : ` (after ${repaired.length} repaired stop(s), discarded)`
@@ -745,39 +796,70 @@ async function rebaseThroughRungs(
         needsHuman.length > 0 &&
         (limits.repair === null || submodule || repaired.length >= limits.maxRepairs)
       ) {
-        return stuck(needsHuman)
+        return await stuck(needsHuman)
       }
-      const failure = rebuild(git, plans, settings, runVerb, worktree)
-      if (failure !== null) return failed(failure)
+      const failure = await rebuild(git, plans, settings, runVerb, worktree)
+      if (failure !== null) return await failed(failure)
       if (needsHuman.length > 0 && limits.repair !== null) {
         // Let the repair see each submodule where the base put it.
-        const missing = syncSubmodulesToIndex(git, worktree, settings)
-        if (missing !== null) return failed(missing, true)
-        const sha = git.resolveRef('REBASE_HEAD')
-        const res = await tryRepair(
-          git,
-          limits.repair,
-          conflictRequest(
-            limits.target,
-            worktree,
-            needsHuman,
-            sha === null ? undefined : { sha, subject: git.logSubject(sha) ?? '', onto },
-          ),
+        const missing = await syncSubmodulesToIndex(git, worktree, settings)
+        if (missing !== null) return await failed(missing, true)
+        const sha = await git.resolveRef('REBASE_HEAD')
+        const req = conflictRequest(
+          limits.target,
+          worktree,
+          needsHuman,
+          sha === null ? undefined : { sha, subject: (await git.logSubject(sha)) ?? '', onto },
         )
-        if (!res.ok) return stuck(needsHuman.map((c) => ({ path: c.path, why: res.reason })))
-        repaired.push({ kind: 'conflict', note: res.note })
+        if (limits.handoff !== null) {
+          // The session stages only what it is asked to resolve, so what `rebuild` wrote is staged
+          // here, or git would not continue. The conflicted files it gets stay unmerged.
+          try {
+            await stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
+          } catch (e) {
+            return await failed(`staging what the resolvers wrote: ${errorLine(e)}`)
+          }
+          const done = await handOver(git, limits.repair, req, limits.maxRepairs, limits.handoff)
+          if (!done.ok) {
+            const left = await stuck(needsHuman.map((c) => ({ path: c.path, why: done.reason })))
+            // A rebase it finished wrongly is past aborting: put the scratch branch back.
+            if (before !== null) {
+              await git.checkout(before, {
+                branch: scratchBranch(worktree),
+                resetBranch: true,
+                force: true,
+                noTrack: true,
+              })
+            }
+            return left
+          }
+          repaired.push({ kind: 'conflict', note: done.note, mode: 'handoff', stops: done.stops })
+          resolved.push(...plans.filter((p) => p.kind !== 'unclaimed'))
+          for (const path of stop.replayed) if (!replayed.includes(path)) replayed.push(path)
+          return { kind: 'done', resolved, replayed, repaired }
+        }
+        const res = await tryRepair(git, limits.repair, { ...req, session: limits.session })
+        if (!res.ok) return await stuck(needsHuman.map((c) => ({ path: c.path, why: res.reason })))
+        repaired.push({
+          kind: 'conflict',
+          note: res.note,
+          ...(res.session === undefined
+            ? { mode: 'new' as const }
+            : { mode: 'resume' as const, session: res.session }),
+          stops: 1,
+        })
       }
-      const stale = syncSubmodulesToIndex(git, worktree, settings)
-      if (stale !== null) return failed(stale, true)
+      const stale = await syncSubmodulesToIndex(git, worktree, settings)
+      if (stale !== null) return await failed(stale, true)
       try {
         // Everything, not only the conflicted paths. A generator can rewrite files
         // beyond the ones that conflicted, and leaving those unstaged would
         // continue with a half-regenerated tree. This is safe because the
         // worktree is temporary and holds nothing but this integration.
-        stageAll(git)
-        outcome = git.rebaseContinue({ env: limits.env })
+        await stageAll(git)
+        outcome = await git.rebaseContinue({ env: limits.env })
       } catch (e) {
-        return failed(`continuing the rebase: ${errorLine(e)}`)
+        return await failed(`continuing the rebase: ${errorLine(e)}`)
       }
       resolved.push(...plans.filter((p) => p.kind !== 'unclaimed'))
       for (const path of stop.replayed) if (!replayed.includes(path)) replayed.push(path)
@@ -786,7 +868,7 @@ async function rebaseThroughRungs(
     // A throw (a generator's, say) still abandons the rebase and drops what its earlier stops
     // recorded at `--continue`, then goes on as a throw. A reset that fails must not hide it.
     try {
-      reset()
+      await reset()
     } catch {
       // The throw below says what went wrong first.
     }
@@ -812,7 +894,7 @@ function mergeTitle(target: UpdateTarget): string {
  * in now, then verify and push.
  */
 async function integrateAndPush(
-  git: Git,
+  git: AsyncGit,
   target: UpdateTarget,
   settings: UpdateSettings,
   runVerb: RunVerb,
@@ -831,14 +913,14 @@ async function integrateAndPush(
     try {
       // The merge runs on a temporary local branch, so git's default title
       // would name that branch. Name the PR's own branches instead.
-      const baseSha = git.resolveRef(base)
-      outcome = git.merge(base, {
+      const baseSha = await git.resolveRef(base)
+      outcome = await git.merge(base, {
         message:
           mergeTitle(target) + (baseSha === null ? '' : `\n\nBase: ${target.base} at ${baseSha}`),
         env,
       })
     } catch (e) {
-      git.try.mergeAbort({ env })
+      await git.try.mergeAbort({ env })
       return {
         status: 'failed',
         reason: `merge ${baseLabel(target, settings.remote)}: ${errorLine(e)}`,
@@ -849,12 +931,16 @@ async function integrateAndPush(
   // A repair edits files with no undo, so a rehearsal never calls one.
   const repairFor = (kind: RepairKind): Repair | null => repairOf(settings, kind, opts.apply)
   const repaired: Repaired[] = [...rebaseRepaired]
-  const fail = (reason: string, unrecorded = false, verifyLog?: string): UpdateOutcome => {
-    git.try.mergeAbort({ env })
+  const fail = async (
+    reason: string,
+    unrecorded = false,
+    verifyLog?: string,
+  ): Promise<UpdateOutcome> => {
+    await git.try.mergeAbort({ env })
     // A rebuild or repair can leave edits, intent-to-add entries and untracked
     // files, which the next PR's `add .` would otherwise pick up.
-    git.try.resetHard('HEAD')
-    git.clean({ directories: true, nested: true })
+    await git.try.resetHard('HEAD')
+    await git.clean({ directories: true, nested: true })
     return {
       status: 'failed',
       reason,
@@ -875,31 +961,31 @@ async function integrateAndPush(
   const resolved: PathPlan[] = rebased?.resolved ?? []
   const replayed: string[] = rebased?.replayed ?? []
   if (outcome?.status === 'conflict') {
-    const stop = planStop(git, settings, opts.worktree, false, rerere ? outcome : null)
+    const stop = await planStop(git, settings, opts.worktree, false, rerere ? outcome : null)
     const { plans, needsHuman, submodule } = stop
     const repair = repairFor('conflict')
     if (needsHuman.length > 0 && (repair === null || submodule)) {
-      git.try.mergeAbort({ env })
+      await git.try.mergeAbort({ env })
       return { status: 'conflict', needsHuman }
     }
-    dropRemovedSubmodules(git, opts.worktree)
-    const failure = rebuild(git, plans, settings, runVerb, opts.worktree)
-    if (failure !== null) return fail(failure)
+    await dropRemovedSubmodules(git, opts.worktree)
+    const failure = await rebuild(git, plans, settings, runVerb, opts.worktree)
+    if (failure !== null) return await fail(failure)
     if (needsHuman.length > 0 && repair !== null) {
       // As in `rebaseThroughRungs`.
-      const missing = syncSubmodulesToIndex(git, opts.worktree, settings)
-      if (missing !== null) return fail(missing, true)
+      const missing = await syncSubmodulesToIndex(git, opts.worktree, settings)
+      if (missing !== null) return await fail(missing, true)
       const res = await tryRepair(git, repair, conflictRequest(target, opts.worktree, needsHuman))
-      if (!res.ok) return fail(res.reason)
+      if (!res.ok) return await fail(res.reason)
       repaired.push({ kind: 'conflict', note: res.note })
     }
-    const stale = syncSubmodulesToIndex(git, opts.worktree, settings)
-    if (stale !== null) return fail(stale, true)
+    const stale = await syncSubmodulesToIndex(git, opts.worktree, settings)
+    if (stale !== null) return await fail(stale, true)
     try {
       // See `rebaseThroughRungs` for why this is not only the conflicted paths.
-      stageAll(git)
+      await stageAll(git)
       // rerere records the resolution here (see `integrationEnv`).
-      git.commit({
+      await git.commit({
         message: mergeTitle(target),
         body: resolutionBody(
           plans.some((p) => p.kind !== 'unclaimed'),
@@ -913,21 +999,21 @@ async function integrateAndPush(
         env,
       })
     } catch (e) {
-      return fail(`committing the resolution: ${errorLine(e)}`)
+      return await fail(`committing the resolution: ${errorLine(e)}`)
     }
     resolved.push(...plans.filter((p) => p.kind !== 'unclaimed'))
     replayed.push(...stop.replayed)
   }
 
   // After a merge or a rebase that did not stop, `verify` and its repair must not see them either.
-  dropRemovedSubmodules(git, opts.worktree)
-  const submodulesAfter = submoduleState(git, opts.worktree, settings)
+  await dropRemovedSubmodules(git, opts.worktree)
+  const submodulesAfter = await submoduleState(git, opts.worktree, settings)
   // A rebase that stopped before the commit that adds a submodule dropped its checkout there.
-  const missing = (): boolean =>
-    git.submodules().some((s) => !existsSync(join(opts.worktree, s.path, '.git')))
-  if (submodulesAfter !== null && (submodulesAfter !== submodulesBefore || missing())) {
-    const reason = populateSubmodules(git)
-    if (reason !== null) return fail(reason, true)
+  const missing = async (): Promise<boolean> =>
+    (await git.submodules()).some((s) => !existsSync(join(opts.worktree, s.path, '.git')))
+  if (submodulesAfter !== null && (submodulesAfter !== submodulesBefore || (await missing()))) {
+    const reason = await populateSubmodules(git)
+    if (reason !== null) return await fail(reason, true)
   }
 
   let verbs: readonly string[]
@@ -938,30 +1024,30 @@ async function integrateAndPush(
         ? await verifyVerbs(opts.worktree, target.number)
         : verifyVerbs
   } catch (e) {
-    return fail(errorLine(e), e instanceof NothingDetectedError)
+    return await fail(errorLine(e), e instanceof NothingDetectedError)
   }
-  const verifyFailure = runVerify(verbs, runVerb, opts.worktree)
+  const verifyFailure = await runVerify(verbs, runVerb, opts.worktree)
   if (verifyFailure !== null) {
     const repair = repairFor('verify-failed')
-    if (repair === null) return fail(verifyFailure.summary, false, verifyFailure.log)
-    const changed = git.try.diffNameOnly({ rangeArgs: [head, 'HEAD'] })
+    if (repair === null) return await fail(verifyFailure.summary, false, verifyFailure.log)
+    const changed = await git.try.diffNameOnly({ rangeArgs: [head, 'HEAD'] })
     const res = await tryRepair(
       git,
       repair,
       request('verify-failed', changed.ok ? changed.value : [], verifyFailure.detail),
     )
-    if (!res.ok) return fail(res.reason, false, verifyFailure.log)
+    if (!res.ok) return await fail(res.reason, false, verifyFailure.log)
     repaired.push({ kind: 'verify-failed', note: res.note })
     try {
-      commitRepair(git, target, res.note, env)
+      await commitRepair(git, target, res.note, env)
     } catch (e) {
-      return fail(`committing the repair: ${errorLine(e)}`)
+      return await fail(`committing the repair: ${errorLine(e)}`)
     }
-    const again = runVerify(verbs, runVerb, opts.worktree)
-    if (again !== null) return fail(`${again.summary} (after repair)`, false, again.log)
+    const again = await runVerify(verbs, runVerb, opts.worktree)
+    if (again !== null) return await fail(`${again.summary} (after repair)`, false, again.log)
   }
 
-  const built = git.resolveRef('HEAD')
+  const built = await git.resolveRef('HEAD')
   const builtOid = built === null ? {} : { builtOid: built }
   if (!opts.apply) return { status: 'updated', resolved, pushed: false, ...builtOid }
 
@@ -973,7 +1059,7 @@ async function integrateAndPush(
   if (target.strategy === 'rebase' && settings.confirmPush !== undefined) {
     let preview
     try {
-      preview = pushPreview(git, target, head)
+      preview = await pushPreview(git, target, head)
     } catch (e) {
       return { status: 'failed', reason: `push preview ${target.head}: ${errorLine(e)}` }
     }
@@ -993,8 +1079,8 @@ async function integrateAndPush(
   let pushedOid: string | null = null
   let report: PushReport
   try {
-    pushedOid = git.resolveRef('HEAD')
-    report = pushUpdate(git, target, settings)
+    pushedOid = await git.resolveRef('HEAD')
+    report = await pushUpdate(git, target, settings)
   } catch (e) {
     return { status: 'failed', reason: `push ${target.head}: ${errorLine(e)}` }
   }
@@ -1021,14 +1107,18 @@ async function integrateAndPush(
   }
 }
 
-function pushPreview(git: Git, target: UpdateTarget, remoteHead: string): PushPreview {
+async function pushPreview(
+  git: AsyncGit,
+  target: UpdateTarget,
+  remoteHead: string,
+): Promise<PushPreview> {
   return {
     number: target.number,
     head: target.head,
     base: target.base,
-    commits: git.logLines({ range: `${remoteHead}..HEAD`, format: '%h %s' }),
-    replaced: git.aheadBehind(remoteHead, 'HEAD').behind,
-    diffstat: git.diffStat({ rangeArgs: [remoteHead, 'HEAD'] }).trimEnd(),
+    commits: await git.logLines({ range: `${remoteHead}..HEAD`, format: '%h %s' }),
+    replaced: (await git.aheadBehind(remoteHead, 'HEAD')).behind,
+    diffstat: (await git.diffStat({ rangeArgs: [remoteHead, 'HEAD'] })).trimEnd(),
   }
 }
 
@@ -1048,13 +1138,17 @@ function pushPreview(git: Git, target: UpdateTarget, remoteHead: string): PushPr
  * A rejected ref comes back in the report, typed, rather than as a throw. A
  * failure that reaches no ref (auth, network, a local hook) still throws.
  */
-function pushUpdate(git: Git, target: UpdateTarget, settings: UpdateSettings): PushReport {
+async function pushUpdate(
+  git: AsyncGit,
+  target: UpdateTarget,
+  settings: UpdateSettings,
+): Promise<PushReport> {
   const refspec = `HEAD:refs/heads/${target.head}`
-  if (target.strategy !== 'rebase') return git.push(settings.remote, refspec)
+  if (target.strategy !== 'rebase') return await git.push(settings.remote, refspec)
   if (target.headOid === null) {
     throw new Error(`refusing to force-push ${target.head} without a known head sha to pin to`)
   }
-  return git.push(settings.remote, refspec, {
+  return await git.push(settings.remote, refspec, {
     forceWithLease: { ref: `refs/heads/${target.head}`, expect: target.headOid },
   })
 }
@@ -1063,13 +1157,13 @@ function pushUpdate(git: Git, target: UpdateTarget, settings: UpdateSettings): P
  * Run each rebuild verb and generator the plan needs. Returns a reason on
  * failure, or null on success. The caller aborts on a reason.
  */
-function rebuild(
-  git: Git,
+async function rebuild(
+  git: AsyncGit,
   plans: readonly PathPlan[],
   settings: UpdateSettings,
   runVerb: RunVerb,
   worktree: string,
-): string | null {
+): Promise<string | null> {
   // Give the rebuild a tree it can read. A file with conflict markers is not
   // valid input to a generator or a package manager. Either side works,
   // because the rebuild overwrites the content. `--ours` is the side already
@@ -1077,18 +1171,18 @@ function rebuild(
   const paths = plans.filter((p) => p.kind !== 'unclaimed').map((p) => p.path)
   if (paths.length > 0) {
     try {
-      git.checkoutSide('ours', paths)
+      await git.checkoutSide('ours', paths)
     } catch (e) {
       return `staging conflicted paths: ${errorLine(e)}`
     }
   }
 
   for (const verb of rebuildVerbs(plans)) {
-    const res = runVerb(verb, worktree)
+    const res = await runVerb(verb, worktree)
     if (res.exitCode !== 0) return `resolver \`${verb}\` failed: ${firstLine(stderrOrError(res))}`
   }
   for (const name of generatorNames(plans)) {
-    const res = settings.generators?.find((g) => g.name === name)?.run(worktree)
+    const res = await settings.generators?.find((g) => g.name === name)?.run(worktree)
     if (res === undefined || res.exitCode !== 0) {
       return `generator \`${name}\` failed: ${res === undefined ? '' : firstLine(stderrOrError(res))}`
     }
@@ -1106,13 +1200,13 @@ function lastLine(text: string): string {
 }
 
 /** Run the verify verbs in order. Returns the first failure, or null when all pass. */
-function runVerify(
+async function runVerify(
   verbs: readonly string[],
   runVerb: RunVerb,
   worktree: string,
-): { summary: string; detail: string; log: string } | null {
+): Promise<{ summary: string; detail: string; log: string } | null> {
   for (const verb of verbs) {
-    const res = runVerb(verb, worktree)
+    const res = await runVerb(verb, worktree)
     if (res.exitCode !== 0) {
       const stderr = res.stderr || res.error || ''
       const output = `${res.stdout}\n${stderr}`.trim()
@@ -1171,6 +1265,24 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
 }
 
 /**
+ * Git config of a rebase that may be handed over: the backend that writes the todo list
+ * `planHandoff` reads, and a list of plain picks, whatever the repository's own config says.
+ */
+const HANDOFF_REBASE = [
+  ['rebase.backend', 'merge'],
+  ['rebase.updateRefs', 'false'],
+  ['rebase.rebaseMerges', 'false'],
+] as const
+
+/**
+ * Git config of the session that finishes one. By default git takes the lines of a stopped
+ * commit's message that start with `#` for comments and removes them; `scissors` keeps them. It
+ * also tidies the blank lines and trailing spaces of the messages replayed after the stop, which
+ * git otherwise leaves alone, and cuts a message at a scissors line of its own.
+ */
+const HANDOFF_SESSION = [['commit.cleanup', 'scissors']] as const
+
+/**
  * The environment of the git calls that integrate the base and record a resolution: the rebase
  * and each `--continue`, the merge, its abort and its resolution commit. `targetGitEnv`, which
  * turns rerere off, with rerere turned back on when `rerere` is set, whatever the repository's
@@ -1190,17 +1302,22 @@ function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
  * the person's own `rr-cache/` and rerere config are never used, and no `rr-cache/` is made
  * there. A rehearsal records nothing, so it is off everywhere, and may report a conflict that an
  * `--apply` run in a clone clears with a resolution recorded earlier in that run.
+ *
+ * `extra` is git config on top ({@link HANDOFF_REBASE}, {@link HANDOFF_SESSION}).
  */
-function integrationEnv(rerere: boolean): Record<string, string> {
-  return targetGitEnv(
-    process.env,
-    rerere
-      ? [
+function integrationEnv(
+  rerere: boolean,
+  extra: readonly (readonly [key: string, value: string])[] = [],
+): Record<string, string> {
+  return targetGitEnv(process.env, [
+    ...extra,
+    ...(rerere
+      ? ([
           ['rerere.enabled', 'true'],
           ['rerere.autoUpdate', 'false'],
-        ]
-      : [],
-  )
+        ] as const)
+      : []),
+  ])
 }
 
 /**
@@ -1213,24 +1330,24 @@ function integrationEnv(rerere: boolean): Record<string, string> {
  * stopped here, when rerere is on. `earlier` holds the paths that conflicted at this rebase's
  * earlier stops, whose names a `--continue` prints again; `paths` are this stop's.
  */
-function planStop(
-  git: Git,
+async function planStop(
+  git: AsyncGit,
   settings: UpdateSettings,
   worktree: string,
   rebasing: boolean,
   stopped: { status: 'conflict'; rerereReplayed?: string[] | undefined } | null,
   earlier: readonly string[] = [],
-): {
+): Promise<{
   plans: PathPlan[]
   needsHuman: { path: string; why: string }[]
   submodule: boolean
   replayed: string[]
   paths: string[]
-} {
-  const paths = conflictedPaths(git)
-  const inSubmodules = submoduleConflicts(git, rebasing)
+}> {
+  const paths = await conflictedPaths(git)
+  const inSubmodules = await submoduleConflicts(git, rebasing)
   const replays = new Set(
-    stopped === null ? [] : replayedPaths(git, paths, earlier, worktree, stopped),
+    stopped === null ? [] : await replayedPaths(git, paths, earlier, worktree, stopped),
   )
   const plans = planPaths(
     paths.filter((p) => !inSubmodules.some((c) => c.path === p)),
@@ -1270,27 +1387,27 @@ const LINE_BREAK = /[\r\n]/
  * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers, read at
  * each length its `conflict-marker-size` can give.
  */
-function replayedPaths(
-  git: Git,
+async function replayedPaths(
+  git: AsyncGit,
   paths: readonly string[],
   earlier: readonly string[],
   worktree: string,
   stopped: { rerereReplayed?: string[] | undefined },
-): string[] {
+): Promise<string[]> {
   const named = new Set(stopped.rerereReplayed ?? [])
   if (named.size === 0) return []
   if (paths.some((p) => LINE_BREAK.test(p)) || earlier.some((p) => LINE_BREAK.test(p))) return []
-  const stages = git.lsFilesUnmerged()
-  const sizes = markerSizes(
+  const stages = await git.lsFilesUnmerged()
+  const sizes = await markerSizes(
     git,
     paths.filter((p) => named.has(p)),
   )
-  return paths.filter(
-    (p) =>
-      named.has(p) &&
-      rerereCouldTrack(git, p, stages) &&
-      !hasConflictMarkers(join(worktree, p), sizes.get(p)),
-  )
+  const replayed: string[] = []
+  for (const p of paths) {
+    if (!named.has(p) || !(await rerereCouldTrack(git, p, stages))) continue
+    if (!hasConflictMarkers(join(worktree, p), sizes.get(p))) replayed.push(p)
+  }
+  return replayed
 }
 
 /** A regular file's mode in the index: what rerere needs on both sides of a conflict. */
@@ -1308,14 +1425,19 @@ const REGULAR_FILE = /^100(644|755)$/
  * file is not counted either; that path goes to the resolvers, a repair or a person, like any
  * conflict.
  */
-function rerereCouldTrack(git: Git, path: string, stages: readonly UnmergedEntry[]): boolean {
+async function rerereCouldTrack(
+  git: AsyncGit,
+  path: string,
+  stages: readonly UnmergedEntry[],
+): Promise<boolean> {
   const side = (stage: 2 | 3) => stages.find((e) => e.path === path && e.stage === stage)
   const ours = side(2)
   const theirs = side(3)
   if (ours === undefined || theirs === undefined) return false
   if (!REGULAR_FILE.test(ours.mode) || !REGULAR_FILE.test(theirs.mode)) return false
-  const hash = (filters: boolean): string => git.hashObjectFile(path, { noFilters: !filters })
-  return hash(true) !== ours.sha && hash(false) !== ours.sha
+  const hash = (filters: boolean): Promise<string> =>
+    git.hashObjectFile(path, { noFilters: !filters })
+  return (await hash(true)) !== ours.sha && (await hash(false)) !== ours.sha
 }
 
 /** The body of a merge commit that resolved conflicts: what resolved them. */
@@ -1353,6 +1475,15 @@ export function targetGitOptions(runner?: CommandRunner): {
   env: Record<string, string>
 } {
   return { runner: withoutRepositoryVars(runner), env: targetGitEnv() }
+}
+
+/**
+ * {@link targetGitOptions} for the async client: an `AsyncGit` at `path` that starts git through
+ * `runner`, with the same environment.
+ */
+export function targetAsyncGit(path: string, runner: AsyncCommandRunner): AsyncGit {
+  const env = { ...UNSET_REPOSITORY_VARS, ...targetGitEnv() }
+  return new AsyncGit(path, { backend: cliBackend({ runner, env }) })
 }
 
 /**
@@ -1399,12 +1530,12 @@ function markerSizesOf(value: string): number[] {
  * The marker sizes `.gitattributes` gives each of `paths` (`git check-attr`), which is how long
  * git makes their markers ({@link markerSizesOf}).
  */
-function markerSizes(git: Git, paths: readonly string[]): Map<string, number[]> {
-  return new Map(
-    git
-      .checkAttr(['conflict-marker-size'], [...paths])
-      .map((a) => [a.path, markerSizesOf(a.value)]),
-  )
+async function markerSizes(
+  git: AsyncGit,
+  paths: readonly string[],
+): Promise<Map<string, number[]>> {
+  const attrs = await git.checkAttr(['conflict-marker-size'], [...paths])
+  return new Map(attrs.map((a) => [a.path, markerSizesOf(a.value)]))
 }
 
 /**
@@ -1428,14 +1559,14 @@ function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
   return content !== null && conflictMarker(sizes).test(content.toString('utf8'))
 }
 
-function refNames(git: Git): Set<string> {
-  return new Set(git.forEachRef('refs', { format: '%(refname)' }))
+async function refNames(git: AsyncGit): Promise<Set<string>> {
+  return new Set(await git.forEachRef('refs', { format: '%(refname)' }))
 }
 
 /** Each changed or untracked path, with a hash of its content (empty when it is no file). */
-function dirtyFiles(git: Git, worktree: string): Map<string, string> {
+async function dirtyFiles(git: AsyncGit, worktree: string): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  for (const { path } of git.statusEntries()) {
+  for (const { path } of await git.statusEntries()) {
     const content = fileContent(join(worktree, path))
     out.set(path, content === null ? '' : createHash('sha1').update(content).digest('hex'))
   }
@@ -1447,17 +1578,32 @@ function dirtyFiles(git: Git, worktree: string): Map<string, string> {
  * the commit the index pins it at and the commit checked out in it, which is the pinned one when
  * none is.
  */
-function submoduleCommits(git: Git, worktree: string): Map<string, string> {
-  const pins = new Map(git.submodules().map((s) => [s.path, s.commit]))
-  for (const { path } of git.statusEntries())
+async function submoduleCommits(git: AsyncGit, worktree: string): Promise<Map<string, string>> {
+  const pins = new Map((await git.submodules()).map((s) => [s.path, s.commit]))
+  for (const { path } of await git.statusEntries())
     if (path.endsWith('/')) pins.set(path.slice(0, -1), '')
-  return new Map(
-    [...pins].map(([path, pin]) => {
-      const folder = join(worktree, path)
-      const at = existsSync(join(folder, '.git')) ? git.at(folder).soft.resolveRef('HEAD') : null
-      return [path, `${pin} ${at ?? pin}`]
-    }),
-  )
+  const out = new Map<string, string>()
+  for (const [path, pin] of pins) {
+    const folder = join(worktree, path)
+    const at = existsSync(join(folder, '.git'))
+      ? await git.at(folder).soft.resolveRef('HEAD')
+      : null
+    out.set(path, `${pin} ${at ?? pin}`)
+  }
+  return out
+}
+
+/**
+ * {@link stageAll} without `left`, each file by name. An exclude pathspec does not do it for a
+ * file in conflict: a recent git (2.56, not 2.43) stages it all the same, conflict markers
+ * included. The names go in batches, since Windows limits the length of a command line.
+ */
+async function stageAllBut(git: AsyncGit, left: ReadonlySet<string>): Promise<void> {
+  const kept = await keptSubmodules(git)
+  const paths = (await git.statusEntries())
+    .filter((e) => e.y !== ' ' && !left.has(e.path) && !kept.includes(e.path))
+    .map((e) => `:(literal)${e.path}`)
+  for (let i = 0; i < paths.length; i += 100) await git.add(paths.slice(i, i + 100))
 }
 
 /** Paths that differ between two {@link dirtyFiles} or {@link submoduleCommits} snapshots. */
@@ -1471,14 +1617,16 @@ function touchedSince(before: Map<string, string>, after: Map<string, string>): 
  * or left a submodule at another commit, conflict markers or `git diff --check` errors behind.
  */
 async function tryRepair(
-  git: Git,
+  git: AsyncGit,
   repair: Repair,
   req: RepairRequest,
-): Promise<{ ok: true; note: string } | { ok: false; reason: string }> {
-  const headBefore = git.resolveRef('HEAD')
-  const refsBefore = refNames(git)
-  const dirtyBefore = dirtyFiles(git, req.worktree)
-  const submodulesBefore = submoduleCommits(git, req.worktree)
+): Promise<
+  { ok: true; note: string; session?: string | undefined } | { ok: false; reason: string }
+> {
+  const headBefore = await git.resolveRef('HEAD')
+  const refsBefore = await refNames(git)
+  const dirtyBefore = await dirtyFiles(git, req.worktree)
+  const submodulesBefore = await submoduleCommits(git, req.worktree)
   // What a rejected repair's own git commands recorded in a clone's cache is cleared with the
   // PR's failure (`RerereCache.clear`).
   let res: RepairResult
@@ -1494,60 +1642,137 @@ async function tryRepair(
     }
   }
 
-  const headAfter = git.resolveRef('HEAD')
+  const headAfter = await git.resolveRef('HEAD')
   if (headAfter !== headBefore) {
     return rejected(`moved HEAD from ${headBefore ?? 'nothing'} to ${headAfter ?? 'nothing'}`)
   }
-  const created = [...refNames(git)].filter((r) => !refsBefore.has(r))
+  const created = [...(await refNames(git))].filter((r) => !refsBefore.has(r))
   if (created.length > 0) return rejected(`created refs: ${created.join(', ')}`)
   if (!res.ok) return rejected('gave up')
-  const moved = touchedSince(submodulesBefore, submoduleCommits(git, req.worktree))
+  const moved = touchedSince(submodulesBefore, await submoduleCommits(git, req.worktree))
   if (moved.length > 0) {
     return rejected(`changed the submodule ${moved.join(', ')}, which has to be settled by hand`)
   }
   // Only what the repair wrote. Output from a rebuild that ran earlier is not its fault.
   const touched = [
-    ...new Set([...req.paths, ...touchedSince(dirtyBefore, dirtyFiles(git, req.worktree))]),
+    ...new Set([...req.paths, ...touchedSince(dirtyBefore, await dirtyFiles(git, req.worktree))]),
   ]
-  if (touched.length === 0) return { ok: true, note: res.note }
+  if (touched.length === 0) return { ok: true, note: res.note, session: res.session }
   // A file that already had marker-like lines at HEAD (a fixture, a doc) is
   // not a conflict the repair left behind. Only a `conflict` repair is
   // responsible for such files. HEAD is the commit before the repair (checked
   // unmoved above).
   // Markers as long as each file's `conflict-marker-size` asks for.
-  const sizes = markerSizes(git, touched)
-  const markedAtHead = (p: string): boolean => {
-    const content = git.showAtRev('HEAD', p)
+  const sizes = await markerSizes(git, touched)
+  const markedAtHead = async (p: string): Promise<boolean> => {
+    const content = await git.showAtRev('HEAD', p)
     return content !== null && conflictMarker(sizes.get(p)).test(content)
   }
-  const marked = touched.filter(
-    (p) =>
-      hasConflictMarkers(join(req.worktree, p), sizes.get(p)) &&
-      (req.kind === 'conflict' || !markedAtHead(p)),
-  )
+  const marked: string[] = []
+  for (const p of touched) {
+    if (!hasConflictMarkers(join(req.worktree, p), sizes.get(p))) continue
+    if (req.kind === 'conflict' || !(await markedAtHead(p))) marked.push(p)
+  }
   if (marked.length > 0) return rejected(`left conflict markers in ${marked.join(', ')}`)
   // Intent-to-add puts new files in `git diff`, so `--check` sees them too.
-  const untracked = git.lsFiles({ others: true, excludeStandard: true, paths: touched })
-  if (untracked.length > 0) git.add(untracked, { intentToAdd: true })
-  const check = git.diffCheck({ paths: touched })
+  const untracked = await git.lsFiles({ others: true, excludeStandard: true, paths: touched })
+  if (untracked.length > 0) await git.add(untracked, { intentToAdd: true })
+  const check = await git.diffCheck({ paths: touched })
   if (!check.ok) return rejected(`left \`git diff --check\` errors: ${firstLine(check.output)}`)
-  return { ok: true, note: res.note }
+  return { ok: true, note: res.note, session: res.session }
+}
+
+/**
+ * Put the message of the commit a rebase stopped at back to the commit's own. git wrote it before
+ * the session's `commit.cleanup` applied, so its list of conflicts has no scissors line above it,
+ * and a recent git (2.56, not 2.43) would keep the list in the commit. Later stops are the
+ * session's. It goes in the file `rebase --continue` reads and in the one `git commit` does, and
+ * git writes both, so that a message that is not valid UTF-8 is not decoded on the way.
+ */
+async function restoreMessage(git: AsyncGit, worktree: string): Promise<void> {
+  const encoding = (await git.configGet('i18n.commitEncoding')) ?? 'UTF-8'
+  for (const name of ['rebase-merge/message', 'MERGE_MSG']) {
+    const file = resolve(worktree, await git.gitPath(name))
+    const how = ['--no-show-signature', `--encoding=${encoding}`, '--format=format:%B']
+    await git.rawChecked(['log', '-1', ...how, `--output=${file}`, 'REBASE_HEAD'])
+  }
+}
+
+/**
+ * Give the rebase stopped in `req.worktree` to one repair, which finishes it with git, and accept
+ * the history it leaves only when `checkHandoff` does. `env` is its git environment
+ * (`integrationEnv` with {@link HANDOFF_SESSION}): hooks off, and rerere as for any other stop.
+ */
+async function handOver(
+  git: AsyncGit,
+  repair: Repair,
+  req: RepairRequest,
+  maxStops: number,
+  env: Record<string, string>,
+): Promise<{ ok: true; note: string; stops: number } | { ok: false; reason: string }> {
+  let plan: Awaited<ReturnType<typeof planHandoff>>
+  try {
+    plan = await planHandoff(git, req.worktree, scratchBranch(req.worktree))
+    if (!('problem' in plan)) await restoreMessage(git, req.worktree)
+  } catch (e) {
+    return { ok: false, reason: `the rebase cannot be handed over: ${errorLine(e)}` }
+  }
+  if ('problem' in plan) {
+    return { ok: false, reason: `the rebase cannot be handed over: ${plan.problem}` }
+  }
+  let res: RepairResult
+  try {
+    res = await repair({ ...req, handoff: { maxStops, env: { ...env, GIT_EDITOR: 'true' } } })
+  } catch (e) {
+    return { ok: false, reason: `handoff threw: ${errorLine(e)}` }
+  }
+  const said = res.note === '' ? '' : ` — ${res.note}`
+  if (!res.ok) return { ok: false, reason: `handoff gave up${said}` }
+  let check: Awaited<ReturnType<typeof checkHandoff>>
+  try {
+    // What will be pushed is what is checked and verified, not what the session left beside it.
+    if (!(await git.repoState()).rebasing) {
+      await git.resetHard('HEAD')
+      await git.clean({ directories: true, nested: true })
+    }
+    check = await checkHandoff(git, plan, maxStops, async (rev, paths) => {
+      const sizes = await markerSizes(git, paths)
+      const marked: string[] = []
+      for (const p of paths) {
+        const content = await git.showAtRev(rev, p)
+        if (content !== null && conflictMarker(sizes.get(p)).test(content)) marked.push(p)
+      }
+      return marked
+    })
+  } catch (e) {
+    return { ok: false, reason: `handoff could not be checked: ${errorLine(e)}` }
+  }
+  if (!check.ok) return { ok: false, reason: `handoff ${check.why}${said}` }
+  const beside =
+    check.beside.length === 0
+      ? ''
+      : `also changed in the conflicted commits, outside their conflicts: ${check.beside.join(', ')}`
+  return {
+    ok: true,
+    note: [res.note, beside].filter((s) => s !== '').join('; '),
+    stops: check.stops,
+  }
 }
 
 /**
  * Commit what a `verify-failed` repair changed, on top of the update. `env` is the run's
  * `integrationEnv`, so outside a clone this commit, like the others, runs with rerere off.
  */
-function commitRepair(
-  git: Git,
+async function commitRepair(
+  git: AsyncGit,
   target: UpdateTarget,
   note: string,
   env: Record<string, string>,
-): void {
-  stageAll(git)
+): Promise<void> {
+  await stageAll(git)
   // A repair that changed nothing (for a flaky check, say) still gets its re-run.
-  if (git.diffNameOnly({ cached: true }).length === 0) return
-  git.commit({
+  if ((await git.diffNameOnly({ cached: true })).length === 0) return
+  await git.commit({
     message: `Fix verify after updating ${target.head} onto ${target.base}`,
     body: note === '' ? 'Changes made by the pr-update repair.' : note,
     noVerify: true,
@@ -1585,8 +1810,8 @@ export function describeOutcome(o: UpdateOutcome): string {
  * (`ManagedClones.provide`).
  * - `added` lets the lock go once the run worktree is recorded in the clone, so the lock covers
  *   the survey's fetch, the removal of a killed run's worktree and `worktree add`. With no
- *   targets, or when the worktree cannot be set up, there is no worktree, and it is called at
- *   once.
+ *   targets, after a signal, or when the worktree cannot be set up, there is no worktree, and it
+ *   is called at once.
  * - `keeping` takes it back to keep a failed PR's run worktree, `worktree`, where it is and add
  *   the run a new one (`ManagedClones.keeping`); false, with nothing done, when it cannot be had.
  * - `removing` takes it back to remove the run worktree `worktree` and its scratch branch, and
@@ -1618,6 +1843,9 @@ function nextRunRoot(root: string): string {
   return join(dir, `${process.pid}.${at}`)
 }
 
+/** Why a PR was not tried once the host was signalled. */
+const stoppedBy = (signal: NodeJS.Signals): string => `the run was stopped by ${signal}`
+
 /**
  * Update a list of PRs in one temporary worktree.
  *
@@ -1644,6 +1872,14 @@ export async function updateAll(
      * as a dead run's, which a concurrent `updateAll` in this repository can remove.
      */
     worktreeRoot: string
+    /**
+     * The client the run's git steps are awaited on: `worktree add` and everything inside the
+     * worktree, the push included. Bind it to the repository `git` is bound to, with the same
+     * environment. Absent, they run on `git`, and each one blocks the event loop. `git` does the
+     * rest either way: keeping a failed PR's worktree, and removing worktrees and scratch
+     * branches, which run under a clone's lock ({@link CloneLock}).
+     */
+    gitAsync?: AsyncGit | undefined
     onResult?: (r: UpdateResult) => void
     /**
      * Receives each PR left alone because another run holds its branch's lease, or, under
@@ -1685,6 +1921,15 @@ export async function updateAll(
     opts.lock?.added()
     return results
   }
+  // The host was signalled before this repository's turn: no worktree either, since adding one
+  // would use up the little time the runs under way have to clean up.
+  const signalled = forwardedSignal()
+  if (signalled !== undefined) {
+    opts.lock?.added()
+    const reason = `not updated: ${stoppedBy(signalled)}`
+    for (const { repo, number, head } of targets) opts.onSkip?.({ repo, number, head, reason })
+    return results
+  }
 
   const records = opts.records ?? PRUNE_ALL
   const start = trackingRef(settings.remote, targets[0]!.base)
@@ -1693,8 +1938,14 @@ export async function updateAll(
     // The folders above the worktree are made here, not by git, which would make them under the
     // umask: a prune refuses a folder someone else can write to.
     mkdirSync(dirname(opts.worktreeRoot), { recursive: true, mode: FOLDER_MODE })
-    git.worktreeAdd(opts.worktreeRoot, { detach: true, startPoint: start })
+    // Held before the add, which is awaited: until git is done the tree is this run's already.
+    holdRunTree(opts.worktreeRoot)
+    await (opts.gitAsync ?? awaited(git)).worktreeAdd(opts.worktreeRoot, {
+      detach: true,
+      startPoint: start,
+    })
   } catch (e) {
+    letGoRunTree(opts.worktreeRoot)
     // This repository has no run worktree (a base ref that is not there, say), so none of its
     // PRs can be tried. Each fails with the reason, and the caller goes on to its next
     // repository: one stuck repository must not end the run. The failure says nothing about the
@@ -1711,10 +1962,13 @@ export async function updateAll(
     }
     return results
   }
+  // Again now that the folder is there, so it is held by its real path too.
   holdRunTree(opts.worktreeRoot)
   // The run's worktree now: a new one after each PR kept in the one before.
   let root = opts.worktreeRoot
-  let wt = git.at(root)
+  // The steps inside the worktree are awaited; `git` itself makes, keeps and removes worktrees.
+  const steps = opts.gitAsync ?? awaited(git)
+  let wt = steps.at(root)
   // Whether `root` is still the run's to remove: a kept tree is not, once its keep succeeded.
   let ownsRoot = true
   // Set when the run stops early, to why: the rest of the PRs are not attempted.
@@ -1730,7 +1984,7 @@ export async function updateAll(
       for (const planned of targets) {
         // The host was signalled and is stopping: update no further PR.
         const signal = forwardedSignal()
-        if (signal !== undefined) stopped ??= `the run was stopped by ${signal}`
+        if (signal !== undefined) stopped ??= stoppedBy(signal)
         if (stopped !== undefined) {
           opts.onSkip?.({
             repo: planned.repo,
@@ -1817,7 +2071,7 @@ export async function updateAll(
               return
             }
             root = next
-            wt = git.at(root)
+            wt = steps.at(root)
             ownsRoot = true
           }
           if (opts.lock === undefined) keep()

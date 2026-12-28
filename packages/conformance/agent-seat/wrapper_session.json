@@ -433,6 +433,41 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "the name is passed on",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "binary": "claude",
+              "prompt": "fix the bug",
+              "title": "fix it",
+              "sessionId": "pr 7",
+              "focus": false,
+              "name": "PR-7"
+            }
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "conversationId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it",
+                "name": "PR-7",
+                "sessionId": "pr 7",
+                "focus": false
+              }
+            ]
+          }
         }
       ]
     }

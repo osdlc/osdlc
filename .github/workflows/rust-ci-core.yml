@@ -23,7 +23,8 @@
 # come from a checkout of this file's own repository and commit
 # (job.workflow_repository, job.workflow_sha), so a caller that pins the
 # workflow to a SHA pins them too. A `uses:` cannot take an expression, hence
-# the checkout. No job needs a secret.
+# the checkout. cargo-nextest comes from that checkout's mise.toml, so a caller
+# needs no mise.toml of its own. No job needs a secret.
 #
 # Every action is pinned to a commit SHA; the comment names its release.
 name: rust-ci-core
@@ -52,7 +53,7 @@ on:
         type: string
         default: ""
       os:
-        description: Runner labels, space separated. Default the variable RUST_CI_OS, else `ubuntu-latest macos-latest`.
+        description: Runner labels, space separated; not Windows on ARM, which mise.lock lacks. Default the variable RUST_CI_OS, else `ubuntu-latest macos-latest`.
         type: string
         default: ""
       windows:
@@ -259,6 +260,9 @@ jobs:
           ref: ${{ job.workflow_sha || github.sha }}
           path: .rust-ci-tools
           sparse-checkout: |
+            /mise.toml
+            /mise.lock
+            /.github/actions/mise-tools/
             /.github/actions/rust-toolchain/
             /.github/actions/rust-build-cache/
           sparse-checkout-cone-mode: false
@@ -318,9 +322,10 @@ jobs:
           cargo clippy $PACKAGES --all-targets $LOCKED $ARGS -- -D warnings
 
       - if: needs.settings.outputs.test-runner == 'nextest'
-        uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        uses: ./.rust-ci-tools/.github/actions/mise-tools
         with:
-          tool: cargo-nextest@0.9
+          tools: cargo-nextest
+          directory: .rust-ci-tools
 
       # --no-fail-fast: run every test binary, so one failure does not hide
       # the next.

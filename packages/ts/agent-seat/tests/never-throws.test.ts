@@ -84,6 +84,8 @@ const PARTS = {
   capture: [(h: Host, q: Query) => h.capture!(q), null],
   close: [(h: Host, q: Query) => h.close!(q), false],
   interrupt: [(h: Host, q: Query) => h.interrupt!(q), false],
+  retitle: [(h: Host, q: Query) => h.retitle!(q, 'step 2'), false],
+  progress: [(h: Host, q: Query) => h.progress!(q, { fraction: 0.5 }), false],
 } as const
 
 describe('a runner that throws', () => {

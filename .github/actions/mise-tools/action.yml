@@ -1,0 +1,65 @@
+# Installs tools at the versions this repository's mise.toml and mise.lock
+# pin, and puts them on the PATH of every later step.
+#
+# A workflow names the tools and never a version. The version of mise itself
+# is here, once. With a lockfile, mise-action installs with `--locked`, so a
+# tool the lockfile lacks fails the step.
+#
+# Rust is not installed here: rust-toolchain does that, from
+# packages/rust/rust-toolchain.toml.
+#
+# A workflow other repositories call checks this repository out into a folder
+# and passes it as `directory`. MISE_CEILING_PATHS then keeps mise from also
+# reading the caller's own mise.toml, one folder up.
+#
+# Every action is pinned to a commit SHA; the comment names its release.
+name: mise-tools
+description: Install tools at the versions mise.toml and mise.lock pin.
+
+inputs:
+  tools:
+    description: Space-separated tools, as mise.toml names them, for example "node pnpm".
+    required: true
+  directory:
+    description: The folder that holds mise.toml and mise.lock, from the repository root.
+    required: false
+    default: '.'
+  cache:
+    description: true or false, keep the installed tools in the Actions cache.
+    required: false
+    default: 'true'
+  pnpm-cache:
+    description: true or false, keep pnpm's store in the Actions cache. Needs pnpm on the PATH or in `tools`.
+    required: false
+    default: 'false'
+  lockfiles:
+    description: The lockfiles the pnpm store cache is keyed on, one per line.
+    required: false
+    default: pnpm-lock.yaml
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      env:
+        MISE_CEILING_PATHS: ${{ inputs.directory != '.' && github.workspace || '' }}
+      with:
+        version: 2026.12.18
+        install_args: ${{ inputs.tools }}
+        working_directory: ${{ inputs.directory }}
+        cache: ${{ inputs.cache }}
+        # The tools' own folders go on the PATH, not mise's shims: a shim
+        # picks its version from the folder it runs in.
+        add_shims_to_path: false
+
+    - name: Find pnpm's store
+      id: pnpm
+      if: inputs.pnpm-cache == 'true'
+      shell: bash
+      run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.pnpm-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(inputs.lockfiles) }}

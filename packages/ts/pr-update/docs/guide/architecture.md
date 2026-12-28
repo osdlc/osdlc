@@ -129,6 +129,15 @@ the commit a submodule is at, leave conflict markers, or leave whitespace errors
 (`tryRepair`, `update/execute.ts`). When a conflict is in a submodule, no
 resolver and no repair runs: that PR is a `conflict` for a person.
 
+At a rebase stop a repair can also be asked to keep one agent session for the
+PR (`repair.session: resume`: the executor makes one id per rebase, and
+`agentRepair` maps it to the id the agent names), or to finish the rebase
+itself (`on_rebase_conflict: handoff`). A handed-over rebase is judged by its
+history alone, in `update/handoff.ts`: `planHandoff` reads what git was about to
+replay before the agent starts, and `checkHandoff` replays each commit with
+`git merge-tree` afterwards. A session that is not resumed is kept off disk
+where the agent allows it (`session: { persist: false }`).
+
 git's rerere is used only in a managed clone, where pr-update owns
 `rr-cache/`, and only within one run. In `--apply` there, unless
 `pr_update.rerere` is false, the rebase, the merge and their `--continue`,
@@ -196,15 +205,14 @@ lists it on a scratch branch (`keptTrees` and `listedOnScratch`,
 its scratch branch and any other `pr-update/` branch it is on (`runBranches`,
 `prune.ts:427-430`), so a keep that stopped before its record leaves nothing.
 pr-update reads no worktree locks but one: a worktree is removed with one
-`git worktree remove --force` (`removeWorktree`,
-`update/registrations.ts:123-138`), and when git refuses (a locked one, say),
-that is a failure, reported, and the clone stays (`prune.ts:1062-1066`). The
+`git worktree remove --force` (`removeWorktree` in
+`update/registrations.ts`), and when git refuses (a locked one, say),
+that is a failure, reported, and the clone stays (`pruneClone` in `prune.ts`). The
 one exception is git's own: a killed `git worktree add` leaves its worktree
 locked with the reason `initializing`, and a run worktree whose run is over,
-whose `locked` file says exactly that, is unlocked and removed (`addLeftLock`,
-`update/registrations.ts:105-115`). A dry
-run cannot know git will refuse, so it reports such a tree as one it would
-remove. A machine file that cannot be read or is not valid removes no clone for
+whose `locked` file says exactly that, is unlocked and removed (`addLeftLock` in
+`update/registrations.ts`). A dry run reads the lock from git's list and
+reports the same failure (`lockedProblem`). A machine file that cannot be read or is not valid removes no clone for
 its age. Anything that cannot be read stays and is reported. `--dry-run`
 decides the same way and reads the clone's lock as a claim would, without
 taking it. The automatic prune at the end of `update --apply` is
@@ -255,7 +263,7 @@ A project root whose remote names no host is filed under `github.com`.
 Lines at `252ee8725` (S16), against `main` at `88112cb4`, which
 does not have the clone-cache work. In total `src/` went from 6,583 lines to
 13,542. Files not listed (`detect.ts`, `devlink.ts`, `real-path.ts`,
-`repair/names.ts`, `update/confirm.ts`, `version.generated.ts`) are small
+`repair/names.ts`, `signal-exit.ts`, `update/confirm.ts`, `version.generated.ts`) are small
 helpers.
 
 | Area | File | Lines (on `main`) | Job |
@@ -274,6 +282,12 @@ helpers.
 | Targets | `locate.ts`, `trust.ts`, `machine.ts` | 327 (new), 202 (127), 170 (new) | finding a checkout and checking its folders and port, trust gates, the machine file and directories |
 | Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,280, 309, 45 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
 | Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,190, 226, 210, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |
+
+`updateRun` runs `updateAll` for up to `jobs` repositories at once, in one process. The steps on a
+PR are awaited: git through `UpdateEnv.gitAsync` (`targetAsyncGit`), verbs through a `runVerb`
+that may return a promise. The survey, `settleKept`, the attempt store, the lease and everything
+done under a clone's lock through a callback (`CloneLock`) are synchronous, so none of them is
+interleaved with another repository's.
 
 The largest functions are `pruneMirror` (473 lines), `managedClones` (423),
 `updateRun` (297), `updateCommand` (253) and `surveyWithTargets` (214). There
@@ -307,8 +321,9 @@ kept.
    argument (`bin.ts:19`). With a leading flag, such as `--output json update`,
    an agent started by the run got no forwarded Ctrl-C. Now `bin.ts` looks for
    the command word past the global flags (`commandWord`, `cli.ts`).
-4. What the automatic prune removes appears only as notes
-   (`commands.ts:382-394`). It is in neither the JSON output nor `--report`.
+4. Fixed. What the automatic prune removed appeared only as notes, in neither
+   the JSON output nor `--report`. Now both hold it under `pruned`
+   (`pruneAfterRun`, `commands.ts`).
 5. Fixed (`67b86c6ab`). There were two answers to "is this run alive?": the
    executor checked the pid alone (`isAlive`, `update/execute.ts:1755-1763`
    before the fix) for a killed run's scratch worktree; prune, kept trees and
@@ -406,9 +421,9 @@ kept.
     lock, and by the next holder when it takes the lock, so it reaches no later
     run, even when the run was killed. rerere is off outside a clone, so an agent in the project root or a
     located checkout writes there to no effect on pr-update.
-24. A dead run worktree git will not remove (a locked one) whose folder is
-    missing shows up only in its clone's failure, not as an entry of its own
-    (`prune.ts:1062-1066`). The kept-tree and person's-work cases this item
+24. Fixed. A dead run worktree git will not remove (a locked one) whose folder
+    is missing showed up only in its clone's failure. Now it has an entry of its
+    own under `failed`, and its clone is left with it (`pruneClone`, `prune.ts`). The kept-tree and person's-work cases this item
     also named (a kept tree whose folder is missing, a clone's branch, stash
     or notes) are moot under the ownership contract: they no longer keep a
     clone.
@@ -481,7 +496,8 @@ kept.
     `initializing` (one newline at most) is unlocked and removed
     (`addLeftLock` and `removeWorktree`, `update/registrations.ts:105-138`);
     any other lock is still refused and reported.
-34. A dry run cannot tell that git will refuse a removal (a locked worktree),
-    so `mirror prune --dry-run` lists such a tree, and its clone, as ones it
-    would remove, and the real prune then reports a failure
-    (`prune.ts:32-35`).
+34. Fixed. A dry run could not tell that git will refuse a removal (a locked
+    worktree), so `mirror prune --dry-run` listed such a tree, and its clone, as
+    ones it would remove, and the real prune then reported a failure. Now it
+    reads the lock from git's list and reports the same failure
+    (`lockedProblem`, `update/registrations.ts`).

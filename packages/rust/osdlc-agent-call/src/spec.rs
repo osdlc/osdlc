@@ -147,6 +147,23 @@ pub struct PermissionSpec {
     /// other adapters note it as dropped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<String>>,
+    /// Hold a [`ReadOnly`](PermissionMode::ReadOnly) call to a locked-down
+    /// posture, for an agent that judges text or a repository you do not
+    /// trust. The agent has only the tools that read files, and reads only the
+    /// working directory and `context.dirs`. No user, project or local
+    /// settings, hooks, MCP servers, plugins, skills or instruction files are
+    /// loaded, and a call that would ask is denied.
+    ///
+    /// It is a security boundary, so it is never approximated. Planning fails
+    /// with [`PlanError::LockedRefused`](crate::PlanError::LockedRefused) for
+    /// an agent that cannot express it (only claude can), without mode
+    /// `read-only`, and for a field that would loosen it: `allow_tools`, a
+    /// `tools` entry other than `Read`, `Grep` and `Glob`, `mcp.servers`,
+    /// `plugins`, `session.resume`, `session.continue_last` and `extra_args`.
+    /// It also fails for a `context.files` entry outside `cwd` and
+    /// `context.dirs`, which the agent could not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<bool>,
 }
 
 /// What the agent should know about beyond the prompt.
@@ -265,6 +282,8 @@ pub enum InheritEnv {
     All,
     /// Only the named ones. It does not add the basics a CLI needs, so put
     /// [`BASELINE_ENV`](crate::BASELINE_ENV) in it and add the agent's own key.
+    /// An entry that ends in `*` keeps every name that starts with what comes
+    /// before it: `LC_*` keeps `LC_ALL` and `LC_TIME`.
     Only(Vec<String>),
 }
 
@@ -365,8 +384,9 @@ pub struct AgentCallSpec {
     /// with `spawn-failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit_env: Option<InheritEnv>,
-    /// Names the agent process must not inherit, such as `GH_TOKEN`. An
-    /// explicit `env` value can set a removed name again.
+    /// Names the agent process must not inherit, such as `GH_TOKEN`. An entry
+    /// that ends in `*` is a prefix, as in [`InheritEnv::Only`]. An explicit
+    /// `env` value can set a removed name again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unset_env: Option<Vec<String>>,
     /// Kill the process after this many milliseconds (SIGTERM, then SIGKILL
@@ -424,6 +444,10 @@ impl AgentCallSpec {
 
     pub(crate) fn tool_set(&self) -> Option<&[String]> {
         self.permissions.as_ref().and_then(|p| p.tools.as_deref())
+    }
+
+    pub(crate) fn locked(&self) -> bool {
+        self.permissions.as_ref().and_then(|p| p.locked) == Some(true)
     }
 
     pub(crate) fn files(&self) -> &[String] {

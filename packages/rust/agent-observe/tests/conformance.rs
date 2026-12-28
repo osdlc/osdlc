@@ -12,9 +12,6 @@
 //! compared byte for byte. Other results are compared as JSON values: object
 //! keys in any order, numbers by value.
 //!
-//! Redactor cases that the TypeScript package's secret rule set (secretlint)
-//! decides are skipped here: this crate ships no rule set yet.
-//!
 //! An integration test, not a unit test, so it uses only the public API.
 
 use std::cell::{Cell, RefCell};
@@ -153,6 +150,7 @@ const SECTIONS: &[(&str, &[&str], &[&str])] = &[
         &["env", "envNames", "extraPatterns", "lint"],
     ),
     ("redactor_create", &["extraPatterns"], &[]),
+    ("secret_rules", &["dotted"], &[]),
     ("reduce_events", &["vocabulary", "text"], &[]),
     (
         "resolve_lineage",
@@ -698,11 +696,11 @@ fn redactor(input: &Map<String, Value>) -> Redactor {
         let pattern = object(pattern);
         opts = opts.extra_pattern(text(&pattern, "id"), text(&pattern, "regex"));
     }
-    match get(input, "lint") {
-        Value::String(s) if s == "throw" => {
+    match input.get("lint") {
+        Some(Value::String(s)) if s == "throw" => {
             opts = opts.secret_rules(|_: &str| Err("the rule set failed".into()));
         }
-        Value::Array(ranges) => {
+        Some(Value::Array(ranges)) => {
             let ranges: Vec<RedactionRange> = ranges
                 .iter()
                 .map(|r| {
@@ -712,8 +710,8 @@ fn redactor(input: &Map<String, Value>) -> Redactor {
                 .collect();
             opts = opts.secret_rules(move |_: &str| Ok(ranges.clone()));
         }
-        // Absent or null: no rule set, which is all this crate has.
-        _ => {}
+        Some(_) => opts = opts.secret_rules(|_: &str| Ok(Vec::new())),
+        None => {}
     }
     Redactor::new(opts).expect("a redactor")
 }
@@ -1074,6 +1072,11 @@ fn run(section: &str, input: &Map<String, Value>) -> Outcome {
             json!({ "parent": parent })
         }
         "redact" => to(&redactor(input).redact(&text(input, "text"))),
+        "secret_rules" => {
+            let text: String = text(input, "dotted").replace('\u{b7}', "");
+            let opts = RedactorOptions::default().env(env(&json!({})));
+            to(&Redactor::new(opts).expect("a redactor").redact(&text))
+        }
         "redact_json" => to(&redactor(input).redact_json(get(input, "value"))),
         "redacted_line" => {
             let redactor = redactor(input);

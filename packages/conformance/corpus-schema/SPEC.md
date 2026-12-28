@@ -192,12 +192,13 @@ the records do not go unchecked in silence.
 ### Records
 
 - Every `.md`, `.yaml` and `.json` file under a type folder, at any depth, is a record of that type,
-  except the files a record folder owns (see Record folders) and the files in a narrative folder.
+  except the files a record folder owns (see Record folders), the files in a narrative folder and
+  those in a folder with no record (see Other files).
   Other files there are narrative, such as attachments.
 - A folder in a type folder, at any depth, whose name starts with `_`, such as `_attachments/`, is a
-  narrative folder. Every file under it is narrative. This tells it apart from the two other kinds
-  of folder in a type folder: a record folder holds its record file, and a plain folder holds
-  records.
+  narrative folder. Every file under it is narrative. This tells it apart from the other kinds
+  of folder in a type folder: a record folder holds its record file, a plain folder holds
+  records, and a folder with no record holds only the files its type allows there (see Other files).
 - A record's type comes from its folder. A record carries no type field.
 - A record's data MUST be a mapping. A `.md` record with no frontmatter has empty data. Its body MAY
   be empty.
@@ -230,7 +231,7 @@ a method that the record describes.
   allow still makes a record folder, and the file is an error (see Formats).
 - Every other file under a record folder, at any depth, belongs to the record. It is not a record
   itself, so it is not checked against the schema and its id is not checked. Validation ignores it,
-  as it ignores narrative.
+  as it ignores narrative, unless the type's `x-files` says otherwise (see Other files).
 - Links from the record file to its own files resolve, as any relative link does:
   `[the counts](results/counts.csv)`. Links into another record's folder resolve too:
   `[the list](../Pilot/harnesses.csv)`. An `x-ref` links to the record file, not to the folder.
@@ -242,7 +243,7 @@ a method that the record describes.
 - The id rules apply across both shapes: `methods/Survey/Survey.md` and `methods/survey.md`
   collide.
 - A folder inside a type folder with no record file is not a record folder. Unless its name starts
-  with `_`, it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the
+  with `_` or it is a folder with no record (see Other files), it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the
   type.
 
 This is the shape osdlc calls a [bundle](../../../docs/terms/corpus.md#not-to-be-confused-with): a note's folder holding `<name>/<name>.md` and the files
@@ -252,13 +253,17 @@ keep working.
 ### Other files
 
 A type can say which files its folder may hold besides its records. `x-files` at the root of a
-schema lists them by pattern, in two lists:
+schema lists them by pattern, in three lists:
 
 ```yaml
 # _schema/methods/methods.schema.yaml
 x-files:
   type: ["README.md", "*.png"]
-  record: ["*.sql", "*.py", "results/*.csv"]
+  record:
+    - "*.sql"
+    - "results/*.csv"
+    - { files: "run-{n}.md", schema: { $ref: "#/$defs/run" } }
+  no-record: ["failure.md", "index.md"]
 ```
 
 - The other files of a type are every file under its type folder that is not a record. The files
@@ -266,33 +271,54 @@ x-files:
   record in a format the corpus does not allow, is not one of them.
 - `record` covers the files a record folder owns: every file under it, at any depth, but its
   record file.
-- `type` covers the rest: the files no record folder owns. These are the files in a narrative
-  folder, the type folder's own file of the `x-record-file` name, and every file whose extension
+- `no-record` covers the files of a folder with no record, at any depth.
+- `type` covers the rest: the files no record folder and no folder with no record owns. These are
+  the files in a narrative folder, the type folder's own file of the `x-record-file` name, and every file whose extension
   is not a record's, such as an image.
 - A list that is present allows only what it names. A file at that level MUST match one or more
   of its patterns. A file that matches none is an error at that file. An empty list allows no
   file.
-- A list that is absent allows any file at that level. With no `x-files`, both levels are free.
+- A `type` or `record` list that is absent allows any file at that level.
+- A **folder with no record** is a folder a record has not been written to yet, such as the one a
+  failed run leaves. It is a folder inside the type folder, at any depth, that is not narrative,
+  holds one or more files, sits in no record folder and holds none, and whose every file, at any
+  depth, matches the `no-record` list of every type up the type's chain that has one. Its files are not records. A folder inside it is part of
+  it. A folder with a file that does not match is a plain folder, so each file in it with a
+  record's extension is a record. With no
+  `no-record` list up the chain, no folder is one.
 - `x-files` only allows. It does not say that a file must exist.
 - A pattern is parts joined by `/`. In a part, `*` matches any run of characters and `?` matches
-  one character, and neither matches `/`. A part that is `**` matches any number of path parts,
-  none included. Every other character matches itself, with the same case: there are no
-  character classes, braces or escapes.
+  one character, and neither matches `/`. `{n}` matches a number, one or more of the digits `0`
+  to `9`: `item-{n}.md` matches `item-12.md` and not `item-draft.md`. A part that is `**` matches
+  any number of path parts, none included. Every other character matches itself, with the same
+  case, any other brace included: there are no character classes or escapes.
 - A pattern with no `/` matches a file's name, at any depth: `*.sql` matches `query.sql` and
   `old/query.sql`. A pattern with a `/`, and `**` alone, matches the file's whole path. For
   `record` the path starts at the record folder, so `results/*.csv` means the same in every
-  record. For `type` it starts at the type folder.
+  record. For `no-record` it starts at the folder with no record, and for `type` at the type folder.
+- An entry of a list is a pattern, or a mapping with the keys `files`, a pattern, and `schema`, a
+  JSON Schema that is a mapping. The data of a file that matches such an entry, read as a record's data is, MUST
+  validate against the schema of every such entry it matches. A `$ref` in the schema resolves
+  against the type's whole schema file, so `#/$defs/run` names a schema there. A file that matches
+  such an entry and is not a `.md`, `.yaml` or `.json` file is an error. The file is still not a
+  record: it has no id, its links are not checked, and `x-ref` in the entry's schema is an error.
 - A pattern MUST NOT be empty, start with `/`, hold `\`, hold an empty part, hold a part that is
   `.` or `..`, or hold `**` as part of a longer part. Such a pattern is an error, and so is a
-  value that is not a mapping, a key other than `type` and `record`, and a list that holds
-  anything but strings. A validator does not check the files of a level whose list has an error.
+  value that is not a mapping, a key other than `type`, `record` and `no-record`, a list that holds
+  anything but strings and mappings, and a mapping with no `files` or `schema` or with another
+  key. A validator does not check the files of a level whose list has an error. For `no-record` it
+  still leaves out of the records each folder that the list's other patterns accept. A `schema` that
+  is no valid JSON Schema is an error too, but the list still holds: only that schema goes
+  unchecked.
 - A file MUST be allowed by every type up the type's chain that has a list for its level, each
-  checked alone. So a child narrows: it cannot allow a file that a parent's list leaves out. A
-  type that `uses` a parent type takes the parent's lists.
+  checked alone, and pass the schemas each gives it. So within a level a child narrows: its list
+  cannot allow a file that a parent's list for that level leaves out. A type that `uses` a parent type takes the parent's lists. A
+  child MAY add a `no-record` list where no parent has one, and then the files of a folder it
+  accepts are at that level, no longer records or files of the `type` level.
 - `x-files` anywhere but the schema's root is an error.
 
 The patterns follow the path globs of [mdbase](https://github.com/mdbase-dev/mdbase-spec) v0.3.0
-(MIT), without its character classes, and add the rule for a pattern with no `/`.
+(MIT), without its character classes, and add `{n}` and the rule for a pattern with no `/`.
 
 ### Ids
 
@@ -993,7 +1019,8 @@ item later keeps every valid corpus valid.
   referenced corpus references.
 - **Reserved names, such as Windows device names.** Would keep ids that some file systems refuse
   out of a corpus.
-- **Stable error codes.** Would let tools match a problem without reading its message.
+- **Stable error codes.** Would let tools match a problem without reading its message. The
+  reference validator has codes of its own, which the spec does not fix yet.
 - **`move` and `rename` verbs** that rewrite every link to a record. Would let a record move
   without breaking links.
 - **Build targets,** such as JSON, Astro, Nuxt and Obsidian Bases views. Would turn a corpus into

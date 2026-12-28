@@ -39,7 +39,8 @@ It is not published.
 
 `pnpm run test:live` makes real, paid calls to whichever agent CLIs are
 installed and signed in. The live tests are skipped unless `AGENT_CALL_LIVE=1`
-is set, which that script does.
+is set, which that script does. `tests/live-locked.test.ts` runs with them and
+needs only claude installed: it calls no model.
 
 Other checks:
 

@@ -208,7 +208,7 @@ function knownAgentsSkillsDir(harness: string, fallback: string): string {
 
 /**
  * The location table. Entries are added as harnesses change.
- * For opencode, pi and Antigravity, `detect()` reads only the base folders and
+ * For opencode, pi, Antigravity and Grok Build, `detect()` reads only the base folders and
  * sign-in files; their other paths are listed here but not read yet.
  *
  * @experimental
@@ -478,6 +478,66 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
       p('skills', 'project', 'dir', '{project}/.agents/skills'),
       p('mcp', 'user', 'file', '~/.gemini/config/mcp_config.json'),
       p('mcp', 'project', 'file', '{project}/.agents/mcp_config.json'),
+    ],
+  },
+  grok: {
+    label: 'Grok Build',
+    binary: 'grok',
+    // Every subcommand `grok help` lists but `dashboard`, which opens the interactive screen.
+    process: {
+      names: ['grok'],
+      helperArgs: [
+        'agent',
+        'clone',
+        'completions',
+        'doctor',
+        'du',
+        'disk-usage',
+        'export',
+        'help',
+        'inspect',
+        'leader',
+        'login',
+        'logout',
+        'mcp',
+        'memory',
+        'models',
+        'plugin',
+        'sessions',
+        'setup',
+        'trace',
+        'update',
+        'usage',
+        'version',
+        'v',
+        'worker',
+        'worktree',
+        'wrap',
+      ],
+    },
+    appBundles: [],
+    currentEnv: ['GROK_SESSION_ID'],
+    weakEnv: [],
+    bases: {
+      config: { env: [{ name: 'GROK_HOME' }], default: '~/.grok' },
+    },
+    paths: [
+      p('config', 'user', 'file', '{config}/config.toml'),
+      p('config', 'project', 'file', '{project}/.grok/config.toml'),
+      p('mcp', 'user', 'file', '{config}/config.toml'),
+      p('mcp', 'project', 'file', '{project}/.grok/config.toml'),
+      p('hooks', 'project', 'dir', '{project}/.grok/hooks'),
+      p('skills', 'user', 'dir', '{config}/skills'),
+      p('skills', 'user', 'dir', '~/.claude/skills'),
+      p('skills', 'project', 'dir', '{project}/.grok/skills'),
+      p('skills', 'project', 'dir', '{project}/.agents/skills'),
+      p('skills', 'project', 'dir', '{project}/.claude/skills'),
+      p('instructions', 'user', 'dir', '{config}/rules'),
+      p('instructions', 'project', 'file', '{project}/AGENTS.md'),
+      p('instructions', 'project', 'file', '{project}/CLAUDE.md'),
+      p('instructions', 'project', 'dir', '{project}/.grok/rules'),
+      p('credentials', 'user', 'file', '{config}/auth.json'),
+      p('sessions', 'user', 'dir', '{config}/sessions'),
     ],
   },
 }

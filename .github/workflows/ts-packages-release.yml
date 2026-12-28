@@ -3,9 +3,11 @@
 # set it; and while changesets are pending it opens or updates the Version
 # Packages pull request. The pull request waits for the publish, so a version
 # set on the default branch reaches npm before the next Version Packages pull
-# request can replace it. The packages are TypeScript unless the caller sets
-# `ts-checks: false` and `package-globs`. Call it from the repository's own
-# `packages-publish.yml` on a push to the default branch, after that
+# request can replace it. With `test-os` set, it publishes only once the
+# packages' tests pass on those runners, on the commit being released; a push
+# with nothing to publish starts none of them. The packages are TypeScript
+# unless the caller sets `ts-checks: false` and `package-globs`. Call it from
+# the repository's own `packages-publish.yml` on a push to the default branch, after that
 # workflow's checks pass; packages/gh-actions/ts-packages/README.md shows how.
 # osdlc/osdlc's packages-publish.yml calls it too.
 #
@@ -65,6 +67,21 @@ on:
           Globs of the package folders, separated by spaces or newlines, such
           as `profiles/* corpora/*`, which the pack job checks are on npm.
           Empty means the `tsDir` of package-checks.json.
+        type: string
+        default: ''
+      test-os:
+        description: >-
+          JSON array of runner labels, e.g. `["macos-latest"]`, whose tests must
+          pass before a publish. They run ts-packages-ci.yml, and only when there
+          is a version to publish. Empty runs none.
+        type: string
+        default: ''
+      test-node:
+        description: The Node version those tests run on.
+        type: string
+        default: '24'
+      tooling-build:
+        description: The `tooling-build` those tests pass to ts-packages-ci.yml.
         type: string
         default: ''
     secrets:
@@ -269,6 +286,25 @@ jobs:
           fi
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
 
+  # The tests on `test-os`, for operating systems the caller's own checks leave
+  # out because their runners are scarce. They check every package. The publish
+  # waits as long as a runner takes. If a job here fails or is cancelled,
+  # nothing is published, and re-running it, or the next push, tries again.
+  platforms:
+    needs: select-mode
+    if: needs.select-mode.outputs.publish == 'true' && inputs.test-os != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ts-packages-ci.yml
+    with:
+      os: ${{ inputs.test-os }}
+      node: ${{ format('["{0}"]', inputs.test-node) }}
+      main-node: ${{ inputs.test-node }}
+      # The suites are checked by the caller's own CI; their bytes do not
+      # depend on the OS.
+      conformance: false
+      tooling-build: ${{ inputs.tooling-build }}
+
   pack:
     needs: select-mode
     if: needs.select-mode.outputs.publish == 'true'
@@ -369,8 +405,13 @@ jobs:
         with:
           publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
 
+  # `platforms` may be skipped only when the caller asked for no tests.
   publish:
-    needs: pack
+    needs: [pack, platforms]
+    if: >-
+      !cancelled() && needs.pack.result == 'success' &&
+      (needs.platforms.result == 'success' ||
+       (inputs.test-os == '' && needs.platforms.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

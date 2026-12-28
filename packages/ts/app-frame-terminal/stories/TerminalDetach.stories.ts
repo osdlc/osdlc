@@ -31,11 +31,11 @@ import {
   parseViewState,
 } from '@osdlc/app-frame/app/utils/detachedView'
 import { provideAccess } from '@osdlc/app-frame/app/composables/useAccess'
-import { parseWhen } from '@osdlc/app-frame/app/utils/when'
+import { keybindingEntries } from '@osdlc/app-frame/app/utils/keybindingRegistry'
 import { ALL_PERMISSIONS } from '@osdlc/app-frame/app/utils/access'
-import { matchChord } from '@osdlc/ui/app/utils/chords'
 import TerminalPanel from '../app/components/TerminalPanel.vue'
 import TerminalSettings from '../app/components/TerminalSettings.vue'
+import { terminalCommandPicker } from '../app/utils/pickTerminalCommand.ts'
 import { createWsTransport, type TerminalTransport } from '@osdlc/terminal-vue/core'
 import {
   TERMINAL_PANEL_ID,
@@ -116,18 +116,19 @@ function registerTerminal(
   })
   const host: TerminalFrameHost = {
     ...frame,
-    commands: () =>
-      resolveWindowCommands(
-        useContributions().commands,
-        {
-          id: 'main',
-          mode: 'workbench',
-        } as never,
-        { runtime: 'web', os: navigator.platform.includes('Mac') ? 'mac' : 'windows' },
-      ),
-    holds: (when, overrides) => parseWhen(when).evaluate((k) => overrides[k] ?? keys.get(k)),
+    pickCommand: terminalCommandPicker(
+      () =>
+        keybindingEntries(
+          resolveWindowCommands(
+            useContributions().commands,
+            { id: 'main', mode: 'workbench' } as never,
+            { runtime: 'web', os: mac ? 'mac' : 'windows' },
+          ),
+        ),
+      () => (mac ? 'mac' : 'windows'),
+      (key) => keys.get(key),
+    ),
     mac: () => mac,
-    matches: (e, chord) => matchChord(e, chord, mac ? 'mac' : 'windows', { allowEditable: true }),
     windowKey: () => windowKey,
   }
   registerModule(

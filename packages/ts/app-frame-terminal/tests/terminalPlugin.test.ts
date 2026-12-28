@@ -20,7 +20,9 @@ import { provideAccess, resetAccess, can } from '@osdlc/app-frame/app/composable
 import { registerSettings, useSettingsSections } from '@osdlc/app-frame/app/composables/useSettings'
 import { resolveWindowCommands } from '@osdlc/app-frame/app/composables/useShellWindow'
 import { useContextKeys } from '@osdlc/app-frame/app/composables/useContextKeys'
-import { parseWhen } from '@osdlc/app-frame/app/utils/when'
+import { useKeybindingRegistry } from '@osdlc/app-frame/app/composables/useKeybindings'
+import { pickPress } from '@osdlc/app-frame/app/utils/keybindingRegistry'
+import { isAppChord, matchChord, parseChord } from '@osdlc/ui/app/utils/chords'
 import { registerTabSource } from '@osdlc/app-frame/app/composables/useTabSources'
 import {
   createMemoryBackend,
@@ -67,8 +69,11 @@ beforeAll(async () => {
     useActivePanelRegion: () => ref(undefined),
     useViewHost: () => ({ canDetach: () => false, detach: () => {}, hiddenInstances: () => [] }),
     useContextMenu: () => ({ openFor: () => {} }),
-    parseWhen,
-    matchChord: () => false,
+    useKeybindingRegistry,
+    pickPress,
+    isAppChord,
+    matchChord,
+    parseChord,
     parseViewItem: () => undefined,
     publishShell,
     subscribeShell,
