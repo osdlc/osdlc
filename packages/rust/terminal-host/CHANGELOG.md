@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Changed
+
+- **Breaking:** the `http` feature takes `AccessContext` and `Grant` from
+  `web-access` 0.8. An app that uses both crates moves to 0.8 with this version.
+
 ## [0.4.0] - 2026-12-25
 
 ### Changed

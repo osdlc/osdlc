@@ -852,6 +852,7 @@ fn sharing(enabled: bool, admin: bool) -> WebAccessConfig {
         listen: Listen::Loopback,
         port: 0,
         admin,
+        admin_link: admin,
     }
 }
 
