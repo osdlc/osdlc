@@ -753,6 +753,15 @@ describe('settings changed in another window', () => {
     expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
   })
 
+  test('sharing is not turned on with an admin link turned on elsewhere', async () => {
+    const shown = status({ admin: true, adminLink: false })
+    const { el, calls } = await stale(shown, { ...shown, adminLink: true })
+    set(el, 'wa-toggle', true)
+    await settle()
+    expect(calls).toEqual([])
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
+  })
+
   test('sharing is not turned on for more interfaces than this window shows', async () => {
     const { el, calls } = await stale(status(), status({ listen: 'allInterfaces' }))
     set(el, 'wa-toggle', true)

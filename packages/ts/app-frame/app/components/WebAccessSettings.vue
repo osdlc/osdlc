@@ -143,6 +143,7 @@ function sameSettings(a: WebAccessStatus, b: WebAccessStatus): boolean {
   return (
     a.enabled === b.enabled &&
     a.admin === b.admin &&
+    a.adminLink === b.adminLink &&
     a.port === b.port &&
     sameListen(a.listen, b.listen)
   )
