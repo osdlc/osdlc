@@ -79,6 +79,7 @@ test('a time that is not valid is refused by name', () => {
   expect(() => nextSlot(spec, Number.NaN, 'UTC')).toThrow(
     new RangeError('after is not a valid time'),
   )
+  expect(() => prevSlot(spec, -8.64e15, 'UTC')).toThrow(new RangeError('now is not a valid time'))
   expect(() => prevSlot(spec, Infinity, 'UTC')).toThrow(new RangeError('now is not a valid time'))
 })
 

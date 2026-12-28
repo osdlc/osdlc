@@ -44,9 +44,13 @@ export function assertZone(tz: string | undefined): void {
   formatter(tz)
 }
 
-/** Throws a `RangeError` for a time that is not a number of milliseconds a `Date` can hold. */
+const EARLIEST = Date.UTC(1000, 0, 1)
+const LATEST = Date.UTC(10000, 0, 1)
+
+/** Throws a `RangeError` for a time that is not a number, or not in the years 1000 to 9999. */
 export function assertInstant(instant: number, what: string): void {
-  if (Number.isNaN(new Date(instant).getTime())) throw new RangeError(`${what} is not a valid time`)
+  if (!(instant >= EARLIEST && instant < LATEST))
+    throw new RangeError(`${what} is not a valid time`)
 }
 
 /** The wall-clock reading of `instant` in `tz`, as a naive time. */

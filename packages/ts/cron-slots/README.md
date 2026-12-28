@@ -73,7 +73,7 @@ runs on odd days that are Mondays. A range cannot run backwards: write `6-7` for
 - A time that repeats fires once when the hour field names one hour, as in `30 1 * * *`. Otherwise, as
   in `*/30 * * * *`, it fires both times, so the job keeps its pace.
 
-Zones are read to the minute, so slots before a zone took a whole-minute offset, mostly before 1972, can
+Times from the year 1000 to 9999 work; any other throws a `RangeError`. Zones are read to the minute, so slots before a zone took a whole-minute offset, mostly before 1972, can
 be off by some seconds.
 
 ## Exports
