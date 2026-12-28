@@ -237,7 +237,11 @@ export function prFromSubject(subject: string): number | null {
 }
 
 function gitText(git: Git, argv: string[]): string {
-  return git.rawChecked([...PINNED_CONFIG.flatMap((c) => ['-c', c]), ...argv]).stdout
+  return git.rawChecked([
+    '--literal-pathspecs',
+    ...PINNED_CONFIG.flatMap((c) => ['-c', c]),
+    ...argv,
+  ]).stdout
 }
 
 /** The pathspec for a home path; the repository root is `.` (the client runs at the top level). */
@@ -552,7 +556,8 @@ function firstParentLine(git: Git, defaultSha: string): FirstParentLine {
  */
 export function defaultBranchRef(git: Git, name?: string): string {
   const head = name === undefined ? git.symbolicRef('refs/remotes/origin/HEAD') : null
-  if (head !== null) return head.replace(/^refs\/remotes\//, '')
+  // It can outlive the branch it points at.
+  if (head !== null && git.resolveRef(head) !== null) return head.replace(/^refs\/remotes\//, '')
   const branch = name ?? 'main'
   return git.resolveRef(`refs/remotes/origin/${branch}`) !== null ? `origin/${branch}` : branch
 }
@@ -590,7 +595,10 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
   const ref = opts.ref ?? 'HEAD'
   const refSha = commitOf(git, ref)
   const defaultRef = defaultBranchRef(git, opts.defaultBranch)
-  const defaultSha = commitOf(git, defaultRef, 'default branch')
+  const defaultSha =
+    // The full name first: a tag may be called `origin/main` too.
+    git.resolveRef(`refs/remotes/${defaultRef}^{commit}`) ??
+    commitOf(git, defaultRef, 'default branch')
   const inPackage = (path: string): string | null =>
     pkg === '' ? path : path.startsWith(`${pkg}/`) ? path.slice(pkg.length + 1) : null
 
@@ -805,6 +813,8 @@ function inferHomes(
     const t = pair.to.split('/')
     let k = 0
     while (k < f.length && k < t.length && f[f.length - 1 - k] === t[t.length - 1 - k]) k++
+    // The whole old path is kept when a top-level directory moved down: `a/f.ts` → `x/a/f.ts`.
+    if (k === f.length && k > 1) k--
     if (k === 0 || k === f.length) {
       files.push(pair)
       continue

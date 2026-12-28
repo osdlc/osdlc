@@ -434,6 +434,40 @@ describe('package history: awkward names and clones', () => {
     expect(res.units.map((u) => u.pr)).toEqual([1, 2, 3])
   })
 
+  test('a package that moved down from the top level keeps its old directory', () => {
+    ax.commit('seed (#1)', {
+      'foo/package.json': '{ "exports": "./i.js" }\n',
+      'foo/i.js': BODY('i'),
+      'foo/gone.js': BODY('gone'),
+    })
+    rmSync(join(ax.dir, 'foo/gone.js'))
+    ax.commit('chore: drop gone (#2)')
+    mkdirSync(join(ax.dir, 'packages'))
+    ax.git.rawChecked(['mv', 'foo', 'packages/foo'])
+    ax.commit('refactor: move (#3)')
+    const res = history(ax, { packageDir: 'packages/foo' })
+    expect(res.homes.map((h) => [h.kind, h.paths])).toEqual([
+      ['dir', ['packages/foo']],
+      ['dir', ['foo']],
+    ])
+    expect(res.units.map((u) => u.pr)).toEqual([1, 2, 3])
+  })
+
+  test('a path that git would read as a pattern is taken as it is', () => {
+    ax.commit('one (#1)', { 'q*/a.txt': 'a\n', ':x/a.txt': 'a\n' })
+    ax.commit('two (#2)', { 'qq/a.txt': 'a\n' })
+    expect(history(ax, { packageDir: 'q*' }).units.map((u) => u.pr)).toEqual([1])
+    expect(history(ax, { packageDir: ':x' }).units.map((u) => u.pr)).toEqual([1])
+  })
+
+  test('a tag named like the remote branch is not taken for it', () => {
+    ax.commit('one', { 'p/a.txt': 'a\n' })
+    ax.git.rawChecked(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+    ax.commit('two', { 'p/a.txt': 'b\n' })
+    ax.git.rawChecked(['tag', 'origin/main'])
+    expect(history(ax, { packageDir: 'p' }).units.map((u) => u.onDefault)).toEqual([true, false])
+  })
+
   test('a directory with the default branch\u2019s name does not confuse git', () => {
     ax.commit('seed (#1)', { 'main/a.txt': 'a\n' })
     expect(history(ax, { packageDir: 'main' }).units).toHaveLength(1)
@@ -522,6 +556,8 @@ describe('package history: what is not there', () => {
     expect(defaultBranchRef(ex.git, 'trunk')).toBe('origin/trunk')
     ex.git.rawChecked(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'])
     expect(defaultBranchRef(ex.git)).toBe('origin/trunk')
+    ex.git.rawChecked(['update-ref', '-d', 'refs/remotes/origin/trunk'])
+    expect(defaultBranchRef(ex.git)).toBe('origin/main')
   })
 })
 
