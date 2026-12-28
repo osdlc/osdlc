@@ -1,6 +1,6 @@
 # Keeps the code-stats table on each pull request, with the action from the
 # default branch's checkout (see packages/gh-actions/README.md, Using an
-# action), and runs the action's dry-run test when the action changes.
+# action), and runs the action's tests.
 name: code-stats
 
 on:
@@ -25,6 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - run: packages/gh-actions/code-stats/test-dry-run.sh
+      - run: packages/gh-actions/code-stats/test-build-mirror.sh
 
   stats:
     runs-on: ubuntu-latest

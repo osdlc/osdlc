@@ -1,9 +1,10 @@
 # GitHub Actions hosted in osdlc/osdlc
 
 Each folder under `packages/gh-actions/` is one composite GitHub Action,
-except the two named below the table. The actions may later move to a
-repository of their own for the GitHub Marketplace, which needs `action.yml`
-at a repository's root.
+except the two named below the table. The GitHub Marketplace lists only an
+`action.yml` at a repository's root, so an action published there gets a
+mirror repository of its own, written on release: `code-stats` is
+[osdlc/code-stats-action](https://github.com/osdlc/code-stats-action).
 
 | Action                        | What it does                                                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -277,6 +278,13 @@ To release, run the `gh-actions release` workflow from the Actions tab with
 the version. It refuses a version that is not `X.Y.Z`, an existing tag, a
 branch other than the default, and a `CHANGELOG.md` with no entry for the
 version.
+
+Then run `code-stats-action release` with the same version. It copies
+`code-stats` from the `gh-actions/vX.Y.Z` tag to the root of
+osdlc/code-stats-action (`code-stats/build-mirror.sh` writes the tree), tags it
+`vX.Y.Z` and `vX`, and makes the release `vX.Y.Z`. To list that release on the
+Marketplace, edit it in GitHub's UI and tick "Publish this Action to the GitHub
+Marketplace".
 
 ## Security
 
