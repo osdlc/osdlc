@@ -188,6 +188,26 @@ through GitHub over `gh`, with `GH_HOST` set to that host (github.com
 included, so a `GH_HOST` in your environment does not move it). A Forgejo
 repository on a host other than the project root's is not supported.
 
+### Several repositories at once: `--jobs`
+
+`--jobs <n>` updates up to `n` repositories of the run at once, and `pr_update.jobs` sets the
+default, which is `1`:
+
+```sh
+pr-update update --repo acme/api --repo acme/web --repo acme/ops --jobs 3 --apply
+```
+
+A slow verify in one repository does not hold up the next. One repository's PRs still go one after
+another, parent first, in one worktree, and so do repositories served from one checkout. The report lists the repositories
+in the same order whatever finishes first.
+
+- `--confirm-push` and an interactive repair (`repair.mode: interactive`) need the terminal, so a
+  run with either updates one repository at a time, and a note says so.
+- A repair in `terminal` mode pauses the other repositories until its session ends.
+- The survey before the updates, its fetches included, still reads one repository at a time.
+- An error that ends the run starts no further PR; the repositories under way finish the PR they
+  are on and clean up first.
+
 ### Where a target is served from
 
 Drift is measured, and an update made, in a git repository on this machine.
@@ -376,8 +396,8 @@ way when its `origin` is an `http(s)` URL on another port than the target's
 the `origin` is an ssh one, whose port, if any, is the ssh server's and says
 nothing about the web one. A bare `owner/name` on the project root's GitHub
 host takes the port of the root's `origin` too. The directory must be outside
-every git checkout and new, empty or already pr-update's, and yours, and on
-Linux and macOS no one else may write to it. A folder anyone can write to is
+every git checkout and new, empty or already pr-update's, and yours, and
+no one else may write to it. On Linux and macOS, a folder anyone can write to is
 refused, sticky bit or not. One its group can write to is refused unless the
 group is a user private group of yours: not on macOS (where every user's
 primary group is the shared `staff`), and the folder's group, your primary
@@ -385,9 +405,24 @@ group and your uid are one number, as on Ubuntu, Debian and Fedora, whose
 umask `002` makes every folder group-writable. `chmod go-w <dir>` fixes a
 refusal; on a filesystem with no Unix permissions, such as exFAT or an SMB
 share, choose another clone directory. Otherwise the run exits `2`, naming
-it, and writes nothing. On Windows no ownership or mode check is made, since
-NTFS ACLs are not read: put the clone directory under your user profile, as
-the default is. pr-update makes the folders it creates itself (the
+it, and writes nothing.
+
+On Windows the folder's access list is read instead of its mode, with the
+Windows PowerShell that ships with it. The owner must be you, or
+Administrators when you are one. No account but you, the system and
+administrators may have write access, to the folder or to what is made in it.
+A refusal names the accounts that have it and the `icacls` commands that take
+it away. The default clone directory, under your user profile, passes with
+Windows' own permissions. A folder made at the top of a drive does not, since
+Windows lets every signed-in user write there. An exFAT or FAT drive has no
+access lists, so it is refused too. The same check covers a checkout found on
+this machine and the folders that hold run and kept worktrees.
+
+Where AppLocker or App Control for Business limits PowerShell to its
+constrained language mode, the access list cannot be read. pr-update then
+refuses the folder, saying so, and there is no setting to skip the check.
+
+pr-update makes the folders it creates itself (the
 clone directory and its `<host>` and `<owner>` folders, the folders that hold
 run and kept worktrees, its records) with mode `755` at most, whatever the
 umask. The `pr-update` command also takes write for group and others out of
@@ -545,8 +580,8 @@ pr-update reads no worktree locks of its own, but one. It removes a worktree
 with one `git worktree remove --force`, which git refuses for one locked with
 `git worktree lock`. That worktree is reported under `failed`, with git's
 reason, it and its clone stay, and `prune` exits `1`; run
-`git worktree unlock <path>` to let it go. A dry run cannot know git will
-refuse, so it lists such a worktree as one it would remove. `update` leaves a
+`git worktree unlock <path>` to let it go. A dry run reads the lock from
+git's list, reports the same worktree under `failed`, and exits `1` too. `update` leaves a
 locked worktree of a killed run in place the same way. The one lock read is
 git's own: a `git worktree add` that was killed leaves its worktree locked
 with the reason `initializing`. A run worktree whose run is over, whose lock
@@ -582,7 +617,8 @@ At the end of an `update --apply` that used a clone or made a run worktree in
 the cache, the run prunes the same way, as a bare `mirror prune` would, and
 notes each thing removed, each thing it left for a folder someone else could
 write to or a clone pr-update may not change, each thing it could not remove,
-and the space freed. A pruning that fails does not change the run's exit. A
+and the space freed. The JSON output and `--report` hold all of it under
+`pruned`, in the lists `mirror prune --json` prints. A pruning that fails does not change the run's exit. A
 run that never touched the cache, a run a signal stopped, and a rehearsal
 remove nothing.
 
@@ -598,9 +634,8 @@ Being out of date passes down a stack. When PR A targets PR B's head branch, A
 is stacked on B. Updating A before B is wasted work, because A's base is about
 to move. `survey` builds the stack graph, sorts it parent first, and marks a
 child `blocked` on the nearest ancestor that is itself behind, however many
-levels up that ancestor is. By default `update` leaves a blocked child for the
-next run. `--restack` updates it in the same run, right after its parent (see
-below).
+levels up that ancestor is. `update` updates a blocked child in the same run,
+right after its parent (see below).
 
 A rebase is not always safe. `--force-with-lease` compares against the remote,
 so it does not notice a checkout holding commits nobody has pushed. Rebasing
@@ -609,17 +644,28 @@ guard checks for this before every preference, and no override turns it off.
 
 ## A whole stack in one run
 
-Without `--restack` or `pr_update.restack`, a stack of N levels takes N runs: each run updates the
-lowest PR that is behind and leaves the PRs above it `blocked`. With
-`--restack`, one run updates the whole stack, parent first:
+One run over a repository updates each stack whole, parent first. A run that
+names PRs, with `--pr` or `--branch`, updates only those, unless you ask for
+the stack under them:
 
 ```sh
-pr-update update --restack --apply              # every stack in the repository
+pr-update update --apply                        # every stack in the repository
 pr-update update --restack --branch --apply     # the stack under the branch you are on
 ```
 
-A project that always restacks sets `pr_update.restack: true` instead of passing the
-flag. `--restack` and `--no-restack` override it for one run.
+`pr_update.restack` changes this for a project, and `--restack` or
+`--no-restack` for one run:
+
+| `restack` | A run over the repository | A run with `--pr` or `--branch` |
+| --- | --- | --- |
+| not set | whole stacks | only the named PRs |
+| `true` | whole stacks | the named PRs and their stack ancestors |
+| `false` | one level | only the named PRs |
+
+A named PR that is `blocked` stays so, unless the run restacks.
+
+At one level per run, a stack of N levels takes N runs: each updates the lowest
+PR that is behind and leaves the PRs above it `blocked`. In a restack:
 
 - A blocked PR whose parent is updated in the run is updated right after it,
   onto the head the parent just got. A rebase replays only the PR's own
@@ -642,10 +688,10 @@ flag. `--restack` and `--no-restack` override it for one run.
 - A failure recorded for the child (see below) is checked against its new base
   sha, the head its parent just got.
 
-A rebase that does not come from `--restack` passes `--fork-point`. Where this clone's reflog still
+A rebase outside a restack passes `--fork-point`. Where this clone's reflog still
 holds the parent's old head, a child updated in a later run leaves the parent's old commits behind
 instead of replaying them. A fresh clone or CI checkout has no such reflog and rebases as before, so
-a host that updates stacks should still use `--restack`.
+a host that updates stacks should still restack.
 
 ## Conflicts, predicted before anything is checked out
 
@@ -728,7 +774,8 @@ as the rebase keeps stopping. The chain:
 2. A stop they cannot clear aborts the rebase, and the PR is retried as a
    merge with the same resolvers. This is `pr_update.on_rebase_conflict`:
    `merge` (the default) retries, `fail` reports the PR as a conflict
-   instead, and `repair` repairs the stop (see below).
+   instead, `repair` repairs the stop, and `handoff` gives the rest of the
+   rebase to one agent (see below).
 3. A merge that still has a conflict goes to `repair`, called once, which edits
    files in the open merge only. By default `repair` is never called during a
    rebase. Repairing each stop of a 20-commit rebase could mean 20 agent calls
@@ -765,11 +812,58 @@ bound the cost. `repaired` gets one entry per stop. It needs a configured repair
 `conflict` in `repair.on`, and a rehearsal never calls it, so a stop it would have
 repaired is reported as a conflict.
 
+An agent can handle the stops of a rebase in three ways:
+
+| Setting | What runs | It knows |
+|---|---|---|
+| `on_rebase_conflict: repair`, `repair.session: new` (default) | A new agent session at each stop | That stop only |
+| `on_rebase_conflict: repair`, `repair.session: resume` | One session for the PR, resumed at each later stop | What it did at the PR's earlier stops |
+| `on_rebase_conflict: handoff` | One session, which finishes the rebase itself | The whole rebase |
+
+Each entry of `repaired` for a rebase stop says which one ran in `mode` (`new`, `resume` or
+`handoff`), the agent's id of a kept session in `session`, and how many stops it covers in
+`stops`, so runs can be compared from `--output json` or `--report`.
+
+**`resume`.** A session is never carried to another PR. It has to stay on disk to be resumed, in
+the agent's own folder (`~/.claude/projects/`, `~/.codex/sessions/`, `~/.cursor/`,
+`~/.pi/agent/sessions/`), and pr-update does not remove it: no agent has a command for that. An
+agent that names no session gets a new one at each stop, with a note, and so do `repair.mode`
+`interactive` and `terminal`. A `repair.command` gets the id in the request's `session`, and
+is recorded as `new`.
+
+**`handoff`.** At the first stop the resolvers cannot clear, one session resolves the files, runs
+`git add` and `git rebase --continue`, and goes on until the rebase is over.
+`repair.timeout_seconds` bounds the whole session. At that first stop the resolvers still
+rebuild the files they claim; at the later ones they do not run. `update` then checks the result,
+and pushes nothing unless all of this holds:
+
+- the rebase is finished, on the branch it started on, and no other ref was created, moved or
+  deleted, by the session or by a fetch meanwhile (another run's scratch branches aside);
+- the commits already replayed are untouched, and every commit that was left is there, in order,
+  with its author and message. One the base already holds, which git drops itself, may be gone; one
+  whose conflict was resolved to nothing, or whose change is there only through an earlier
+  resolution, counts as dropped;
+- a commit that replays without a conflict has exactly the content git gives it;
+- at most `repair.max_rebase_stops` commits met a conflict, and those hold no conflict
+  markers and no `git diff --check` errors that the commit or a resolver did not bring. A file
+  changed in one of them outside its conflicts is allowed, and named in the `repaired` entry's
+  `note`.
+
+In the messages of the commits replayed from the first stop on, git tidies blank lines and trailing
+spaces, and it cuts a stopped commit's message at a scissors line (`# --- >8 ---`) of its own.
+
+Otherwise the branch is put back and the PR is reported as a conflict. `verify` and the push
+follow as usual. It needs git 2.41, and a rebase of plain picks. It works with `repair.agent:
+claude`, which is allowed those git commands and no others that change anything; with any agent in
+`interactive` or `terminal` mode, where you approve what it runs; and with `repair.command`, which
+gets hooks off and no editor in its git environment, and the cap in `PR_UPDATE_MAX_STOPS`. A
+headless `codex`, `cursor` or `pi` cannot run git in a run worktree, so `update --apply` exits `2`.
+
 ### Repair
 
 `repair` is the only step that uses judgement, and it is opt-in. With `repair.agent`,
 `repair.command` or a host's `repair` port, `update --apply` calls it once for whatever the
-resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`), and a failed verify step when `repair.on`
+resolvers left: an unclaimed `conflict` (on a merge, or at each rebase stop with `on_rebase_conflict: repair`; `handoff` is called once for the rebase), and a failed verify step when `repair.on`
 lists `verify-failed` (for either strategy). It is async, because an agent run takes minutes.
 `repair.timeout_seconds` kills one that runs too long. The repair only edits files. `update`
 rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors
@@ -1056,7 +1150,7 @@ your work on a copy. `kept push` (below) makes that copy.
   and lists the PR under `skipped`, reason `kept elsewhere: <path> is a worktree of <git dir>`,
   while the PR is unchanged or under `--retry-failed`. A PR that has moved has its old tree
   removed through the git directory that owns it, as does `--discard-kept`.
-- A restack child (`--restack`) is held back while another checkout owns its kept tree. Whether
+- A restack child is held back while another checkout owns its kept tree. Whether
   its tree is current is not judged, since its base is its parent's new head: the tree is left,
   and a new keep replaces it.
 - The record is what tells a kept tree from a dead run's worktree: no prune removes a run
@@ -1167,7 +1261,7 @@ force-push.
 The binary reads the `pr_update:` and `code_host:` blocks of `pr-update.yaml`
 in the project root, layered under `pr-update.local.yaml` (the gitignored,
 per-checkout overlay). It reads no other file, and every other top-level key is
-skipped unread. Every key has a default, so `survey` and `update` work with no
+skipped unread. Every key is optional, so `survey` and `update` work with no
 config file at all.
 
 | Source | Wins over |
@@ -1312,9 +1406,9 @@ optional push confirmation:
 |---|---|
 | `locate(repo, target?)` | Where `owner/name` (lower-cased; `target` adds the host) is checked out on this machine: a path, read through the run's `--remote`, or `{ path, source, remote, others? }`, read through `remote`; `null` for none. `source` is `located` for a checkout of the person's, fetched without pruning and trusted by its path, or `clone` for a clone the host keeps for the run, fetched with `--prune` and trusted by `host/owner/name`. A bare path counts as `located`. `others` lists the repository's other checkouts, which the `unpushed_local` guard also reads. Asked once per target per run |
 | `targetHome(target)` | Where each repository the run updates, the project root (`source: 'root'`) included, keeps what the run makes for it, outside its checkout: `worktrees`, its run worktrees (a failed PR's kept tree stays among them); `kept`, the records of its kept trees, `<number>.json` each; optionally `worktreesRoot`, the folder of the host's own that holds `worktrees` (a kept tree is removed only when the folders from there down pass the folder rule); and its failed-update record and lease. For the project root, `Ports.attempts` and `Ports.lease` win where set |
-| `runVerb(verb, cwd)` | Run one shell verb, for resolvers and verify |
+| `runVerb(verb, cwd)` | Run one shell verb, for resolvers and verify. A result, or a promise of one (see [Keeping the event loop free](#keeping-the-event-loop-free)) |
 | `resolveVerifyVerbs({ which, trust, repo, checkout })` | The trust-gated verb list `verify: check` or `verify: test` runs before a push, asked once per repository |
-| `generators` (optional) | In-process rebuild steps, each with `claims(path)` and `run(worktree)` |
+| `generators` (optional) | In-process rebuild steps, each with `claims(path)` and `run(worktree)`, which may return a promise |
 | `repair(req)` (optional) | The last step, async: edit the worktree to fix a `conflict` or `verify-failed` |
 | `attempts` (optional) | The project root's failed-update record: `get(key)`, `recordFailure(key, reason)`, `clear(repo, head, base)`, and optionally `prune()`. An error from it ends the run |
 | `lease` (optional) | The project root's lock: `acquire({ head, pr })` returns `{ ok: true, release }` or `{ ok: false, holder }`; taken around each PR's update in an `--apply` run. An error from it ends the run |
@@ -1356,6 +1450,34 @@ and the host's own trust rules apply only through `Ports.resolveVerifyVerbs`.
 `commandRepair(command, timeoutSeconds)` and `agentRepair(agent, options)` are the command and
 agent repairs, for a host that does its own trust check. `planRepair` shows the call a preset would
 make without running it.
+
+### Keeping the event loop free
+
+A host with work of its own on the event loop, such as a timer that renews a lock or a second
+`runUpdate`, can keep it running while PRs are updated:
+
+```ts
+import { spawnRunnerAsync } from "@osdlc/command-seam";
+
+await runUpdate(args, {
+  ...env,
+  gitAsync: spawnRunnerAsync("git", { absolutePathOnly: true }),
+});
+```
+
+- `UpdateEnv.gitAsync` runs the git steps of each PR: the run worktree, checkout, rebase or
+  merge, commit and push. Without it they run through `git` and block, so a host's own `git`
+  runner is never bypassed.
+- `runVerb` and a generator's `run` may return a promise. `standalonePorts`' `runVerb` does. One
+  of your own should unset the variables that pick a repository, such as `GIT_DIR`, as it does.
+- `locate` may return one too, for `runUpdate` only (`UpdatePorts`): `runSurvey` returns its
+  report, not a promise.
+
+Then `runUpdate` calls on different repositories overlap under `Promise.all`, and `jobs` in one
+call does the same. Two calls on one repository at once are not supported this way: the second can
+wait, blocking, for a clone lock the first holds. What still blocks: the survey, its fetches and
+the making of clones included; the attempt record and the lease; and keeping or removing a
+worktree. A host whose lock must outlast a long survey should allow for that.
 
 ## Code hosts
 
@@ -1409,7 +1531,7 @@ change it). With a single repository the failure is thrown.
 | `23` | The code host refused the caller or answered unusably: not signed in, no `FORGEJO_TOKEN` or a refused one, no such repository, an HTTP error |
 | `24` | There is no repository to work on: no readable git remote, one that names no repository, or not a git checkout (pass `--remote` or `--repo`) |
 | `25` | The code host could not be reached, timed out or rate-limited the caller; try again later |
-| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). It runs no end-of-run prune |
+| `128+N` | `update` was stopped by signal N (`130` for Ctrl-C, `143` for `SIGTERM`). What is under way gets up to 5 seconds to clean up; a second signal while the agent is still being killed does not shorten that, and a later one ends pr-update at once. A run cut off there can leave a worktree, which the next run clears, and a verify or push still running, unless the signal reached it too, as Ctrl-C in a terminal does. It runs no end-of-run prune |
 
 A `survey` whose PR listing failed exits with that failure's code, such as
 `23`. With several repositories it reports the others first, and the first

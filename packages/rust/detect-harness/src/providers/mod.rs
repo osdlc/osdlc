@@ -48,6 +48,7 @@ pub fn builtin_provider(harness: BuiltinHarness) -> Arc<dyn HarnessProvider> {
         BuiltinHarness::Opencode => basic::opencode,
         BuiltinHarness::Pi => basic::pi,
         BuiltinHarness::Antigravity => basic::antigravity,
+        BuiltinHarness::Grok => basic::grok,
     };
     Arc::new(Builtin { harness, collect })
 }

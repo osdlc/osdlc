@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { asAsync, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -17,6 +17,8 @@ import {
   hostCanWait,
   hostRegistry,
   listHarnessProcesses,
+  makeCmuxHost,
+  listHarnessProcessesAsync,
   makeTmuxHost,
   requirePart,
   supportsPlatform,
@@ -26,6 +28,7 @@ import {
   type Host,
   type HostRegistry,
   type ListHarnessProcessesOptions,
+  type SessionProgress,
 } from '@osdlc/agent-seat'
 
 const runtimeDir = () => mkdtempSync(join(tmpdir(), 'agent-seat-guide-'))
@@ -82,7 +85,8 @@ describe('getting started', () => {
     })
     expect(exitCode).toBe(0)
     expect(conversationId).toBeNull()
-    expect(calls[0]).toEqual([
+    // Before this call it asks tmux whether the id is open already.
+    expect(calls[1]).toEqual([
       'new-session',
       '-d',
       '-s',
@@ -184,6 +188,43 @@ describe('working with open sessions', () => {
     expect(requirePart(tmux, 'close')(query)).toBe(false)
   })
 
+  test('a name for the person, and a title that follows the work', () => {
+    const { runner, sessions, calls } = fakeTmux()
+    const tmux = makeTmuxHost({ runner, inside: () => false })
+    requirePart(
+      tmux,
+      'session',
+    )({
+      cwd: '/work/my-repo',
+      harness: 'claude',
+      binary: 'claude',
+      prompt: 'Fix the login redirect.',
+      title: 'fix login',
+      name: 'PR-1234-fix-login',
+    })
+    expect(sessions.has('PR-1234-fix-login')).toBe(true)
+
+    requirePart(tmux, 'terminal')({ ...query, argv: ['claude'], title: 'todo' })
+    expect(requirePart(tmux, 'retitle')(query, 'step 2 of 3: tests')).toBe(true)
+    expect(calls.at(-1)?.slice(-2)).toEqual(['--', 'step 2 of 3: tests'])
+    expect(requirePart(tmux, 'retitle')(query, '')).toBe(false)
+  })
+
+  test('progress on the row of a cmux workspace', () => {
+    const calls: string[][] = []
+    const row = { agent: 'claude', cwd: '/work/my-repo', workspace_id: 'ws1' }
+    const runner: CommandRunner = {
+      run(argv) {
+        calls.push([...argv])
+        return ok(argv[0] === 'sessions' ? JSON.stringify({ sessions: [row] }) : '')
+      },
+    }
+    const cmux = makeCmuxHost({ runner, binary: 'cmux' })
+    const step: SessionProgress = { fraction: 0.4, label: 'running tests' }
+    expect(cmux.progress?.({ cwd: '/work/my-repo' }, step)).toBe(true)
+    expect(calls.at(-1)?.slice(0, 4)).toEqual(['set-progress', '0.4', '--label', 'running tests'])
+  })
+
   test('a waited launch is named after the run', () => {
     expect(hostCanWait('tmux')).toBe(true)
     expect(hostCanWait('wezterm')).toBe(false)
@@ -236,10 +277,10 @@ describe('harness processes', () => {
   // A macOS machine with one claude, in a tmux session this package opened for `todo-1`.
   // `ps` answers twice: the whole table, then the terminal, start time and environment of
   // the harness processes.
-  const machine: ListHarnessProcessesOptions = {
+  const machine = {
     platform: 'darwin',
     ps: {
-      run: (argv) =>
+      run: (argv: string[]) =>
         ok(
           argv[0] === '-A'
             ? '  500     1 -zsh\n  501   500 claude\n'
@@ -248,7 +289,7 @@ describe('harness processes', () => {
     },
     lsof: { run: () => ok('p501\nfcwd\nn/work/my-repo\n') },
     readText: () => null,
-  }
+  } satisfies ListHarnessProcessesOptions
 
   test('list them', () => {
     const { processes, complete }: HarnessProcessListing = listHarnessProcesses(machine)
@@ -265,6 +306,25 @@ describe('harness processes', () => {
       },
     ]
     expect(processes).toEqual(expected)
+  })
+
+  test('without blocking', async () => {
+    const stop = new AbortController()
+    const { ps, lsof, ...rest } = machine
+    const { processes, complete } = await listHarnessProcessesAsync({
+      ...rest,
+      ps: asAsync(ps),
+      lsof: asAsync(lsof),
+      signal: stop.signal,
+    })
+    expect(complete).toBe(true)
+    expect(processes).toEqual(listHarnessProcesses(machine).processes)
+  })
+
+  test('a program called agent', () => {
+    // The process is claude, so there is no program to ask, and none is run.
+    const { processes } = listHarnessProcesses({ ...machine, allowExec: true })
+    expect(processes.map((p) => p.harness)).toEqual(['claude'])
   })
 
   test('your own variables', () => {

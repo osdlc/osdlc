@@ -127,7 +127,9 @@ write, and blind writes lose data.
   directory. A crash between the write and the rename can leave one behind.
 - **The check and the write are not one step.** `writeCas` reads, compares and
   then renames. Another writer that lands in that short window is not
-  detected. This narrows the race but does not close it. It is not a lock.
+  detected. This narrows the race but does not close it. It is not a lock. The
+  Rust crate closes it where the disk can swap two files, which Node has no call
+  for.
   When several processes rewrite one file, take a lock with
   [`@osdlc/file-lock`](../file-lock/README.md) and read, change and
   `writeCas` or `atomicWrite` inside it. Its README shows the pattern.

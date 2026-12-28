@@ -19,6 +19,10 @@ Yarn Plug'n'Play, Ctrl-C delivered twice, a launcher re-raising its child's
 signal). This library holds those pieces, so your release script keeps only
 its build step and its names.
 
+The same script usually makes a GitHub release and a Homebrew formula from the
+same binaries. The library has those steps too, as separate functions: use the
+ones you need.
+
 It is for the author of a CLI who already builds the executables, in CI or
 locally, and wants npm as one more channel.
 
@@ -31,7 +35,7 @@ Do not use it when:
   registry). A release orchestrator such as
   [putitoutthere](https://www.npmjs.com/package/putitoutthere) or
   [dist](https://github.com/axodotdev/cargo-dist) does that; this library is
-  the npm layout only, called from a script you own.
+  functions, called from a script you own.
 - you would rather download the executable from a release page at install
   time (`binary-install` and similar). That needs install scripts, which many
   CI setups disable with `--ignore-scripts`; this layout does not.
@@ -119,10 +123,75 @@ rmSync(out, { recursive: true, force: true })
 [`examples/readme.test.ts`](examples/readme.test.ts) installs those packages
 the way npm lays them out and runs the launcher.
 
+### Release the same binaries on GitHub and Homebrew
+
+This checks the version, writes the release's files with their checksums, and
+renders a formula from them:
+
+```ts
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import {
+  parseSha256Sums,
+  releaseAssetName,
+  releaseVersion,
+  renderFormula,
+  RUST_PLATFORMS,
+  writeReleaseAssets,
+} from '@osdlc/npm-binary'
+
+const product = {
+  binary: 'tool',
+  launcher: '@acme/tool',
+  scope: '@acme',
+  platformPrefix: 'tool',
+  binaryDir: 'bin',
+}
+const platforms = RUST_PLATFORMS.filter((p) => p.os !== 'win32')
+const out = mkdtempSync(join(tmpdir(), 'tool-release-'))
+const manifestPath = join(out, 'Cargo.toml')
+writeFileSync(manifestPath, '[package]\nname = "tool"\nversion = "1.0.0"\n')
+mkdirSync(join(out, 'built'))
+for (const p of platforms) writeFileSync(join(out, 'built', p.rustTarget), 'your build output')
+
+const version = releaseVersion({ manifestPath, tagPrefix: 'v', tag: 'v1.0.0' })
+const outDir = join(out, 'release')
+writeReleaseAssets({
+  product,
+  platforms,
+  version,
+  binaryPath: (p) => join(out, 'built', p.rustTarget),
+  outDir,
+})
+
+const sums = parseSha256Sums(readFileSync(join(outDir, 'SHA256SUMS'), 'utf8'))
+const formula = renderFormula({
+  name: 'tool',
+  version,
+  desc: 'Does one thing well',
+  homepage: 'https://github.com/acme/tool',
+  license: 'MIT',
+  urlBase: `https://github.com/acme/tool/releases/download/v${version}`,
+  assets: platforms.map((p) => {
+    const file = releaseAssetName(product, p, version)
+    return { os: p.os as 'darwin' | 'linux', cpu: p.cpu as 'arm64' | 'x64', file, sha256: sums.get(file)! }
+  }),
+})
+console.log(formula)
+rmSync(out, { recursive: true, force: true })
+```
+
+[Releasing the binaries](docs/guide/releasing-the-binaries.md) has the whole
+order of steps, with the notices and the install check.
+
 ## Guide
 
 - [Getting started](docs/guide/getting-started.md): publish a CLI for five
   platforms, step by step, with the `package.json` files it writes.
+- [Releasing the binaries](docs/guide/releasing-the-binaries.md): the steps
+  around the npm packages, from the version check to the Homebrew formula.
 - [How the launcher works](docs/guide/how-the-launcher-works.md): what runs on
   the user's machine, signals and exit codes.
 - [Troubleshooting](docs/guide/troubleshooting.md): the errors users can hit,
@@ -205,6 +274,44 @@ Publishing and cargo:
   `cargo metadata --no-deps`, for a release script that builds with cargo.
   `CargoTargetDirOptions` has `cwd`, an optional `manifestPath` for a crate
   outside the workspace at `cwd`, and a `runner` for tests.
+
+Releasing:
+
+- `RUST_PLATFORMS`: a Rust target, a GitHub Actions runner and a builder for
+  each of `NPM_PLATFORMS`, as `RustPlatform`s. Linux is static musl through
+  cargo-zigbuild.
+- `releaseVersion(options)`: `package.version` from the `Cargo.toml` at
+  `manifestPath`. Throws when the `version` or `tag` asked for names another
+  one, or the tag does not start with `tagPrefix`. Takes
+  `ReleaseVersionOptions`.
+- `buildMatrix(product, platforms)`: a GitHub Actions `strategy.matrix`, with a
+  `BuildMatrixEntry` per platform.
+- `releaseAssetName(product, platform, version)`:
+  `tool-1.0.0-x86_64-unknown-linux-musl`, with `.exe` for Windows.
+- `writeReleaseAssets(options)`: empties `outDir` and writes each binary under
+  its asset name, a `SHA256SUMS` for them, and any other `files`. Takes
+  `ReleaseAssetsOptions`.
+- `sha256Line(bytes, file)` and `parseSha256Sums(text)`: write one line of a
+  `SHA256SUMS`, and read a whole one into a `Map` from file name to hash.
+- `thirdPartyNotices(options)`: the text of a `THIRD_PARTY_NOTICES.md`, from
+  [cargo-about](https://github.com/EmbarkStudios/cargo-about), which you
+  install. Takes `ThirdPartyNoticesOptions`.
+- `fillTemplate(template, values)`: replaces each `{{key}}`, for the READMEs of
+  the platform packages. A key with no value is left as it is.
+- `packPackages(options)`: `npm pack` for every directory; returns the
+  tarballs' paths. Takes `PackOptions`.
+- `npmTarballName(name, version)`: the file name npm gives a tarball,
+  `acme-tool-1.0.0.tgz`.
+- `checkInstall(options)`: installs packed tarballs in a temporary project and
+  throws unless `npx <binary> --version` prints `<binary> <version>`, or
+  `expected`. Needs the registry. Takes `CheckInstallOptions`.
+- `renderFormula(options)`: a Homebrew formula that installs the release's
+  binaries. `FormulaOptions` has the names, the `urlBase` and one
+  `FormulaAsset` per platform. It refuses the common `brew audit` failures in
+  `name`, `desc` and `license`.
+- `writeFormula(path, version, formula)`: writes it into a tap, unless the
+  version is a pre-release or older than the one there. Returns a
+  `WriteFormulaResult`: whether it was `written`, and the `reason`.
 
 ## Platforms
 

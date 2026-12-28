@@ -1,9 +1,9 @@
 /**
- * `listHarnessProcesses`: the harness processes running on this machine, whatever started
+ * `listHarnessProcesses` and `listHarnessProcessesAsync`: the harness processes running on this machine, whatever started
  * them. A person's own `claude` in a plain terminal is listed beside the sessions a host
  * opened, so a supervisor does not open a second session for work already in hand.
  *
- * It only reads: the process table, each harness process's working folder and environment
+ * It only reads, `allowExec` aside: the process table, each harness process's working folder and environment
  * (`@osdlc/process-table` reads all three), and the file a harness keeps per process. Nothing
  * here can send to, focus or close a process. What is a harness process, where its file is
  * and which flag carries a session id are `@osdlc/detect-harness`'s and `@osdlc/agent-call`'s
@@ -12,22 +12,29 @@
 
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 
 import { sessionIdFromArgv } from '@osdlc/agent-call'
+import type { AsyncCommandRunner, CommandRunner } from '@osdlc/command-seam'
 import {
   LOCATIONS,
   harnessOfCommand,
+  harnessOfProgram,
+  harnessOfProgramAsync,
+  isSharedCommand,
   processRecordPath,
+  which,
   type BuiltinHarnessId,
 } from '@osdlc/detect-harness'
 
 import {
   commandWords,
   readProcessTable,
+  readProcessTableAsync,
+  type AsyncProcessTableOptions,
   type ProcessArgv,
   type ProcessDetails,
   type ProcessRow,
-  type ProcessTable,
   type ProcessTableOptions,
 } from '@osdlc/process-table'
 
@@ -63,7 +70,7 @@ export interface HarnessProcessListing {
 }
 
 /**
- * Options for {@link listHarnessProcesses}. Everything but `hosts`, `envKeys` and
+ * Options for {@link listHarnessProcesses}. Everything but `hosts`, `envKeys`, `allowExec` and
  * `timeoutMs` is for tests.
  *
  * @experimental placing a process in a host's pane has been run on macOS only, and the file
@@ -83,6 +90,18 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
    */
   envKeys?: readonly string[] | undefined
   /**
+   * Lets the listing run a program to learn what it is. Cursor's CLI and Grok Build can both be
+   * installed as `agent`. Such a process is listed when its command line names Cursor's install
+   * folder, and is otherwise left out. With this, **the program it was started from is run** as
+   * `<program> --help`, for at most 3 seconds, once per program until its file changes (one that
+   * failed or took too long is tried again after a minute). That is any program called `agent`, a
+   * harness or not, whose process shows you its environment: your own, and as root anyone's.
+   * Default false: nothing is run.
+   */
+  allowExec?: boolean | undefined
+  /** Runs a program for `allowExec`. */
+  program?: CommandRunner | undefined
+  /**
    * Reads a text file, or null when it cannot be read. Default `readFileSync`. It reads
    * `/proc` on Linux and the file a harness keeps per process.
    */
@@ -93,11 +112,36 @@ export interface ListHarnessProcessesOptions extends ProcessTableOptions {
   env?: Readonly<Record<string, string | undefined>>
 }
 
+/**
+ * Options for {@link listHarnessProcessesAsync}: those of {@link ListHarnessProcessesOptions},
+ * with async runners, and a signal. `asAsync` of `@osdlc/command-seam` makes an async runner of
+ * a sync one.
+ *
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
+ */
+export interface AsyncListHarnessProcessesOptions
+  extends Omit<ListHarnessProcessesOptions, 'ps' | 'lsof' | 'program'>, AsyncProcessTableOptions {
+  /** Runs a program for `allowExec`. */
+  program?: AsyncCommandRunner | undefined
+  /**
+   * Stops the reads in progress: a `ps` or `lsof` that is running is stopped. The call then
+   * resolves to no processes with `complete` false, and does not reject.
+   */
+  signal?: AbortSignal | undefined
+}
+
 /** A harness process picked out of the table. */
 interface Found {
   row: ProcessRow
   harness: BuiltinHarnessId
   argv: string[]
+}
+
+/** A process whose name more than one harness is installed under, and what is known of it. */
+interface Shared {
+  row: ProcessRow
+  known: ProcessArgv
 }
 
 /** A listed pane a process can be placed in. */
@@ -132,35 +176,135 @@ function readTextOrNull(path: string): string | null {
 export function listHarnessProcesses(
   opts: ListHarnessProcessesOptions = {},
 ): HarnessProcessListing {
-  const hosts = listHosts(opts.hosts ?? [])
-  // A host that marks its panes in the environment, and was listed.
-  const marks = (opts.hosts ?? []).flatMap((h) =>
-    h.paneEnv !== undefined && hosts[h.name] !== undefined
+  const asked = askHosts(opts.hosts ?? [])
+  // Null on Windows, and when `ps` failed.
+  const table = readProcessTable(opts)
+  if (table === null) return unread(asked)
+  const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
+  const { found, shared } = withSettled(
+    table.rows,
+    sure,
+    unsure,
+    table.argv(pidsOf(unsure)),
+    opts.allowExec === true,
+  )
+  const pids = pidsToRead(asked, [...found, ...shared], table.rows)
+  const details = table.details(pids.details)
+  const cwds = table.cwds(pids.cwds)
+  // Empty without `allowExec`: only these are ever run.
+  for (const one of shared) {
+    const path = programPath(one, details)
+    const harness = path === null ? null : harnessOfProgram(path, { runner: opts.program })
+    if (harness !== null) found.push(...sessionOf(one, harness))
+  }
+  return placed(asked, found, table.rows, details, cwds, opts)
+}
+
+/**
+ * {@link listHarnessProcesses} without blocking the event loop while `ps` or `lsof` runs, for a
+ * program that lists on a timer and must stay responsive. It gives the same result.
+ *
+ * Asking the `hosts` still blocks: a host's `list` is synchronous. They are asked first, before
+ * the call returns its promise.
+ *
+ * With `signal` aborted the listing has no processes and `complete` is false, whatever had been
+ * read. Never rejects.
+ *
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
+ */
+export async function listHarnessProcessesAsync(
+  opts: AsyncListHarnessProcessesOptions = {},
+): Promise<HarnessProcessListing> {
+  const { signal } = opts
+  const asked = askHosts(signal?.aborted === true ? [] : (opts.hosts ?? []))
+  const table = await readProcessTableAsync(opts)
+  if (table === null) return unread(asked)
+  const { sure, unsure } = harnessRows(table.rows, opts.allowExec === true)
+  const { found, shared } = withSettled(
+    table.rows,
+    sure,
+    unsure,
+    await table.argv(pidsOf(unsure)),
+    opts.allowExec === true,
+  )
+  const pids = pidsToRead(asked, [...found, ...shared], table.rows)
+  const [details, cwds] = await Promise.all([table.details(pids.details), table.cwds(pids.cwds)])
+  for (const one of shared) {
+    const path = programPath(one, details)
+    const harness =
+      path === null ? null : await harnessOfProgramAsync(path, { runner: opts.program, signal })
+    if (harness !== null) found.push(...sessionOf(one, harness))
+  }
+  // An aborted read leaves out what it had not read, which must not pass for "not running".
+  if (signal?.aborted === true) return unread(asked)
+  return placed(asked, found, table.rows, details, cwds, opts)
+}
+
+/** The hosts asked for their panes. */
+interface AskedHosts {
+  /** What each one listed, by host name. */
+  listings: Record<string, SessionListing>
+  /** Those that mark their panes in the environment, and the variable each does it with. */
+  marks: ReadonlyArray<{ host: string; env: string }>
+}
+
+/** Asks each host that is available and has the `list` part. */
+function askHosts(hosts: readonly Host[]): AskedHosts {
+  const listings = listHosts(hosts)
+  const marks = hosts.flatMap((h) =>
+    h.paneEnv !== undefined && listings[h.name] !== undefined
       ? [{ host: h.name, env: h.paneEnv }]
       : [],
   )
-  // Null on Windows, and when `ps` failed.
-  const table = readProcessTable(opts)
-  if (table === null) return { processes: [], complete: false, hosts }
-  const found = harnessRows(table)
-  const marking = new Set(marks.map((m) => m.host))
-  if (found.length === 0) {
-    return { processes: [], complete: true, hosts: withProcesses(hosts, marking, []) }
-  }
+  return { listings, marks }
+}
 
-  // The environment of an ancestor is read only to follow a host's mark up to its pane.
-  const pids = found.map((f) => f.row.pid)
-  const details = table.details(marks.length === 0 ? pids : withAncestors(pids, table.rows))
-  const cwds = table.cwds(pids)
+/** The listing when the process table was not read in full. */
+function unread(asked: AskedHosts): HarnessProcessListing {
+  return { processes: [], complete: false, hosts: asked.listings }
+}
+
+function inTableOrder(rows: ReadonlyMap<number, ProcessRow>, found: readonly Found[]): Found[] {
+  const byPid = new Map(found.map((f) => [f.row.pid, f]))
+  return [...rows.keys()].flatMap((pid) => byPid.get(pid) ?? [])
+}
+
+function pidsOf(rows: readonly ProcessRow[]): number[] {
+  return rows.map((row) => row.pid)
+}
+
+/**
+ * The processes whose details and whose folders are read. The environment of an ancestor is
+ * read only to follow a host's mark up to its pane.
+ */
+function pidsToRead(
+  asked: AskedHosts,
+  found: ReadonlyArray<{ row: ProcessRow }>,
+  rows: ReadonlyMap<number, ProcessRow>,
+): { details: number[]; cwds: number[] } {
+  const cwds = pidsOf(found.map((f) => f.row))
+  return { details: asked.marks.length === 0 ? cwds : withAncestors(cwds, rows), cwds }
+}
+
+/** The listing, in table order: each process with what was read about it, placed in its pane. */
+function placed(
+  { listings: hosts, marks }: AskedHosts,
+  unordered: readonly Found[],
+  rows: ReadonlyMap<number, ProcessRow>,
+  details: ReadonlyMap<number, ProcessDetails>,
+  cwds: ReadonlyMap<number, string>,
+  opts: Omit<ListHarnessProcessesOptions, 'ps' | 'lsof' | 'program'>,
+): HarnessProcessListing {
+  const found = inTableOrder(rows, unordered)
   const panes = paneIndex(hosts)
-
   const processes = found.map(({ row, harness, argv }): HarnessProcess => {
     const own = details.get(row.pid)
     const tty = own?.tty ?? null
     const pane =
       (tty === null ? undefined : panes.byTty.get(tty)) ??
-      paneOfMark(row.pid, tty, marks, details, table.rows, panes.byHandle) ??
-      paneOfAncestor(row.pid, tty, table.rows, panes.byPid)
+      paneOfMark(row.pid, tty, marks, details, rows, panes.byHandle) ??
+      paneOfAncestor(row.pid, tty, rows, panes.byPid)
     return {
       harness,
       pid: row.pid,
@@ -175,8 +319,8 @@ export function listHarnessProcesses(
     }
   })
   // A mark is in the environment. With one process's unread, "no harness in this pane" is not known.
-  const everyEnvRead = pids.every((pid) => details.get(pid)?.env != null)
-  const marked = everyEnvRead ? marking : new Set<string>()
+  const everyEnvRead = found.every((f) => details.get(f.row.pid)?.env != null)
+  const marked = new Set(everyEnvRead ? marks.map((m) => m.host) : [])
   return { processes, complete: true, hosts: withProcesses(hosts, marked, processes) }
 }
 
@@ -224,39 +368,85 @@ function namesHarness(first: string, rest: readonly string[]): boolean {
  * things: where a program path that holds a space ends (`…/Application Support/…/claude`), and
  * whether the word after the program is a subcommand or the start of a prompt
  * (`claude update` and `claude "update the changelog"`). A row either could change is settled
- * by what is known exactly about it ({@link settled}).
+ * by what is known exactly about it ({@link withSettled}). So is one with a name that harnesses
+ * share, when `shared` asks for those.
  */
-function harnessRows(table: ProcessTable): Found[] {
-  const found = new Map<number, Found>()
+function harnessRows(
+  rows: ReadonlyMap<number, ProcessRow>,
+  shared: boolean,
+): {
+  sure: Found[]
+  unsure: ProcessRow[]
+} {
+  const sure: Found[] = []
   const unsure: ProcessRow[] = []
-  for (const row of table.rows.values()) {
+  for (const row of rows.values()) {
     const argv = commandWords(row.command)
     const [first, ...rest] = argv
     if (first === undefined) continue
     const spaced = row.command.startsWith('/') && rest.length > 0
     const harness = harnessOfCommand(argv)
     if (harness !== null && !spaced) {
-      found.set(row.pid, { row, harness, argv })
+      sure.push({ row, harness, argv })
       continue
     }
     const couldBe =
       namesHarness(first, rest) ||
+      (shared && isSharedCommand(first)) ||
       (spaced &&
-        argv
-          .slice(0, MAX_PATH_WORDS)
-          .some((_, n) => n > 0 && namesHarness(argv.slice(0, n + 1).join(' '), argv.slice(n + 1))))
+        argv.slice(0, MAX_PATH_WORDS).some((_, n) => {
+          const path = argv.slice(0, n + 1).join(' ')
+          return (
+            n > 0 && (namesHarness(path, argv.slice(n + 1)) || (shared && isSharedCommand(path)))
+          )
+        }))
     if (couldBe) unsure.push(row)
   }
-  if (unsure.length > 0) {
-    const exact = table.argv(unsure.map((row) => row.pid))
-    for (const row of unsure) {
-      const known = exact.get(row.pid)
-      const hit = known === undefined ? null : settled(row, known)
-      if (hit !== null) found.set(row.pid, hit)
-    }
+  return { sure, unsure }
+}
+
+/**
+ * The rows of `sure` and those of `unsure` that `exact` settles as a harness, and those it leaves
+ * with a name that harnesses share (none without `allowExec`). In table order.
+ */
+function withSettled(
+  rows: ReadonlyMap<number, ProcessRow>,
+  sure: readonly Found[],
+  unsure: readonly ProcessRow[],
+  exact: ReadonlyMap<number, ProcessArgv>,
+  allowExec: boolean,
+): { found: Found[]; shared: Shared[] } {
+  const found = [...sure]
+  const shared: Shared[] = []
+  for (const row of unsure) {
+    const known = exact.get(row.pid)
+    if (known === undefined) continue
+    const hit = settled(row, known)
+    if (hit !== null) found.push(hit)
+    else if (allowExec && isSharedCommand(known.first)) shared.push({ row, known })
   }
-  // Table order.
-  return [...table.rows.keys()].flatMap((pid) => found.get(pid) ?? [])
+  return { found: inTableOrder(rows, found), shared }
+}
+
+/**
+ * The program a process was started from: its first argument, looked up on the process's own
+ * `PATH` when that is a bare name. Null when its environment could not be read, as another user's
+ * cannot: that user's program is not run. Root reads every environment, so nothing is held back.
+ */
+function programPath(
+  { row, known }: Shared,
+  details: ReadonlyMap<number, ProcessDetails>,
+): string | null {
+  const env = details.get(row.pid)?.env ?? null
+  return env === null ? null : isAbsolute(known.first) ? known.first : which(known.first, env)
+}
+
+/** The process as a session of `harness`, or nothing when its subcommand runs none. */
+function sessionOf({ row, known }: Shared, harness: BuiltinHarnessId): Found[] {
+  const argv = known.words
+  const helper = LOCATIONS[harness].process?.helperArgs?.includes(argv[1] ?? '') === true
+  const prompt = known.argv === null && readsAsPrompt(argv, known.tty)
+  return helper && !prompt ? [] : [{ row, harness, argv }]
 }
 
 /**
@@ -423,7 +613,7 @@ function recordedConversationId(
   harness: BuiltinHarnessId,
   pid: number,
   own: ProcessDetails | undefined,
-  opts: ListHarnessProcessesOptions,
+  opts: Pick<ListHarnessProcessesOptions, 'home' | 'env' | 'readText'>,
 ): string | null {
   const keys = LOCATIONS[harness].processRecord
   if (keys === undefined) return null

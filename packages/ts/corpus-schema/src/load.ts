@@ -7,6 +7,7 @@ import { split } from '@osdlc/frontmatter-lossless'
 import { npmPackageUrl } from './identity.ts'
 import { rootName } from './inherit.ts'
 import { fold } from './links.ts'
+import { problemLine, type ValidationProblem } from './problems.ts'
 import {
   asMap,
   chain,
@@ -295,6 +296,8 @@ export interface CorpusModel {
   errors: string[]
   /** The warnings `validateCorpus` reports for the corpus, in its order. */
   warnings: string[]
+  /** Each line of `errors`, then each line of `warnings`, as data, with a stable `code`. */
+  problems: ValidationProblem[]
 }
 
 /**
@@ -513,8 +516,9 @@ function model(
     references: Object.fromEntries(sorted(c.references).map(([p, k]) => [p, keyOf(k)])),
     types,
     records,
-    errors: [...c.errors],
-    warnings: [...c.warnings],
+    errors: c.errors.map(problemLine),
+    warnings: c.warnings.map(problemLine),
+    problems: [...c.errors, ...c.warnings],
   }
 }
 

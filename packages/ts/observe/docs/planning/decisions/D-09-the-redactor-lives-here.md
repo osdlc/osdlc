@@ -14,15 +14,15 @@ created: 2026-11-07
   JSONL writer with the redactor in front of it.
 - It is always on. Options add rules (`envNames`, `extraPatterns`). No option
   removes one.
-- It fails closed. When a pass throws, or secretlint cannot load, the whole
+- It fails closed. When a pass throws, or the secret rules cannot load, the whole
   string is replaced with `[REDACTED:redactor-error]`. It never returns what it
   matched, only counts per rule.
 - `appendRedactedJsonl` writes the envelope's own keys (`v`, `ts`, `kind`,
   `writer`, `source`, `session`, `run`, `subject`) when they hold a primitive,
   with a string passed through `redact`, and puts the rest of the line through
   `redactJson`.
-- secretlint is a runtime dependency, loaded with a dynamic import on the first
-  text that could hold a secret. Importing the entry loads nothing.
+- The secret rules are a JSON file in the package, loaded with a dynamic import
+  on the first text. Importing the entry loads nothing.
 - The entry is stable for 0.x.
 
 ## The rules
@@ -35,16 +35,22 @@ Four passes each collect ranges over the original text. Overlapping or
 adjacent ranges merge, keeping the rule of the earliest start, and each is replaced
 as `[REDACTED:<rule>]`.
 
-1. **secretlint.** `@secretlint/core` with
-   `@secretlint/secretlint-rule-preset-recommend`. It covers cloud, chat,
-   package-registry and payment provider keys, private keys, basic-auth URLs
-   and database connection strings. The preset's rules are registered one
-   by one, without its comment filter, so a `secretlint-disable` comment in
-   the logged text cannot switch a rule off.
+1. **The secret rules.** betterleaks' rules (MIT), imported as data into
+   `src/secret-rules.json`, which the Rust twin runs too, with our own engine:
+   keyword, regex, capture group, filter. They cover provider keys and tokens,
+   private keys and URL credentials. Its packaged engine is a Go library that
+   runs on two platforms and reports lines, not ranges, so it is not used.
+   Rules that need a path, low-confidence rules and rules that find a name are
+   left out, and so are the parts of a filter that need a token vocabulary, a
+   path or the text around the match: without them more is redacted, never
+   less. Our own rules in `scripts/local-secret-rules.ts` find the tokens
+   secretlint's preset found (the rule set until 0.6) where betterleaks' rules
+   stop at a comma, a bracket or an unexpected length. Nothing in the logged
+   text can switch a rule off.
 2. **Built-in rules.**
-   - JWTs, and provider API keys the preset's strict shapes miss.
-   - PEM and PGP private key blocks, by a linear scan, which the preset misses on
-     short bodies.
+   - JWTs, and provider API keys the secret rules' strict shapes miss.
+   - PEM and PGP private key blocks, by a linear scan, which the secret rules miss
+     on short bodies.
    - Passwords in connection strings, `Authorization` and cookie headers, and
      bearer tokens. A cookie or digest value goes on past a quoted value inside
      it (`theme="dark"; sid=...`).
@@ -100,22 +106,24 @@ wrap is not matched; an extra pattern runs unbounded.
 - Logs of agent work hold prompts, tool output and error messages, and those
   hold tokens. A logging library with no redactor leaves every caller to write
   one, and a caller who forgets writes secrets to disk.
-- `appendJsonl` stays synchronous and takes any value. secretlint is
-  asynchronous, so redaction is a second writer, not an option on the first.
+- `appendJsonl` stays synchronous and takes any value. Loading the
+  secret rules is asynchronous, so redaction is a second writer, not an option
+  on the first.
 - The envelope's keys are ids and structure. `redactJson` blanks a string under
   `session`, which in a free-form value is often a cookie or token, so the
   writer must keep the envelope's `session` id out of that pass.
-- secretlint is the maintained catalogue of secret shapes, under MIT. The
+- betterleaks is a maintained catalogue of secret shapes, under MIT. The
   built-in rules cover what logs hold that files seldom do: headers,
   assignments, secret-named JSON keys and secret-named environment values.
 - A dynamic import keeps the entry cheap for a config loader that only calls
-  `redactPatternProblem`, and keeps secretlint off the path of a caller that
+  `redactPatternProblem`, and keeps the rules off the path of a caller that
   never redacts.
 
 ## Consequences
 
-- Installing the package installs secretlint and its dependencies, even for a
-  caller that never imports the redact entry.
+- The package carries half a megabyte of rules, even for a caller that never
+  imports the redact entry, and one dependency tree fewer.
+- betterleaks' rules reach the package only when someone imports a newer tag.
 - A new built-in rule is a feature (a patch while 0.x): it can only redact more.
   Renaming a rule id changes the `[REDACTED:<rule>]` markers and the counts, so
   it is a breaking change.

@@ -1,7 +1,7 @@
 /**
  * The check for an extra redaction pattern. `createRedactor` runs it on each
  * `extraPatterns` entry. It has no dependencies, so a config loader can run it
- * to report a bad pattern at load without loading secretlint.
+ * to report a bad pattern at load without loading the secret rules.
  */
 
 /**

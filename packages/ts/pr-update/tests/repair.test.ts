@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import type { AgentResult } from '@osdlc/agent-call'
+import type { AgentCallSpec, AgentResult } from '@osdlc/agent-call'
 
 import { KeyRing } from '@osdlc/agent-call'
 
@@ -308,6 +308,101 @@ describe('agentRepair with several API keys', () => {
     const { fake, used } = keyed()
     await agentRepair('claude', { keys: null }, fake)(request())
     expect(used).toEqual([undefined])
+  })
+})
+
+describe('one session for the stops of a PR', () => {
+  /** A fake agent that names `ids` in turn as its session. */
+  const agent = (ids: (string | undefined)[]) => {
+    const specs: AgentCallSpec[] = []
+    const fake: CallAgent = async (_adapter, spec) => {
+      specs.push(spec)
+      return { ok: true, text: 'fixed', sessionId: ids[specs.length - 1] } as AgentResult
+    }
+    return { fake, specs }
+  }
+  const A = { session: { id: '11111111-1111-4111-8111-111111111111' } }
+  const B = { session: { id: '22222222-2222-4222-8222-222222222222' } }
+
+  test('the first stop pins the id, later ones resume what the agent named, per PR', async () => {
+    const { fake, specs } = agent(['thread-a', 'thread-a', 'thread-b'])
+    const repair = agentRepair('codex', { keys: null }, fake)
+    expect(await repair(request(A))).toEqual({ ok: true, note: 'fixed', session: 'thread-a' })
+    await repair(request(A))
+    await repair(request(B))
+    expect(specs.map((s) => s.session)).toEqual([
+      { id: A.session.id },
+      { resume: 'thread-a' },
+      { id: B.session.id },
+    ])
+  })
+
+  test('an agent that names no session gets a new one each time, with one notice', async () => {
+    const { fake, specs } = agent([])
+    const notices: string[] = []
+    const repair = agentRepair('pi', { keys: null, notice: (l) => notices.push(l) }, fake)
+    expect(await repair(request(A))).toEqual({ ok: true, note: 'fixed' })
+    await repair(request(A))
+    expect(specs.every((s) => s.session?.resume === undefined)).toBe(true)
+    expect(notices).toEqual([
+      'repair (pi): the agent named no session to resume, so each stop gets a new one',
+    ])
+  })
+
+  test('the next key after a refused one does not reuse the id', async () => {
+    const ids: (string | undefined)[] = []
+    const fake: CallAgent = async (_adapter, spec) => {
+      ids.push(spec.session?.id)
+      return ids.length === 1
+        ? ({
+            ok: false,
+            text: '',
+            error: { reason: 'nonzero-exit', detail: 'exit 1', cause: { kind: 'auth' } },
+          } as AgentResult)
+        : ({ ok: true, text: 'fixed', sessionId: spec.session?.id } as AgentResult)
+    }
+    const keys = new KeyRing('ANTHROPIC_API_KEY', ['bad', 'good'])
+    const res = await agentRepair('claude', { keys }, fake)(request(A))
+    expect(ids[0]).toBe(A.session.id)
+    expect(ids[1]).not.toBe(ids[0])
+    expect(res.session).toBe(ids[1])
+  })
+
+  test('without one, no session log is kept', () => {
+    expect(repairCallSpec(request()).session).toEqual({ persist: false })
+  })
+})
+
+describe('a handed-over rebase', () => {
+  const handoff = { maxStops: 3, env: { GIT_EDITOR: 'true', GH_TOKEN: 'leaked' } }
+
+  test('claude may run only the git commands that finish it, without the host tokens', () => {
+    const spec = repairCallSpec(request({ handoff }), {}, 'claude')
+    expect(spec.permissions).toEqual({
+      mode: 'edits',
+      allowTools: ['Bash(git add *)', 'Bash(git rm *)', 'Bash(git rebase --continue)'],
+    })
+    expect(spec.env).toMatchObject({ GIT_EDITOR: 'true', GH_TOKEN: '' })
+  })
+
+  test('the prompt asks for the whole rebase, and names the cap', () => {
+    const text = repairPrompt(request({ handoff }))
+    expect(text).toContain('`git rebase --continue`')
+    expect(text).toContain('more than 3 commit(s)')
+    expect(text).toContain('Keep every commit')
+    expect(text).not.toContain('The caller stages and commits')
+  })
+
+  test('an agent that cannot run git there is never started', async () => {
+    const fake: CallAgent = async () => {
+      throw new Error('started')
+    }
+    for (const agent of ['codex', 'cursor', 'pi'] as const) {
+      expect(await agentRepair(agent, { keys: null }, fake)(request({ handoff }))).toEqual({
+        ok: false,
+        note: `${agent}: cannot be given a rebase to finish`,
+      })
+    }
   })
 })
 

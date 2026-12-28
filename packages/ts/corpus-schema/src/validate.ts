@@ -41,9 +41,26 @@ import {
 } from './inherit.ts'
 import { type FileMatcher, fileMatcher, filePatternProblem } from './files.ts'
 import { npmPackageUrl } from './identity.ts'
+import {
+  finding,
+  type Path,
+  type ProblemCode,
+  problemLine,
+  type ValidationProblem,
+} from './problems.ts'
 
 // ajv-formats is CommonJS: under Node's ESM loader the plugin is the `default` property.
 const addFormats = (addFormatsModule as unknown as { default: FormatsPlugin }).default
+
+/** Where problems go: a corpus, or the outcome of a fix. */
+type Sink = Pick<Corpus, 'errors' | 'warnings'>
+type Report = (to: Sink, ...at: Parameters<typeof finding>) => void
+const fail: Report = (to, ...at) => {
+  to.errors.push({ severity: 'error', ...finding(...at) })
+}
+const warn: Report = (to, ...at) => {
+  to.warnings.push({ severity: 'warning', ...finding(...at) })
+}
 
 const ROOT_KEYS = new Set([
   'corpus-schema',
@@ -119,15 +136,31 @@ export interface Type {
   stems: Map<string, string>
   /** The schema's `x-record-file`, as written, when it is a valid file name. */
   recordFile: string | undefined
-  /** The schema's `x-files`: for each level it lists, the patterns of the files allowed there. */
+  /** The schema's `x-files`: for each level it lists, the files allowed there. */
   files: FileRules | undefined
 }
 
-/** The two levels `x-files` lists: files no record folder owns, and files a record folder owns. */
-const FILE_LEVELS = ['type', 'record'] as const
+/**
+ * The levels `x-files` lists: files no record folder owns, files a record folder owns, and the
+ * files of a folder that holds no record.
+ */
+const FILE_LEVELS = ['type', 'record', 'no-record'] as const
 type FileLevel = (typeof FILE_LEVELS)[number]
-/** A level that is absent allows any file. */
-type FileRules = Partial<Record<FileLevel, FileMatcher[]>>
+/** One entry of a list: the files it allows and, when it gives a schema, the schema of their data. */
+interface FileRule {
+  matches: FileMatcher
+  /** The entry's place in the schema, when it gives a `schema`. */
+  schemaAt?: Path
+  validate?: ValidateFunction
+}
+/** With no list, `type` and `record` allow any file, and no folder goes without a record. */
+interface FileRules extends Partial<Record<FileLevel, FileRule[]>> {
+  /**
+   * The patterns that can be read of a `no-record` list with an error. A folder they accept is still
+   * no folder of records, so one bad pattern does not make an error of every file in each of them.
+   */
+  readable?: FileRule[]
+}
 
 /** A record file, valid or not. */
 export interface RecordFile {
@@ -196,6 +229,8 @@ export interface Corpus {
   wikilinks: WikilinkIndex
   nestedWikilinks: WikilinkIndex
   types: Map<string, Type>
+  /** The types `uses` gives whose folder does not exist yet, by the name the folder would have. */
+  folderless: Map<string, Type>
   /** Every record file, with its type and id. */
   recordFiles: Map<string, RecordFile>
   /** Each `x-ref` value of a record, as `check` resolved it, valid record or not. */
@@ -220,8 +255,8 @@ export interface Corpus {
    * errors.
    */
   fatal: string[]
-  errors: string[]
-  warnings: string[]
+  errors: ValidationProblem[]
+  warnings: ValidationProblem[]
 }
 
 /** The corpora loaded while validating one corpus, by real path, and the chain being loaded. */
@@ -259,6 +294,12 @@ export interface CorpusReport {
   errors: string[]
   /** One line per warning, in the same form as `errors`. Warnings do not make a corpus invalid. */
   warnings: string[]
+  /**
+   * Each line of `errors`, then each line of `warnings`, as data, with a stable `code` to match on.
+   *
+   * @experimental
+   */
+  problems: ValidationProblem[]
   /** The corpus-relative paths of the files `fix` rewrote. Empty without `fix`. */
   fixed: string[]
 }
@@ -305,21 +346,27 @@ function walk(root: string): {
   nested: string[]
   nestedFiles: string[]
   symlinks: string[]
-  problems: string[]
+  problems: ValidationProblem[]
 } {
   const files: string[] = []
   const dirs: string[] = []
   const nested: string[] = []
   const nestedFiles: string[] = []
   const symlinks: string[] = []
-  const problems: string[] = []
+  const problems: ValidationProblem[] = []
   // A folder inside a nested corpus is that corpus's problem, not this one's.
   const read = (rel: string, inNested = false): Dirent[] => {
     try {
       return entries(join(root, rel))
     } catch (e) {
       if (!inNested)
-        problems.push(`${rel === '' ? '.' : rel}: (folder): cannot read (${whyFailed(e)})`)
+        fail(
+          { errors: problems, warnings: [] },
+          'unreadable',
+          rel === '' ? '.' : rel,
+          '(folder)',
+          `cannot read (${whyFailed(e)})`,
+        )
       return []
     }
   }
@@ -393,28 +440,87 @@ export function idProblem(id: string): string | undefined {
   return undefined
 }
 
-/** Render one ajv error as `field: message`. */
-export function describe(e: ErrorObject): string {
+/** One ajv error's field, as an error line shows it, its place in the data, and its message. */
+function placed(e: ErrorObject): { field: string; path: Path; message: string } {
   // instancePath is a JSON Pointer, which writes `/` in a name as `~1` and `~` as `~0`.
-  const path = e.instancePath
+  const path: Path = e.instancePath
     .split('/')
     .slice(1)
     .map((name) => name.replace(/~1/g, '/').replace(/~0/g, '~'))
-    .join('.')
-  const dotted = path === '' ? '' : `${path}.`
+  const at = (names: Path, message: string) => ({ field: names.join('.'), path: names, message })
   if (e.keyword === 'additionalProperties')
-    return `${dotted}${String(e.params.additionalProperty)}: unknown field`
-  if (e.keyword === 'required') return `${dotted}${String(e.params.missingProperty)}: required`
+    return at([...path, String(e.params.additionalProperty)], 'unknown field')
+  // It also refuses each field that only a failing rule, such as a `then`, describes.
+  if (e.keyword === 'unevaluatedProperties')
+    return at(
+      [...path, String(e.params.unevaluatedProperty)],
+      'not allowed: an unknown field, or one of a rule that did not pass',
+    )
+  if (e.keyword === 'required') return at([...path, String(e.params.missingProperty)], 'required')
   if (e.schemaPath.endsWith('/false schema'))
-    return `${path}: not allowed here (see the if/then rule in the schema)`
-  return `${path === '' ? '(data)' : path}: ${e.message ?? 'invalid'}`
+    return at(path, 'not allowed here (see the if/then rule in the schema)')
+  const message = e.message ?? 'invalid'
+  const field = path.length === 0 ? '(data)' : path.join('.')
+  // The line names the object, as the message names the field.
+  if (e.keyword === 'dependentRequired')
+    return { field, path: [...path, String(e.params.missingProperty)], message }
+  return { field, path, message }
+}
+
+/** Render one ajv error as `field: message`. */
+export function describe(e: ErrorObject): string {
+  const { field, message } = placed(e)
+  return `${field}: ${message}`
+}
+
+/** `path` with each step into a list as a number, as `data` has it. */
+function indexed(path: Path, data: unknown): Path {
+  let node = data
+  return path.map((k) => {
+    const step = Array.isArray(node) ? Number(k) : k
+    node = node === null || typeof node !== 'object' ? undefined : (node as Data)[k]
+    return step
+  })
+}
+
+/**
+ * Report each way `data`, the data of `file`, fails one of `validators`, each once. `hint` ends the
+ * first message. Returns whether there was any.
+ */
+function reportFailures(
+  c: Corpus,
+  file: string,
+  data: Data,
+  validators: ValidateFunction[],
+  hint: () => string = () => '',
+): boolean {
+  const failures = new Map<string, ValidationProblem>()
+  for (const validate of validators)
+    if (!validate(data))
+      // The if/then wrapper repeats the `then` failure at the root.
+      for (const e of validate.errors ?? []) {
+        if (e.keyword === 'if') continue
+        const { field, path, message } = placed(e)
+        const found = finding('schema_mismatch', file, field, message, indexed(path, data))
+        const line = problemLine(found)
+        if (!failures.has(line))
+          failures.set(line, { severity: 'error', ...found, keyword: e.keyword })
+      }
+  const all = [...failures.values()]
+  if (all[0] !== undefined) all[0].message += hint()
+  c.errors.push(...all)
+  return all.length > 0
 }
 
 /** Paths to every object in a schema that holds `keyword`. */
-function places(keyword: string, node: unknown, path: string[] = []): string[][] {
+function places(keyword: string, node: unknown, path: Path = []): Path[] {
   if (node === null || typeof node !== 'object') return []
   const here = !Array.isArray(node) && keyword in node ? [path] : []
-  return [...here, ...Object.entries(node).flatMap(([k, v]) => places(keyword, v, [...path, k]))]
+  const step = (k: string): string | number => (Array.isArray(node) ? Number(k) : k)
+  return [
+    ...here,
+    ...Object.entries(node).flatMap(([k, v]) => places(keyword, v, [...path, step(k)])),
+  ]
 }
 
 /**
@@ -422,12 +528,12 @@ function places(keyword: string, node: unknown, path: string[] = []): string[][]
  * where a value is not reached: `properties.<name>` steps, each optionally followed by `items`,
  * and the last either on the property or on its `items`.
  */
-function refPath(place: string[]): { path: string[]; lists: boolean[] } | undefined {
+function refPath(place: Path): { path: string[]; lists: boolean[] } | undefined {
   const path: string[] = []
   const lists: boolean[] = []
   for (let i = 0; i < place.length;) {
     const name = place[i + 1]
-    if (place[i] !== 'properties' || name === undefined) return undefined
+    if (place[i] !== 'properties' || typeof name !== 'string') return undefined
     const list = place[i + 2] === 'items'
     path.push(name)
     lists.push(list)
@@ -546,6 +652,7 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     wikilinks: wikilinkIndex(files),
     nestedWikilinks: wikilinkIndex(nestedFiles),
     types: new Map(),
+    folderless: new Map(),
     recordFiles: new Map(),
     refs: [],
     links: [],
@@ -563,7 +670,7 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
   const walked = c.errors.length
   const top = readRoot(c)
   if (top === undefined) {
-    c.fatal.push(...c.errors.slice(walked))
+    c.fatal.push(...c.errors.slice(walked).map(problemLine))
     return c
   }
   c.extensions = top.extensions
@@ -578,35 +685,37 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
   if (refFiles.length > 0) c.wikilinks = wikilinkIndex([...files, ...refFiles])
   const used = readUses(c, top.file, top.data)
   // Every root-file error stops sync, as does a named corpus that does not resolve or has errors.
-  c.fatal.push(...c.errors.slice(walked))
+  c.fatal.push(...c.errors.slice(walked).map(problemLine))
   const schemaFiles = readTypes(c, dirs, used)
   c.schemaFiles = schemaFiles
   for (const link of symlinks)
     if ([...c.types.values()].some((t) => link.startsWith(`${t.dir}/`)))
-      c.warnings.push(`${link}: (symlink): not followed, so not checked`)
+      warn(c, 'symlink_not_followed', link, '(symlink)', 'not followed, so not checked')
   readRecords(c, files, dirs, top.extensions, schemaFiles)
   return c
 }
 
-/**
- * Read `file`'s data and keep its text for the link checks. Reports a file it cannot read or
- * parse, and returns undefined.
- */
-function readChecked(c: Corpus, file: string): Data | undefined {
+/** `file`'s text, and its data. Reports a file it cannot read or parse, and leaves that part out. */
+function readFile(c: Corpus, file: string): { text?: string; data?: Data } {
   let text: string
   try {
     text = readFileSync(join(c.root, file), 'utf8')
   } catch (e) {
-    c.errors.push(`${file}: (file): cannot read (${whyFailed(e)})`)
-    return undefined
+    fail(c, 'unreadable', file, '(file)', `cannot read (${whyFailed(e)})`)
+    return {}
   }
-  let data: Data | undefined
   try {
-    data = readData(text, extname(file))
+    return { text, data: readData(text, extname(file)) }
   } catch (e) {
-    c.errors.push(`${file}: (data): ${oneLine((e as Error).message)}`)
+    fail(c, 'data_invalid', file, '(data)', oneLine((e as Error).message))
+    return { text }
   }
-  c.checked.set(file, { text, data })
+}
+
+/** `file`'s data, as `readFile` reads it, its text kept for the link checks. */
+function readChecked(c: Corpus, file: string): Data | undefined {
+  const { text, data } = readFile(c, file)
+  if (text !== undefined) c.checked.set(file, { text, data })
   return data
 }
 
@@ -619,33 +728,44 @@ function readRoot(c: Corpus): { file: string; data: Data; extensions: string[] }
   const rootFiles = [...c.files].filter((f) => !f.includes('/') && rootName(f) !== undefined)
   const rootFile = rootFiles[0]
   if (rootFile === undefined) {
-    c.errors.push(`.: (folder): no root file, <name>${ROOT_SUFFIXES.join(', ')}`)
+    fail(c, 'root_missing', '.', '(folder)', `no root file, <name>${ROOT_SUFFIXES.join(', ')}`)
     return undefined
   }
   for (const f of rootFiles.slice(1))
-    c.errors.push(`${f}: (file): a folder holds one root file, and ${rootFile} is one`)
+    fail(c, 'root_duplicate', f, '(file)', `a folder holds one root file, and ${rootFile} is one`)
   c.name = rootName(rootFile) as string
   if (!CORPUS_NAME.test(c.name))
-    c.errors.push(
-      `${rootFile}: (file): the corpus name "${c.name}" holds only lowercase letters, digits and -`,
+    fail(
+      c,
+      'corpus_name_invalid',
+      rootFile,
+      '(file)',
+      `the corpus name "${c.name}" holds only lowercase letters, digits and -`,
     )
   const data = readChecked(c, rootFile)
   if (data === undefined) return undefined
   if (data['corpus-schema'] !== 0) {
-    c.errors.push(`${rootFile}: corpus-schema: must be 0, the only version this validator supports`)
+    fail(
+      c,
+      'spec_version_unsupported',
+      rootFile,
+      'corpus-schema',
+      'must be 0, the only version this validator supports',
+    )
     return undefined
   }
   const id = data['id']
   if (id !== undefined && (typeof id !== 'string' || id.trim() === ''))
-    c.errors.push(`${rootFile}: id: must be a non-empty string`)
+    fail(c, 'corpus_id_invalid', rootFile, 'id', 'must be a non-empty string')
   else c.id = id
   const level = data['level']
   if (level === 1 || level === 2) c.level = level
-  else if (level !== undefined) c.errors.push(`${rootFile}: level: must be 1 or 2`)
+  else if (level !== undefined) fail(c, 'level_invalid', rootFile, 'level', 'must be 1 or 2')
   for (const key of Object.keys(data))
     if (RESERVED_KEYS.has(key))
-      c.warnings.push(`${rootFile}: ${key}: reserved for a later version; not checked yet`)
-    else if (!ROOT_KEYS.has(key)) c.warnings.push(`${rootFile}: ${key}: not a corpus-schema v0 key`)
+      warn(c, 'root_key_reserved', rootFile, [key], 'reserved for a later version; not checked yet')
+    else if (!ROOT_KEYS.has(key))
+      warn(c, 'root_key_unknown', rootFile, [key], 'not a corpus-schema v0 key')
 
   const formats = data['formats'] ?? ['md']
   const list: unknown[] = Array.isArray(formats) ? formats : []
@@ -654,7 +774,13 @@ function readRoot(c: Corpus): { file: string; data: Data; extensions: string[] }
     list.some((f) => typeof f !== 'string' || !Object.hasOwn(FORMATS, f)) ||
     new Set(list).size < list.length
   ) {
-    c.errors.push(`${rootFile}: formats: must list one or more of md, yaml, json, once each`)
+    fail(
+      c,
+      'formats_invalid',
+      rootFile,
+      'formats',
+      'must list one or more of md, yaml, json, once each',
+    )
     return { file: rootFile, data, extensions: ['.md'] }
   }
   return { file: rootFile, data, extensions: list.map((f) => FORMATS[String(f)] as string) }
@@ -675,40 +801,52 @@ function readSources(
   const map = data[key]
   if (map === undefined) return
   if (map === null || typeof map !== 'object' || Array.isArray(map)) {
-    c.errors.push(`${rootFile}: ${key}: must map each prefix to a package name or a ./ or ../ path`)
+    fail(
+      c,
+      'sources_invalid',
+      rootFile,
+      key,
+      'must map each prefix to a package name or a ./ or ../ path',
+    )
     return
   }
   if (key === 'extends' && c.level !== 2) {
-    c.errors.push(`${rootFile}: extends: needs level: 2 in the root file`)
+    fail(c, 'level_2_required', rootFile, 'extends', 'needs level: 2 in the root file')
     // Declared, so a type that names one of them adds no second error.
     for (const prefix of Object.keys(map)) c.declared.add(prefix)
     return
   }
   const into = key === 'extends' ? c.parents : c.references
   for (const [prefix, source] of Object.entries(map)) {
-    const at = `${rootFile}: ${key}.${prefix}`
+    const at = [key, prefix]
     if (!PREFIX.test(prefix)) {
-      c.errors.push(`${at}: a prefix holds only lowercase letters, digits and -`)
+      fail(c, 'prefix_invalid', rootFile, at, 'a prefix holds only lowercase letters, digits and -')
       continue
     }
     if (c.declared.has(prefix)) {
-      c.errors.push(`${at}: ${prefix} is in extends too; a prefix sits in one key`)
+      fail(
+        c,
+        'prefix_duplicate',
+        rootFile,
+        at,
+        `${prefix} is in extends too; a prefix sits in one key`,
+      )
       continue
     }
     c.declared.add(prefix)
     if (typeof source !== 'string') {
-      c.errors.push(`${at}: must be a package name or a ./ or ../ path`)
+      fail(c, 'source_invalid', rootFile, at, 'must be a package name or a ./ or ../ path')
       continue
     }
     const r = resolveSource(c.root, source)
     if ('problem' in r) {
-      c.errors.push(`${at}: ${r.problem}`)
+      fail(c, 'source_unresolved', rootFile, at, r.problem)
       continue
     }
     const onStack = loader.stack.findIndex((s) => s.real === r.dir)
     if (onStack >= 0) {
       const names = [...loader.stack.slice(onStack).map((s) => s.name), loader.stack[onStack]?.name]
-      c.errors.push(`${at}: ${source} closes a cycle: ${names.join(' → ')}`)
+      fail(c, 'source_cycle', rootFile, at, `${source} closes a cycle: ${names.join(' → ')}`)
       continue
     }
     let named = loader.done.get(r.dir)
@@ -721,7 +859,13 @@ function readSources(
     // `sync` does not copy a corpus with errors. In a cycle, each copy would hold the last one.
     const first = named.errors[0]
     if (first !== undefined)
-      c.errors.push(`${at}: ${source} has ${named.errors.length} error(s); the first: ${first}`)
+      fail(
+        c,
+        'source_has_errors',
+        rootFile,
+        at,
+        `${source} has ${named.errors.length} error(s); the first: ${problemLine(first)}`,
+      )
   }
 }
 
@@ -742,20 +886,31 @@ function readUses(c: Corpus, rootFile: string, data: Data): Map<string, Used> {
   const value = data['uses']
   if (value === undefined) return used
   if (c.level !== 2) {
-    c.errors.push(`${rootFile}: uses: needs level: 2 in the root file`)
+    fail(c, 'level_2_required', rootFile, 'uses', 'needs level: 2 in the root file')
     return used
   }
   const entries = typeof value === 'string' ? [value] : value
   if (!Array.isArray(entries) || entries.some((e) => typeof e !== 'string')) {
-    c.errors.push(`${rootFile}: uses: must be <prefix>/<type>, <prefix>/*, or a list of them`)
+    fail(
+      c,
+      'uses_invalid',
+      rootFile,
+      'uses',
+      'must be <prefix>/<type>, <prefix>/*, or a list of them',
+    )
     return used
   }
   const clashes = new Set<string>()
   for (const entry of entries as string[]) {
-    const at = `${rootFile}: uses`
     const slash = entry.indexOf('/')
     if (slash < 0) {
-      c.errors.push(`${at}: "${entry}" names no parent; write <prefix>/<type> or <prefix>/*`)
+      fail(
+        c,
+        'uses_invalid',
+        rootFile,
+        'uses',
+        `"${entry}" names no parent; write <prefix>/<type> or <prefix>/*`,
+      )
       continue
     }
     const prefix = entry.slice(0, slash)
@@ -763,12 +918,13 @@ function readUses(c: Corpus, rootFile: string, data: Data): Map<string, Used> {
     const found: Type[] = []
     if (rest === '*') {
       const parent = parentFor(c, prefix)
-      if (typeof parent === 'string') c.errors.push(`${at}: "${entry}" ${parent}`)
+      if (typeof parent === 'string')
+        fail(c, 'uses_unresolved', rootFile, 'uses', `"${entry}" ${parent}`)
       else if (parent !== undefined) found.push(...parent.types.values())
     } else {
       const type = lookupType(c, entry, true)
       if (type !== undefined && 'problem' in type)
-        c.errors.push(`${at}: "${entry}" ${type.problem}`)
+        fail(c, 'uses_unresolved', rootFile, 'uses', `"${entry}" ${type.problem}`)
       else if (type !== undefined) found.push(type)
     }
     for (const type of found) {
@@ -776,8 +932,12 @@ function readUses(c: Corpus, rootFile: string, data: Data): Map<string, Used> {
       if (other === undefined) used.set(type.name, { type, entry })
       else if (!sameType(other.type, type) && !clashes.has(type.name)) {
         clashes.add(type.name)
-        c.errors.push(
-          `${at}: "${type.name}" is both ${other.entry} and ${entry}; build the folder's type with x-extends`,
+        fail(
+          c,
+          'uses_ambiguous',
+          rootFile,
+          'uses',
+          `"${type.name}" is both ${other.entry} and ${entry}; build the folder's type with x-extends`,
         )
       }
     }
@@ -837,13 +997,8 @@ function lookupType(
   return type ?? { problem: `names "${name}", but ${parts.join('/')} has no such type` }
 }
 
-/**
- * Find the types: folders in `_schema/` holding `<their name>.schema.{md,yaml,json}`, and folders
- * at the corpus root with no type of their name that are named after a type `uses` names. A
- * type's records sit in the folder at the corpus root with its name. Returns every schema file,
- * those left outside `_schema/` included.
- */
-function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<string> {
+/** A JSON Schema compiler that knows the spec's keywords. */
+function newAjv(): Ajv2020 {
   // strictSchema only: a misspelled keyword is an error. The other strict options reject valid
   // JSON Schema 2020-12, such as `properties` without `type: object`. addUsedSchema off keeps each
   // type's schema apart: two may share a `$id`, and one cannot `$ref` another.
@@ -861,6 +1016,17 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
   ajv.addKeyword({ keyword: 'x-abstract', schemaType: 'boolean' })
   // readTypes checks these values itself, for clearer messages.
   for (const keyword of ['x-ref', 'x-ref-form', 'x-files']) ajv.addKeyword({ keyword })
+  return ajv
+}
+
+/**
+ * Find the types: folders in `_schema/` holding `<their name>.schema.{md,yaml,json}`, and folders
+ * at the corpus root with no type of their name that are named after a type `uses` names. A
+ * type's records sit in the folder at the corpus root with its name. Returns every schema file,
+ * those left outside `_schema/` included.
+ */
+function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<string> {
+  const ajv = newAjv()
   const schemaFiles = new Set<string>()
   const typeDirs = new Map<string, string>()
   const holdsRecords = new Set(
@@ -877,10 +1043,14 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     for (const f of schemasIn(dir, name)) {
       schemaFiles.add(f)
       misplaced.add(dir)
-      c.errors.push(
+      fail(
+        c,
+        'schema_misplaced',
+        f,
+        '(file)',
         dir.includes('/')
-          ? `${f}: (file): a schema file sits in ${SCHEMA}/ at the corpus root, and so defines no type here`
-          : `${f}: (file): a schema file sits in ${SCHEMA}/${name}/; corpus-schema migrate moves it there`,
+          ? `a schema file sits in ${SCHEMA}/ at the corpus root, and so defines no type here`
+          : `a schema file sits in ${SCHEMA}/${name}/; corpus-schema migrate moves it there`,
       )
       readChecked(c, f)
     }
@@ -900,8 +1070,12 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     const use = used.get(name)
     if (schemaFile === undefined) {
       if (defined.has(name))
-        c.errors.push(
-          `${schemaDir}: (folder): holds no schema file named ${name}.schema.md, .yaml or .json`,
+        fail(
+          c,
+          'schema_missing',
+          schemaDir,
+          '(folder)',
+          `holds no schema file named ${name}.schema.md, .yaml or .json`,
         )
       if (!folders.has(name) || defined.has(name)) continue
       if (use !== undefined) useType(c, dir, use, typeDirs)
@@ -909,22 +1083,33 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
       continue
     }
     if (use !== undefined)
-      c.errors.push(
-        `${schemaFile}: (schema): uses names ${use.entry}, so the corpus defines no type ${name}; to add fields, take ${name} out of uses and write x-extends here`,
+      fail(
+        c,
+        'type_defined_and_used',
+        schemaFile,
+        '(schema)',
+        `uses names ${use.entry}, so the corpus defines no type ${name}; to add fields, take ${name} out of uses and write x-extends here`,
       )
     for (const f of found) schemaFiles.add(f)
     for (const f of found.slice(1))
-      c.errors.push(`${f}: (file): a type holds one schema file, and ${schemaFile} is one`)
+      fail(
+        c,
+        'schema_duplicate',
+        f,
+        '(file)',
+        `a type holds one schema file, and ${schemaFile} is one`,
+      )
     const clash = typeDirs.get(fold(name))
     if (clash !== undefined) {
-      c.errors.push(`${schemaDir}: (folder): type name is also used by ${clash}`)
+      fail(c, 'type_name_duplicate', schemaDir, '(folder)', `type name is also used by ${clash}`)
       // A rejected type's schema is still read, so its links are checked.
       readChecked(c, schemaFile)
       continue
     }
     typeDirs.set(fold(name), schemaDir)
     const nameProblem = idProblem(name)
-    if (nameProblem !== undefined) c.errors.push(`${schemaDir}: (folder): type name ${nameProblem}`)
+    if (nameProblem !== undefined)
+      fail(c, 'type_name_invalid', schemaDir, '(folder)', `type name ${nameProblem}`)
 
     const type: Type = {
       name,
@@ -949,58 +1134,84 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     if (schema === undefined) continue
     type.schema = schema
     if (c.level === 2 && Object.keys(schema).every((k) => k === 'x-abstract'))
-      c.errors.push(`${schemaFile}: (schema): empty, but a level 2 corpus gives each type a schema`)
+      fail(
+        c,
+        'schema_empty',
+        schemaFile,
+        '(schema)',
+        'empty, but a level 2 corpus gives each type a schema',
+      )
     for (const place of places('x-abstract', schema))
       if (place.length > 0)
-        c.errors.push(`${schemaFile}: ${place.join('.')}: x-abstract sits only at the schema root`)
+        fail(c, 'keyword_misplaced', schemaFile, place, 'x-abstract sits only at the schema root')
     type.abstract = schema['x-abstract'] === true
     // A type and its records are joined by name alone, so a type says when it has no records.
     if (type.abstract && folders.has(name))
-      c.errors.push(
-        `${dir}: (folder): type ${name} is x-abstract, so it has no folder of records; take x-abstract out of ${schemaFile}`,
+      fail(
+        c,
+        'abstract_type_has_folder',
+        dir,
+        '(folder)',
+        `type ${name} is x-abstract, so it has no folder of records; take x-abstract out of ${schemaFile}`,
       )
     if (!type.abstract && !folders.has(name))
-      c.errors.push(
-        `${schemaFile}: (schema): type ${name} has no folder ${name}/ for its records; add the folder, or write x-abstract: true for a type with no records`,
+      fail(
+        c,
+        'type_folder_missing',
+        schemaFile,
+        '(schema)',
+        `type ${name} has no folder ${name}/ for its records; add the folder, or write x-abstract: true for a type with no records`,
       )
     const pattern = schema['x-id-pattern']
     if (typeof pattern === 'string')
       try {
         type.idPattern = new RegExp(pattern, 'u')
       } catch (e) {
-        c.errors.push(`${schemaFile}: x-id-pattern: ${oneLine((e as Error).message)}`)
+        fail(c, 'id_pattern_invalid', schemaFile, 'x-id-pattern', oneLine((e as Error).message))
       }
     for (const place of places('x-extends', schema))
       if (place.length > 0)
-        c.errors.push(`${schemaFile}: ${place.join('.')}: x-extends sits only at the schema root`)
+        fail(c, 'keyword_misplaced', schemaFile, place, 'x-extends sits only at the schema root')
     if (typeof schema['x-extends'] === 'string') type.extendsName = schema['x-extends']
     for (const place of places('x-identity', schema))
       if (place.length > 0)
-        c.errors.push(`${schemaFile}: ${place.join('.')}: x-identity sits only at the schema root`)
+        fail(c, 'keyword_misplaced', schemaFile, place, 'x-identity sits only at the schema root')
     checkIdentity(c, schemaFile, name, schema['x-identity'])
     for (const place of places('x-record-file', schema))
       if (place.length > 0)
-        c.errors.push(
-          `${schemaFile}: ${place.join('.')}: x-record-file sits only at the schema root`,
+        fail(
+          c,
+          'keyword_misplaced',
+          schemaFile,
+          place,
+          'x-record-file sits only at the schema root',
         )
     const recordFile = schema['x-record-file']
     if (typeof recordFile === 'string')
       if (RECORD_FILE.test(recordFile) && RECORD_EXTENSIONS.includes(extname(recordFile)))
         type.recordFile = recordFile
       else
-        c.errors.push(
-          `${schemaFile}: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md`,
+        fail(
+          c,
+          'record_file_name_invalid',
+          schemaFile,
+          'x-record-file',
+          'must be a file name with a .md, .yaml or .json extension, such as README.md',
         )
     for (const place of places('x-files', schema))
       if (place.length > 0)
-        c.errors.push(`${schemaFile}: ${place.join('.')}: x-files sits only at the schema root`)
+        fail(c, 'keyword_misplaced', schemaFile, place, 'x-files sits only at the schema root')
     if (schema['x-files'] !== undefined)
       type.files = readFileRules(c, schemaFile, schema['x-files'])
     for (const place of places('x-ref', schema)) {
       const walked = refPath(place)
       if (walked === undefined) {
-        c.errors.push(
-          `${schemaFile}: ${place.join('.')}: x-ref sits only on a property, or on the items of a list property, of the record or of an object or list of objects inside it`,
+        fail(
+          c,
+          'keyword_misplaced',
+          schemaFile,
+          place,
+          'x-ref sits only on a property, or on the items of a list property, of the record or of an object or list of objects inside it',
         )
         continue
       }
@@ -1014,12 +1225,26 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
       const named = holder['x-ref']
       const types = typeof named === 'string' ? [named] : named
       if (!Array.isArray(types) || types.length === 0 || types.some((t) => typeof t !== 'string')) {
-        c.errors.push(`${schemaFile}: ${field}: x-ref must name a type or list one or more types`)
+        fail(
+          c,
+          'ref_types_invalid',
+          schemaFile,
+          field,
+          'x-ref must name a type or list one or more types',
+          place,
+        )
         continue
       }
       const form = holder['x-ref-form'] ?? 'link'
       if (typeof form !== 'string' || !REF_FORMS.includes(form)) {
-        c.errors.push(`${schemaFile}: ${field}: x-ref-form must be link, id or wikilink`)
+        fail(
+          c,
+          'ref_form_invalid',
+          schemaFile,
+          field,
+          'x-ref-form must be link, id or wikilink',
+          place,
+        )
         continue
       }
       type.refs.push({
@@ -1035,11 +1260,18 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     for (const place of places('x-ref-form', schema)) {
       const holder = place.reduce<unknown>((n, k) => (n as Data)[k], schema) as Data
       if (!('x-ref' in holder))
-        c.errors.push(
-          `${schemaFile}: ${place.join('.') || '(schema)'}: x-ref-form sits only beside x-ref`,
+        fail(
+          c,
+          'keyword_misplaced',
+          schemaFile,
+          place.length === 0 ? '(schema)' : place,
+          'x-ref-form sits only beside x-ref',
         )
     }
   }
+  const taken = new Set([...folders, ...defined, ...c.nested].map(fold))
+  for (const [name, use] of used)
+    if (!taken.has(fold(name))) c.folderless.set(name, usedType(c, name, use))
   linkTypes(c)
   for (const type of c.types.values()) {
     // A type `uses` gives has no schema of its own: the parent's checks its records.
@@ -1047,16 +1279,23 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     closedAbove(type)
     try {
       type.validate = ajv.compile(flattened(type))
+      compileFileSchemas(type)
     } catch (e) {
-      c.errors.push(`${type.schemaFile}: (schema): ${oneLine((e as Error).message)}`)
+      fail(c, 'schema_invalid', type.schemaFile, '(schema)', oneLine((e as Error).message))
     }
   }
   for (const n of c.nested) {
     if (n === SCHEMA || n.startsWith(`${SCHEMA}/`))
-      c.errors.push(`${n}: (folder): a corpus must not sit inside ${SCHEMA}/`)
+      fail(c, 'corpus_misplaced', n, '(folder)', `a corpus must not sit inside ${SCHEMA}/`)
     const inType = [...c.types.values()].find((t) => n.startsWith(`${t.dir}/`))
     if (inType !== undefined)
-      c.errors.push(`${n}: (folder): a corpus must not sit inside type folder ${inType.dir}`)
+      fail(
+        c,
+        'corpus_misplaced',
+        n,
+        '(folder)',
+        `a corpus must not sit inside type folder ${inType.dir}`,
+      )
   }
   return schemaFiles
 }
@@ -1069,12 +1308,18 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
 function checkIdentity(c: Corpus, schemaFile: string, name: string, value: unknown): void {
   if (typeof value !== 'string') return
   if (c.package === null) {
-    c.warnings.push(`${schemaFile}: x-identity: not checked, since the corpus is in no package`)
+    warn(
+      c,
+      'identity_not_checked',
+      schemaFile,
+      'x-identity',
+      'not checked, since the corpus is in no package',
+    )
     return
   }
   const want = npmPackageUrl(c.package.name, undefined, [name])
   if (value !== want)
-    c.errors.push(`${schemaFile}: x-identity: must be ${want}, the type's identity`)
+    fail(c, 'identity_mismatch', schemaFile, 'x-identity', `must be ${want}, the type's identity`)
 }
 
 /** Make `dir` a type that uses a parent's type as it is, as `uses` names it. */
@@ -1082,12 +1327,17 @@ function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string
   const name = dir
   const clash = typeDirs.get(fold(name))
   if (clash !== undefined) {
-    c.errors.push(`${dir}: (folder): type name is also used by ${clash}`)
+    fail(c, 'type_name_duplicate', dir, '(folder)', `type name is also used by ${clash}`)
     return
   }
   typeDirs.set(fold(name), dir)
-  c.types.set(name, {
-    name,
+  c.types.set(name, usedType(c, dir, use))
+}
+
+/** The local type of the folder `dir` that uses a parent's type as it is. */
+function usedType(c: Corpus, dir: string, use: Used): Type {
+  return {
+    name: dir,
     corpus: c,
     dir,
     schemaFile: dir,
@@ -1103,7 +1353,7 @@ function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string
     stems: new Map(),
     recordFile: undefined,
     files: undefined,
-  })
+  }
 }
 
 /** The edit distance between `a` and `b`, after folding. */
@@ -1137,12 +1387,20 @@ function warnLikeParentType(c: Corpus, dir: string): void {
   for (const [prefix, parent] of c.parents)
     for (const type of parent.types.values())
       if (near(type.name)) {
-        c.warnings.push(
-          `${dir}: (folder): named like ${prefix}/${type.name}, but has no schema file and is not in uses, so its files are not records`,
+        warn(
+          c,
+          'folder_like_parent_type',
+          dir,
+          '(folder)',
+          `named like ${prefix}/${type.name}, but has no schema file and is not in uses, so its files are not records`,
         )
         return
       }
 }
+
+/** Where `ref` sits in its schema. */
+const refPlace = (ref: Ref): Path =>
+  ref.path.flatMap((name, i) => ['properties', name, ...(ref.lists[i] ? ['items'] : [])])
 
 /** Resolve each type's `x-extends` and `x-ref` names, and break `x-extends` cycles. */
 function linkTypes(c: Corpus): void {
@@ -1150,7 +1408,7 @@ function linkTypes(c: Corpus): void {
     if (type.extendsName !== undefined) {
       const base = lookupType(c, type.extendsName, true)
       if (base !== undefined && 'problem' in base)
-        c.errors.push(`${type.schemaFile}: x-extends: ${base.problem}`)
+        fail(c, 'type_unresolved', type.schemaFile, 'x-extends', base.problem)
       else type.base = base
     }
     for (const ref of type.refs) {
@@ -1158,7 +1416,14 @@ function linkTypes(c: Corpus): void {
       for (const name of ref.types) {
         const target = lookupType(c, name)
         if (target !== undefined && 'problem' in target)
-          c.errors.push(`${type.schemaFile}: ${ref.field}: x-ref ${target.problem}`)
+          fail(
+            c,
+            'type_unresolved',
+            type.schemaFile,
+            ref.field,
+            `x-ref ${target.problem}`,
+            refPlace(ref),
+          )
         else if (target !== undefined) targets.push(target)
       }
       // A name that names no type is an error above, so the field's values are not checked.
@@ -1171,7 +1436,7 @@ function linkTypes(c: Corpus): void {
   )
   for (const type of cyclic) {
     const names = [...chain(type), type].map((t) => t.name)
-    c.errors.push(`${type.schemaFile}: x-extends: cycle: ${names.join(' → ')}`)
+    fail(c, 'type_cycle', type.schemaFile, 'x-extends', `cycle: ${names.join(' → ')}`)
   }
   for (const type of cyclic) type.base = undefined
 }
@@ -1266,8 +1531,12 @@ function closedAbove(type: Type): void {
     })
   for (const field of Object.keys(asMap(type.schema?.['properties'])))
     if (!names.has(field) && !matches(field))
-      type.corpus.errors.push(
-        `${type.schemaFile}: properties.${field}: ${typeLabel(closed, type.corpus)} closes its fields, so no record can hold this one`,
+      fail(
+        type.corpus,
+        'field_closed_by_parent',
+        type.schemaFile,
+        ['properties', field],
+        `${typeLabel(closed, type.corpus)} closes its fields, so no record can hold this one`,
       )
 }
 
@@ -1294,14 +1563,24 @@ function recordFolders(c: Corpus, type: Type, dirs: string[]): Map<string, strin
     if (outer !== undefined) {
       // A folder holding only the x-record-file, such as a README, is the outer record's.
       if (held.some((f) => f !== `${dir}/${declared}`))
-        c.errors.push(
-          `${dir}: (folder): a record folder must not sit inside record folder ${outer}`,
+        fail(
+          c,
+          'record_folder_nested',
+          dir,
+          '(folder)',
+          `a record folder must not sit inside record folder ${outer}`,
         )
       continue
     }
     found.set(dir, file)
     for (const f of held.slice(1))
-      c.errors.push(`${f}: (file): a record folder holds one record file, and ${file} is one`)
+      fail(
+        c,
+        'record_file_duplicate',
+        f,
+        '(file)',
+        `a record folder holds one record file, and ${file} is one`,
+      )
   }
   return found
 }
@@ -1346,13 +1625,17 @@ function strayHint(
 }
 
 /**
- * Read a schema's `x-files`: a mapping with the keys `type` and `record`, each a list of file
- * patterns. A level with a problem is reported and left out, so its files are not checked.
+ * Read a schema's `x-files`: a mapping with the keys `type`, `record` and `no-record`, each a list
+ * of file patterns, or of mappings that give a pattern's files a schema. A level with a problem is
+ * reported and left out, so its files are not checked.
  */
 function readFileRules(c: Corpus, schemaFile: string, value: unknown): FileRules | undefined {
+  const bad = (at: Path, message: string): void =>
+    fail(c, 'file_rules_invalid', schemaFile, ['x-files', ...at], message)
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    c.errors.push(
-      `${schemaFile}: x-files: must be a mapping with the keys type and record, each a list of file patterns`,
+    bad(
+      [],
+      'must be a mapping with the keys type, record and no-record, each a list of file patterns',
     )
     return undefined
   }
@@ -1360,38 +1643,113 @@ function readFileRules(c: Corpus, schemaFile: string, value: unknown): FileRules
   for (const [key, list] of Object.entries(value)) {
     const level = FILE_LEVELS.find((l) => l === key)
     if (level === undefined) {
-      c.errors.push(`${schemaFile}: x-files.${key}: x-files holds only the keys type and record`)
+      bad([key], 'x-files holds only the keys type, record and no-record')
       continue
     }
     if (!Array.isArray(list)) {
-      c.errors.push(`${schemaFile}: x-files.${key}: must be a list of file patterns`)
+      bad([key], 'must be a list of file patterns')
       continue
     }
     const before = c.errors.length
-    const matchers = list.map((pattern: unknown, i) => {
+    const read = list.map((entry: unknown, i): FileRule | undefined => {
+      const routed = entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      const pattern: unknown = routed ? (entry as Data)['files'] : entry
+      if (routed) {
+        const { schema, ...rest } = entry as Data
+        const other = Object.keys(rest).find((k) => k !== 'files')
+        if (other !== undefined)
+          bad([key, i, other], 'an entry holds only the keys files and schema')
+        if (schema === null || typeof schema !== 'object' || Array.isArray(schema))
+          bad([key, i, 'schema'], 'must be a JSON Schema, as a mapping')
+      }
       const problem = typeof pattern === 'string' ? filePatternProblem(pattern) : 'must be a string'
-      if (problem === undefined) return fileMatcher(pattern as string)
-      c.errors.push(`${schemaFile}: x-files.${key}.${i}: a file pattern ${problem}`)
-      return undefined
+      if (problem !== undefined) {
+        bad(routed ? [key, i, 'files'] : [key, i], `a file pattern ${problem}`)
+        return undefined
+      }
+      const matches = fileMatcher(pattern as string)
+      return routed ? { matches, schemaAt: ['x-files', key, i, 'schema'] } : { matches }
     })
-    if (c.errors.length === before) rules[level] = matchers.filter((m) => m !== undefined)
+    const readable = read.filter((rule) => rule !== undefined)
+    if (c.errors.length === before) rules[level] = readable
+    else if (level === 'no-record') rules.readable = readable
   }
   return rules
 }
 
 /**
+ * Compile the schemas in `type`'s `x-files`. Each one is read in place, so a `$ref` in it, such as
+ * `#/$defs/item`, points into the type's own schema.
+ */
+function compileFileSchemas(type: Type): void {
+  const routed = FILE_LEVELS.flatMap((level) => type.files?.[level] ?? []).filter(
+    (rule) => rule.schemaAt !== undefined,
+  )
+  if (routed.length === 0) return
+  // One of its own, so the type's `$id` stays apart from another type's.
+  const ajv = newAjv()
+  ajv.addSchema(type.schema as Data, 'type')
+  for (const rule of routed) {
+    const at = rule.schemaAt as Path
+    try {
+      ajv.validateSchema(valueAt(type.schema, at) as Data, true)
+      // Ajv gives no validator of its own for a `$ref` to the whole schema.
+      const found = ajv.getSchema(`type#/${at.join('/')}`) ?? ajv.getSchema('type')
+      if (found !== undefined) rule.validate = found as ValidateFunction
+    } catch (e) {
+      const why = oneLine((e as Error).message)
+      fail(type.corpus, 'schema_invalid', type.schemaFile, at, why)
+    }
+  }
+}
+
+/**
+ * The folders under `type`'s folder that hold no record, as `x-files.no-record` allows: each one
+ * with no record folder at or below it and at least one file, all of them files that the list of
+ * every type up the chain that has one names. Empty when none has. A folder inside one is part of it.
+ */
+function noRecordFolders(
+  type: Type,
+  files: string[],
+  dirs: string[],
+  folders: Map<string, string>,
+): string[] {
+  const lists = chain(type).flatMap((t) => {
+    const list = t.files?.['no-record'] ?? t.files?.readable
+    return list === undefined ? [] : [list]
+  })
+  if (lists.length === 0) return []
+  const own = files.filter((f) => f.startsWith(`${type.dir}/`))
+  const found: string[] = []
+  // `dirs` is sorted, so an outer folder comes before the folders inside it.
+  for (const dir of dirs) {
+    if (!dir.startsWith(`${type.dir}/`) || inNarrative(type.dir, `${dir}/x`)) continue
+    if (found.some((f) => dir.startsWith(`${f}/`))) continue
+    const under = `${dir}/`
+    if ([...folders.keys()].some((f) => under.startsWith(`${f}/`) || f.startsWith(under))) continue
+    const held = own.filter((f) => f.startsWith(under)).map((f) => f.slice(under.length))
+    if (held.length > 0 && held.every((f) => lists.every((l) => l.some((r) => r.matches(f)))))
+      found.push(dir)
+  }
+  return found
+}
+
+/**
  * Check the other files under `type`'s folder against the `x-files` of each type up its chain:
  * every file that is not a record. A file under a record folder is that record's, and its path
- * starts at the record folder. Any other file is the type's, and its path starts at the type
- * folder. A file must match a pattern of every type up the chain that lists the file's level.
+ * starts at the record folder. So is one under a folder with no record that folder's. Any other
+ * file is the type's, and its path starts at the type folder. A file must match an entry of every
+ * type up the chain that lists the file's level, and pass the schema of each entry it matches.
  *
  * @param folders the type's record folders, each with its record file.
+ * @param empty the type's folders with no record.
  */
 function checkOtherFiles(
   c: Corpus,
   type: Type,
   files: string[],
   folders: Map<string, string>,
+  empty: string[],
   schemaFiles: Set<string>,
 ): void {
   const types = chain(type).filter((t) => t.files !== undefined)
@@ -1399,33 +1757,67 @@ function checkOtherFiles(
   const declared = recordFileOf(type)
   for (const file of files) {
     if (!file.startsWith(`${type.dir}/`) || schemaFiles.has(file)) continue
-    const folder = [...folders.keys()].find((f) => file.startsWith(`${f}/`))
-    if (folder !== undefined && folders.get(folder) === file) continue
+    const inside = (f: string): boolean => file.startsWith(`${f}/`)
+    const owner = [...folders.keys()].find(inside)
+    if (owner !== undefined && folders.get(owner) === file) continue
+    const folder = owner ?? empty.find(inside)
+    const ext = extname(file)
     if (folder === undefined) {
       // Outside a record folder and a narrative folder, a file with a record extension is a
       // record, or is already an error as one.
-      const ext = extname(file).toLowerCase()
       const documentsType = declared !== undefined && file === `${type.dir}/${declared}`
       if (
         !inNarrative(type.dir, file) &&
         !documentsType &&
-        (RECORD_EXTENSIONS.includes(ext) || ext === '.yml')
+        (RECORD_EXTENSIONS.includes(ext.toLowerCase()) || ext.toLowerCase() === '.yml')
       )
         continue
     }
-    const level: FileLevel = folder === undefined ? 'type' : 'record'
+    const level: FileLevel =
+      owner !== undefined ? 'record' : folder !== undefined ? 'no-record' : 'type'
     const path = file.slice((folder ?? type.dir).length + 1)
-    const refused = types.find((t) => t.files?.[level]?.some((match) => match(path)) === false)
-    if (refused !== undefined)
-      c.errors.push(
-        `${file}: (file): matches no pattern in x-files.${level} of type ${typeLabel(refused, c)}`,
+    const lists = types.flatMap((t) => {
+      const list = t.files?.[level]
+      return list === undefined ? [] : [{ t, matched: list.filter((r) => r.matches(path)) }]
+    })
+    const refused = lists.find(({ matched }) => matched.length === 0)?.t
+    if (refused !== undefined) {
+      fail(
+        c,
+        'file_not_allowed',
+        file,
+        '(file)',
+        `matches no pattern in x-files.${level} of type ${typeLabel(refused, c)}`,
+      )
+      continue
+    }
+    const routed = lists.flatMap(({ matched }) => matched).filter((r) => r.schemaAt !== undefined)
+    if (routed.length === 0) continue
+    if (!RECORD_EXTENSIONS.includes(ext)) {
+      fail(
+        c,
+        'file_not_data',
+        file,
+        '(file)',
+        `x-files.${level} gives it a schema, but only a .md, .yaml or .json file holds data`,
+      )
+      continue
+    }
+    const { data } = readFile(c, file)
+    if (data !== undefined)
+      reportFailures(
+        c,
+        file,
+        data,
+        routed.flatMap((r) => r.validate ?? []),
       )
   }
 }
 
 /**
  * Check each type's records: the .md, .yaml and .json files under its folder, at any depth. In a
- * record folder only its record file is a record. The folder's other files belong to it.
+ * record folder only its record file is a record. The folder's other files belong to it. A folder
+ * that `x-files.no-record` accepts holds none.
  * A record passes its type's schema and the schema of every type up its `x-extends` chain.
  */
 function readRecords(
@@ -1438,7 +1830,8 @@ function readRecords(
   for (const type of c.types.values()) {
     const ids = type.ids
     const folders = recordFolders(c, type, dirs)
-    checkOtherFiles(c, type, files, folders, schemaFiles)
+    const empty = noRecordFolders(type, files, dirs, folders)
+    checkOtherFiles(c, type, files, folders, empty, schemaFiles)
     const types = chain(type)
     const declared = recordFileOf(type)
     const top = files.filter(
@@ -1454,24 +1847,34 @@ function readRecords(
       if (inNarrative(type.dir, file)) continue
       // The type folder's own record-file name documents the type.
       if (declared !== undefined && file === `${type.dir}/${declared}`) continue
+      if (empty.some((f) => file.startsWith(`${f}/`))) continue
       const folder = [...folders.keys()].find((f) => file.startsWith(`${f}/`))
       if (folder !== undefined && folders.get(folder) !== file) continue
       const ext = extname(file)
       const lower = ext.toLowerCase()
       if (lower === '.yml') {
-        c.errors.push(
-          `${file}: (file): use the .yaml extension${strayHint(type, file, folder, declared, extensions, mostlyMd)}`,
+        fail(
+          c,
+          'record_extension_invalid',
+          file,
+          '(file)',
+          `use the .yaml extension${strayHint(type, file, folder, declared, extensions, mostlyMd)}`,
         )
         continue
       }
       if (!RECORD_EXTENSIONS.includes(lower)) continue
       if (ext !== lower) {
-        c.errors.push(`${file}: (file): use the lower-case ${lower} extension`)
+        fail(c, 'record_extension_invalid', file, '(file)', `use the lower-case ${lower} extension`)
         continue
       }
       if (!extensions.includes(ext)) {
-        c.errors.push(
-          `${file}: format: ${ext.slice(1)} is not in the corpus's formats${strayHint(type, file, folder, declared, extensions, mostlyMd)}`,
+        fail(
+          c,
+          'record_format_not_allowed',
+          file,
+          'format',
+          `${ext.slice(1)} is not in the corpus's formats${strayHint(type, file, folder, declared, extensions, mostlyMd)}`,
+          [],
         )
         continue
       }
@@ -1481,15 +1884,22 @@ function readRecords(
       const record: RecordFile = { type, id, name, folder, valid: false }
       c.recordFiles.set(file, record)
       let problem = idProblem(id)
-      if (problem !== undefined) c.errors.push(`${file}: id: "${id}" ${problem}`)
+      if (problem !== undefined) fail(c, 'id_invalid', file, 'id', `"${id}" ${problem}`, [])
       else if (derived === undefined) {
         problem = 'matches no x-id-pattern'
         for (const t of types)
           if (t.idPattern !== undefined && !t.idPattern.test(id))
-            c.errors.push(`${file}: id: "${id}" does not match x-id-pattern ${t.idPattern.source}`)
+            fail(
+              c,
+              'id_pattern_mismatch',
+              file,
+              'id',
+              `"${id}" does not match x-id-pattern ${t.idPattern.source}`,
+              [],
+            )
       }
       const other = ids.get(fold(id))
-      if (other !== undefined) c.errors.push(`${file}: id: "${id}" is also ${other}`)
+      if (other !== undefined) fail(c, 'id_duplicate', file, 'id', `"${id}" is also ${other}`, [])
       else ids.set(fold(id), file)
       if (fold(name) !== fold(id) && !type.stems.has(fold(name))) type.stems.set(fold(name), file)
 
@@ -1497,15 +1907,9 @@ function readRecords(
       const data = readChecked(c, file)
       if (data === undefined) {
         // readChecked pushes at most one error, for this file.
-        if (c.errors.length > before)
-          c.errors[c.errors.length - 1] += strayHint(
-            type,
-            file,
-            folder,
-            declared,
-            extensions,
-            mostlyMd,
-          )
+        const failed = c.errors.length > before ? c.errors.at(-1) : undefined
+        if (failed !== undefined)
+          failed.message += strayHint(type, file, folder, declared, extensions, mostlyMd)
         continue
       }
       const stated = data['id']
@@ -1516,21 +1920,16 @@ function readRecords(
         (typeof stated !== 'string' || fold(stated) !== fold(id))
       ) {
         wrongId = true
-        c.errors.push(`${file}: id: must be the record's id, "${id}"`)
+        fail(c, 'id_mismatch', file, 'id', `must be the record's id, "${id}"`)
       }
-      const failures = new Set<string>()
-      for (const t of types)
-        if (t.validate !== undefined && !t.validate(data))
-          // The if/then wrapper repeats the `then` failure at the root.
-          for (const e of t.validate.errors ?? [])
-            if (e.keyword !== 'if') failures.add(`${file}: ${describe(e)}`)
-      const [first, ...rest] = failures
-      if (first !== undefined)
-        c.errors.push(
-          first + strayHint(type, file, folder, declared, extensions, mostlyMd),
-          ...rest,
-        )
-      if (failures.size === 0 && problem === undefined && other === undefined && !wrongId) {
+      const failed = reportFailures(
+        c,
+        file,
+        data,
+        types.flatMap((t) => t.validate ?? []),
+        () => strayHint(type, file, folder, declared, extensions, mostlyMd),
+      )
+      if (!failed && problem === undefined && other === undefined && !wrongId) {
         type.records.set(id, { file, data })
         record.valid = true
       }
@@ -1547,7 +1946,7 @@ function readRecords(
  */
 type Resolution =
   | { file: string; owner?: Corpus; at?: string; bare?: true }
-  | { problem: string; warn?: true }
+  | { problem: string; code: ProblemCode; warn?: true }
   | { unloaded: string }
   | undefined
 
@@ -1559,7 +1958,7 @@ function resolve(c: Corpus, from: string, link: Link): Resolution {
   if (link.kind === 'wiki') {
     const wiki = `[[${link.target}]]`
     if (link.target.startsWith('/'))
-      return { problem: `${wiki}: links in a corpus must be relative` }
+      return { problem: `${wiki}: links in a corpus must be relative`, code: 'link_absolute' }
     const byPath = wikiPath(c, from, link.target, wiki)
     if (byPath !== undefined) return byPath
     const r = bareName(c, link.target, wiki)
@@ -1567,17 +1966,18 @@ function resolve(c: Corpus, from: string, link: Link): Resolution {
   }
   const dest = link.target
   if (dest === '' || /^[a-z][a-z0-9+.-]*:/i.test(dest)) return undefined
-  if (dest.startsWith('/')) return { problem: `${dest}: links in a corpus must be relative` }
+  if (dest.startsWith('/'))
+    return { problem: `${dest}: links in a corpus must be relative`, code: 'link_absolute' }
   let path: string
   try {
     path = decodeURIComponent(dest)
   } catch {
-    return { problem: `${dest}: bad percent-encoding` }
+    return { problem: `${dest}: bad percent-encoding`, code: 'link_encoding_invalid' }
   }
   const joined = posix.normalize(posix.join(posix.dirname(from), path)).replace(/\/$/, '')
   const outside = joined === '..' || joined.startsWith('../')
   if (outside || c.nested.some((n) => joined === n || joined.startsWith(`${n}/`)))
-    return { problem: `${dest}: ${BETWEEN_CORPORA}`, warn: true }
+    return { problem: `${dest}: ${BETWEEN_CORPORA}`, code: 'link_leaves_corpus', warn: true }
   if (joined === REFERENCES || joined.startsWith(`${REFERENCES}/`)) return intoCopy(c, joined, dest)
   const key = joined.normalize('NFC')
   const file = c.filesByNfc.get(key)
@@ -1586,9 +1986,10 @@ function resolve(c: Corpus, from: string, link: Link): Resolution {
   if (joined.split('/').some(skipped))
     return {
       problem: `${dest}: leaves the corpus, which excludes dot paths and node_modules`,
+      code: 'link_leaves_corpus',
       warn: true,
     }
-  return { problem: `${dest}: no such file` }
+  return { problem: `${dest}: no such file`, code: 'link_broken' }
 }
 
 /**
@@ -1601,7 +2002,7 @@ function wikiPath(c: Corpus, from: string, target: string, wiki: string): Resolu
   const joined = posix.normalize(posix.join(posix.dirname(from), target)).replace(/\/$/, '')
   const outside = joined === '..' || joined.startsWith('../')
   if (outside || c.nested.some((n) => joined === n || joined.startsWith(`${n}/`)))
-    return { problem: `${wiki}: ${BETWEEN_CORPORA}`, warn: true }
+    return { problem: `${wiki}: ${BETWEEN_CORPORA}`, code: 'link_leaves_corpus', warn: true }
   const tries = [joined, ...RECORD_EXTENSIONS.map((ext) => `${joined}${ext}`)]
   if (joined === REFERENCES || joined.startsWith(`${REFERENCES}/`)) {
     const [, prefix, ...rest] = joined.split('/')
@@ -1611,12 +2012,13 @@ function wikiPath(c: Corpus, from: string, target: string, wiki: string): Resolu
     if (rest[0] === REFERENCES)
       return {
         problem: `${wiki}: reaches into ${prefix}'s own references; a wikilink reaches only this corpus and the corpora it references directly, and the id form reaches any depth`,
+        code: 'link_beyond_reach',
       }
     const inner = tries.find((t) =>
       ref.filesByNfc.has(t.split('/').slice(2).join('/').normalize('NFC')),
     )
     return inner === undefined
-      ? { problem: `${wiki}: no such file in ${prefix}` }
+      ? { problem: `${wiki}: no such file in ${prefix}`, code: 'link_broken' }
       : intoCopy(c, inner, wiki)
   }
   for (const t of tries) {
@@ -1626,6 +2028,7 @@ function wikiPath(c: Corpus, from: string, target: string, wiki: string): Resolu
   if (joined.split('/').some(skipped))
     return {
       problem: `${wiki}: leaves the corpus, which excludes dot paths and node_modules`,
+      code: 'link_leaves_corpus',
       warn: true,
     }
   return undefined
@@ -1641,21 +2044,29 @@ function bareName(c: Corpus, target: string, wiki: string): Resolution {
   const one = found[0]
   if (found.length === 1 && one !== undefined)
     return one.startsWith(`${REFERENCES}/`) ? intoCopy(c, one, wiki) : { file: one }
-  if (found.length > 1) return { problem: `${wiki}: ambiguous, matches ${found.join(', ')}` }
+  if (found.length > 1)
+    return { problem: `${wiki}: ambiguous, matches ${found.join(', ')}`, code: 'link_ambiguous' }
   if (matchWikilink(target, c.nestedWikilinks).length > 0)
-    return { problem: `${wiki}: ${BETWEEN_CORPORA}`, warn: true }
+    return { problem: `${wiki}: ${BETWEEN_CORPORA}`, code: 'link_leaves_corpus', warn: true }
   const name = target.trim()
-  if (name === '' || name.includes('/')) return { problem: `${wiki}: no file matches` }
+  if (name === '' || name.includes('/'))
+    return { problem: `${wiki}: no file matches`, code: 'link_broken' }
   const byId = recordsById(c, undefined, name, true)
   const record = byId[0]
   if (byId.length > 1)
-    return { problem: `${wiki}: ambiguous, the id of ${byId.map((r) => r.label).join(', ')}` }
+    return {
+      problem: `${wiki}: ambiguous, the id of ${byId.map((r) => r.label).join(', ')}`,
+      code: 'link_ambiguous',
+    }
   if (record !== undefined)
     return record.via === undefined
       ? { file: record.file }
       : intoCopy(c, `${REFERENCES}/${record.via}/${record.file}`, wiki)
   const far = tooFar(c, undefined, name)
-  return { problem: `${wiki}: ${far ?? 'no file matches'}` }
+  return {
+    problem: `${wiki}: ${far ?? 'no file matches'}`,
+    code: far === undefined ? 'link_broken' : 'link_beyond_reach',
+  }
 }
 
 /** A link to `path`, under `_references/` in `c`: it needs the copy it points into. */
@@ -1677,11 +2088,13 @@ function intoReference(c: Corpus, path: string, file: string, dest: string): Res
     if (c.parents.has(prefix))
       return {
         problem: `${dest}: ${prefix} is in extends, which gives types only; name the corpus in references to link to its files`,
+        code: 'link_into_parent',
       }
     return c.declared.has(prefix)
       ? { unloaded: prefix }
       : {
           problem: `${dest}: ${REFERENCES}/${prefix} is not a reference; references declares no ${prefix}`,
+          code: 'link_reference_unknown',
         }
   }
   const inner = rest.join('/')
@@ -1692,6 +2105,7 @@ function intoReference(c: Corpus, path: string, file: string, dest: string): Res
     if (below !== '' && !ref.referenceFiles.some(copied))
       return {
         problem: `${dest}: ${prefix} holds no copy of it; run corpus-schema sync in ${prefix}`,
+        code: 'link_copy_missing',
       }
     return intoReference(ref, inner, file, dest)
   }
@@ -1699,22 +2113,22 @@ function intoReference(c: Corpus, path: string, file: string, dest: string): Res
   const at = inner === '' ? '.' : ref.filesByNfc.get(key)
   if (at !== undefined) return { file, owner: ref, at }
   if (ref.dirsByNfc.has(key)) return { file, owner: ref, at: inner }
-  return { problem: `${dest}: no such file in ${prefix}` }
+  return { problem: `${dest}: no such file in ${prefix}`, code: 'link_broken' }
 }
 
 /**
- * Calls `visit` with each string in `value` and the dotted field it sits in. `skip` holds places
+ * Calls `visit` with each string in `value`, the dotted field it sits in and its place. `skip` holds places
  * to leave out, each as its names and list indexes joined with `\0`; `at` is `value`'s place.
  */
 function eachString(
   value: unknown,
   field: string,
-  visit: (field: string, s: string) => void,
+  visit: (field: string, s: string, at: Path) => void,
   skip: ReadonlySet<string> = new Set(),
   at: (string | number)[] = [],
 ): void {
   if (skip.has(at.join('\0'))) return
-  if (typeof value === 'string') visit(field, value)
+  if (typeof value === 'string') visit(field, value, at)
   else if (Array.isArray(value))
     value.forEach((v, i) => eachString(v, field, visit, skip, [...at, i]))
   else if (value !== null && typeof value === 'object')
@@ -1736,20 +2150,23 @@ const NAMED_SCHEMAS = new Set([
 ])
 
 /**
- * Calls `visit` with each string under a prose keyword in `node`, and its dotted path. `names` says
+ * Calls `visit` with each string under a prose keyword in `node`, its dotted path and its place. `names` says
  * that the keys of `node` are names, not keywords.
  */
 function eachProse(
   node: unknown,
   field: string,
-  visit: (field: string, s: string) => void,
+  visit: (field: string, s: string, at: Path) => void,
   names = false,
+  path: Path = [],
 ): void {
   if (node === null || typeof node !== 'object') return
   for (const [k, v] of Object.entries(node)) {
     const at = field === '' ? k : `${field}.${k}`
-    if (!names && PROSE.has(k) && typeof v === 'string') visit(at, v)
-    else if (names || !DATA_KEYWORDS.has(k)) eachProse(v, at, visit, !names && NAMED_SCHEMAS.has(k))
+    const here = [...path, Array.isArray(node) ? Number(k) : k]
+    if (!names && PROSE.has(k) && typeof v === 'string') visit(at, v, here)
+    else if (names || !DATA_KEYWORDS.has(k))
+      eachProse(v, at, visit, !names && NAMED_SCHEMAS.has(k), here)
   }
 }
 
@@ -1786,12 +2203,17 @@ const valueAt = (data: unknown, at: (string | number)[]): unknown =>
 
 /** Check every link in the checked files, and every `x-ref` field. */
 function checkLinks(c: Corpus): void {
-  const report = (file: string, field: string, r: Resolution, link: Link): void => {
+  const report = (file: string, field: string, at: Path, r: Resolution, link: Link): void => {
     if (r !== undefined && 'problem' in r)
-      (r.warn ? c.warnings : c.errors).push(`${file}: ${field}: ${r.problem}`)
+      (r.warn ? warn : fail)(c, r.code, file, field, r.problem, at)
     else if (r !== undefined && 'bare' in r)
-      c.warnings.push(
-        `${file}: ${field}: [[${link.target}]] is a bare name, not a path from this file; validate --fix rewrites it`,
+      warn(
+        c,
+        'link_bare_name',
+        file,
+        field,
+        `[[${link.target}]] is a bare name, not a path from this file; validate --fix rewrites it`,
+        at,
       )
   }
   for (const [file, { text, data }] of c.checked) {
@@ -1799,13 +2221,13 @@ function checkLinks(c: Corpus): void {
       const isRecord = c.recordFiles.has(file)
       for (const link of extractLinks(split(text).body)) {
         const r = resolve(c, file, link)
-        report(file, 'body', r, link)
+        report(file, 'body', [], r, link)
         const to = isRecord ? recordAt(c, r) : undefined
         if (to !== undefined) c.links.push({ file, link, to })
       }
     }
-    const visit = (field: string, s: string): void => {
-      for (const link of extractLinks(s)) report(file, field, resolve(c, file, link), link)
+    const visit = (field: string, s: string, at: Path): void => {
+      for (const link of extractLinks(s)) report(file, field, at, resolve(c, file, link), link)
     }
     // A schema's links sit only in its prose: a pattern or an enum value is not text.
     if (c.schemaFiles.has(file)) {
@@ -1847,8 +2269,7 @@ function checkLinks(c: Corpus): void {
         else found.why = r.problem
         // An invalid record's references are still resolved, for loadCorpus, but not reported.
         if (!record.valid) continue
-        if ('problem' in r && !r.reported)
-          c.errors.push(`${file}: ${refLabel(found)}: ${r.problem}`)
+        if ('problem' in r && !r.reported) fail(c, r.code, file, refLabel(found), r.problem, at)
         if ('to' in r && r.via !== undefined) c.linked.add(r.via)
       }
     }
@@ -1879,6 +2300,7 @@ type RefResult =
     }
   | {
       problem: string
+      code: ProblemCode
       /** The problem is no error of the field: the link's own check reports it, or its corpus did not load. */
       reported?: true
     }
@@ -1899,6 +2321,7 @@ function resolveRef(c: Corpus, file: string, ref: Ref, targets: Type[], v: unkno
       typeof v !== 'string' ? undefined : ref.form === 'id' ? v : WIKI_ID.exec(v.trim())?.[1]
     if (id === undefined)
       return {
+        code: 'ref_value_invalid',
         problem:
           ref.form === 'id'
             ? 'must be the id of a record, such as "T-0012"'
@@ -1906,11 +2329,13 @@ function resolveRef(c: Corpus, file: string, ref: Ref, targets: Type[], v: unkno
       }
     const found = recordsById(c, targets, id, ref.form === 'wikilink')
     const far = found.length === 0 && ref.form === 'wikilink' ? tooFar(c, targets, id) : undefined
-    if (far !== undefined) return { problem: `"${id}" ${far}` }
+    if (far !== undefined) return { problem: `"${id}" ${far}`, code: 'ref_beyond_reach' }
     const one = found[0]
-    if (one === undefined) return { problem: `"${id}" is not the id of a record ${of}` }
+    if (one === undefined)
+      return { problem: `"${id}" is not the id of a record ${of}`, code: 'ref_unresolved' }
     if (found.length > 1)
       return {
+        code: 'ref_ambiguous',
         problem: `"${id}" matches more than one record: ${found.map((f) => f.label).join(', ')}`,
       }
     const to = { corpus: one.corpus, file: one.file }
@@ -1920,19 +2345,25 @@ function resolveRef(c: Corpus, file: string, ref: Ref, targets: Type[], v: unkno
   const links = typeof v === 'string' ? extractLinks(v.trim()) : []
   const link = links[0]
   if (links.length !== 1 || link === undefined || link.end - link.start !== String(v).trim().length)
-    return { problem: 'must be one link, such as "[Name](Name.md)"' }
+    return { problem: 'must be one link, such as "[Name](Name.md)"', code: 'ref_value_invalid' }
   const r = resolve(c, file, link)
   if (r !== undefined && 'unloaded' in r)
-    return { problem: `${r.unloaded} did not load`, reported: true }
+    return { problem: `${r.unloaded} did not load`, code: 'source_unresolved', reported: true }
   // A URL or a link to a heading in this file.
-  if (r === undefined) return { problem: `must link to the file of a record ${of}` }
+  if (r === undefined)
+    return { problem: `must link to the file of a record ${of}`, code: 'ref_target_invalid' }
   if ('problem' in r)
     return r.warn
-      ? { problem: `must link to a record ${of} in this corpus or one it references` }
-      : { problem: r.problem, reported: true }
+      ? {
+          problem: `must link to a record ${of} in this corpus or one it references`,
+          code: 'ref_target_invalid',
+        }
+      : { problem: r.problem, code: r.code, reported: true }
   const to = { corpus: r.owner ?? c, file: r.at ?? r.file }
   const at = to.corpus.recordFiles.get(to.file)?.type
-  return targets.some((t) => isA(at, t)) ? { to } : { problem: `${r.file} is not a record ${of}` }
+  return targets.some((t) => isA(at, t))
+    ? { to }
+    : { problem: `${r.file} is not a record ${of}`, code: 'ref_target_invalid' }
 }
 
 /**
@@ -2019,26 +2450,35 @@ function checkCopy(c: Corpus): void {
     if (ref === undefined) {
       // A reference that did not load is already an error at its references entry.
       if (!c.declared.has(prefix) || c.parents.has(prefix))
-        c.errors.push(`${here}: (copy): ${prefix} is not in references; ${sync}`)
+        fail(c, 'copy_unexpected', here, '(copy)', `${prefix} is not in references; ${sync}`)
       continue
     }
     const copy = new Set(present.get(prefix) ?? [])
     if (copy.size === 0) {
-      c.errors.push(`${here}: (copy): missing, and a file links into it; ${sync}`)
+      fail(c, 'copy_missing', here, '(copy)', `missing, and a file links into it; ${sync}`)
       continue
     }
     const expected = copyFiles(ref)
-    const lines: string[] = []
+    const found: Parameters<typeof finding>[] = []
+    const differs = (code: ProblemCode, f: string, why: string): void => {
+      found.push([code, `${here}/${f}`, '(copy)', `${why}; ${sync}`])
+    }
     for (const f of expected)
-      if (!copy.has(f)) lines.push(`${here}/${f}: (copy): missing; ${sync}`)
+      if (!copy.has(f)) differs('copy_missing', f, 'missing')
       else if (!sameBytes(join(ref.root, f), join(c.root, here, f)))
-        lines.push(`${here}/${f}: (copy): differs from the installed corpus; ${sync}`)
+        differs('copy_stale', f, 'differs from the installed corpus')
     const wanted = new Set(expected)
     for (const f of copy)
-      if (!wanted.has(f)) lines.push(`${here}/${f}: (copy): not in the installed corpus; ${sync}`)
-    c.errors.push(...lines.slice(0, COPY_LINES))
-    if (lines.length > COPY_LINES)
-      c.errors.push(`${here}: (copy): ${lines.length - COPY_LINES} more files differ; ${sync}`)
+      if (!wanted.has(f)) differs('copy_unexpected', f, 'not in the installed corpus')
+    for (const p of found.slice(0, COPY_LINES)) fail(c, ...p)
+    if (found.length > COPY_LINES)
+      fail(
+        c,
+        'copy_more',
+        here,
+        '(copy)',
+        `${found.length - COPY_LINES} more files differ; ${sync}`,
+      )
   }
 }
 
@@ -2073,8 +2513,12 @@ function checkVersions(c: Corpus, rootFile: string): void {
       else if (before.version !== version && !reported.has(named.identity)) {
         reported.add(named.identity)
         const v = (x: string | undefined): string => x ?? 'no version'
-        c.errors.push(
-          `${rootFile}: (corpora): ${named.identity} is at ${v(before.version)} as ${before.chain} and at ${v(version)} as ${chain.join('/')}; a corpus's graph holds one version of each corpus`,
+        fail(
+          c,
+          'version_conflict',
+          rootFile,
+          '(corpora)',
+          `${named.identity} is at ${v(before.version)} as ${before.chain} and at ${v(version)} as ${chain.join('/')}; a corpus's graph holds one version of each corpus`,
         )
       }
     }
@@ -2102,10 +2546,9 @@ function withoutLinks(value: unknown): unknown {
 }
 
 /** Rewrite each bare-name wikilink that names one file as a relative Markdown link. */
-function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors: string[] } {
+function fixWikilinks(c: Corpus): Sink & { fixed: string[] } {
   const fixed: string[] = []
-  const warnings: string[] = []
-  const errors: string[] = []
+  const problems: Sink = { errors: [], warnings: [] }
   for (const [file, { text, data }] of c.checked) {
     if (data === undefined) continue
     const ext = extname(file)
@@ -2172,19 +2615,25 @@ function fixWikilinks(c: Corpus): { fixed: string[]; warnings: string[]; errors:
       same = false
     }
     if (!same) {
-      warnings.push(`${file}: wikilinks not rewritten; write each one in data as a quoted string`)
+      warn(
+        problems,
+        'fix_skipped',
+        file,
+        '(data)',
+        'wikilinks not rewritten; write each one in data as a quoted string',
+      )
       continue
     }
     try {
       writeFileSync(join(c.root, file), out)
       fixed.push(file)
     } catch (e) {
-      errors.push(`${file}: (file): cannot write (${whyFailed(e)})`)
+      fail(problems, 'unwritable', file, '(file)', `cannot write (${whyFailed(e)})`)
     }
   }
   // Some of the strings looked up above are no links, so `check` collects the copies needed.
   c.linked.clear()
-  return { fixed, warnings, errors }
+  return { fixed, ...problems }
 }
 
 /**
@@ -2202,6 +2651,8 @@ export function validateCorpus(root: string, { fix = false } = {}): CorpusReport
   const fixes = fix ? fixWikilinks(c) : { fixed: [], warnings: [], errors: [] }
   if (fixes.fixed.length > 0) c = load(root)
   check(c)
+  const errors = [...fixes.errors, ...c.errors]
+  const warnings = [...fixes.warnings, ...c.warnings]
   return {
     root,
     name: c.name,
@@ -2221,8 +2672,9 @@ export function validateCorpus(root: string, { fix = false } = {}): CorpusReport
         new Map([...t.records].map(([id, r]) => [id, r.file])),
       ]),
     ),
-    errors: [...fixes.errors, ...c.errors],
-    warnings: [...fixes.warnings, ...c.warnings],
+    errors: errors.map(problemLine),
+    warnings: warnings.map(problemLine),
+    problems: [...errors, ...warnings],
     fixed: fixes.fixed,
   }
 }

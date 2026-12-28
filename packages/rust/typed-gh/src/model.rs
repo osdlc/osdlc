@@ -118,6 +118,8 @@ pub enum PrField {
     ReviewDecision,
     /// [`PullRequest::merged_at`].
     MergedAt,
+    /// [`PullRequest::closed_at`].
+    ClosedAt,
 }
 
 impl PrField {
@@ -127,6 +129,7 @@ impl PrField {
         PrField::MergeStateStatus,
         PrField::ReviewDecision,
         PrField::MergedAt,
+        PrField::ClosedAt,
     ];
 
     /// Its name in GitHub's GraphQL API and in the TypeScript twin's
@@ -137,6 +140,7 @@ impl PrField {
             PrField::MergeStateStatus => "mergeStateStatus",
             PrField::ReviewDecision => "reviewDecision",
             PrField::MergedAt => "mergedAt",
+            PrField::ClosedAt => "closedAt",
         }
     }
 }
@@ -191,6 +195,9 @@ pub struct PullRequest {
     /// When it was merged, as GitHub writes it, when [`PrField::MergedAt`] was
     /// asked for. `None` also for one not merged.
     pub merged_at: Option<String>,
+    /// When it was closed, merging included, as GitHub writes it, when
+    /// [`PrField::ClosedAt`] was asked for. `None` also for an open one.
+    pub closed_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -219,6 +226,8 @@ pub(crate) struct RawPullRequest {
     review_decision: Option<String>,
     #[serde(default)]
     merged_at: Option<String>,
+    #[serde(default)]
+    closed_at: Option<String>,
 }
 
 impl TryFrom<RawPullRequest> for PullRequest {
@@ -251,6 +260,7 @@ impl TryFrom<RawPullRequest> for PullRequest {
             merge_state_status: filled(raw.merge_state_status),
             review_decision: filled(raw.review_decision),
             merged_at: filled(raw.merged_at),
+            closed_at: filled(raw.closed_at),
         })
     }
 }

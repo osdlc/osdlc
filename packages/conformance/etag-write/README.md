@@ -36,12 +36,19 @@ two implementations' messages differ by design, so a case never sets
 
 ## Not in the suite
 
-- The temp file's name. Both sides name it `.<name>.<12 hex>.tmp`, with random
-  digits, and remove it before a write returns, so its digits are not
-  observable. Its length is observable: the target's file name plus 18
-  bytes, so a name over 237 bytes fails on a 255-byte limit. The 237-byte and
-  255-byte file-name cases in `write_atomic` hold that edge. TypeScript fails
-  on a taken temp name. Rust tries 65 names.
+- The temp file's name. TypeScript names it `.<name>.<12 hex>.tmp`, and Rust
+  `.vfs-seam-<12 hex>.tmp`, with random digits. Both remove it before a write
+  returns. Its length is observable: in TypeScript it is the target's file name
+  plus 18 bytes, so a name over 237 bytes fails on a 255-byte limit. The
+  237-byte and 255-byte file-name cases in `write_atomic` hold that edge. Rust
+  skips the second one, because it writes that file. TypeScript fails on a taken
+  temp name. Rust tries 65 names.
+- A save by another program at the same moment as `write_cas`. Rust swaps the
+  files where the disk can, so it finds that save and puts it back. Node has no
+  call for that, so in TypeScript it is lost. A race has no case here; the
+  tests of `etag-write` and `vfs-seam` have it.
+- Whether `write_cas` writes content that is already there. TypeScript writes
+  it again. Rust leaves the file and its mtime alone.
 - The mode of a new file, which depends on the umask. `write_atomic_mode`
   covers the mode an overwrite keeps, on Unix only. It leaves out the sticky
   bit, which macOS refuses to set on a file.

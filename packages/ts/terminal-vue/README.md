@@ -94,7 +94,8 @@ view.fit() // attach draws at the PTY's size; go back to the element's
   importing the package never touches the DOM. The view uses xterm 6 with the WebGL addon, and uses
   the DOM renderer after a context loss. A hidden view (`setVisible(false)`) releases its WebGL
   context and takes one back when it is shown. Fit follows a
-  `ResizeObserver`, one fit per frame. The view loads the search, unicode 11, web links, clipboard and image addons.
+  `ResizeObserver`, one fit per frame; the first waits until the element has held one size for two
+  frames, so a panel that is still opening never gives the PTY a sliver. The view loads the search, unicode 11, web links, clipboard and image addons.
   A link opens on a cmd or ctrl click, or on any click with `linkActivation: 'click'`; an OSC 8
   hyperlink also asks first, because its text can hide its address. `keyHandler` is the seam for the keyboard policy.
 - **Metrics** (`view.metrics()`). Keydown to echo painted (p50, p95), parse time per write, bytes
@@ -185,6 +186,22 @@ Settings and the layout are stored per device under `osdlc.terminal.settings.v1`
 `osdlc.terminal.layout.v1:<window>`. A store reads the earlier `sdlc.terminal.*` keys when the new
 one holds nothing, and writes the new key from then on.
 
+## When a shell exits
+
+The `closeOnExit` setting says what its pane does:
+
+| Setting | A shell that exits with code 0 | Any other end |
+|---|---|---|
+| `onCleanExit` (default) | The pane closes. | The pane stays and says how the shell ended. |
+| `always` | The pane closes. | The pane closes. |
+| `never` | The pane stays and says so. | The pane stays and says so. |
+
+A pane that closes goes the way Kill sends it: its neighbour takes the space, a tab with no pane left
+goes on the reopen stack, and the host forgets the session. A panel that draws `<TerminalView>` itself
+passes the view's `exit` event to `controller.sessionExited`, which applies the setting and resolves
+to whether the pane closed. When it did not, that panel writes the line saying how the shell ended;
+`@osdlc/app-frame-terminal` does so.
+
 ## Detach and dock
 
 Two instances can leave the main window: the whole panel and one tab. The state that travels is the
@@ -223,14 +240,15 @@ Linux and Windows Ctrl+W reaches the shell (delete word). Add `shell.closeTab` t
 `commandsToSkipShell` there to give it to the app.
 
 `mod` is Cmd on macOS and Ctrl elsewhere, where Ctrl chords are the shell's readline keys. So the
-defaults differ by platform: the splits follow iTerm2, Ghostty and Warp on macOS, and the rest follow
-VS Code:
+defaults differ by platform: on macOS the splits answer both iTerm2, Ghostty and Warp's chord and
+VS Code's, and the rest follow VS Code. Where the frame lets a person change shortcuts, the terminal
+follows the changed ones:
 
 | Command | macOS | Linux, Windows |
 |---|---|---|
 | `terminal.toggle` | `` ctrl+` `` | `` ctrl+` `` |
-| `terminal.split` (right) | `cmd+d` | `ctrl+shift+5` |
-| `terminal.splitDown` | `cmd+shift+d` | no chord: `ctrl+d` is the shell's end of input |
+| `terminal.split` (right) | `cmd+d`, `cmd+\` | `ctrl+shift+5` |
+| `terminal.splitDown` | `cmd+shift+d`, `cmd+shift+\` | no chord: `ctrl+d` is the shell's end of input |
 | `terminal.clear` | `cmd+k` | no chord: `ctrl+k` stays the shell's kill-line |
 | `terminal.find` | `cmd+f` | `ctrl+f`, as in VS Code |
 | copy, paste | `cmd+c`, `cmd+v` (the browser's own) | `ctrl+shift+c`, `ctrl+shift+v` |
@@ -293,6 +311,7 @@ The experimental exports of `@osdlc/terminal-vue/core`:
 - `createSettingsStore`
 - `normalizeSettings`
 - `SETTINGS_STORAGE_KEY`
+- `CloseOnExit`
 - `DetachedClose`
 - `LinkActivation`
 - `SettingsStore`

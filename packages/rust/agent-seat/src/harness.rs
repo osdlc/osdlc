@@ -340,6 +340,7 @@ pub fn wrapper_session(
         cwd: req.cwd.clone(),
         argv: with_env(&argv, req.env.as_ref(), &Platform::current())?,
         title: req.title.clone(),
+        name: req.name.clone(),
         env: None,
         session_id: req.session_id.clone(),
         wait: req.wait.clone(),
