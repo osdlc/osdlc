@@ -94,7 +94,9 @@ describe('a store inside the repository', () => {
     mkdirSync(join(base, 'away'))
     symlinkSync(join(repo, 'state'), join(base, 'link'))
     symlinkSync(join(base, 'away'), join(repo, 'out'))
-    for (const dir of [join(base, 'link', 'trusted'), join(repo, 'out', 'trusted')]) {
+    symlinkSync('repo/out', join(base, 'through'))
+    for (const at of ['link', 'repo/out', 'through']) {
+      const dir = join(base, at, 'trusted')
       const store = trustStore({ tool: 'tooly', dir })
       await expect(store.trust(repo)).rejects.toThrow(TrustStoreInRepositoryError)
     }

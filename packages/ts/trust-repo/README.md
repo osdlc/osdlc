@@ -152,7 +152,7 @@ so is each folder on the way, since a link in the repository is the repository's
 
 `trust` rejects with a `TrustStoreInRepositoryError`, which names both folders. `isTrusted` is `false` and
 the gate says `untrusted`, whatever the store holds. A per-run flag still answers, and `untrust`,
-`untrustAll` and the lists still work, to clean up. A repository key, `{ repo }`, has no folder, so the rule does not apply to it.
+`untrustAll` and the lists still work, to clean up. A repository key, `{ repo }`, has no folder, so the rule does not apply to it: a tool that asks about one must keep its store out of every checkout itself.
 
 A home folder that is itself a repository holds the store at its usual place, so it cannot be trusted
 there. Use the per-run flag, or keep the store somewhere else.

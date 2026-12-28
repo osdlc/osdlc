@@ -4,7 +4,7 @@
  * linked worktree belongs to.
  */
 
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 
 import { resolveTrustRoot } from './paths.ts'
@@ -37,17 +37,32 @@ function isWithin(outer: string, inner: string): boolean {
 }
 
 /**
- * Whether the store at `dir` is `root`, a resolved root, or inside it. Each
- * folder on the way to the store is resolved too: a link in the repository
- * that leads out of it is still the repository's to change.
+ * The store's folder and every folder on the way to it, and to the target of
+ * each link on the way.
+ */
+async function placesOnTheWay(dir: string): Promise<Set<string>> {
+  const places = new Set<string>()
+  const ends = [resolve(dir)]
+  for (let end = ends.pop(); end !== undefined; end = ends.pop()) {
+    for (let at = end; !places.has(at); at = dirname(at)) {
+      places.add(at)
+      const target = await readlink(at).catch(() => null)
+      if (target !== null) ends.push(resolve(await resolveTrustRoot(dirname(at)), target))
+      if (dirname(at) === at) break
+    }
+  }
+  return places.add(dir)
+}
+
+/**
+ * Whether the store at `dir` is `root`, a resolved root, or inside it, or is
+ * reached through it: a link in the repository that leads out of it is still
+ * the repository's to change.
  */
 export async function isStoreInside(dir: string, root: string): Promise<boolean> {
-  const places = [dir]
-  for (let at = resolve(dir); ; at = dirname(at)) {
-    places.push(at)
-    if (dirname(at) === at) break
+  for (const place of await placesOnTheWay(dir)) {
+    if (isWithin(root, await resolveTrustRoot(place))) return true
   }
-  for (const place of places) if (isWithin(root, await resolveTrustRoot(place))) return true
   return false
 }
 

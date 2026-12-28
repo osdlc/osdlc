@@ -1,19 +1,18 @@
 //! Two questions about folders on disk, answered without running git: whether a store lies inside
 //! the repository it would grant, and which main checkout a linked worktree belongs to.
 
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::{TrustError, path_of, real_path};
 
-/// Fails unless the store at `dir` is outside `root`, a resolved root. Each folder on the way to
-/// the store is resolved too: a link in the repository that leads out of it is still the
-/// repository's to change.
+/// Fails when the store at `dir` is `root`, a resolved root, or inside it, or is reached through it:
+/// a link in the repository that leads out of it is still the repository's to change.
 pub(crate) fn require_store_outside(dir: &Path, root: &Path) -> Result<(), TrustError> {
     let absolute = std::path::absolute(dir).map_err(|error| TrustError::io(dir, error))?;
-    let folded = fold(&absolute);
-    for place in std::iter::once(absolute.as_path()).chain(folded.ancestors()) {
-        if real_path(place)?.starts_with(root) {
+    for place in places_on_the_way(absolute)? {
+        if real_path(&place)?.starts_with(root) {
             return Err(TrustError::StoreInRepository {
                 store: dir.to_path_buf(),
                 root: root.to_path_buf(),
@@ -21,6 +20,24 @@ pub(crate) fn require_store_outside(dir: &Path, root: &Path) -> Result<(), Trust
         }
     }
     Ok(())
+}
+
+/// The store's folder and every folder on the way to it, and to the target of each link on the way.
+fn places_on_the_way(dir: PathBuf) -> Result<HashSet<PathBuf>, TrustError> {
+    let mut ends = vec![fold(&dir)];
+    let mut places = HashSet::new();
+    while let Some(end) = ends.pop() {
+        for at in end.ancestors() {
+            if !places.insert(at.to_path_buf()) {
+                break;
+            }
+            if let (Ok(target), Some(parent)) = (std::fs::read_link(at), at.parent()) {
+                ends.push(fold(&real_path(parent)?.join(target)));
+            }
+        }
+    }
+    places.insert(dir);
+    Ok(places)
 }
 
 /// `path` with each `..` folded as text.

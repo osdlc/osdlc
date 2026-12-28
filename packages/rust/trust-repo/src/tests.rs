@@ -589,8 +589,10 @@ fn a_store_that_links_into_or_out_of_the_repository_is_refused() {
     std::fs::create_dir(dir.path().join("away")).unwrap();
     link(&repo.join("state"), &dir.path().join("link"));
     link(&dir.path().join("away"), &repo.join("out"));
-    for at in [dir.path().join("link/trusted"), repo.join("out/trusted")] {
-        assert!(refused_inside(&TrustStore::at(at), &repo));
+    link(Path::new("repo/out"), &dir.path().join("through"));
+    for at in ["link", "repo/out", "through"] {
+        let store = TrustStore::at(dir.path().join(at).join("trusted"));
+        assert!(refused_inside(&store, &repo), "{at}");
     }
 }
 
