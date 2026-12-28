@@ -1084,6 +1084,34 @@ mod tests {
         }
     }
 
+    /// A right code whose pairing meets a settings change leaves no device.
+    #[tokio::test]
+    async fn a_redeemed_code_pairs_nothing_once_its_access_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg_admin()).await.unwrap();
+        let pair = rt.pairing_for_guard().pair;
+        let try_pair = |grant| pair("iPad".to_owned(), grant);
+        assert!(try_pair(Grant::Admin).await.is_some());
+
+        rt.set(cfg(true)).await.unwrap();
+        assert!(try_pair(Grant::Admin).await.is_none(), "admin is off");
+        assert!(rt.devices().unwrap().is_empty());
+
+        // Stopping the server waits for the request, so the request gives up.
+        let change = rt.live.lock().await;
+        let waited = tokio::time::timeout(PAIR_WAIT * 3, try_pair(Grant::Full)).await;
+        assert!(waited.expect("it gave up").is_none());
+        drop(change);
+        assert!(try_pair(Grant::Full).await.is_some());
+
+        rt.set(cfg(false)).await.unwrap();
+        assert!(try_pair(Grant::Full).await.is_none(), "sharing is off");
+        assert_eq!(rt.devices().unwrap().len(), 1);
+        drop(rt);
+        assert!(try_pair(Grant::Full).await.is_none(), "the runtime is gone");
+    }
+
     /// While the file may still list a forgotten admin device, nothing runs.
     #[tokio::test]
     async fn turning_admin_off_with_an_unwritable_device_file_stops_the_server() {

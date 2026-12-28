@@ -35,7 +35,9 @@ const MAX_NAME: usize = 64;
 pub struct Device {
     /// Names the device to [`crate::SharingRuntime::revoke_device`].
     pub id: String,
-    /// What the person called it.
+    /// What it is called. A device paired by code named itself, so treat this
+    /// as text from outside: escape it where it is shown. Control characters
+    /// and those that change the text direction are dropped.
     pub name: String,
     /// What its token grants.
     pub grant: Grant,
@@ -263,10 +265,13 @@ impl Devices {
     }
 }
 
-/// `name` for a list: control characters dropped, trimmed, and cut to
-/// [`MAX_NAME`] characters. The device may have chosen it.
+/// `name` for a list: control and text-direction characters dropped, trimmed,
+/// and cut to [`MAX_NAME`] characters. The device may have chosen it.
 fn clean_name(name: &str) -> String {
-    let printable: String = name.chars().filter(|c| !c.is_control()).collect();
+    let printable: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+        .collect();
     let short: String = printable.trim().chars().take(MAX_NAME).collect();
     short.trim_end().to_owned()
 }
@@ -370,6 +375,7 @@ mod tests {
     #[test]
     fn names_are_cleaned_and_cut() {
         assert_eq!(clean_name("\u{1b}[31m a\tb "), "[31m ab");
+        assert_eq!(clean_name("iPad\u{202E}daPi"), "iPaddaPi");
         assert_eq!(clean_name(&"é".repeat(100)).chars().count(), MAX_NAME);
     }
 }

@@ -224,6 +224,7 @@ async fn pair_by_code(runtime: &SharingRuntime) -> Result<(), RuntimeError> {
   one open code at a time, and it ends with the server.
 - The device gets a cookie, `web_access_device_<port>`, that lasts 400 days and
   is renewed whenever it opens a page. It stays signed in until you revoke it.
+- The device names itself, so escape `Device::name` where you show it.
 - The URL does not hold the code, so you can show it as a QR code.
 - A person needs the code only once per device. Opening a page without being
   signed in shows the form too.

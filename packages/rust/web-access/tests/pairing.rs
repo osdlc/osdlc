@@ -40,7 +40,7 @@ struct App {
     runtime: SharingRuntime,
     addr: SocketAddr,
     denied: Arc<Mutex<Vec<DenialReason>>>,
-    _dir: TempDir,
+    dir: TempDir,
 }
 
 async fn start(cfg: WebAccessConfig, options: ServeOptions) -> App {
@@ -61,7 +61,7 @@ async fn start(cfg: WebAccessConfig, options: ServeOptions) -> App {
         addr: addr.parse().unwrap(),
         runtime,
         denied,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -192,6 +192,18 @@ async fn five_wrong_codes_cancel_the_right_one() {
     assert_eq!(*app.denied.lock().unwrap(), [DenialReason::WrongCode; 6]);
 }
 
+#[tokio::test]
+async fn a_limited_browser_gets_the_page_with_the_429() {
+    let app = start(sharing(false), ServeOptions::default()).await;
+    let stale = format!("{PAGE}x-web-access-token: {}\r\n", "x".repeat(43));
+    for _ in 0..10 {
+        assert_eq!(status(&app.send("GET", "/", &stale, "").await), 401);
+    }
+    let res = app.send("GET", "/", &stale, "").await;
+    assert_eq!(status(&res), 429);
+    assert!(res.contains("<form") && res.to_lowercase().contains("retry-after:"));
+}
+
 /// A new code each time does not get around the limit on an address, and a
 /// limited address can still pair with the right one.
 #[tokio::test]
@@ -278,6 +290,7 @@ async fn turning_the_admin_link_off_ends_it_and_keeps_admin_devices() {
         admin_link: true,
         ..sharing(true)
     };
+    let both = with_link.clone();
     let app = start(with_link, ServeOptions::default()).await;
     let code = app.open(Grant::Admin).await;
     let paired = cookie_header(&app.type_code(&code.code).await);
@@ -289,6 +302,12 @@ async fn turning_the_admin_link_off_ends_it_and_keeps_admin_devices() {
     assert!(off.share_urls.admin.is_empty());
     assert_eq!(status(&app.send("GET", path, "", "").await), 401);
     assert_eq!(status(&app.send("GET", "/", &paired, "").await), 200);
+
+    // On again it is a new link; the old one stays dead.
+    assert!(!app.dir.path().join("web-access-admin-token").exists());
+    let on = app.runtime.set(both).await.unwrap();
+    assert_ne!(on.share_urls.admin[0], link);
+    assert_eq!(status(&app.send("GET", path, "", "").await), 401);
 }
 
 #[tokio::test]

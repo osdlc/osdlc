@@ -301,6 +301,18 @@ describe('WebAccessSettings', () => {
     if (grant === 'read') expect(el.querySelector('[data-wa-url]')?.textContent).toBe(fresh)
   })
 
+  test('saving another setting passes the admin link setting on', async () => {
+    const { client, calls } = fakeClient(status({ admin: true, adminLink: true }))
+    const el = await mount(client)
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([
+      { enabled: true, listen: 'loopback', port: 7421, admin: true, adminLink: true },
+    ])
+  })
+
   test('admin off: no admin block, and the switch sends admin: true', async () => {
     const { client, calls } = fakeClient(status({ enabled: true, running: true }))
     const el = await mount(client)
