@@ -64,7 +64,7 @@ It runs only when a person runs it.
 | `src/docker.ts`, `src/ollama.ts`, `src/agent-history.ts`, `src/jetbrains.ts`, `src/toolchains.ts` | The `docker`, `ollama`, `agent-history`, `jetbrains` and `toolchains` plugins. |
 | `src/helpers.ts` | What the core and the plugins share: wording, objections, and the check a plugin makes again right before it deletes. |
 | `src/cli.ts`, `src/bin.ts` | The `workstation-cleaner` command: `status`, `plan`, `clean`, `setup`, `config`, `plugins`, `report`, `serve`. |
-| `src/setup.ts` | What `setup` asks, as data, and the check of an answer. |
+| `src/setup.ts` | What `setup` asks, as data, the questions on a terminal, and the check of an answer. |
 | `src/results.ts`, `src/view.ts`, `src/report.ts` | A plan or a receipt made ready to show, and `report`'s HTML file. |
 | `src/serve/`, `src/web/` | The `serve` web view: its server and routes, and its page. |
 | `src/plugin.ts` | `@osdlc/workstation-cleaner/plugin`: what a code plugin is written with, `z` included. |

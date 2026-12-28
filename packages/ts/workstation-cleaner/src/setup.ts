@@ -8,6 +8,7 @@
 
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import { z } from 'zod'
 
@@ -151,6 +152,59 @@ export function checkAnswers(answers: Record<string, unknown>, places: Places): 
     }
     return { key, value: [...byPath(parsed.data, places).values()] }
   })
+}
+
+/** How `setup` asks the person at the terminal. Each call shows its question and waits. */
+export interface Prompts {
+  /** One line of text, '' for a bare Enter. */
+  text: (question: string) => string
+  /** Yes or no; a bare Enter is no. */
+  yesNo: (question: string) => boolean
+  /** The indexes of `items` left ticked; all start ticked, and a bare Enter keeps them so. */
+  keep: (question: string, items: readonly string[]) => number[]
+}
+
+/**
+ * Asks which of `current` to keep, then for more folders of `key`, one a line
+ * until a bare Enter. One that cannot be saved is asked for again, and the
+ * others stay. With no folder left it asks whether to save the default, which
+ * declines the question. Undefined when there is nothing to save.
+ *
+ * @param say - Prints one line for the person, between the questions
+ */
+export function askFolders(
+  key: QuestionKey,
+  current: readonly string[] | undefined,
+  prompts: Prompts,
+  places: Places,
+  say: (line: string) => void,
+): string[] | undefined {
+  const { ask, why } = QUESTIONS[key]
+  say(`${key}: ${ask}`)
+  say(why)
+  const kept =
+    current === undefined || current.length === 0
+      ? []
+      : prompts.keep('Set now. Untick a folder to remove it.', current).map((i) => current[i]!)
+  const folders = byPath(kept, places)
+  for (;;) {
+    const typed = prompts.text(
+      `${folders.size > 0 ? 'Another folder' : 'A folder'} (Enter for none):`,
+    )
+    if (typed === '') break
+    const problem = setupTargetProblem(typed, places)
+    if (problem !== null) {
+      say(`Not added: ${problem}`)
+      continue
+    }
+    const path = resolve(expandHome(typed, places.expand))
+    if (folders.has(path)) say('Not added: it is in the list already')
+    else folders.set(path, typed)
+  }
+  const chosen = [...folders.values()]
+  if (isDeepStrictEqual(chosen, current)) return undefined
+  if (chosen.length > 0) return chosen
+  return prompts.yesNo(`Keep ${key} empty and stop asking?`) ? defaultOf(key) : undefined
 }
 
 /** What `setup` and `config set` say once `value` is saved at `key` in `file`. */
