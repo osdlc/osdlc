@@ -985,6 +985,10 @@ and the run goes on with the next PR. A `repair` for anything else that changes 
 commit a submodule is at, or adds a repository to the worktree, is rejected. It may
 check a submodule out at the commit it is pinned to.
 
+With `on_rebase_conflict: handoff`, `update` sees only the stop it hands over. A
+submodule conflict at a later stop meets the session, which is told to leave the
+rebase there. `update` does not check that it did.
+
 ## Checking before a push
 
 `verify` decides what must pass before an updated branch is pushed. `none`
