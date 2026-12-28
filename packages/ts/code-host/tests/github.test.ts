@@ -838,6 +838,34 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
       expect(calls.map((c) => c[0])).toEqual(['repo'])
     })
 
+    test.each([
+      ['a repository GitHub does not show', null, 'not-found'],
+      ['a URL that does not parse', { nameWithOwner: 'acme/widgets', url: '' }, 'unreadable'],
+    ])('nothing is posted for %s', (_name, repository, kind) => {
+      const calls: string[][] = []
+      const runner: CommandRunner = {
+        run(argv) {
+          calls.push([...argv])
+          if (argv[0] === 'repo') {
+            const url = 'https://ghe.acme.com/acme/widgets'
+            return ok(JSON.stringify({ nameWithOwner: 'acme/widgets', url }))
+          }
+          const answer = JSON.stringify({ data: { repository } })
+          if (repository !== null) return ok(answer)
+          const stderr = "gh: Could not resolve to a Repository with the name 'acme/widgets'."
+          return { ...fail(stderr), stdout: answer }
+        },
+      }
+      let error: unknown
+      try {
+        new GithubCodeHost('/repo', { runner }).postComment(42, 'hello')
+      } catch (e) {
+        error = e
+      }
+      expect((error as FailureError).failure).toMatchObject({ kind, host: 'github' })
+      expect(calls.map((c) => c[1])).toEqual(['view', 'graphql'])
+    })
+
     test('a failed write does not carry the comment', () => {
       const { runner } = fakeGh({ restResponses: [fail('gh: Bad Gateway (HTTP 502)')] })
       for (const call of [CALLS[0]![1], CALLS[1]![1]]) {
