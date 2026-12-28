@@ -547,3 +547,67 @@ fn time_matching_repository_paths() {
         );
     }
 }
+
+/// Every string of up to `length` characters from `alphabet`.
+fn strings(alphabet: &str, length: usize) -> Vec<String> {
+    let mut all = vec![String::new()];
+    let mut last = all.clone();
+    for _ in 0..length {
+        last = last
+            .iter()
+            .flat_map(|s| alphabet.chars().map(move |c| format!("{s}{c}")))
+            .collect();
+        all.extend(last.iter().cloned());
+    }
+    all
+}
+
+/// `contains` holds when no path matches the inner set and not the outer one, as
+/// `matches` reads both. Checked on generated patterns against every short path,
+/// where `c` stands for every character no pattern names.
+#[test]
+fn contains_agrees_with_matches_on_every_short_path() {
+    const TOKENS: &[&str] = &[
+        "a", "b", "A", ".", "*", "*", "?", "[ab]", "[!a]", "[!.]", "{a,b}", "{,.a}", "{*b,?}",
+    ];
+    fn pattern(rng: &mut Rng) -> String {
+        let segments: Vec<String> = (0..1 + rng.below(3))
+            .map(|_| {
+                if rng.below(4) == 0 {
+                    return "**".to_string();
+                }
+                (0..rng.below(4)).map(|_| rng.pick(TOKENS)).collect()
+            })
+            .collect();
+        segments.join("/")
+    }
+
+    let paths = strings("abA.c/", 4);
+    let mut rng = Rng(1251);
+    let (mut held, mut missed) = (0, 0);
+    for _ in 0..400 {
+        let outer: Vec<String> = (0..1 + rng.below(3)).map(|_| pattern(&mut rng)).collect();
+        let inner = [pattern(&mut rng)];
+        let opts = Options {
+            dot: rng.below(3) == 0,
+            case_insensitive: rng.below(3) == 0,
+            globstar_matches_zero: rng.below(4) != 0,
+        };
+        let wide = Matcher::new(&outer, opts).unwrap();
+        let narrow = Matcher::new(&inner, opts).unwrap();
+        match wide.contains(&inner).unwrap() {
+            Containment::Holds => {
+                held += 1;
+                let gap = paths.iter().find(|p| narrow.matches(p) && !wide.matches(p));
+                assert_eq!(gap, None, "{outer:?} {inner:?} {opts:?}");
+            }
+            Containment::Not(w) => {
+                missed += 1;
+                assert!(narrow.matches(&w), "{outer:?} {inner:?} {opts:?} {w:?}");
+                assert!(!wide.matches(&w), "{outer:?} {inner:?} {opts:?} {w:?}");
+            }
+        }
+    }
+    // Both answers come up often enough to mean something.
+    assert!(held > 40 && missed > 40, "{held} held, {missed} missed");
+}

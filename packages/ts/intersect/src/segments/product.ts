@@ -25,7 +25,7 @@ interface ConsumeEdge {
  * edge takes one input segment that its matcher accepts. `accept[s]` marks an
  * accepting state.
  */
-interface SeqNFA {
+export interface SeqNFA {
   readonly eps: number[][]
   readonly consume: ConsumeEdge[][]
   readonly accept: boolean[]
@@ -37,7 +37,7 @@ function starMatcher(opts: Options | undefined): SegmentMatcher {
   return compileSegment('*', opts)
 }
 
-function buildSeqNFA(pattern: SegmentPattern, opts: Options | undefined): SeqNFA {
+export function buildSeqNFA(pattern: SegmentPattern, opts: Options | undefined): SeqNFA {
   const eps: number[][] = []
   const consume: ConsumeEdge[][] = []
   const accept: boolean[] = []
@@ -80,7 +80,7 @@ function buildSeqNFA(pattern: SegmentPattern, opts: Options | undefined): SeqNFA
   return { eps, consume, accept, start: pos[0]! }
 }
 
-function seqClosure(nfa: SeqNFA, from: number): Set<number> {
+export function seqClosure(nfa: SeqNFA, from: number): Set<number> {
   const set = new Set<number>()
   const stack = [from]
   while (stack.length) {

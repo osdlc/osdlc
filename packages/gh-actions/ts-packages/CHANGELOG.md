@@ -12,6 +12,11 @@
   such as osdlc/models, can call it. `ts-checks: false` skips the build and
   `package-checks ts`; `package-globs` names the package folders the pack job
   checks are on npm, in place of the `tsDir` of package-checks.json.
+- On a pull request, the `verify` leg on `main-node` and the first OS runs
+  `package-checks ts-api` on the picked packages: a package on npm whose public API breaks fails unless a
+  changeset gives it the breaking bump and has a `**Breaking:**` line. With
+  an @osdlc/package-checks of 0.11.0 or before the step only warns;
+  `ts-api: false` turns it off.
 - `test.sh` checks the release workflow's "not on npm yet" step, and
   `ts-packages-test.yml` runs it on pull requests that touch it.
 - `ts-packages-release.yml` publishes the versions not on npm yet on every
@@ -35,3 +40,9 @@
 - `ts-packages-ci.yml` picks packages from the diff on a merge queue group
   (`merge_group`) too, against the group's base. Before, it checked every
   package.
+- `ts-packages-release.yml` takes `test-os` (default empty), `test-node` and
+  `tooling-build`. With `test-os` set, a publish waits for `ts-packages-ci.yml`
+  to pass on those runners, on the commit being released. A push with nothing
+  to publish runs none of it.
+- New `retry-no-runner.yml` re-runs a release when GitHub cancelled one of its
+  jobs because no runner was free, up to 5 attempts.

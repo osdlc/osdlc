@@ -1570,6 +1570,719 @@
         }
       ]
     },
+    "contains": {
+      "description": "The path API: whether `outer` matches every path `inner` matches. `{ holds: true }`, or `{ holds: false, witness }` with a path that matches `inner` and not `outer`: the fewest segments, from the first inner pattern not held. Takes `outer` and `inner`, each a pattern or an array of them, and `opts`.",
+      "cases": [
+        {
+          "name": "a subtree holds a glob inside it",
+          "input": {
+            "outer": "src/**",
+            "inner": "src/api/*.ts"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a glob outside the subtree is missed",
+          "input": {
+            "outer": "src/api/**",
+            "inner": "src/*.ts"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src/a.ts"
+          }
+        },
+        {
+          "name": "a pattern holds itself",
+          "input": {
+            "outer": "src/**/*.{ts,js}",
+            "inner": "src/**/*.{ts,js}"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a union holds what neither pattern holds alone",
+          "input": {
+            "outer": [
+              "a/*.ts",
+              "a/*.js"
+            ],
+            "inner": "a/*.{ts,js}"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "one part of the union missing gives a witness from it",
+          "input": {
+            "outer": [
+              "a/*.ts"
+            ],
+            "inner": "a/*.{ts,js}"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a/a.js"
+          }
+        },
+        {
+          "name": "classes that cover every first character miss only the empty segment",
+          "input": {
+            "outer": [
+              "x/[a-m]*",
+              "x/[!a-m]*"
+            ],
+            "inner": "x/*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "x//"
+          }
+        },
+        {
+          "name": "the same classes with a segment after them miss the empty one",
+          "input": {
+            "outer": [
+              "[a-m]*/y",
+              "[!a-m]*/y"
+            ],
+            "inner": "*/y"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "/y"
+          }
+        },
+        {
+          "name": "the witness is from the first inner pattern not held",
+          "input": {
+            "outer": "a/**",
+            "inner": [
+              "a/b",
+              "c/d",
+              "b"
+            ]
+          },
+          "expect": {
+            "holds": false,
+            "witness": "c/d"
+          }
+        },
+        {
+          "name": "an empty outer set misses any path",
+          "input": {
+            "outer": [],
+            "inner": "a/b"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a/b"
+          }
+        },
+        {
+          "name": "an empty inner set is held",
+          "input": {
+            "outer": "a",
+            "inner": []
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "two empty sets",
+          "input": {
+            "outer": [],
+            "inner": []
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a folder path: a subtree also matches the folder itself",
+          "input": {
+            "outer": "src/**/*",
+            "inner": "src/**"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src"
+          }
+        },
+        {
+          "name": "what is under a folder is held by its subtree",
+          "input": {
+            "outer": "src/**",
+            "inner": "src/**/*"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "with globstarMatchesZero off a subtree is only what is under it",
+          "input": {
+            "outer": "src/**/*",
+            "inner": "src/**",
+            "opts": {
+              "globstarMatchesZero": false
+            }
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src/a"
+          }
+        },
+        {
+          "name": "a trailing slash is not another path",
+          "input": {
+            "outer": "src/api",
+            "inner": "src/api/"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "an exact path does not hold its subtree",
+          "input": {
+            "outer": "src/api",
+            "inner": "src/api/**"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src/api/a"
+          }
+        },
+        {
+          "name": "an exact path is no more than itself",
+          "input": {
+            "outer": "src/api",
+            "inner": "src/api"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a globstar holds every path",
+          "input": {
+            "outer": "**",
+            "inner": "a/**/b{c,d}/[!x]?"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a globstar does not hold a dotfile",
+          "input": {
+            "outer": "**",
+            "inner": ".env"
+          },
+          "expect": {
+            "holds": false,
+            "witness": ".env"
+          }
+        },
+        {
+          "name": "a globstar holds a dotfile with dot",
+          "input": {
+            "outer": "**",
+            "inner": ".env",
+            "opts": {
+              "dot": true
+            }
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a dotted segment in the middle",
+          "input": {
+            "outer": "src/**",
+            "inner": "src/.git/config"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src/.git/config"
+          }
+        },
+        {
+          "name": "a star holds no dotted branch",
+          "input": {
+            "outer": "*",
+            "inner": "{a,.b}"
+          },
+          "expect": {
+            "holds": false,
+            "witness": ".b"
+          }
+        },
+        {
+          "name": "a star that matches nothing lets no dot through",
+          "input": {
+            "outer": "*.env",
+            "inner": ".env"
+          },
+          "expect": {
+            "holds": false,
+            "witness": ".env"
+          }
+        },
+        {
+          "name": "two globstars and one",
+          "input": {
+            "outer": "a/**",
+            "inner": "a/**/b/**"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a globstar before a name",
+          "input": {
+            "outer": "**/x",
+            "inner": "**"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a"
+          }
+        },
+        {
+          "name": "a globstar around a name in the outer set",
+          "input": {
+            "outer": "**/api/**",
+            "inner": "src/api/*/x"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a question mark is one character",
+          "input": {
+            "outer": "a?",
+            "inner": "a*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a"
+          }
+        },
+        {
+          "name": "a star holds question marks",
+          "input": {
+            "outer": "a*",
+            "inner": "a??"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a segment that must not be empty, before another",
+          "input": {
+            "outer": "a/?*/b",
+            "inner": "a/*/b"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a//b"
+          }
+        },
+        {
+          "name": "a lone empty segment is a path",
+          "input": {
+            "outer": "?*",
+            "inner": "*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": ""
+          }
+        },
+        {
+          "name": "a last empty segment is a path, written with two slashes",
+          "input": {
+            "outer": "src/?*",
+            "inner": "src/*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "src//"
+          }
+        },
+        {
+          "name": "a class holds a smaller class",
+          "input": {
+            "outer": "[a-z]",
+            "inner": "[c-f]"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a class misses one character",
+          "input": {
+            "outer": "[a-ce-z]",
+            "inner": "[a-z]"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "d"
+          }
+        },
+        {
+          "name": "a negated class holds a character outside it",
+          "input": {
+            "outer": "[!0-9]",
+            "inner": "x"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a negated class misses its member",
+          "input": {
+            "outer": "[!0-9]",
+            "inner": "?"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "0"
+          }
+        },
+        {
+          "name": "a range split in two is held",
+          "input": {
+            "outer": [
+              "[a-m]",
+              "[n-z]"
+            ],
+            "inner": "[a-z]"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a gap outside the plain characters",
+          "input": {
+            "outer": "[!^]",
+            "inner": "?"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "^"
+          }
+        },
+        {
+          "name": "characters outside the BMP",
+          "input": {
+            "outer": "[!😀]",
+            "inner": "?"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "😀"
+          }
+        },
+        {
+          "name": "the surrogates are no gap",
+          "input": {
+            "outer": [
+              "[\u0000-퟿]",
+              "[-􏿿]"
+            ],
+            "inner": "?"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a reversed range matches nothing, so anything holds it",
+          "input": {
+            "outer": "a",
+            "inner": "[z-a]"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "case is told apart",
+          "input": {
+            "outer": "[a-z]",
+            "inner": "[A-Z]"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "A"
+          }
+        },
+        {
+          "name": "case is folded with caseInsensitive",
+          "input": {
+            "outer": "[a-z]",
+            "inner": "[A-Z]",
+            "opts": {
+              "caseInsensitive": true
+            }
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a range over both cases, folded",
+          "input": {
+            "outer": "[A-Z]",
+            "inner": "[Y-b]",
+            "opts": {
+              "caseInsensitive": true
+            }
+          },
+          "expect": {
+            "holds": false,
+            "witness": "_"
+          }
+        },
+        {
+          "name": "only ASCII letters fold",
+          "input": {
+            "outer": "ä",
+            "inner": "Ä",
+            "opts": {
+              "caseInsensitive": true
+            }
+          },
+          "expect": {
+            "holds": false,
+            "witness": "Ä"
+          }
+        },
+        {
+          "name": "an empty branch",
+          "input": {
+            "outer": "a{,b}c",
+            "inner": "a{b,}c"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "nested braces",
+          "input": {
+            "outer": "{a,b{c,d}}",
+            "inner": "{bd,a}"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "nested braces that miss a branch",
+          "input": {
+            "outer": "{a,b{c,d}}",
+            "inner": "{bd,a,be}"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "be"
+          }
+        },
+        {
+          "name": "an escaped star is text",
+          "input": {
+            "outer": "\\*",
+            "inner": "*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a"
+          }
+        },
+        {
+          "name": "a star holds an escaped star",
+          "input": {
+            "outer": "*",
+            "inner": "\\*"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "either required letter is enough",
+          "input": {
+            "outer": [
+              "*a*",
+              "*b*"
+            ],
+            "inner": "*a*b*"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a word that must be avoided",
+          "input": {
+            "outer": "*[!a]*",
+            "inner": "*"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a"
+          }
+        },
+        {
+          "name": "many outer patterns that cover together",
+          "input": {
+            "outer": [
+              "*",
+              "*/*",
+              "*/*/**"
+            ],
+            "inner": "**"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "a gap at one depth",
+          "input": {
+            "outer": [
+              "*",
+              "*/*/*/**"
+            ],
+            "inner": "**"
+          },
+          "expect": {
+            "holds": false,
+            "witness": "a/a"
+          }
+        },
+        {
+          "name": "unsupported syntax in the inner set",
+          "input": {
+            "outer": "a",
+            "inner": "+(a|b)"
+          },
+          "error": {
+            "kind": "unsupported_syntax"
+          }
+        },
+        {
+          "name": "unsupported syntax in the outer set",
+          "input": {
+            "outer": "{1..3}",
+            "inner": "a"
+          },
+          "error": {
+            "kind": "unsupported_syntax"
+          }
+        },
+        {
+          "name": "too deep",
+          "input": {
+            "outer": "a",
+            "inner": "{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+          },
+          "error": {
+            "kind": "pattern_too_deep"
+          }
+        },
+        {
+          "name": "just under the work limit",
+          "input": {
+            "outer": [
+              "**/*a*/**",
+              "**/*b*/**",
+              "**/*c*/**",
+              "**/*d*/**",
+              "**/*e*/**",
+              "**/*f*/**",
+              "**/*g*/**",
+              "**/*h*/**",
+              "**/*i*/**",
+              "**"
+            ],
+            "inner": "*"
+          },
+          "expect": {
+            "holds": true
+          }
+        },
+        {
+          "name": "just over the work limit",
+          "input": {
+            "outer": [
+              "**/*a*/**",
+              "**/*b*/**",
+              "**/*c*/**",
+              "**/*d*/**",
+              "**/*e*/**",
+              "**/*f*/**",
+              "**/*g*/**",
+              "**/*h*/**",
+              "**/*i*/**",
+              "**"
+            ],
+            "inner": "?*"
+          },
+          "error": {
+            "kind": "pattern_too_complex"
+          }
+        },
+        {
+          "name": "many kinds of segment at every step",
+          "input": {
+            "outer": [
+              "**/*a*/**",
+              "**/*b*/**",
+              "**/*c*/**",
+              "**/*d*/**",
+              "**/*e*/**",
+              "**/*f*/**",
+              "**/*g*/**",
+              "**/*h*/**",
+              "**/*i*/**",
+              "**"
+            ],
+            "inner": "*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*"
+          },
+          "error": {
+            "kind": "pattern_too_complex"
+          }
+        },
+        {
+          "name": "patterns that take too much work",
+          "input": {
+            "outer": "*a??????????????????",
+            "inner": "*b??????????????????"
+          },
+          "error": {
+            "kind": "pattern_too_complex"
+          }
+        }
+      ]
+    },
     "registry_applicable_to": {
       "description": "Index labeled patterns, then list the ids whose patterns overlap a scope, in entry order. Input: `entries` (array of `{ id, patterns }`), `scope` (Patterns). A `Patterns` value is a glob string or an array of them, a set meaning their union. `opts` is optional and holds the matching options `dot`, `caseInsensitive` and `globstarMatchesZero`. Expect: an id array.",
       "cases": [

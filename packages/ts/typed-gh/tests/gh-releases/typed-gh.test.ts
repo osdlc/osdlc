@@ -20,7 +20,7 @@ import {
 } from '@osdlc/command-seam'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { AsyncGh, Gh } from '../../src/index.ts'
+import { AsyncGh, fromTarget, Gh } from '../../src/index.ts'
 import { CLONE_HOST, makeClone, startFakeGithubProcess, type FakeGithubProcess } from './harness.ts'
 import { CURRENT, GH_RELEASES, ghRelease, releasesUnavailable } from './releases.ts'
 import { READS, WRITES, type Scenario } from './scenarios.ts'
@@ -29,6 +29,19 @@ import { READS, WRITES, type Scenario } from './scenarios.ts'
 type Answers = Record<string, unknown>
 
 const unavailable = releasesUnavailable()
+
+/** The steps that only make calls about the clone's repository through `gh api`. */
+const CLONE_CALLS = new Set([
+  'api',
+  'prActivity',
+  'prReviewThreads',
+  'prView 7',
+  'createReview',
+  'issueCommentEdit',
+])
+
+const OWNER =
+  'query($owner: String!) { repository(owner: $owner, name: "widgets") { nameWithOwner } }'
 
 /** A step's answer, or what it threw, as plain data. */
 async function answer(step: Scenario, gh: Gh): Promise<unknown> {
@@ -148,6 +161,33 @@ describe.skipIf(unavailable !== undefined)('every gh release', () => {
     it(`gh ${version}: in a clone, the answers it gives with the repository named`, async () => {
       const runner = withDefaults(spawnRunner(binaries.get(version)!), { env: fake.cloneEnv })
       expect(await runAll(new Gh(clone, { runner }))).toEqual(answers.get(version))
+    })
+  }
+
+  for (const version of GH_RELEASES) {
+    it(`gh ${version}: in a clone with no GH_HOST, calls about it go to its host`, async () => {
+      // gh's default host is then github.com, which the test's proxy refuses.
+      const runner = withDefaults(spawnRunner(binaries.get(version)!), {
+        env: { ...fake.cloneEnv, GH_HOST: undefined },
+      })
+      const gh = new Gh(clone, { runner })
+      await fake.reset()
+      const out: Answers = {}
+      for (const step of [...READS, ...WRITES]) {
+        if (CLONE_CALLS.has(step.name)) out[step.name] = await answer(step, gh)
+      }
+      expect(Object.keys(out)).toHaveLength(CLONE_CALLS.size)
+      const named = { ...answers.get(version)! }
+      // The fake numbers what is written, and fewer writes came before this one.
+      const review = String(out['createReview'])
+      expect(review).toMatch(/#pullrequestreview-\d+$/)
+      delete out['createReview']
+      expect(withoutPort(out)).toEqual(
+        Object.fromEntries(Object.keys(out).map((name) => [name, named[name]])),
+      )
+      expect(gh.graphql(OWNER, { owner: fromTarget('owner') })).toEqual([
+        { repository: { nameWithOwner: 'acme/widgets' } },
+      ])
     })
   }
 

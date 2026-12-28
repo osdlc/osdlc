@@ -14,6 +14,7 @@ import { createFrameBus, type FrameBus } from './useFrameBus'
 import { permittedPanels, type PanelContribution } from './useContributions'
 import {
   openShellWindow,
+  browserWindowClosed,
   shellWindowId,
   shellWindowUrl,
   type OpenShellWindowOptions,
@@ -54,6 +55,11 @@ import {
  * A `dock` or `closed` that arrives while the entry is still `opening` only drops
  * the entry: the panel never left, so nothing is restored or discarded.
  *
+ * A detached window can also go without a word: the browser dropped the message
+ * it sent while closing. The main window watches the handle of
+ * each window it opened in a browser, and one that has closed in silence gives its
+ * panel back with the state it left with ({@link LOST_WINDOW_POLL_MS}).
+ *
  * Rule: closing the MAIN window while views are
  * detached leaves the detached windows open. Nothing docks or closes them, so
  * `onWindowClose` applies only when a detached window itself closes.
@@ -68,6 +74,15 @@ import {
  * @experimental
  */
 export const DETACH_ACK_TIMEOUT_MS = 10_000
+
+/**
+ * How often the main window checks that its detached browser windows are still
+ * open. A window found closed on two checks in a row, so with time for its last
+ * message to arrive, is taken as lost.
+ *
+ * @experimental
+ */
+export const LOST_WINDOW_POLL_MS = 1000
 
 /**
  * `opening` the window is not acknowledged; `detached` it is.
@@ -123,6 +138,11 @@ export interface ViewHostDeps {
   openWindow: (options: OpenShellWindowOptions) => Promise<OpenShellWindowResult>
   /** Close a window the host opened (a rolled-back detach). Defaults to {@link closeShellWindow}. */
   closeWindow?: (id: string) => void | Promise<void>
+  /**
+   * Whether a window the host opened has closed; undefined when that cannot be
+   * known. Defaults to the browser window's own handle.
+   */
+  windowClosed?: (id: string) => boolean | undefined
   now?: () => number
   ackTimeoutMs?: number
   onMeasurement?: (measurement: DetachMeasurement) => void
@@ -152,7 +172,13 @@ export interface ViewHost {
   canDetach(panelId: string, instanceKey?: string): boolean
   detach(panelId: string, instanceKey?: string): Promise<DetachResult>
   measurements: readonly DetachMeasurement[]
-  /** Stop listening, cancel ack timers and close the bus. */
+  /**
+   * Called with the panel's id once a view is back by "Move Back", or because its
+   * window was lost, so the region can show it. Not for a window closed by hand.
+   * Returns the unsubscribe.
+   */
+  onMovedBack(listener: (panelId: string) => void): () => void
+  /** Stop listening, drop the listeners, cancel ack timers and lost-window checks, and close the bus. */
   dispose(): void
 }
 
@@ -184,6 +210,10 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
     if (timer !== undefined) clearTimeout(timer)
     timers.delete(item)
   }
+  /** The state each detached view left with, for a window that is lost. */
+  const leftWith = new Map<string, Record<string, string>>()
+  const movedBack = new Set<(panelId: string) => void>()
+  const windowClosed = deps.windowClosed ?? browserWindowClosed
   const closeWindow = deps.closeWindow ?? closeShellWindow
   /** Give up on an unacknowledged window: close it, so no orphan outlives its entry. */
   const rollback = (item: string) => {
@@ -196,7 +226,31 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
   }
   const forget = (item: string) => {
     clearTimer(item)
+    leftWith.delete(item)
     delete entries[item]
+  }
+  /** Restore a view and show it: `dock`, or a lost window. */
+  const moveBack = (item: string, entry: ViewEntry, params: Record<string, string>) => {
+    restoreInto(panelNamed(deps, entry.contribution), entry, params)
+    forget(item)
+    for (const listener of movedBack) listener(entry.contribution)
+  }
+  /** Watch a detached window whose handle says it is open: closed on two checks in a row gives the panel back. */
+  const watchForLoss = (item: string) => {
+    const windowId = entries[item]!.windowId
+    if (windowClosed(windowId) !== false) return
+    let missed = false
+    const check = () => {
+      const entry = entries[item]
+      if (!entry) return
+      if (windowClosed(windowId) !== true) missed = false
+      else if (missed) {
+        console.warn(`[view] the window of ${entry.contribution} closed without a word`)
+        return moveBack(item, entry, leftWith.get(item) ?? {})
+      } else missed = true
+      timers.set(item, setTimeout(check, LOST_WINDOW_POLL_MS))
+    }
+    timers.set(item, setTimeout(check, LOST_WINDOW_POLL_MS))
   }
   const restoreInto = (
     panel: PanelContribution | undefined,
@@ -224,6 +278,7 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
       if (entry.status !== 'opening') return
       clearTimer(item)
       entry.status = 'detached'
+      watchForLoss(item)
       if (typeof message.firstPaintAt === 'number') {
         const measurement: DetachMeasurement = {
           contribution: entry.contribution,
@@ -247,11 +302,7 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
 
     // Restore BEFORE forgetting the entry: forgetting puts the panel (or tab)
     // back in the region, and it should mount into the restored state once.
-    if (message.type === 'dock') {
-      restoreInto(panel, entry, params)
-      forget(item)
-      return
-    }
+    if (message.type === 'dock') return moveBack(item, entry, params)
 
     // `closed`: the window went away without docking.
     let policy
@@ -312,6 +363,9 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
       const item = viewItem(panelId, instanceKey)
       const existing = entries[item]
       if (existing) {
+        // Its window has closed. Raising it would open a blank window under its
+        // name, which then looks open to `watchForLoss`.
+        if (existing.status === 'detached' && windowClosed(existing.windowId)) return 'unavailable'
         // Already out (or on its way): raise its window rather than open a second.
         // An empty url never navigates an existing named window.
         await deps.openWindow({ id: existing.windowId, url: '', title: panel.title })
@@ -333,6 +387,7 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
         status: 'opening',
         t0,
       }
+      leftWith.set(item, params)
       const result = await deps.openWindow({
         id: windowId,
         url: shellWindowUrl('surface', item, '/', {
@@ -368,8 +423,13 @@ export function createViewHost(deps: ViewHostDeps): ViewHost {
       }
       return 'opened'
     },
+    onMovedBack(listener) {
+      movedBack.add(listener)
+      return () => void movedBack.delete(listener)
+    },
     dispose() {
       unsubscribe()
+      movedBack.clear()
       deps.bus.close()
       for (const item of [...timers.keys()]) clearTimer(item)
     },

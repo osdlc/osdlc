@@ -14,6 +14,9 @@ for (const name of HOST_NAMES) assert.equal(hosts[name]?.name, name)
 assert.throws(() => requirePart(hosts.terminal, 'send'), /host 'terminal' cannot/)
 
 // The argv modules resolve by their sub-paths.
+for (const host of ['cmux', 'herdr', 'otty', 'tmux', 'wezterm', 'window']) {
+  assert.ok(Object.keys(await import(`@osdlc/agent-seat/${host}`)).length > 0, host)
+}
 const { orcaCloseArgv } = await import('@osdlc/agent-seat/orca')
 assert.deepEqual(orcaCloseArgv('h', { tab: true }), [
   'terminal',

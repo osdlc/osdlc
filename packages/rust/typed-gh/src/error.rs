@@ -315,7 +315,8 @@ fn classify(code: i32, stderr: &str) -> GhFailureKind {
     // found" is as often a missing program or file.
     } else if stderr.contains("Not Found")
         || says(&[
-            "could not resolve to a",
+            "could not resolve to a ",
+            "could not resolve to an ",
             "http 404",
             "no pull requests found for branch",
         ])

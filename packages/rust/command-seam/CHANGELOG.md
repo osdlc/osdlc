@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.5](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.4...command-seam/v0.16.5) - 2026-12-28
+
+### Added
+
+- *(command-seam)* ProgramRunner, a runner whose first argument is the program
+
+### Other
+
+- Answer the review: a child test that is inert by hand, and what a ProgramRunner failure says
+
+### Added
+
+- `ProgramRunner`, a `CommandRunner` whose first argument is the program, for a
+  host that runs programs known only at each call.
+
 ## [0.16.4](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.3...command-seam/v0.16.4) - 2026-12-25
 
 ### Other

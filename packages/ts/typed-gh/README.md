@@ -114,7 +114,7 @@ PullRequest" for `prActivity`, "Could not resolve to an issue or pull request" (
 for `issueView`, "Could not resolve to a Repository" for `repoView`. `gh.try.prView(99)` is `{ ok: true, value: null }`. Every other
 failure is a failure, including a wrong repository. `prView(7)` against a
 mistyped `--repo` is a `not-found` failure, not an absent PR. The check reads
-stderr and stdout, as the classifier does.
+stderr only, as the classifier does.
 
 Setup checks return their failure as a value. `installed()`, `authenticated()`,
 `authStatus()`, `ready()` and `api()` return their failure as part of their
@@ -144,7 +144,7 @@ signed in" for a write and exits with the same code as for a read.
 | `kind` | When (gh's stderr) | `message` / `hint` |
 | --- | --- | --- |
 | `not-installed` | `gh` is not on `PATH` | `` `gh` is not installed or not on PATH. `` / ``Install it from https://cli.github.com, then run `gh auth login`.`` |
-| `not-authenticated` | `gh auth login`, `HTTP 401`, `HTTP 403` (unless a rate limit), `Bad credentials`, `not logged in` | `gh is not signed in to GitHub.` / ``Run `gh auth login`.`` |
+| `not-authenticated` | exit code 4, `gh auth login`, `HTTP 401`, `HTTP 403` (unless a rate limit), `Bad credentials`, `not logged in` | `gh is not signed in to GitHub.` / ``Run `gh auth login`.`` |
 | `network` | `error connecting to`, `Could not resolve host`, `no such host`, `dial tcp`, `i/o timeout` | `GitHub could not be reached.` / `Check your network connection.` |
 | `not-found` | `Could not resolve to a …`, `HTTP 404`, `no pull requests found for branch` | `GitHub has no such pull request, issue or repository, or you cannot see it.` / `Check the number or name, and that your account can see the repository.` |
 | `rate-limited` | `API rate limit exceeded`, `API rate limit already exceeded`, `secondary rate limit`, `HTTP 429` | `GitHub's API rate limit was reached.` / `Wait a few minutes and try again.` |
@@ -153,7 +153,8 @@ signed in" for a write and exits with the same code as for a read.
 | `exit` | any other non-zero exit | `gh`'s first stderr line |
 
 The patterns are `gh`'s English messages. Anything else is a plain `exit`,
-never a wrong kind. Rate limiting is checked before authentication, then
+never a wrong kind. Stdout is not read, since it can hold what people wrote.
+Rate limiting is checked before authentication, then
 network, then not-found. `classifyGhFailure(commandFailed)` makes the same
 classification for a `CommandFailed` you caught yourself.
 
@@ -222,25 +223,31 @@ the rest of the target. `at` on a client with no directory gives one rooted
 at that directory. `withRepo` keeps the client's form.
 
 A client that reads a clone asks gh which repository it is, with
-`gh repo view --json nameWithOwner,url`, before most calls through the API:
-one more `gh` run per call. The host comes from that URL, port included. A
-client that names `repo` makes no such run.
+`gh repo view --json nameWithOwner,url`, before each call through the API that
+is about the clone's repository: one more `gh` run per call. The host comes
+from that URL, port included. A client that names `repo` makes no such run. In
+a loop of calls, name it.
 
-`api`, `graphql`, `prActivity`, `prReviewThreads`, `createReview` and
-`issueCommentEdit` do not ask. gh fills in the clone's owner and name, but sends
-the call to its default host, not the clone's: `GH_HOST`, else the host gh is
-signed in to when there is just one, else github.com.
-`repoList` and `searchPrs` read no clone and go to the default host too. In a
-clone of a GitHub Enterprise repository, name the host:
-`new Gh(cwd, { hostname: 'github.acme.com' })`.
+A call that names nothing of the clone does not ask, and goes to gh's default
+host: `GH_HOST`, else the host gh is signed in to when there is just one, else
+github.com. These are `repoList`, `searchPrs`, an `api` endpoint with no
+placeholder (`user`, `repos/acme/widgets`), and a `graphql` query with no
+`fromTarget` variable. In a clone of a GitHub Enterprise repository, name the
+host for them: `new Gh(cwd, { hostname: 'github.acme.com' })`.
+
+A verb function is one `gh` run and cannot ask. `api`, `graphql`, `prActivity`,
+`prReviewThreads`, `createReview` and `issueCommentEdit` run through `runVerb`
+with no target go to the default host, with the owner and name gh fills in from
+the clone. Pass them a target.
 
 `hostname` is any GitHub host: `github.com`, a GitHub Enterprise Server host,
 or a `<tenant>.ghe.com` host. An empty string means no host, so a value read
 from config can be passed as it is. `github.com` is not dropped: it goes to gh
 as `--repo github.com/owner/name`, `--hostname` or `GH_HOST`, which keeps the
 call on github.com even when the environment sets another default host. gh
-supports only GitHub's API, so Forgejo, Gitea and GitLab are not supported. A `repo` that is not `owner/name`, or a
-`hostname` that is not a bare host, throws `RangeError`.
+supports only GitHub's API, so Forgejo, Gitea and GitLab are not supported. A `repo` loses surrounding
+space and one trailing `.git`. One that is not `owner/name`, or a `hostname` that is not a bare host,
+throws `RangeError`.
 
 ## Finding a pull request
 
@@ -334,6 +341,14 @@ the merge state alone (`number` is always read):
 
 ```ts
 const pr = gh.prView(7, { fields: ['mergeable', 'mergeStateStatus', 'reviewDecision', 'mergedAt'] })
+```
+
+`closedAt` is read only when asked for. With `mergedAt` it tells a merged pull
+request (both set) from one closed without merging (`closedAt` alone):
+
+```ts
+const ended = gh.prView(7, { fields: ['state', 'mergedAt', 'closedAt'] })
+const dropped = ended !== null && ended.closedAt !== null && ended.mergedAt === null
 ```
 
 `mergeStateStatus: "BEHIND"` appears only when branch protection requires an
@@ -586,7 +601,8 @@ was stopped (a missing binary, a timeout).
 Pass `etag` for a conditional request (`If-None-Match`. A 304 comes back as
 `status: 304, body: null`). Or pass `includeHeaders: true` to read status and ETag
 without one. If `gh` prints more than one header block, the last one is read. `{owner}` and
-`{repo}` in the endpoint come from the client's repo, or are filled in by gh from the clone.
+`{repo}` in the endpoint come from the client's repo, or from the clone, whose host the call then
+goes to. When the clone cannot be looked up, that failure is the answer.
 What it will not send throws `RangeError` before gh runs: an endpoint that starts with `-`,
 `paginate` with a non-empty `etag` or `includeHeaders: true`, and, on a client with a repo, an
 endpoint holding a placeholder gh would still fill from the clone: `{branch}`, or gh's older
@@ -627,8 +643,8 @@ that says it may be too old.
 `graphql` (experimental) runs a query and returns each page's `data`. It throws when the
 call failed or any page has `errors` or no `data` (`soft.graphql` is `null`). A partial answer counts as a failure, unless you pass `partial: true` (see [Partial answers](#partial-answers)). `nodesAt` joins
 one connection's `nodes` across the pages, and is `null` when any page lacks them.
-`fromTarget('owner')` and `fromTarget('repo')` fill a variable from the client's repo, or let gh
-fill it from the clone. A plain string is always sent as written, so a real value of `{owner}` stays
+`fromTarget('owner')` and `fromTarget('repo')` fill a variable from the client's repo, or from the
+clone, whose host the query then goes to. A plain string is always sent as written, so a real value of `{owner}` stays
 `{owner}`.
 
 ```ts
@@ -648,14 +664,17 @@ const pages = gh.graphql(
 const prs = nodesAt(pages, ['repository', 'pullRequests'])
 ```
 
-With `paginate`, the query must take `$endCursor` and page one connection. gh follows only that
+With `paginate`, the query must take `$endCursor`, select `pageInfo { hasNextPage endCursor }` and
+page one connection; without these words it throws `RangeError`. gh follows only that
 one, and it finds it by the first `pageInfo` in each answer, which lists fields in the order the
 query selects them. So select the paged connection's `pageInfo { hasNextPage endCursor }` before
 its `nodes`, as above, and before any other field that holds a connection with a `pageInfo` of its
 own. With `nodes { comments(first: 10) { pageInfo { … } } }` first, gh can follow the comments'
 cursor instead, and the pages come back wrong with no error. The library does not check the
 order: telling which connection a `pageInfo` belongs to needs the whole document parsed, fragments
-included. `graphql` refuses a document holding a mutation or subscription with `RangeError`. Send one through `raw`.
+included. A connection nested in a list must fit in one page: when the last page says any
+connection has more, the call fails rather than return a short answer (with `partial: true` it
+returns the pages). A cut on an earlier page is not seen. `graphql` refuses a document holding a mutation or subscription with `RangeError`. Send one through `raw`.
 
 ### Partial answers
 
@@ -968,8 +987,8 @@ The `typed-gh` crate is this package's Rust twin, for part of its ground. Both r
 suite, `packages/conformance/typed-gh/suite.json` in the repository, of which this package is the
 reference: the command lines of `api` and `graphql`, the reading of their answers and of paged output
 (`parseJsonPages`), `classifyGhFailure`, the `PullRequest` that `prView` reads, and the branch rule of
-`parsePrRef`. The suite's README lists what is in this package only, and where the two do not agree
-yet. `pnpm run conformance:write` writes the suite's expected values from this package.
+`parsePrRef`. The suite's README lists what is in this package only, and where the two differ on
+purpose. `pnpm run conformance:write` writes the suite's expected values from this package.
 
 ## Stability
 

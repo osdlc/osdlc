@@ -1,0 +1,17 @@
+{
+  "name": "rootvar-market",
+  "plugins": [
+    {
+      "name": "rootvar-native",
+      "source": { "source": "local", "path": "./native" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "rootvar-standard",
+      "source": { "source": "local", "path": "./standard" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

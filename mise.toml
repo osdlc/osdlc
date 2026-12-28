@@ -1,0 +1,28 @@
+# The tools this repository's scripts, checks and CI run. `mise install` gives
+# you all of them, at the exact versions in mise.lock.
+# docs/developer-tools.md lists who uses each one, and how to change a version.
+#
+# `node scripts/tool-versions-check.ts` fails when a version here and the same
+# version in rust-toolchain.toml, package.json or a workflow disagree.
+min_version = "2026.12.0"
+
+[settings]
+lockfile = true
+
+[tools]
+node = "24"
+# The same as `packageManager` in package.json, which pnpm itself reads.
+pnpm = "10.34.5"
+bun = "1.4.4"
+# The same as packages/rust/rust-toolchain.toml, which rustup itself reads.
+rust = { version = "1.98.0", profile = "minimal", components = "rustfmt,clippy,llvm-tools-preview" }
+cargo-nextest = "0.9"
+"aqua:taiki-e/cargo-llvm-cov" = "0.9.1"
+# Its version must read the rustdoc JSON of the Rust above. Move both together.
+"github:obi1kenobi/cargo-semver-checks" = "0.51.0"
+# The same as RELEASE_PLZ_VERSION in .github/workflows/release-plz.yml.
+release-plz = "0.3.172"
+gh = "2"
+jq = "1"
+yq = "4"
+python = "3.12"

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-27
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/ui@0.17.0
+  - @osdlc/markdown-render@0.8.7
+
 ## [0.12.4] - 2026-12-26
 
 ### Changed

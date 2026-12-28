@@ -52,10 +52,10 @@ Differences that this suite does not cover yet:
 
 - The TypeScript walk ignores Obsidian's excluded-files setting, and the crate
   applies it in its content-note walk.
-- The TypeScript package follows a symbolic link out of the root, and the crate
-  can refuse it.
+- The TypeScript package follows a symbolic link out of the root and into a
+  folder. The crate lists only one that leads to a file inside.
 - The crate trims a target and folds `//` in it. TypeScript does not.
 - The crate keeps the model current as files change. TypeScript scans once.
 
-The versions differ too (TypeScript 0.3, Rust 0.7). `config.json` lists the
+The versions differ too (TypeScript 0.3, Rust 0.8). `config.json` lists the
 family in `catchingUp` until they level.

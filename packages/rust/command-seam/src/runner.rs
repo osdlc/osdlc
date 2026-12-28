@@ -265,6 +265,49 @@ impl CommandRunner for SpawnRunner {
     }
 }
 
+/// Runs the program its first argument names, with the rest as that program's
+/// arguments, as a [`SpawnRunner`] for that program does. For a host whose
+/// program is known only at each call: with a
+/// [`FakeRunner`](crate::testing::FakeRunner) in its place, an answer's key is
+/// the whole command line, program first.
+///
+/// It is bound to no binary, so [`binary`](CommandRunner::binary) is `None`. The
+/// text of a [`CommandFailed`] shows the program as the first word of the
+/// command line, and `failure.args[0]` holds it, but
+/// [`CommandFailure::message`] says "The command". A call with no arguments
+/// starts nothing and is a failed spawn.
+///
+/// ```
+/// use command_seam::{args, CommandRunner, ProgramRunner, RunOptions};
+///
+/// let result = ProgramRunner.run(&args(["sh", "-c", "echo hi"]), &RunOptions::default());
+/// assert_eq!(result.stdout_lossy(), "hi\n");
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProgramRunner;
+
+impl CommandRunner for ProgramRunner {
+    fn run(&self, args: &[OsString], opts: &RunOptions) -> CommandResult {
+        self.run_observed(args, opts, &mut Unobserved)
+    }
+
+    fn run_observed(
+        &self,
+        args: &[OsString],
+        opts: &RunOptions,
+        observer: &mut dyn RunObserver,
+    ) -> CommandResult {
+        match args.split_first() {
+            Some((program, rest)) => run_process(program, rest, opts, observer),
+            None => spawn_failure(
+                SpawnProblem::Other,
+                "no program given".to_string(),
+                Instant::now(),
+            ),
+        }
+    }
+}
+
 /// The error of [`run_checked`]: the run did not exit 0, or its output was
 /// cut short.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
