@@ -734,11 +734,11 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
   test('updateComment PATCHes the issue comment by id', () => {
     const { runner, calls } = fakeGh({})
     new GithubCodeHost('/repo', { runner }).updateComment(42, '777', 'new body')
-    expect(calls[0]).toEqual([
+    expect(calls.at(-1)).toEqual([
       'api',
       '-X',
       'PATCH',
-      'repos/{owner}/{repo}/issues/comments/777',
+      'repos/octo-org/hello-world/issues/comments/777',
       '-f',
       'body=new body',
     ])
@@ -785,9 +785,70 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
     })
     const posted = new GithubCodeHost('/repo', { runner }).postComment(42, 'hello')
     expect(posted).toEqual({ id: '9001', createdAt: '2026-01-02T03:04:05Z' })
-    expect(calls).toEqual([
-      ['api', '-X', 'POST', 'repos/{owner}/{repo}/issues/42/comments', '-f', 'body=hello'],
+    expect(calls.slice(2)).toEqual([
+      ['api', '-X', 'POST', 'repos/octo-org/hello-world/issues/42/comments', '-f', 'body=hello'],
     ])
+  })
+
+  describe('in a clone of a GitHub Enterprise repository', () => {
+    const ENTERPRISE = repoRow({
+      nameWithOwner: 'acme/widgets',
+      url: 'https://ghe.acme.com:8443/acme/widgets',
+    })
+    const CALLS: [string, (host: GithubCodeHost) => unknown][] = [
+      ['postComment', (host) => host.postComment(42, 'secret text')],
+      ['updateComment', (host) => host.updateComment(42, '777', 'secret text')],
+      ['listComments', (host) => unwrap(host.listComments(42))],
+    ]
+
+    test.each(CALLS)("%s goes to the clone's repository on its host", (_name, call) => {
+      const { runner, github } = fakeGh({ repo: ENTERPRISE })
+      call(new GithubCodeHost('/repo', { runner }))
+      const sent = github.calls.at(-1)!
+      expect(sent.env?.['GH_HOST']).toBe('ghe.acme.com:8443')
+      expect(sent.argv.some((a) => a.startsWith('repos/acme/widgets/issues/'))).toBe(true)
+    })
+
+    test('the clone is looked up once', () => {
+      const { runner, calls } = fakeGh({ repo: ENTERPRISE })
+      const host = new GithubCodeHost('/repo', { runner })
+      for (const [, call] of CALLS) call(host)
+      expect(calls.filter((c) => c[0] === 'repo')).toHaveLength(1)
+      expect(calls).toHaveLength(2 + CALLS.length)
+    })
+
+    test.each(CALLS)('%s sends nothing when the clone cannot be read', (_name, call) => {
+      const calls: string[][] = []
+      const runner: CommandRunner = {
+        run(argv) {
+          calls.push([...argv])
+          return fail('gh: Not Found (HTTP 404)')
+        },
+      }
+      let error: unknown
+      try {
+        call(new GithubCodeHost('/repo', { runner }))
+      } catch (e) {
+        error = e
+      }
+      expect(error).toBeInstanceOf(FailureError)
+      // The repository is what was not found, not the comment.
+      expect(error).not.toBeInstanceOf(CommentNotFoundError)
+      expect((error as FailureError).failure).toMatchObject({ kind: 'not-found', host: 'github' })
+      expect(calls.map((c) => c[0])).toEqual(['repo'])
+    })
+
+    test('a failed write does not carry the comment', () => {
+      const { runner } = fakeGh({ restResponses: [fail('gh: Bad Gateway (HTTP 502)')] })
+      for (const call of [CALLS[0]![1], CALLS[1]![1]]) {
+        try {
+          call(new GithubCodeHost('/repo', { runner }))
+          expect.unreachable()
+        } catch (e) {
+          expect(JSON.stringify((e as FailureError).failure)).not.toContain('secret text')
+        }
+      }
+    })
   })
 
   test('postComment throws when the POST fails', () => {
@@ -882,10 +943,10 @@ describe('GithubCodeHost.listComments', () => {
       { id: '3', createdAt: 't3', body: 'past }{ the first page' },
     ]
     expect(unwrap(new GithubCodeHost('/repo', { runner }).listComments(42))).toEqual(rows)
-    expect(calls[0]).toEqual([
+    expect(calls.at(-1)).toEqual([
       'api',
       '--paginate',
-      'repos/{owner}/{repo}/issues/42/comments?per_page=100',
+      'repos/octo-org/hello-world/issues/42/comments?per_page=100',
     ])
     // As newer gh prints the same pages: spliced into one array.
     expect(unwrap(read(JSON.stringify(pages.flat())))).toEqual(rows)
