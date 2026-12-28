@@ -597,8 +597,9 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
   const defaultRef = defaultBranchRef(git, opts.defaultBranch)
   const defaultSha =
     // The full name first: a tag may be called `origin/main` too.
-    git.resolveRef(`refs/remotes/${defaultRef}^{commit}`) ??
-    commitOf(git, defaultRef, 'default branch')
+    (defaultRef.startsWith('origin/')
+      ? git.resolveRef(`refs/remotes/${defaultRef}^{commit}`)
+      : null) ?? commitOf(git, defaultRef, 'default branch')
   const inPackage = (path: string): string | null =>
     pkg === '' ? path : path.startsWith(`${pkg}/`) ? path.slice(pkg.length + 1) : null
 
@@ -831,7 +832,7 @@ function inferHomes(
     let { oldDir, newDir } = group
     let rels = group.members.map((m) => m.rel)
     for (;;) {
-      if (tracked(newDir) && git.lsTree(sha, { paths: [oldDir] }).length === 0) {
+      if (tracked(newDir) && git.lsTree(sha, { paths: [`./${oldDir}`] }).length === 0) {
         dirs.push({ path: oldDir, newDir })
         break
       }
