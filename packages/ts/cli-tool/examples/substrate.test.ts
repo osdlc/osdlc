@@ -139,7 +139,13 @@ test('flags are declared once and parsed to typed values', () => {
   expect(result.status).toBe('ok')
   if (result.status !== 'ok') return
   const values: FlagValues<typeof flags> = result.values
-  expect(values).toMatchObject({ verbose: 2, all: true, output: 'json', scope: ['a', 'b'], jobs: 2 })
+  expect(values).toMatchObject({
+    verbose: 2,
+    all: true,
+    output: 'json',
+    scope: ['a', 'b'],
+    jobs: 2,
+  })
   expect(values.color).toBeUndefined()
   expect(result.positionals).toEqual(['/repo'])
   expect(anyFlag.kind).toBe('count')
