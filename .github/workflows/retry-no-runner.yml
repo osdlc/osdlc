@@ -1,0 +1,66 @@
+# Re-runs a release that stopped because GitHub had no runner for one of its
+# jobs. GitHub gives up on a queued job after half an hour to an hour when the
+# hosted runners are short, macOS above all, and cancels it. The release's
+# tests then did not pass, so nothing was published, and without this the
+# release waits for a person or the next push.
+#
+# It re-runs the failed and cancelled jobs, up to `max-attempts` in all, when
+# at least one job was never given a runner. A run in which a job was cancelled
+# for another reason, by a person or a newer run, is left alone. So is one that
+# only failed: a failed test is not retried by itself.
+#
+# Another repository calls it from a workflow of its own with the same
+# `workflow_run` trigger; packages/gh-actions/ts-packages/README.md shows how.
+name: retry-no-runner
+
+on:
+  workflow_run:
+    workflows: [packages-publish, release-plz]
+    types: [completed]
+    branches: [main]
+  workflow_call:
+    inputs:
+      max-attempts:
+        description: Attempts of one run in all, the first included.
+        type: number
+        default: 5
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < (inputs.max-attempts || 5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Re-run the jobs.
+      actions: write
+      # Read why a job was cancelled.
+      checks: read
+    steps:
+      - name: Re-run when a job got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          cancelled="$(gh api --paginate "$repo/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled") | [.id, .name] | @tsv')"
+          if [ -z "$cancelled" ]; then
+            echo "No job was cancelled, so none lacked a runner."
+            exit 0
+          fi
+          while IFS=$'\t' read -r id name; do
+            messages="$(gh api "$repo/check-runs/$id/annotations" --jq '.[].message')"
+            if ! grep -qF 'was not acquired by Runner' <<<"$messages"; then
+              echo "\"$name\" was cancelled for another reason, so the run is left alone."
+              exit 0
+            fi
+            echo "\"$name\" got no runner."
+          done <<<"$cancelled"
+          gh api -X POST "$repo/actions/runs/$RUN/rerun-failed-jobs" > /dev/null
+          echo "::notice::Re-running the failed jobs of run $RUN (attempt $((ATTEMPT + 1)))."

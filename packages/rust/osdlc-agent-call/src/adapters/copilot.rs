@@ -12,6 +12,7 @@ use crate::adapters::shared::{
 use crate::adapters::{AgentAdapter, ParseError, ParsedOutput, PlanError, RawProcessOutput};
 use crate::conversation::{Conversation, ConversationMessage, Part, RawTranscript, Role, Usage};
 use crate::js::{self, as_num, as_str, get, or, parse_json_lines, try_parse_json};
+use crate::locked::refuse_locked;
 use crate::plan::{PlannedCall, Support, TMP_TOKEN, TempFile, note};
 use crate::spec::{AgentCallSpec, OutputFormat, PermissionMode};
 
@@ -539,6 +540,7 @@ impl AgentAdapter for CopilotAdapter {
     command_methods!("copilot");
 
     fn plan(&self, spec: &AgentCallSpec) -> Result<PlannedCall, PlanError> {
+        refuse_locked("copilot", spec)?;
         Ok(plan_copilot(&self.command, spec))
     }
 

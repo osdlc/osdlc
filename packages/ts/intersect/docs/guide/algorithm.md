@@ -157,6 +157,23 @@ a range that covers `A`-`Z` covers `a`-`z` too, so `{`, the character after `z`,
 Because a `lit` edge fixes its exact character, the rebuilt common string is exact. That is what
 makes the witness a real path that matches both sides.
 
+## Containment: a subset construction
+
+`contains` cannot use the product search. That search follows one path through each pattern, so it
+can show that a pattern matches a path, but not that a pattern cannot. `missedPath` in
+`segments/containment.ts` runs the inner pattern and every outer pattern over the same path at once,
+and a search state is the set of all NFA states that are live. The inner set is not held when the
+search reaches a state where the inner pattern accepts and no outer pattern does.
+
+Each step needs one segment of every kind that the live matchers tell apart. The `Profiler` finds
+them with the same construction over characters. Each step there needs one character of every kind,
+and `representatives` finds those: it cuts the code points wherever a live edge's answer can change,
+and takes one character from each piece. Every character of a piece behaves the same, so trying one is
+exact.
+
+A set of `n` states has up to `2^n` subsets, so some patterns take exponential time. The search counts
+the edges it tests and the states it reaches, and throws `PATTERN_TOO_COMPLEX` past a fixed limit.
+
 ## Dotfiles: the leading-dot rule
 
 By default a `*`, `?`, `[...]` or `**` does not match a leading `.`. Both parts of the

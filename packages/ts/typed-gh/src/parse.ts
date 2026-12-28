@@ -216,9 +216,9 @@ function parseReviewDecision(x: unknown): ReviewDecision {
   return v === 'APPROVED' || v === 'CHANGES_REQUESTED' || v === 'REVIEW_REQUIRED' ? v : null
 }
 
-/** `{ login }` as gh prints `headRepositoryOwner`; null for anything else. */
+/** `{ login }` as gh prints `headRepositoryOwner`; null for anything else, an empty login included. */
 function ownerLogin(raw: unknown): string | null {
-  return isRecord(raw) && typeof raw['login'] === 'string' ? raw['login'] : null
+  return isRecord(raw) ? strOrNull(raw['login']) : null
 }
 
 /**
@@ -261,6 +261,7 @@ export function parsePullRequest(raw: unknown): PullRequest | null {
     comments: parseComments(raw['comments']),
     reviews: parseReviews(raw['reviews']),
     mergedAt: strOrNull(raw['mergedAt'] ?? raw['merged_at']),
+    closedAt: strOrNull(raw['closedAt'] ?? raw['closed_at']),
     createdAt: strOrNull(raw['createdAt'] ?? raw['created_at']),
     updatedAt: strOrNull(raw['updatedAt'] ?? raw['updated_at']),
   }

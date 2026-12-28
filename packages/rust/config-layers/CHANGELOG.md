@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.8](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.7...config-layers/v0.8.8) - 2026-12-28
+
+### Other
+
+- one stability-marker check for every crate
+
 ## [0.8.7](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.6...config-layers/v0.8.7) - 2026-12-25
 
 ### Other

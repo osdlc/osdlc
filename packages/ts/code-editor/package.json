@@ -1,0 +1,107 @@
+{
+  "name": "@osdlc/code-editor",
+  "version": "0.1.0",
+  "description": "A CodeMirror 6 editor for one file's text: a Vue 3 component, a grammar picked by file extension and loaded on demand, unified diff lines, and a theme that reads --ds-* CSS variables. The extensions also work without Vue.",
+  "license": "MIT OR Apache-2.0",
+  "author": "sksizer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osdlc/osdlc.git",
+    "directory": "packages/ts/code-editor"
+  },
+  "homepage": "https://github.com/osdlc/osdlc/tree/main/packages/ts/code-editor#readme",
+  "bugs": "https://github.com/osdlc/osdlc/issues",
+  "keywords": [
+    "codemirror",
+    "codemirror6",
+    "code-editor",
+    "code-viewer",
+    "diff",
+    "syntax-highlighting",
+    "vue",
+    "vue3"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./vue": {
+      "types": "./dist/vue/index.d.ts",
+      "default": "./dist/vue/index.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build --config vitest.config.ts && vue-tsc -p tsconfig.build.json --emitDeclarationOnly && node scripts/declarations.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "test": "vitest run",
+    "smoke": "node tests/smoke.mjs",
+    "coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run clean && npm run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "typecheck": "vue-tsc --noEmit && vue-tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.10.0",
+    "@codemirror/lang-javascript": "^6.2.4",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-yaml": "^6.1.2",
+    "@codemirror/legacy-modes": "^6.5.2",
+    "@codemirror/search": "^6.5.8",
+    "@lezer/highlight": "^1.2.0",
+    "@replit/codemirror-vim": "6.3.0"
+  },
+  "peerDependencies": {
+    "@codemirror/language": "^6.12.3",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.0",
+    "vue": "^3.5.2"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@codemirror/language": "^6.12.3",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.0",
+    "@osdlc/prettier-config": "workspace:^",
+    "@osdlc/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitest/coverage-v8": "catalog:",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^26.1.0",
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.3.7",
+    "vitest": "catalog:",
+    "vue": "^3.5.25",
+    "vue-tsc": "^3.3.14"
+  }
+}

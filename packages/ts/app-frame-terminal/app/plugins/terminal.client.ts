@@ -29,6 +29,7 @@ import {
 } from '@osdlc/terminal-vue/module'
 import TerminalPanel from '../components/TerminalPanel.vue'
 import TerminalSettings from '../components/TerminalSettings.vue'
+import { terminalCommandPicker } from '../utils/pickTerminalCommand.ts'
 import { acceptTerminalDev, type TerminalDev } from '../utils/terminalDev.ts'
 import { TerminalServiceKey, TerminalTransportKey } from '../utils/terminalKeys.ts'
 
@@ -80,7 +81,7 @@ export default defineNuxtPlugin(() => {
     }),
   )
 
-  const windowCommands = useWindowCommands()
+  const entries = useKeybindingRegistry()
   const keys = useContextKeys()
   const os = useDsOs().os
   const shellWindow = useShellWindow()
@@ -103,10 +104,12 @@ export default defineNuxtPlugin(() => {
         toggle: () => region.toggle(),
       }
     },
-    commands: () => windowCommands.value,
-    holds: (when, overrides) => parseWhen(when).evaluate((key) => overrides[key] ?? keys.get(key)),
+    pickCommand: terminalCommandPicker(
+      () => entries.value,
+      () => os.value,
+      (key) => keys.get(key),
+    ),
     mac: () => os.value === 'mac',
-    matches: (event, chord) => matchChord(event, chord, os.value, { allowEditable: true }),
     windowKey: () => shellWindow.value.id,
     detach: {
       window() {

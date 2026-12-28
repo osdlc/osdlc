@@ -1,7 +1,7 @@
 ---
 id: T-01
 type: task
-state: open
+state: done
 created: 2026-11-07
 ---
 
@@ -27,3 +27,17 @@ warning.
 - A documented path serves the app to another machine over an encrypted
   connection with no certificate warning.
 - With TLS on, the cookie carries `Secure`, and a test shows it.
+
+## Outcome
+
+- The README's HTTPS section documents Tailscale Serve in front of a loopback
+  listen, with no certificate warning. It works through `public_hosts`.
+- `ServeOptions::tls` takes a certificate and key. The TLS stream sits inside
+  the crate's own listener, so withdrawing a token still cuts its connections.
+  Tests cover the `Secure` cookies, the `Origin` check and the cut over TLS.
+- Only HTTP/1.1 is offered, because the guard refuses HTTP/2.
+- Left to the apps: creating and storing a certificate, showing its
+  fingerprint, and turning the option on.
+- `origin_matches_host` ignores the scheme and reads a portless `Host` as port
+  80. So a request over TLS carries `OverTls`, on which a handler calls
+  `origin_matches_public_host` instead. `terminal-host` does.

@@ -11,6 +11,7 @@
 //! The starting folder is never judged, neither its name nor whether it is a
 //! symlink: the caller chose it.
 
+use std::cell::OnceCell;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -19,20 +20,26 @@ use vfs_seam::{DirEntry, Metadata, Vfs, VfsError};
 /// What the walk does with a symlink.
 ///
 /// A [`Vfs`] lists a symlinked folder as a file, so under every policy the
-/// walk never enters one it finds and never follows a link it finds. The
-/// folder the walk starts in is the caller's choice: it is entered even when
-/// it is a symlink, or is reached through one, under every policy.
+/// walk never enters one it finds. The folder the walk starts in is the
+/// caller's choice: it is entered even when it is a symlink, or is reached
+/// through one, under every policy.
 ///
 /// The stat is what tells a symlink from a file. An entry that cannot be
-/// statted is not known to be a symlink, so [`Symlinks::Skip`] and
-/// [`Symlinks::Refuse`] let it through unless [`Errors::Propagate`] fails the
-/// walk.
+/// statted is not known to be a symlink, so every policy lets it through unless
+/// [`Errors::Propagate`] fails the walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Symlinks {
     /// List it like a file, with [`Entry::is_symlink`] set. Its size and time
     /// describe the link, not its target.
     #[default]
     List,
+    /// List it as [`Symlinks::List`] does when it leads to a file inside the
+    /// walk's root, and leave it out otherwise: when it leads out of the root
+    /// or to a folder, dangles or loops, or when the host cannot resolve links
+    /// ([`Vfs::sees_links`]). [`Entry::target`] says where it leads. See
+    /// [`link_target`], which also says what the root is and what this check
+    /// cannot see.
+    Inside,
     /// Leave it out.
     Skip,
     /// Fail the walk with [`WalkError::Symlink`].
@@ -118,6 +125,18 @@ pub struct Entry {
     /// The entry is a symlink. `size` and `mtime_ns` describe the link; a
     /// cache that stamps file contents must re-stat through it.
     pub is_symlink: bool,
+    /// Where a symlink leads, as [`link_target`] answers. Only filled for a
+    /// symlink under [`Symlinks::Inside`].
+    pub target: Option<Target>,
+}
+
+/// The file a symlink leads to. See [`link_target`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// Relative to the real path of the walk's root, `/`-separated.
+    pub rel: String,
+    /// The file's size in bytes, where [`Entry::size`] is the link's own.
+    pub size: u64,
 }
 
 impl Entry {
@@ -187,6 +206,8 @@ pub fn walk_subtree(
     let mut walker = Walker {
         vfs,
         opts,
+        root,
+        real_root: OnceCell::new(),
         out: WalkOutcome::default(),
     };
     let rel: String = sub
@@ -198,10 +219,52 @@ pub fn walk_subtree(
     Ok(walker.out)
 }
 
+/// The file the symlink at `link` leads to, through every link on the way.
+/// `None` when it does not lead to a file inside `root`: it leads out or to a folder, dangles or
+/// loops, or its real path is not UTF-8. `None` too when `vfs` cannot resolve
+/// links ([`Vfs::sees_links`]), because a link could then hide where it leads.
+///
+/// `root` may itself be a symlink or lie behind one. For a walk it is the
+/// `root` given to [`walk_subtree`], not `sub`: when `sub` is a symlink to a
+/// folder outside `root`, a link in there to a file beside it leads out.
+///
+/// The answer is a snapshot: a link changed afterwards is not seen. Nor is a
+/// hard link, which no path check can tell from the file.
+pub fn link_target(vfs: &dyn Vfs, root: &Path, link: &Path) -> Option<Target> {
+    target_under(vfs, &real_root(vfs, root)?, link)
+}
+
+/// `root` with its links resolved, or `None` when `vfs` cannot do that.
+fn real_root(vfs: &dyn Vfs, root: &Path) -> Option<PathBuf> {
+    if !vfs.sees_links() {
+        return None;
+    }
+    vfs.canonicalize(root).ok()
+}
+
+/// [`link_target`] with the root already resolved.
+fn target_under(vfs: &dyn Vfs, real_root: &Path, link: &Path) -> Option<Target> {
+    let real = vfs.canonicalize(link).ok()?;
+    let below: Vec<&str> = real
+        .strip_prefix(real_root)
+        .ok()?
+        .components()
+        .map(|c| c.as_os_str().to_str())
+        .collect::<Option<_>>()?;
+    let meta = vfs.metadata(&real).ok()?;
+    (!meta.is_dir && !meta.is_symlink).then(|| Target {
+        rel: below.join("/"),
+        size: meta.len,
+    })
+}
+
 /// One walk's state.
 struct Walker<'a, 'f> {
     vfs: &'a dyn Vfs,
     opts: &'a WalkOptions<'f>,
+    root: &'a Path,
+    /// [`real_root`] of `root`, asked at the first symlink.
+    real_root: OnceCell<Option<PathBuf>>,
     out: WalkOutcome,
 }
 
@@ -288,9 +351,21 @@ impl Walker<'_, '_> {
         let (size, mtime_ns, is_symlink) = meta
             .map(|m: Metadata| (m.len, m.modified_ns, m.is_symlink))
             .unwrap_or((0, None, false));
+        let mut target = None;
         if is_symlink {
             match self.opts.symlinks {
                 Symlinks::List => {}
+                Symlinks::Inside => {
+                    let root = self
+                        .real_root
+                        .get_or_init(|| real_root(self.vfs, self.root));
+                    target = root
+                        .as_deref()
+                        .and_then(|root| target_under(self.vfs, root, &path));
+                    if target.is_none() {
+                        return Ok(());
+                    }
+                }
                 Symlinks::Skip => return Ok(()),
                 Symlinks::Refuse => return Err(WalkError::Symlink(path)),
             }
@@ -301,6 +376,7 @@ impl Walker<'_, '_> {
             size,
             mtime_ns,
             is_symlink,
+            target,
         });
         Ok(())
     }
@@ -580,10 +656,165 @@ mod tests {
         let err = walk(&NativeVfs, d.path(), &refuse).unwrap_err();
         assert!(matches!(err, WalkError::Symlink(_)), "{err}");
 
+        let inside = WalkOptions {
+            symlinks: Symlinks::Inside,
+            ..Default::default()
+        };
         // The starting folder is the caller's choice, a symlink or not.
-        for opts in [WalkOptions::default(), skip, refuse] {
+        for opts in [WalkOptions::default(), inside, skip, refuse] {
             let out = walk_subtree(&NativeVfs, d.path(), "dirlink", &opts).unwrap();
             assert_eq!(rels(out.entries), vec!["dirlink/inner.md"], "{opts:?}");
         }
+    }
+
+    /// A symlink at `link` to `target`. On Windows it is a directory link when
+    /// the target is a directory, else a file link, with `\\` in the target.
+    #[cfg(any(unix, windows))]
+    fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        {
+            let target = PathBuf::from(target.as_ref().to_str().unwrap().replace('/', "\\"));
+            let link = link.as_ref();
+            if link.parent().unwrap().join(&target).is_dir() {
+                std::os::windows::fs::symlink_dir(target, link)
+            } else {
+                std::os::windows::fs::symlink_file(target, link)
+            }
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn inside_keeps_the_links_that_lead_to_a_file_in_the_root() {
+        use vfs_seam::NativeVfs;
+
+        let d = tempfile::tempdir().unwrap();
+        let (root, out) = (d.path().join("root"), d.path().join("root-2"));
+        std::fs::create_dir_all(root.join("dir")).unwrap();
+        std::fs::create_dir(&out).unwrap();
+        std::fs::write(root.join("dir/real.md"), "x").unwrap();
+        std::fs::write(out.join("secret.md"), "x").unwrap();
+
+        // Kept: a relative link, an absolute one, a link to a link, and one
+        // that leaves the root on its way back in.
+        symlink("dir/real.md", root.join("in.md")).unwrap();
+        symlink(root.join("dir/real.md"), root.join("in-abs.md")).unwrap();
+        symlink("in.md", root.join("in-chain.md")).unwrap();
+        symlink("../root/dir/real.md", root.join("in-round.md")).unwrap();
+        // Left out: outside, also in a folder whose name starts with the
+        // root's, also by way of a link in the root; a folder; no file at all.
+        symlink(out.join("secret.md"), root.join("out.md")).unwrap();
+        symlink(&out, root.join("out-dir")).unwrap();
+        symlink("out-dir/secret.md", root.join("out-chain.md")).unwrap();
+        symlink("dir", root.join("folder.md")).unwrap();
+        symlink("gone.md", root.join("dangling.md")).unwrap();
+        symlink("loop.md", root.join("loop.md")).unwrap();
+
+        let opts = WalkOptions {
+            symlinks: Symlinks::Inside,
+            errors: Errors::Propagate,
+            ..Default::default()
+        };
+        let kept = [
+            "dir/real.md",
+            "in-abs.md",
+            "in-chain.md",
+            "in-round.md",
+            "in.md",
+        ];
+        // The root may be reached through a link too.
+        let alias = d.path().join("alias");
+        symlink(&root, &alias).unwrap();
+        for root in [&root, &alias] {
+            let entries = walk(&NativeVfs, root, &opts).unwrap();
+            for e in &entries {
+                let target = e.is_symlink.then(|| Target {
+                    rel: "dir/real.md".into(),
+                    size: 1,
+                });
+                assert_eq!(e.target, target, "{}", e.rel);
+            }
+            assert_eq!(rels(entries), kept);
+        }
+
+        // In a subtree, the root still decides what is inside.
+        symlink("../in.md", root.join("dir/up.md")).unwrap();
+        let sub = walk_subtree(&NativeVfs, &root, "dir", &opts).unwrap();
+        assert_eq!(rels(sub.entries), ["dir/real.md", "dir/up.md"]);
+        // A start that is a link out of the root is entered, but a link in it
+        // to a file beside it leads out of the root.
+        symlink("secret.md", out.join("beside.md")).unwrap();
+        let away = walk_subtree(&NativeVfs, &root, "out-dir", &opts).unwrap();
+        assert_eq!(rels(away.entries), ["out-dir/secret.md"]);
+    }
+
+    /// A host that reports a symlink and cannot say where it leads.
+    struct Blind;
+
+    impl Vfs for Blind {
+        fn read_dir(&self, _: &Path) -> Result<Vec<DirEntry>, VfsError> {
+            Ok(vec![DirEntry {
+                name: "link.md".into(),
+                is_dir: false,
+            }])
+        }
+        fn metadata(&self, _: &Path) -> Result<Metadata, VfsError> {
+            Ok(Metadata {
+                is_symlink: true,
+                ..Metadata::file_ns(1, None)
+            })
+        }
+        fn exists(&self, _: &Path) -> bool {
+            true
+        }
+        fn is_executable(&self, _: &Path) -> bool {
+            false
+        }
+        fn read_file(&self, _: &Path) -> Result<Vec<u8>, VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_file(&self, _: &Path, _: &[u8]) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn create_dir_all(&self, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn set_executable(&self, _: &Path, _: bool) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn rename(&self, _: &Path, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn remove(&self, _: &Path) -> Result<(), VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_if(
+            &self,
+            _: &Path,
+            _: &[u8],
+            _: vfs_seam::Expect<'_>,
+        ) -> Result<vfs_seam::WriteOutcome, VfsError> {
+            unimplemented!("the walk only lists and stats")
+        }
+        fn write_if_guarantee(&self) -> vfs_seam::WriteIfGuarantee {
+            unimplemented!("the walk only lists and stats")
+        }
+    }
+
+    #[test]
+    fn inside_leaves_out_every_link_when_the_host_cannot_resolve_one() {
+        let with = |symlinks| WalkOptions {
+            symlinks,
+            ..Default::default()
+        };
+        let root = Path::new(R);
+        assert_eq!(walk(&Blind, root, &with(Symlinks::List)).unwrap().len(), 1);
+        assert!(
+            walk(&Blind, root, &with(Symlinks::Inside))
+                .unwrap()
+                .is_empty()
+        );
     }
 }

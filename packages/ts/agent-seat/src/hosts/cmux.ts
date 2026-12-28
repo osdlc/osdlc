@@ -1,6 +1,6 @@
 /**
  * cmux: a new workspace on `cwd` whose first terminal runs a command, plus
- * send/find/focus/capture. Research: `docs/planning/research/cmux.md`
+ * send/find/focus/capture/close/progress. Research: `docs/planning/research/cmux.md`
  * (cmux 0.64.17).
  *
  * `workspace create` is the canonical spelling; `new-workspace` is the legacy
@@ -12,9 +12,10 @@
  * shapes are docs-only (cmux was not installed where this was written), so when
  * no workspace carries the marker, or the list is denied, `find` falls back to
  * `cwd`. It leaves out workspaces marked for another session, which it can tell
- * only when the list is not denied. `close` with a `sessionId` never falls back.
+ * only when the list is not denied. `close` and `progress` with a
+ * `sessionId` never fall back.
  *
- * Socket access: send/focus/capture and the workspace-list half of `find` use
+ * Socket access: send/focus/capture/close/progress and the workspace-list half of `find` use
  * the cmux control socket, which by default (`automation.socketControlMode`
  * "cmuxOnly") rejects callers not started inside cmux ("Access denied - only
  * processes started inside cmux can connect"; observed). Published docs
@@ -26,7 +27,7 @@
  */
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { delivery, realResolve, sessionIdSlug } from '../util.ts'
+import { delivery, realResolve } from '../util.ts'
 import { isRecord, nonEmptyString, parseJsonOrNull } from '../json.ts'
 
 import {
@@ -40,130 +41,33 @@ import {
   quietRead,
   quietRun,
   supportsPlatform,
-  type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
   type HostRead,
   type SendReceipt,
   type SendRequest,
+  type SessionProgress,
 } from '../contract.ts'
 import { sessionViaTerminal } from '../harness.ts'
-import { commandLine } from '../command-line.ts'
-import { harnessOrNull } from '../harness-id.ts'
+import {
+  MARKER_PREFIX,
+  cmuxCloseArgv,
+  cmuxCreateArgv,
+  cmuxFocusArgv,
+  cmuxReadScreenArgv,
+  cmuxSendArgv,
+  cmuxSendEnterArgv,
+  cmuxSessionMarker,
+  cmuxSessionsArgv,
+  cmuxSetProgressArgv,
+  cmuxTextIsUnsafe,
+  cmuxWorkspaceListArgv,
+  parseCmuxSessions,
+  parseCmuxWorkspaces,
+} from './cmux-argv.ts'
 
-/** The text a workspace's description carries to name the caller session id it was opened for. */
-export function cmuxSessionMarker(sessionId: string): string {
-  return `${MARKER_PREFIX}${sessionIdSlug(sessionId)}`
-}
-
-/** Argv for `cmux workspace create` — pure, so a test can pin it. */
-export function cmuxCreateArgv(req: CommandRequest): string[] {
-  return [
-    'workspace',
-    'create',
-    '--name',
-    req.title,
-    ...(req.sessionId === undefined ? [] : ['--description', cmuxSessionMarker(req.sessionId)]),
-    '--cwd',
-    req.cwd,
-    '--command',
-    commandLine(req),
-    // Per `cmux new-workspace --help` the default is already false; explicit so the person's view is never taken.
-    '--focus',
-    'false',
-  ]
-}
-
-/** Argv for `cmux sessions list` (hook store, no socket). `--cwd` is a text filter, so results are re-filtered exactly. */
-export function cmuxSessionsArgv(cwd: string): string[] {
-  return ['sessions', 'list', '--cwd', cwd, '--json']
-}
-
-/** Argv for `cmux --json workspace list` (needs the socket). */
-export function cmuxWorkspaceListArgv(): string[] {
-  return ['--json', 'workspace', 'list']
-}
-
-/** `workspace/surface` handle -> flags targeting that terminal explicitly (never the caller's own). */
-function targetFlags(handle: string): string[] {
-  const [workspace, surface] = handle.split('/')
-  return [
-    '--workspace',
-    workspace ?? '',
-    ...(surface !== undefined && surface !== '' ? ['--surface', surface] : []),
-  ]
-}
-
-/**
- * `cmux send` types the text (its `\n`, `\r` and `\t` escape sequences are
- * interpreted as keys, so `send` refuses text containing them,
- * {@link cmuxTextIsUnsafe}); a separate `send-key enter` submits.
- */
-export function cmuxSendArgv(handle: string, text: string): string[] {
-  return ['send', ...targetFlags(handle), '--', text]
-}
-
-export function cmuxSendEnterArgv(handle: string): string[] {
-  return ['send-key', ...targetFlags(handle), '--', 'enter']
-}
-
-export function cmuxFocusArgv(handle: string): string[] {
-  return ['workspace', 'select', handle.split('/')[0] ?? '']
-}
-
-/** `cmux workspace close <workspace>` (per `cmux workspace --help`); closes the whole workspace. */
-export function cmuxCloseArgv(handle: string): string[] {
-  return ['workspace', 'close', handle.split('/')[0] ?? '']
-}
-
-export function cmuxReadScreenArgv(handle: string): string[] {
-  return ['read-screen', ...targetFlags(handle)]
-}
-
-/**
- * Whether `text` would be typed as a key press rather than as text: a real
- * newline, or a backslash-n / -r / -t sequence, which `cmux send` turns into
- * Enter or Tab. cmux's `set-buffer` / `paste-buffer` exist, but whether a
- * paste is bracketed is not observable without the control socket, so such text
- * is refused rather than risking a partial prompt being submitted.
- */
-export function cmuxTextIsUnsafe(text: string): boolean {
-  return /[\r\n]|\\[nrt]/.test(text)
-}
-
-/**
- * Parses `cmux sessions list --json`: `{sessions: [{agent, cwd, workspace_id,
- * surface_id, ...}]}`. DOCS-ONLY field names (the store was empty when
- * observed; only the envelope was seen). Records are saved hook state, so a
- * match can be stale; a failed send then falls through to the next route.
- */
-export function parseCmuxSessions(stdout: string, cwd: string): FoundSession[] {
-  const want = realResolve(cwd)
-  const parsed = parseJsonOrNull(stdout)
-  const rows = isRecord(parsed) ? parsed['sessions'] : null
-  if (!Array.isArray(rows)) return []
-  const found: FoundSession[] = []
-  for (const row of rows) {
-    if (!isRecord(row)) continue
-    const rowCwd = nonEmptyString(row['cwd']) ?? nonEmptyString(row['launch_cwd'])
-    if (rowCwd === null || realResolve(rowCwd) !== want) continue
-    const workspace = nonEmptyString(row['workspace_id'])
-    if (workspace === null) continue
-    const agent = row['agent']
-    const surface = nonEmptyString(row['surface_id'])
-    found.push({
-      cwd,
-      harness: harnessOrNull(agent),
-      alive: true,
-      lastOutputAt: null,
-      handle: surface === null ? workspace : `${workspace}/${surface}`,
-    })
-  }
-  return found
-}
-
-const MARKER_PREFIX = 'agent-seat:'
+export * from './cmux-argv.ts'
 
 /** A listed workspace in `cwd` carrying an agent-seat marker. */
 interface MarkedWorkspace {
@@ -191,23 +95,6 @@ function markedWorkspaces(stdout: string, cwd: string, sessionId: string): Marke
     if (!text.includes(MARKER_PREFIX)) continue
     const keys = [row['ref'], row['id']].flatMap((k) => nonEmptyString(k) ?? [])
     found.push({ keys, own: text.includes(marker) })
-  }
-  return found
-}
-
-/** Parses `cmux --json workspace list`: an array (or `{workspaces}`) of `{ref|id, cwd|current_directory}`. DOCS-ONLY shape. */
-export function parseCmuxWorkspaces(stdout: string, cwd: string): FoundSession[] {
-  const want = realResolve(cwd)
-  const parsed = parseJsonOrNull(stdout)
-  const rows = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed['workspaces'] : null
-  if (!Array.isArray(rows)) return []
-  const found: FoundSession[] = []
-  for (const row of rows) {
-    if (!isRecord(row)) continue
-    const rowCwd = nonEmptyString(row['cwd']) ?? nonEmptyString(row['current_directory'])
-    const ref = nonEmptyString(row['ref']) ?? nonEmptyString(row['id'])
-    if (rowCwd === null || realResolve(rowCwd) !== want || ref === null) continue
-    found.push({ cwd, harness: null, alive: true, lastOutputAt: null, handle: ref })
   }
   return found
 }
@@ -269,6 +156,36 @@ export function makeCmuxHost(opts: {
     return all === null
       ? []
       : parseCmuxWorkspaces(all, query.cwd).filter((f) => !others.has(f.handle ?? ''))
+  }
+
+  /**
+   * Runs `argv` on the one workspace of the session, for the parts that must not reach another:
+   * of the sessions found that `accept` takes, when they are all in one workspace. With several,
+   * any pick could be another session's. With a session id, only the workspace marked with it. A
+   * host built on this one with its own `find` (`self`) is asked through that. Never throws.
+   */
+  const onOneWorkspace = (
+    self: Host,
+    query: FindQuery,
+    accept: (s: FoundSession) => boolean,
+    argv: (workspace: string) => string[],
+  ): boolean => {
+    if (bin === null) return false
+    try {
+      const runner = resolveRunner(bin, opts.runner)
+      const found =
+        self.find === undefined || self.find === host.find
+          ? locate(query, quietRead(runner), false)
+          : self.find(query)
+      const workspaces = new Set(
+        found.flatMap((s) => (accept(s) && s.handle ? [s.handle.split('/')[0]] : [])),
+      )
+      const [workspace] = [...workspaces]
+      if (workspaces.size !== 1 || workspace === undefined) return false
+      return quietRun(runner, argv(workspace), { cwd: query.cwd, timeoutMs: 10_000 }) !== null
+    } catch {
+      return false
+    }
   }
 
   const host: Host = {
@@ -352,33 +269,20 @@ export function makeCmuxHost(opts: {
       }
     },
     close(query: FindQuery): boolean {
-      if (bin === null) return false
-      try {
-        // Only a workspace whose saved session names an agent, as in `send`: one found by
-        // cwd alone (the workspace-list fallback) may be one the person opened. Close only
-        // when exactly one such workspace is left: with several, any pick could close another session's.
-        // With a session id, only the workspace marked with it: another one at the cwd may be
-        // another agent's, and closing it cannot be undone. A host built on this one with its
-        // own `find` is asked through that.
-        const runner = resolveRunner(bin, opts.runner)
-        const found =
-          this.find === undefined || this.find === host.find
-            ? locate(query, quietRead(runner), false)
-            : this.find(query)
-        const workspaces = new Set(
-          found.flatMap((s) => (s.harness !== null && s.handle ? [s.handle.split('/')[0]] : [])),
-        )
-        const [workspace] = [...workspaces]
-        if (workspaces.size !== 1 || workspace === undefined) return false
-        return (
-          quietRun(runner, cmuxCloseArgv(workspace), {
-            cwd: query.cwd,
-            timeoutMs: 10_000,
-          }) !== null
-        )
-      } catch {
-        return false
-      }
+      // Only a workspace whose saved session names an agent, as in `send`: one found by cwd alone
+      // (the workspace-list fallback) may be one the person opened.
+      return onOneWorkspace(this, query, (s) => s.harness !== null, cmuxCloseArgv)
+    },
+    progress(query: FindQuery, { fraction, label }: SessionProgress): boolean {
+      if (Number.isNaN(fraction)) return false
+      // A workspace with no agent will do: the bar changes nothing in it, and the caller may
+      // have opened it for a plain command.
+      return onOneWorkspace(
+        this,
+        query,
+        () => true,
+        (workspace) => cmuxSetProgressArgv(workspace, fraction, label),
+      )
     },
   }
   return host

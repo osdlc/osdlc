@@ -1,0 +1,3 @@
+x-extends: child
+x-files:
+  no-record: ["failure.md", "index.md"]

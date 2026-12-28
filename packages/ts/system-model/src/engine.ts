@@ -62,6 +62,7 @@ export type {
 
 export type {
   CargoFact,
+  CargoWorkspaceDepFact,
   DepFact,
   DepFactKind,
   DepFactSpecifierKind,

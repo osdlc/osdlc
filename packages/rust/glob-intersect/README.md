@@ -40,6 +40,30 @@ assert_eq!(
 # Ok::<(), glob_intersect::Error>(())
 ```
 
+## Does one set hold another?
+
+`contains(outer, inner, options)` says whether `outer` matches every path
+`inner` matches. If it does not, `Containment::Not` names a path it misses.
+`outer` is read as a union.
+
+```rust
+use glob_intersect::{Containment, Options, contains};
+
+let o = Options::default();
+assert!(contains(&["src/**"], &["src/api/*.ts"], o)?.holds());
+assert!(contains(&["a/*.ts", "a/*.js"], &["a/*.{ts,js}"], o)?.holds());
+assert_eq!(contains(&["src/api/**"], &["src/*.ts"], o)?, Containment::Not("src/a.ts".into()));
+# Ok::<(), glob_intersect::Error>(())
+```
+
+The crate does not know a file from a folder. `src/**` also matches the path
+`src`, so `src/**/*` does not hold it, and the witness is `src`. To ask only
+about what is under the folder, write the inner pattern as `src/**/*`.
+
+Some patterns take exponential time to compare this way. `contains` counts its
+work for each inner pattern and returns `Error::PatternTooComplex` past a fixed
+limit.
+
 ## License
 
 Licensed under either of MIT ([LICENSE-MIT](LICENSE-MIT)) or Apache-2.0

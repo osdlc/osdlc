@@ -44,7 +44,7 @@ function endOfContainer(text: string, start: number): number {
  */
 export function parseJsonPages(text: string): unknown[] | null {
   const values: unknown[] = []
-  const space = /\s*/y
+  const space = /[ \t\n\r]*/y // JSON's own white space
   let at = 0
   for (;;) {
     space.lastIndex = at
@@ -58,7 +58,7 @@ export function parseJsonPages(text: string): unknown[] | null {
     if (end === -1) return null
     let value = text.slice(at, end)
     // gh's splice of an empty first page: `[,1]`. No JSON starts this way.
-    if (values.length === 0 && open === '[') value = value.replace(/^\[(\s*),/, '[$1')
+    if (values.length === 0 && open === '[') value = value.replace(/^\[([ \t\n\r]*),/, '[$1')
     try {
       values.push(JSON.parse(value))
     } catch {

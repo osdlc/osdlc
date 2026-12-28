@@ -119,7 +119,7 @@ one that fails answers the request.
 | 3 | The path normalises | 400 `bad path` | Stops `/a/../admin` and `/a%2Fb` tricks from slipping past route rules. |
 | 4 | A loopback peer under `loopback_open`, on a `Host` that is not a public name | passes with `full` | Lets the app's own window work with no token, when you allow it. A proxy on the same machine is loopback too, so a public name always needs a token. |
 | 5 | `GET` with a valid `?token=` | 200 landing page | The share link (above). |
-| 6 | A valid token in the `web_access_<port>` or `web_access_admin_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token` | The token check itself. |
+| 6 | A valid token in the `web_access_<port>` or `web_access_admin_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token`, or 429 `too many wrong tokens` after ten wrong ones in a minute from one address | The token check itself. |
 | 7 | A `read` grant uses only `GET`, `HEAD`, `OPTIONS` (and no WebSocket), or a read-safe route | 403 `{"error":"read_only"}` | View-only links stay view-only. A WebSocket can carry writes. |
 
 Every response also carries `Referrer-Policy: no-referrer` and
@@ -240,6 +240,7 @@ The `token` module keeps tokens in files in a directory you choose:
 | `web-access-token` | full | always, once minted |
 | `web-access-read-token` | read | always, once minted |
 | `web-access-admin-token` | admin | only while admin access is on |
+| `web-access-devices.json` | the hash of each paired device's token | once a device is paired |
 
 ```rust
 use std::path::Path;
@@ -354,6 +355,10 @@ let options = ServeOptions {
     ..ServeOptions::default()
 };
 ```
+
+To serve HTTPS, set `ServeOptions::tls` (with the crate's `tls` feature) or
+keep the app on loopback behind a tunnel. The README's
+[HTTPS](../README.md#https) section shows both.
 
 Behind a reverse proxy that ends TLS on another machine, list the public names
 and, with admin access on, keep the admin grant to them. The README's
@@ -541,6 +546,7 @@ What the settings page shows comes from `WebAccessStatus`:
 |---|---|---|---|
 | 400 | `bad path` | The path has `.` or `..`, a `\`, an encoded `/` or NUL, or a broken escape. | A crafted URL. |
 | 401 | `missing or wrong token` | No valid token in the cookie or the header. | A link from before a rotation, a browser that never opened the link, or an admin link opened off a public name under `admin_public_only`. |
+| 429 | `too many wrong tokens` | This address presented ten wrong tokens within a minute. `Retry-After` says how long wrong tokens are refused this way. A valid token still passes. | An open tab that polls with a cookie from before a rotation, or a script with an old token. Open the current link. |
 | 403 | `origin not allowed` | A change or WebSocket from another site. | A page on another origin, or a dev server on another port. |
 | 403 | `{"error":"read_only"}` | A view-only token tried to change something. | A read link used for an edit. |
 | 403 | `{"error":"forbidden_in_context",...}` | Your `HostPolicy` refused it. | For example, a remote `full` grant reaching a terminal route. |
@@ -559,13 +565,13 @@ What it does not protect against, and what to do instead:
 
 | Limit | What it means | Do instead |
 |---|---|---|
-| Plain HTTP | Someone who can read the network traffic can read the token. | Use it only on networks you trust, or behind TLS (for example a VPN or Tailscale Serve). |
+| Plain HTTP by default | Someone who can read the network traffic can read the token. | Serve over [HTTPS](../README.md#https), with a certificate or through a tunnel such as Tailscale Serve, or use it only on networks you trust. |
 | Cookies are not kept apart by port | Browsers send a host's cookies to every port on it. Another server on the same address can read `web_access_20015`. The port in the name only stops two servers overwriting each other's cookie. | Do not run untrusted servers on the same address as a shared app, especially with admin on. |
 | Open connections survive a revoke in your own server | Under `serve`, `replace_tokens` closes the connections of a withdrawn token at once, and `SharingRuntime` uses it when sharing or admin is turned off or a token is rotated. If you put the guard in your own server, an open WebSocket or stream keeps going until it closes. | Close long-lived connections yourself when the grant they were opened with is withdrawn. |
 | Reverse proxies | Behind a proxy on the same machine, every request comes from loopback, so every request is `WebLocal`. | Do not put a proxy in front, or turn `loopback_open` off and do not trust `WebLocal`. A TLS proxy on another machine works with `public_hosts`. |
 | Public names are client-chosen | The `Host` header is the client's. A peer that reaches the port directly can send a public name, so `admin_public_only` does not prove a request came through the proxy. | Treat the admin token as the control. Keep the port reachable only from the proxy where you can. |
 | Windows file permissions | Token files get no owner-only mode. | Keep the token directory in the user's profile, such as under `%LOCALAPPDATA%`. |
-| One token per grant | Every device shares the same token, so you cannot revoke one device. | Rotate the token, which signs every device out. |
+| One token per share link | Every device that opens a link shares its token, so you cannot revoke one of them. | [Pair](../README.md#paired-devices) each device with a token of its own, or rotate the token, which signs out every device that used the link. |
 
 Report a vulnerability as [SECURITY.md](../SECURITY.md) says.
 
@@ -588,7 +594,8 @@ scripts; for people, open the link in the system browser.
 
 **How do I sign every device out?** Rotate the grant's token:
 `runtime.rotate(Grant::Full)`. The streams and WebSockets opened with the old
-token close at once; the other grants' stay open. See the security model.
+token close at once; the other grants' stay open. Paired devices keep their own
+tokens: revoke each with `runtime.revoke_device(&id)`. See the security model.
 
 **Can I use my own header name?** Not yet. The header is `x-web-access-token`
 (`web_access::guard::TOKEN_HEADER`).

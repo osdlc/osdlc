@@ -41,6 +41,20 @@ A host that does not extend the frame imports the mapping itself, `@osdlc/app-fr
 
 The Vue-free half of the terminal is in `@osdlc/terminal-vue/core` and `@osdlc/terminal-vue/module`. Change the terminal itself in `@osdlc/terminal-vue`.
 
+## When a shell exits
+
+The `closeOnExit` setting says what its pane does:
+
+| Setting | A shell that exits with code 0 | Any other end |
+|---|---|---|
+| `onCleanExit` (default) | The pane closes. | The pane stays and says how the shell ended. |
+| `always` | The pane closes. | The pane closes. |
+| `never` | The pane stays and says so. | The pane stays and says so. |
+
+A pane that closes goes the way Kill sends it: its neighbour takes the space, a tab with no pane left
+goes on the reopen stack, and the host forgets the session. The setting is in the Terminal section of
+Settings.
+
 ## Detach and dock
 
 The panel is a detachable frame . Two instances can leave the main
@@ -115,14 +129,17 @@ follow VS Code:
 | Command | macOS | Linux, Windows |
 |---|---|---|
 | `terminal.toggle` | `` ctrl+` `` | `` ctrl+` `` |
-| `terminal.split` (right) | `cmd+d` | `ctrl+shift+5` |
-| `terminal.splitDown` | `cmd+shift+d` | no chord: `ctrl+d` is the shell's end of input |
+| `terminal.split` (right) | `cmd+d`, `cmd+\` | `ctrl+shift+5` |
+| `terminal.splitDown` | `cmd+shift+d`, `cmd+shift+\` | no chord: `ctrl+d` is the shell's end of input |
 | `terminal.clear` | `cmd+k` | no chord: `ctrl+k` stays the shell's kill-line |
 | `terminal.find` | `cmd+f` | `ctrl+f`, as in VS Code |
 | copy, paste | `cmd+c`, `cmd+v` (the browser's own) | `ctrl+shift+c`, `ctrl+shift+v` |
 
 `ctrl+shift+c` is always consumed on Linux and Windows: it copies when text is selected and does
 nothing otherwise, because xterm would send it as `\x03`, an interrupt.
+
+A focused terminal also follows the shortcuts a person changes in Settings ▸ Keyboard shortcuts: a
+new one works there at once, and the one it replaced goes to the shell.
 
 `ctrl+f` on Linux and Windows takes the shell's forward-char from a focused terminal, because
 `terminal.*` is in the default skip set. To give it back, add `-terminal.find` to

@@ -1,0 +1,9 @@
+type: object
+required: [title]
+properties:
+  title: { type: string }
+x-files:
+  no-record:
+    - index.md
+    - { files: failure.md, schema: { type: object, required: [reason] } }
+    - "logs/*.txt"

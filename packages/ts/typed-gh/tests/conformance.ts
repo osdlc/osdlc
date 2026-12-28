@@ -64,7 +64,7 @@ const CASE_KEYS = ['name', 'input', 'expect', 'error', 'platforms', 'skip']
 /** Every section this implementation runs, with the keys its `input` may hold. */
 export const INPUT_KEYS: Record<string, string[]> = {
   parse_json_pages: ['stdout'],
-  classify_failure: ['exitCode', 'stderr', 'stop'],
+  classify_failure: ['exitCode', 'stdout', 'stderr', 'stop'],
   api_command: ['repo', 'hostname', 'endpoint', 'paginate'],
   graphql_command: ['repo', 'hostname', 'query', 'variables', 'paginate'],
   api_answer: ['stdout', 'paginate'],
@@ -95,6 +95,7 @@ export const PR_COMPARED = [
   'mergeStateStatus',
   'reviewDecision',
   'mergedAt',
+  'closedAt',
 ]
 
 /**
@@ -269,7 +270,7 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
     case 'classify_failure': {
       const result: CommandResult = {
         exitCode: input.exitCode ?? 1,
-        stdout: '',
+        stdout: input.stdout ?? '',
         stderr: input.stderr ?? '',
         ...(input.stop === undefined ? {} : fakeNeverExited(input.stop)),
       }

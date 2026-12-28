@@ -38,6 +38,6 @@ pub mod walk;
 pub use stat::{created_ms, modified_ms, modified_ns, ms_since_epoch, mtime_ms};
 pub use vfs_seam;
 pub use walk::{
-    Candidate, Entry, Errors, Filter, Symlinks, WalkError, WalkOptions, WalkOutcome, walk,
-    walk_subtree,
+    Candidate, Entry, Errors, Filter, Symlinks, Target, WalkError, WalkOptions, WalkOutcome,
+    link_target, walk, walk_subtree,
 };

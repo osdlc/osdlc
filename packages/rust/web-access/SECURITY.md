@@ -16,7 +16,8 @@ higher than the token's), a token that leaks (into a URL, a log, a redirect or
 a file another user can read), and a panic on request input. Please include
 the request, the configuration and the guard policy that show the problem.
 
-The token travels over plain HTTP. Use the crate on networks you trust; it
-does not protect against someone who can read the traffic.
+By default the token travels over plain HTTP. Without HTTPS (the README's
+"HTTPS" section), use the crate only on networks you trust: it does not protect
+against someone who can read the traffic.
 
 Only the latest released version gets fixes.

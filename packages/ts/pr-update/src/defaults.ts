@@ -9,9 +9,7 @@
  */
 
 import {
-  shellRunner,
   shellRunnerAsync,
-  spawnRunner,
   spawnRunnerAsync,
   stderrOrError,
   type CommandRunner,
@@ -40,10 +38,9 @@ import { targetGitOptions, UNSET_REPOSITORY_VARS } from './update/execute.ts'
 import { defaultLeaseTtlSeconds, refBranchLease } from './update/lease.ts'
 import { DEFAULT_REF_PREFIX, attemptsPrefix, refAttemptStore } from './update/ref-attempts.ts'
 
-// Both run in a PR worktree, so `sh` comes only from an absolute PATH entry:
+// It runs in a PR worktree, so `sh` comes only from an absolute PATH entry:
 // a relative entry would resolve inside the PR's own files. Every call passes
 // `UNSET_REPOSITORY_VARS`, so a git the command runs works in that worktree.
-const sh = shellRunner(spawnRunner('sh', { absolutePathOnly: true }))
 const shAsync = shellRunnerAsync(spawnRunnerAsync('sh', { absolutePathOnly: true }))
 
 /**
@@ -51,15 +48,19 @@ const shAsync = shellRunnerAsync(spawnRunnerAsync('sh', { absolutePathOnly: true
  * `timeoutSeconds`, the command is killed after that long. A killed command
  * does not exit 0, so it counts as giving up. The request arrives as JSON on
  * stdin and as `PR_UPDATE_*` variables. Exit 0 claims success, and the note is
- * the command's last line of output.
+ * the command's last line of output. With `req.handoff`, its git environment is set for the
+ * command and left out of the JSON, and `PR_UPDATE_MAX_STOPS` says how many stops it may resolve.
  */
 export function commandRepair(command: string, timeoutSeconds: number | null = null): Repair {
   return async (req) => {
     const res = await shAsync.run(command, {
       ...(timeoutSeconds === null ? {} : { timeoutMs: timeoutSeconds * 1000 }),
       cwd: req.worktree,
-      input: JSON.stringify(req),
+      input: JSON.stringify(
+        req.handoff === undefined ? req : { ...req, handoff: { maxStops: req.handoff.maxStops } },
+      ),
       env: {
+        ...req.handoff?.env,
         ...UNSET_REPOSITORY_VARS,
         PR_UPDATE_KIND: req.kind,
         PR_UPDATE_PR: String(req.pr),
@@ -75,6 +76,7 @@ export function commandRepair(command: string, timeoutSeconds: number | null = n
               PR_UPDATE_COMMIT_SUBJECT: req.replaying.subject,
               PR_UPDATE_ONTO: req.replaying.onto,
             }),
+        ...(req.handoff === undefined ? {} : { PR_UPDATE_MAX_STOPS: String(req.handoff.maxStops) }),
       },
     })
     const out = (res.stdout.trim() || stderrOrError(res)).split('\n')
@@ -155,7 +157,7 @@ export function standalonePorts(
       locator: opts.locator,
       clones: opts.clones,
     }),
-    runVerb: (verb, cwd) => sh.run(verb, { cwd, env: UNSET_REPOSITORY_VARS }),
+    runVerb: (verb, cwd) => shAsync.run(verb, { cwd, env: UNSET_REPOSITORY_VARS }),
     // A standalone run has no host registry to look up `check` in, and `test` runs only
     // `test_command`. Failing is better than running no verbs and reporting a push as
     // verified when nothing was checked.

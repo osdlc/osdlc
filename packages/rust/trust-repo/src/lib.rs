@@ -126,7 +126,7 @@ fn marker_name(resolved: &Path) -> String {
 }
 
 /// Whether `name` has the form [`marker_name`] gives: `<slug>-<16 lower-case hex>`. No temporary
-/// file (`.<marker>.<12 hex>.tmp`) and no folder of per-scope grants (`<marker>.scopes`) has it.
+/// file (`.vfs-seam-<12 hex>.tmp`) and no folder of per-scope grants (`<marker>.scopes`) has it.
 fn is_marker_name(name: &str) -> bool {
     name.rsplit_once('-').is_some_and(|(base, hash)| {
         !base.is_empty()
