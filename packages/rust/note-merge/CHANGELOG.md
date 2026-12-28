@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/osdlc/osdlc/compare/note-merge/v0.1.0...note-merge/v0.1.1) - 2026-12-28
+
+### Other
+
+- lift the release hold, now that 0.1.0 is on crates.io
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
