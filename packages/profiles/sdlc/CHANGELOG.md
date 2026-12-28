@@ -1,5 +1,13 @@
 # @osdlc/corpus-profile-sdlc
 
+## [Unreleased]
+
+## [0.2.1] - 2026-12-28
+
+### Changed
+
+- 31ebdb2: The corpus README says how a rule reads a property that a value leaves out: by the property's default in the pack.
+
 ## [0.2.0] - 2026-12-08
 
 ### Minor Changes
