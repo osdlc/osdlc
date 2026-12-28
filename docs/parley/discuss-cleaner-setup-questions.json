@@ -10,10 +10,16 @@
   },
   "blocks": [
     {
+      "id": "decided",
+      "type": "prose",
+      "title": "Decided",
+      "text": "On 2026-12-28 the owner answered the first question: \"Setup command, then config set\", with no plugin contract change yet.\n\nThe owner has not answered the other questions. The build follows their recommended answers, so they stay open below and can still change. Step 4 (suggested folders) waits for the cargo-targets branch (#1746)."
+    },
+    {
       "id": "short",
       "type": "prose",
       "title": "In short",
-      "text": "`workstation-cleaner` should be able to ask for settings, but the core should learn to do it before the plugin contract does.\n\n- Build `workstation-cleaner setup`. It asks one question, `targets`, and saves the answer. Then add `config set` for every other setting.\n- Do not add questions to the plugin contract yet. No built-in plugin needs them, and a contract is hard to take back. The addition is designed below, so it can go in when a plugin does need it.\n- Plugins never prompt, `clean` never asks for settings, and `status` only says that something is unanswered.\n\nThis is a proposal. Nothing is built. The decisions at the end are the owner's."
+      "text": "`workstation-cleaner` should be able to ask for settings, but the core should learn to do it before the plugin contract does.\n\n- Build `workstation-cleaner setup`. It asks one question, `targets`, and saves the answer. Then add `config set` for every other setting.\n- Do not add questions to the plugin contract yet. No built-in plugin needs them, and a contract is hard to take back. The addition is designed below, so it can go in when a plugin does need it.\n- Plugins never prompt, `clean` never asks for settings, and `status` only says that something is unanswered.\n\nThis page is the design as proposed. The package's README says what was built."
     },
     {
       "id": "s-problem",
@@ -555,7 +561,7 @@
       "id": "plan-notes",
       "type": "prose",
       "title": "Notes on the plan",
-      "text": "Each step needs an issue first, plus its README section, guide update and changeset. No issue exists yet.\n\nOverlap with the cargo-targets branch is small: both edit the README's config section and `tests/cli.test.ts`, and the later contract step edits `src/types.ts` near its new `ctx.warn`. Step 4 could reuse its repository search."
+      "text": "Each step needs an issue first, plus its README section, guide update and changeset. The issues are #1750 (step 1), #1751 (step 2), #1752 (step 3), #1753 (step 5) and #1754 (step 6). Step 4 has none yet.\n\nOverlap with the cargo-targets branch is small: both edit the README's config section and `tests/cli.test.ts`, and the later contract step edits `src/types.ts` near its new `ctx.warn`. Step 4 could reuse its repository search."
     },
     {
       "id": "out",
@@ -596,7 +602,9 @@
               "title": "`config set` only",
               "detail": "The smallest change: steps 1 and 6. No more hand-written JSON, but the new user in the example still sees an empty result and no reason."
             }
-          ]
+          ],
+          "status": "closed",
+          "resolution": "The owner chose \"Setup command, then config set\", with no plugin contract change yet."
         },
         {
           "id": "q-declined",
