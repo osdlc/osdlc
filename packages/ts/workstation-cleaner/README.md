@@ -1694,9 +1694,10 @@ Next: workstation-cleaner status
 
 Type as many folders as you like. One it cannot take is refused with the
 reason, and the others stay. It writes only once you say yes. With no folder
-typed it asks whether to keep `targets` empty and stop asking: yes saves `[]`,
-no saves nothing and leaves the question for another time. Input that ends
-early exits 1 with nothing saved. With no terminal to ask on it exits 2.
+typed it asks whether to keep `targets` empty and stop asking: yes, and yes
+again to the save, writes `[]`; no saves nothing and leaves the question for
+another time. Input that ends early exits 1 with nothing saved. With no
+terminal to ask on it exits 2.
 
 `setup` asks only what the config does not answer. To add a folder or remove
 one later, run `setup --all`. It lists the folders set now: Enter keeps them

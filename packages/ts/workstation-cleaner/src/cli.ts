@@ -25,7 +25,6 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   EXIT,
   askChecklist,
-  askText,
   askYesNo,
   canPrompt,
   defineCli,
@@ -123,6 +122,7 @@ import {
   QUESTION_KEYS,
   questionsDocument,
   savedLine,
+  terminalPrompts,
   unanswered,
   type Answer,
   type Places,
@@ -570,17 +570,6 @@ export type Checklist = (question: string, items: readonly ChecklistItem[]) => n
 
 const terminalChecklist: Checklist = (question, items) =>
   canPrompt() ? askChecklist(question, items) : null
-
-const terminalPrompts: Prompts = {
-  text: (question) => askText(question, { required: true, flag: ANSWERS_FLAG }),
-  yesNo: (question) => askYesNo(question, { required: true, flag: ANSWERS_FLAG }),
-  keep: (question, items) =>
-    askChecklist(
-      question,
-      items.map((label) => ({ label, checked: true })),
-      { required: true, flag: ANSWERS_FLAG },
-    ),
-}
 
 export interface MainDeps {
   /**
@@ -1305,7 +1294,7 @@ function renderCandidates(
 
 /** That a run with no targets, typed or set, looked in the folder it started in, and how to set them. */
 const noTargetsLine = (ctx: CliContext, config: string | undefined): string =>
-  `no targets are set, so this run used the folder you are in, ${ctx.cwd}; to choose them, run ${NAME} setup${config === undefined ? '' : ` --config ${shellQuote(config)}`}`
+  `no targets are set, so this run used the folder you are in, ${ctx.cwd}; to choose them, run ${NAME} setup${configFlag(config)}`
 
 async function runStatus(
   argv: readonly string[],
@@ -1494,6 +1483,10 @@ async function runConfig(
 
 const ANSWERS_FLAG = '--answers <file>'
 
+/** ` --config <file>` for a command the person is told to run next, when they named one. */
+const configFlag = (config: string | undefined): string =>
+  config === undefined ? '' : ` --config ${shellQuote(config)}`
+
 const NO_TERMINAL_FOR_SETUP = `there is no terminal to ask on: --format json prints the questions, and ${ANSWERS_FLAG} saves the answers`
 
 /** {@link writeConfig}'s conflict, told for the person who ran the command. */
@@ -1644,15 +1637,18 @@ function readAnswers(named: string, ctx: CliContext, deps: MainDeps): Record<str
 function askAnswers(
   file: ConfigFile,
   config: Config,
-  all: boolean,
+  v: { all?: boolean | undefined; config?: string | undefined },
   places: Places,
   ctx: CliContext,
   prompts: Prompts,
 ): { answers: Answer[]; none: string } {
   const open = unanswered(file.raw)
-  const keys = all ? QUESTION_KEYS : open
+  const keys = v.all ? QUESTION_KEYS : open
   if (keys.length === 0) {
-    return { answers: [], none: `Nothing left to ask; ${NAME} setup --all asks again` }
+    return {
+      answers: [],
+      none: `Nothing left to ask; ${NAME} setup --all${configFlag(v.config)} asks again`,
+    }
   }
   const say = (line: string): void => ctx.io.stderr(block([line]))
   const answers = keys.flatMap((key) => {
@@ -1691,7 +1687,14 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
     const places: Places = { expand: targetHome(ctx), home: homeOf(ctx) }
     const { answers, none } =
       v.answers === undefined
-        ? askAnswers(file, run.config, v.all ?? false, places, ctx, deps.prompts ?? terminalPrompts)
+        ? askAnswers(
+            file,
+            run.config,
+            v,
+            places,
+            ctx,
+            deps.prompts ?? terminalPrompts({ flag: ANSWERS_FLAG }),
+          )
         : {
             answers: checkAnswers(readAnswers(v.answers, ctx, deps), places),
             none: `Nothing to save: ${file.path} has these answers already`,
@@ -1714,7 +1717,7 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
           ? [none]
           : [
               ...changed.map((a) => savedLine(a, file.path)),
-              ...(asks ? [`Next: ${NAME} status`] : []),
+              ...(asks ? [`Next: ${NAME} status${configFlag(v.config)}`] : []),
             ],
       ),
     )

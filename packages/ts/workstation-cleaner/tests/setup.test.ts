@@ -1,9 +1,11 @@
 /** `workstation-cleaner setup`: its questions as JSON, the answers it saves, and what it refuses to save. */
 
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -19,7 +21,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { z } from 'zod'
 
 import { main, type MainDeps } from '../src/cli.ts'
-import type { Prompts } from '../src/setup.ts'
+import { terminalPrompts, type Prompts } from '../src/setup.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -159,6 +161,11 @@ describe('setup --answers', () => {
     ['a relative folder', { targets: ['dev'] }, 'dev cannot be a target: it is not a full path'],
     ['a folder that is not there', { targets: ['~/gone'] }, 'there is no such folder'],
     ['a file', { targets: ['~/file'] }, 'there is no such folder'],
+    [
+      'a path the system cannot look up',
+      { targets: [`~/${'x'.repeat(5000)}`] },
+      'it cannot be read',
+    ],
     ['the home folder', { targets: ['~'] }, 'it is the home folder'],
     ['the filesystem root', { targets: ['/'] }, 'it is the filesystem root'],
     ['a personal folder', { targets: ['~/Documents'] }, 'it is the personal folder ~/Documents'],
@@ -241,6 +248,24 @@ describe('setup on a terminal', () => {
     expect(m.saved()).toEqual({ targets: ['~/dev', '~/src'] })
   })
 
+  test('a folder that cannot be looked at does not lose the ones before it', async () => {
+    const m = machine()
+    const r = await m.run(['setup'], person('~/dev', `~/${'x'.repeat(5000)}`, '', true))
+    expect(r.code).toBe(0)
+    expect(r.err).toContain('Not added: it cannot be read')
+    expect(m.saved()).toEqual({ targets: ['~/dev'] })
+  })
+
+  test('with --config, what it says to run next names that file', async () => {
+    const m = machine()
+    const file = join(m.home, 'my config.json')
+    const flag = ` --config '${file}'`
+    const r = await m.run(['setup', '--config', file], person('~/dev', '', true))
+    expect(r.out).toContain(`Next: workstation-cleaner status${flag}\n`)
+    const again = await m.run(['setup', '--config', file], person())
+    expect(again.out).toContain(`workstation-cleaner setup --all${flag} asks again`)
+  })
+
   test('no to the save: nothing is written, exit 0', async () => {
     const m = machine()
     const r = await m.run(['setup'], person('~/dev', '', false))
@@ -295,6 +320,13 @@ describe('setup on a terminal', () => {
         expect(r.asked[0]).toBe('Set now. Untick a folder to remove it. ~/gone ~/dev')
         expect(r.asked.slice(1)).toEqual(typed.map(() => 'Another folder (Enter for none):'))
       }
+    })
+
+    test('a folder the config names twice is no reason to ask for a save', async () => {
+      const m = machine({ targets: ['~/dev', '~/dev/'] })
+      const p = person([0, 1], '')
+      expect((await m.run(['setup', '--all'], p)).out).toBe('Nothing saved\n')
+      expect(p.asked).toHaveLength(2)
     })
 
     test('a typed folder is added after the ones set', async () => {
@@ -356,6 +388,59 @@ test('setup --help says what leaving a key out means', async () => {
   const r = await machine().run(['setup', '--help'])
   expect(r.code).toBe(0)
   expect(r.out).toContain('A key left out of the answers stays unanswered.')
+})
+
+describe('the questions on a real terminal', () => {
+  /** The prompts, reading `input` as if typed on a terminal, and what they wrote. */
+  function typing(input: string) {
+    const { home } = machine()
+    const file = join(home, 'typed')
+    writeFileSync(file, input)
+    const fd = openSync(file, 'r')
+    cleanups.push(() => closeSync(fd))
+    const wrote: string[] = []
+    const early: string[] = []
+    const prompts = terminalPrompts({
+      flag: '--answers <file>',
+      fd,
+      isTerminal: true,
+      write: (text) => wrote.push(text),
+      // Called only where keys typed early are thrown away; null leaves them be.
+      stty: () => {
+        early.push(wrote.at(-1) ?? '')
+        return null
+      },
+    })
+    return { prompts, wrote, early }
+  }
+
+  const each: Array<[string, (p: Prompts) => unknown]> = [
+    ['a folder', (p) => p.text('A folder', false)],
+    ['another folder', (p) => p.text('Another folder', true)],
+    ['yes or no', (p) => p.yesNo('Save?')],
+    ['the checklist', (p) => p.keep('Set now.', ['~/dev'])],
+  ]
+
+  test.each(each)('input that ends at %s fails, and is no answer', (_what, ask) => {
+    expect(() => ask(typing('').prompts)).toThrow(NotInteractiveError)
+  })
+
+  test('the checklist starts ticked, and a number unticks', () => {
+    expect(typing('\n').prompts.keep('Set now.', ['~/a', '~/b'])).toEqual([0, 1])
+    expect(typing('1\n\n').prompts.keep('Set now.', ['~/a', '~/b'])).toEqual([1])
+  })
+
+  test('folders pasted together all count; keys typed before any other question do not', () => {
+    const t = typing('~/a\n~/b\n')
+    expect([t.prompts.text('A folder', false), t.prompts.text('Another', true)]).toEqual([
+      '~/a',
+      '~/b',
+    ])
+    expect(t.early).toHaveLength(1)
+    const save = typing('y\n')
+    expect(save.prompts.yesNo('Save?')).toBe(true)
+    expect(save.early).toHaveLength(1)
+  })
 })
 
 describe('what setup refuses', () => {
