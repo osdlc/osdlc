@@ -1,6 +1,6 @@
 /** The `cargo` and `node` plugins against real repositories, linked worktrees and temp directories. */
 
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   chmodSync,
   existsSync,
@@ -58,6 +58,7 @@ beforeEach(() => {
   for (const k of INCREMENTAL_VARS) delete process.env[k]
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   INCREMENTAL_VARS.forEach((k, i) => {
     if (savedEnv[i] === undefined) delete process.env[k]
     else process.env[k] = savedEnv[i]
@@ -469,6 +470,39 @@ describe('a node_modules and git', () => {
     )
     expect(existsSync(modules)).toBe(true)
   })
+})
+
+describe('run from a git hook, whose environment names another index', () => {
+  test.each(['the default git', 'a git the caller gives'])(
+    'files git tracks still refuse the folder, with %s',
+    async (which) => {
+      const root = repo()
+      const dir = crate(root)
+      const wt = linked(root)
+      put(join(wt, 'package.json'), 72, '{}')
+      const kept = join(wt, 'node_modules', 'dep', 'index.js')
+      put(kept, 72)
+      sh(root, ['add', '-f', 'target'])
+      sh(wt, ['add', '-f', 'node_modules'])
+      const git = which === 'the default git' ? undefined : spawnRunner('git')
+      const plugins = [cargoPlugin(options({ git })), nodePlugin(options({ git }))]
+      const other = repo()
+      put(join(other, 'x'), 72)
+      sh(other, ['add', 'x'])
+
+      vi.stubEnv('GIT_INDEX_FILE', join(other, '.git', 'index'))
+      const s = await survey(plugins, ctxOf(root))
+      expect(s.objections.map((o) => [o.candidate, o.code])).toEqual([
+        [`artifact:${dir}`, 'tracked-files'],
+        [`artifact:${join(wt, 'node_modules')}`, 'tracked-files'],
+      ])
+      for (const plugin of plugins) {
+        const row = s.candidates.find((c) => c.owner === plugin.name)!
+        await expect(plugin.delete!(row, ctxOf(root))).rejects.toThrow(/git tracks files in it/)
+      }
+      expect([existsSync(dir), existsSync(kept)]).toEqual([true, true])
+    },
+  )
 })
 
 describe('what a deleted node_modules is linked to', () => {
@@ -1108,6 +1142,14 @@ describe('a target/ cargo did not mark', () => {
       },
       new RegExp(`it holds ${name}, which may not be cargo's`),
     ]),
+    [
+      'a profile with cargo’s lock in a folder cargo did not mark as a platform’s',
+      ({ dir }) => {
+        put(join(dir, 'release', 'v1', '.cargo-lock'), 72, '')
+        put(join(dir, 'release', 'v1', '.fingerprint', 'x'), 72)
+      },
+      /it holds release, which may not be cargo's/,
+    ],
     [
       'a file beside a platform’s profiles',
       ({ dir }) => put(join(dir, 'x86_64-unknown-linux-gnu', 'mine.txt'), 72),

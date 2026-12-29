@@ -163,7 +163,7 @@ const isBare = (dir: string): boolean =>
 
 /**
  * What is in `target` besides cargo's own files, the profiles cargo built among
- * `built` and folders with nothing in them ({@link isBare}). A folder counts by
+ * `built` and folders with no file in them but its locks ({@link isBare}). A folder counts by
  * what cargo leaves in it, never by its name: cargo writes `release`, `doc`,
  * `package` and `tmp`, but so may a person. Fingerprints alone may be a copy in
  * someone's own folder, so a profile needs cargo's lock too, and a platform's

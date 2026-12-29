@@ -986,9 +986,9 @@ put there. So one without it needs a `Cargo.toml` beside it and more proof:
 
 "Something else" is anything at its top, or beside the profiles of a platform
 such as `target/x86_64-unknown-linux-gnu/`, that is not a file cargo puts there,
-a profile with fingerprints and cargo's `.cargo-lock`, or a folder with nothing in
-it but cargo's locks. A platform's folder needs the `CACHEDIR.TAG` cargo puts in it. A name proves nothing:
-`doc/`, `package/` and `tmp/` with anything in them hold the row, since cargo and
+a profile with fingerprints and cargo's `.cargo-lock`, or a folder that holds only
+cargo's locks and empty folders. A platform's folder needs the `CACHEDIR.TAG` cargo puts in it. A name proves nothing:
+`doc/`, `package/` and `tmp/` with a file in them hold the row, since cargo and
 a person both use those names. What sits inside a profile is not looked at.
 
 Its idle time is that of everything in it, not of its fingerprints alone, and

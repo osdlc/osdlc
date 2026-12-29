@@ -17,6 +17,7 @@ import { asAsync, type CommandRunner } from '@osdlc/command-seam'
 import {
   AsyncGit,
   DEFAULT_MAX_DEPTH,
+  REPOSITORY_VARS,
   checkoutRoot,
   cliBackend,
   type Worktree,
@@ -53,15 +54,23 @@ const MANIFEST = 'Cargo.toml'
 /** How many folders a walk reads at once: twice as fast as one by one, and few enough to stop soon after a limit. */
 const READ_AT_ONCE = 64
 
+/**
+ * Unsets what makes git act on another repository or index than the folder it
+ * runs in, such as the `GIT_INDEX_FILE` a hook hands on: with it, git would say
+ * that nothing in a folder is tracked.
+ */
+const OWN_REPOSITORY = Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined]))
+
 // One client per runner, since each asks git its version once.
 const clients = new WeakMap<CommandRunner, AsyncGit>()
-const defaultClient = new AsyncGit('.')
+const defaultClient = new AsyncGit('.', { backend: cliBackend({ env: OWN_REPOSITORY }) })
 
 /** The git client for `dir`, on the run's runner. */
 export function gitAt({ git }: Pick<SearchEnv, 'git'>, dir: string): AsyncGit {
   if (git === undefined) return defaultClient.at(dir)
   const client =
-    clients.get(git) ?? new AsyncGit(dir, { backend: cliBackend({ runner: asAsync(git) }) })
+    clients.get(git) ??
+    new AsyncGit(dir, { backend: cliBackend({ runner: asAsync(git), env: OWN_REPOSITORY }) })
   clients.set(git, client)
   return client.at(dir)
 }
