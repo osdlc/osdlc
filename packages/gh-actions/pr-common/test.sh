@@ -39,6 +39,18 @@ case "$1 $2" in
       if [ "$1" = --body-file ]; then cp "$2" "$FAKE_DIR/posted"; fi
       shift
     done ;;
+  "api "*)
+    # The comments of $FAKE_COMMENTS through the caller's --jq; a write keeps its method and body.
+    args="$*" method="" filter=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -X) method="$2" ;;
+        --jq) filter="$2" ;;
+        --input) jq -r .body "$2" > "$FAKE_DIR/posted" ;;
+      esac
+      shift
+    done
+    if [ -n "$method" ]; then echo "$args" > "$FAKE_DIR/api"; else jq -r "$filter" "${FAKE_COMMENTS:-/dev/null}"; fi ;;
 esac
 EOF
 
@@ -47,6 +59,7 @@ cat > "$T/bin/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "$ANTHROPIC_API_KEY" >> "$FAKE_DIR/keys"
 echo "$*" > "$FAKE_DIR/args"
+echo "${GH_TOKEN:-none}" > "$FAKE_DIR/gh_token"
 printf '%s' "$2" > "$FAKE_DIR/prompt"
 for a in "$@"; do
   if [ "${prev:-}" = --append-system-prompt ]; then printf '%s' "$a" > "$FAKE_DIR/system"; fi
@@ -611,5 +624,82 @@ done
 # --- a key echoed back in an error never reaches the comment
 run codex answer "bad-secret-key-123"
 check "codex: key redacted in failed comment" bash -c "! grep -q 'bad-secret-key-123' '$FAKE_DIR/posted' && grep -q '\*\*\*' '$FAKE_DIR/posted'"
+
+# --- automatic runs: which skills are picked
+export FAKE_COMMENTS="$T/comments"
+comment() { jq -n --arg b "$1" --arg u "${2:-github-actions[bot]}" '[{id: 42, user: {login: $u}, body: $b}]' > "$FAKE_COMMENTS"; }
+skills() { jq -n --argjson s "$1" '{maxRuns: 3, skills: [{name: "a", run: "/craft:a --report-only", model: "claude-sonnet-5-6", maxUsd: 1, maxLines: 10, paths: ["*.ts"]} + $s]}' > "$T/auto.json"; }
+pick() { # prints the names picked, or "error"
+  : > "$T/gh_output"
+  ( cd "$T/repo" && AGENT=claude CONFIG="${1:-$T/auto.json}" REPO=o/r PR=7 BASE=main GITHUB_OUTPUT="$T/gh_output" "$here/auto-pick.sh" ) > "$T/pick.log" 2>&1 || { echo error; return; }
+  sed -n 's/^skills=//p' "$T/gh_output" | jq -r '[.[].name] | join(" ")'
+}
+is() { [ "$2" = "$3" ] && ok "auto: $1" || bad "auto: $1 (got '$2')"; }
+reset_repo
+AH="$BASE_HEAD"
+comment "hello"
+skills '{}'
+is "no matching file picks nothing" "$(pick)" ""
+skills '{"paths": ["f"]}'
+is "a matching file picks the skill" "$(pick)" a
+is "the request is the comment that would ask for it" "$(sed -n 's/^skills=//p' "$T/gh_output" | jq -r '.[0].request')" "@claude /craft:a --report-only"
+skills '{"paths": [":!f"]}'
+is "an excluded file picks nothing" "$(pick)" ""
+skills '{"paths": ["f"], "maxLines": 0}'
+is "a change over maxLines picks nothing" "$(pick)" ""
+skills '{"paths": ["f"]}'
+comment "<!-- claude-auto: a done head=$AH runs=1 -->"
+is "the same head is not run twice" "$(pick)" ""
+comment "<!-- claude-auto: a failed head=$AH runs=1 -->"
+is "a failed run may run again" "$(pick)" a
+comment "<!-- claude-auto: a done head=abc runs=2 -->"
+is "a new head runs again" "$(pick)" a
+comment "<!-- claude-auto: a done head=abc runs=3 -->"
+is "maxRuns ends it" "$(pick)" ""
+comment "<!-- claude-auto: a done head=$AH runs=3 -->" somebody
+is "a marker someone else wrote does not count" "$(pick)" a
+comment "<!-- claude-review: done head=$AH -->"
+is "a review of the head does not stop another skill" "$(pick)" a
+skills '{"paths": ["f"], "run": "review"}'
+is "a head that was reviewed is not reviewed again" "$(pick)" ""
+comment "A review that quotes
+<!-- claude-auto: a done head=$AH runs=3 -->
+in its text.
+
+<!-- claude-review: done head=abc -->"
+skills '{"paths": ["f"]}'
+is "a quoted marker does not count" "$(pick)" a
+skills '{"paths": [":(nosuch)f"]}'
+is "a path git rejects fails the pick" "$(pick)" error
+skills '{"paths": ["f"], "run": "/craft:a --apply"}'
+is "--apply is refused" "$(pick)" error
+skills '{"maxUsd": null}'
+is "a skill without a cap is refused" "$(pick)" error
+is "this repository's configuration is valid" "$(pick "$gha/../../.github/auto-skills.json")" ""
+
+# --- automatic runs: one comment, updated in place, and a spending cap
+comment "hello"
+AUTO_NAME=a MAX_USD=1 run claude run good "@claude /craft:a"
+check "auto: the first run posts" grep -q -- '-X POST repos/o/r/issues/7/comments' "$FAKE_DIR/api"
+check "auto: marker" grep -qx "<!-- claude-auto: a done head=$AH runs=1 -->" "$FAKE_DIR/posted"
+check "auto: the cap reaches claude" grep -q -- '--max-budget-usd 1' "$FAKE_DIR/args"
+check "auto: gh, node and the web are denied" grep -qE -- '--disallowedTools [^ ]*Edit.*WebFetch,WebSearch,Bash\(gh:\*\),Bash\(node:\*\)' "$FAKE_DIR/args"
+check "auto: gh and node are not allowed either" bash -c "! grep -oE -- '--allowedTools .* --disallowedTools' '$FAKE_DIR/args' | grep -qE 'gh |node'"
+check "auto: the prompt does not point at the comments" bash -c "! grep -qE -- 'gh pr|--comments' '$FAKE_DIR/system' '$FAKE_DIR/prompt'"
+check "auto: the agent gets no GitHub token" grep -qx none "$FAKE_DIR/gh_token"
+run claude run good "@claude /craft:a"
+check "a run someone asked for keeps gh and its token" bash -c "grep -q 'Bash(gh pr view' '$FAKE_DIR/args' && grep -qx tok '$FAKE_DIR/gh_token'"
+comment "<!-- claude-auto: a done head=abc runs=1 -->"
+AUTO_NAME=a run claude run good "@claude /craft:a"
+check "auto: a later run updates that comment" grep -q -- '-X PATCH repos/o/r/issues/comments/42' "$FAKE_DIR/api"
+check "auto: runs are counted" grep -qx "<!-- claude-auto: a done head=$AH runs=2 -->" "$FAKE_DIR/posted"
+comment "Quoted: <!-- claude-auto: a done head=abc runs=1 -->
+
+<!-- claude-review: done head=abc -->"
+AUTO_NAME=a run claude run good "@claude /craft:a"
+check "auto: a comment that quotes the marker is not overwritten" grep -q -- '-X POST' "$FAKE_DIR/api"
+AUTO_NAME=b run claude run boom "@claude /craft:b"
+check "auto: another name gets its own comment" grep -q -- '-X POST' "$FAKE_DIR/api"
+check "auto: a failed run says so" grep -qx "<!-- claude-auto: b failed head=$AH runs=1 -->" "$FAKE_DIR/posted"
 
 [ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures case(s) failed"; exit 1; }

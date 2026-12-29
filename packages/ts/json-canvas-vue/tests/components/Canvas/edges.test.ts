@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Colors, type ICanvasContent } from '@osdlc/json-canvas-core'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -128,6 +128,48 @@ describe('edge colours', () => {
   })
 })
 
+describe('a label drawn while the board is hidden', () => {
+  it('gets its background when the board is shown', async () => {
+    let shown = () => {}
+    const originalObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        shown = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    // An element that is not displayed measures as an empty box.
+    const svg = SVGElement.prototype as unknown as { getBBox: () => DOMRect }
+    const originalBBox = svg.getBBox
+    svg.getBBox = () => ({ x: 0, y: 0, width: 0, height: 0 }) as DOMRect
+    try {
+      const { host } = mount({
+        nodes,
+        edges: [{ id: 'e', fromNode: 'a', toNode: 'b', label: 'x' }],
+      })
+      await nextTick()
+      // The background of a 40 wide label, with 4 on each side.
+      const width = () => host.querySelector('.vjc-edge-label-bg')!.getAttribute('width')
+      expect(width()).toBe('8')
+
+      // A board the reader zoomed is not fitted again, and still needs its labels.
+      host.querySelector<HTMLButtonElement>('button[title^="Zoom in"]')!.click()
+      svg.getBBox = originalBBox
+      shown()
+      expect(width()).toBe('48')
+
+      const drawn = host.querySelector('.vjc-edge-label-bg')
+      shown()
+      expect(host.querySelector('.vjc-edge-label-bg')).toBe(drawn)
+    } finally {
+      svg.getBBox = originalBBox
+      globalThis.ResizeObserver = originalObserver
+    }
+  })
+})
+
 describe('the selected edge', () => {
   it('stays highlighted through a redraw', async () => {
     const { host } = mount({
@@ -218,6 +260,19 @@ describe('the stylesheet', () => {
       .at(-1)
       ?.style.getPropertyValue(property)
   }
+
+  it('declares every variable that the package reads', () => {
+    const src = resolve(import.meta.dirname, '../../../src')
+    const sources = globSync('**/*.{vue,css}', { cwd: src }).map((file) =>
+      readFileSync(resolve(src, file), 'utf8'),
+    )
+    const read = sources.flatMap((source) =>
+      [...source.matchAll(/var\((--vjc-[\w-]+)/g)].map((m) => m[1]!),
+    )
+    const declared = new Set([...stylesheet.matchAll(/(--vjc-[\w-]+):/g)].map((m) => m[1]!))
+    expect(read.length).toBeGreaterThan(0)
+    expect(read.filter((name) => !declared.has(name))).toEqual([])
+  })
 
   it('draws the edge draft in its own style, not as a finished edge', () => {
     mount({ nodes, edges: [] })

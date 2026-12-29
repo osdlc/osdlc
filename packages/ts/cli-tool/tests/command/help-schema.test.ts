@@ -277,6 +277,15 @@ describe('schema', () => {
         s: { kind: 'string', required: true, help: 's' },
         sd: { kind: 'string', default: 'x', help: 'sd' },
         e: { kind: 'enum', choices: ['p', 'q'], help: 'e' },
+        port: {
+          kind: 'number',
+          integer: true,
+          min: 1,
+          max: 9,
+          required: true,
+          help: 'p',
+        },
+        share: { kind: 'number', default: 2, help: 'share' },
         l: { kind: 'list', default: ['z'], help: 'l' },
         binDir: { kind: 'list', help: 'l' },
       },
@@ -291,13 +300,58 @@ describe('schema', () => {
     expect(schema.properties['c']).toMatchObject({ type: 'integer', 'x-cli': { short: '-v' } })
     expect(schema.properties['sd']).toMatchObject({ default: 'x' })
     expect(schema.properties['e']).toMatchObject({ enum: ['p', 'q'] })
+    expect(schema.properties['port']).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 9,
+    })
+    expect(schema.properties['share']).toMatchObject({ type: 'number', default: 2 })
     expect(schema.properties['l']).toMatchObject({ type: 'array', default: ['z'] })
     expect(schema.properties['binDir']).toMatchObject({ 'x-cli': { flag: '--bin-dir' } })
     expect(schema.properties['files']).toMatchObject({
       type: 'array',
       'x-cli': { positional: 0, variadic: true },
     })
-    expect(schema.required).toEqual(['s', 'files'])
+    expect(schema.required).toEqual(['s', 'port', 'files'])
+  })
+})
+
+describe('a number flag in the command tree', () => {
+  const port = { kind: 'number', integer: true, min: 1, default: 80, help: 'the port' } as const
+  const serve = defineCommand({
+    summary: 'serve',
+    flags: { port },
+    positionals: [{ name: 'dir', help: 'the folder' }],
+    output: z.object({ port: z.number(), dir: z.string().optional() }),
+    run: ({ flags, positionals }) => ({ port: flags.port, dir: positionals[0] }),
+  })
+  const served = defineApp({
+    name: 'tooly',
+    version: '1.0.0',
+    summary: 'a test tool',
+    commands: { serve },
+  })
+
+  test('takes the next word as its value, and refuses a wrong one', async () => {
+    const r = await runApp(served, ['serve', '--port', '90', 'site', '--json'])
+    expect(JSON.parse(r.out)).toMatchObject({ port: 90, dir: 'site' })
+    const bad = await runApp(served, ['serve', '--port', '0'])
+    expect(bad.exit).toBe(2)
+    expect(bad.err).toContain('It takes a whole number, 1 or more.')
+  })
+
+  test('help says its spelling, limits and default', async () => {
+    const r = await runApp(served, ['help', 'serve', '--json'])
+    expect(r.out).toContain('--port <number>')
+    expect(r.out).toContain('the port (a whole number, 1 or more)')
+    expect((await runApp(served, ['help', 'serve'])).out).toContain('default 80')
+  })
+
+  test('a mistake in the declaration is refused where the command is declared', () => {
+    const flags = { port: { ...port, default: 0 } }
+    expect(() =>
+      defineCommand({ summary: 's', flags, output: z.object({}), run: () => ({}) }),
+    ).toThrow("'port' has the default 0")
   })
 })
 

@@ -102,6 +102,10 @@ describe('isOperationError', () => {
     expect(isOperationError(error)).toBe(true)
   })
 
+  it('checks the shape only, so a system error passes', () => {
+    expect(isOperationError(Object.assign(new Error('gone'), { code: 'ENOENT' }))).toBe(true)
+  })
+
   it('should return false for regular errors', () => {
     const error = new Error('Something went wrong')
     expect(isOperationError(error)).toBe(false)

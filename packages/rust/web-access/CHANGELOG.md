@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+### Changed
+
+- **Breaking:** the admin link is off unless the new
+  `WebAccessConfig::admin_link` is on, also for a config stored before this
+  version. With `admin` alone, a device gets the admin grant by pairing, and
+  `SharingRuntime::rotate(Grant::Admin)` is `RuntimeError::AdminLinkOff`. The
+  first start without it deletes the admin token, so old admin links stop
+  working. Apps that pass an admin token to `serve` themselves are not affected.
+- **Breaking:** `WebAccessConfig` has the new public field `admin_link`. A struct
+  literal that names every field needs it.
+- Under `SharingRuntime`, a browser that opens a page without a valid token gets
+  the pairing page as the body of the 401 or 429. Other requests get the text as
+  before.
+
+### Added
+
+- Pairing by a one-time code: `SharingRuntime::open_pairing`, `pairing` and
+  `close_pairing`, `PairingCode` and `PAIR_PATH`. The guard serves the page where
+  the device types the code, and the device stays signed in, with a cookie of its
+  own, until it is revoked. Experimental.
+- `guard::device_cookie_name`, `DenialReason::WrongCode`,
+  `WebAccessStatus::admin_link`, and `RuntimeError::NotRunning` and `Code`.
+
 ## [0.7.0] - 2026-12-25
 
 ### Changed

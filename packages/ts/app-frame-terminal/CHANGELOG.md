@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- c9457fd: a pane closes when its shell exits with code 0, so `exit` in one pane of a split removes it. A shell that ends any other way keeps its pane, which says how it ended. The new `closeOnExit` setting (`onCleanExit`, `always` or `never`) changes that, and `controller.sessionExited` applies it for a host that draws `<TerminalView>` itself.
+
+### Changed
+
+- 5f2482e: a focused terminal follows the shortcuts a person changed in Settings, and picks the command for a key press with the frame's own rule. Needs the `@osdlc/app-frame` release that has `pickPress`.
+- Updated dependencies:
+  - @osdlc/app-frame@0.13.0
+  - @osdlc/terminal-vue@0.3.0
+
 ## [0.1.1] - 2026-12-25
 
 ### Changed

@@ -221,6 +221,7 @@ describe('App.call', () => {
             s: { kind: 'string', default: 'd', help: 's' },
             r: { kind: 'string', required: true, help: 'r' },
             e: { kind: 'enum', choices: ['x', 'y'], help: 'e' },
+            i: { kind: 'number', integer: true, min: 1, max: 9, help: 'i' },
             l: { kind: 'list', default: ['z'], help: 'l' },
             m: { kind: 'list', help: 'm' },
           },
@@ -236,7 +237,7 @@ describe('App.call', () => {
         }),
       },
     })
-    const ok = await app.call(['go'], { r: 'R', first: 'f', more: ['g', 'h'] }, CTX, {
+    const ok = await app.call(['go'], { r: 'R', i: 9, first: 'f', more: ['g', 'h'] }, CTX, {
       surface: 'mcp',
     })
     expect(ok.status).toBe('ok')
@@ -248,6 +249,7 @@ describe('App.call', () => {
         s: 'd',
         r: 'R',
         e: undefined,
+        i: 9,
         l: ['z'],
         m: undefined,
       },
@@ -260,6 +262,8 @@ describe('App.call', () => {
       [{ r: 'R', b: 'yes' }, "'b' takes true or false"],
       [{ r: 'R', t: 1 }, "'t' takes true or false"],
       [{ r: 'R', e: 'z' }, "'e' takes one of x, y"],
+      [{ r: 'R', i: '5' }, "'i' takes a whole number from 1 to 9"],
+      [{ r: 'R', i: 10 }, "'i' takes a whole number from 1 to 9"],
       [{ r: 'R', l: 'z' }, "'l' takes an array of strings"],
       [{ r: 'R', s: 3 }, "'s' takes a string"],
       [{ r: 'R', more: ['g'] }, "'more' needs 'first' too"],

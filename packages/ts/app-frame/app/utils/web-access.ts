@@ -39,8 +39,13 @@ export interface WebAccessStatus {
   enabled: boolean
   listen: WebAccessListen
   port: number
-  /** The admin-access switch: whether the admin link exists (once running). */
+  /**
+   * The admin-access switch. Up to `web-access` 0.7 it also decides whether the
+   * admin link exists; from 0.8 on that needs {@link adminLink} too.
+   */
   admin: boolean
+  /** The admin-link switch of `web-access` 0.8 and later. Absent on an older host. */
+  adminLink?: boolean
   /** Whether the server is actually accepting connections right now. */
   running: boolean
   /**
@@ -75,6 +80,11 @@ export interface WebAccessConfig {
   port: number
   /** Whether other devices may hold the admin grant (run commands on the host). */
   admin: boolean
+  /**
+   * Whether there is an admin link, from `web-access` 0.8 on. Left out, the host
+   * turns it off, so pass on what `status` gave.
+   */
+  adminLink?: boolean
 }
 
 /**
@@ -143,7 +153,13 @@ export function createWebAccessClient(options: CreateWebAccessClientOptions): We
       interfaces: () => invoke<WebAccessInterface[]>('web_access_interfaces'),
       set: (cfg) =>
         invoke<WebAccessStatus>('web_access_set', {
-          config: { enabled: cfg.enabled, listen: cfg.listen, port: cfg.port, admin: cfg.admin },
+          config: {
+            enabled: cfg.enabled,
+            listen: cfg.listen,
+            port: cfg.port,
+            admin: cfg.admin,
+            ...(cfg.adminLink !== undefined && { adminLink: cfg.adminLink }),
+          },
         }),
       rotateToken: (grant) => invoke<WebAccessStatus>('web_access_rotate_token', { grant }),
     }

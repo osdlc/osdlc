@@ -45,6 +45,7 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
             listen: Listen::Loopback,
             port: 0,
             admin: false,
+            admin_link: false,
         })
         .await?;
     assert!(status.running);
