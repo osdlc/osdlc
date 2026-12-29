@@ -211,11 +211,33 @@ describe('a plugin loaded from a package', () => {
     expect(m.saved()).toEqual({ plugins: { fixture: { package: FIXTURE } } })
   })
 
+  test('its package runs only to change a setting it defines', async () => {
+    const mark = '__configSetLoaded'
+    const loaded = globalThis as Record<string, unknown>
+    cleanups.push(() => delete loaded[mark])
+    const m = withPackage(`globalThis.${mark} = true\n${FIXTURE_PLUGIN}`)
+    for (const argv of [
+      ['set', 'plugins.fixture.enabled', 'false'],
+      ['unset', 'plugins.fixture.enabled'],
+      ['set', 'plugins.fixture.package', 'other'],
+      ['unset', 'plugins.fixture'],
+      ['set', 'idleHours', '3'],
+      ['set', 'nope.fixture', '3'],
+      ['set', 'plugins.cargo.idleHours', '3'],
+    ]) {
+      await m.run(['config', ...argv])
+      expect(loaded[mark], argv.join(' ')).toBeUndefined()
+    }
+    await m.set('plugins.fixture.keep', '["kept"]')
+    expect(loaded[mark]).toBe(true)
+  })
+
   test('one that cannot be loaded can only be switched off and on', async () => {
     const m = machine({ plugins: { fixture: { package: FIXTURE } } })
     const r = await m.set('plugins.fixture.keep', '["kept"]')
     expect(r.code).toBe(2)
     expect(r.err).toContain('only plugins.fixture.enabled can be changed')
+    expect(r.err).toContain(`plugins.fixture.package: ${FIXTURE}`)
     expect((await m.set('plugins.fixture.enabled', 'off')).code).toBe(2)
     expect((await m.set('plugins.fixture.enabled', 'false')).code).toBe(0)
     expect(m.saved()).toEqual({ plugins: { fixture: { package: FIXTURE, enabled: false } } })

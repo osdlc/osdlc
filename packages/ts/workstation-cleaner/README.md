@@ -1917,13 +1917,15 @@ workstation-cleaner config unset plugins.cargo.idleHours
   A name that is none is refused with exit 2, naming the closest one.
 - The value is read as JSON when it parses, else as text. Give a list, such as
   several folders, as JSON in single quotes. It replaces the whole list; to add
-  or remove one target, use [`setup --all`](#setup).
+  or remove one target, use [`setup --all`](#setup). A value that starts with
+  `-` goes after `--`: `config set -- <key> <value>`.
 - A target must be an existing folder. Targets, `ignore` and `agentFolders`
   must be written in full or from `~/`. Unlike `setup`, `config set` takes a
   wide target such as `~`.
 - `plugins.<name>.package` decides which code runs, so neither command changes
-  it: edit the file. To name a setting of such a plugin, they load its package,
-  as `config` does. When it cannot be loaded, only its `enabled` can be changed.
+  it: edit the file. To change a setting such a plugin defines, they load its
+  package, as `config` does. Changing its `enabled` does not, so one that breaks
+  can always be switched off.
 - `config unset plugins.<name>` removes the whole entry, also one that names no
   plugin.
 - `config unset` exits 1 when the file does not have the setting.
