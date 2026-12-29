@@ -34,5 +34,4 @@ with a label, created and last-seen times, and a way to revoke it.
   [D-07](../decisions/D-07-paired-devices.md). `Tokens::with_label` is deprecated.
 - The device file holds hashes. The three share-link files still hold their
   tokens, because the settings page shows those links again.
-- Left open: the pairing page and its one-time code. The guard has no route a
-  device without a token can reach, so that needs a decision first.
+- The pairing page and its one-time code followed in 0.8, also in D-07.

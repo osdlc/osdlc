@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.13.17] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/detect-harness@0.10.0
+  - @osdlc/system-model@0.13.0
+  - @osdlc/trust-repo@0.6.5
+
 ## [0.13.16] - 2026-12-25
 
 ### Changed
