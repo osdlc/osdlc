@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/json-canvas-core@0.4.3
+
+### Fixed
+
+- 536d9f0: the History button of the board no longer covers the Add Note button. It is now below it, and the open history panel leaves Add Note free too. The small text of the history panel uses `--vjc-color-tx-2`; it named a variable that does not exist. An edge label drawn while the board is hidden gets a background of the right size when the board is shown.
+
 ## [0.8.0] - 2026-12-25
 
 ### Changed

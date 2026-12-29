@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/corpus-schema@0.11.0
+
 ## [0.1.16] - 2026-12-25
 
 ### Changed

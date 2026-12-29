@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- c9457fd: a pane closes when its shell exits with code 0, so `exit` in one pane of a split removes it. A shell that ends any other way keeps its pane, which says how it ended. The new `closeOnExit` setting (`onCleanExit`, `always` or `never`) changes that, and `controller.sessionExited` applies it for a host that draws `<TerminalView>` itself.
+
+### Changed
+
+- 5f2482e: **Breaking:** the host now picks the command for a key press, with the same function its own key handler uses, so the two cannot disagree. `TerminalFrameHost.pickCommand(event, context)` replaces `commands`, `holds` and `matches`. `RouteInput` and `KeyHandlerDeps` take `pick` in their place, `KeyHandlerDeps.run` gets the command instead of its id, and `ChordCommand` has no `keybinding`. A host's `registerCommand` now gets `keybinding` as one chord, a list, or a map by OS (`{ mac, default }`).
+
+  On macOS, `cmd+\` also splits right and `cmd+shift+\` splits down, as in VS Code. The tab menu's move rows show the frame's current shortcuts.
+
+### Fixed
+
+- e4fe36a: a view waits to fit until its element has held one size for two animation frames. A panel that was still opening could be a few pixels wide, so the shell started at about two columns and wrapped its first prompt.
+
 ## [0.2.2] - 2026-12-25
 
 ### Changed
