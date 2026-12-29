@@ -238,6 +238,7 @@ test('the main entry exports exactly this surface', () => {
       "spliceSection",
       "writeDescription",
       "writePrBody",
+      "writePrComment",
     ]
   `)
 })
