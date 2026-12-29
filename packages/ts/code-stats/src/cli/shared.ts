@@ -2,6 +2,7 @@ import { exitCodeFor, type FlagSpec, type FlagValues } from '@osdlc/cli-tool'
 import { CommandError, UsageError, type CommandContext } from '@osdlc/cli-tool/command'
 
 import { CodeStatsError, type Failure } from '../error.ts'
+import type { PrCommentWrite } from '../measure.ts'
 import { changeSpecFrom, parseChangeSpec } from '../git/change.ts'
 import type { Runners } from '../git/repo.ts'
 import { RULE_GROUPS, type GroupRules } from '../groups.ts'
@@ -130,14 +131,15 @@ export async function commonOptions(
 /**
  * The change `diff` and `describe` measure: `--worktree` (with a ref, from
  * its merge base with HEAD), a named change, or none for the branch against
- * the remote's default branch; and the PR `--write` writes to, or null
- * without `--write`. `--worktree` with a PR or a revision pair, or `--write`
+ * the remote's default branch; the PR `--write` writes to, or null without
+ * `--write`; and the PR `--comment` comments on, or null without it.
+ * `--worktree` with a PR or a revision pair, or `--write` or `--comment`
  * without a PR, is a usage error.
  */
 export function changeSpecOf(
-  values: { worktree: boolean; write: boolean },
+  values: { worktree: boolean; write: boolean; comment?: boolean },
   named: string | undefined,
-): { spec: ChangeSpec | null; writeTo: number | null } {
+): { spec: ChangeSpec | null; writeTo: number | null; commentOn: number | null } {
   const parsed = named === undefined ? null : parseChangeSpec(named)
   let spec: ChangeSpec | null = parsed
   if (values.worktree) {
@@ -150,11 +152,29 @@ export function changeSpecOf(
     }
     spec = changeSpecFrom({ worktree: true, base: lone ? parsed.base : null })
   }
-  if (!values.write) return { spec, writeTo: null }
-  if (spec?.kind !== 'pr') {
-    throw new CodeStatsError('--write needs a PR number', { kind: 'bad-input' })
+  const pr = spec?.kind === 'pr' ? spec.number : null
+  for (const [flag, on] of [
+    ['--write', values.write],
+    ['--comment', values.comment === true],
+  ] as const) {
+    if (on && pr === null)
+      throw new CodeStatsError(`${flag} needs a PR number`, { kind: 'bad-input' })
   }
-  return { spec, writeTo: spec.number }
+  return {
+    spec,
+    writeTo: values.write ? pr : null,
+    commentOn: values.comment === true ? pr : null,
+  }
+}
+
+/** Says on stderr what `--comment` did on PR `pr`, with the comment's URL. */
+export function reportComment(ctx: CommandContext, pr: number, wrote: PrCommentWrite): void {
+  const what = {
+    posted: `posted the statistics as a comment on PR #${pr}`,
+    edited: `edited the statistics comment on PR #${pr}`,
+    unchanged: `the comment on PR #${pr} already holds these statistics`,
+  }[wrote.action]
+  ctx.note(wrote.url === '' ? what : `${what}: ${wrote.url}`)
 }
 
 /**
