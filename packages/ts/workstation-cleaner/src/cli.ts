@@ -673,6 +673,18 @@ function loadConfig(
 }
 
 /**
+ * Whether `a` and `b`, which need not exist, name one file. Case is left out on
+ * the systems whose filesystem ignores it by default: a name that is not on disk
+ * has no spelling of its own to compare.
+ */
+function sameName(a: string, b: string): boolean {
+  const ignoresCase = process.platform === 'darwin' || process.platform === 'win32'
+  const name = (path: string): string =>
+    ignoresCase ? realAbove(path).toLowerCase() : realAbove(path)
+  return name(a) === name(b)
+}
+
+/**
  * What to do when the only config is one that is not read (see
  * {@link unreadConfigs}), such as one under the old name; undefined when there
  * is one to read, none at all, or `--config` names another file than the default.
@@ -683,11 +695,11 @@ function onlyUnread(
   dirs: Pick<HostDirs, 'config'>,
 ): string | undefined {
   const file = configFile(dirs)
-  const other = v.config !== undefined && realAbove(resolve(ctx.cwd, v.config)) !== realAbove(file)
+  const other = v.config !== undefined && !sameName(resolve(ctx.cwd, v.config), file)
   const unread = other ? [] : unreadConfigs(ctx.env, file)
   if (unread.length === 0 || existsSync(file)) return undefined
   const one = unread.length === 1
-  return `${unread.join(' and ')} ${one ? 'is' : 'are'} not read, and there is no config at ${file}: move ${one ? 'the file' : 'one of them'} there, or pass --config`
+  return `${unread.join(' and ')} ${one ? 'is' : 'are'} not read, and there is no config at ${file}: move ${one ? 'the file' : 'one of them'} there, or ${v.config === undefined ? 'pass --config' : 'name another file with --config'}`
 }
 
 /**
