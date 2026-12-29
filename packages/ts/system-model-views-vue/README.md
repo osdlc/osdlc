@@ -46,18 +46,24 @@ onMounted(async () => {
 ```
 
 Draw kinds of your own, and show an opened node yourself. A slot is a colour and a shape, so kinds
-differ without colour too, and the legend draws both.
+differ without colour too, and the legend draws both. A caption is what the canvas writes under a
+node whose label is long; the tip and the list keep the label.
 
 ```vue
 <template>
   <ModelGraph
     :graph="graph"
     :kind-slots="{ decision: 0, task: 1, note: 2 }"
+    :captions="{ 'decision:D-01': 'D-01' }"
     cross-label="crosses projects"
     @open="(id) => show(id)"
   />
 </template>
 ```
+
+A neighbourhood is drawn in layers, left to right, unless its links go round in a circle. Then it is
+drawn around its focus. In a graph of more than 12 nodes, the 12 most linked are labelled at any
+zoom, and the others when zoomed in or hovered.
 
 The canvas takes no keyboard focus. **List**, in the corner of the graph, opens a list of its nodes,
 where each node that can be opened is a button or a link.
@@ -123,7 +129,8 @@ The code in `examples/` runs as part of the tests.
 - `ModelGraph`: draws a `GraphView`. Props: `graph`, `links` (element id to URL, opened by a click),
   `kindSlots` (your kinds, each with a slot counted from 0; the first 40 all look different),
   `crossLabel` (what the legend calls an edge with `crossRepo`; `crosses repos` when unset),
-  `height` and `theme`. Emits `open` with a node's id. With a listener for it, `links` is not
+  `captions` (element id to the text the canvas writes in place of the label), `height` and
+  `theme`. Emits `open` with a node's id. With a listener for it, `links` is not
   followed.
 - `EntityDetails`: the detail panel for one element. Props: `client`, `id`, `hrefOf` (where a
   capability links) and `theme`. Emits `select`.

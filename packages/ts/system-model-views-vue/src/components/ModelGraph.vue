@@ -39,6 +39,11 @@ const props = withDefaults(
      * colour and a shape; the first 40 all differ. A kind with no slot is neutral.
      */
     kindSlots?: Record<string, number>
+    /**
+     * Element id → what the canvas writes under the node, for labels too long to draw side by side.
+     * The tip and the list still show the whole label.
+     */
+    captions?: Record<string, string>
     /** What the legend calls an edge with `crossRepo`. */
     crossLabel?: string
     height?: number
@@ -47,6 +52,7 @@ const props = withDefaults(
   {
     links: () => ({}),
     kindSlots: () => ({}),
+    captions: () => ({}),
     crossLabel: 'crosses repos',
     height: 480,
     theme: 'light',
@@ -86,12 +92,35 @@ type CanvasNode = GraphNode & { path: string; title: string; type: string }
 const nodes = computed<CanvasNode[]>(() =>
   props.graph.nodes.map((n) => ({
     ...n,
-    path: n.id,
+    // The tip's second line. Its first is what the canvas writes.
+    path: props.captions[n.id] === undefined ? n.id : `${n.label} · ${n.kind}`,
     title: n.label,
     type: n.kind === 'more' ? 'ghost' : n.kind,
   })),
 )
 const edges = computed(() => props.graph.edges.map((e) => ({ ...e })))
+
+/** How many links each node has. */
+const degree = computed(() => {
+  const m = new Map<string, number>()
+  for (const { source, target } of props.graph.edges)
+    for (const id of [source, target]) m.set(id, (m.get(id) ?? 0) + 1)
+  return m
+})
+const degreeOf = (id: string) => degree.value.get(id) ?? 0
+/** The most linked nodes, whose labels are drawn at any zoom. More would run together. */
+const LABELLED = 12
+const labelled = computed(
+  () =>
+    new Set(
+      [...props.graph.nodes]
+        .sort((a, b) => degreeOf(b.id) - degreeOf(a.id))
+        .slice(0, LABELLED)
+        .map((n) => n.id),
+    ),
+)
+/** A crowded graph is drawn small, so its nodes grow with their links and the hubs stand out. */
+const sizeOf = (id: string) => (crowded.value ? 4 + Math.min(8, Math.sqrt(degreeOf(id))) : 4)
 
 const nodeStyles = computed(() => {
   const m = new Map<string, ResolvedNodeStyle>()
@@ -99,10 +128,10 @@ const nodeStyles = computed(() => {
     const focus = n.id === props.graph.focus
     m.set(n.id, {
       ...lookOf(n.kind),
-      size: focus ? 9 : n.kind === 'repo' ? 7 : 4,
+      size: focus ? 9 : n.kind === 'repo' ? 7 : sizeOf(n.id),
       icon: null,
-      label: n.kind === 'more' ? n.label : `${n.label} · ${n.kind}`,
-      labels: focus || n.kind === 'repo' || props.graph.nodes.length <= 12 ? 'always' : 'auto',
+      label: props.captions[n.id] ?? (n.kind === 'more' ? n.label : `${n.label} · ${n.kind}`),
+      labels: focus || n.kind === 'repo' || labelled.value.has(n.id) ? 'always' : 'auto',
       opacity: 1,
       glow: focus,
     })
@@ -131,12 +160,27 @@ const edgeStyles = computed(() => {
 
 // A whole-repo graph with many nodes packs tighter, or it overflows the frame.
 const crowded = computed(() => !props.graph.focus && props.graph.nodes.length > 30)
+/** Whether no chain of links leads back to where it started: only then are there layers to draw. */
+const layered = computed(() => {
+  const into = new Map<string, number>()
+  for (const { target } of props.graph.edges) into.set(target, (into.get(target) ?? 0) + 1)
+  const free = props.graph.nodes.map((n) => n.id).filter((id) => !into.has(id))
+  for (const id of free)
+    for (const { source, target } of props.graph.edges) {
+      if (source !== id) continue
+      into.set(target, into.get(target)! - 1)
+      if (!into.get(target)) free.push(target)
+    }
+  return free.length === props.graph.nodes.length
+})
+/** A neighbourhood with no layers, which is drawn around its focus instead. */
+const around = computed(() => !!props.graph.focus && !layered.value)
 const layout = computed<GraphCanvasLayout>(() => ({
-  charge: props.graph.focus ? -260 : crowded.value ? -90 : -400,
-  linkDistance: props.graph.focus ? 90 : crowded.value ? 50 : 160,
+  charge: around.value ? -160 : props.graph.focus ? -260 : crowded.value ? -90 : -400,
+  linkDistance: around.value ? 60 : props.graph.focus ? 90 : crowded.value ? 50 : 160,
   velocityDecay: 0.4,
   alphaDecay: 0.03,
-  dagMode: props.graph.focus ? 'lr' : 'off',
+  dagMode: props.graph.focus && !around.value ? 'lr' : 'off',
 }))
 
 /** Kinds on this graph that have a look of their own, for the legend, in slot order. */
@@ -148,13 +192,15 @@ const present = computed(() =>
 )
 const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 
-// Frame the graph once the simulation has mostly settled, and again when it has. The renderer
-// loads on demand: with none there yet (`zoomLevel()` is null), start counting again.
+// Frame the graph while it spreads, and once it has settled: `alphaDecay` 0.03 takes about 230
+// frames, close to 4 seconds. Once a person moves or zooms the graph, the view is theirs. The
+// renderer loads on demand: with none there yet (`zoomLevel()` is null), start counting again.
 const canvas: Ref<GraphCanvasHandle | null> = ref(null)
 const timers: ReturnType<typeof setTimeout>[] = []
+const leave = () => timers.splice(0).forEach(clearTimeout)
 function frame() {
-  timers.splice(0).forEach(clearTimeout)
-  for (const ms of [800, 2500]) timers.push(setTimeout(fit, ms))
+  leave()
+  for (const ms of [800, 2500, 5000]) timers.push(setTimeout(fit, ms))
 }
 function fit() {
   if (canvas.value?.zoomLevel() === null) frame()
@@ -162,7 +208,7 @@ function fit() {
 }
 onMounted(frame)
 watch(() => props.graph, frame)
-onBeforeUnmount(() => timers.forEach(clearTimeout))
+onBeforeUnmount(leave)
 
 const hovered = ref<string | null>(null)
 const hrefOf = (id: string) => safeHref(props.links[id])
@@ -198,7 +244,13 @@ const listed = computed(() =>
     class="sm-graph"
     :style="{ height: `${height}px`, background: surface(theme), color: ink(theme) }"
   >
-    <div class="sm-graph-canvas" role="img" :aria-label="name">
+    <div
+      class="sm-graph-canvas"
+      role="img"
+      :aria-label="name"
+      @pointerdown.capture="leave"
+      @wheel.capture.passive="leave"
+    >
       <GraphCanvas
         ref="canvas"
         :nodes="nodes"
@@ -215,7 +267,7 @@ const listed = computed(() =>
         @node-hover="(n) => (hovered = n?.id ?? null)"
       />
     </div>
-    <div class="sm-graph-legend">
+    <div class="sm-graph-legend" :style="{ background: surface(theme) }">
       <span v-for="k in present" :key="k.kind">
         <i :class="k.shape" :style="{ background: k.color }" />
         {{ k.kind }}
@@ -262,7 +314,9 @@ const listed = computed(() =>
   font:
     11px/1.4 ui-sans-serif,
     sans-serif;
-  opacity: 0.85;
+  padding: 1px 6px;
+  border-radius: 6px;
+  opacity: 0.9;
   pointer-events: none;
 }
 .sm-graph-legend i {

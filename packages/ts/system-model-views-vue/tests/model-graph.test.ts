@@ -7,11 +7,13 @@ import type { GraphView } from '@osdlc/system-model-views'
 import { ModelGraph } from '../src/index.ts'
 
 const Canvas = vi.hoisted(() => ({ name: 'CanvasStub' }))
+const zoomToFit = vi.hoisted(() => vi.fn())
 vi.mock('@osdlc/graph-canvas-vue', async (original) => ({
   ...(await original<typeof import('@osdlc/graph-canvas-vue')>()),
   GraphCanvas: defineComponent({
     ...Canvas,
-    props: ['nodes', 'nodeStyles'],
+    props: ['nodes', 'nodeStyles', 'layout'],
+    methods: { zoomToFit, zoomLevel: () => 1 },
     emits: ['nodeClick', 'nodeHover'],
     setup: () => () => h('div'),
   }),
@@ -29,6 +31,7 @@ const draw = (props: Partial<Props> = {}) => {
   const canvas = w.findComponent(Canvas)
   return {
     w,
+    canvas,
     styles: canvas.props('nodeStyles') as Map<string, ResolvedNodeStyle>,
     click: (id: string) =>
       canvas.vm.$emit(
@@ -114,4 +117,49 @@ it('names an edge that crosses as the host does', () => {
   expect(draw({ crossLabel: 'crosses projects' }).w.get('.sm-graph-legend').text()).toContain(
     'crosses projects',
   )
+})
+
+describe('captions', () => {
+  it('draws the caption, and keeps the whole label in the tip and the list', () => {
+    const { w, canvas, styles } = draw({ captions: { a: 'A' } })
+    expect([styles.get('a')!.label, styles.get('b')!.label]).toEqual(['A', 'the b · task'])
+    expect(canvas.props('nodes').map((n: { path: string }) => n.path)).toEqual([
+      'the a · decision',
+      'b',
+      'm',
+    ])
+    expect(w.get('.sm-graph-list').text()).toContain('the a')
+  })
+})
+
+describe('layout', () => {
+  const link = (source: string, target: string) => ({ source, target, rel: 'related' })
+  const dagMode = (edges: GraphView['edges']) =>
+    draw({ graph: { ...graph, edges } }).canvas.props('layout').dagMode
+
+  it('draws a neighbourhood in layers, unless its links go round', () => {
+    expect(dagMode([link('b', 'a'), link('m', 'b')])).toBe('lr')
+    expect(dagMode([link('b', 'a'), link('a', 'm'), link('m', 'b')])).toBe('off')
+  })
+
+  it('labels the most linked nodes of a crowded graph and draws them larger', () => {
+    const nodes = Array.from({ length: 40 }, (_, i) => node(`n${i}`, 'task'))
+    const { styles } = draw({
+      graph: { nodes, edges: nodes.slice(0, 39).map((n) => link(n.id, 'n39')) },
+    })
+    expect(styles.get('n39')).toMatchObject({ labels: 'always' })
+    expect(styles.get('n39')!.size).toBeGreaterThan(styles.get('n0')!.size)
+    expect([...styles.values()].filter((s) => s.labels === 'always')).toHaveLength(12)
+  })
+
+  it('stops framing the graph once a person moves or zooms it', async () => {
+    vi.useFakeTimers()
+    zoomToFit.mockClear()
+    const { w } = draw()
+    vi.advanceTimersByTime(1000)
+    await w.get('.sm-graph-canvas').trigger('wheel')
+    vi.advanceTimersByTime(9000)
+    expect(zoomToFit).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
 })
