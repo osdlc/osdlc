@@ -2,12 +2,12 @@
  * `codeDiffLines`: a CodeMirror extension that draws a unified text diff.
  *
  * The host puts the diff's text in the document, one row per line, and hands
- * the extension each row's kind and line numbers. `codeDiffDocument` builds both
- * from git-style hunks. The extension adds:
+ * the extension each row's kind and line numbers. `codeDiffDocument` and
+ * `codeDiffPlainDocument` build both from git-style hunks. The extension adds:
  *
  * - a wash on added and removed lines (`--ds-diff-add-bg`, `--ds-diff-del-bg`);
  * - a gutter with the old and new line numbers and a `+` / `−` sign;
- * - a header row per hunk and a "No newline at end of file" note row;
+ * - a quiet look for the hunk header and note rows;
  * - a hidden "Added:" / "Removed:" label, so a screen reader hears the kind.
  *
  * Decorations are built for the visible ranges only, and the gutter draws
@@ -26,8 +26,8 @@ import {
 } from '@codemirror/view'
 
 /**
- * What one line of a diff document is. `hunk` is a `@@` header, and `note` the
- * "No newline at end of file" line.
+ * What one line of a diff document is. `hunk` is a `@@` header, and `note` a
+ * line about the diff: "No newline at end of file" or "9 unchanged lines".
  *
  * @experimental
  */
@@ -135,6 +135,39 @@ export function codeDiffDocument(
   for (const at of [...notes].sort((a, b) => b - a)) {
     texts.splice(at + 1, 0, NO_NEWLINE_TEXT)
     rows.splice(at + 1, 0, { kind: 'note', oldNo: null, newNo: null })
+  }
+  return { text: texts.join('\n'), rows, digits: String(max).length }
+}
+
+/**
+ * Lay hunks out for a person who does not read git: no hunk headers and no end-of-file notes. Each
+ * stretch that is left out, before the first hunk and between hunks, is a `note` row that says how
+ * many lines did not change. Lines left out after the last hunk have no row, since hunks do not say
+ * where the file ends. The counts come from each hunk's `newStart` and `newLines`, so give them as
+ * git does.
+ *
+ * @experimental
+ */
+export function codeDiffPlainDocument(hunks: readonly CodeDiffHunk[]): CodeDiffDocument {
+  const texts: string[] = []
+  const rows: CodeDiffRow[] = []
+  let max = 1
+  let skippedFrom = 1
+  for (const hunk of hunks) {
+    // A hunk that only deletes has no new lines; git numbers it from the line before.
+    const first = hunk.newLines === 0 ? hunk.newStart + 1 : hunk.newStart
+    const skipped = first - skippedFrom
+    if (skipped > 0) {
+      const lines = skipped === 1 ? 'line' : 'lines'
+      texts.push(`${skipped.toLocaleString('en-US')} unchanged ${lines}`)
+      rows.push({ kind: 'note', oldNo: null, newNo: null })
+    }
+    skippedFrom = first + hunk.newLines
+    for (const line of hunk.lines) {
+      max = Math.max(max, line.oldNo ?? 0, line.newNo ?? 0)
+      texts.push(oneLine(line.text))
+      rows.push({ kind: line.kind, oldNo: line.oldNo, newNo: line.newNo })
+    }
   }
   return { text: texts.join('\n'), rows, digits: String(max).length }
 }
@@ -294,7 +327,8 @@ const diffTheme = EditorView.baseTheme({
 
 /**
  * The diff's washes, gutter and labels, for a document laid out as `rows`: one row for each line
- * of the document. `digits` is the width of the line numbers. Take both from `codeDiffDocument`.
+ * of the document. `digits` is the width of the line numbers. Take both from `codeDiffDocument` or
+ * `codeDiffPlainDocument`.
  *
  * @experimental
  */

@@ -5,42 +5,71 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import ts from 'typescript'
 import { expect, test } from 'vitest'
 
 const SRC = join(import.meta.dirname, '..', 'src')
-// The compiler names files with `/`, also on Windows.
-const SRC_PREFIX = SRC.replaceAll('\\', '/')
-
-const COMPILER_OPTIONS: ts.CompilerOptions = {
-  allowImportingTsExtensions: true,
-  noEmit: true,
-  types: [],
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  module: ts.ModuleKind.ESNext,
+/**
+ * The specifiers that loading `source` loads: its import and export statements,
+ * and each `import()` outside a function, which runs as the module loads. A
+ * function that the module calls while it loads is not followed.
+ */
+function loadedSpecifiers(source: string): string[] {
+  const parsed = ts.createSourceFile('source.ts', source, ts.ScriptTarget.ESNext)
+  const out: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return
+    const from =
+      ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+        ? node.moduleSpecifier
+        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+          ? node.arguments[0]
+          : undefined
+    if (from !== undefined && ts.isStringLiteralLike(from)) out.push(from.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(parsed)
+  return out
 }
 
-/** Every package specifier (not relative) imported by the `src/` files reachable from `entry`. */
+/**
+ * Every package specifier (not relative) in the `src/` files reachable from
+ * `entries` by {@link loadedSpecifiers}: what loading them loads.
+ */
 function packageSpecifiers(...entries: string[]): Set<string> {
-  const program = ts.createProgram(
-    entries.map((e) => join(SRC, e)),
-    COMPILER_OPTIONS,
-  )
   const out = new Set<string>()
-  for (const sf of program.getSourceFiles()) {
-    if (!sf.fileName.startsWith(SRC_PREFIX)) continue
-    const source = readFileSync(sf.fileName, 'utf-8')
-    const parsed = ts.preProcessFile(source, true, true)
-    for (const ref of parsed.importedFiles) {
-      if (!ref.fileName.startsWith('.') && !ref.fileName.startsWith('node:')) {
-        out.add(ref.fileName)
-      }
+  const queue = entries.map((e) => join(SRC, e))
+  const seen = new Set(queue)
+  for (const file of queue) {
+    for (const name of loadedSpecifiers(readFileSync(file, 'utf-8'))) {
+      if (name.startsWith('.')) {
+        const next = join(dirname(file), name)
+        if (!seen.has(next)) {
+          seen.add(next)
+          queue.push(next)
+        }
+      } else if (!name.startsWith('node:')) out.add(name)
     }
   }
   return out
 }
+
+test('the dev verbs do load zod, which is why cli.ts imports them dynamically', () => {
+  expect([...packageSpecifiers('devlink/dev-app.ts')]).toContain('zod')
+  const cli = readFileSync(join(SRC, 'devlink/cli.ts'), 'utf-8')
+  expect(cli).toContain("import('./dev-app.ts')")
+  expect(loadedSpecifiers(cli)).not.toContain('./dev-app.ts')
+})
+
+test('an import() counts when it runs as the module loads, not inside a function', () => {
+  expect(loadedSpecifiers("const a = import('./a.ts')\nawait import('./b.ts')")).toEqual([
+    './a.ts',
+    './b.ts',
+  ])
+  expect(loadedSpecifiers("const load = () => import('./a.ts')")).toEqual([])
+})
 
 for (const entry of [
   'index.ts',
