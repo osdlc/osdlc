@@ -2,8 +2,10 @@
 /**
  * Draws a {@link GraphView} with graph-canvas. Presentational: the host builds the view
  * model over its own query (live from a server, or from static shards) and says where an
- * element links. Nodes are coloured by kind, edges that cross repos are accented, and
- * a neighbourhood lays out left to right: users, the focus, what it uses.
+ * element links, or takes `open` and shows it itself. A kind has a colour and a shape, edges
+ * that cross repos are accented, and a neighbourhood lays out left to right: users, the focus,
+ * what it uses. The canvas takes no focus, so a list of the nodes opens over it, for the
+ * keyboard and for a screen reader.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import {
@@ -27,20 +29,57 @@ const props = withDefaults(
     graph: GraphView
     /** Element id → URL, relative or `http(s)`; a click on a linked node navigates. */
     links?: Record<string, string>
+    /**
+     * Called with the id of the node a person opens, in place of following its link. Listen as
+     * `@open`. It is a prop so the component knows whether anything listens.
+     */
+    onOpen?: (id: string) => void
+    /**
+     * Slots for the host's own kinds, added to the built-in ones. A slot, counted from 0, is a
+     * colour and a shape; the first 40 all differ. A kind with no slot is neutral.
+     */
+    kindSlots?: Record<string, number>
+    /** What the legend calls an edge with `crossRepo`. */
+    crossLabel?: string
     height?: number
     theme?: 'light' | 'dark'
   }>(),
-  { links: () => ({}), height: 480, theme: 'light' },
+  {
+    links: () => ({}),
+    kindSlots: () => ({}),
+    crossLabel: 'crosses repos',
+    height: 480,
+    theme: 'light',
+  },
 )
 
-/** Fixed slots per kind, so a kind keeps its colour from page to page. */
-const KIND_SLOT: Record<string, number> = {
+/** Fixed slots per kind, so a kind keeps its look from page to page. */
+const BUILT_IN_SLOTS: Record<string, number> = {
   package: 0,
   library: 1,
   tool: 2,
   capability: 3,
   repo: 4,
   task: 5,
+}
+type Shape = ResolvedNodeStyle['shape']
+/** The shapes the built-in kinds have, whatever their slot; the others are circles. */
+const BUILT_IN_SHAPES: Record<string, Shape> = { library: 'diamond', tool: 'square' }
+/** A slot's shape. Five shapes against eight colours, so 40 slots pass before a pair repeats. */
+const SHAPES: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'star']
+const slotOf = (kind: string) => props.kindSlots[kind] ?? BUILT_IN_SLOTS[kind]
+function lookOf(kind: string): { color: string; shape: Shape } {
+  if (kind === 'more') return { color: neutral(props.theme), shape: 'ring' }
+  const slot = slotOf(kind)
+  if (slot === undefined) return { color: neutral(props.theme), shape: 'circle' }
+  const colors = categorical(props.theme)
+  return {
+    color: colors[slot % colors.length]!,
+    shape:
+      props.kindSlots[kind] !== undefined
+        ? SHAPES[slot % SHAPES.length]!
+        : (BUILT_IN_SHAPES[kind] ?? 'circle'),
+  }
 }
 
 type CanvasNode = GraphNode & { path: string; title: string; type: string }
@@ -55,22 +94,12 @@ const nodes = computed<CanvasNode[]>(() =>
 const edges = computed(() => props.graph.edges.map((e) => ({ ...e })))
 
 const nodeStyles = computed(() => {
-  const slots = categorical(props.theme)
   const m = new Map<string, ResolvedNodeStyle>()
   for (const n of props.graph.nodes) {
-    const slot = KIND_SLOT[n.kind]
     const focus = n.id === props.graph.focus
     m.set(n.id, {
-      color: slot === undefined ? neutral(props.theme) : slots[slot]!,
+      ...lookOf(n.kind),
       size: focus ? 9 : n.kind === 'repo' ? 7 : 4,
-      shape:
-        n.kind === 'more'
-          ? 'ring'
-          : n.kind === 'library'
-            ? 'diamond'
-            : n.kind === 'tool'
-              ? 'square'
-              : 'circle',
       icon: null,
       label: n.kind === 'more' ? n.label : `${n.label} · ${n.kind}`,
       labels: focus || n.kind === 'repo' || props.graph.nodes.length <= 12 ? 'always' : 'auto',
@@ -110,11 +139,13 @@ const layout = computed<GraphCanvasLayout>(() => ({
   dagMode: props.graph.focus ? 'lr' : 'off',
 }))
 
-/** Kinds on this graph that have a colour of their own, for the legend. */
-const present = computed(() => {
-  const kinds = new Set(props.graph.nodes.map((n) => n.kind))
-  return Object.entries(KIND_SLOT).filter(([k]) => kinds.has(k))
-})
+/** Kinds on this graph that have a look of their own, for the legend, in slot order. */
+const present = computed(() =>
+  [...new Set(props.graph.nodes.map((n) => n.kind))]
+    .filter((kind) => slotOf(kind) !== undefined)
+    .sort((a, b) => slotOf(a)! - slotOf(b)!)
+    .map((kind) => ({ kind, ...lookOf(kind) })),
+)
 const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 
 // Frame the graph once the simulation has mostly settled, and again when it has. The renderer
@@ -135,10 +166,31 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 const hovered = ref<string | null>(null)
 const hrefOf = (id: string) => safeHref(props.links[id])
-function open(n: CanvasNode) {
-  const href = hrefOf(n.id)
-  if (href) window.location.href = href
+/** Whether opening the node does something. One that stands for several never does. */
+const opens = (n: GraphNode) => n.kind !== 'more' && !!(props.onOpen || hrefOf(n.id))
+function open(n: GraphNode) {
+  if (!opens(n)) return
+  if (props.onOpen) return props.onOpen(n.id)
+  window.location.href = hrefOf(n.id)!
 }
+const hoveredOpens = computed(() =>
+  props.graph.nodes.some((n) => n.id === hovered.value && opens(n)),
+)
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+const name = computed(
+  () =>
+    `Graph of ${plural(props.graph.nodes.length, 'node')} and ${plural(props.graph.edges.length, 'link')}`,
+)
+/** The nodes as text: the focus first, then by kind and label. */
+const listed = computed(() =>
+  [...props.graph.nodes].sort(
+    (a, b) =>
+      Number(b.id === props.graph.focus) - Number(a.id === props.graph.focus) ||
+      a.kind.localeCompare(b.kind) ||
+      a.label.localeCompare(b.label),
+  ),
+)
 </script>
 
 <template>
@@ -146,42 +198,59 @@ function open(n: CanvasNode) {
     class="sm-graph"
     :style="{ height: `${height}px`, background: surface(theme), color: ink(theme) }"
   >
-    <GraphCanvas
-      ref="canvas"
-      :nodes="nodes"
-      :edges="edges as GraphCanvasEdge[]"
-      :node-styles="nodeStyles"
-      :edge-styles="edgeStyles"
-      mode="2d"
-      :layout="layout"
-      :hover-highlight="true"
-      :background="surface(theme)"
-      :theme="theme"
-      :focus-request="null"
-      @node-click="open"
-      @node-hover="(n) => (hovered = n?.id ?? null)"
-    />
+    <div class="sm-graph-canvas" role="img" :aria-label="name">
+      <GraphCanvas
+        ref="canvas"
+        :nodes="nodes"
+        :edges="edges as GraphCanvasEdge[]"
+        :node-styles="nodeStyles"
+        :edge-styles="edgeStyles"
+        mode="2d"
+        :layout="layout"
+        :hover-highlight="true"
+        :background="surface(theme)"
+        :theme="theme"
+        :focus-request="null"
+        @node-click="open"
+        @node-hover="(n) => (hovered = n?.id ?? null)"
+      />
+    </div>
     <div class="sm-graph-legend">
-      <span v-for="[kind, slot] in present" :key="kind">
-        <i :style="{ background: categorical(theme)[slot] }" />
-        {{ kind }}
+      <span v-for="k in present" :key="k.kind">
+        <i :class="k.shape" :style="{ background: k.color }" />
+        {{ k.kind }}
       </span>
       <span v-if="crosses">
         <i class="line" :style="{ background: categorical(theme)[6] }" />
-        crosses repos
+        {{ crossLabel }}
       </span>
-      <span v-if="hovered && hrefOf(hovered)" class="hint">click to open</span>
+      <span v-if="hoveredOpens" class="hint">click to open</span>
     </div>
+    <details class="sm-graph-list" :style="{ background: surface(theme) }">
+      <summary>List</summary>
+      <ul>
+        <li v-for="n in listed" :key="n.id">
+          <button v-if="opens(n) && onOpen" type="button" @click="open(n)">{{ n.label }}</button>
+          <a v-else-if="opens(n)" :href="hrefOf(n.id)">{{ n.label }}</a>
+          <span v-else>{{ n.label }}</span>
+          <span v-if="n.kind !== 'more'" class="kind">{{ n.kind }}</span>
+        </li>
+      </ul>
+    </details>
   </div>
 </template>
 
 <style>
 .sm-graph {
   position: relative;
-  border: 1px solid var(--sl-color-gray-5, #ccc);
+  border: 1px solid var(--ds-border, var(--sl-color-gray-5, #ccc));
   border-radius: 6px;
   overflow: hidden;
   margin: 1rem 0;
+}
+.sm-graph-canvas {
+  position: absolute;
+  inset: 0;
 }
 .sm-graph-legend {
   position: absolute;
@@ -200,16 +269,79 @@ function open(n: CanvasNode) {
   display: inline-block;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
   margin-right: 4px;
+}
+.sm-graph-legend i.circle {
+  border-radius: 50%;
+}
+.sm-graph-legend i.triangle {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.sm-graph-legend i.diamond {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.sm-graph-legend i.star {
+  width: 10px;
+  height: 10px;
+  clip-path: polygon(
+    50% 0,
+    62% 35%,
+    98% 35%,
+    69% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    31% 57%,
+    2% 35%,
+    38% 35%
+  );
 }
 .sm-graph-legend i.line {
   width: 14px;
   height: 3px;
-  border-radius: 0;
   vertical-align: middle;
 }
 .sm-graph-legend .hint {
   font-style: italic;
+}
+.sm-graph-list {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  border: 1px solid var(--ds-border, var(--sl-color-gray-5, #ccc));
+  border-radius: 6px;
+  font:
+    12px/1.5 ui-sans-serif,
+    sans-serif;
+}
+.sm-graph-list summary {
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.sm-graph-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 6px;
+}
+.sm-graph-list li {
+  margin: 0;
+}
+.sm-graph-list button,
+.sm-graph-list a {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sm-graph-list .kind {
+  margin-left: 6px;
+  opacity: 0.75;
 }
 </style>

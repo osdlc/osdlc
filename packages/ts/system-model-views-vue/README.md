@@ -45,6 +45,23 @@ onMounted(async () => {
 </template>
 ```
 
+Draw kinds of your own, and show an opened node yourself. A slot is a colour and a shape, so kinds
+differ without colour too, and the legend draws both.
+
+```vue
+<template>
+  <ModelGraph
+    :graph="graph"
+    :kind-slots="{ decision: 0, task: 1, note: 2 }"
+    cross-label="crosses projects"
+    @open="(id) => show(id)"
+  />
+</template>
+```
+
+The canvas takes no keyboard focus. **List**, in the corner of the graph, opens a list of its nodes,
+where each node that can be opened is a button or a link.
+
 Show the details of a selected element. The panel reads a `DetailsClient`.
 
 ```vue
@@ -104,7 +121,10 @@ The code in `examples/` runs as part of the tests.
 ### `@osdlc/system-model-views-vue`
 
 - `ModelGraph`: draws a `GraphView`. Props: `graph`, `links` (element id to URL, opened by a click),
-  `height` and `theme`.
+  `kindSlots` (your kinds, each with a slot counted from 0; the first 40 all look different),
+  `crossLabel` (what the legend calls an edge with `crossRepo`; `crosses repos` when unset),
+  `height` and `theme`. Emits `open` with a node's id. With a listener for it, `links` is not
+  followed.
 - `EntityDetails`: the detail panel for one element. Props: `client`, `id`, `hrefOf` (where a
   capability links) and `theme`. Emits `select`.
 - `EntityOverview`: the overview page for one element. Props: `client`, `id`, `hrefOf` and `theme`.
