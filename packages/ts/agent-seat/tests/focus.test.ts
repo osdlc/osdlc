@@ -216,6 +216,26 @@ describe('on any host', () => {
   })
 })
 
+describe('a lookup whose runner throws is host-unavailable, as find reports nothing', () => {
+  const runner: CommandRunner = {
+    run: () => {
+      throw new Error('spawn EAGAIN')
+    },
+  }
+  test.each([
+    makeCmuxHost({ binary: 'cmux', runner }),
+    makeTmuxHost({ runner, inside: () => true }),
+    makeOrcaHost({ binary: 'orca', runner, registryDir: reg('orca') }),
+  ])('$name', (host) => {
+    for (const target of [query, { ...query, sessionId: 's-1' }]) {
+      expect(host.find!(target)).toEqual([])
+      const expected = no('host-unavailable', { message: 'spawn EAGAIN' })
+      expect(host.canFocus!(target)).toEqual(expected)
+      expect(host.focusResult!(target)).toEqual(expected)
+    }
+  })
+})
+
 describe('tmux', () => {
   const name = tmuxSessionName('/w')
 
@@ -644,17 +664,6 @@ describe('cmux', () => {
     expect(calls.filter((c) => c.join(' ').includes('workspace list'))).toHaveLength(1)
     expect(host.focusResult!(query)).toEqual({ ok: true })
     expect(calls.at(-1)).toEqual(cmuxFocusArgv('workspace:1'))
-  })
-
-  test('a lookup whose runner throws is host-unavailable, as find reports nothing', () => {
-    const runner: CommandRunner = {
-      run: () => {
-        throw new Error('spawn EAGAIN')
-      },
-    }
-    const host = makeCmuxHost({ binary: 'cmux', runner })
-    expect(host.find!(query)).toEqual([])
-    expect(host.canFocus!(query)).toEqual(no('host-unavailable', { message: 'spawn EAGAIN' }))
   })
 
   test('the parts work when called detached from the host', () => {

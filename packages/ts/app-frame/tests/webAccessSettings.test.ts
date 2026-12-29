@@ -301,6 +301,18 @@ describe('WebAccessSettings', () => {
     if (grant === 'read') expect(el.querySelector('[data-wa-url]')?.textContent).toBe(fresh)
   })
 
+  test('saving another setting passes the admin link setting on', async () => {
+    const { client, calls } = fakeClient(status({ admin: true, adminLink: true }))
+    const el = await mount(client)
+    const toggle = q(el, 'wa-toggle') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+    expect(calls).toEqual([
+      { enabled: true, listen: 'loopback', port: 7421, admin: true, adminLink: true },
+    ])
+  })
+
   test('admin off: no admin block, and the switch sends admin: true', async () => {
     const { client, calls } = fakeClient(status({ enabled: true, running: true }))
     const el = await mount(client)
@@ -738,6 +750,15 @@ describe('settings changed in another window', () => {
     expect(calls).toEqual([])
     expect((q(el, 'wa-admin-toggle') as HTMLInputElement).checked).toBe(now.admin)
     expect((q(el, 'wa-toggle') as HTMLInputElement).checked).toBe(now.enabled)
+    expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
+  })
+
+  test('sharing is not turned on with an admin link turned on elsewhere', async () => {
+    const shown = status({ admin: true, adminLink: false })
+    const { el, calls } = await stale(shown, { ...shown, adminLink: true })
+    set(el, 'wa-toggle', true)
+    await settle()
+    expect(calls).toEqual([])
     expect(el.querySelector('[data-wa-error]')?.textContent).toContain('changed in another window')
   })
 

@@ -55,7 +55,7 @@ Any CLI tool gets its own store by name.
 | `trust(key, scope?)` | records a grant and returns `{ root, kind, scope, marker, alreadyTrusted }`. With no `scope` the grant covers the whole repository; an explicit `'*'` throws. Safe to repeat. `alreadyTrusted` says whether this exact grant already existed |
 | `untrust(key, scope?)` | removes exactly that grant; `false` when there was none |
 | `untrustAll(key)` | removes every grant for the key (its marker and its whole `.scopes/` folder) and returns the scopes removed |
-| `list()` | every key with a whole-repository grant, roots first, then repositories, each sorted; `[]` when the store has never been written to |
+| `list()` | every key with a whole-repository grant, roots first, then repositories, each sorted; `[]` when the store has never been written to. A marker an older release wrote for a key or scope that is now refused is no grant, and `list` and `listGrants` leave it out |
 | `listGrants()` | every grant as `{ root, kind, scope, marker }`, roots first, then repositories, each sorted by key, then scope with `*` first. `kind` is `path` or `repo` |
 | `tighten()` | sets the store directory and each marker's `.scopes/` folder to 0700 and each marker to 0600 where looser, and touches no file or folder with another kind of name; returns the paths it changed |
 

@@ -120,7 +120,7 @@
 
 import { createHash } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, win32 } from 'node:path'
 
 import { atomicWriteAsync } from '@osdlc/etag-write'
 import { systemBaseDirs, TieredDirs, type EnvVars, type ResolveOptions } from '@osdlc/tiered-dirs'
@@ -247,6 +247,11 @@ function isControl(c: string): boolean {
   return /\p{Cc}/u.test(c)
 }
 
+/** Whether `scope`, already trimmed, can name a grant. */
+function isScope(scope: string): boolean {
+  return scope !== '' && scope.length <= 200 && ![...scope].some(isControl)
+}
+
 /**
  * `scope` with leading and trailing whitespace removed, so `'just '` and
  * `'just'` name one grant. Throws a `TypeError` unless the result can name a
@@ -255,12 +260,7 @@ function isControl(c: string): boolean {
  */
 export function normalizeScope(scope: string): string {
   const trimmed = typeof scope === 'string' ? scope.trim() : scope
-  if (
-    typeof trimmed !== 'string' ||
-    trimmed === '' ||
-    trimmed.length > 200 ||
-    [...trimmed].some(isControl)
-  ) {
+  if (typeof trimmed !== 'string' || !isScope(trimmed)) {
     throw new TypeError(
       `trust scope must be 1-200 characters with no control characters: ${JSON.stringify(scope)}`,
     )
@@ -388,6 +388,11 @@ function isRepoKey(key: string): boolean {
   return repoProblem(key) === null && key === key.toLowerCase()
 }
 
+/** Whether a stored key is one the store takes: a repository key or an absolute root, a Windows one too. */
+function isKey(key: string): boolean {
+  return isRepoKey(key) || win32.isAbsolute(key)
+}
+
 /** The kind of a stored key. */
 function kindOf(key: string): TrustKeyKind {
   return isRepoKey(key) ? 'repo' : 'path'
@@ -465,7 +470,7 @@ function asStored(key: string): string {
 /**
  * The root that the marker `name`, holding `text`, is a whole-repository grant
  * for: the one it holds and is named after. Null for a blank or damaged
- * marker, and for one that was renamed or copied.
+ * marker, for one that was renamed or copied, and for a key the store refuses.
  *
  * A root can hold a line break, so the whole text but its last newline is
  * tried first. Then, for a marker edited by hand, its first line, as it is and
@@ -474,7 +479,7 @@ function asStored(key: string): string {
 function wholeGrantRoot(name: string, text: string): string | null {
   const first = text.split('\n', 1)[0] ?? ''
   const held = [text.replace(/\n$/, ''), first, first.replace(/\r$/, '')]
-  return held.find((root) => root.trim() !== '' && markerName(root) === name) ?? null
+  return held.find((root) => isKey(root) && markerName(root) === name) ?? null
 }
 
 /**
@@ -482,7 +487,7 @@ function wholeGrantRoot(name: string, text: string): string | null {
  * per-scope grant for, or null. Its file name must be the one its scope maps
  * to. A marker written for `'just '` without trimming holds a scope that reads
  * as `just` but sits under another name, so it is no grant. Its folder must be
- * its root's, too.
+ * its root's, too. A key or scope the store refuses is no grant either.
  *
  * A root can hold a line break and a scope cannot, so the text is first cut at
  * its last line. Then, for a marker edited by hand, its first two lines are
@@ -505,8 +510,8 @@ function scopeGrant(
   for (const [root, line] of held) {
     const scope = line.trim()
     if (
-      root.trim() !== '' &&
-      scope !== '' &&
+      isKey(root) &&
+      isScope(scope) &&
       scope !== WHOLE_REPO_SCOPE &&
       name === scopeFileName(scope) &&
       folder === scopesName(root)
@@ -672,7 +677,8 @@ export interface TrustStore {
   /**
    * Whether `scope` is trusted for `key`: it has a whole-repository grant or
    * a grant for `scope`. A marker is a grant only when it holds the key and
-   * scope it is named after, so an empty, blank or damaged one is not.
+   * scope it is named after, so an empty, blank or damaged one is not, nor
+   * one whose key or scope this method refuses, as an older release could write.
    * {@link list} and {@link listGrants} skip such markers too, so they agree.
    * Nothing in a store that is inside the root is a grant for it, since the
    * repository could have written it.

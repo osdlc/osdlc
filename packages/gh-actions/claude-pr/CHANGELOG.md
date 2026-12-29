@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Inputs `request`, `max-usd` and `auto-name`, for a run that no comment started: the request's text, a spending cap (`claude --max-budget-usd`), and a name whose comment later runs update. `.github/workflows/claude-auto.yml` uses them.
 - Input `model` (default empty, Claude Code's default), passed as `--model`, so reviews can run on a chosen model such as `claude-fable-5-2`. A comment can override it for one run with `--model <id>` on its first line (the id must match `^claude-[a-z0-9.-]+$`; the flag is removed from the focus or request). `.github/workflows/claude.yml` takes it from the `model` input, else the variable `PR_AGENT_MODEL`. codex-pr and cursor-pr accept the same comment flag.
 - Input `push-job` (default `false`): without a push job, an `--apply` run that changed files now posts the agent's output and says nothing was pushed, instead of posting nothing. The workflows here set it to `"true"`.
 - `.github/workflows/claude.yml` is callable from other repositories (`workflow_call`): a short caller with `secrets: inherit`. Settings come from the calling repository's variables (`PR_AGENT_TRIGGER_USERS`, `PR_AGENT_APP_CLIENT_ID`, `PR_AGENT_ENVIRONMENT`), each overridable by an input; the App key is the secret `PR_AGENT_APP_PRIVATE_KEY` and is passed as `client-id`, not the deprecated `app-id`. The workflow fetches this action and `pr-apply` from its own commit, so pinning the workflow pins them.

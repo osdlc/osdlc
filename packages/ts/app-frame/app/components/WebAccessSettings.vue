@@ -143,6 +143,7 @@ function sameSettings(a: WebAccessStatus, b: WebAccessStatus): boolean {
   return (
     a.enabled === b.enabled &&
     a.admin === b.admin &&
+    a.adminLink === b.adminLink &&
     a.port === b.port &&
     sameListen(a.listen, b.listen)
   )
@@ -287,8 +288,15 @@ async function send(change: Partial<WebAccessConfig>): Promise<boolean> {
     moved = shown !== null && !sameSettings(now, shown)
     if (moved && !turnsOff) return now
     sending()
-    const { enabled, listen, port, admin } = now
-    return props.client.set({ enabled, listen, port, admin, ...(moved ? off : change) })
+    const { enabled, listen, port, admin, adminLink } = now
+    return props.client.set({
+      enabled,
+      listen,
+      port,
+      admin,
+      ...(adminLink !== undefined && { adminLink }),
+      ...(moved ? off : change),
+    })
   })
   if (!done) return false
   if (unread) {

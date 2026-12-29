@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.4.25] - 2026-12-29
+
+### Changed
+
+- 9318fda: `rule-review` depends on `zod`, which `rule-review dev` now needs.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
+## [0.4.24] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/agent-call@0.20.0
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/intersect@0.4.0
+
 ## [0.4.23] - 2026-12-25
 
 ### Changed

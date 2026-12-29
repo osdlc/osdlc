@@ -272,6 +272,11 @@ unless the tool has a top-level command or alias of that name. Its schema comes
 from `ErrorDocument` (`error_schema()`). Each command's `output` stays its
 success document's, and the help of `--json` points at `schema error`.
 
+clap already reads and limits numbers, so the crate adds nothing for them: a
+`port: u16` field with `#[arg(value_parser = clap::value_parser!(u16).range(1..))]`
+refuses what the twin's whole `number` flags refuse, and `1e2` too. In the `help` and `schema`
+documents such a flag has the kind `string`.
+
 `help` text is wrapped to 80 columns, each character counted as one, and
 `schema` prints the same JSON with or without `--json`. `--depth` takes a
 number or `all`; anything else is a usage error (exit 2).
@@ -380,7 +385,7 @@ one line. Both are experimental.
 | `command/schema.ts` `inputSchema`, `documentSchema`; the `schema` command | ported: `input_schema`, `document_schema`, `schema_entries`, `SchemaArgs`, `schema_report`, `SchemaReport`; output schemas from schemars, registered per command in `CommandDocs` |
 | `colorEnabled`, terminal width, abort signal | left for later |
 | `--version --json`, `--output jsonl`, `checkApp`, `checkGuide` | left for later |
-| `config`, `trust`, `guide`, `mcp`, `http`, `devlink`, `prompt`, `where`, `wrap`, `stamp-version`, `define-cli` | left out |
+| `config`, `trust`, `guide`, `mcp`, `http`, `devlink`, `prompt`, `where`, `wrap`, `stamp-version`, `define-cli` | left out; clap's `value_parser!(..).range(..)` does what `define-cli`'s `number` flags do |
 
 ## Platforms
 

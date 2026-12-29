@@ -9,6 +9,17 @@ The versions before 0.7.2 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-render@0.8.8
+
+### Fixed
+
+- 7b286c0: `blockAt` finds the block when the position is right after its last character, and so do the `block` and `rects.block` of `anchorContext` and `readAnchors`. They gave null there, which is where the cursor sits while typing.
+
 ## [0.7.3] - 2026-12-23
 
 ### Changed

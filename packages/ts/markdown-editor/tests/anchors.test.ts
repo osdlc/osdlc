@@ -159,6 +159,11 @@ describe('anchorContext', () => {
     expect(context.block).toEqual({ from: 0, to: 12, name: 'FencedCode' })
   })
 
+  test('block: a cursor after the last character of the block', () => {
+    const context = anchorContext(makeState('some text\n\nmore', { selection: 9 }))
+    expect(context.block).toEqual({ from: 0, to: 9, name: 'Paragraph' })
+  })
+
   test('block: null on a blank line', () => {
     expect(anchorContext(makeState('a\n\nb', { selection: 2 })).block).toBeNull()
   })

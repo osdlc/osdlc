@@ -37,6 +37,22 @@ describe('blockAt', () => {
     expect(blockOf('two')).toEqual(['BulletList', '- one\n  - two'])
   })
 
+  test('finds a block at its end as well as at its start', () => {
+    const blocks = ['# Title', 'Some *em* text.', '> quoted\n>\n> - item', '- one\n  - two']
+    for (const source of blocks) {
+      const from = doc.indexOf(source)
+      for (const pos of [from, from + source.length]) {
+        const block = blockAt(state, pos)
+        expect(block && state.sliceDoc(block.from, block.to)).toBe(source)
+      }
+    }
+    // Blocks with no blank line between them: each line end is its own block's.
+    const tight = makeState('# A\ntext')
+    expect(blockAt(tight, 3)?.name).toBe('ATXHeading1')
+    expect(blockAt(tight, 4)?.name).toBe('Paragraph')
+    expect(blockAt(tight, 8)?.name).toBe('Paragraph')
+  })
+
   test('is null on a blank line between blocks and in an empty document', () => {
     expect(blockAt(state, doc.indexOf('\n\nSome') + 1)).toBeNull()
     expect(blockAt(makeState(''), 0)).toBeNull()

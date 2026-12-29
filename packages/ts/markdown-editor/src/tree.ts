@@ -180,13 +180,19 @@ export function isUnresolvedReference(state: EditorState, node: SyntaxNode): boo
 
 /**
  * The outermost block-level node (direct child of `Document`) containing `pos`, or null.
+ * A block's start and end both count as inside it, so a cursor after its last
+ * character is in the block.
  *
  * @experimental
  */
 export function blockAt(state: EditorState, pos: number): SyntaxNode | null {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1)
-  while (node?.parent && node.parent.name !== 'Document') node = node.parent
-  return node?.parent ? node : null
+  const tree = syntaxTree(state)
+  for (const side of [1, -1] as const) {
+    let node: SyntaxNode | null = tree.resolveInner(pos, side)
+    while (node?.parent && node.parent.name !== 'Document') node = node.parent
+    if (node?.parent) return node
+  }
+  return null
 }
 
 /**

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-28
+
+### Changed
+
+- 85ad0c8: The README and guide say that `defaultRoots` gives none for a caller inside a bare store itself when git's `safe.bareRepository` is `explicit`. A caller beside the store or in one of its worktrees is not affected.
+
 ## [0.2.2] - 2026-12-25
 
 ### Changed

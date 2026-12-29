@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-29
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
+## [0.10.0] - 2026-12-28
+
+### Changed
+
+- 94ee2e0: **Breaking:** the transform leaves out a symlink that leads out of the vault, or to a dot file or dot folder in it. It published what the link led to. Set `symlinks: follow` in the config for the old behaviour. A collection's `vaultDir` and `assets.vaultDir` may still be symlinks out of the vault, and a link into such a folder still counts.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/markdown-render@0.8.8
+
 ## [0.9.10] - 2026-12-27
 
 ### Changed

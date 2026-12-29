@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/code-editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A CodeMirror 6 editor for one file's text: a Vue 3 component, a grammar picked by file extension and loaded on demand, unified diff lines, and a theme that reads --ds-* CSS variables. The extensions also work without Vue.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

@@ -47,6 +47,7 @@ export type {
   FlagSpec,
   FlagValues,
   ListFlag,
+  NumberFlag,
   ParseResult,
   PositionalDecl,
   StringFlag,
