@@ -73,7 +73,8 @@
     "@osdlc/intersect": "workspace:^",
     "@osdlc/path-guard": "workspace:^",
     "@osdlc/typed-git": "workspace:^",
-    "@osdlc/ux": "workspace:^"
+    "@osdlc/ux": "workspace:^",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",

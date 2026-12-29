@@ -2,7 +2,9 @@ import {
   codeDiffDocument,
   codeDiffHunkHeader,
   codeDiffLines,
+  codeDiffPlainDocument,
   codeFileExtension,
+  codeHiddenCharacters,
   codeHighlightStyle,
   codeLabelExtension,
   codeLanguageForPath,
@@ -71,4 +73,28 @@ test('a unified diff', () => {
   })
   expect(view.state.doc.line(1).text).toBe(codeDiffHunkHeader(hunk))
   expect(view.dom.querySelectorAll('.cm-line.cm-diff-add')).toHaveLength(1)
+})
+
+test('a diff for a person who does not read git', () => {
+  const { text, rows } = codeDiffPlainDocument([
+    {
+      oldStart: 9,
+      oldLines: 0,
+      newStart: 10,
+      newLines: 1,
+      header: '',
+      lines: [{ kind: 'add', oldNo: null, newNo: 10, text: 'port: 9090' }],
+    },
+  ])
+  expect(text).toBe('9 unchanged lines\nport: 9090')
+  expect(rows.map((row) => row.kind)).toEqual(['note', 'add'])
+})
+
+test('hidden characters in an editor of your own', () => {
+  view = new EditorView({
+    doc: 'echo ok\u202e',
+    extensions: [codeSurfaceTheme, codeHiddenCharacters()],
+  })
+  const marker = view.dom.querySelector<HTMLElement>('.cm-specialChar')
+  expect(marker?.title).toBe('Hidden character U+202E: right-to-left override')
 })
