@@ -1,6 +1,6 @@
 [package]
 name = "web-access"
-version = "0.7.0"
+version = "0.8.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Put an axum app on the local network safely: listen settings, minted tokens, a request guard with grants and access contexts, a route permission table and a server that can be stopped."
@@ -38,6 +38,7 @@ required-features = ["tls"]
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio"] }
 base64 = { workspace = true }
+form_urlencoded = { workspace = true }
 getrandom = { workspace = true }
 if-addrs = { workspace = true }
 rustls = { workspace = true, optional = true }

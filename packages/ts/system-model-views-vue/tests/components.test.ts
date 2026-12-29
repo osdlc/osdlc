@@ -94,6 +94,18 @@ describe('EntityDetails and EntityOverview', () => {
     expect(w.text()).not.toContain('Tasks')
   })
 
+  it.each([
+    ['EntityDetails', EntityDetails],
+    ['EntityOverview', EntityOverview],
+  ])('%s draws its treemap in its theme, light by default', async (_name, Panel) => {
+    const w = mount(Panel, { props: { client, id: 'pkg:npm/app' } })
+    await flushPromises()
+    const theme = () => w.getComponent(ModuleTreemap).props('theme')
+    expect(theme()).toBe('light')
+    await w.setProps({ theme: 'dark' })
+    expect(theme()).toBe('dark')
+  })
+
   it('EntityOverview loads the same package', async () => {
     const w = mount(EntityOverview, { props: { client, id: 'pkg:npm/app' } })
     await flushPromises()

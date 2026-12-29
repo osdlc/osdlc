@@ -10,6 +10,9 @@ export interface WalkedFile {
   full: string
 }
 
+/** The folders a symlink may lead into, for {@link walkFiles}: real paths, not links. */
+export type LinkBoundary = readonly string[]
+
 const SKIPPABLE = new Set(['ENOENT', 'EACCES', 'EPERM'])
 const DANGLING = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM'])
 
@@ -33,6 +36,17 @@ export function isInside(root: string, path: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
+/** Whether the real path `target` is in one of `folders` and is no dot entry there. */
+function leadsInto(folders: LinkBoundary, target: string): boolean {
+  return folders.some(
+    (folder) =>
+      isInside(folder, target) &&
+      !relative(folder, target)
+        .split(sep)
+        .some((segment) => segment.startsWith('.')),
+  )
+}
+
 /**
  * List the regular files under `root`, skipping dot entries. Every symlink is
  * stat'ed: one that resolves to a directory is followed, one that resolves to
@@ -43,8 +57,11 @@ export function isInside(root: string, path: string): boolean {
  * through two paths is listed once. A folder that cannot be read for want of
  * permission is skipped; any other I/O error is thrown, so a caller never
  * acts on a partial listing.
+ *
+ * With `boundary`, a link counts only when it leads into one of those folders
+ * and not to a dot entry there.
  */
-export function walkFiles(root: string): WalkedFile[] {
+export function walkFiles(root: string, boundary?: LinkBoundary): WalkedFile[] {
   const out: WalkedFile[] = []
   const visited = new Set<string>()
   const seenFiles = new Set<string>()
@@ -69,6 +86,7 @@ export function walkFiles(root: string): WalkedFile[] {
       let isFile = ent.isFile()
       if (ent.isSymbolicLink()) {
         try {
+          if (boundary && !leadsInto(boundary, realpathSync.native(full))) continue
           const st = statSync(full)
           isDir = st.isDirectory()
           isFile = st.isFile()

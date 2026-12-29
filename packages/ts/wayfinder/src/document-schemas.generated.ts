@@ -590,6 +590,7 @@ export const GENERATED_SCHEMAS: Readonly<Record<string, Readonly<Record<string, 
                     "boolean",
                     "tristate",
                     "string",
+                    "number",
                     "enum",
                     "list",
                     "count"

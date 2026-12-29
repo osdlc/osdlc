@@ -21,12 +21,17 @@ import {
 import { safeHref } from '../render/safe-href.ts'
 import ModuleTreemap from './ModuleTreemap.vue'
 
-const props = defineProps<{
-  client: DetailsClient
-  id: string
-  /** Where a capability links, when the host has a page or route: relative or `http(s)`. */
-  hrefOf?: (ref: Ref) => string | undefined
-}>()
+const props = withDefaults(
+  defineProps<{
+    client: DetailsClient
+    id: string
+    /** Where a capability links, when the host has a page or route: relative or `http(s)`. */
+    hrefOf?: (ref: Ref) => string | undefined
+    /** The colours of the treemap. */
+    theme?: 'light' | 'dark'
+  }>(),
+  { theme: 'light' },
+)
 const emit = defineEmits<{ select: [id: string] }>()
 
 const { pkg, level, loading, error } = useEntityLoad(
@@ -172,6 +177,7 @@ const linkOf = (r: Ref) => safeHref(props.hrefOf?.(r))
           :root="level.modules"
           :width="width"
           :height="height"
+          :theme="theme"
           @select="(id) => emit('select', id)"
         />
       </div>

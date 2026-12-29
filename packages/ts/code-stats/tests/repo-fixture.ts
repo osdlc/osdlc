@@ -69,18 +69,53 @@ export function testRepo(): TestRepo {
   }
 }
 
+/** A conversation comment on the PR {@link prGh} holds. */
+export interface FakeComment {
+  id: number
+  body: string
+  html_url: string
+}
+
 /**
  * A `gh` whose GitHub holds one PR, made by `prRow` from `pr`. `pr edit
- * --body` replaces its body; `edits` holds each body written.
+ * --body` replaces its body; `edits` holds each body written. `comments`
+ * are the PR's conversation comments: `pr comment` adds one and a `PATCH`
+ * of one rewrites it. `writes` holds each comment write, as `post` or
+ * `patch <id>`.
  */
-export function prGh(pr: RowOverrides<GhPrJson>): { runner: CommandRunner; edits: string[] } {
+export function prGh(
+  pr: RowOverrides<GhPrJson>,
+  comments: FakeComment[] = [],
+): { runner: CommandRunner; edits: string[]; comments: FakeComment[]; writes: string[] } {
   const edits: string[] = []
+  const writes: string[] = []
+  const number = pr.number ?? 1
+  const url = (id: number) =>
+    `https://github.com/octo-org/hello-world/pull/${number}#issuecomment-${id}`
   const runner: CommandRunner = {
     binary: 'gh',
     run(argv) {
       if (argv[0] === 'pr' && argv[1] === 'edit') {
         edits.push(argv[argv.indexOf('--body') + 1] ?? '')
         return { exitCode: 0, stdout: '', stderr: '' }
+      }
+      if (argv[0] === 'pr' && argv[1] === 'comment') {
+        const id = 100 + comments.length
+        comments.push({ id, body: argv[argv.indexOf('--body') + 1] ?? '', html_url: url(id) })
+        writes.push('post')
+        return { exitCode: 0, stdout: `${url(id)}\n`, stderr: '' }
+      }
+      const listed = `repos/octo-org/hello-world/issues/${number}/comments`
+      if (argv.join(' ') === `api --paginate ${listed}`) {
+        return { exitCode: 0, stdout: JSON.stringify(comments), stderr: '' }
+      }
+      const patch = /^repos\/octo-org\/hello-world\/issues\/comments\/(\d+)$/.exec(argv[3] ?? '')
+      if (argv[0] === 'api' && argv[2] === 'PATCH' && patch !== null) {
+        const found = comments.find((c) => c.id === Number(patch[1]))
+        if (found === undefined) return { exitCode: 1, stdout: '', stderr: 'HTTP 404: Not Found' }
+        found.body = (argv[argv.indexOf('-f') + 1] ?? '').replace(/^body=/, '')
+        writes.push(`patch ${found.id}`)
+        return { exitCode: 0, stdout: '{}', stderr: '' }
       }
       const body = edits.at(-1) ?? pr.body
       const github = fakeGitHub({ prs: [prRow({ ...pr, body })] })
@@ -93,5 +128,5 @@ export function prGh(pr: RowOverrides<GhPrJson>): { runner: CommandRunner; edits
       )
     },
   }
-  return { runner, edits }
+  return { runner, edits, comments, writes }
 }

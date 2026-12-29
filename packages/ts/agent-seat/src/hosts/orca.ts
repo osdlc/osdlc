@@ -26,6 +26,7 @@ import {
 import { delivery, oneLine, samePath, tempCwd } from '../util.ts'
 
 import {
+  errorMessage,
   FOCUSED,
   focusFailure,
   focusMove,
@@ -338,7 +339,13 @@ export function makeOrcaHost(
         return notFocused('host-unavailable', 'The orca command was not found.')
       }
       const runner = resolveRunner(bin, opts.runner)
-      const { entries, failed } = listOrca(runner, query.cwd)
+      let listing
+      try {
+        listing = listOrca(runner, query.cwd)
+      } catch (thrown) {
+        return notFocused('host-unavailable', errorMessage(thrown))
+      }
+      const { entries, failed } = listing
       // Orca saying it knows no such worktree is an answer: no terminal is there. Any other
       // failed listing means Orca did not answer, or answered with an error.
       if (failed !== undefined && !isOrcaSelectorNotFound(failed.stdout)) {

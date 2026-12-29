@@ -29,7 +29,7 @@ Each `<folder>/<folder>.schema.json` is the kind's JSON Schema 2020-12, as the p
 - `x-record-file`, from the kind's `document.recordFile`: the file that holds a record kept in a folder of its own, such as `README.md` in `D-0001-a-slug/`.
 - A ref is `x-ref`, naming its target's type, beside its pattern. `x-ref-form` says how it names the record: each kind's `document.links`. A ref to several kinds lists their types.
 - `additionalProperties: false` when the kind is strict. A key of a pack the schema does not know, `<pack>.<prop>`, still passes, as in the pack.
-- the pack's rules, as far as JSON Schema holds them: `if`/`then`, and `contains`. A rule there sees a value as written, before defaults.
+- the pack's rules, as far as JSON Schema holds them: `if`/`then`, and `contains`. Where a value leaves out a property that has a default in the pack, a rule reads the default.
 
 It leaves out what corpus-schema does not check: defaults, descriptions, relations and their inverses, augments, and body sections. The pack holds those. Body sections will come from markdown-contract, through an `x-body` pointer.
 

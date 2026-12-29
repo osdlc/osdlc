@@ -17,6 +17,7 @@ import {
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmdirSync,
@@ -27,6 +28,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
@@ -43,7 +45,12 @@ import {
 } from '../src/clean.ts'
 import { plan as makePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
-import { inspectSubmodules, submoduleHazards, worktreeGitDirs } from '../src/submodules.ts'
+import {
+  headsMoved,
+  inspectSubmodules,
+  submoduleHazards,
+  worktreeGitDirs,
+} from '../src/submodules.ts'
 import { inspectWorktree, sweep } from '../src/sweep.ts'
 import type { Kind, Sweep, WorktreeRow } from '../src/types.ts'
 
@@ -119,6 +126,9 @@ function planOf(
   return { plan: makePlan(swept), swept }
 }
 
+/** The git dir of `sub` in the fixture's worktree. */
+const subGitDir = (fx: Fixture): string => join(fx.gitDir, 'modules', 'sub')
+
 const wtId = (fx: Fixture): string => `worktree:${fx.worktree}`
 
 /**
@@ -179,6 +189,148 @@ describe('inspectSubmodules', () => {
     expect(submoduleHazards(report, { discard: true })).toEqual([
       'submodule sub (1 stash) holds work no remote has',
     ])
+  })
+
+  test.each(['a tag', 'a ref of another kind', 'a worktree of the submodule'])(
+    'counts a commit that only %s holds, the worktree there or gone',
+    (holder) => {
+      const fx = buildFixture()
+      const sub = join(fx.worktree, 'sub')
+      if (holder === 'a worktree of the submodule') {
+        const linked = join(fx.root, '..', 'linked')
+        sh(sub, ['worktree', 'add', '-q', '--detach', linked])
+        sh(linked, ['commit', '--allow-empty', '-m', 'local only'])
+      } else {
+        sh(sub, ['commit', '--allow-empty', '-m', 'local only'])
+        sh(sub, holder === 'a tag' ? ['tag', 'keep'] : ['update-ref', 'refs/keep/it', 'HEAD'])
+        sh(sub, ['checkout', '-q', '--detach', 'origin/main'])
+      }
+      const held = { verdict: 'review', risks: ['abandon-unmerged'] }
+      expect(worktreeRow(fx)).toMatchObject({ ...held, action: 'remove' })
+      rmSync(fx.worktree, { recursive: true, force: true })
+      const gone = worktreeRow(fx)
+      expect(gone).toMatchObject({ ...held, action: 'prune' })
+      expect(gone.evidence.submodules).toMatchObject([{ path: 'sub', unpushedCommits: 1 }])
+    },
+  )
+
+  test('a tag on a pushed commit is no work to keep', () => {
+    const fx = buildFixture()
+    sh(join(fx.worktree, 'sub'), ['tag', 'v1'])
+    expect(worktreeRow(fx)).toMatchObject({ verdict: 'delete', risks: [] })
+  })
+
+  describe('a fetched tag on a commit outside every remote branch', () => {
+    /** The fixture with such a release tag, annotated, in the submodule of `wt` and of a second worktree. */
+    function releaseFixture(): Fixture & { remote: string } {
+      const fx = buildFixture()
+      const remote = sh(join(fx.worktree, 'sub'), ['remote', 'get-url', 'origin'])
+      const release = join(fx.root, '..', 'release')
+      sh(fx.root, [...FILE, 'clone', '-q', remote, release])
+      sh(release, ['checkout', '-q', '--detach'])
+      sh(release, ['commit', '-q', '--allow-empty', '-m', 'release'])
+      sh(release, ['tag', '-a', '-m', 'v1', 'release/v1'])
+      sh(release, ['push', '-q', 'origin', 'release/v1'])
+      const second = join(fx.root, '..', 'second')
+      sh(fx.root, ['worktree', 'add', '-q', '-b', 'second', second, 'main'])
+      sh(second, [...FILE, 'submodule', 'update', '-q', '--init'])
+      sh(join(fx.worktree, 'sub'), ['fetch', '-q', '--tags'])
+      return { ...fx, remote }
+    }
+
+    /** The real git, and what `ls-remote --tags` was asked with it. */
+    function recording(): { git: CommandRunner; asked: string[] } {
+      const real = spawnRunner('git')
+      const asked: string[] = []
+      const git: CommandRunner = {
+        run: (argv, opts) => {
+          if (argv.includes('ls-remote') && argv.includes('--tags')) asked.push(argv.join(' '))
+          return real.run(argv, opts)
+        },
+      }
+      return { git, asked }
+    }
+
+    const swept = (fx: Fixture, git?: CommandRunner, fetch = true): Sweep =>
+      sweep([fx.root], { cwd: fx.root, only: ['worktree'], fetch, git })
+    const rowIn = (fx: Fixture, s: Sweep): WorktreeRow =>
+      s.repos[0]!.rows.find((r): r is WorktreeRow => r.name === fx.worktree)!
+    const held = { verdict: 'review', risks: ['abandon-unmerged'] }
+
+    test('is no work to keep when the remote has it, asked once for every worktree', () => {
+      const fx = releaseFixture()
+      const { git, asked } = recording()
+      const found = swept(fx, git)
+      expect(rowIn(fx, found)).toMatchObject({ verdict: 'delete', risks: [] })
+      expect(found.repos[0]!.rows.map((r) => r.risks)).toEqual([[], [], []])
+      expect(asked).toHaveLength(1)
+      const receipt = run(fx, makePlan(found))
+      expect(receipt.status).toBe('complete')
+      expect(existsSync(fx.worktree)).toBe(false)
+    })
+
+    test('removeCandidate takes the judged tags as they were, and refuses a new one', () => {
+      const fx = releaseFixture()
+      const c = candidatesOf(swept(fx)).find((one) => one.id === wtId(fx))!
+      const sub = join(fx.worktree, 'sub')
+      const tip = sh(sub, ['commit-tree', '-m', 'local only', 'HEAD^{tree}'])
+      sh(sub, ['tag', 'mine', tip])
+      expect(removeCandidate(c, { cwd: fx.root }).error).toContain('sub (2 unpushed commits)')
+      sh(sub, ['tag', '-d', 'mine'])
+      sh(sub, ['checkout', '-q', '-b', 'other'])
+      expect(removeCandidate(c, { cwd: fx.root }).reason).toMatchObject({
+        code: 'unsafe-force',
+        reasons: ['HEAD of submodule sub moved since the sweep'],
+      })
+    })
+
+    test('removeCandidate removes on the judged tags without asking the remote again', () => {
+      const fx = releaseFixture()
+      const c = candidatesOf(swept(fx)).find((one) => one.id === wtId(fx))!
+      renameSync(fx.remote, `${fx.remote}.away`)
+      expect(removeCandidate(c, { cwd: fx.root })).toMatchObject({ ok: true, error: null })
+    })
+
+    test('counts without the network, and when the remote does not answer', () => {
+      const fx = releaseFixture()
+      const { git, asked } = recording()
+      expect(rowIn(fx, swept(fx, git, false))).toMatchObject(held)
+      expect(asked).toEqual([])
+      renameSync(fx.remote, `${fx.remote}.away`)
+      expect(rowIn(fx, swept(fx, git))).toMatchObject(held)
+      expect(asked).toHaveLength(1)
+    })
+
+    test('counts when the remote has no such tag, or has it at another object', () => {
+      const fx = releaseFixture()
+      const sub = join(fx.worktree, 'sub')
+      const was = sh(sub, ['rev-parse', 'release/v1'])
+      const mine = sh(sub, ['commit-tree', '-m', 'local only', 'HEAD^{tree}'])
+      sh(sub, ['tag', '-f', 'release/v1', mine])
+      expect(rowIn(fx, swept(fx))).toMatchObject(held)
+      sh(sub, ['update-ref', 'refs/tags/release/v1', was])
+      sh(sub, ['tag', 'mine', mine])
+      const row = rowIn(fx, swept(fx))
+      expect(row).toMatchObject(held)
+      expect(row.evidence.submodules).toMatchObject([{ path: 'sub', unpushedCommits: 1 }])
+    })
+
+    test('the remote is not asked when a branch holds work anyway', () => {
+      const fx = releaseFixture()
+      rmSync(join(fx.root, '..', 'second'), { recursive: true, force: true })
+      sh(fx.root, ['worktree', 'prune'])
+      const sub = join(fx.worktree, 'sub')
+      sh(sub, ['branch', 'mine', sh(sub, ['commit-tree', '-m', 'local only', 'HEAD^{tree}'])])
+      const { git, asked } = recording()
+      expect(rowIn(fx, swept(fx, git))).toMatchObject(held)
+      expect(asked).toEqual([])
+    })
+
+    test('it is asked for the left-over git dir of a gone worktree too', () => {
+      const fx = releaseFixture()
+      rmSync(fx.worktree, { recursive: true, force: true })
+      expect(rowIn(fx, swept(fx))).toMatchObject({ verdict: 'delete', action: 'prune', risks: [] })
+    })
   })
 
   test('finds the git dir a deinit leaves behind, and the work in it', () => {
@@ -501,6 +653,24 @@ describe('a worktree git cannot read', () => {
     expect(rowOf('branch:fine')).toMatchObject({ verdict: 'delete' })
   })
 
+  test('a broken submodule of the main checkout does not fail the fetch', () => {
+    const { fx, fine } = twoWorktrees()
+    // Someone else pushes a new commit of `sub`, which has git fetch it here too.
+    const other = join(fx.root, '..', 'other')
+    const url = sh(fx.root, ['remote', 'get-url', 'origin'])
+    sh(fx.root, [...FILE, 'clone', '-q', '--recurse-submodules', url, other])
+    sh(join(other, 'sub'), ['checkout', '-q', 'main'])
+    sh(join(other, 'sub'), ['commit', '-q', '--allow-empty', '-m', 'next'])
+    sh(join(other, 'sub'), ['push', '-q', 'origin', 'main'])
+    sh(other, ['commit', '-q', '-a', '-m', 'next sub'])
+    sh(other, ['push', '-q', 'origin', 'main'])
+    sh(fx.root, ['config', 'submodule.recurse', 'true'])
+    rmSync(join(fx.root, '.git', 'modules', 'sub'), { recursive: true })
+    const repo = sweep([fx.root], { cwd: fx.root, only: ['worktree'], fetch: true }).repos[0]!
+    expect(repo.error).toBeNull()
+    expect(repo.rows.find((r) => r.name === fine)).toMatchObject({ verdict: 'delete' })
+  })
+
   test('a worktree inside the main checkout is not judged by the files of that checkout', () => {
     const { fx } = twoWorktrees()
     const inside = join(fx.root, 'inside')
@@ -784,8 +954,6 @@ describe('a worktree git cannot read', () => {
 })
 
 describe('a gone worktree whose submodule git dir is damaged', () => {
-  const subGitDir = (fx: Fixture): string => join(fx.gitDir, 'modules', 'sub')
-
   /** The worktree is gone; `sub` had a commit on `mine`, a stash, and HEAD detached elsewhere. */
   function goneFixture(): Fixture {
     const fx = buildFixture()
@@ -915,9 +1083,11 @@ describe('a gone worktree whose submodule git dir is damaged', () => {
     const fx = goneFixture()
     const gitDir = subGitDir(fx)
     const at = [`--git-dir=${gitDir}`, `--work-tree=${gitDir}`]
-    sh(fx.root, [...at, 'pack-refs', '--all'])
-    rmSync(join(gitDir, 'refs', 'heads'), { recursive: true })
-    writeFileSync(join(gitDir, 'refs', 'heads'), 'this repository uses the reftable format\n')
+    // The branch in no file but its reflog's, which reads as lost in the files format.
+    sh(fx.root, [...at, 'branch', '-q', '-m', 'mine', 'other'])
+    mkdirSync(join(gitDir, 'logs', 'refs', 'heads'), { recursive: true })
+    writeFileSync(join(gitDir, 'logs', 'refs', 'heads', 'mine'), 'an old log\n')
+    expect(worktreeRow(fx).blockers).toEqual(['submodule-unreadable'])
     mkdirSync(join(gitDir, 'reftable'))
     expect(worktreeRow(fx)).toMatchObject({ verdict: 'review', risks: ['abandon-unmerged'] })
   })
@@ -1180,6 +1350,96 @@ describe('running a worktree with submodules', () => {
     expect(receipt.status).toBe('failed')
     expect(receipt.steps[0]!.error).toMatch(/refused: .*sub \(1 unpushed commit\)/)
     expect(existsSync(join(fx.worktree, 'sub'))).toBe(true)
+  })
+
+  /** Commit in the checkout at `dir`, and put HEAD back: only the HEAD reflog has the commit. */
+  function commitAndGoBack(dir: string, message = 'late'): void {
+    const was = sh(dir, ['rev-parse', 'HEAD'])
+    sh(dir, ['commit', '--allow-empty', '-m', message])
+    sh(dir, ['checkout', '-q', '--detach', was])
+  }
+
+  test('refuses the remove when HEAD of a submodule moved after the re-check and came back', () => {
+    const fx = buildFixture({ nested: true })
+    const inner = join(fx.worktree, 'sub', 'inner')
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan, { onStep: () => commitAndGoBack(inner) })
+    expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'failed' })
+    expect(receipt.steps[0]!.error).toBe(
+      'refused: HEAD of submodule sub/inner moved since the sweep',
+    )
+    expect(existsSync(inner)).toBe(true)
+  })
+
+  test('so does HEAD of a worktree linked to the submodule', () => {
+    const fx = buildFixture()
+    const linked = join(fx.root, '..', 'linked')
+    sh(join(fx.worktree, 'sub'), ['worktree', 'add', '-q', '--detach', linked])
+    const { plan } = planOf(fx)
+    const receipt = run(fx, plan, { onStep: () => commitAndGoBack(linked) })
+    expect(receipt.steps[0]!.error).toBe('refused: HEAD of submodule sub moved since the sweep')
+  })
+
+  test('drops the row when HEAD of a submodule moved after the plan and came back', () => {
+    const fx = buildFixture()
+    const { plan } = planOf(fx)
+    commitAndGoBack(join(fx.worktree, 'sub'))
+    expect(run(fx, plan).dropped).toMatchObject([{ row: wtId(fx), reason: 'changed' }])
+    // One made before plans had the reflogs does not say.
+    for (const row of plan.repos[0]!.rows) delete row.fingerprint['headReflogs']
+    expect(run(fx, plan).status).toBe('complete')
+    expect(existsSync(fx.worktree)).toBe(false)
+  })
+
+  /** `git gc` in the submodule and in the repository; every reflog entry of the fixture is years old. */
+  function gc(fx: Fixture): void {
+    const log = join(subGitDir(fx), 'logs', 'HEAD')
+    expect(readFileSync(log, 'utf-8')).not.toBe('')
+    sh(join(fx.worktree, 'sub'), ['gc', '-q'])
+    sh(fx.root, ['gc', '-q'])
+    expect(readFileSync(log, 'utf-8')).toBe('')
+  }
+
+  test('git gc, which expires the reflogs, between the plan, the check and the remove stops nothing', () => {
+    const fx = buildFixture()
+    const { plan } = planOf(fx)
+    gc(fx)
+    expect(check(plan, { select: [wtId(fx)] }, { cwd: fx.root }).dropped).toEqual([])
+    expect(run(fx, plan).status).toBe('complete')
+
+    const late = buildFixture()
+    const receipt = run(late, planOf(late).plan, { onStep: () => gc(late) })
+    expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'ok' })
+  })
+
+  test('a HEAD that moved is seen after a git gc too, or when its reflog was empty', () => {
+    const fx = buildFixture()
+    gc(fx)
+    const { plan } = planOf(fx)
+    commitAndGoBack(join(fx.worktree, 'sub'))
+    expect(run(fx, plan).dropped).toMatchObject([{ row: wtId(fx), reason: 'changed' }])
+    const again = planOf(fx).plan
+    const receipt = run(fx, again, {
+      onStep: () => {
+        gc(fx)
+        commitAndGoBack(join(fx.worktree, 'sub'), 'later')
+      },
+    })
+    expect(receipt.steps[0]!.error).toBe('refused: HEAD of submodule sub moved since the sweep')
+  })
+
+  test('a HEAD on a branch with no commit is told apart by its reflog as well', () => {
+    const fx = buildFixture()
+    const sub = join(fx.worktree, 'sub')
+    const read = () => inspectSubmodules(new Git(fx.root), fx.worktree).submodules[0]!
+    const born = read().headReflog
+    sh(sub, ['checkout', '-q', '--orphan', 'fresh'])
+    const unborn = read().headReflog
+    expect(headsMoved(born, unborn)).toBe(true)
+    expect(headsMoved(unborn, read().headReflog)).toBe(false)
+    sh(sub, ['checkout', '-q', '-f', '--detach', 'origin/main'])
+    sh(sub, ['checkout', '-q', '--orphan', 'fresh'])
+    expect(headsMoved(unborn, read().headReflog)).toBe(true)
   })
 
   test.each([
