@@ -36,10 +36,10 @@ and the radii to a few pixels.
 | `--ds-accent` | Links, and the wash on search and selection matches, matching brackets and a pressed button |
 | `--ds-accent-wash` | The selection |
 | `--ds-focus-ring-color` | The focus ring |
-| `--ds-status-error`, `--ds-status-error-ink` | A bracket with no match, and invalid syntax |
+| `--ds-status-error`, `--ds-status-error-ink` | A bracket with no match, invalid syntax, and the marker of a hidden character |
 
 `--ds-font-mono` is the font. `--ds-radius-surface`, `--ds-radius-sm` and `--ds-radius-xs` round the
-frame, the tooltips and the fold placeholder.
+frame, the tooltips, and the fold placeholder and hidden-character markers.
 
 ## Syntax
 

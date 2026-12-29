@@ -25,6 +25,7 @@ import {
 import {
   classifyFailure,
   CommandFailed,
+  withDefaults,
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
@@ -246,14 +247,62 @@ function writeFailure(argv: string[], res: CommandResult): CodeHostFailure {
   return fromGhFailure(classifyGhFailure(new CommandFailed(argv, res, 'gh')))
 }
 
+/** The clone's repository: its REST path, and a `gh` that sends every call to its host. */
+interface Clone {
+  gh: Gh
+  path: string
+}
+
 export class GithubCodeHost implements CodeHost {
   readonly name = 'github' as const
   // Queries return a `Result`, so they call `gh.try.*`. Mutations throw, so
   // they call the throwing `gh` methods.
   private readonly gh: Gh
+  /** What {@link clone} found, kept so only the first comment call looks it up. */
+  private found: Clone | undefined
 
-  constructor(cwd: string, opts: { runner: CommandRunner }) {
+  constructor(
+    private readonly cwd: string,
+    private readonly opts: { runner: CommandRunner },
+  ) {
     this.gh = new Gh(cwd, { runner: opts.runner })
+  }
+
+  /**
+   * The clone's repository, for a `gh api` call through `raw`. gh would fill
+   * `{owner}/{repo}` from the clone itself, but send the call to its default
+   * host, the wrong one in a GitHub Enterprise clone.
+   */
+  private clone(): Result<Clone, CodeHostFailure> {
+    if (this.found !== undefined) return ok(this.found)
+    const viewed = tried(this.gh.try.repoView(undefined, { fields: ['nameWithOwner', 'url'] }))
+    if (!viewed.ok) return viewed
+    if (viewed.value === null) {
+      return err({
+        kind: 'not-found',
+        message: "GitHub has no repository for this clone, or you can't see it.",
+        host: 'github',
+      })
+    }
+    const { nameWithOwner, url } = viewed.value
+    if (!URL.canParse(url)) {
+      return err({
+        kind: 'unreadable',
+        message: "GitHub answered, but its repository's URL could not be read.",
+        host: 'github',
+      })
+    }
+    const env = { GH_HOST: new URL(url).host }
+    const gh = new Gh(this.cwd, { runner: withDefaults(this.opts.runner, { env }) })
+    this.found = { gh, path: `repos/${nameWithOwner}` }
+    return ok(this.found)
+  }
+
+  /** {@link clone} for a mutation, which throws its failure. */
+  private cloneOrThrow(): Clone {
+    const clone = this.clone()
+    if (!clone.ok) throw new FailureError(clone.error)
+    return clone.value
   }
 
   listPrs(q: {
@@ -343,11 +392,12 @@ export class GithubCodeHost implements CodeHost {
   postComment(number: number, body: string): { id: string; createdAt: string } {
     // POST through the REST API (not `gh pr comment`, which prints only a URL) so the new comment's
     // id and created_at come straight off the response: no re-listing, so no page limit to miss.
-    const res = this.gh.raw([
+    const { gh, path } = this.cloneOrThrow()
+    const res = gh.raw([
       'api',
       '-X',
       'POST',
-      `repos/{owner}/{repo}/issues/${number}/comments`,
+      `${path}/issues/${number}/comments`,
       '-f',
       `body=${body}`,
     ])
@@ -370,11 +420,12 @@ export class GithubCodeHost implements CodeHost {
   updateComment(_number: number, commentId: string, body: string): void {
     // Issue-comment ids are repo-wide, so the PR number is not part of the call. typed-gh classifies
     // the failure from gh's output, never from the argv (which holds the body).
-    const res = this.gh.raw([
+    const { gh, path } = this.cloneOrThrow()
+    const res = gh.raw([
       'api',
       '-X',
       'PATCH',
-      `repos/{owner}/{repo}/issues/comments/${commentId}`,
+      `${path}/issues/comments/${commentId}`,
       '-f',
       `body=${body}`,
     ])
@@ -387,12 +438,11 @@ export class GithubCodeHost implements CodeHost {
   listComments(
     number: number,
   ): Result<{ id: string; createdAt: string; body: string }[], CodeHostFailure> {
-    const argv = [
-      'api',
-      '--paginate',
-      `repos/{owner}/{repo}/issues/${number}/comments?per_page=100`,
-    ]
-    const res = this.gh.raw(argv)
+    const clone = this.clone()
+    if (!clone.ok) return clone
+    const { gh, path } = clone.value
+    const argv = ['api', '--paginate', `${path}/issues/${number}/comments?per_page=100`]
+    const res = gh.raw(argv)
     // `gh api` through `raw`, not `gh.api`: the failure needs the whole run to be classified.
     // gh prints the pages one after another (`parseJsonPages`), flattened below.
     if (classifyFailure(res, { binary: 'gh', argv }) !== null) {

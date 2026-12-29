@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-29
+
+### Changed
+
+- e16449c: The "Web access" settings section keeps the host's `adminLink` setting, new in the `web-access` crate 0.8, when it saves another one. `WebAccessStatus` and `WebAccessConfig` have it as an optional field.
+
 ## [0.13.0] - 2026-12-28
 
 ### Added

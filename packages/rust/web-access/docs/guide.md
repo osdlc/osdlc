@@ -42,7 +42,7 @@ http://192.168.1.5:20015/?token=JTpF4q4LdVU5phq9ecIEm_mMcHleG1IYPhr_0-YiKq0
 
 | Piece | What it is | Where |
 |---|---|---|
-| `WebAccessConfig` | The settings: on or off, which addresses, which port, admin on or off. | crate root |
+| `WebAccessConfig` | The settings: on or off, which addresses, which port, whether admin is allowed, and whether there is an admin link. | crate root |
 | `token` module | Mint, store, load and rotate tokens in a directory you choose. | `web_access::token` |
 | `Tokens` | The set of tokens a running server accepts, each with a grant. | crate root |
 | `guard` | The axum middleware that checks every request. | `web_access::guard` |
@@ -117,9 +117,10 @@ one that fails answers the request.
 | 1 | `Host` is on the allowlist, is a public name, or, with a wildcard bind, is a current interface address on the bound port | 421 `host not allowed` | Stops DNS rebinding: a page on `evil.example` that points its name at `192.168.1.5` still sends `Host: evil.example`. |
 | 2 | A mutating request or a WebSocket upgrade with an `Origin` has an allowed origin | 403 `origin not allowed` | Stops another site from changing data, or opening a socket, through your browser. |
 | 3 | The path normalises | 400 `bad path` | Stops `/a/../admin` and `/a%2Fb` tricks from slipping past route rules. |
+| 3a | Under `SharingRuntime`, the path is `/web-access/pair` | the pairing page, or its answer to a typed code | A device with no token yet must be able to ask for one. Your router never sees this path. |
 | 4 | A loopback peer under `loopback_open`, on a `Host` that is not a public name | passes with `full` | Lets the app's own window work with no token, when you allow it. A proxy on the same machine is loopback too, so a public name always needs a token. |
 | 5 | `GET` with a valid `?token=` | 200 landing page | The share link (above). |
-| 6 | A valid token in the `web_access_<port>` or `web_access_admin_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token`, or 429 `too many wrong tokens` after ten wrong ones in a minute from one address | The token check itself. |
+| 6 | A valid token in the `web_access_<port>`, `web_access_admin_<port>` or `web_access_device_<port>` cookie or the `x-web-access-token` header | 401 `missing or wrong token`, or 429 `too many wrong tokens` after ten wrong ones in a minute from one address | The token check itself. |
 | 7 | A `read` grant uses only `GET`, `HEAD`, `OPTIONS` (and no WebSocket), or a read-safe route | 403 `{"error":"read_only"}` | View-only links stay view-only. A WebSocket can carry writes. |
 
 Every response also carries `Referrer-Policy: no-referrer` and
@@ -239,7 +240,7 @@ The `token` module keeps tokens in files in a directory you choose:
 |---|---|---|
 | `web-access-token` | full | always, once minted |
 | `web-access-read-token` | read | always, once minted |
-| `web-access-admin-token` | admin | only while admin access is on |
+| `web-access-admin-token` | admin | only while `admin` and `admin_link` are on |
 | `web-access-devices.json` | the hash of each paired device's token | once a device is paired |
 
 ```rust
@@ -309,6 +310,7 @@ async fn share() -> Result<(), Box<dyn std::error::Error>> {
         listen: Listen::AllInterfaces,
         port: 20015,
         admin: false,
+        admin_link: false,
     };
     let app = Router::new().route("/", get(|| async { "hello" }));
     let server = serve(app, &config, Tokens::full_only(Token::mint()?)).await?;
@@ -510,6 +512,7 @@ What the settings page shows comes from `WebAccessStatus`:
   "listen": "allInterfaces",
   "port": 20015,
   "admin": false,
+  "adminLink": false,
   "running": true,
   "shareUrls": {
     "read": ["http://192.168.1.5:20015/?token=..."],
@@ -533,20 +536,50 @@ What the settings page shows comes from `WebAccessStatus`:
   server itself serves may call them: turning sharing off, or moving it to
   another port, closes that page's own connection and drops its handler, and the
   change still happens.
-- Turning `admin` off deletes the admin token file, so turning it on again makes
-  a new link.
+- Turning `admin` or `admin_link` off deletes the admin token file, so turning it
+  on again makes a new link. Turning `admin` off also forgets the admin devices.
 - `status.without_tokens()` is the copy to show a remote peer: the links lose
   their tokens and admin is not mentioned.
 
 [`sharing_runtime`](../examples/sharing_runtime.rs) runs the whole cycle.
+
+### Pairing a device
+
+Pairing is the way to let in a device that stays. The settings page calls
+`open_pairing(grant)` and shows the `code` and one of the `urls`. The person opens
+the URL on the device, types the code and a name, and is in. Behind that:
+
+1. The browser posts the form to `/web-access/pair`. The `Host` and `Origin`
+   checks come first, so another site cannot post a code through it.
+2. The guard compares the code in constant time and uses it up. A wrong, used
+   and expired code all get the same answer, and count as a wrong token does.
+3. `SharingRuntime` pairs the device: a new token, of which only the hash is
+   kept. The answer sets it as `web_access_device_<port>` and moves on to `/`.
+
+The settings page can poll `pairing()`: `None` means the code was used, cancelled
+or ran out, and `devices()` lists the new device. `close_pairing()` cancels the
+code when the person closes the dialog. Show the code only in the app's own
+window or to a peer that already has the grant it gives. `WebAccessStatus`
+never holds it.
+
+### The admin link
+
+With `admin` on, a device gets the `admin` grant by pairing. `admin_link` also
+publishes a link that carries it. The README says
+[what to tell the person who turns it on](../README.md#the-admin-link). An app
+that shows no such switch leaves it off.
 
 ## What each refusal means
 
 | Status | Body | Meaning | Usual cause |
 |---|---|---|---|
 | 400 | `bad path` | The path has `.` or `..`, a `\`, an encoded `/` or NUL, or a broken escape. | A crafted URL. |
-| 401 | `missing or wrong token` | No valid token in the cookie or the header. | A link from before a rotation, a browser that never opened the link, or an admin link opened off a public name under `admin_public_only`. |
+| 401 | `missing or wrong token`, or the pairing page for a browser under `SharingRuntime` | No valid token in the cookie or the header. | A link from before a rotation, a browser that never opened the link, or an admin link opened off a public name under `admin_public_only`. |
 | 429 | `too many wrong tokens` | This address presented ten wrong tokens within a minute. `Retry-After` says how long wrong tokens are refused this way. A valid token still passes. | An open tab that polls with a cookie from before a rotation, or a script with an old token. Open the current link. |
+| 401 | the pairing page, "That code did not work" | The code is mistyped, used, expired or cancelled. | Open a new code in the settings. |
+| 403 | the pairing page, "works only at the app's public address" | An admin code was typed off a public name under `admin_public_only`. It is cancelled. | Open a new code and use one of its `urls`. |
+| 400 | `bad form` | The pairing form was longer than 2 KB or took over ten seconds to arrive. | Not a browser. |
+| 503 | the pairing page, "could not be paired" | The code was right, but sharing was being changed or the device file could not be written. | Check the app, then open a new code. |
 | 403 | `origin not allowed` | A change or WebSocket from another site. | A page on another origin, or a dev server on another port. |
 | 403 | `{"error":"read_only"}` | A view-only token tried to change something. | A read link used for an edit. |
 | 403 | `{"error":"forbidden_in_context",...}` | Your `HostPolicy` refused it. | For example, a remote `full` grant reaching a terminal route. |
@@ -571,6 +604,8 @@ What it does not protect against, and what to do instead:
 | Reverse proxies | Behind a proxy on the same machine, every request comes from loopback, so every request is `WebLocal`. | Do not put a proxy in front, or turn `loopback_open` off and do not trust `WebLocal`. A TLS proxy on another machine works with `public_hosts`. |
 | Public names are client-chosen | The `Host` header is the client's. A peer that reaches the port directly can send a public name, so `admin_public_only` does not prove a request came through the proxy. | Treat the admin token as the control. Keep the port reachable only from the proxy where you can. |
 | Windows file permissions | Token files get no owner-only mode. | Keep the token directory in the user's profile, such as under `%LOCALAPPDATA%`. |
+| A pairing code is short | Someone who sees it within its five minutes can use it before you do. | Watch the device list, and revoke what you do not know. |
+| A paired device stays signed in | Its cookie lasts 400 days and is renewed. Whoever holds the device has its grant. | Revoke a lost device. |
 | One token per share link | Every device that opens a link shares its token, so you cannot revoke one of them. | [Pair](../README.md#paired-devices) each device with a token of its own, or rotate the token, which signs out every device that used the link. |
 
 Report a vulnerability as [SECURITY.md](../SECURITY.md) says.
