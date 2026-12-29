@@ -72,7 +72,6 @@ import {
   stateDir,
   status,
   suppressed,
-  usage,
   use,
   validateSpec,
   writeActive,
@@ -298,16 +297,16 @@ test('a checkout that was cloned but not installed is refused before a hand-off'
   )
 })
 
-test('the dev verbs mounted for a tool with no CLI framework', () => {
+test('the dev verbs mounted for a tool with no CLI framework', async () => {
   const a = checkout('a')
   let out = ''
   const io: CliIo = { stdout: (t) => (out += t), stderr: (t) => (out += t) }
   const run: RunOptions = { ...opts, io }
-  expect(runDevCli(SPEC, ['link', a], run)).toBe(0)
-  expect(runDevCli(SPEC, ['history'], run)).toBe(0)
+  expect(await runDevCli(SPEC, ['link', a], run)).toBe(0)
+  expect(await runDevCli(SPEC, ['history'], run)).toBe(0)
   expect(out).toContain(a)
-  expect(runDevCli(SPEC, [], run)).toBe(2)
-  expect(usage(SPEC)).toContain('usage: tooly dev')
+  expect(await runDevCli(SPEC, [], run)).toBe(2)
+  expect(out).toContain('usage: tooly dev <command>')
   expect(typeof processIo.stdout).toBe('function')
 })
 

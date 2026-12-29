@@ -1154,7 +1154,7 @@ The experimental exports of `@osdlc/cli-tool/devlink`:
 `historyPath`, `homePath`, `homeVar`, `install`, `installDir`, `isCheckout`, `isOnPath`, `launchLayerVar`,
 `launcherCheckout`, `launcherDrift`, `link`, `missingDependency`, `off`, `pathNames`, `processIo`, `projectVar`, `quietVar`,
 `readActive`, `readCandidates`, `readHistory`, `readShimTarget`, `renderLauncher`, `renderShim`, `resolve`,
-`runDevCli`, `samePath`, `stateDir`, `status`, `suppressed`, `usage`, `use`, `validateSpec`,
+`runDevCli`, `samePath`, `stateDir`, `status`, `suppressed`, `use`, `validateSpec`,
 `writeActive`, `writeCandidates`
 
 A test compares each list with the `@experimental` tags in the source.
