@@ -5,13 +5,14 @@
  * config with its defaults filled in, so a write adds nothing nobody chose.
  */
 
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 
 import { WriteConflictError, atomicWrite, etag, writeCas } from '@osdlc/etag-write'
 
 import { ConfigError, checkConfig, parseConfigText } from './config.ts'
-import { isObject } from './helpers.ts'
+import { errorText, isObject } from './helpers.ts'
 import type { PluginDefinition } from './types.ts'
 
 /** A config file as it was read, for {@link writeConfig} to change. */
@@ -20,6 +21,8 @@ export interface ConfigFile {
   path: string
   /** The text, or null when there is no file. */
   text: string | null
+  /** The etag of the file's bytes, or null when there is no file. */
+  etag: string | null
   /** The JSON it holds, unchecked and with no defaults; `{}` when there is no file. */
   raw: Readonly<Record<string, unknown>>
 }
@@ -31,14 +34,44 @@ export interface ConfigChange {
   value?: unknown
 }
 
-/** `path`'s bytes as text, or null when there is no file. Any other read error is thrown. */
-function readText(path: string): string | null {
+/**
+ * `path`'s bytes, or null when there is no file.
+ *
+ * @throws ConfigError for any other read error, as a run that reads the config does
+ */
+function read(path: string): Buffer | null {
   try {
-    return readFileSync(path, 'utf8')
+    return readFileSync(path)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw err
+    throw new ConfigError(`cannot read config ${path}: ${errorText(err)}`)
   }
+}
+
+/** `bytes` as text. Bytes that are not UTF-8 are refused: writing the text back would change them. */
+function decode(bytes: Buffer, path: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    throw new ConfigError(`cannot read config ${path}: it is not UTF-8 text`)
+  }
+}
+
+/**
+ * The path of a number in `value` that JavaScript does not keep as written, an
+ * integer past 2^53 or one too large to hold, or undefined when there is none.
+ */
+function lossyNumber(value: unknown, path: readonly string[] = []): string | undefined {
+  if (typeof value === 'number') {
+    const kept = Number.isInteger(value) ? Number.isSafeInteger(value) : Number.isFinite(value)
+    return kept ? undefined : path.join('.')
+  }
+  if (typeof value !== 'object' || value === null) return undefined
+  for (const [key, inner] of Object.entries(value)) {
+    const found = lossyNumber(inner, [...path, key])
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 /**
@@ -49,10 +82,12 @@ function realFile(path: string): string {
   try {
     return realpathSync(path)
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw new ConfigError(`cannot read config ${path}: ${errorText(err)}`)
+    }
   }
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
-    throw new Error(
+    throw new ConfigError(
       `${path} is a link to a file that does not exist; make that file, or remove the link`,
     )
   }
@@ -62,25 +97,31 @@ function realFile(path: string): string {
 /**
  * The config file at `path`, to be changed by {@link writeConfig}.
  *
- * @throws ConfigError for a file that is not JSON, or whose JSON is not an object
+ * @throws ConfigError for a file that cannot be read, is not JSON, or whose JSON is not an object
  */
 export function openConfig(path: string): ConfigFile {
-  const text = readText(path)
-  if (text === null) return { path, text, raw: {} }
+  const bytes = read(path)
+  if (bytes === null) return { path, text: null, etag: null, raw: {} }
+  const text = decode(bytes, path)
   const raw = parseConfigText(text, path)
   if (!isObject(raw)) throw new ConfigError(`bad config ${path}: it is not a JSON object`)
-  return { path, text, raw }
+  return { path, text, etag: etag(bytes), raw }
+}
+
+/** Sets `raw`'s own `key`, also one named `__proto__`, which `raw[key] = value` would not. */
+const put = (raw: Record<string, unknown>, key: string, value: unknown): void => {
+  Object.defineProperty(raw, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
 /** `raw` with `value` at `path`, its other keys in the order they had. */
 function withValue(raw: Record<string, unknown>, path: readonly string[], value: unknown): void {
   const [key, ...rest] = path as [string, ...string[]]
   if (rest.length === 0) {
-    raw[key] = value
+    put(raw, key, value)
     return
   }
   const at = Object.hasOwn(raw, key) && isObject(raw[key]) ? raw[key] : {}
-  raw[key] = at
+  put(raw, key, at)
   withValue(at, rest, value)
 }
 
@@ -111,9 +152,13 @@ function render(raw: unknown, old: string | null): string {
  * left beside the file as `<file>.bak`. Nothing is written when nothing
  * changes. A symlink stays, and the file it leads to is written.
  *
+ * An edit that lands between the last look at the file and the write, a moment
+ * later, is overwritten: nothing here locks the file.
+ *
  * @param plugins - The plugins whose settings the result is checked with.
- * @throws ConfigError when the result is not a valid config
+ * @throws ConfigError when the result is not a valid config, or the file holds a number a write would change
  * @throws WriteConflictError when the file is not as {@link openConfig} read it
+ * @throws Error when the file was written and the backup could not be put in its place
  */
 export function writeConfig(
   file: ConfigFile,
@@ -127,15 +172,36 @@ export function writeConfig(
   }
   checkConfig(next, file.path, plugins)
   if (isDeepStrictEqual(next, file.raw)) return false
-  const target = realFile(file.path)
-  // `writeCas` takes a file that is gone as free to create; here it was removed since it was read.
-  if (file.text !== null && readText(target) === null) {
-    throw new WriteConflictError(file.path, 'changed')
+  const lossy = lossyNumber(file.raw)
+  if (lossy !== undefined) {
+    throw new ConfigError(
+      `${file.path} holds a number that saving would change, at ${lossy}; make this change in the file by hand`,
+    )
   }
-  writeCas(target, render(next, file.text), file.text === null ? null : etag(file.text))
-  // Only once the write went through, so a conflict leaves the last backup alone.
-  if (file.text !== null) {
-    atomicWrite(`${target}.bak`, file.text, { mode: statSync(target).mode & 0o777 })
+  const target = realFile(file.path)
+  const old = read(target)
+  if (file.etag === null || old === null) {
+    // `writeCas` takes a file that is gone as free to create; here it was removed since it was read.
+    if (file.etag !== null) throw new WriteConflictError(file.path, 'changed')
+    writeCas(target, render(next, file.text), null)
+    return true
+  }
+  // The old text is on disk before the file is replaced, and becomes the backup only once it is,
+  // so a full disk changes nothing and a conflict leaves the last backup alone.
+  const kept = `${target}.${randomBytes(6).toString('hex')}.bak`
+  atomicWrite(kept, old, { mode: statSync(target).mode & 0o777 })
+  try {
+    writeCas(target, render(next, file.text), file.etag)
+  } catch (err) {
+    rmSync(kept, { force: true })
+    throw err
+  }
+  try {
+    renameSync(kept, `${target}.bak`)
+  } catch (err) {
+    throw new Error(
+      `${file.path} was saved, but its old text is in ${kept}, since ${target}.bak cannot be replaced: ${errorText(err)}`,
+    )
   }
   return true
 }
