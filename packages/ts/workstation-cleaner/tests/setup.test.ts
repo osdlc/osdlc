@@ -124,7 +124,8 @@ describe('setup --answers', () => {
   test('saves several folders in the order given, one named twice once', async () => {
     const m = machine()
     for (const name of ['src', 'work']) mkdirSync(join(m.home, name))
-    const again = [join(m.home, 'dev'), '~/dev/']
+    symlinkSync(join(m.home, 'dev'), join(m.home, 'link-to-dev'))
+    const again = [join(m.home, 'dev'), '~/dev/', '~/link-to-dev']
     const r = await m.answer({ targets: ['~/work', '~/dev', '~/src', ...again] })
     expect(r.code).toBe(0)
     expect(m.saved()).toEqual({ targets: ['~/work', '~/dev', '~/src'] })
@@ -136,14 +137,17 @@ describe('setup --answers', () => {
     m.write(answers, { targets: ['~/dev'] })
     const go = async () =>
       JSON.parse((await m.run(['setup', '--answers', answers, '--format', 'json'])).out)
-    expect(await go()).toEqual({ file: m.file, saved: ['targets'], unchanged: [] })
-    expect(await go()).toEqual({ file: m.file, saved: [], unchanged: ['targets'] })
+    expect(await go()).toEqual({ version: 1, file: m.file, saved: ['targets'], unchanged: [] })
+    expect(await go()).toEqual({ version: 1, file: m.file, saved: [], unchanged: ['targets'] })
     expect((await m.answer({ targets: ['~/dev'] })).out).toContain('Nothing to save')
   })
 
   test('the default declines the question, and no key leaves it unanswered', async () => {
     const m = machine()
-    expect((await m.answer({})).code).toBe(0)
+    expect(await m.answer({})).toMatchObject({
+      code: 0,
+      out: 'No answers given, so nothing was saved\n',
+    })
     expect(m.saved()).toBeNull()
     expect((await m.answer({ targets: [] })).code).toBe(0)
     expect(m.saved()).toEqual({ targets: [] })
@@ -170,6 +174,14 @@ describe('setup --answers', () => {
     ['the filesystem root', { targets: ['/'] }, 'it is the filesystem root'],
     ['a personal folder', { targets: ['~/Documents'] }, 'it is the personal folder ~/Documents'],
     ['one bad folder of two', { targets: ['~/dev', '~/gone'] }, '~/gone cannot be a target'],
+    ['a folder that holds the home folder', { targets: ['~/..'] }, 'home folder'],
+    ['a link to the home folder', { targets: ['~/to-home'] }, 'home folder'],
+    ['a link to /', { targets: ['~/to-root'] }, 'filesystem root'],
+    ['a link to a personal folder', { targets: ['~/to-documents'] }, 'personal folder'],
+    ['a link to itself', { targets: ['~/loop'] }, 'it cannot be read'],
+    ['a name with a NUL byte', { targets: ['~/dev\0'] }, 'it cannot be read'],
+    // The filesystem would follow the link before the `..`; a run does not.
+    ['a folder a run would not find', { targets: ['~/dev/to-src/../lib'] }, 'no such folder'],
     ['a value of the wrong type', { targets: '~/dev' }, 'targets: '],
     ['an empty folder name', { targets: [''] }, 'targets.0: '],
     [
@@ -183,6 +195,17 @@ describe('setup --answers', () => {
     const m = machine()
     mkdirSync(join(m.home, 'Documents'))
     m.write(join(m.home, 'file'), '')
+    mkdirSync(join(m.home, 'work', 'src'), { recursive: true })
+    mkdirSync(join(m.home, 'work', 'lib'))
+    for (const [link, to] of [
+      ['to-home', m.home],
+      ['to-root', '/'],
+      ['to-documents', join(m.home, 'Documents')],
+      ['loop', join(m.home, 'loop')],
+      ['dev/to-src', join(m.home, 'work', 'src')],
+    ] as const) {
+      symlinkSync(to, join(m.home, link))
+    }
     const r = await m.answer(answers)
     expect([r.code, r.out]).toEqual([2, ''])
     expect(r.err).toContain(said)
@@ -466,6 +489,19 @@ describe('what setup refuses', () => {
     expect(readdirSync(dirname(m.file))).toEqual(['config.json'])
   })
 
+  test('an edit saved between the read and the write: exit 1, and the edit stays', async () => {
+    const m = machine({ idleHours: 3 })
+    const r = await m.run(['setup', '--answers', '-'], {
+      readStdin: () => {
+        m.write(m.file, { idleHours: 4 })
+        return '{"targets": ["~/dev"]}'
+      },
+    })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('changed while this ran, so nothing was saved; run it again')
+    expect(m.saved()).toEqual({ idleHours: 4 })
+  })
+
   // A new config here would end clean's refusal to run without the old one's ignore list.
   test('the only config is under the old name: exit 2, and none is made', async () => {
     const m = machine()
@@ -475,7 +511,13 @@ describe('what setup refuses', () => {
     expect(r.code).toBe(2)
     expect(r.err).toContain(`${old} is not read`)
     expect(r.err).toContain('setup saves nothing until then')
+    for (const named of [m.file, '.config/workstation-cleaner/config.json']) {
+      expect((await m.answer({ targets: ['~/dev'] }, '--config', named)).code).toBe(2)
+    }
     expect(m.saved()).toBeNull()
+    // Another file does not stand in for the default one.
+    const other = join(m.home, 'other.json')
+    expect((await m.answer({ targets: ['~/dev'] }, '--config', other)).code).toBe(0)
   })
 
   test('root: exit 1', async () => {
@@ -485,12 +527,12 @@ describe('what setup refuses', () => {
     expect(r.err).toContain('refusing to run as root')
   })
 
-  test('a config that leads nowhere through a link: exit 1', async () => {
+  test('a config that leads nowhere through a link: exit 2', async () => {
     const m = machine()
     mkdirSync(dirname(m.file), { recursive: true })
     symlinkSync('gone.json', m.file)
     const r = await m.answer({ targets: ['~/dev'] })
-    expect(r.code).toBe(1)
+    expect(r.code).toBe(2)
     expect(r.err).toContain('a link to a file that does not exist')
   })
 })
