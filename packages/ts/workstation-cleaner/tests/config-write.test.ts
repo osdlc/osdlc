@@ -157,12 +157,35 @@ describe('what is not written', () => {
   test.each([
     ['past 2^53', '12345678901234567890'],
     ['too large to hold', '1e400'],
+    ['too small to hold', '1e-400'],
+    ['of too many digits', '0.1234567890123456789012'],
   ])('a file with a number %s, which a write would change, is left alone', (_what, number) => {
     const text = `{ "plugins": { "ghost": { "sizes": [1.5, ${number}] } } }`
     const { file } = folder(text)
     expect(() => change(file, targets('~/dev'))).toThrow(ConfigError)
     expect(() => change(file, targets('~/dev'))).toThrow('plugins.ghost.sizes.1')
     expect(readFileSync(file, 'utf8')).toBe(text)
+  })
+
+  test('a number that is only spelt another way does not stop a write', () => {
+    const numbers =
+      '1e21, 9007199254740992, 123456789012345680000, 1E2, 1.0, -0, 0.10, 1e-7, 5e-324'
+    const { file } = folder(`{ "plugins": { "ghost": { "sizes": [${numbers}] } } }`)
+    const before = JSON.parse(`[${numbers}]`)
+    expect(change(file, targets('~/dev'))).toBe(true)
+    const { plugins } = JSON.parse(readFileSync(file, 'utf8'))
+    // -0 is written as 0, the same number.
+    expect(plugins.ghost.sizes).toEqual(before.map((n: number) => n + 0))
+  })
+
+  test('a number the write replaces or removes does not stop it', () => {
+    const text = '{ "plugins": { "ghost": { "size": 1e400, "a": 1 } } }'
+    const { file } = folder(text)
+    change(file, { path: ['plugins', 'ghost', 'size'], value: 1 })
+    expect(JSON.parse(readFileSync(file, 'utf8')).plugins.ghost).toEqual({ size: 1, a: 1 })
+    writeFileSync(file, text)
+    change(file, { path: ['plugins', 'ghost', 'size'] })
+    expect(JSON.parse(readFileSync(file, 'utf8')).plugins.ghost).toEqual({ a: 1 })
   })
 
   test('a file that is not UTF-8 is refused as that, not as edited', () => {
@@ -203,7 +226,7 @@ describe('what is not written', () => {
     ['edited', '{ "idleHours": 9 }'],
     ['removed', null],
   ])('a file %s since it was read is refused, and the last .bak stays', (_what, now) => {
-    const { file } = folder('{}')
+    const { dir, file } = folder('{}')
     writeFileSync(`${file}.bak`, 'older')
     const open = openConfig(file)
     if (now === null) rmSync(file)
@@ -211,6 +234,7 @@ describe('what is not written', () => {
     expect(() => writeConfig(open, [targets('~/dev')], [])).toThrow(WriteConflictError)
     expect(existsSync(file) ? readFileSync(file, 'utf8') : null).toBe(now)
     expect(readFileSync(`${file}.bak`, 'utf8')).toBe('older')
+    expect(readdirSync(dir).filter((f) => /\.[0-9a-f]+\.bak$/.test(f))).toEqual([])
   })
 
   test('a file made since there was none is refused', () => {
