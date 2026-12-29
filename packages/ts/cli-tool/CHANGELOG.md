@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-28
+
+### Added
+
+- 459e6af: a flag can be `kind: 'number'`, with optional `integer`, `min` and `max`. It parses to a `number`. Empty text, `NaN`, `Infinity`, trailing letters and numbers outside the limits are usage errors that name the flag and the limits, and the help states the limits. The command tree's `help`, `schema`, MCP and HTTP surfaces know it too.
+
+### Changed
+
+- ff840d0: The comment on the help text's width no longer says that every nonspacing mark counts 0.
+
 ## [0.27.0] - 2026-12-25
 
 ### Added
