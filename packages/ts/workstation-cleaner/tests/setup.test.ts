@@ -542,9 +542,17 @@ describe('what setup refuses', () => {
     expect(r.err).toContain(`${old} is not read`)
     expect(r.err).toContain('setup saves nothing until then')
     for (const named of [m.file, '.config/workstation-cleaner/config.json']) {
-      expect((await m.answer({ targets: ['~/dev'] }, '--config', named)).code).toBe(2)
+      const refused = await m.answer({ targets: ['~/dev'] }, '--config', named)
+      expect(refused.code).toBe(2)
+      expect(refused.err).toContain('move the file there, or name another file with --config')
     }
     expect(m.saved()).toBeNull()
+    // Where the filesystem ignores case, this is the default file too.
+    const cased = join(m.home, '.config', 'Workstation-Cleaner', 'config.json')
+    const ignoresCase = process.platform === 'darwin' || process.platform === 'win32'
+    expect((await m.answer({ targets: ['~/dev'] }, '--config', cased)).code).toBe(
+      ignoresCase ? 2 : 0,
+    )
     // Another file does not stand in for the default one.
     const other = join(m.home, 'other.json')
     expect((await m.answer({ targets: ['~/dev'] }, '--config', other)).code).toBe(0)
