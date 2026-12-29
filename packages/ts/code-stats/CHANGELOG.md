@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/system-model@0.13.0
+  - @osdlc/typed-gh@0.23.0
+
 ## [0.4.0] - 2026-12-25
 
 ### Changed

@@ -55,7 +55,7 @@ It runs only when a person runs it.
 | `src/descriptor/` | Descriptors: the schema, where they are found, their variables, and the engine that makes each a plugin. |
 | `src/settings.ts` | Each plugin's settings schema made strict, with the core's `enabled`; `idleHours` inheritance. |
 | `src/config.ts` | The config file and the three folders (see [Files](#files)). |
-| `src/config-write.ts` | Changes to the config file: only the keys named, the whole result checked, one atomic write that keeps a symlink, refuses a file changed since it was read, and leaves the old text as `.bak`. |
+| `src/config-write.ts` | Changes to the config file: only the keys named, the whole result checked, one atomic write that keeps a symlink and leaves the old text as `.bak`. It refuses a file changed since it was read, and one it could not write back as it was. |
 | `src/ignore.ts` | The machine-wide `ignore` list. |
 | `src/git.ts` | The `git` plugin over repo-cleaner's `candidatesOf` and `removeCandidate`. |
 | `src/artifacts.ts`, `src/cargo.ts`, `src/node.ts` | Build caches: `cargo` and `node` over the shared walk in `artifacts.ts`. |

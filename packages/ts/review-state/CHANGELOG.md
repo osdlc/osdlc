@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/ref-lease@0.4.5
+  - @osdlc/typed-gh@0.23.0
+  - @osdlc/rule-review@0.4.24
+
 ## [0.2.1] - 2026-12-23
 
 ### Changed
