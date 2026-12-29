@@ -257,16 +257,45 @@ describe('setup on a terminal', () => {
     expect(m.saved()).toEqual({ idleHours: 3, targets: ['~/dev', '~/src'] })
   })
 
+  test.each([
+    [
+      'holds a number a write would change',
+      '{"plugins": {"ghost": {"n": 1e400}}}',
+      'at plugins.ghost.n',
+    ],
+    ['is a link that leads nowhere', null, 'a link to a file that does not exist'],
+  ])('a config that %s is refused before the first question: exit 2', async (_what, text, said) => {
+    const m = machine(text ?? undefined)
+    if (text === null) {
+      mkdirSync(dirname(m.file), { recursive: true })
+      symlinkSync('gone.json', m.file)
+    }
+    const p = person('~/dev', '', true)
+    const r = await m.run(['setup'], p)
+    expect([r.code, p.asked]).toEqual([2, []])
+    expect(r.err).toContain(said)
+  })
+
+  test('--all with a `~` target and no home to stand for it fails before a folder is typed', async () => {
+    const m = machine({ targets: ['~/dev'] })
+    m.env.XDG_CONFIG_HOME = join(m.home, '.config')
+    m.env.HOME = 'rel'
+    const p = person([], '/data/src', '', true)
+    const r = await m.run(['setup', '--all'], p)
+    expect([r.code, p.asked]).toEqual([1, []])
+    expect(r.err).toContain('cannot expand `~`')
+  })
+
   test('a refused folder is asked for again and the others stay; one typed twice counts once', async () => {
     const m = machine()
     mkdirSync(join(m.home, 'src'))
     const p = person('dev', '~/dev', '~/gone', '~', '~/src', join(m.home, 'dev'), '', true)
     const r = await m.run(['setup'], p)
     expect(r.code).toBe(0)
-    expect(r.err).toContain('Not added: it is not a full path; start it with / or ~/')
-    expect(r.err).toContain('Not added: there is no such folder')
-    expect(r.err).toContain('Not added: it is the home folder')
-    expect(r.err).toContain('Not added: it is in the list already')
+    expect(r.err).toContain('dev not added: it is not a full path; start it with / or ~/')
+    expect(r.err).toContain('~/gone not added: there is no such folder')
+    expect(r.err).toContain('~ not added: it is the home folder')
+    expect(r.err).toContain('/dev not added: it is in the list already')
     expect(m.saved()).toEqual({ targets: ['~/dev', '~/src'] })
   })
 
@@ -274,7 +303,7 @@ describe('setup on a terminal', () => {
     const m = machine()
     const r = await m.run(['setup'], person('~/dev', `~/${'x'.repeat(5000)}`, '', true))
     expect(r.code).toBe(0)
-    expect(r.err).toContain('Not added: it cannot be read')
+    expect(r.err).toContain(' not added: it cannot be read')
     expect(m.saved()).toEqual({ targets: ['~/dev'] })
   })
 
