@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -92,6 +93,35 @@ describe('what a write keeps', () => {
   })
 })
 
+describe('the edges of a write', () => {
+  test('through links to links, the file at the end keeps its mode, and its .bak has it too', () => {
+    const { dir, file } = folder()
+    const real = join(dir, 'real.json')
+    writeFileSync(real, '{}')
+    chmodSync(real, 0o640)
+    symlinkSync('real.json', join(dir, 'middle.json'))
+    symlinkSync('middle.json', file)
+    change(file, targets('~/dev'))
+    expect([file, join(dir, 'middle.json')].every((f) => lstatSync(f).isSymbolicLink())).toBe(true)
+    expect([real, `${real}.bak`].map((f) => statSync(f).mode & 0o777)).toEqual([0o640, 0o640])
+  })
+
+  test('a .bak that cannot be replaced: the change is saved, and the error names the old text', () => {
+    const { dir, file } = folder('{ "idleHours": 3 }')
+    mkdirSync(`${file}.bak`)
+    expect(() => change(file, { path: ['idleHours'], value: 4 })).toThrow('was saved, but its old')
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ idleHours: 4 })
+    const [kept] = readdirSync(dir).filter((f) => /^config\.json\.[0-9a-f]+\.bak$/.test(f))
+    expect(readFileSync(join(dir, kept!), 'utf8')).toBe('{ "idleHours": 3 }')
+  })
+
+  test('a key named __proto__ is a key like any other', () => {
+    const { file } = folder('{}')
+    change(file, { path: ['plugins', 'ghost', '__proto__'], value: 1 })
+    expect(readFileSync(file, 'utf8')).toContain('"__proto__": 1')
+  })
+})
+
 describe('removing a key', () => {
   test('takes the objects it leaves empty with it, and no other', () => {
     const { file } = folder('{ "plugins": { "cargo": { "idleHours": 1 }, "node": {} } }')
@@ -122,6 +152,37 @@ describe('what is not written', () => {
     expect(() => change(file, targets('~/dev'))).toThrow(said)
     expect(readFileSync(file, 'utf8')).toBe(text)
     expect(readdirSync(dir)).toEqual(['config.json'])
+  })
+
+  test.each([
+    ['past 2^53', '12345678901234567890'],
+    ['too large to hold', '1e400'],
+  ])('a file with a number %s, which a write would change, is left alone', (_what, number) => {
+    const text = `{ "plugins": { "ghost": { "sizes": [1.5, ${number}] } } }`
+    const { file } = folder(text)
+    expect(() => change(file, targets('~/dev'))).toThrow(ConfigError)
+    expect(() => change(file, targets('~/dev'))).toThrow('plugins.ghost.sizes.1')
+    expect(readFileSync(file, 'utf8')).toBe(text)
+  })
+
+  test('a file that is not UTF-8 is refused as that, not as edited', () => {
+    const { file } = folder()
+    const bytes = Buffer.from('{ "targets": ["/data/caf\xe9"] }', 'latin1')
+    writeFileSync(file, bytes)
+    expect(() => change(file, { path: ['idleHours'], value: 4 })).toThrow('it is not UTF-8 text')
+    expect(readFileSync(file)).toEqual(bytes)
+  })
+
+  test('a folder, or links that lead in a circle, in place of the file: a ConfigError naming it', () => {
+    const { file } = folder()
+    mkdirSync(file)
+    expect(() => openConfig(file)).toThrow(ConfigError)
+    expect(() => openConfig(file)).toThrow(`cannot read config ${file}`)
+    const { dir, file: loop } = folder()
+    symlinkSync('other.json', loop)
+    symlinkSync('config.json', join(dir, 'other.json'))
+    expect(() => openConfig(loop)).toThrow(ConfigError)
+    expect(readdirSync(dir).sort()).toEqual(['config.json', 'other.json'])
   })
 
   test('one bad value among good ones saves none', () => {
@@ -164,6 +225,7 @@ describe('what is not written', () => {
     const { dir, file } = folder()
     symlinkSync('gone.json', file)
     expect(() => change(file, targets('~/dev'))).toThrow('a link to a file that does not exist')
+    expect(() => change(file, targets('~/dev'))).toThrow(ConfigError)
     expect(readdirSync(dir)).toEqual(['config.json'])
   })
 })
