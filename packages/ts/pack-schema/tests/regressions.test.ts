@@ -305,6 +305,66 @@ describe('an inherited rule on a prop declared anew', () => {
   })
 })
 
+describe('a rule and a prop with a default', () => {
+  const kind = (props: string, rule: string) =>
+    irOf(`kinds:\n  k: { props: { ${props} }, rules: [${rule}] }\n`)
+  const state = 's: { type: string, default: open }, c: { type: string }'
+
+  it.each([
+    // The default meets the condition, so a value that leaves `s` out does too.
+    ['requiredWhen', '{ prop: c, where: { s: open } }', {}, false],
+    ['requiredWhen', '{ prop: c, where: { s: [open, held] } }', {}, false],
+    ['requiredWhen', '{ prop: c, where: { s: open } }', { s: 'closed' }, true],
+    ['allowedWhen', '{ prop: c, where: { s: open } }', { c: 'x' }, true],
+    ['forbiddenWhen', '{ prop: c, where: { s: open } }', { c: 'x' }, false],
+    ['matchesWhen', '{ prop: c, where: { s: open }, spec: { const: y } }', { c: 'x' }, false],
+    // The default does not meet it.
+    ['requiredWhen', '{ prop: c, where: { s: closed } }', {}, true],
+    ['requiredWhen', '{ prop: c, where: { s: closed } }', { s: 'closed' }, false],
+    ['allowedWhen', '{ prop: c, where: { s: closed } }', { c: 'x' }, false],
+    ['forbiddenWhen', '{ prop: c, where: { s: closed } }', { c: 'x' }, true],
+  ])('read one value alike in every reader: %s %s on %j', (name, body, value, ok) => {
+    expect(readers(kind(state, `{ ${name}: ${body} }`), 'k', value)).toEqual(all(ok))
+  })
+
+  it('requires nothing of a value that leaves out a prop its default fills', () => {
+    const ir = kind(
+      's: { type: string }, c: { type: string, default: x }',
+      '{ requiredWhen: { prop: c, where: { s: open } } }',
+    )
+    expect(readers(ir, 'k', { s: 'open' })).toEqual(all(true))
+  })
+
+  it('read alike in a corpus profile, whose schema has no `default`', () => {
+    const ir = kind(state, '{ requiredWhen: { prop: c, where: { s: open } } }')
+    const schema = ajv().compile(emitJsonSchema(ir, 'k', { defaults: false }))
+    expect([schema({}), schema({ c: 'x' })]).toEqual([false, true])
+  })
+
+  it.each(['[]', '[b, b]'])('is refused when the default %s fails a contains', (list) => {
+    const t = `t: { list: { type: string }, default: ${list} }`
+    const contains = '{ contains: { prop: t, pattern: ^a } }'
+    const message =
+      "the default of 't' fails it: must contain at least 1 item(s) matching ^a; found 0"
+    expect(brief(one(`kinds:\n  k: { props: { ${t} }, rules: [${contains}] }\n`).errors)).toEqual([
+      ['kinds.k.rules.0.contains', message],
+    ])
+    const inherited = `records:\n  R: { props: { t: { list: { type: string } } }, rules: [${contains}] }\nkinds:\n  k: { extends: R, props: { ${t} } }\n`
+    expect(brief(one(inherited).errors)).toEqual([
+      ['kinds.k.props.t', `rules.0 of a.R: ${message}`],
+    ])
+  })
+
+  it('compiles when the default holds a contains, or is null', () => {
+    const contains = '{ contains: { prop: t, pattern: ^a } }'
+    for (const t of [
+      '{ list: { type: string }, default: [a] }',
+      '{ list: { type: string }, nullable: true, default: null }',
+    ])
+      expect(readers(kind(`t: ${t}`, contains), 'k', {})).toEqual(all(true))
+  })
+})
+
 describe('the validator does not read what an object has from its prototype', () => {
   it('so a __proto__ key does not stand in for a required prop', () => {
     const ir = irOf(

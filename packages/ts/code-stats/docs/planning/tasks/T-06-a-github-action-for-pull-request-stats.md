@@ -15,38 +15,59 @@ action is published on the GitHub Marketplace.
 
 ## Today
 
-The table exists: `code-stats diff <pr>` renders it and `--write` puts it in the PR body. Nothing
-runs it in CI. The actions in `packages/gh-actions/` are used by path from osdlc/osdlc, and the
-Marketplace lists only an `action.yml` at a repository's root.
+`code-stats diff <pr> --comment` keeps the table in one PR comment. A composite action in
+`packages/gh-actions/code-stats/` runs code-stats with `npx` and does the comment in shell; the
+`code-stats` workflow of osdlc/osdlc runs it. The Marketplace lists only an `action.yml` at a
+repository's root, so nothing is published.
 
 ## Approach
 
-1. A composite action in `packages/gh-actions/code-stats/`, the shape of `pr-update`: an
-   `action.yml`, README, CHANGELOG, licences and a dry-run test. It runs
-   `npx @osdlc/code-stats@<code-stats-version> diff <base>...<head>` and posts the markdown it
-   prints. Done: [`packages/gh-actions/code-stats/`](../../../../../gh-actions/code-stats/).
-2. Output: the job summary always. On a pull request from the same repository, one comment
-   found by a hidden marker (`<!-- osdlc-code-stats-action -->`) and edited, or created on the first run.
-   Never a second comment.
-3. Trigger `pull_request` only. A fork's token is read-only, so a fork PR gets the job summary
-   and a log line saying why there is no comment. `pull_request_target` is refused: code-stats
-   resolves `typescript` and the tree-sitter grammars from the checked-out project first
-   (`src/peer.ts`), so a fork could run its own code with the write token.
-4. Publish: a publish-only mirror, `osdlc/code-stats-action`, generated on release with
-   `action.yml` at its root, tagged `v1.2.3` with a moving `v1`. The `name:` is
-   `osdlc code-stats`, unique on the Marketplace, with `branding:`. The first listing is made by
-   hand in GitHub's UI.
+The work is in the npm package; the action is a thin wrapper in a repository of its own.
+
+```text
+osdlc/osdlc                          npm                    osdlc/code-stats-action
+packages/ts/code-stats/              @osdlc/code-stats      action.yml  name: osdlc code-stats
+  diff --comment, writePrComment ──► (changesets) ───────►  run.sh      Actions glue only
+  table, markers, typed-gh                                  package.json + lockfile: the pin
+.github/workflows/code-stats.yml ◄── uses: osdlc/code-stats-action@v1
+```
+
+1. In the package: `diff --comment` and `writePrComment` find the comment by its first line,
+   `<!-- code-stats:comment -->`, edit it or post one, and cut a table too long for a comment.
+   Done.
+2. In `osdlc/code-stats-action`, public, with `action.yml` at its root: `run.sh` installs the
+   pinned `@osdlc/code-stats` with `npm ci`, runs `diff <pr> --comment`, writes the job summary
+   and the outputs, and skips the comment on a fork PR, whose token cannot write. A comment that
+   cannot be written is a warning: the table still reaches the job summary. The pin is a
+   `package.json` dependency with a lockfile, so osdlc's Renovate bumps it (it reads no version
+   in `action.yml`), and the lockfile pins code-stats' own dependencies too.
+3. Trigger `pull_request` only. `pull_request_target` is refused: code-stats resolves `typescript`
+   and the tree-sitter grammars from the checked-out project first (`src/peer.ts`), so a fork
+   could run its own code with the write token.
+4. Release from that repository: a dispatched workflow tags `v1.2.3`, moves `v1` and makes the
+   release, with the CHANGELOG entry as notes. The `name:` is `osdlc code-stats`, unique on the
+   Marketplace (`code-stats` is a GitHub user), with `branding:`. The listing is set on a release
+   in GitHub's UI.
+5. In osdlc/osdlc: the `code-stats` workflow calls `osdlc/code-stats-action@v1`, and
+   `packages/gh-actions/code-stats/` is removed.
+
+A mirror written from `packages/gh-actions/` on release was the first plan. It was dropped: the
+action uses no monorepo code, only the npm package, so a mirror added a second release step, a
+version shared with the other actions, and issues filed where the code is not.
 
 ## Later
 
 - Comments on fork PRs with two workflows: `pull_request` computes the report and uploads it as
   an artifact; `workflow_run` holds the write token, never checks out the PR, and edits the
   comment from the artifact.
-- A bundled JavaScript action (`runs: using: node24`) if the `npx` install time matters.
 - A `fail-on` threshold, such as a complexity jump.
+- If a release is not listed on the Marketplace without the UI checkbox, that click stays a
+  manual step per release: GitHub documents no API for it.
 
 ## Acceptance criteria
 
-- [ ] A pull request in a test repository gets one stats comment, and a second push edits it.
+- [x] A pull request gets one stats comment, and a second push edits it: #1363, and 39 pull
+      requests in osdlc/osdlc since, with the first action.
+- [ ] The same from `osdlc/code-stats-action`, on that repository's own pull requests.
 - [ ] A fork pull request gets the job summary and no failed step.
-- [ ] `osdlc/code-stats-action` is generated from a release and listed on the Marketplace.
+- [ ] `osdlc/code-stats-action` has a release listed on the Marketplace.

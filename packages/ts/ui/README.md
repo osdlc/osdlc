@@ -80,6 +80,26 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
 - Overscroll is opt-in. A desktop window sets `data-ds-overscroll="none"` on `<html>` so it does not rubber-band. A web app leaves it off and keeps pull-to-refresh.
 - Android's back button closes `DsDialogBlur`, `DsConfirmDialog`, `DsConflictDialog` and `DsCommandPalette`, newest first. `useCloseWatcher` does this, and a menu or drawer can use it too.
 
+### Loading data
+
+`useDataState` runs one read and gives `DsDataState` its state. The newest call wins, a refresh keeps the last answer on screen, and a change of `sources` starts afresh.
+
+```vue
+<script setup lang="ts">
+const { data, status, error, load } = useDataState((signal) => fetchNotes(folder.value, signal), {
+  sources: folder,
+})
+</script>
+
+<template>
+  <DsDataState :status="status" :error="error" :empty="!data?.length" @retry="load">
+    <NoteList :notes="data ?? []" @saved="load" />
+  </DsDataState>
+</template>
+```
+
+`refreshing` is true while a refresh runs. When a refresh fails, the answer stays and `error` holds the reason, so a screen can say so beside it.
+
 ### Dialogs
 
 `DsDialogBlur` is the dialog for a form, a viewer or any question that is not a confirmation. It is built on `UModal`.

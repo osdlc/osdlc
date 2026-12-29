@@ -22,6 +22,7 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
         listen: Listen::Loopback,
         port: 0,
         admin: false,
+        admin_link: false,
     };
     // A token that lives for this process only. `token::load_or_mint` keeps
     // one in a directory instead, so links survive a restart.

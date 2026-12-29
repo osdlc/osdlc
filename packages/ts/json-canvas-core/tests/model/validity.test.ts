@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { validateCanvasData } from '../../src/data/validation.ts'
 import { executeBatch, executeOperation } from '../../src/model/executor.ts'
 import type { CanvasOperation, ErrorCode, SizeDimension } from '../../src/model/types.ts'
-import type { ICanvasContent, IEdge, INode } from '../../src/types.ts'
+import type { ICanvasContent, IEdge, INode, NodeUpdate } from '../../src/types.ts'
 
 const box = { x: 0, y: 0, width: 100, height: 50 }
 const text = (id: string, over: Partial<typeof box> = {}): INode => ({
@@ -203,6 +203,17 @@ describe('a canvas that was already invalid', () => {
     if (repaired.success) expect(repaired.canvas.nodes[0]).toMatchObject({ subpath: '#Heading' })
     expect(set('Other')).toMatchObject({ success: false, error: { code: 'VALIDATION_FAILED' } })
   })
+})
+
+it('updateNode refuses a node that stays without a property its type requires', () => {
+  const loaded: ICanvasContent = { nodes: [{ id: 'a', type: 'text', ...box } as INode], edges: [] }
+  const set = (updates: NodeUpdate) =>
+    executeOperation(loaded, { type: 'updateNode', nodeId: 'a', updates })
+  expect(set({ color: '1' })).toMatchObject({
+    success: false,
+    error: { code: 'VALIDATION_FAILED' },
+  })
+  expect(set({ color: '1', text: '' }).success).toBe(true)
 })
 
 describe('a missing coordinate', () => {

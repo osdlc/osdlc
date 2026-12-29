@@ -69,7 +69,11 @@ export function failure(code: ErrorCode, message: string, details?: unknown): Op
   return { success: false, error: { code, message, details } }
 }
 
-/** True when a caught value has the shape of an `OperationError`: a `code` and a `message`. */
+/**
+ * True when a value has the shape of an `OperationError`: a `code` and a `message`.
+ * It does not check that the code is an `ErrorCode`, so a Node.js system error passes
+ * too. An operation returns its error in the result and does not throw it.
+ */
 export function isOperationError(error: unknown): error is OperationError {
   return typeof error === 'object' && error !== null && 'code' in error && 'message' in error
 }
@@ -146,7 +150,9 @@ export interface DeleteNodesOperation extends BaseOperation {
 /**
  * Update node properties; only those specified change, the rest are untouched.
  * The id cannot change. Fails when `validateCanvasData` would reject a new
- * value, for example with INVALID_COLOR or VALIDATION_FAILED.
+ * value, for example with INVALID_COLOR or VALIDATION_FAILED. Fails with
+ * VALIDATION_FAILED too when the updated node has no `text`, `file` or `url`
+ * and its type requires one, even when the update is about something else.
  */
 export interface UpdateNodeOperation extends BaseOperation {
   type: 'updateNode'

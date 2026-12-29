@@ -6,7 +6,14 @@
 
 import { z } from 'zod'
 
-import { equalsTerm, type FlagDecl, type FlagSpec, type PositionalDecl } from '../define-cli.ts'
+import {
+  equalsTerm,
+  flagHelp,
+  valueName,
+  type FlagDecl,
+  type FlagSpec,
+  type PositionalDecl,
+} from '../define-cli.ts'
 import { columns, wrapText } from '../wrap.ts'
 import { builtinsFor, isInteractive, type Command } from './define.ts'
 import { kebab } from './schema.ts'
@@ -110,7 +117,7 @@ export const HelpEntrySchema: z.ZodType<HelpEntry, HelpEntry> = z.lazy(() =>
         z.object({
           name: z.string(),
           spelling: z.string(),
-          kind: z.enum(['boolean', 'tristate', 'string', 'enum', 'list', 'count']),
+          kind: z.enum(['boolean', 'tristate', 'string', 'number', 'enum', 'list', 'count']),
           help: z.string(),
           global: z.boolean(),
           hidden: z.boolean(),
@@ -164,7 +171,7 @@ function spelling(name: string, decl: FlagDecl): string {
     case 'count':
       return `${short}--${long}`
     default:
-      return `${short}--${long} <${decl.valueName ?? 'value'}>`
+      return `${short}--${long} <${valueName(decl)}>`
   }
 }
 
@@ -172,17 +179,22 @@ function helpFlags(flags: FlagSpec, global: boolean): HelpFlag[] {
   return Object.entries(flags).map(([name, decl]) => {
     const choices = decl.kind === 'enum' ? [...decl.choices] : undefined
     const def =
-      decl.kind === 'string' || decl.kind === 'enum' || decl.kind === 'list'
+      decl.kind === 'string' ||
+      decl.kind === 'number' ||
+      decl.kind === 'enum' ||
+      decl.kind === 'list'
         ? decl.default
         : undefined
     return {
       name,
       spelling: spelling(name, decl),
       kind: decl.kind,
-      help: decl.help,
+      help: flagHelp(decl),
       global,
       hidden: decl.hidden === true,
-      required: (decl.kind === 'string' || decl.kind === 'enum') && decl.required === true,
+      required:
+        (decl.kind === 'string' || decl.kind === 'number' || decl.kind === 'enum') &&
+        decl.required === true,
       ...(choices !== undefined ? { choices } : {}),
       ...(def !== undefined ? { default: def } : {}),
     }

@@ -17,6 +17,7 @@ use crate::guard::{
     GuardPolicy, GuardState, HostIps, OnDenied, Tokens, guard, normalize_public_host,
 };
 use crate::interfaces::interfaces;
+use crate::pairing::{PAIR_PATH, Pairing};
 use crate::permissions::RouteRule;
 use crate::tls::Tls;
 use crate::token::Token;
@@ -162,6 +163,24 @@ impl ServerHandle {
             .collect()
     }
 
+    /// [`PAIR_PATH`] on each public name, then, unless `public_only`, on each
+    /// address a peer can open.
+    pub(crate) fn pair_urls(&self, public_only: bool) -> Vec<String> {
+        let names = self
+            .public_names
+            .iter()
+            .map(|n| format!("https://{n}{PAIR_PATH}"));
+        let addrs = if public_only {
+            Vec::new()
+        } else {
+            self.share_addrs()
+        };
+        let addrs = addrs
+            .iter()
+            .map(|a| format!("{}://{a}{PAIR_PATH}", self.scheme()));
+        names.chain(addrs).collect()
+    }
+
     /// Close every connection open now or accepted later, without waiting
     /// out the grace period. The tokens are left alone, so a guard that opens
     /// loopback while tokenless is not opened on the way down.
@@ -291,6 +310,17 @@ pub async fn serve_opts(
     tokens: Tokens,
     opts: ServeOptions,
 ) -> Result<ServerHandle, ServeError> {
+    serve_with_pairing(router, cfg, tokens, opts, None).await
+}
+
+/// [`serve_opts`], also answering [`crate::PAIR_PATH`] with `pairing`.
+pub(crate) async fn serve_with_pairing(
+    router: Router,
+    cfg: &WebAccessConfig,
+    tokens: Tokens,
+    opts: ServeOptions,
+    pairing: Option<Pairing>,
+) -> Result<ServerHandle, ServeError> {
     let host_ips: HostIps = Arc::new(|| interfaces().into_iter().map(|i| i.ip).collect());
     serve_with_ips(
         router,
@@ -298,6 +328,7 @@ pub async fn serve_opts(
         tokens,
         opts,
         cached_ips(host_ips, HOST_IPS_TTL),
+        pairing,
     )
     .await
 }
@@ -354,6 +385,7 @@ async fn serve_with_ips(
     tokens: Tokens,
     opts: ServeOptions,
     host_ips: HostIps,
+    pairing: Option<Pairing>,
 ) -> Result<ServerHandle, ServeError> {
     if !cfg.enabled {
         return Err(ServeError::Disabled);
@@ -427,6 +459,9 @@ async fn serve_with_ips(
     if !wildcards.is_empty() {
         state = state.with_live_hosts(wildcards, host_ips.clone());
     }
+    if let Some(pairing) = pairing {
+        state = state.with_pairing(pairing);
+    }
     if let Some(cb) = opts.on_denied {
         state = state.with_shared_on_denied(cb);
     }
@@ -498,6 +533,7 @@ mod tests {
             listen,
             port: 0,
             admin: false,
+            admin_link: false,
         }
     }
 
@@ -528,6 +564,7 @@ mod tests {
             listen: Listen::Interfaces(Vec::new()),
             port: 0,
             admin: false,
+            admin_link: false,
         };
         let r = serve(Router::new(), &cfg, Tokens::none()).await;
         assert!(matches!(r, Err(ServeError::NoAddress)));
@@ -1035,6 +1072,7 @@ mod tests {
             Tokens::full_only(tok(TOK)),
             ServeOptions::default(),
             Arc::new(move || list.lock().unwrap().clone()),
+            None,
         )
         .await
         .unwrap();

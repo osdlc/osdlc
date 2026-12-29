@@ -145,7 +145,7 @@ test('the operations that edit nodes and edges', () => {
   expect(removed.success && removed.canvas.edges).toHaveLength(0)
 })
 
-test('isOperationError recognises an operation error in a catch', () => {
+test('isOperationError recognises the shape of an operation error', () => {
   // #region is-operation-error
   isOperationError({ code: 'NODE_NOT_FOUND', message: 'gone' }) // true
   isOperationError(new Error('boom')) // false

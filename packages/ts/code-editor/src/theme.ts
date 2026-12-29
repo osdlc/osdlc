@@ -138,6 +138,14 @@ const chrome: Extension = Prec.low(
       color: INK_MUTED,
       padding: '0 4px',
     },
+    // The marker of a hidden character (`hiddenCharacters.ts`). The outline tells it from a
+    // bullet in the text itself.
+    '.cm-specialChar': {
+      color: 'var(--ds-status-error-ink, var(--ds-status-error, currentColor))',
+      outline: '1px solid currentColor',
+      outlineOffset: '-1px',
+      borderRadius: 'var(--ds-radius-xs, 3px)',
+    },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
       backgroundColor: MATCH_WASH,
       outline: 'none',

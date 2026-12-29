@@ -122,6 +122,7 @@ import {
   type INode,
   isGroupNode,
   type PresetColor,
+  resolveColor,
 } from '@osdlc/json-canvas-core'
 import { computed, type PropType, ref, watch } from 'vue'
 import { toLongHex } from '../../hex.ts'
@@ -223,14 +224,8 @@ const currentColor = computed(() => {
 
 // Hex color for custom color picker
 const currentHexColor = computed(() => {
-  const color = currentColor.value
-  if (!color) return '#888888'
-  // If it's a preset, get the hex value
-  if (color in Colors) {
-    return Colors[color as PresetColor]
-  }
-  // Otherwise it's already hex. The colour field takes only #RRGGBB.
-  return toLongHex(color)
+  // The colour field takes only #RRGGBB.
+  return toLongHex(resolveColor(currentColor.value) ?? '#888888')
 })
 
 // Panel position - appears above or near selection
