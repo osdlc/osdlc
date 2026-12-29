@@ -15,12 +15,14 @@ export {
   spliceDescription,
   writeDescription,
   writePrBody,
+  writePrComment,
   type CountTreeOptions,
   type DescribeOptions,
   type Description,
   type DiffChangeOptions,
   type MeasureChangeOptions,
   type MeasuredChange,
+  type PrCommentWrite,
   type RepoOptions,
 } from './measure.ts'
 export {

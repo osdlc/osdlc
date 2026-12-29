@@ -161,7 +161,8 @@ function withoutValue(raw: Record<string, unknown>, path: readonly string[]): vo
 function apply(raw: Record<string, unknown>, changes: readonly ConfigChange[]): void {
   for (const c of changes) {
     if (c.value === undefined) withoutValue(raw, c.path)
-    else withValue(raw, c.path, c.value)
+    // A copy, or a later change inside it would reach the caller's value, and any tree that shares it.
+    else withValue(raw, c.path, structuredClone(c.value))
   }
 }
 

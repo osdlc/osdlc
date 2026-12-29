@@ -16,6 +16,7 @@ code-stats diff v1..v2             # exactly v1 to v2
 code-stats diff --worktree         # uncommitted work: HEAD against the files on disk
 code-stats diff main --worktree    # the branch's commits and its uncommitted work together
 code-stats diff 123 --write        # also put the table into the PR's description
+code-stats diff 123 --comment      # or keep it in one comment on the PR
 
 code-stats compare 123 456         # two pull requests
 code-stats compare v1..v2 v2..v3   # any two changes
@@ -247,3 +248,22 @@ the table goes under a `## Change statistics` heading. That is placed before any
 HTML-comment lines that other tools use as footers, or at the end. Everything else in the
 description stays exactly as it was. For a whole description, see
 [PR descriptions](./pr-descriptions.md).
+
+## Commenting on a pull request
+
+`--comment` keeps the table in one conversation comment on the PR instead, so the description
+stays the author's. The comment starts with `<!-- code-stats:comment -->`. A run edits the first
+comment that starts with it, posts one when there is none, and leaves it alone when it already
+holds the table, so a PR never collects a comment per run. With `--detail`, the comment holds the
+detailed table.
+
+The command prints the table as usual and says on stderr what it did, with the comment's URL:
+
+```text
+posted the statistics as a comment on PR #123: https://github.com/acme/app/pull/123#issuecomment-1
+```
+
+A table that would make the comment longer than 60,000 characters (GitHub takes 65,536) is cut at
+a line end, with a line saying how to print all of it. A comment that cannot be read or written,
+such as with a read-only token, fails the command like any `gh` failure. The library call is
+`writePrComment(pr, block, { cwd })`.

@@ -11,7 +11,9 @@ import {
   diffChange,
   measureChange,
   writePrBody,
+  writePrComment,
 } from '../src/measure.ts'
+import { STATS_COMMENT_MARKER, statsComment } from '../src/report/comment.ts'
 import { STATS_SECTION } from '../src/report/splice.ts'
 import { compareReportSchema, countReportSchema, diffReportSchema } from '../src/report/schema.ts'
 import { fakeRunner } from '@osdlc/command-seam/testing'
@@ -148,5 +150,50 @@ describe('writePrBody', () => {
     } catch (e) {
       expect((e as CodeStatsError).failure?.kind).toBe('not-authenticated')
     }
+  })
+})
+
+describe('writePrComment', () => {
+  const block = `${STATS_SECTION.start}\ntable\n${STATS_SECTION.end}`
+
+  test('posts one comment, then edits it, and leaves it when nothing changed', () => {
+    const { r } = sampleRepo()
+    const other = { id: 7, body: 'Looks good', html_url: 'https://x/7' }
+    const gh = prGh({ number: 4 }, [other])
+    const options = { cwd: r.dir, runners: { gh: gh.runner } }
+
+    const first = writePrComment(4, block, options)
+    expect(first.action).toBe('posted')
+    expect(first.url).toMatch(/#issuecomment-101$/)
+    expect(gh.comments[1]?.body).toBe(statsComment(block))
+    expect(gh.comments[1]?.body.startsWith(`${STATS_COMMENT_MARKER}\n## Change statistics\n`)).toBe(
+      true,
+    )
+
+    expect(writePrComment(4, block, options)).toEqual({ action: 'unchanged', url: first.url })
+    const changed = writePrComment(4, block.replace('table', 'new table'), options)
+    expect(changed).toEqual({ action: 'edited', url: first.url })
+    expect(gh.comments[1]?.body).toContain('new table')
+    expect(gh.writes).toEqual(['post', 'patch 101'])
+    expect(gh.comments[0]).toEqual(other)
+  })
+
+  test('a failed comment read or write is an error', () => {
+    const { r } = sampleRepo()
+    const down = fakeRunner(() => ({ exitCode: 1, stderr: 'HTTP 403: Resource not accessible' }))
+    expect(() => writePrComment(4, block, { cwd: r.dir, runners: { gh: down.runner } })).toThrow(
+      'could not read the comments of PR #4',
+    )
+  })
+})
+
+describe('statsComment', () => {
+  test('cuts a long table at a line end and says how to print it whole', () => {
+    const rows = Array.from({ length: 50 }, (_, i) => `| row ${i} | 1 |`).join('\n')
+    const body = statsComment(`${STATS_SECTION.start}\n${rows}\n${STATS_SECTION.end}`, 400)
+    expect(body.length).toBeLessThanOrEqual(400)
+    expect(body.startsWith(STATS_COMMENT_MARKER)).toBe(true)
+    expect(body).toMatch(/\| 1 \|\n\n_The table is cut to fit a comment\./)
+    expect(body).not.toContain(STATS_SECTION.end)
   })
 })

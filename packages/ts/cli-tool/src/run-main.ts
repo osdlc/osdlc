@@ -87,10 +87,11 @@ export interface RunMainOptions {
 /**
  * What {@link RunMainOptions.devlink} takes: answer `dev`, or hand the run to
  * another checkout, and return its exit code; null runs this process's `main`.
+ * Either may come as a promise, which `runMain` waits for.
  * A plain function is one.
  */
 export interface DevlinkHook {
-  (argv: readonly string[], ctx: CliContext): number | null
+  (argv: readonly string[], ctx: CliContext): number | null | Promise<number | null>
   /**
    * After the hook returned null: where this process runs from and which
    * layer chose it, for `--where`. Null or absent leaves the `chosen by` line
@@ -173,7 +174,7 @@ export async function runMain(main: MainFn, options: RunMainOptions): Promise<vo
   if (options.devlink !== undefined) {
     let code: number | null
     try {
-      code = options.devlink(argv, ctx)
+      code = await options.devlink(argv, ctx)
     } catch (err) {
       code = reportThrown(err, ctx, options.name)
     }
