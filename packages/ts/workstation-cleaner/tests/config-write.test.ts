@@ -123,6 +123,20 @@ describe('the edges of a write', () => {
 })
 
 describe('removing a key', () => {
+  test('set earlier in the same call writes what was checked, and leaves the value given as it was', () => {
+    const { file } = folder('{}')
+    const value = { a: 1 }
+    const ghost = ['plugins', 'ghost']
+    change(
+      file,
+      { path: ghost, value },
+      { path: [...ghost, 'b'], value: { c: 1 } },
+      { path: [...ghost, 'b', 'c'] },
+    )
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ plugins: { ghost: { a: 1 } } })
+    expect(value).toEqual({ a: 1 })
+  })
+
   test('takes the objects it leaves empty with it, and no other', () => {
     const { file } = folder('{ "plugins": { "cargo": { "idleHours": 1 }, "node": {} } }')
     change(file, { path: ['plugins', 'cargo', 'idleHours'] })

@@ -95,5 +95,5 @@ export { installDir } from '../where.ts'
 export { devlinkHook } from './hook.ts'
 export type { DevlinkHookOptions } from './hook.ts'
 
-export { processIo, runDevCli, usage } from './cli.ts'
+export { processIo, runDevCli } from './cli.ts'
 export type { CliIo, RunOptions } from './cli.ts'

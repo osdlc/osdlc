@@ -30,6 +30,7 @@ import { reportOfFiles, type DiffContent, type DiffOptions } from './report/diff
 import { emptyPathsNote } from './report/notes.ts'
 import type { CompareReport, CountReport, DiffReport } from './report/schema.ts'
 import { renderDiff } from './report/render.ts'
+import { STATS_COMMENT_MARKER, statsComment } from './report/comment.ts'
 import { spliceSection, STATS_SECTION } from './report/splice.ts'
 import type { Change, ChangeSpec, FileContent, LinguistAttributes } from './types.ts'
 
@@ -306,6 +307,51 @@ export function writePrBody(
   options: Pick<RepoOptions, 'cwd' | 'runners'>,
 ): boolean {
   return editPrBody(pr, (body) => spliceSection(body, block, STATS_SECTION), options)
+}
+
+/** What {@link writePrComment} did, and the comment's URL. */
+export interface PrCommentWrite {
+  action: 'posted' | 'edited' | 'unchanged'
+  url: string
+}
+
+/**
+ * Keeps the statistics `block` in one conversation comment on PR `pr`, built
+ * by {@link statsComment}: edits the first comment that starts with
+ * {@link STATS_COMMENT_MARKER}, else posts one. A comment that already holds
+ * the block is left alone.
+ */
+export function writePrComment(
+  pr: number,
+  block: string,
+  options: Pick<RepoOptions, 'cwd' | 'runners'>,
+): PrCommentWrite {
+  const repo = openRepo(options.cwd, options.runners)
+  const body = statsComment(block)
+  const listed = repo.gh.api(`repos/{owner}/{repo}/issues/${pr}/comments`, { paginate: true })
+  if (!listed.ok || !Array.isArray(listed.body)) {
+    const why = listed.message ?? listed.error ?? (listed.stderr || 'gh api failed')
+    throw new CodeStatsError(`could not read the comments of PR #${pr}: ${why}`)
+  }
+  const ours = (listed.body as { id?: unknown; body?: unknown; html_url?: unknown }[]).find(
+    (c) => typeof c.body === 'string' && c.body.startsWith(STATS_COMMENT_MARKER),
+  )
+  if (ours === undefined) {
+    const url = guardCommand(
+      `could not comment on PR #${pr}`,
+      () => repo.gh.prComment(pr, body),
+      'gh',
+    )
+    return { action: 'posted', url }
+  }
+  const url = typeof ours.html_url === 'string' ? ours.html_url : ''
+  if (ours.body === body) return { action: 'unchanged', url }
+  guardCommand(
+    `could not edit the comment on PR #${pr}`,
+    () => repo.gh.issueCommentEdit(String(ours.id), body),
+    'gh',
+  )
+  return { action: 'edited', url }
 }
 
 /** A PR description: the data it was built from and the Markdown rendered from it. */

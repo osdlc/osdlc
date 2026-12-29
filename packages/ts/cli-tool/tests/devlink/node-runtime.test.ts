@@ -380,7 +380,7 @@ describe('dev link and dev use check the entry', () => {
     expect(readHistory(NSPEC, { dirs: sb.dirs })).toHaveLength(1)
   })
 
-  test('the dev CLI prints the refusal and exits 1', () => {
+  test('the dev CLI prints the refusal and exits 1', async () => {
     const a = seedCheckout(join(sb.root, 'a'))
     const io: CliIo & { err: string } = {
       err: '',
@@ -390,7 +390,7 @@ describe('dev link and dev use check the entry', () => {
       },
     }
     const node = nodeOf('v22.17.0')
-    expect(runDevCli(NSPEC, ['link', a], { ...opts({ node }), io })).toBe(1)
+    expect(await runDevCli(NSPEC, ['link', a], { ...opts({ node }), io })).toBe(1)
     expect(io.err).toBe(
       `tooly dev: cannot run ${a}: src/cli.ts is TypeScript, which node runs only from 22.18 on; ${node} is v22.17.0. ` +
         "Install Node 22.18 or later, or point the spec's entry at a built .js file.\n",
