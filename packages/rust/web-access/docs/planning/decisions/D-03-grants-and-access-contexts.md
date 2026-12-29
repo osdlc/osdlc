@@ -15,9 +15,11 @@ created: 2026-11-07
   anything, `full` may do what the context allows, and `admin` is for what
   hands a peer a shell on the host. They rank in that order. A loopback peer
   under `GuardPolicy::loopback_open` gets `full`.
-- The admin token exists only while `WebAccessConfig::admin` is on. While it
-  is off the guard does not hold it and no admin link is published. Turning
-  admin off deletes the file, so turning it on again mints a new token.
+- Nothing has the admin grant while `WebAccessConfig::admin` is off. The admin
+  token exists only while `WebAccessConfig::admin_link` is on too
+  ([D-07](D-07-paired-devices.md)). While either is off the guard does not hold
+  it and no admin link is published. Turning one off deletes the file, so
+  turning it on again mints a new token.
 - The context comes from the peer address: loopback (IPv4-mapped included) is
   `webLocal`, anything else `webRemote`. `desktop` is for an app's own
   in-process calls; HTTP never produces it.

@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-28
+
+### Added
+
+- bbfa0d6: `update --jobs <n>` and `pr_update.jobs` update several repositories at once, and a host's event loop stays free while PRs are updated. `UpdateEnv.gitAsync` runs each PR's git steps asynchronously, and `runVerb`, a generator's `run` and, for `runUpdate`, `locate` may return a promise.
+
+  **Breaking:** `RunVerb` and `Generator.run` now return a result or a promise of one, and `standalonePorts().runVerb` returns a promise. Code that calls them itself must await the result; code that supplies them needs no change. `UpdateEnv` no longer extends `SurveyEnv`, because its `locate` may return a promise: type an environment passed to both `runSurvey` and `runUpdate` as `UpdateEnv & SurveyEnv`. `PrUpdateConfig` has a new required key, `jobs`: build the config with the schema, which defaults it to 1. After a signal kills a repair agent, `update` now exits once it has cleaned up, or after 5 seconds, not always after half a second.
+
+### Changed
+
+- a6beb84: The JSON output of `update --apply`, and its `--report` file, now say what the pruning at the end of the run removed, left and could not remove, under `pruned`; it was only in the notes. `mirror prune --dry-run` now lists a locked worktree as one it cannot remove, as the real prune does. A locked run worktree whose folder is gone is reported by itself, not as a failure of its clone.
+- 9778f66: Two new ways for a repair agent to handle a rebase that stops on conflicts, so they can be compared with today's new session at each stop. `repair.session: resume` keeps one agent session for a PR and resumes it at each later stop. `on_rebase_conflict: handoff` gives the rest of the rebase to one session, which runs git itself; the result is pushed only when every commit is still there, in order, with its author and message, and only commits that conflicted were changed. Each `repaired` entry for a rebase stop now has `mode`, `stops` and, for a kept session, `session`. Nothing changes without the new settings.
+- fce5634: `update` over a whole repository now updates each stack in one run, parent first, without `--restack`. A run that names PRs with `--pr` or `--branch` still updates only those; `--restack` or `pr_update.restack: true` adds their stack ancestors, as before. `--no-restack` or `pr_update.restack: false` keeps one level per run. `pr_update.restack` has no default value any more: a host that reads it gets `undefined` when it is not set.
+- acff9e3: On Windows, pr-update now checks who owns a folder and who can write to it before it works in it or deletes from it, as it does on macOS and Linux. It reads the folder's access list with the Windows PowerShell that ships with Windows. A clone directory, managed clone, found checkout or worktree folder that another account can write to is refused, and the message names the account and the `icacls` commands that take the access away. The default folders under your user profile pass. A checkout or clone directory made at the top of a drive, such as `C:\src`, is usually open to every signed-in user, so it is now refused until you run those commands.
+- Updated dependencies:
+  - @osdlc/agent-call@0.20.0
+  - @osdlc/agent-seat@0.18.0
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/code-host@0.11.3
+  - @osdlc/ecosystem@0.2.3
+  - @osdlc/ref-lease@0.4.5
+  - @osdlc/trust-repo@0.6.5
+
+### Fixed
+
+- 3c7d5ea: a `repair` on a PR that touches a submodule no longer ends the run with `EISDIR`.
+
+  - A conflict in a submodule is never given to `repair`, even beside other conflicts, nor to a resolver, `lockfile_install` or generator whose paths cover it. Such a rule used to push the PR's own commit without a word. The PR is reported as a `conflict` that names the two commits and says it has to be settled by hand. Its branch stays as it was, and the run goes on with the next PR. With `on_rebase_conflict: handoff`, the session is told to leave the rebase at a later stop that has one.
+  - A PR whose base moved a submodule with no conflict can be repaired, and keeps the commit the base picked.
+  - A repair that changes the commit a submodule is at, or adds a repository to the worktree, is rejected, and nothing is pushed. It may check a submodule out at its pinned commit. The prompt of the built-in agents says so.
+  - A submodule that the base removed, or replaced with a folder, is no longer committed to the PR again when a conflict beside it is resolved.
+  - A submodule that will not check out ends the PR before `repair` is called, not after it.
+  - With `submodules: off`, a submodule checkout that a repair or a `verify` verb left behind no longer moves the pointer the update commits.
+
 ## [0.21.10] - 2026-12-26
 
 ### Changed

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-28
+
+### Changed
+
+- a5ff087: `defineStoryConfig` serves a Storybook folder whose path holds a `$` or a backtick. The shell used to expand it.
+
 ## [0.6.0] - 2026-12-25
 
 ### Changed

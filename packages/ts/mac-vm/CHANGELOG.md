@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/ecosystem@0.2.3
+
 ## [0.1.1] - 2026-12-25
 
 ### Changed

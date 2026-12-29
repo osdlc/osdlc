@@ -4716,7 +4716,7 @@ dependencies = [
 
 [[package]]
 name = "terminal-host"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -5513,10 +5513,11 @@ dependencies = [
 
 [[package]]
 name = "web-access"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "form_urlencoded",
  "futures-util",
  "getrandom 0.3.4",
  "hyper",

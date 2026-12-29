@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
+### Changed
+
+- a844c1a: `listHarnessProcessesAsync` gives the listing of `listHarnessProcesses` without blocking the event loop while `ps` or `lsof` runs, for a program that lists on a timer. It takes a `signal` that stops the reads. The call then resolves to no processes with `complete: false`, and never rejects. Asking the `hosts` still blocks, since a host's `list` is synchronous.
+- 0e2ed1e: New sub-paths `@osdlc/agent-seat/cmux`, `/herdr`, `/otty`, `/tmux`, `/wezterm` and `/window` hold each host's argv builders and reply parsers, as `/orca` and `/herdr-app` already do. They import neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that only borrows them loads faster. The package root exports what it did.
+- 622c52d: A new `progress` part, `progress(query, { fraction, label })`, shows how far a session has come. On `cmux` it is the bar on the workspace's row in the sidebar (`cmux set-progress`, built by `cmuxSetProgressArgv`). It returns `false` instead of throwing when cmux refuses. No other host has the part.
+
+  **Breaking:** `HostParts` has a new required member, `progress`. Code that builds a whole `HostParts` value itself must add it. A host of your own needs no change, since its parts are optional.
+- 25602da: A launch takes a `name`: a readable name for the session, fixed for its life. The `tmux` host names the tmux session after it, with characters tmux does not allow turned into `-`, and adds `-2`, `-3` and so on when the name is taken. Later calls find the session by its `sessionId`, which the host stores on the tmux session. The other hosts ignore `name`. A launch without one gets the same tmux name as before. On `tmux`, a launch now throws when its `sessionId` already has an open session under any name, except a waiting launch that has a `runId` and no `name`.
+
+  A new `retitle` part, `retitle(query, title)`, changes the title a host shows after the launch: the window's name on `tmux`, the tab's on `orca`. The argv builders behind it are `tmuxRenameWindowArgv` and `orcaRenameArgv`.
+
+  **Breaking:** `HostParts` has a new required member, `retitle`. Code that builds a whole `HostParts` value itself must add it. A host of your own needs no change, since its parts are optional.
+- 6b99be4: The `window` host can wait: with `wait` on the request, the launch holds until the command in the new window ends and returns its exit code, also when the person closes the window. At `timeoutMs` the command and what it started are stopped, `onDeadline` is called, and the launch returns `WAIT_TIMEOUT_EXIT`. When it cannot stop them, the launch throws: with a process table that cannot be read the command runs on, and with a process of another user (`sudo`) that process does. It works with any opener whose window runs a POSIX shell on this machine. `hostCanWait('window')` is now true. Before this the host ignored `wait` and returned at once, so a caller that passes one now blocks.
+- b9b41db: Grok Build is a known harness, with the id `grok`. `detect()` returns a report for it, so a catalogue has seven, `harnessId` takes `grok-build`, and `listHarnessProcesses` lists its sessions. An exhaustive `switch` over `BuiltinHarnessId` needs a case for it.
+
+  Cursor's CLI and Grok Build can both be installed as `agent`. `harnessOfProgram` and `harnessOfProgramAsync` say which one the program at a path is, and `isSharedCommand` says that a name is shared like that. They run the program, as `<path> --help`. The process listings do that only with the new `allowExec` option, and otherwise leave out a process called `agent` that does not name Cursor's folder.
+- 6410bff: Fixed:
+
+  - With the process's own folder removed, `find`, `capture`, `send` and `close` no longer throw on the `herdr`, `cmux`, `jetbrains` and `vscode` hosts when the query's `cwd` is relative or empty. Such a `cwd` names no folder, so it matches none of the absolute ones the apps report.
+  - When the runner throws while `tmux` or `orca` is asked for the session, `focusResult` and `canFocus` answer `host-unavailable`, as on the other hosts. They answered `failed`.
+- Updated dependencies:
+  - @osdlc/agent-call@0.20.0
+  - @osdlc/detect-harness@0.10.0
+
 ## [0.17.0] - 2026-12-26
 
 ### Changed

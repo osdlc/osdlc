@@ -11,13 +11,13 @@ the app one settings shape (on or off, which interfaces, which port), a random
 token that travels in a share link, and a guard that checks every request
 before the app's own handlers see it.
 
-- **Config.** `WebAccessConfig { enabled, listen, port, admin }`, serde
-  camelCase, off and on loopback by default.
+- **Config.** `WebAccessConfig { enabled, listen, port, admin, admin_link }`,
+  serde camelCase, off and on loopback by default.
 - **Tokens.** A `Token` type that holds only a well-formed token: at least 32
   characters of `A-Z a-z 0-9 - _`. A minted token is 32 random bytes in
   base64url. Tokens are kept in a directory you choose (file mode 0600 on
   Unix). There is a full token, a view-only token, and an admin token that
-  exists only while admin access is on.
+  exists only while the admin link is turned on.
 - **Guard.** An axum middleware: `Host` allowlist, `Origin` check, path
   normalisation, token from a cookie, a header or a share link, and a grant
   (`read`, `full` or `admin`) and an access context (local or remote) on every
@@ -30,6 +30,8 @@ before the app's own handlers see it.
 - **Sharing runtime.** `SharingRuntime` applies a stored config, rotates
   tokens and reports a status for a settings page. It restarts the server
   only when the listen setting or port changes.
+- **Pairing.** A device types a one-time code and gets a token of its own, which
+  you can revoke without signing the others out.
 
 ## Who it is for
 
@@ -96,6 +98,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         listen: Listen::Loopback, // or Listen::AllInterfaces to share on the network
         port: 0,                  // 0 asks the OS for a free port
         admin: false,
+        admin_link: false,
     };
     // Or token::load_or_mint(dir) to keep the token across restarts.
     let secret = Token::mint()?;
@@ -152,7 +155,8 @@ Every request, whatever its method, passes these checks in order:
    its own `web_access_admin_<port>` cookie, so opening a full or read link
    does not replace it.
 6. Otherwise the `web_access_<port>` cookie, the `web_access_admin_<port>`
-   cookie or the `x-web-access-token` header must hold one of the tokens, else
+   cookie, the `web_access_device_<port>` cookie of a
+   [paired device](#paired-devices) or the `x-web-access-token` header must hold one of the tokens, else
    401. If they hold different tokens, the highest grant wins. An address that
    keeps presenting wrong tokens gets 429 instead (see
    [Wrong tokens](#wrong-tokens)).
@@ -184,22 +188,58 @@ A request that passes carries its `AccessContext` (`webLocal` or `webRemote`)
 and its `Grant` in the request extensions. Both are axum extractors, and both
 fail closed: with no guard in front, a handler sees `webRemote` and `read`.
 
+Under `SharingRuntime`, the guard answers `/web-access/pair` itself after check
+3, so your router never sees that path. A browser that opens any other page
+without a valid token gets the same pairing page with its 401 or 429. A script
+gets the text.
+
 Every response carries `Referrer-Policy: no-referrer` and
-`X-Content-Type-Options: nosniff`. Wrong tokens, bad `Host` headers and foreign
-origins, and an admin link refused off a public name, can be reported to a
+`X-Content-Type-Options: nosniff`. Wrong tokens and pairing codes, bad `Host` headers and foreign
+origins, and an admin link or code refused off a public name, can be reported to a
 callback (`GuardState::with_on_denied`), at most 30 a minute.
 
 ## Paired devices
 
 Share links hand every device the same token. With `SharingRuntime`, a device
-can have a token of its own, so you can cut off one and leave the rest:
+can have a token of its own, so you can cut off one and leave the rest. Your
+settings page opens a one-time code, and the person types it on the device:
+
+```rust
+use web_access::{Grant, RuntimeError, SharingRuntime};
+
+async fn pair_by_code(runtime: &SharingRuntime) -> Result<(), RuntimeError> {
+    let pairing = runtime.open_pairing(Grant::Full).await?;
+    println!("On the device, open {} and type {}", pairing.urls[0], pairing.code);
+
+    // Later: `pairing()` is `None` once the code was used or ran out.
+    if runtime.pairing().is_none() {
+        println!("{} devices", runtime.devices()?.len());
+    }
+    Ok(())
+}
+```
+
+- The code has eight characters, such as `K7QM-4XWP`. It works once, for five
+  minutes, and five wrong codes from all addresses together cancel it. There is
+  one open code at a time, and it ends with the server.
+- The device gets a cookie, `web_access_device_<port>`, that lasts 400 days and
+  is renewed whenever it opens a page. It stays signed in until you revoke it.
+- The device names itself, so escape `Device::name` where you show it.
+- The URL does not hold the code, so you can show it as a QR code.
+- A person needs the code only once per device. Opening a page without being
+  signed in shows the form too.
+- Without [HTTPS](#https), someone who can read the network traffic can read
+  the code and the cookie.
+
+For a device that cannot show a page, such as a script on another machine, pair
+it yourself:
 
 ```rust
 use web_access::{Grant, RuntimeError, SharingRuntime};
 
 async fn pair_then_revoke(runtime: &SharingRuntime) -> Result<(), RuntimeError> {
-    let (device, token) = runtime.pair_device("iPad", Grant::Full).await?;
-    // Hand `token` to the device in a cookie or a header. It is not shown again.
+    let (device, token) = runtime.pair_device("backup script", Grant::Full).await?;
+    // Hand `token` to the device for its header. It is not shown again.
     let _ = token;
 
     for d in runtime.devices()? {
@@ -221,8 +261,23 @@ async fn pair_then_revoke(runtime: &SharingRuntime) -> Result<(), RuntimeError> 
 - A damaged file is an error that names it, and the server does not start.
   Delete the file to forget every device.
 
-The crate has no pairing page or pairing code yet: your app decides how a
-device asks to be paired.
+## The admin link
+
+`WebAccessConfig::admin` allows the `admin` grant at all. A device gets it by
+pairing: `open_pairing(Grant::Admin)`.
+
+`WebAccessConfig::admin_link` adds an admin share link, for an app whose user
+wants one link that always works. It is off by default, also for a config stored
+before 0.8. Pairing is the safer way in, so when your settings page lets a
+person turn the link on, warn them:
+
+- Everyone who sees the link has admin access, which usually means a shell on
+  this machine. A link can leak through a chat, the browser history or a photo.
+- It works until it is rotated or turned off, and one device cannot be cut off
+  alone.
+
+Turning the link off deletes its token, so an old link never works again.
+Devices paired with the `admin` grant stay paired.
 
 ## Wrong tokens
 
@@ -237,6 +292,7 @@ minutes, and an hour without a wrong token clears the count.
   address, for example behind a proxy, so one device's failures must not lock
   out another. This is safe because a token is too long to guess.
 - A request with no token is a plain 401 and is not counted.
+- A wrong pairing code counts as a wrong token. The right one always works.
 - Wrong tokens refused with 429 are not reported to `on_denied`, so one address
   cannot use up the 30 reports a minute.
 
@@ -247,9 +303,10 @@ There is nothing to turn on, and no setting for the numbers.
 - `read` may look but not change anything; `full` may do what the context
   allows; `admin` is for what hands a peer a shell on the host. They rank in
   that order.
-- The admin token exists only while `WebAccessConfig::admin` is on. While it is
-  off, the guard does not hold it, so presenting it grants nothing, and turning
-  admin off deletes the file.
+- Nothing has the `admin` grant while `WebAccessConfig::admin` is off, and the
+  admin token exists only while [`admin_link`](#the-admin-link) is on too. While
+  either is off, the guard does not hold it, so presenting it grants nothing,
+  and the file is deleted.
 - `AccessContext::Desktop` is for your own app's in-process calls (IPC). HTTP
   never produces it.
 - What each grant may do in each context is your app's choice: write a
@@ -324,20 +381,22 @@ these in `ServeOptions`, or on a `GuardState` you build yourself:
   token gives `admin` only on a public name and `full` anywhere else. It
   needs at least one public name. Its link is refused off a public name and
   sets no cookie, and the admin share links are `https://<name>/?token=...`
-  (`ServerHandle::public_share_urls_for`). This stops an admin link opened on
+  (`ServerHandle::public_share_urls_for`). An admin pairing code typed off a
+  public name is refused and cancelled. This stops an admin link opened on
   a private address from carrying a shell credential over plain HTTP. The
   `Host` header is the client's, so this is not proof of how a request
   arrived. The token is the control.
 - `cookie_max_age` (`GuardState::with_cookie_max_age`): a lifetime for the
   share cookie, so it outlives the browser session. The default is a session
-  cookie. The admin cookie is always a session cookie.
+  cookie. The admin link's cookie is always a session cookie. A paired
+  device's cookie lasts 400 days whatever this is.
 
 ## Security notes
 
 - Without [HTTPS](#https) the token travels in clear text. Use the crate that
   way only on networks you trust.
-- Browsers do not keep cookies apart by port. The `web_access_<port>` cookie
-  goes to every server on the same host name or address, so another server
+- Browsers do not keep cookies apart by port. A `web_access_<port>` cookie, a
+  paired device's included, goes to every server on the same host name or address, so another server
   there can read the token. The port in the name only keeps two servers from
   overwriting each other's cookie. Do not run untrusted servers on the same
   address as a shared app, above all with admin access on.
@@ -368,7 +427,7 @@ described above.
 This is a 0.x crate. Breaking changes are possible between minor versions and
 are listed in the [changelog](CHANGELOG.md).
 
-Every public item is stable within the 0.7 line, except these, which are
+Every public item is stable within the 0.8 line, except these, which are
 experimental and may change in a patch release:
 
 - `Device`
@@ -376,6 +435,11 @@ experimental and may change in a patch release:
 - `SharingRuntime::pair_device`
 - `SharingRuntime::revoke_device`
 - `SharingRuntime::devices`
+- `SharingRuntime::open_pairing`
+- `SharingRuntime::pairing`
+- `SharingRuntime::close_pairing`
+- `PairingCode`
+- `PAIR_PATH`
 - `Tls`
 - `TlsError`
 - `ServeOptions::tls`

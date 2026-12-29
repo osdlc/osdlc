@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/typed-gh@0.23.0
+
+### Fixed
+
+- eb4286e: `getPr` reads a pull request's activity and its failing checks' annotations from the host the pull request is on. They went to gh's default host, the wrong one for a GitHub Enterprise repository.
+
 ## [0.11.2] - 2026-12-23
 
 ### Changed
