@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-28
+
+### Changed
+
+- b03fd22: `fetchRef` and `fetchNamespace` retry a fetch that fails because another process has the file of the same object open. On Windows two fetches of one commit into one repository could collide there, and one failed with `unable to write file .git/objects/…: Permission denied`.
+
 ## [0.4.4] - 2026-12-25
 
 ### Changed

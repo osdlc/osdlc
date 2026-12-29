@@ -4,6 +4,12 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- 87fc65b: `EntityDetails` and `EntityOverview` take a `theme` prop, `'light'` (the default) or `'dark'`, that sets the colours of their treemap. Without the `--d-viz-*` tokens, the treemap was always light, on a dark page too.
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

@@ -15,6 +15,7 @@ mod devices;
 pub mod guard;
 mod interfaces;
 mod origin;
+mod pairing;
 pub mod permissions;
 mod response;
 pub mod runtime;
@@ -33,6 +34,7 @@ pub use guard::{
 };
 pub use interfaces::{InterfaceAddr, interfaces};
 pub use origin::{is_local_authority, is_local_origin};
+pub use pairing::{PAIR_PATH, PairingCode};
 pub use permissions::{HostPolicy, RouteRule, host_policy_layer};
 pub use runtime::{ConfigStore, RuntimeError, ShareUrls, SharingRuntime, WebAccessStatus};
 pub use serve::{ServeError, ServeOptions, ServerHandle, serve, serve_opts, share_url};
