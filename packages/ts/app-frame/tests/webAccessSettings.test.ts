@@ -11,7 +11,14 @@ import { createApp, defineComponent, h, type App } from 'vue'
 import WebAccessSettings from '../app/components/WebAccessSettings.vue'
 import { provideAccess, resetAccess } from '../app/composables/useAccess'
 import type { AccessState, Permission } from '../app/utils/access'
-import type { WebAccessClient, WebAccessConfig, WebAccessStatus } from '../app/utils/web-access'
+import type {
+  WebAccessClient,
+  WebAccessConfig,
+  WebAccessDevice,
+  WebAccessPairing,
+  WebAccessPairingCode,
+  WebAccessStatus,
+} from '../app/utils/web-access'
 
 // The Nuxt UI / design-system components reach the SFC by auto-import; mount
 // native stand-ins that keep the props the section sets. The real components'
@@ -936,5 +943,221 @@ describe('settings changed in another window', () => {
     answer(status())
     await settle()
     expect(checked(el, 'wa-toggle')).toBe(true)
+  })
+})
+
+describe('the admin link', () => {
+  const ON = { enabled: true, running: true, admin: true }
+
+  test('turning it on sends nothing until the warning is confirmed', async () => {
+    const { client, calls } = fakeClient(status({ ...ON, adminLink: false }))
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-links="admin"]')).toBeNull()
+    set(el, 'wa-admin-link-toggle', true)
+    await settle()
+    expect(calls).toEqual([])
+    const warning = q(el, 'wa-admin-link-confirm').textContent
+    expect(warning).toContain('run any command on this computer')
+    expect(warning).toContain('cannot cut off one device alone')
+
+    q(el, 'wa-admin-link-on').click()
+    await settle()
+    expect(calls).toEqual([
+      { enabled: true, listen: 'loopback', port: 7421, admin: true, adminLink: true },
+    ])
+    expect(q(el, 'wa-admin-link-confirm')).toBeNull()
+    expect(q(el, 'wa-admin-warning')).not.toBeNull()
+  })
+
+  test('keeping it off closes the warning and sends nothing', async () => {
+    const { client, calls } = fakeClient(status({ ...ON, adminLink: false }))
+    const el = await mount(client)
+    set(el, 'wa-admin-link-toggle', true)
+    await settle()
+    q(el, 'wa-admin-link-cancel').click()
+    await settle()
+    expect(q(el, 'wa-admin-link-confirm')).toBeNull()
+    expect((q(el, 'wa-admin-link-toggle') as HTMLInputElement).checked).toBe(false)
+    set(el, 'wa-toggle', false)
+    await settle()
+    expect(calls).toEqual([
+      { enabled: false, listen: 'loopback', port: 7421, admin: true, adminLink: false },
+    ])
+  })
+
+  test('turning it off needs no confirmation, nor a valid port', async () => {
+    const { client, calls } = fakeClient(status({ ...ON, adminLink: true }))
+    const el = await mount(client)
+    const port = q(el, 'wa-port') as HTMLInputElement
+    port.value = '99999'
+    port.dispatchEvent(new Event('input'))
+    await settle()
+    set(el, 'wa-admin-link-toggle', false)
+    await settle()
+    expect(calls).toEqual([
+      { enabled: true, listen: 'loopback', port: 7421, admin: true, adminLink: false },
+    ])
+  })
+
+  test('turning admin access off turns the link off with it', async () => {
+    const { client, calls } = fakeClient(status({ ...ON, adminLink: true }))
+    const el = await mount(client)
+    set(el, 'wa-admin-toggle', false)
+    await settle()
+    expect(calls).toMatchObject([{ admin: false, adminLink: false }])
+    set(el, 'wa-admin-toggle', true)
+    await settle()
+    expect(calls[1]).toMatchObject({ admin: true, adminLink: false })
+  })
+
+  test('a host without the setting shows no switch for it', async () => {
+    const el = await mount(fakeClient(status(ON)).client)
+    expect(q(el, 'wa-admin-link-toggle')).toBeNull()
+    expect(el.querySelector('[data-wa-links="admin"]')).not.toBeNull()
+  })
+})
+
+describe('pairing devices', () => {
+  const PAIR = 'http://192.168.1.5:7421/web-access/pair'
+  const PHONE: WebAccessDevice = {
+    id: 'p1',
+    name: '<b>Phone</b>',
+    grant: 'full',
+    pairedAt: 1_700_000_000,
+    lastSeen: null,
+  }
+
+  function pairingClient(over: Partial<WebAccessStatus> = {}, devices: WebAccessDevice[] = []) {
+    const { client } = fakeClient(status({ enabled: true, running: true, ...over }))
+    const state = { code: null as WebAccessPairingCode | null, devices }
+    const pairing = {
+      open: vi.fn<WebAccessPairing['open']>(async (grant) => {
+        state.code = {
+          code: 'ABCD-2345',
+          grant,
+          expiresAt: Math.floor(Date.now() / 1000) + 300,
+          urls: [PAIR],
+        }
+        return state.code
+      }),
+      current: vi.fn(async () => state.code),
+      close: vi.fn(async () => {
+        state.code = null
+      }),
+      devices: vi.fn(async () => state.devices),
+      revoke: vi.fn(async (id: string) => {
+        state.devices = state.devices.filter((d) => d.id !== id)
+        return true
+      }),
+    }
+    client.pairing = pairing
+    return { client, pairing, state }
+  }
+  const text = (el: HTMLElement, sel: string) => el.querySelector(sel)?.textContent ?? ''
+
+  test('shows the code, its time left and the address with a QR', async () => {
+    const { client, pairing } = pairingClient()
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    expect(pairing.open).toHaveBeenCalledExactlyOnceWith('full')
+    expect(text(el, '[data-wa-code]').trim()).toBe('ABCD-2345')
+    expect(text(el, '[data-wa-code-left]')).toMatch(/5:00|4:5\d/)
+    expect(el.querySelector('[data-wa-pairing] [data-wa-qr] svg')).not.toBeNull()
+
+    q(el, 'wa-pair-cancel').click()
+    await settle()
+    expect(pairing.close).toHaveBeenCalledOnce()
+    expect(q(el, 'wa-pair-code')).toBeNull()
+  })
+
+  test('says when a device used the code, and lists it by its name as text', async () => {
+    const { client, state } = pairingClient()
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    state.code = null
+    state.devices = [PHONE]
+    await vi.waitFor(() => expect(text(el, '[data-wa-pair-notice]')).toContain('Paired'), 5000)
+    expect(q(el, 'wa-pair-code')).toBeNull()
+    expect(text(el, '[data-wa-device]')).toContain('<b>Phone</b>')
+    expect(el.querySelector('[data-wa-device] b')).toBeNull()
+  })
+
+  test('says when the code ran out', async () => {
+    const { client, pairing, state } = pairingClient()
+    pairing.open.mockImplementationOnce(async (grant) => ({
+      code: 'ABCD-2345',
+      grant,
+      expiresAt: Math.floor(Date.now() / 1000),
+      urls: [PAIR],
+    }))
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    expect(state.code).toBeNull()
+    await vi.waitFor(() => expect(text(el, '[data-wa-pair-notice]')).toContain('ran out'), 5000)
+    expect(q(el, 'wa-pair-code')).toBeNull()
+  })
+
+  test('revokes one device', async () => {
+    const { client, pairing } = pairingClient({}, [PHONE, { ...PHONE, id: 'p2', name: '' }])
+    const el = await mount(client)
+    q(el, 'wa-revoke-p1').click()
+    await settle()
+    expect(pairing.revoke).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(el.querySelectorAll('[data-wa-device]')).toHaveLength(1)
+    expect(text(el, '[data-wa-device]')).toContain('Unnamed device')
+  })
+
+  test('a failed revoke says so and keeps the device', async () => {
+    const { client, pairing } = pairingClient({}, [PHONE])
+    pairing.revoke.mockRejectedValueOnce(new Error('disk full'))
+    const el = await mount(client)
+    q(el, 'wa-revoke-p1').click()
+    await settle()
+    expect(text(el, '[data-wa-pair-error]')).toContain('disk full')
+    expect(el.querySelectorAll('[data-wa-device]')).toHaveLength(1)
+  })
+
+  test('offers the admin grant only while admin access is on', async () => {
+    const options = (el: HTMLElement) =>
+      [...q(el, 'wa-pair-grant').querySelectorAll('option')].map((o) => o.value)
+    expect(options(await mount(pairingClient().client))).toEqual(['read', 'full'])
+    app?.unmount()
+    host?.remove()
+    expect(options(await mount(pairingClient({ admin: true }).client))).toContain('admin')
+  })
+
+  test('cannot pair while the server is off', async () => {
+    const el = await mount(pairingClient({ enabled: false, running: false }).client)
+    expect((q(el, 'wa-pair') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test('leaving the settings cancels the open code', async () => {
+    const { client, pairing } = pairingClient()
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    app?.unmount()
+    app = null
+    expect(pairing.close).toHaveBeenCalledOnce()
+  })
+
+  test('is absent without manageSharing, on a read-only client and on an older host', async () => {
+    const readOnly = pairingClient({}, [PHONE])
+    readOnly.client.readOnly = true
+    const old = fakeClient(status({ enabled: true, running: true })).client
+    for (const client of [readOnly.client, old]) {
+      const el = await mount(client)
+      expect(el.querySelector('[data-wa-pairing]')).toBeNull()
+      app?.unmount()
+      host?.remove()
+    }
+    allow('write')
+    const { client, pairing } = pairingClient({}, [PHONE])
+    const el = await mount(client)
+    expect(el.querySelector('[data-wa-pairing]')).toBeNull()
+    expect(pairing.devices).not.toHaveBeenCalled()
   })
 })
