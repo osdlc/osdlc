@@ -94,18 +94,21 @@ describe('way dev', () => {
   )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
-  test.skipIf(WINDOWS)('status --json keeps a linked path exact and terminal-safe', async () => {
-    const checkout = join(tmp, 'co\u001b]0;x\u0007\u202e\u009b')
-    mkdirSync(join(checkout, 'src'), { recursive: true })
-    writeFileSync(join(checkout, 'src', 'cli.ts'), '')
-    writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: '@osdlc/wayfinder' }))
-    expect((await run(['dev', 'link', checkout], { HOME: home })).code).toBe(0)
-    const r = await run(['dev', 'status', '--json'], { HOME: home })
-    expect(r.code).toBe(0)
-    expect(r.out).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/)
-    const s = JSON.parse(r.out) as { selection: { checkout: string } }
-    expect(s.selection.checkout).toBe(checkout)
-  })
+  test.skipIf(WINDOWS).each([[['--json']], [['--output', 'json']], [['--output=json']]])(
+    'status %j keeps a linked path exact and terminal-safe',
+    async (json) => {
+      const checkout = join(tmp, 'co\u001b]0;x\u0007\u202e\u009b')
+      mkdirSync(join(checkout, 'src'), { recursive: true })
+      writeFileSync(join(checkout, 'src', 'cli.ts'), '')
+      writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: '@osdlc/wayfinder' }))
+      expect((await run(['dev', 'link', checkout], { HOME: home })).code).toBe(0)
+      const r = await run(['dev', 'status', ...json], { HOME: home })
+      expect(r.code).toBe(0)
+      expect(r.out).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/)
+      const s = JSON.parse(r.out) as { selection: { checkout: string } }
+      expect(s.selection.checkout).toBe(checkout)
+    },
+  )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
   test.skipIf(WINDOWS)('status reports local when nothing is linked', async () => {
@@ -127,7 +130,9 @@ describe('way dev', () => {
 
       r = await run(['dev', 'history', '--json'], { HOME: home })
       expect(r.code).toBe(0)
-      const rows = JSON.parse(r.out) as Array<{ checkout: string; active: boolean }>
+      const { checkouts: rows } = JSON.parse(r.out) as {
+        checkouts: Array<{ checkout: string; active: boolean }>
+      }
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ checkout: ROOT, active: true })
 
@@ -138,14 +143,14 @@ describe('way dev', () => {
   )
 
   // POSIX only: `way dev` is not available on Windows; its launcher is a POSIX shell script.
-  test.skipIf(WINDOWS)('--help exits 0 with the verb table; a bad verb exits 2', async () => {
+  test.skipIf(WINDOWS)('--help exits 0 with the list of verbs; a bad verb exits 2', async () => {
     const help = await run(['dev', '--help'], { HOME: home })
     expect(help.code).toBe(0)
-    expect(help.out).toContain('usage: way dev <verb>')
+    expect(help.out).toContain('usage: way dev <command>')
     const bogus = await run(['dev', 'bogus'], { HOME: home })
     expect(bogus.code).toBe(2)
     // The usage after the error keeps its lines.
-    expect(bogus.err).toMatch(/unknown verb 'bogus'\n\n.*\n/)
+    expect(bogus.err).toMatch(/unknown command 'bogus'\nusage: .*\n/)
   })
 })
 

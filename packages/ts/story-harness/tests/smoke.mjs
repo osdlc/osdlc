@@ -33,7 +33,10 @@ const config = defineStoryConfig({ port: 6106, mode: 'perf', configDir: tmpdir()
 assert.equal(config.workers, 1)
 // The config's static server is the built serve-static.js beside it.
 const command = config.webServer.command
-const script = JSON.parse(command.slice('node '.length, command.indexOf('" ') + 1))
+// The path is quoted for the shell: `'…'` in `sh`, a JSON string on Windows.
+const quote = command.charAt('node '.length)
+const quoted = command.slice('node '.length, command.indexOf(`${quote} `) + 1)
+const script = quote === '"' ? JSON.parse(quoted) : quoted.slice(1, -1).replaceAll("'\\''", "'")
 assert.ok(script.endsWith('serve-static.js') && existsSync(script), command)
 assert.equal(
   storyUrl('http://x', 'a--b', 'dark'),

@@ -106,6 +106,15 @@ describe('runMain with devlink', () => {
     expect(r.context.io.err).toContain('tooly dev')
   })
 
+  test('dev --version is the version of the package the script is in', async () => {
+    const self = seedCheckout(join(sb.root, 'self'))
+    writeFileSync(join(self, 'package.json'), '{"name":"tooly","version":"4.5.6"}\n')
+    const r = run({}, ['dev', '--version'], join(self, 'bin', 'tooly'))
+    await r.done
+    expect(process.exitCode).toBe(0)
+    expect(r.context.io.out).toContain('4.5.6')
+  })
+
   test('a script under node_modules has no checkout of its own', async () => {
     const installed = seedCheckout(join(sb.root, 'node_modules', 'tooly'))
     const path = fakeBunDir(join(sb.root, 'report'))
@@ -231,6 +240,25 @@ describe('runMain when the devlink hook throws', () => {
     )
     expect([process.exitCode, called]).toEqual([1, false])
     expect(context.io.err).toBe('tooly: TOOLY_CONFIG_DIR must be absolute\n')
+  })
+
+  test('so is one its promise rejects with', async () => {
+    const context = captureContext({ cwd: sb.root, env: {} })
+    let called = false
+    await runMain(
+      () => {
+        called = true
+        return 0
+      },
+      {
+        name: 'tooly',
+        context,
+        argv: ['dev', 'link'],
+        devlink: () => Promise.reject(new Error('no such module')),
+      },
+    )
+    expect([process.exitCode, called]).toEqual([1, false])
+    expect(context.io.err).toBe('tooly: no such module\n')
   })
 
   test('so is one thrown by its describe, which --where asks', async () => {

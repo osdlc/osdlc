@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-28
+
+### Fixed
+
+- 563b353: `list` and `listGrants` leave out a grant an older release made for a repository key or a scope that is now refused, such as one with a control character from U+0080 to U+009F. It has not counted since 0.6.3, and `untrust` refused the key that `list` gave.
+
 ## [0.6.4] - 2026-12-25
 
 ### Changed

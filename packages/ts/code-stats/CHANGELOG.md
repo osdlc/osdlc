@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
+### Changed
+
+- c117098: `code-stats diff <pr> --comment` keeps the statistics in one conversation comment on the PR, found by its first line `<!-- code-stats:comment -->`: a run edits it, posts it when there is none, and leaves it when it already holds the table. A table too long for a comment is cut at a line end. `writePrComment(pr, block, options)` does the same from the library and says whether it posted, edited or left the comment, with its URL.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
+## [0.4.1] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/system-model@0.13.0
+  - @osdlc/typed-gh@0.23.0
+
 ## [0.4.0] - 2026-12-25
 
 ### Changed

@@ -61,6 +61,17 @@ describe('loadConfig collection dirs', () => {
     assert.throws(() => loadConfig(path), /frontmatterAssets must be a list of keys/)
   })
 
+  test('symlinks is `inside` unless the file says `follow`, and nothing else', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'oa-config-')), 'c.yaml')
+    const load = (line: string) => {
+      writeFileSync(file, `${line}collections:\n  - {name: n, vaultDir: n, contentDir: c}\n`)
+      return loadConfig(file).symlinks
+    }
+    assert.equal(load(''), 'inside')
+    assert.equal(load('symlinks: follow\n'), 'follow')
+    assert.throws(() => load('symlinks: true\n'), /symlinks must be `inside` or `follow`, got true/)
+  })
+
   test('rejects an unknown danglingRefPolicy', () => {
     const dir = site([])
     const path = join(dir, DEFAULT_CONFIG_NAME)

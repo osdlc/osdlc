@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+mod background;
 mod failure;
 mod group;
 mod observe;
@@ -34,6 +35,7 @@ mod stream;
 pub mod testing;
 mod which;
 
+pub use background::{BackgroundRun, OutputLines, run_in_background, run_in_background_observed};
 pub use failure::{
     ClassifyContext, CommandFailure, CommandFailureKind, build_failure, classify_failure,
 };

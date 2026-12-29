@@ -11,7 +11,6 @@ import {
   activeCellEditor,
   clearNoteSearch,
   defineEditorPlugin,
-  extractOutline,
   noteSearchStatus,
   requestRedraw,
   runCommand,
@@ -260,6 +259,8 @@ const host = ref<HTMLElement | null>(null)
 const {
   view,
   focus: focusEditor,
+  getOutline,
+  outline,
   setOptions: setEditorOptions,
   anchors: engineAnchors,
   vimMode,
@@ -299,17 +300,19 @@ onBeforeUnmount(() => emit('update:view', null))
 watch(view, (value) => {
   if (!value) return
   emit('ready', value)
-  emit('outline', extractOutline(value.state))
+})
+
+// Set on mount, on every doc change, and once more when the rest of a long note
+// is parsed. Registered after the watch above, so `ready` comes first.
+watch(outline, (entries) => {
+  if (view.value) emit('outline', entries)
 })
 
 // Doc change in the edit modes; `text` moves on user edits and external
 // `modelValue` writes alike. Registered after `useMarkdownEditor`'s own `doc`
 // watch, so an external write is already in the view when this runs.
 watch(text, () => {
-  const current = view.value
-  if (!current) return
-  emit('outline', extractOutline(current.state))
-  emit('doc-change')
+  if (view.value) emit('doc-change')
 })
 
 // The mode the editor is really in. The engine pins a large document to
@@ -385,9 +388,7 @@ function scrollToHeading(target: string | MdOutlineEntry): void {
     return
   }
   const wanted = (typeof target === 'string' ? target : target.text).trim().toLowerCase()
-  const match = extractOutline(current.state).find(
-    (candidate) => candidate.text.trim().toLowerCase() === wanted,
-  )
+  const match = getOutline().find((candidate) => candidate.text.trim().toLowerCase() === wanted)
   if (match) scrollLineToTop(current, match.line)
 }
 

@@ -60,6 +60,16 @@ pub trait RunObserver {
     fn should_stop(&mut self) -> bool {
         false
     }
+
+    /// Asked in place of [`should_stop`](Self::should_stop) once the child has
+    /// exited and, with a process group on unix, something in the group still
+    /// holds a pipe. `true` stops the group, and the result reports
+    /// [`StopReason::Abort`](crate::StopReason::Abort) in place of the child's
+    /// exit code. So say `true` only when nobody wants the result any more,
+    /// not for a time limit that the child itself kept to.
+    fn should_stop_late(&mut self) -> bool {
+        false
+    }
 }
 
 /// The observer of a plain [`CommandRunner::run`](crate::CommandRunner::run):

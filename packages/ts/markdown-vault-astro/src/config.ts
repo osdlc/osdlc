@@ -44,6 +44,13 @@ export interface AssetsConfig {
  */
 export type DanglingRefPolicy = 'error' | 'warn'
 
+/**
+ * Which symlinks in the vault the transform publishes. `inside`: those that
+ * lead to a place in the vault that is not a dot file or in a dot folder.
+ * `follow`: all of them, wherever they lead.
+ */
+export type SymlinkPolicy = 'inside' | 'follow'
+
 export interface MarkdownVaultAstroConfig {
   /** Absolute path to the Astro project root. The file's other paths resolve from here. */
   astroRoot: string
@@ -55,6 +62,11 @@ export interface MarkdownVaultAstroConfig {
   collections: CollectionMapping[]
   /** Build-time behaviour for dangling wikilinks. Default `error`. */
   danglingRefPolicy: DanglingRefPolicy
+  /**
+   * Which symlinks in the vault are published. Default `inside`. A collection's
+   * `vaultDir` and `assets.vaultDir` may be symlinks out of the vault themselves.
+   */
+  symlinks?: SymlinkPolicy
 }
 
 interface RawConfig {
@@ -64,6 +76,7 @@ interface RawConfig {
   frontmatterAssets?: string[]
   collections?: CollectionMapping[]
   danglingRefPolicy?: DanglingRefPolicy
+  symlinks?: SymlinkPolicy
 }
 
 /** The config file the CLI reads when `--config` is not given. */
@@ -141,6 +154,7 @@ export function loadConfig(
     frontmatterAssets: raw.frontmatterAssets ?? [],
     collections: raw.collections.map((c) => ({ route: null, ...c })),
     danglingRefPolicy: raw.danglingRefPolicy ?? 'error',
+    symlinks: raw.symlinks ?? 'inside',
   }
 }
 
@@ -162,6 +176,10 @@ function validateConfig(raw: RawConfig, configPath: string): void {
   const policy = raw.danglingRefPolicy
   if (policy !== undefined && policy !== 'error' && policy !== 'warn') {
     bad(`danglingRefPolicy must be \`error\` or \`warn\`, got ${JSON.stringify(policy)}`)
+  }
+  const { symlinks } = raw
+  if (symlinks !== undefined && symlinks !== 'inside' && symlinks !== 'follow') {
+    bad(`symlinks must be \`inside\` or \`follow\`, got ${JSON.stringify(symlinks)}`)
   }
 }
 

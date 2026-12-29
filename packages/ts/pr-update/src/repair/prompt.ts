@@ -57,11 +57,13 @@ export function repairPrompt(req: RepairRequest): string {
     ...(handoff === undefined
       ? [
           '- Do not commit, amend, merge, rebase, cherry-pick, push, switch branches, or create any branch, tag or other ref. The caller stages and commits what you leave.',
+          '- Do not change the commit a submodule is at, and add no repository inside this one.',
         ]
       : [
           '- Run no git command that changes anything other than those three. Do not skip, abort, commit, amend, push, stash, switch branches, or create any branch, tag or other ref.',
           '- Keep every commit, in order, with its author and message. A commit you leave empty counts as dropped.',
           '- Change only commits that stop on a conflict, and in them only what the conflict needs. Stage only the files you resolved.',
+          '- Do not settle a conflict in a submodule, nor add a repository inside this one. Leave the rebase at that stop and say so.',
         ]),
     '- Leave no conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) in any file.',
     '- Leave no whitespace errors: `git diff --check` must be clean.',

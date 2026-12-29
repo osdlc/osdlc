@@ -166,6 +166,25 @@ describe('code-stats', () => {
     expect(again.err).toContain('PR #3 already holds these statistics')
   })
 
+  test('diff --comment keeps the table in one PR comment', async () => {
+    const r = repo()
+    const base = r.git('rev-parse', 'HEAD~1')
+    const head = r.git('rev-parse', 'HEAD')
+    const gh = prGh({ number: 3, baseRefOid: base, headRefOid: head })
+    const first = await runWith({ gh: gh.runner }, r.dir, 'diff', '3', '--comment')
+    expect(first.code).toBe(0)
+    expect(first.out).toContain('| Logic |')
+    expect(first.err).toContain(
+      'posted the statistics as a comment on PR #3: https://github.com/octo-org/hello-world/pull/3#issuecomment-100',
+    )
+    const again = await runWith({ gh: gh.runner }, r.dir, 'diff', '3', '--comment')
+    expect(again.err).toContain('the comment on PR #3 already holds these statistics')
+    expect(gh.writes).toEqual(['post'])
+    expect((await run(r.dir, 'diff', 'HEAD~1..HEAD', '--comment')).err).toContain(
+      '--comment needs a PR number',
+    )
+  })
+
   test('compare: two changes side by side', async () => {
     const r = repo()
     const out = await run(r.dir, 'compare', 'HEAD~1..HEAD', 'HEAD~1..HEAD')

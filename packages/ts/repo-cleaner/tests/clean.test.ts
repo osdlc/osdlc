@@ -627,6 +627,51 @@ describe('a worktree worked on after it was judged', () => {
     expect(existsSync(join(snap, 'late.txt'))).toBe(true)
   })
 
+  test('a commit on a HEAD detached for a while, back on its branch before the remove, stops it', () => {
+    const fx = buildFixture()
+    mergeWorktreeBranch(fx)
+    const branch = sh(fx.worktree, ['symbolic-ref', '--short', 'HEAD'])
+    const { receipt } = apply(
+      fx,
+      planWorktrees(fx),
+      {},
+      {
+        onStep: () => {
+          sh(fx.worktree, ['checkout', '-q', '--detach'])
+          commitFile(fx.worktree, 'late.txt', 'late\n', 'late work')
+          sh(fx.worktree, ['checkout', '-q', branch])
+        },
+      },
+    )
+    expect(receipt.steps[0]).toMatchObject({
+      action: 'remove-worktree',
+      result: 'failed',
+      error: `refused: HEAD of ${fx.worktree} moved since it was judged`,
+    })
+    expect(existsSync(fx.worktree)).toBe(true)
+  })
+
+  test('git gc between the plan and the run, or before the remove, stops nothing on a branch', () => {
+    for (const late of [false, true]) {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const log = join(gitDirOf(fx.worktree), 'logs', 'HEAD')
+      expect(readFileSync(log, 'utf-8')).not.toBe('')
+      const p = planWorktrees(fx)
+      const gc = (): void => {
+        // The entries of the fixture are years old, so they expire.
+        sh(fx.root, ['gc', '-q'])
+        expect(readFileSync(log, 'utf-8')).toBe('')
+      }
+      if (!late) gc()
+      // Picked: without its reflog, nothing says that the branch was ever used.
+      const pick = { pick: [`worktree:${fx.worktree}`] }
+      const { receipt } = apply(fx, p, pick, late ? { onStep: gc } : {})
+      expect(receipt.dropped).toEqual([])
+      expect(receipt.steps[0]).toMatchObject({ action: 'remove-worktree', result: 'ok' })
+    }
+  })
+
   test('a git operation begun just before the remove stops it, on a branch too', () => {
     const fx = buildFixture()
     mergeWorktreeBranch(fx)
