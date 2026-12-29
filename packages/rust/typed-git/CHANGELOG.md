@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.6](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.5...typed-git/v0.25.6) - 2026-12-29
+
+### Other
+
+- updated the following local packages: command-seam
+
 ## [0.25.5](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.4...typed-git/v0.25.5) - 2026-12-28
 
 ### Other
