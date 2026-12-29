@@ -80,17 +80,21 @@ It emits `update:content` on each edit and `save` on ⌘S, Ctrl+S or vim's `:w`,
   which no file can hold, the whole file takes its first kind.
 - **Tab** indents in an editable surface. To leave it with the keyboard, press Escape and then Tab.
   In vim's insert mode, press Escape twice first, because vim takes the first one.
-- **Hidden characters** show as a red `•`: bidirectional controls, which draw a line in another order
+- **Hidden characters** show as a marker in the error colour, `•` or a control's own picture such as
+  `␛`: bidirectional controls, which draw a line in another order
   than a program reads it, and zero-width, tag and other characters that draw nothing. The marker's
   tooltip and accessible name give the code point. The text itself keeps the character, also when
-  copied or saved. Characters that ordinary text needs, such as the joiners in emoji and Persian,
-  are not marked.
+  copied or saved. Characters that ordinary text needs are not marked. These include the zero-width joiner and
+  non-joiner of emoji and Persian (U+200D and U+200C), so one of them hidden in a Latin word shows
+  nothing.
 - **`extensions`** come first, so your keys win over the built-in ones. The save key is stronger:
   wrap yours in CodeMirror's `Prec.high` to replace it. Vim's `:w` still emits `save` then, unless
   your replacement is this package's own `codeSaveKeymap`, which takes `:w` too. With `vim` on, vim
   sees each key before any keymap, whatever its precedence. Create the array once, not in the
-  template, because a new array drops the state of the old extensions. Leave out `history()` and
-  `EditorState.lineSeparator`: the surface handles undo and line breaks itself.
+  template, because a new array drops the state of the old extensions. Leave out `history()`,
+  `EditorState.lineSeparator` and `highlightSpecialChars` with options: the surface handles undo,
+  line breaks and hidden characters itself, and a second `highlightSpecialChars` config can throw or
+  take markers away.
 
 ## Languages
 

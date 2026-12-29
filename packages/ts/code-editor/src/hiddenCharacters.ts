@@ -15,7 +15,8 @@ import { highlightSpecialChars } from '@codemirror/view'
  * What CodeMirror's own list (`Specials` in `@codemirror/view`) lacks.
  *
  * Left out on purpose, because ordinary text needs them and they reorder
- * nothing: U+200C and U+200D (Persian, Indic scripts, joined emoji), U+FE0E and
+ * nothing: U+200C and U+200D (Persian, Indic scripts, joined emoji; so one between
+ * Latin letters is not marked either), U+FE0E and
  * U+FE0F (text or emoji form), and the Mongolian variation selectors.
  */
 const MORE_HIDDEN = new RegExp(
@@ -32,13 +33,22 @@ const MORE_HIDDEN = new RegExp(
   'u',
 )
 
+/** Names that CodeMirror's own list lacks, for the controls that reorder text. */
+const NAMES: ReadonlyMap<number, string> = new Map([
+  [0x061c, 'arabic letter mark'],
+  [0x202a, 'left-to-right embedding'],
+  [0x202b, 'right-to-left embedding'],
+  [0x202c, 'pop directional formatting'],
+  [0x2068, 'first strong isolate'],
+])
+
 /** The marker's name: the code point, and what a tag character spells. */
 function nameOf(code: number, description: string | null): string {
   const point = `U+${code.toString(16).toUpperCase().padStart(4, '0')}`
   if (code >= 0xe0020 && code <= 0xe007e)
     return `Hidden character ${point}: tag "${String.fromCharCode(code - 0xe0000)}"`
   // CodeMirror names the well-known ones, and gives the others as `0x…`.
-  const known = /^Control character (?!0x)(.+)$/.exec(description ?? '')?.[1]
+  const known = NAMES.get(code) ?? /^Control character (?!0x)(.+)$/.exec(description ?? '')?.[1]
   return `Hidden character ${point}${known ? `: ${known}` : ''}`
 }
 
@@ -54,8 +64,9 @@ function marker(code: number, description: string | null, placeholder: string): 
 
 /**
  * Marks each character that hides or reorders text, such as a bidirectional control or a zero-width
- * space, with a bullet that names it on hover and to a screen reader. The document keeps the
- * character. `CodeSurface` mounts it already.
+ * space, with a marker that names it on hover and to a screen reader. The document keeps the
+ * character. `CodeSurface` mounts it already. Do not mount `highlightSpecialChars` with options of
+ * your own beside it: CodeMirror has one such config for an editor, and throws when two differ.
  *
  * @experimental
  */

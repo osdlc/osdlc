@@ -61,7 +61,7 @@ describe('CodeSurface marks the characters that hide or reorder text', () => {
     surface({ content: 'a\u202eb\u202ac\u{e0063}' })
     expect(markers().map((el) => el.title)).toEqual([
       'Hidden character U+202E: right-to-left override',
-      'Hidden character U+202A',
+      'Hidden character U+202A: left-to-right embedding',
       'Hidden character U+E0063: tag "c"',
     ])
   })
@@ -122,6 +122,17 @@ describe('CodeSurface marks the characters that hide or reorder text', () => {
     const save = new KeyboardEvent('keydown', { key: 's', ctrlKey: !mac, metaKey: mac })
     runScopeHandlers(view, save, 'editor')
     expect(saved).toEqual([`x${content}`])
+  })
+
+  test('a control keeps its own picture', () => {
+    surface({ content: 'a\u001bb' })
+    expect(drawn()).toBe('a\u241bb')
+  })
+
+  // The known limit that the README states.
+  test('a joiner between Latin letters gets no marker', () => {
+    surface({ content: 'ad\u200dmin' })
+    expect(markers()).toHaveLength(0)
   })
 
   test('the marker takes its colour from a token, not from CodeMirror', () => {

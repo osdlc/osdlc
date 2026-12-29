@@ -63,4 +63,24 @@ describe('codeDiffPlainDocument', () => {
     expect(doc.text).not.toContain('newline')
     expect(doc.digits).toBe(2)
   })
+
+  test('counts from the right line after a hunk that only deletes', () => {
+    const del = hunk(4, 3, [{ kind: 'del', oldNo: 4, newNo: null, text: 'gone' }])
+    const after = hunk(10, 9, [{ kind: 'add', oldNo: null, newNo: 9, text: 'x' }])
+    expect(codeDiffPlainDocument([del, after]).text.split('\n')).toEqual([
+      '3 unchanged lines',
+      'gone',
+      '5 unchanged lines',
+      'x',
+    ])
+  })
+
+  test('keeps one row for a line with a carriage return, and none for no hunks', () => {
+    const doc = codeDiffPlainDocument([
+      hunk(1, 1, [{ kind: 'add', oldNo: null, newNo: 1, text: 'a\rb\r' }]),
+    ])
+    expect(doc.text).toBe('a\u240db')
+    expect(doc.rows).toHaveLength(1)
+    expect(codeDiffPlainDocument([])).toEqual({ text: '', rows: [], digits: 1 })
+  })
 })

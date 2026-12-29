@@ -61,8 +61,9 @@ const props = withDefaults(
      * Your own CodeMirror extensions, ahead of the surface's. They win ties at the default
      * precedence. The save key is `Prec.high`: to take `Mod-s`, wrap yours in `Prec.high` too.
      * No keymap goes ahead of `vim`. Pass a stable array: a new one replaces the old extensions and
-     * drops their state. Leave out `history()` and `EditorState.lineSeparator`: the surface handles
-     * undo and line breaks itself.
+     * drops their state. Leave out `history()`, `EditorState.lineSeparator` and
+     * `highlightSpecialChars` with options: the surface handles undo, line breaks and hidden
+     * characters itself.
      */
     extensions?: readonly Extension[] | undefined
     /** The line-number and fold gutters. Read once, at mount. */
