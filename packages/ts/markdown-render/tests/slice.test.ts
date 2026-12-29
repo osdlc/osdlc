@@ -996,6 +996,32 @@ describe('markers the renderer leaves as text are not ids', () => {
     expect(texts('- a\n- \n\n  p\n---')).toEqual(['p'])
   })
 
+  test('raw HTML or indented code right under an empty item is not a title', () => {
+    const texts = (md: string) => sourceHeadings(md).map((h) => h.heading)
+    for (const md of [
+      // The empty item has no paragraph for the tag to go on with, so it opens raw HTML.
+      '- \n<br>\n---',
+      '- a\n- \n<br>\ntext\n---',
+      // A blank line ends the empty item, and the tab-indented line is code.
+      '- \n\n\tcode\n---',
+      '- a\n- \n\n\tcode\n---',
+      // The HTML at the margin ended the list.
+      '- \n<br>\n\n\tcode\n---',
+      '\tcode\n<br>\n---',
+      // `- ` under a rule or a heading is an item, not an underline.
+      '---\n- \n\ttext\nmore\n---',
+      '- \n  ---',
+    ]) {
+      expect(renderToHtmlSync(md), md).not.toMatch(/<h\d/)
+      expect(texts(md), md).toEqual([])
+    }
+    expect(texts('- \n<b>w</b> text\n---')).toEqual(['<b>w</b> text'])
+    expect(texts('T\n* \n<br>\n---')).toEqual(['T * <br>'])
+    expect(sliceByBlockId('- \n  ^x', 'x')).toBeNull()
+    expect(sliceByBlockId('- \n  ^x\n\ntext ^x', 'x')).toBe('text')
+    expect(sliceByBlockId('- \n^x', 'x')).toBe('-')
+  })
+
   test('raw HTML in a list item ends with the item', () => {
     const image = '1. a\n\n   <img src="a.png">\n'
     expect(sliceByBlockId(`${image}2. b ^x`, 'x')).toContain('2. b')

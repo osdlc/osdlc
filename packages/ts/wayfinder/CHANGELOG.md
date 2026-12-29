@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.13.18] - 2026-12-29
+
+### Changed
+
+- 14e5266: `way dev` takes `--output json` and `--output jsonl`, with control characters in a path escaped as `--json` does, so the path stays exact. `way dev history --json` is now an object with the rows in `checkouts`; see `@osdlc/cli-tool`.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
+## [0.13.17] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/detect-harness@0.10.0
+  - @osdlc/system-model@0.13.0
+  - @osdlc/trust-repo@0.6.5
+
 ## [0.13.16] - 2026-12-25
 
 ### Changed

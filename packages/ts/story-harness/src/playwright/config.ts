@@ -28,6 +28,15 @@ const ext = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
 const serveStatic = fileURLToPath(new URL(`../runner/serve-static.${ext}`, import.meta.url))
 
 /**
+ * `text` as one argument of a `webServer.command`, which Playwright runs in a shell. In `sh`,
+ * double quotes would still expand `$` and backticks.
+ */
+export function shellArgument(text: string, platform: string = process.platform): string {
+  if (platform === 'win32') return JSON.stringify(text)
+  return `'${text.replaceAll("'", `'\\''`)}'`
+}
+
+/**
  * A Playwright config for host specs against a static Storybook build, served
  * by the runner's `serveStatic`. No retries in either mode. Sets
  * `STORY_PERF_FILE` to the perf report path under
@@ -64,7 +73,7 @@ export function defineStoryConfig(options: StoryConfigOptions): PlaywrightTestCo
       timezoneId: 'UTC',
     },
     webServer: {
-      command: `node ${JSON.stringify(serveStatic)} ${JSON.stringify(storybookDir)} ${port}`,
+      command: `node ${shellArgument(serveStatic)} ${shellArgument(storybookDir)} ${port}`,
       url: `http://127.0.0.1:${port}/index.json`,
       reuseExistingServer: false,
     },

@@ -65,6 +65,7 @@ npm install @osdlc/code-stats
 code-stats count                 # every file in this folder, by kind and language
 code-stats diff 123              # what pull request 123 did, line by line
 code-stats compare 123 456       # two pull requests side by side
+code-stats diff 123 --comment    # the same table in one PR comment, edited on each run
 code-stats describe 123 --write  # a PR description with the stats, a package map and risk signals
 code-stats prep 123              # a JSON manifest for a reviewer: files to read, files to drop, groups
 ```
@@ -168,7 +169,7 @@ are the codes shared by the `@osdlc` command-line tools.
 - [Counting](./docs/guide/counting.md): line kinds, languages, file groups, what is skipped, and
   tree-sitter.
 - [Changes](./docs/guide/changes.md): naming a change, what added, changed and moved mean,
-  change categories, API and complexity, a worked example.
+  change categories, API and complexity, a worked example, and putting the table on a PR.
 - [PR descriptions](./docs/guide/pr-descriptions.md): `describe`, the package map, the risk
   list, and how `--write` keeps your text.
 - [Review prep](./docs/guide/review-prep.md): `prep`, the JSON manifest of a change for a

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-29
+
+### Fixed
+
+- 8e78421: on GitHub, `postComment`, `updateComment` and `listComments` go to the host of the clone. They went to gh's default host, the wrong one in a clone of a GitHub Enterprise repository. The first of them on an adapter asks gh for the clone's repository, which is two more `gh` runs, and needs a token that may use GraphQL, as the adapter's other calls do. Like those calls, they no longer follow `GH_REPO`. A test fake that answers the comment calls must answer those too, as `fakeGitHub` does.
+
+## [0.11.3] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/typed-gh@0.23.0
+
+### Fixed
+
+- eb4286e: `getPr` reads a pull request's activity and its failing checks' annotations from the host the pull request is on. They went to gh's default host, the wrong one for a GitHub Enterprise repository.
+
 ## [0.11.2] - 2026-12-23
 
 ### Changed

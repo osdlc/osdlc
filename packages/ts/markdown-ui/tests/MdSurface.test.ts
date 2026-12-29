@@ -11,16 +11,18 @@
  * the unknown tag as an element and still renders its default slot, which is
  * the client-side branch these tests want.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   allCommands,
   DEFAULT_SOURCE_MODE_THRESHOLD,
+  extractOutline,
   getMode,
   getOptions,
   noteSearchStatus,
   type EditorCommand,
+  type OutlineEntry,
 } from '@osdlc/markdown-editor'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, type SelectionRange, type StateEffect } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import {
   createApp,
@@ -101,6 +103,7 @@ async function mountSurface(
   mode: 'live' | 'source',
   isDark: Ref<boolean>,
   plugins?: MarkdownPlugin[],
+  props: Record<string, unknown> = {},
 ): Promise<EditorView> {
   const restore = stubAutoImports(isDark)
   const MdSurface = (await import('../app/components/MdSurface.vue')).default
@@ -120,6 +123,7 @@ async function mountSurface(
         onReady: (ready: EditorView) => {
           view = ready
         },
+        ...props,
       }),
   })
   app.config.warnHandler = () => {}
@@ -134,6 +138,45 @@ describe('MdSurface table editing', () => {
   test('the editor starts in cell mode when the prop is omitted', async () => {
     const view = await mountSurface('live', ref(false))
     expect(getOptions(view.state).tableEditing).toBe('cell')
+  }, 20_000)
+})
+
+describe('MdSurface outline', () => {
+  test('is emitted after `ready` and again when the document changes', async () => {
+    const events: string[][] = []
+    const view = await mountSurface('source', ref(false), undefined, {
+      onOutline: (entries: OutlineEntry[]) => events.push(entries.map(({ text }) => text)),
+    })
+    await until(() => events.length > 0, 'the first outline')
+    expect(events).toEqual([['Note']])
+    view.dispatch({ changes: { from: 0, insert: '# New\n\n' } })
+    await until(() => events.length > 1, 'the outline of the edit')
+    expect(events).toEqual([['Note'], ['New', 'Note']])
+  }, 20_000)
+
+  test('lists every heading of a note longer than CodeMirror parses at first', async () => {
+    const headings = Array.from({ length: 2500 }, (_, i) => `H${i}`)
+    const modelValue = headings.map((text) => `# ${text}\n\n${'word '.repeat(20)}\n`).join('\n')
+    let last: OutlineEntry[] = []
+    const view = await mountSurface('source', ref(false), undefined, {
+      modelValue,
+      onOutline: (entries: OutlineEntry[]) => {
+        last = entries
+      },
+    })
+    await until(() => last.length === headings.length, 'the whole outline')
+    expect(last.map(({ text }) => text)).toEqual(headings)
+    expect(extractOutline(view.state).length).toBeLessThan(headings.length)
+
+    const scrolled: number[] = []
+    const dispatch = vi.spyOn(view, 'dispatch').mockImplementation((...specs: unknown[]) => {
+      for (const { effects } of specs as { effects: StateEffect<{ range: SelectionRange }> }[]) {
+        scrolled.push(view.state.doc.lineAt(effects.value.range.head).number)
+      }
+    })
+    surface?.scrollToHeading('h2499')
+    dispatch.mockRestore()
+    expect(scrolled).toEqual([last.at(-1)?.line])
   }, 20_000)
 })
 

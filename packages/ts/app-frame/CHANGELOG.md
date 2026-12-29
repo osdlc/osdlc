@@ -7,6 +7,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-29
+
+### Changed
+
+- e16449c: The "Web access" settings section keeps the host's `adminLink` setting, new in the `web-access` crate 0.8, when it saves another one. `WebAccessStatus` and `WebAccessConfig` have it as an optional field.
+
+## [0.13.0] - 2026-12-28
+
+### Added
+
+- 5f2482e: a person can change keyboard shortcuts, and a command can have several. See `docs/guide/keybindings.md`.
+
+  - `keybinding` takes a list of chords, at the top level or inside a runtime and OS map. The first one shows in menus and the palette. `resolveChords` gives them all and `commandChords` reads them off a window command.
+  - Settings has a "Keyboard shortcuts" section that lists every command, marks conflicts, and changes, adds, removes and resets shortcuts. The new command `shell.openKeyboardShortcuts` opens it. The changes are saved through the settings transport in the namespace `keybindings`, and `useKeybindingOverrides()` reads and writes them.
+  - `useKeybindingRegistry()` lists every chord in the window, `pickPress` picks the one a key press runs, and `findChordConflicts` finds chords that only registration order decides. In development the frame warns about each.
+  - The search control and the status bar show the palette's real shortcut, where they always showed ⌘K. `useCommandHint(id)` gives that label for any command.
+  - A context-menu row can name a `command`, and then shows that command's chord.
+  - `chordIdentity` treats `mod+%` and `mod+shift+%` as one chord, and `ctrl` as `mod` when given an OS other than macOS.
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-render@0.8.8
+  - @osdlc/ui@0.18.0
+
+### Fixed
+
+- 8433e66: "Move Back to Main Window" now shows the panel it returns. The region selects its tab and opens if it was collapsed while the panel was out. In a browser, a detached window that closes without its last message reaching the main window no longer keeps its panel: the main window notices within about two seconds and takes the panel back. New: `ViewHost.onMovedBack`, and `windowClosed` in `ViewHostDeps`.
+
 ## [0.12.5] - 2026-12-27
 
 ### Changed

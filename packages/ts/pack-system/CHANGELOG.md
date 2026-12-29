@@ -4,6 +4,13 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/pack-schema@0.4.0
+
 ## [0.1.2] - 2026-12-25
 
 ### Changed
