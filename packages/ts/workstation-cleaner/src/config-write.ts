@@ -57,18 +57,36 @@ function decode(bytes: Buffer, path: string): string {
   }
 }
 
-/**
- * The path of a number in `value` that JavaScript does not keep as written, an
- * integer past 2^53 or one too large to hold, or undefined when there is none.
- */
-function lossyNumber(value: unknown, path: readonly string[] = []): string | undefined {
-  if (typeof value === 'number') {
-    const kept = Number.isInteger(value) ? Number.isSafeInteger(value) : Number.isFinite(value)
-    return kept ? undefined : path.join('.')
-  }
+/** The JSON number `source` as its digits and power of ten, so `100`, `1e2` and `100.0` are one; its sign is left out. */
+function digitsOf(source: string): string {
+  const [, whole = '', part = '', power = '0'] = /^-?(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(
+    source,
+  )!
+  const all = (whole + part).replace(/^0+/, '')
+  const digits = all.replace(/0+$/, '')
+  if (digits === '') return '0'
+  return `${digits}e${Number(power) - part.length + all.length - digits.length}`
+}
+
+/** In the place of a number that JavaScript does not keep as written. */
+const LOSSY = Symbol('lossy')
+
+/** `JSON.parse`'s reviver with its third argument, which TypeScript's own type for it lacks. */
+type Reviver = (key: string, value: unknown, context: { source?: string }) => unknown
+
+const markLossy: Reviver = (_key, value, { source }) =>
+  typeof value === 'number' &&
+  source !== undefined &&
+  (!Number.isFinite(value) || digitsOf(source) !== digitsOf(String(value)))
+    ? LOSSY
+    : value
+
+/** The path of the first {@link LOSSY} in `value`, or undefined when there is none. */
+function lossyAt(value: unknown, path: readonly string[] = []): string | undefined {
+  if (value === LOSSY) return path.join('.')
   if (typeof value !== 'object' || value === null) return undefined
   for (const [key, inner] of Object.entries(value)) {
-    const found = lossyNumber(inner, [...path, key])
+    const found = lossyAt(inner, [...path, key])
     if (found !== undefined) return found
   }
   return undefined
@@ -139,11 +157,39 @@ function withoutValue(raw: Record<string, unknown>, path: readonly string[]): vo
   delete raw[key]
 }
 
+/** Makes `changes` in `raw`. */
+function apply(raw: Record<string, unknown>, changes: readonly ConfigChange[]): void {
+  for (const c of changes) {
+    if (c.value === undefined) withoutValue(raw, c.path)
+    else withValue(raw, c.path, c.value)
+  }
+}
+
 /** `raw` as the file's text, indented and with the line ends as `old` has them; two spaces for a new file or one on a single line. */
 function render(raw: unknown, old: string | null): string {
   const indent = /\n([ \t]+)\S/.exec(old ?? '')?.[1] ?? '  '
   const text = `${JSON.stringify(raw, null, indent)}\n`
   return old?.includes('\r\n') === true ? text.replaceAll('\n', '\r\n') : text
+}
+
+/**
+ * The file a write of `changes` to `file` replaces.
+ *
+ * @throws ConfigError when no write is made to it: its path is a link that
+ * leads nowhere, or it holds a number, not among `changes`, that a write would change
+ */
+export function checkWritable(file: ConfigFile, changes: readonly ConfigChange[] = []): string {
+  if (file.text !== null) {
+    const marked = JSON.parse(file.text, markLossy as Parameters<typeof JSON.parse>[1])
+    apply(marked, changes)
+    const at = lossyAt(marked)
+    if (at !== undefined) {
+      throw new ConfigError(
+        `${file.path} holds a number that saving would change, at ${at}; make this change in the file by hand`,
+      )
+    }
+  }
+  return realFile(file.path)
 }
 
 /**
@@ -166,19 +212,10 @@ export function writeConfig(
   plugins: readonly PluginDefinition[],
 ): boolean {
   const next = structuredClone(file.raw) as Record<string, unknown>
-  for (const c of changes) {
-    if (c.value === undefined) withoutValue(next, c.path)
-    else withValue(next, c.path, c.value)
-  }
+  apply(next, changes)
   checkConfig(next, file.path, plugins)
   if (isDeepStrictEqual(next, file.raw)) return false
-  const lossy = lossyNumber(file.raw)
-  if (lossy !== undefined) {
-    throw new ConfigError(
-      `${file.path} holds a number that saving would change, at ${lossy}; make this change in the file by hand`,
-    )
-  }
-  const target = realFile(file.path)
+  const target = checkWritable(file, changes)
   const old = read(target)
   if (file.etag === null || old === null) {
     // `writeCas` takes a file that is gone as free to create; here it was removed since it was read.
