@@ -4,7 +4,7 @@
 
 `ModelGraph` draws a host's own kinds and works without a mouse or colour vision.
 
-- `kindSlots` gives a kind a colour and a shape, `@open` hands the host the id of an opened node in place of following its link, `captions` gives the canvas a short text for a node with a long label, and `crossLabel` names an edge that crosses.
+- `kindSlots` gives a kind a colour and a shape, `@open` hands the host the id of an opened node in place of following its link, `canOpen` says which nodes that works for, `captions` gives the canvas a short text for a node with a long label, and `crossLabel` names an edge that crosses.
 - **List**, in the corner, opens a list of the nodes, with a button or a link for each that can be opened. The drawing has a name for a screen reader.
 - The legend draws each kind's shape, `library` and `tool` included, and the border takes `--ds-border` where the page sets it.
 - The 12 most linked nodes are labelled at any zoom, and the nodes of a crowded graph grow with their links. A neighbourhood whose links go round in a circle is drawn around its focus, not in layers it does not have.

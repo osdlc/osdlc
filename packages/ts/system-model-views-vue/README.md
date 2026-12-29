@@ -131,7 +131,7 @@ The code in `examples/` runs as part of the tests.
   `crossLabel` (what the legend calls an edge with `crossRepo`; `crosses repos` when unset),
   `captions` (element id to the text the canvas writes in place of the label), `height` and
   `theme`. Emits `open` with a node's id. With a listener for it, `links` is not
-  followed.
+  followed, and `canOpen` (a function of the id) says which nodes it opens; all when unset.
 - `EntityDetails`: the detail panel for one element. Props: `client`, `id`, `hrefOf` (where a
   capability links) and `theme`. Emits `select`.
 - `EntityOverview`: the overview page for one element. Props: `client`, `id`, `hrefOf` and `theme`.

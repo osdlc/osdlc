@@ -34,6 +34,8 @@ const props = withDefaults(
      * `@open`. It is a prop so the component knows whether anything listens.
      */
     onOpen?: (id: string) => void
+    /** Which nodes `open` does something for; every one when unset. The others are not offered. */
+    canOpen?: (id: string) => boolean
     /**
      * Slots for the host's own kinds, added to the built-in ones. A slot, counted from 0, is a
      * colour and a shape; the first 40 all differ. A kind with no slot is neutral.
@@ -213,7 +215,8 @@ onBeforeUnmount(leave)
 const hovered = ref<string | null>(null)
 const hrefOf = (id: string) => safeHref(props.links[id])
 /** Whether opening the node does something. One that stands for several never does. */
-const opens = (n: GraphNode) => n.kind !== 'more' && !!(props.onOpen || hrefOf(n.id))
+const opens = (n: GraphNode) =>
+  n.kind !== 'more' && (props.onOpen ? (props.canOpen?.(n.id) ?? true) : !!hrefOf(n.id))
 function open(n: GraphNode) {
   if (!opens(n)) return
   if (props.onOpen) return props.onOpen(n.id)

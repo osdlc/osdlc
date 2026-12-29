@@ -89,6 +89,14 @@ describe('open', () => {
   })
 })
 
+it('offers to open only the nodes the host can open', () => {
+  const onOpen = vi.fn()
+  const { w, click } = draw({ onOpen, canOpen: (id) => id === 'a' })
+  click('b')
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(w.findAll('.sm-graph-list button').map((b) => b.text())).toEqual(['the a'])
+})
+
 describe('without the canvas', () => {
   it('names the drawing by its size', () => {
     const { w } = draw()
