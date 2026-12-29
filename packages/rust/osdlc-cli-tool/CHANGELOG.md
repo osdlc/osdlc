@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.3](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.27.2...osdlc-cli-tool/v0.27.3) - 2026-12-29
+
+### Other
+
+- Merge main, with the command-seam additions under Unreleased
+- number flags in defineCli
+
 ## [0.27.2](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.27.1...osdlc-cli-tool/v0.27.2) - 2026-12-28
 
 ### Added
