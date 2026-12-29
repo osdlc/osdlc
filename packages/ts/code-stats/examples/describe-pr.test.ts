@@ -22,6 +22,7 @@ import {
   spliceSection,
   writeDescription,
   writePrBody,
+  writePrComment,
   type Runners,
 } from '@osdlc/code-stats'
 import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
@@ -171,4 +172,50 @@ test('writePrBody and writeDescription edit a PR body once', async () => {
   expect(writeDescription(4, d, { cwd, runners: whole.runners })).toBe(true)
   expect(whole.state.body).toBe(d.markdown)
   expect(writeDescription(4, d, { cwd, runners: whole.runners })).toBe(false)
+})
+
+/**
+ * A `gh` whose PR #4 has conversation comments: the REST list answers
+ * `gh api --paginate`, `pr comment` adds one and a `PATCH` rewrites one.
+ */
+function commentsGh() {
+  const comments: { id: number; body: string; html_url: string }[] = []
+  const runner: NonNullable<Runners['gh']> = {
+    binary: 'gh',
+    run: (argv) => {
+      const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: '' })
+      if (argv[0] === 'pr' && argv[1] === 'comment') {
+        const id = comments.length + 1
+        const html_url = `https://github.com/octo-org/hello-world/pull/4#issuecomment-${id}`
+        comments.push({ id, body: argv[argv.indexOf('--body') + 1] ?? '', html_url })
+        return ok(`${html_url}\n`)
+      }
+      if (argv.includes('--paginate')) return ok(JSON.stringify(comments))
+      if (argv.includes('PATCH')) {
+        const id = Number(argv[3]?.split('/').at(-1))
+        comments.find((c) => c.id === id)!.body = argv[5]!.replace(/^body=/, '')
+        return ok('{}')
+      }
+      const github = fakeGitHub({ prs: [prRow({ number: 4 })] })
+      return github.answer(argv) ?? { exitCode: 1, stdout: '', stderr: 'not a call to answer' }
+    },
+  }
+  return { comments, runners: { gh: runner } satisfies Runners }
+}
+
+test('writePrComment keeps the statistics in one PR comment', () => {
+  const cwd = workspace()
+  const report = diffChange(parseChangeSpec('main...feature'), { cwd })
+  const gh = commentsGh()
+  const options = { cwd, runners: gh.runners }
+
+  const posted = writePrComment(4, renderDiff(report), options)
+  expect(posted.action).toBe('posted')
+  expect(gh.comments[0]?.body).toContain(STATS_SECTION.start)
+  expect(writePrComment(4, renderDiff(report), options).action).toBe('unchanged')
+  expect(writePrComment(4, renderDiff(report, { detail: true }), options)).toEqual({
+    action: 'edited',
+    url: posted.url,
+  })
+  expect(gh.comments).toHaveLength(1)
 })
