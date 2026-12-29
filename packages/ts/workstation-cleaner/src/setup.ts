@@ -15,7 +15,7 @@ import { z } from 'zod'
 
 import { ConfigSchema } from './config.ts'
 import type { ConfigFile } from './config-write.ts'
-import { errorText, homeFrom } from './helpers.ts'
+import { errorText, homeFrom, realOr } from './helpers.ts'
 import { expandHome } from './ignore.ts'
 import { scopeProblem } from './roots.ts'
 
@@ -99,7 +99,8 @@ export function pathProblem(entry: string, { expand }: Pick<Places, 'expand'>): 
 export function targetProblem(entry: string, places: Pick<Places, 'expand'>): string | null {
   const problem = pathProblem(entry, places)
   if (problem !== null) return problem
-  const path = expandHome(entry, places.expand)
+  // Resolved as a run does it: `..` after a link is dropped by its text, not followed.
+  const path = resolve(expandHome(entry, places.expand))
   try {
     const isFolder = statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
     return isFolder ? null : 'there is no such folder'
@@ -119,11 +120,15 @@ export const setupTargetProblem = (entry: string, places: Places): string | null
     places.home === '' ? homeFrom(undefined) : places.home,
   )
 
+/** The path a run looks in for `folder`, by its real path, so every spelling of one folder gives one. */
+const placeOf = (folder: string, { expand }: Pick<Places, 'expand'>): string =>
+  realOr(resolve(expandHome(folder, expand)))
+
 /** `folders` in order, each with the path it stands for; one named twice, in any spelling, is kept once. */
-function byPath(folders: readonly string[], { expand }: Pick<Places, 'expand'>) {
+function byPath(folders: readonly string[], places: Pick<Places, 'expand'>) {
   const out = new Map<string, string>()
   for (const folder of folders) {
-    const path = resolve(expandHome(folder, expand))
+    const path = placeOf(folder, places)
     if (!out.has(path)) out.set(path, folder)
   }
   return out
@@ -146,7 +151,8 @@ export function checkAnswers(answers: Record<string, unknown>, places: Places): 
     if (key === undefined) {
       throw new BadAnswer(`${given} is not a question; have ${QUESTION_KEYS.join(', ')}`)
     }
-    const parsed = z.array(z.string().min(1)).safeParse(value)
+    // Without its default, or a missing value would pass as one.
+    const parsed = ConfigSchema.shape[key].unwrap().safeParse(value)
     if (!parsed.success) {
       const [issue] = parsed.error.issues
       throw new BadAnswer(`${[key, ...issue!.path].join('.')}: ${issue!.message}`)
@@ -231,7 +237,7 @@ export function askFolders(
       say(`Not added: ${problem}`)
       continue
     }
-    const path = resolve(expandHome(typed, places.expand))
+    const path = placeOf(typed, places)
     if (folders.has(path)) say('Not added: it is in the list already')
     else folders.set(path, typed)
   }

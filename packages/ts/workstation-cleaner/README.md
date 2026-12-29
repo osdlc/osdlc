@@ -1735,13 +1735,13 @@ workstation-cleaner setup --format json      # the questions, and what is set no
 echo '{"targets": ["~/dev", "~/src"]}' | workstation-cleaner setup --answers -
 ```
 
-- `--format json` prints `questions`, each with its `key`, its wording (`ask`,
-  `why`), whether it is `answered`, its `value`, its `default`, and the JSON
-  Schema of an answer; also `file`, `fileExists` and `warnings`. It writes
-  nothing.
+- `--format json` prints a `version`, now 1, and `questions`, each with its
+  `key`, its wording (`ask`, `why`), whether it is `answered`, its `value`, its
+  `default`, and the JSON Schema of an answer; also `file`, `fileExists` and
+  `warnings`. It writes nothing.
 - `--answers <file>` saves a JSON object with a value per key; `-` reads it
-  from stdin. With `--format json` it prints the `file` and which keys it
-  `saved` and left `unchanged`.
+  from stdin. With `--format json` it prints a `version`, the `file`, and which
+  keys it `saved` and left `unchanged`.
 - A question is answered once its key is in the config file. A key left out of
   the answers stays unanswered. `{"targets": []}` is an answer too: no targets,
   as when there is no config.
@@ -1752,7 +1752,8 @@ echo '{"targets": ["~/dev", "~/src"]}' | workstation-cleaner setup --answers -
 - One answer it refuses (exit 2) means it saves none of them.
 - `--config <file>` writes that file instead, and makes it when there is none.
 - While your only config is one that is not read, such as one under the old
-  name, `setup` refuses with exit 2: move that file first.
+  name, `setup` refuses with exit 2: move that file first. Naming the default
+  file with `--config` does not get past this.
 
 `setup` changes only the keys it asked about. It checks the whole config before
 it writes, keeps every other setting, the indent and the file's mode, and
