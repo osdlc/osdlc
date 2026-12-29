@@ -158,6 +158,11 @@ describe('setup --answers', () => {
     ['a relative folder', { targets: ['dev'] }, 'dev cannot be a target: it is not a full path'],
     ['a folder that is not there', { targets: ['~/gone'] }, 'there is no such folder'],
     ['a file', { targets: ['~/file'] }, 'there is no such folder'],
+    [
+      'a path the system cannot look up',
+      { targets: [`~/${'x'.repeat(5000)}`] },
+      'it cannot be read',
+    ],
     ['the home folder', { targets: ['~'] }, 'it is the home folder'],
     ['the filesystem root', { targets: ['/'] }, 'it is the filesystem root'],
     ['a personal folder', { targets: ['~/Documents'] }, 'it is the personal folder ~/Documents'],

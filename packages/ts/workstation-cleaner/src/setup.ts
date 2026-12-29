@@ -14,7 +14,7 @@ import { z } from 'zod'
 
 import { ConfigSchema } from './config.ts'
 import type { ConfigFile } from './config-write.ts'
-import { homeFrom } from './helpers.ts'
+import { errorText, homeFrom } from './helpers.ts'
 import { expandHome } from './ignore.ts'
 import { scopeProblem } from './roots.ts'
 
@@ -98,9 +98,13 @@ export function pathProblem(entry: string, { expand }: Pick<Places, 'expand'>): 
 export function targetProblem(entry: string, places: Pick<Places, 'expand'>): string | null {
   const problem = pathProblem(entry, places)
   if (problem !== null) return problem
-  const isFolder =
-    statSync(expandHome(entry, places.expand), { throwIfNoEntry: false })?.isDirectory() === true
-  return isFolder ? null : 'there is no such folder'
+  const path = expandHome(entry, places.expand)
+  try {
+    const isFolder = statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+    return isFolder ? null : 'there is no such folder'
+  } catch (err) {
+    return `it cannot be read: ${errorText(err)}`
+  }
 }
 
 /**
