@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/corpus-schema@0.11.0
+  - @osdlc/markdown-render@0.8.8
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed

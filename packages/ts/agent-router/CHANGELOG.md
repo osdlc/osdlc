@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/agent-call@0.20.0
+
 ## [0.4.12] - 2026-12-23
 
 ### Changed

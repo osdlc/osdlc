@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.24] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/agent-call@0.20.0
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/intersect@0.4.0
+
 ## [0.4.23] - 2026-12-25
 
 ### Changed

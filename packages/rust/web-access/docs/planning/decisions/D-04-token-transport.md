@@ -21,7 +21,8 @@ created: 2026-11-07
   answers with a small page that moves to the same URL without the token. An
   admin token's link sets `web_access_admin_<port>` instead.
 - The cookie is a session cookie unless the app sets a lifetime
-  (`with_cookie_max_age`). The admin cookie is always a session cookie. On a
+  (`with_cookie_max_age`). The admin link's cookie is always a session cookie. A
+  paired device has a cookie of its own ([D-07](D-07-paired-devices.md)). On a
   public name behind a TLS proxy, and when `serve` speaks TLS itself, the
   cookie carries `Secure`.
 - After that the browser presents the cookie. A script or another program
@@ -45,8 +46,9 @@ created: 2026-11-07
 - Removing the token from the URL keeps it out of the address bar, the
   history and any `Referer`.
 - A separate admin cookie means opening the everyday full link does not drop
-  the admin grant, and the reverse. A shell credential should not outlive the
-  browser session, so it never gets a lifetime.
+  the admin grant, and the reverse. A shared shell credential should not outlive
+  the browser session, so it never gets a lifetime. A paired admin device's
+  does, because it can be revoked alone.
 - The port in the cookie name stops two servers on one address from
   overwriting each other's cookie. It does not keep the cookie from them:
   browsers send a host's cookies to every port on it. The README warns about
