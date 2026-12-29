@@ -43,7 +43,7 @@ import { z } from 'zod'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
 import { core, shellQuote, type Explanation } from './explain.ts'
-import { errorText, homeFrom, isObject, realOr } from './helpers.ts'
+import { errorText, homeFrom, isObject, realAbove, realOr } from './helpers.ts'
 import { expandHome, ignorePaths } from './ignore.ts'
 import {
   ConfigError,
@@ -675,7 +675,7 @@ function loadConfig(
 /**
  * What to do when the only config is one that is not read (see
  * {@link unreadConfigs}), such as one under the old name; undefined when there
- * is one to read, none at all, or `--config` names it.
+ * is one to read, none at all, or `--config` names another file than the default.
  */
 function onlyUnread(
   v: { config?: string | undefined },
@@ -683,7 +683,8 @@ function onlyUnread(
   dirs: Pick<HostDirs, 'config'>,
 ): string | undefined {
   const file = configFile(dirs)
-  const unread = v.config === undefined ? unreadConfigs(ctx.env, file) : []
+  const other = v.config !== undefined && realAbove(resolve(ctx.cwd, v.config)) !== realAbove(file)
+  const unread = other ? [] : unreadConfigs(ctx.env, file)
   if (unread.length === 0 || existsSync(file)) return undefined
   const one = unread.length === 1
   return `${unread.join(' and ')} ${one ? 'is' : 'are'} not read, and there is no config at ${file}: move ${one ? 'the file' : 'one of them'} there, or pass --config`
@@ -1459,13 +1460,19 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
     const saved = changed.map((a) => a.key)
     if (v.format === 'json') {
       const unchanged = answers.map((a) => a.key).filter((k) => !saved.includes(k))
-      ctx.io.stdout(`${JSON.stringify({ file: file.path, saved, unchanged }, null, 2)}\n`)
+      ctx.io.stdout(
+        `${JSON.stringify({ version: 1, file: file.path, saved, unchanged }, null, 2)}\n`,
+      )
       return EXIT.ok
     }
     ctx.io.stdout(
       block(
         changed.length === 0
-          ? [`Nothing to save: ${file.path} has these answers already`]
+          ? [
+              answers.length === 0
+                ? 'No answers given, so nothing was saved'
+                : `Nothing to save: ${file.path} has these answers already`,
+            ]
           : changed.map((a) => savedLine(a, file.path)),
       ),
     )
