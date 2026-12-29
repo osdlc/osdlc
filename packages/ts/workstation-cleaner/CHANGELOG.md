@@ -6,6 +6,15 @@ All notable changes to `@osdlc/workstation-cleaner` are listed here. The format 
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-28
+
+### Changed
+
+- 685442e: The message for a worktree whose commit changed since the sweep no longer says that it is on no branch. It can be on one.
+- Updated dependencies:
+  - @osdlc/cli-tool@0.28.0
+  - @osdlc/repo-cleaner@0.32.3
+
 ## [0.11.0] - 2026-12-26
 
 ### Added
