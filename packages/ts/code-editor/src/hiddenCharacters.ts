@@ -15,9 +15,9 @@ import { highlightSpecialChars } from '@codemirror/view'
  * What CodeMirror's own list (`Specials` in `@codemirror/view`) lacks.
  *
  * Left out on purpose, because ordinary text needs them and they reorder
- * nothing: U+200C and U+200D (Persian, Indic scripts, joined emoji; so one between
- * Latin letters is not marked either), U+FE0E and
- * U+FE0F (text or emoji form), and the Mongolian variation selectors.
+ * nothing: U+200C and U+200D (Persian, Indic scripts, joined emoji), U+FE0E and
+ * U+FE0F (text or emoji form), and the Mongolian variation selectors. So one of
+ * them hidden between Latin letters is not marked either.
  */
 const MORE_HIDDEN = new RegExp(
   '[' +
