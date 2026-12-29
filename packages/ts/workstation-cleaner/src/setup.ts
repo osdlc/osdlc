@@ -10,6 +10,7 @@ import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
+import { askChecklist, askText, askYesNo, type PromptOptions } from '@osdlc/cli-tool'
 import { z } from 'zod'
 
 import { ConfigSchema } from './config.ts'
@@ -160,12 +161,34 @@ export function checkAnswers(answers: Record<string, unknown>, places: Places): 
 
 /** How `setup` asks the person at the terminal. Each call shows its question and waits. */
 export interface Prompts {
-  /** One line of text, '' for a bare Enter. */
-  text: (question: string) => string
+  /**
+   * One line of text, '' for a bare Enter. `more` says that the question
+   * follows its own last answer, so lines pasted together each count.
+   */
+  text: (question: string, more: boolean) => string
   /** Yes or no; a bare Enter is no. */
   yesNo: (question: string) => boolean
   /** The indexes of `items` left ticked; all start ticked, and a bare Enter keeps them so. */
   keep: (question: string, items: readonly string[]) => number[]
+}
+
+/**
+ * {@link Prompts} on the terminal, each failing when nobody can answer.
+ *
+ * @param opts - What every question takes, such as the flag that answers instead.
+ */
+export function terminalPrompts(opts: PromptOptions): Prompts {
+  const required = { ...opts, required: true }
+  return {
+    text: (question, more) => askText(question, { ...required, discardTypeAhead: !more }),
+    yesNo: (question) => askYesNo(question, required),
+    keep: (question, items) =>
+      askChecklist(
+        question,
+        items.map((label) => ({ label, checked: true })),
+        required,
+      ),
+  }
 }
 
 /**
@@ -191,12 +214,19 @@ export function askFolders(
       ? []
       : prompts.keep('Set now. Untick a folder to remove it.', current).map((i) => current[i]!)
   const folders = byPath(kept, places)
-  for (;;) {
+  for (let more = false; ; more = true) {
     const typed = prompts.text(
       `${folders.size > 0 ? 'Another folder' : 'A folder'} (Enter for none):`,
+      more,
     )
     if (typed === '') break
-    const problem = setupTargetProblem(typed, places)
+    let problem: string | null
+    try {
+      problem = setupTargetProblem(typed, places)
+    } catch (err) {
+      // Such as a `~` with no home to stand for: the folders typed before it must not be lost.
+      problem = errorText(err)
+    }
     if (problem !== null) {
       say(`Not added: ${problem}`)
       continue
@@ -206,7 +236,9 @@ export function askFolders(
     else folders.set(path, typed)
   }
   const chosen = [...folders.values()]
-  if (isDeepStrictEqual(chosen, current)) return undefined
+  // Against the list with its own duplicates dropped, or keeping it would ask to save that.
+  const before = current && [...byPath(current, places).values()]
+  if (isDeepStrictEqual(chosen, before)) return undefined
   if (chosen.length > 0) return chosen
   return prompts.yesNo(`Keep ${key} empty and stop asking?`) ? defaultOf(key) : undefined
 }
