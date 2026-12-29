@@ -308,11 +308,11 @@ describe('devlinkHook: the project layer', () => {
   // `dev` is not available on Windows.
   test.skipIf(process.platform === 'win32')(
     'dev status never hands off, and shows the project copy only when the layer is on',
-    () => {
+    async () => {
       const p = project()
       const io = captureIo()
       const hook = devlinkHook(PSPEC, { script: join(sb.root, 'elsewhere', 'tooly.js') })
-      const code = hook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, io))
+      const code = await hook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, io))
       expect(code).toBe(0)
       expect(io.out).toContain(`project:  ${p.install}`)
 
@@ -320,10 +320,12 @@ describe('devlinkHook: the project layer', () => {
       const { projectLayer: _on, ...unset } = PSPEC
       const off = captureIo()
       const offHook = devlinkHook(unset, { script: join(sb.root, 'elsewhere', 'tooly.js') })
-      expect(offHook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, off))).toBe(0)
+      expect(await offHook(['dev', 'status'], ctx(p.root, { HOME: sb.home }, off))).toBe(0)
       expect(off.out).not.toContain('project:')
       const json = captureIo()
-      expect(offHook(['dev', 'status', '--json'], ctx(p.root, { HOME: sb.home }, json))).toBe(0)
+      expect(await offHook(['dev', 'status', '--json'], ctx(p.root, { HOME: sb.home }, json))).toBe(
+        0,
+      )
       expect(JSON.parse(json.out).project).toEqual({
         var: 'TOOLY_PROJECT',
         install: null,
