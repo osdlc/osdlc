@@ -5,7 +5,8 @@
  * code to type on the other device, and lists the paired devices, each with a
  * Revoke button. `WebAccessSettings` shows it to managers only.
  *
- * The code is cancelled when this goes away, so none stays open unseen.
+ * The code is cancelled when this goes away. A code that is still open when this
+ * appears, such as after a reload, is shown again.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import QRCode from 'qrcode'
@@ -53,6 +54,8 @@ let lastPoll = 0
 let polling = false
 let gone = false
 let listRun = 0
+/** The devices from before the code opened, by id; `null` when they could not be read. */
+let known: Set<string> | null = null
 
 const left = computed(() =>
   code.value ? Math.max(0, code.value.expiresAt - Math.floor(now.value / 1000)) : 0,
@@ -77,15 +80,19 @@ function seen(device: WebAccessDevice): string {
   return device.lastSeen === null ? 'not used yet' : `last used ${day(device.lastSeen)}`
 }
 
-async function list(): Promise<void> {
+/** Read the devices. Returns them, or `null` when they cannot be read. */
+async function list(): Promise<WebAccessDevice[] | null> {
   const run = ++listRun
   try {
     const next = await props.pairing.devices()
-    if (run !== listRun) return
-    devices.value = next
-    listError.value = null
+    if (run === listRun) {
+      devices.value = next
+      listError.value = null
+    }
+    return next
   } catch (e) {
     if (run === listRun) listError.value = `Could not list the paired devices: ${message(e)}`
+    return null
   }
 }
 
@@ -97,30 +104,57 @@ function drop(): void {
   qr.value = {}
 }
 
+async function show(next: WebAccessPairingCode, before: WebAccessDevice[] | null): Promise<void> {
+  drop()
+  known = before && new Set(before.map((d) => d.id))
+  code.value = next
+  now.value = lastPoll = Date.now()
+  timer = setInterval(tick, 1000)
+  const codes: Record<string, string> = {}
+  for (const url of next.urls) {
+    try {
+      codes[url] = await QRCode.toString(url, { type: 'svg', margin: 1 })
+    } catch {
+      // A URL too long for a QR code simply shows no code.
+    }
+  }
+  if (code.value === next) qr.value = codes
+}
+
+/** Show a code that was left open, so that none works unseen. */
+async function resume(): Promise<void> {
+  const before = await list()
+  try {
+    const left = await props.pairing.current()
+    if (left && !gone && !busy.value && !code.value) await show(left, before)
+  } catch {
+    // The list, read from the same host, says what is wrong.
+  }
+}
+
+/** Cancel the code `mine`, but not one that another window opened since. */
+async function closeCode(mine: string): Promise<void> {
+  let current: WebAccessPairingCode | null | undefined
+  try {
+    current = await props.pairing.current()
+  } catch {
+    // Unknown, so cancel whatever is open.
+  }
+  if (current === undefined || current?.code === mine) await props.pairing.close()
+}
+
 async function open(): Promise<void> {
   busy.value = true
   notice.value = error.value = null
   try {
-    // So that a device paired in the meantime is not taken for the new one.
-    await list()
+    const before = await list()
+    if (gone) return
     const next = await props.pairing.open(grant.value)
     if (gone) {
-      void props.pairing.close().catch(() => {})
+      void closeCode(next.code).catch(() => {})
       return
     }
-    drop()
-    code.value = next
-    now.value = lastPoll = Date.now()
-    timer = setInterval(tick, 1000)
-    const codes: Record<string, string> = {}
-    for (const url of next.urls) {
-      try {
-        codes[url] = await QRCode.toString(url, { type: 'svg', margin: 1 })
-      } catch {
-        // A URL too long for a QR code simply shows no code.
-      }
-    }
-    if (code.value === next) qr.value = codes
+    await show(next, before)
   } catch (e) {
     error.value = `Could not make a pairing code: ${message(e)}`
   } finally {
@@ -129,9 +163,11 @@ async function open(): Promise<void> {
 }
 
 async function cancel(): Promise<void> {
+  const mine = code.value?.code
   drop()
+  if (!mine) return
   try {
-    await props.pairing.close()
+    await closeCode(mine)
   } catch (e) {
     error.value = `The code may still work until it runs out: ${message(e)}`
   }
@@ -150,23 +186,30 @@ async function poll(): Promise<void> {
   lastPoll = Date.now()
   try {
     const current = await props.pairing.current()
-    if (code.value !== shown || current?.code === shown.code) return
-    const before = new Set(devices.value.map((d) => d.id))
-    await list()
     if (code.value !== shown) return
-    const paired = devices.value.find((d) => !before.has(d.id))
+    const expired = shown.expiresAt * 1000 <= Date.now()
+    if (current?.code === shown.code) {
+      if (!expired) return
+      // The host's timer can stand still while the computer sleeps, so end the code here.
+      await props.pairing.close()
+    }
+    const after = await list()
+    if (code.value !== shown) return
+    const before = known
+    const paired = before && after?.find((d) => !before.has(d.id))
     drop()
     if (paired) {
       notice.value = `Paired ${nameOf(paired)}.`
-    } else if (shown.expiresAt * 1000 <= Date.now()) {
+    } else if (!before || !after) {
+      notice.value = 'The code no longer works. Check the paired devices to see if it was used.'
+    } else if (expired) {
       notice.value = 'The code ran out. Make a new one to pair a device.'
     } else {
       notice.value =
-        'The code was cancelled: it was mistyped too often, or sharing changed. Make a new one to pair a device.'
+        'The code no longer works: it was mistyped too often, sharing changed, or another window made or cancelled a code.'
     }
   } catch {
-    // Read again at the next tick. Past its time the code works for no one.
-    if (code.value === shown && shown.expiresAt * 1000 <= Date.now()) drop()
+    // Read again at the next tick.
   } finally {
     polling = false
   }
@@ -209,14 +252,21 @@ watch(
   },
 )
 
+/** The window closes or reloads: there is only time to send one call. */
+function leave(): void {
+  if (code.value) void props.pairing.close().catch(() => {})
+}
+
 onMounted(() => {
-  void list()
+  void resume()
+  window.addEventListener('pagehide', leave)
   window.addEventListener('focus', list)
 })
 onBeforeUnmount(() => {
   gone = true
   window.removeEventListener('focus', list)
-  if (code.value) void props.pairing.close().catch(() => {})
+  window.removeEventListener('pagehide', leave)
+  if (code.value) void closeCode(code.value.code).catch(() => {})
   drop()
 })
 </script>

@@ -1010,6 +1010,14 @@ describe('the admin link', () => {
     expect(calls[1]).toMatchObject({ admin: true, adminLink: false })
   })
 
+  test('admin access turned on does not bring a stored link back', async () => {
+    const { client, calls } = fakeClient(status({ enabled: true, running: true, adminLink: true }))
+    const el = await mount(client)
+    set(el, 'wa-admin-toggle', true)
+    await settle()
+    expect(calls).toMatchObject([{ admin: true, adminLink: false }])
+  })
+
   test('a host without the setting shows no switch for it', async () => {
     const el = await mount(fakeClient(status(ON)).client)
     expect(q(el, 'wa-admin-link-toggle')).toBeNull()
@@ -1084,6 +1092,52 @@ describe('pairing devices', () => {
     expect(el.querySelector('[data-wa-device] b')).toBeNull()
   })
 
+  test('says so too when the list was read again before the code was', async () => {
+    const { client, state } = pairingClient()
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    state.code = null
+    state.devices = [PHONE]
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(el.querySelectorAll('[data-wa-device]')).toHaveLength(1)
+    await vi.waitFor(() => expect(text(el, '[data-wa-pair-notice]')).toContain('Paired'), 5000)
+  })
+
+  test('ends a code that is past its time but still open on the host', async () => {
+    const { client, pairing, state } = pairingClient()
+    const el = await mount(client)
+    pairing.open.mockImplementationOnce(async (grant) => {
+      state.code = { code: 'ABCD-2345', grant, expiresAt: 1, urls: [PAIR] }
+      return state.code
+    })
+    q(el, 'wa-pair').click()
+    await vi.waitFor(() => expect(text(el, '[data-wa-pair-notice]')).toContain('ran out'), 5000)
+    expect(pairing.close).toHaveBeenCalledOnce()
+  })
+
+  test('shows a code that was left open, and cancels it with the window', async () => {
+    const { client, pairing } = pairingClient()
+    await pairing.open('read')
+    const el = await mount(client)
+    expect(text(el, '[data-wa-code]')).toContain('ABCD-2345')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(pairing.close).toHaveBeenCalledOnce()
+  })
+
+  test('leaves a code of another window alone', async () => {
+    const { client, pairing, state } = pairingClient()
+    const el = await mount(client)
+    q(el, 'wa-pair').click()
+    await settle()
+    state.code = { code: 'WXYZ-6789', grant: 'read', expiresAt: 4_000_000_000, urls: [PAIR] }
+    q(el, 'wa-pair-cancel').click()
+    await settle()
+    expect(q(el, 'wa-pair-code')).toBeNull()
+    expect(pairing.close).not.toHaveBeenCalled()
+  })
+
   test('says when the code ran out', async () => {
     const { client, pairing, state } = pairingClient()
     pairing.open.mockImplementationOnce(async (grant) => ({
@@ -1141,6 +1195,7 @@ describe('pairing devices', () => {
     await settle()
     app?.unmount()
     app = null
+    await settle()
     expect(pairing.close).toHaveBeenCalledOnce()
   })
 

@@ -33,7 +33,7 @@ The frame does these:
 - It reads the settings again before each change to them, and when its window gets focus. If another window changed them, it sends only a change that turns something off. If they cannot be read, turning one of sharing and admin access off turns both off and sets the server to listen on this device only. No other change is sent then. Two windows that change something at the same moment are for the host to put in order.
 - In a browser it denies every permission until the host's access answer arrives, and when that answer fails or has no permission list. A gated page can still load then, with only the controls that check `can()` off.
 - It asks before it turns the admin link on, and says what the link can do. The link goes off with admin access.
-- It shows pairing codes and paired devices only to a viewer with `manageSharing`. It cancels an open code when the settings close. A device chooses its own name, which is shown as text only.
+- It shows pairing codes and paired devices only to a viewer with `manageSharing`. It cancels an open code when the settings close, and shows a code that was left open when they open again. If neither happens, the host ends the code after its time. A device chooses its own name, which is shown as text only.
 - Its HTTP client drops share links from the status and refuses every change.
 
 It leaves these to the host:

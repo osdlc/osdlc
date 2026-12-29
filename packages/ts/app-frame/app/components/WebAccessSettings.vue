@@ -123,7 +123,8 @@ function adopt(next: WebAccessStatus): void {
   status.value = next
   enabled.value = next.enabled
   admin.value = next.admin
-  adminLink.value = next.adminLink === true
+  // While admin access is off a stored `adminLink` has no effect, so it does not count as on.
+  adminLink.value = next.admin && next.adminLink === true
   if (!next.admin || next.adminLink !== false) confirmLink.value = false
   port.value = String(next.port)
   if (typeof next.listen === 'object') {
@@ -143,10 +144,12 @@ function changes(): Partial<WebAccessConfig> {
   if (enabled.value !== s.enabled) out.enabled = enabled.value
   if (admin.value !== s.admin) out.admin = admin.value
   if (s.adminLink !== undefined) {
-    // The link goes with admin access, so that turning access on again does not bring it back
-    // without its warning.
+    // The link goes with admin access. Turning access on sends the link as off even when the host
+    // stored it as on, so that it does not come back without its warning.
     const link = adminLink.value && admin.value
-    if (link !== s.adminLink) out.adminLink = link
+    if (link !== (s.admin && s.adminLink) || (out.admin && link !== s.adminLink)) {
+      out.adminLink = link
+    }
   }
   if (String(port.value) !== String(s.port)) out.port = Number(port.value)
   if (!sameListen(listen.value, s.listen)) out.listen = listen.value

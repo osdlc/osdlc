@@ -8,6 +8,9 @@ address to open on the device, with a QR code. After the code is typed there, th
 in until it is revoked. Each paired device has its own Revoke button, so one lost phone can be cut
 off without a new link for the others.
 
+Leaving the settings cancels an open code. Two windows share the host's one code: a new one replaces
+the old.
+
 ![The "Web access" settings with an open pairing code](./screenshots/web-access-pairing-light.png)
 
 ## Turning it on
