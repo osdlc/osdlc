@@ -215,6 +215,8 @@ export function askFolders(
   const { ask, why } = QUESTIONS[key]
   say(`${key}: ${ask}`)
   say(why)
+  // Its own duplicates dropped, or keeping it would ask to save that. Before the first question, since it can throw.
+  const before = current && [...byPath(current, places).values()]
   const kept =
     current === undefined || current.length === 0
       ? []
@@ -234,16 +236,14 @@ export function askFolders(
       problem = errorText(err)
     }
     if (problem !== null) {
-      say(`Not added: ${problem}`)
+      say(`${typed} not added: ${problem}`)
       continue
     }
     const path = placeOf(typed, places)
-    if (folders.has(path)) say('Not added: it is in the list already')
+    if (folders.has(path)) say(`${typed} not added: it is in the list already`)
     else folders.set(path, typed)
   }
   const chosen = [...folders.values()]
-  // Against the list with its own duplicates dropped, or keeping it would ask to save that.
-  const before = current && [...byPath(current, places).values()]
   if (isDeepStrictEqual(chosen, before)) return undefined
   if (chosen.length > 0) return chosen
   return prompts.yesNo(`Keep ${key} empty and stop asking?`) ? defaultOf(key) : undefined
