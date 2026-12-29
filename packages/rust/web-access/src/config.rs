@@ -42,19 +42,30 @@ pub struct WebAccessConfig {
     pub listen: Listen,
     /// 0 asks the OS for a free port.
     pub port: u16,
-    /// Whether the admin token exists. Off: it is not minted or loaded, so
-    /// presenting it grants nothing, and no admin links are published.
+    /// Whether a device may have the admin grant at all, by pairing or by the
+    /// admin link. Off: no code can be opened for it, every admin device is
+    /// forgotten, and [`Self::admin_link`] has no effect.
     pub admin: bool,
+    /// Whether there is an admin link too. It needs [`Self::admin`]. Off: the
+    /// admin token is not minted or loaded, so presenting it grants nothing,
+    /// and no admin links are published.
+    ///
+    /// Pairing is the safer way in, so this is off by default. Everyone who
+    /// sees the link has the admin grant until it is rotated, and a link can
+    /// leak through a chat, the history or a photo. Say so where a person turns
+    /// this on.
+    pub admin_link: bool,
 }
 
 impl WebAccessConfig {
     /// True when a server started for `self` can serve `other` as it is:
-    /// they differ at most in `enabled` and `admin`, which only change the
-    /// tokens. Any other field, including one added later, needs a restart.
+    /// they differ at most in `enabled`, `admin` and `admin_link`, which only
+    /// change the tokens. Any other field, including one added later, needs a restart.
     pub(crate) fn same_bind(&self, other: &Self) -> bool {
         let rebased = Self {
             enabled: other.enabled,
             admin: other.admin,
+            admin_link: other.admin_link,
             ..self.clone()
         };
         rebased == *other
@@ -68,6 +79,7 @@ impl Default for WebAccessConfig {
             listen: Listen::Loopback,
             port: 0,
             admin: false,
+            admin_link: false,
         }
     }
 }
@@ -86,6 +98,7 @@ mod tests {
         let admin_off = WebAccessConfig {
             enabled: false,
             admin: true,
+            admin_link: true,
             ..on.clone()
         };
         assert!(on.same_bind(&admin_off));
@@ -106,13 +119,16 @@ mod tests {
         let c = WebAccessConfig::default();
         assert!(!c.enabled);
         assert_eq!(c.listen, Listen::Loopback);
-        assert!(!c.admin);
+        assert!(!c.admin && !c.admin_link);
     }
 
     #[test]
-    fn admin_defaults_off_when_absent_from_stored_config() {
+    fn admin_and_its_link_default_off_when_absent_from_stored_config() {
         let c: WebAccessConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
-        assert!(!c.admin);
+        assert!(!c.admin && !c.admin_link);
+        // A config stored before `admin_link` existed.
+        let c: WebAccessConfig = serde_json::from_str(r#"{"admin":true}"#).unwrap();
+        assert!(c.admin && !c.admin_link);
     }
 
     #[test]
@@ -122,11 +138,12 @@ mod tests {
             listen: Listen::AllInterfaces,
             port: 8080,
             admin: true,
+            admin_link: true,
         };
         let json = serde_json::to_string(&c).unwrap();
         assert_eq!(
             json,
-            r#"{"enabled":true,"listen":"allInterfaces","port":8080,"admin":true}"#
+            r#"{"enabled":true,"listen":"allInterfaces","port":8080,"admin":true,"adminLink":true}"#
         );
         assert_eq!(serde_json::from_str::<WebAccessConfig>(&json).unwrap(), c);
         let ips = serde_json::json!({"listen": {"interfaces": ["192.168.1.5"]}});

@@ -9,6 +9,19 @@ The versions before 0.6.0 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/markdown-editor@0.7.4
+  - @osdlc/markdown-render@0.8.8
+  - @osdlc/ui@0.18.0
+
+### Fixed
+
+- a5ad3b4: in the edit modes, the `outline` event of `MdSurface` lists every heading of a long note, and `scrollToHeading` finds each of them by its text. Both stopped about 100,000 characters past the visible part. The later headings come in a second `outline` event, a moment after the first.
+
 ## [0.7.2] - 2026-12-27
 
 ### Changed

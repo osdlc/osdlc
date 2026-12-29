@@ -39,7 +39,8 @@
 //!    [`GuardState::with_admin_over_public_only`], an admin token's link on a
 //!    `Host` that is not a public name sets no cookie and is refused 401.
 //! 6. Otherwise this port's `web_access_<port>` cookie ([`cookie_name`]), its
-//!    `web_access_admin_<port>` cookie or the `x-web-access-token` header must
+//!    `web_access_admin_<port>` cookie, its `web_access_device_<port>` cookie
+//!    ([`device_cookie_name`]) or the `x-web-access-token` header must
 //!    hold one of the [`Tokens`] (constant-time compare against every entry),
 //!    else 401. If they match different entries, the highest [`Grant`] wins.
 //!    With [`GuardState::with_admin_over_public_only`], a [`Grant::Admin`] on
@@ -54,6 +55,13 @@
 //! counted too. The limit applies to wrong tokens only: a valid one passes from
 //! a limited address, because devices can share an address. A request with no
 //! token is not counted.
+//!
+//! Under a [`crate::SharingRuntime`], the guard also answers
+//! [`crate::PAIR_PATH`] itself, after step 3: a `GET` gets the page where a
+//! device types a pairing code, and a `POST` takes the code. A right one pairs
+//! the device and sets its `web_access_device_<port>` cookie. A browser that
+//! opens any other page without a valid token gets the same page in place of
+//! the text of the 401 or 429. A wrong code counts as a wrong token does.
 //!
 //! Every token is a [`Token`]. Its characters (`A-Z a-z 0-9 - _`) need no
 //! escaping, so a token is compared, put in a link and set in a cookie exactly
@@ -89,6 +97,7 @@ use crate::conn::{Conn, Connections};
 use crate::context::{AccessContext, Grant};
 use crate::devices::{Devices, LastSeen, unix_now};
 use crate::origin::is_webview_origin;
+use crate::pairing::{self, CodeError, PAIR_PATH, Pairing};
 use crate::permissions::{RouteRule, normalize_path};
 use crate::response::{json_response, refuse};
 use crate::token::{Token, TokenHash};
@@ -126,11 +135,29 @@ pub fn admin_cookie_name(port: u16) -> String {
     format!("{ADMIN_COOKIE_PREFIX}{port}")
 }
 
-/// Whether `name` is some server's share cookie (`web_access_<port>` or
-/// `web_access_admin_<port>`). For an app that forwards requests and must not
+/// What every device-cookie name starts with; [`device_cookie_name`] appends
+/// the port.
+const DEVICE_COOKIE_PREFIX: &str = "web_access_device_";
+
+/// The cookie that carries a paired device's own token for the server on
+/// `port`. It is kept apart from [`cookie_name`] and [`admin_cookie_name`], so
+/// opening a share link does not end the pairing. The guard picks the port as
+/// for [`cookie_name`].
+pub fn device_cookie_name(port: u16) -> String {
+    format!("{DEVICE_COOKIE_PREFIX}{port}")
+}
+
+/// `Max-Age` of the device cookie: 400 days, the most browsers accept. Opening
+/// a page sets it again, so a device that is used stays paired. What ends the
+/// pairing is revoking the device.
+const DEVICE_COOKIE_AGE: Duration = Duration::from_secs(400 * 24 * 60 * 60);
+
+/// Whether `name` is some server's cookie (`web_access_<port>`,
+/// `web_access_admin_<port>` or `web_access_device_<port>`). For an app that forwards requests and must not
 /// relay these credentials.
 pub fn is_cookie_name(name: &str) -> bool {
     name.strip_prefix(ADMIN_COOKIE_PREFIX)
+        .or_else(|| name.strip_prefix(DEVICE_COOKIE_PREFIX))
         .or_else(|| name.strip_prefix(COOKIE_PREFIX))
         .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -182,8 +209,10 @@ const MAX_RECORDED_PATH: usize = 256;
 pub enum DenialReason {
     /// A token was presented and did not match.
     WrongToken,
-    /// A valid admin token's share link was opened on a `Host` that is not a
-    /// public name, under [`GuardState::with_admin_over_public_only`].
+    /// A pairing code was typed that is not the open one, or none was open.
+    WrongCode,
+    /// A valid admin token's share link was opened, or an admin pairing code
+    /// was typed, on a `Host` that is not a public name, under [`GuardState::with_admin_over_public_only`].
     AdminNotPublic,
     /// The `Host` header is not on the allowlist.
     BadHost,
@@ -450,6 +479,7 @@ pub struct GuardState {
     on_denied: Option<Arc<OnDenied>>,
     denials: DenialBudget,
     attempts: FailedAttempts,
+    pairing: Option<Pairing>,
 }
 
 impl GuardState {
@@ -483,7 +513,15 @@ impl GuardState {
             on_denied: None,
             denials: DenialBudget::new(Instant::now()),
             attempts: FailedAttempts::default(),
+            pairing: None,
         }
+    }
+
+    /// Answer [`PAIR_PATH`], and show its page to a browser with no valid
+    /// token.
+    pub(crate) fn with_pairing(mut self, pairing: Pairing) -> Self {
+        self.pairing = Some(pairing);
+        self
     }
 
     /// Public names this server answers to behind a TLS-terminating reverse
@@ -875,9 +913,34 @@ fn html_attr_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// `Set-Cookie` for a paired device's `token`, which has no character that
+/// breaks the header.
+fn device_cookie(name: &str, token: &str, secure: bool) -> String {
+    let age = DEVICE_COOKIE_AGE.as_secs();
+    let secure = if secure { "; Secure" } else { "" };
+    format!("{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={age}{secure}")
+}
+
+/// Whether the request is a browser opening a page, rather than a page's own
+/// request or a script, which accept anything (`*/*`).
+fn opens_a_page(req: &Request<Body>) -> bool {
+    req.method() == Method::GET
+        && req
+            .headers()
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("text/html"))
+}
+
 /// The 429 for a wrong token from an address that is limited for `left` more.
 fn too_many_attempts(left: Duration) -> Response {
-    let mut res = refuse(StatusCode::TOO_MANY_REQUESTS, "too many wrong tokens");
+    retry_after(
+        refuse(StatusCode::TOO_MANY_REQUESTS, "too many wrong tokens"),
+        left,
+    )
+}
+
+fn retry_after(mut res: Response, left: Duration) -> Response {
     // Rounded up, so a client that waits this long is past the limit.
     let secs = left.as_millis().div_ceil(1000) as u64;
     res.headers_mut()
@@ -956,6 +1019,7 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     };
     let cookie = cookie_name(port);
     let admin_cookie = admin_cookie_name(port);
+    let device_cookie_name = device_cookie_name(port);
     if public {
         req.extensions_mut().insert(PublicHost);
     }
@@ -985,6 +1049,12 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
     // 3. Normalisable path.
     if normalize_path(&path).is_none() {
         return refuse(StatusCode::BAD_REQUEST, "bad path");
+    }
+
+    if let Some(pairing) = &state.pairing
+        && path == PAIR_PATH
+    {
+        return pair(state, pairing, req, peer, public, port).await;
     }
 
     // 4. Loopback peer without a token.
@@ -1052,7 +1122,7 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
             })
         };
         let mut best = header_tok.and_then(rank);
-        for name in [&cookie, &admin_cookie] {
+        for name in [&cookie, &admin_cookie, &device_cookie_name] {
             for t in cookie_values(&req, name) {
                 presented_wrong = true;
                 best = best.max(rank(t));
@@ -1067,21 +1137,113 @@ async fn check(state: &GuardState, mut req: Request<Body>, next: Next) -> Respon
         }
         best
     };
-    if let Some((grant, _, _)) = matched {
-        return state.admit(req, context, grant, next).await;
+    let to_page = opens_a_page(&req);
+    if let Some((grant, _, id)) = matched {
+        let renewed = to_page
+            .then(|| {
+                let held = cookie_values(&req, &device_cookie_name)
+                    .find(|t| state.tokens().entry_for(t).is_some_and(|e| e.id == id))?;
+                let held = std::str::from_utf8(held).ok()?;
+                let secure = public || state.tls;
+                HeaderValue::from_str(&device_cookie(&device_cookie_name, held, secure)).ok()
+            })
+            .flatten();
+        let mut res = state.admit(req, context, grant, next).await;
+        if let Some(cookie) = renewed {
+            res.headers_mut().append(header::SET_COOKIE, cookie);
+        }
+        return res;
     }
     presented_wrong |= header_tok.is_some();
+    let pair_page = to_page && state.pairing.is_some();
 
     // A request that presented nothing is the idle case: not counted and not
     // reported.
     if presented_wrong {
         let peer_ip = peer.map(|p| p.ip());
         if let Err(left) = state.attempts.record(peer_ip, Instant::now()) {
-            return too_many_attempts(left);
+            return if pair_page {
+                let page = pairing::page(StatusCode::TOO_MANY_REQUESTS, ENTER_CODE);
+                retry_after(page, left)
+            } else {
+                too_many_attempts(left)
+            };
         }
         state.deny(parts, DenialReason::WrongToken);
     }
-    refuse(StatusCode::UNAUTHORIZED, "missing or wrong token")
+    if pair_page {
+        pairing::page(StatusCode::UNAUTHORIZED, ENTER_CODE)
+    } else {
+        refuse(StatusCode::UNAUTHORIZED, "missing or wrong token")
+    }
+}
+
+const ENTER_CODE: &str = "This device is not signed in. Get a pairing code from the app's sharing settings and type it here.";
+
+/// Answer a request for [`PAIR_PATH`]: the page, or the code typed on it.
+async fn pair(
+    state: &GuardState,
+    pairing: &Pairing,
+    req: Request<Body>,
+    peer: Option<SocketAddr>,
+    public: bool,
+    port: u16,
+) -> Response {
+    let method = req.method().clone();
+    if method == Method::GET {
+        return pairing::page(
+            StatusCode::OK,
+            "Get a pairing code from the app's sharing settings and type it here.",
+        );
+    }
+    if method != Method::POST {
+        let mut res = refuse(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
+        res.headers_mut()
+            .insert(header::ALLOW, HeaderValue::from_static("GET, POST"));
+        return res;
+    }
+    let read = axum::body::to_bytes(req.into_body(), pairing::MAX_FORM);
+    let Ok(Ok(body)) = tokio::time::timeout(pairing::FORM_TIMEOUT, read).await else {
+        return refuse(StatusCode::BAD_REQUEST, "bad form");
+    };
+    let form = pairing::parse_form(&body);
+    let parts = (&method, PAIR_PATH, peer);
+    let admin_here = state.effective_grant(Grant::Admin, public) == Grant::Admin;
+    // The code first, as a token is: devices can share an address, so a limited
+    // one must still be able to pair. Wrong codes are limited by the code itself.
+    let grant = match pairing.desk.redeem(&form.code, admin_here, Instant::now()) {
+        Ok(grant) => grant,
+        Err(CodeError::Wrong) => {
+            if let Err(left) = state.attempts.record(peer.map(|p| p.ip()), Instant::now()) {
+                let page = pairing::page(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "That code did not work. Wait a while, then get a new one.",
+                );
+                return retry_after(page, left);
+            }
+            state.deny(parts, DenialReason::WrongCode);
+            return pairing::page(
+                StatusCode::UNAUTHORIZED,
+                "That code did not work. It may be mistyped, used or expired. Check it, or get a new one.",
+            );
+        }
+        Err(CodeError::AdminNotPublic) => {
+            state.deny(parts, DenialReason::AdminNotPublic);
+            return pairing::page(
+                StatusCode::FORBIDDEN,
+                "A code for admin access works only at the app's public address. Get a new code and open that address.",
+            );
+        }
+    };
+    let Some(token) = (pairing.pair)(form.name, grant).await else {
+        return pairing::page(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "This device could not be paired. Check the app, then get a new code.",
+        );
+    };
+    let secure = public || state.tls;
+    let name = device_cookie_name(port);
+    bounce("/", &device_cookie(&name, token.as_str(), secure))
 }
 
 #[cfg(test)]
@@ -1504,6 +1666,8 @@ mod tests {
         assert_eq!(admin_cookie_name(3000), "web_access_admin_3000");
         assert!(is_cookie_name("web_access_3000"));
         assert!(is_cookie_name("web_access_admin_3000"));
+        assert_eq!(device_cookie_name(3000), "web_access_device_3000");
+        assert!(is_cookie_name("web_access_device_3000"));
         for other in [
             "web_access",
             "web_access_",

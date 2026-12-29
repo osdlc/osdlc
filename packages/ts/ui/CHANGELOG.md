@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
+### Added
+
+- 5f2482e: `useChordRecorder`, which records a keyboard shortcut from the next key press, `chordFromEvent`, the chord a key press spells, and `isValidChord`.
+- 9f960f5: `useDataState` runs a read and gives `DsDataState` its `data`, `status` and `error`. The newest call wins, a refresh keeps the last answer on screen, a change of `sources` starts afresh, and a call that answers after the component is gone changes nothing.
+
+### Changed
+
+- dff7016: `DsPropertyEditor` fits an app that keeps no property types for the whole vault.
+
+  - Added: `typeScope="note"`. A picked type then shapes that value alone: `setType` is not emitted, `set` and `add` carry the kind, and no line mentions other notes. The default, `"vault"`, is as before.
+  - Added: `suggestions` complete a text value too, not only a list.
+  - Fixed: with an edit open on one row, Enter or Escape in another row's field no longer saves or cancels it.
+- 0541993: `migrate-ds.mjs` also renames `DPathChange`, `DPathChangeTree`, `DAttachmentView` and `DFileSaveBanners`.
+
 ## [0.17.0] - 2026-12-27
 
 ### Added

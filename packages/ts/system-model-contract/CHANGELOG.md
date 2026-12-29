@@ -4,6 +4,15 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-28
+
+### Changed
+
+- a764dbc: The README's example package node has the `manifestKind` that the system pack requires.
+- Updated dependencies:
+  - @osdlc/pack-schema@0.4.0
+  - @osdlc/pack-system@0.1.3
+
 ## [0.1.5] - 2026-12-26
 
 ### Changed
