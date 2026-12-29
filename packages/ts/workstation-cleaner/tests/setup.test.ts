@@ -22,6 +22,7 @@ import { z } from 'zod'
 
 import { main, type MainDeps } from '../src/cli.ts'
 import { terminalPrompts, type Prompts } from '../src/setup.ts'
+import type { Candidate, Plugin } from '../src/types.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -47,8 +48,8 @@ function machine(config?: unknown) {
     write,
     /** The config file's JSON, or null when there is none. */
     saved: (): unknown => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null),
-    async run(argv: string[], { prompts, readStdin, uid, plugins }: MainDeps = {}) {
-      const ctx = captureContext({ cwd: home, env })
+    async run(argv: string[], { prompts, readStdin, uid, plugins }: MainDeps = {}, cwd = home) {
+      const ctx = captureContext({ cwd, env })
       const code = await main(argv, ctx, {
         ...(prompts && { prompts }),
         ...(readStdin && { readStdin }),
@@ -547,6 +548,30 @@ describe('what status says of an unanswered question', () => {
     const m = machine({ idleHours: 3 })
     expect(await sweep(m, 'status')).toMatchObject({ code: 10, err: line(m.home) })
     expect(await sweep(m, 'status', '~/dev')).toMatchObject({ code: 10, err: '' })
+  })
+
+  test('with something to sweep: the same line, and exit 0', async () => {
+    const m = machine()
+    const found: Candidate = {
+      id: 'p:x',
+      kind: 'thing',
+      ref: 'x',
+      owner: 'p',
+      why: 'idle',
+      evidence: {},
+    }
+    const plugin: Plugin = { name: 'p', detect: () => true, discover: () => [found] }
+    const r = await m.run(['status'], { plugins: [plugin] })
+    expect(r).toMatchObject({ code: 0, err: line(m.home) })
+    expect(r.out).toContain('idle')
+  })
+
+  test('it stays one line when the folder name holds a line break', async () => {
+    const m = machine()
+    const odd = join(m.home, 'a\nb')
+    mkdirSync(odd)
+    const r = await m.run(['status'], { plugins: [] }, odd)
+    expect(r.err).toBe(line(join(m.home, 'a b')))
   })
 
   test('it names the --config file the run read', async () => {
