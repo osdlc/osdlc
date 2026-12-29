@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-28
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/corpus-schema@0.11.0
+
 ## [0.0.5] - 2026-12-25
 
 ### Changed

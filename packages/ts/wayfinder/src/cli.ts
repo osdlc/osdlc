@@ -198,6 +198,16 @@ export interface RunWayOptions {
   script?: string
 }
 
+/** Whether `words` ask for JSON: `--json`, or `--output` with `json` or `jsonl`, which `way dev` takes. */
+function asksJson(words: readonly string[]): boolean {
+  return words.some(
+    (word, i) =>
+      word === '--json' ||
+      /^--output=jsonl?$/.test(word) ||
+      (word === '--output' && /^jsonl?$/.test(words[i + 1] ?? '')),
+  )
+}
+
 /**
  * Run `way` as a process and set its exit code, through `runMain`. The devlink
  * hook answers `dev` and hands off to the checkout `WAY_HOME` or `way dev link`
@@ -216,7 +226,7 @@ export async function runWay(options: RunWayOptions = {}): Promise<void> {
     {
       name: BIN,
       version: VERSION,
-      context: { ...base, io: safeIo(base.io, { json: head.includes('--json') }) },
+      context: { ...base, io: safeIo(base.io, { json: asksJson(head) }) },
       argv,
       devlink: devlinkHook(WAYFINDER_SPEC, script),
       ...script,

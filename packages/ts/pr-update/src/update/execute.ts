@@ -43,7 +43,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import {
@@ -369,9 +369,15 @@ async function submoduleState(
   return `${readFileSync(file, 'utf8')}\n${links.join('\n')}`
 }
 
+/** The path of each submodule {@link populateSubmodules} checked out through a client. */
+const checkedOut = new WeakMap<AsyncGit, Set<string>>()
+
 /** Sync submodule URLs and check out the worktree's submodules. @returns the failure reason, or null. */
 async function populateSubmodules(git: AsyncGit): Promise<string | null> {
+  const paths = checkedOut.get(git) ?? new Set()
+  checkedOut.set(git, paths)
   try {
+    for (const { path } of await git.submodules()) paths.add(path)
     // Without `sync`, `update --init` keeps the URL a submodule was first cloned from and ignores a changed `.gitmodules`.
     await git.submoduleSync({ recursive: true })
     await git.submoduleUpdate()
@@ -382,9 +388,8 @@ async function populateSubmodules(git: AsyncGit): Promise<string | null> {
 }
 
 /**
- * Check out each submodule at the commit the index pins, so the `add .` that follows does not
- * restage a pointer to the PR's checkout. Git skips unmerged submodules, so a pointer that is
- * still conflicted is left alone. @returns the failure reason, or null.
+ * Check out each submodule at the commit the index pins, which the base may have moved.
+ * @returns the failure reason, or null.
  */
 async function syncSubmodulesToIndex(
   git: AsyncGit,
@@ -397,26 +402,65 @@ async function syncSubmodulesToIndex(
 }
 
 /**
- * Name the two commits a submodule pointer conflict is between. A gitlink on both sides
- * has no built-in resolver, and "no resolver claims it" does not say which commit to pick.
+ * Delete what is left of each submodule that was checked out here and that the index no longer
+ * has. git keeps the folder of a submodule that one side of the integration removed, and `add .`
+ * would commit it again: as a submodule, or as files where the other side put a folder in its place.
+ */
+async function dropRemovedSubmodules(git: AsyncGit, worktree: string): Promise<void> {
+  const pinned = new Set((await git.submodules()).map((s) => s.path))
+  for (const path of checkedOut.get(git) ?? []) {
+    const folder = join(worktree, path)
+    if (pinned.has(path) || !existsSync(join(folder, '.git'))) continue
+    // Through a symlink the other side put on the way, the folder is not this worktree's.
+    if (realpathSync(folder) !== join(realpathSync(worktree), path)) continue
+    const paths = [`:(literal)${path}`]
+    if ((await git.lsFiles({ paths })).length === 0) {
+      rmSync(folder, { recursive: true, force: true })
+      continue
+    }
+    rmSync(join(folder, '.git'), { recursive: true, force: true })
+    for (const file of await git.lsFiles({ others: true, paths }))
+      rmSync(join(worktree, file), { recursive: true, force: true })
+  }
+}
+
+/**
+ * Each conflict in a submodule, with the commits it is between. No file holds that conflict and a
+ * wrong commit would be pushed unseen, so a person settles it, never a resolver or a repair.
  * In a rebase stage 2 is the base and stage 3 the PR's commit; in a merge, the reverse.
  */
-async function withGitlinkCommits<T extends { path: string; why: string }>(
+async function submoduleConflicts(
   git: AsyncGit,
-  needsHuman: readonly T[],
   rebasing: boolean,
-): Promise<T[]> {
-  if (needsHuman.length === 0) return [...needsHuman]
-  const entries = await git.try.lsFilesUnmerged()
-  if (!entries.ok) return [...needsHuman]
-  return needsHuman.map((c) => {
-    const at = (stage: 2 | 3) =>
-      entries.value.find((e) => e.path === c.path && e.stage === stage && e.mode === '160000')?.sha
+): Promise<{ path: string; why: string }[]> {
+  const links = (await git.lsFilesUnmerged()).filter((e) => e.mode === '160000' && e.stage !== 1)
+  return [...new Set(links.map((e) => e.path))].map((path) => {
+    const at = (stage: 2 | 3) => links.find((e) => e.path === path && e.stage === stage)?.sha
     const [base, branch] = rebasing ? [at(2), at(3)] : [at(3), at(2)]
-    return base === undefined || branch === undefined
-      ? c
-      : { ...c, why: `submodule pointer moved on both sides: base ${base}, branch ${branch}` }
+    const what =
+      base === undefined || branch === undefined
+        ? 'submodule moved on one side and removed or replaced on the other'
+        : 'submodule pointer moved on both sides'
+    const commits = `base ${base ?? 'has none'}, branch ${branch ?? 'has none'}`
+    return { path, why: `${what}: ${commits}; it has to be settled by hand` }
   })
+}
+
+/**
+ * Stage everything in the worktree but the commit a submodule is checked out at: a submodule stays
+ * at the commit the index pins. With `submodules: off` nothing keeps a checkout there, and one that
+ * a repair or a verify verb made can be at an older commit. A path in conflict is staged: where
+ * only the common ancestor had a submodule there, what replaces it is settled in the worktree.
+ */
+async function stageAll(git: AsyncGit): Promise<void> {
+  const kept = await keptSubmodules(git)
+  await git.add(['.', ...kept.map((path) => `:(exclude,literal)${path}`)])
+}
+
+/** The path of each submodule in the index that is not in conflict. */
+async function keptSubmodules(git: AsyncGit): Promise<string[]> {
+  const conflicted = new Set((await git.lsFilesUnmerged()).map((e) => e.path))
+  return (await git.submodules()).map((s) => s.path).filter((path) => !conflicted.has(path))
 }
 
 /** The `submodule.*` keys `submodule sync` and `update --init` write to the repository's config. */
@@ -736,10 +780,11 @@ async function rebaseThroughRungs(
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
         return await failed(`rebase ${onto}: no progress after ${stops} stops`)
-      const stop = await planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
+      const rerereStop = limits.rerere ? outcome : null
+      const stop = await planStop(git, settings, worktree, true, rerereStop, earlier)
       earlier.push(...stop.paths)
-      const { plans } = stop
-      const needsHuman = await withGitlinkCommits(git, unclaimed(plans), true)
+      const { plans, needsHuman, submodule } = stop
+      await dropRemovedSubmodules(git, worktree)
       const stuck = async (humans: { path: string; why: string }[]): Promise<RebaseAttempt> => {
         await reset()
         // The repaired stops are discarded with the rebase; say they happened.
@@ -749,13 +794,16 @@ async function rebaseThroughRungs(
       }
       if (
         needsHuman.length > 0 &&
-        (limits.repair === null || repaired.length >= limits.maxRepairs)
+        (limits.repair === null || submodule || repaired.length >= limits.maxRepairs)
       ) {
         return await stuck(needsHuman)
       }
       const failure = await rebuild(git, plans, settings, runVerb, worktree)
       if (failure !== null) return await failed(failure)
       if (needsHuman.length > 0 && limits.repair !== null) {
+        // Let the repair see each submodule where the base put it.
+        const missing = await syncSubmodulesToIndex(git, worktree, settings)
+        if (missing !== null) return await failed(missing, true)
         const sha = await git.resolveRef('REBASE_HEAD')
         const req = conflictRequest(
           limits.target,
@@ -766,8 +814,6 @@ async function rebaseThroughRungs(
         if (limits.handoff !== null) {
           // The session stages only what it is asked to resolve, so what `rebuild` wrote is staged
           // here, or git would not continue. The conflicted files it gets stay unmerged.
-          const stale = await syncSubmodulesToIndex(git, worktree, settings)
-          if (stale !== null) return await failed(stale, true)
           try {
             await stageAllBut(git, new Set(needsHuman.map((c) => c.path)))
           } catch (e) {
@@ -806,11 +852,11 @@ async function rebaseThroughRungs(
       const stale = await syncSubmodulesToIndex(git, worktree, settings)
       if (stale !== null) return await failed(stale, true)
       try {
-        // `.`, not only the conflicted paths. A generator can rewrite files
+        // Everything, not only the conflicted paths. A generator can rewrite files
         // beyond the ones that conflicted, and leaving those unstaged would
         // continue with a half-regenerated tree. This is safe because the
         // worktree is temporary and holds nothing but this integration.
-        await git.add(['.'])
+        await stageAll(git)
         outcome = await git.rebaseContinue({ env: limits.env })
       } catch (e) {
         return await failed(`continuing the rebase: ${errorLine(e)}`)
@@ -915,17 +961,20 @@ async function integrateAndPush(
   const resolved: PathPlan[] = rebased?.resolved ?? []
   const replayed: string[] = rebased?.replayed ?? []
   if (outcome?.status === 'conflict') {
-    const stop = await planStop(git, settings, opts.worktree, rerere ? outcome : null)
-    const { plans } = stop
-    const needsHuman = await withGitlinkCommits(git, unclaimed(plans), false)
+    const stop = await planStop(git, settings, opts.worktree, false, rerere ? outcome : null)
+    const { plans, needsHuman, submodule } = stop
     const repair = repairFor('conflict')
-    if (needsHuman.length > 0 && repair === null) {
+    if (needsHuman.length > 0 && (repair === null || submodule)) {
       await git.try.mergeAbort({ env })
       return { status: 'conflict', needsHuman }
     }
+    await dropRemovedSubmodules(git, opts.worktree)
     const failure = await rebuild(git, plans, settings, runVerb, opts.worktree)
     if (failure !== null) return await fail(failure)
     if (needsHuman.length > 0 && repair !== null) {
+      // As in `rebaseThroughRungs`.
+      const missing = await syncSubmodulesToIndex(git, opts.worktree, settings)
+      if (missing !== null) return await fail(missing, true)
       const res = await tryRepair(git, repair, conflictRequest(target, opts.worktree, needsHuman))
       if (!res.ok) return await fail(res.reason)
       repaired.push({ kind: 'conflict', note: res.note })
@@ -933,8 +982,8 @@ async function integrateAndPush(
     const stale = await syncSubmodulesToIndex(git, opts.worktree, settings)
     if (stale !== null) return await fail(stale, true)
     try {
-      // See `rebaseThroughRungs` for why the pathspec is `.`.
-      await git.add(['.'])
+      // See `rebaseThroughRungs` for why this is not only the conflicted paths.
+      await stageAll(git)
       // rerere records the resolution here (see `integrationEnv`).
       await git.commit({
         message: mergeTitle(target),
@@ -956,8 +1005,13 @@ async function integrateAndPush(
     replayed.push(...stop.replayed)
   }
 
+  // After a merge or a rebase that did not stop, `verify` and its repair must not see them either.
+  await dropRemovedSubmodules(git, opts.worktree)
   const submodulesAfter = await submoduleState(git, opts.worktree, settings)
-  if (submodulesAfter !== null && submodulesAfter !== submodulesBefore) {
+  // A rebase that stopped before the commit that adds a submodule dropped its checkout there.
+  const missing = async (): Promise<boolean> =>
+    (await git.submodules()).some((s) => !existsSync(join(opts.worktree, s.path, '.git')))
+  if (submodulesAfter !== null && (submodulesAfter !== submodulesBefore || (await missing()))) {
     const reason = await populateSubmodules(git)
     if (reason !== null) return await fail(reason, true)
   }
@@ -1269,6 +1323,8 @@ function integrationEnv(
 /**
  * The plan for the conflicts git stopped on: every conflicted path git reports, given to the
  * resolvers, less the paths rerere replayed that no resolver claims (`replayed`, in git's order).
+ * A conflict in a submodule goes to no resolver, and `submodule` says that there is one.
+ * `needsHuman` is what no resolver claims.
  * A replayed path a resolver claims stays in `plans` and is rebuilt, so a generator's output is
  * never left to an old replay. `stopped` is the merge, rebase or `--continue` outcome that
  * stopped here, when rerere is on. `earlier` holds the paths that conflicted at this rebase's
@@ -1278,21 +1334,35 @@ async function planStop(
   git: AsyncGit,
   settings: UpdateSettings,
   worktree: string,
+  rebasing: boolean,
   stopped: { status: 'conflict'; rerereReplayed?: string[] | undefined } | null,
   earlier: readonly string[] = [],
-): Promise<{ plans: PathPlan[]; replayed: string[]; paths: string[] }> {
+): Promise<{
+  plans: PathPlan[]
+  needsHuman: { path: string; why: string }[]
+  submodule: boolean
+  replayed: string[]
+  paths: string[]
+}> {
   const paths = await conflictedPaths(git)
+  const inSubmodules = await submoduleConflicts(git, rebasing)
   const replays = new Set(
     stopped === null ? [] : await replayedPaths(git, paths, earlier, worktree, stopped),
   )
   const plans = planPaths(
-    paths,
+    paths.filter((p) => !inSubmodules.some((c) => c.path === p)),
     settings.resolvers,
     settings.lockfileInstall,
     settings.generators,
   ).filter((p) => !(p.kind === 'unclaimed' && replays.has(p.path)))
   const replayed = paths.filter((p) => replays.has(p) && !plans.some((q) => q.path === p))
-  return { plans, replayed, paths }
+  return {
+    plans,
+    needsHuman: [...inSubmodules, ...unclaimed(plans)],
+    submodule: inSubmodules.length > 0,
+    replayed,
+    paths,
+  }
 }
 
 /** A newline or a carriage return: what lets a path forge a line of git's output. */
@@ -1479,38 +1549,64 @@ function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegEx
   return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
 }
 
+/** The content of the file at `path`; null when there is none, or it is a folder (a submodule's, say). */
+function fileContent(path: string): Buffer | null {
+  return existsSync(path) && statSync(path).isFile() ? readFileSync(path) : null
+}
+
 function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
-  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
+  const content = fileContent(file)
+  return content !== null && conflictMarker(sizes).test(content.toString('utf8'))
 }
 
 async function refNames(git: AsyncGit): Promise<Set<string>> {
   return new Set(await git.forEachRef('refs', { format: '%(refname)' }))
 }
 
-/** Each changed or untracked path, with a hash of its content (empty when deleted). */
+/** Each changed or untracked path, with a hash of its content (empty when it is no file). */
 async function dirtyFiles(git: AsyncGit, worktree: string): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (const { path } of await git.statusEntries()) {
-    const file = join(worktree, path)
-    const hash = existsSync(file) ? createHash('sha1').update(readFileSync(file)).digest('hex') : ''
-    out.set(path, hash)
+    const content = fileContent(join(worktree, path))
+    out.set(path, content === null ? '' : createHash('sha1').update(content).digest('hex'))
   }
   return out
 }
 
 /**
- * `git add .` without `left`, each file by name. An exclude pathspec does not do it for a file in
- * conflict: a recent git (2.56, not 2.43) stages it all the same, conflict markers included. The
- * names go in batches, since Windows limits the length of a command line.
+ * Each submodule, and each untracked repository in the worktree, which `add .` would stage as one:
+ * the commit the index pins it at and the commit checked out in it, which is the pinned one when
+ * none is.
+ */
+async function submoduleCommits(git: AsyncGit, worktree: string): Promise<Map<string, string>> {
+  const pins = new Map((await git.submodules()).map((s) => [s.path, s.commit]))
+  for (const { path } of await git.statusEntries())
+    if (path.endsWith('/')) pins.set(path.slice(0, -1), '')
+  const out = new Map<string, string>()
+  for (const [path, pin] of pins) {
+    const folder = join(worktree, path)
+    const at = existsSync(join(folder, '.git'))
+      ? await git.at(folder).soft.resolveRef('HEAD')
+      : null
+    out.set(path, `${pin} ${at ?? pin}`)
+  }
+  return out
+}
+
+/**
+ * {@link stageAll} without `left`, each file by name. An exclude pathspec does not do it for a
+ * file in conflict: a recent git (2.56, not 2.43) stages it all the same, conflict markers
+ * included. The names go in batches, since Windows limits the length of a command line.
  */
 async function stageAllBut(git: AsyncGit, left: ReadonlySet<string>): Promise<void> {
+  const kept = await keptSubmodules(git)
   const paths = (await git.statusEntries())
-    .filter((e) => e.y !== ' ' && !left.has(e.path))
+    .filter((e) => e.y !== ' ' && !left.has(e.path) && !kept.includes(e.path))
     .map((e) => `:(literal)${e.path}`)
   for (let i = 0; i < paths.length; i += 100) await git.add(paths.slice(i, i + 100))
 }
 
-/** Paths whose content differs between two {@link dirtyFiles} snapshots. */
+/** Paths that differ between two {@link dirtyFiles} or {@link submoduleCommits} snapshots. */
 function touchedSince(before: Map<string, string>, after: Map<string, string>): string[] {
   const touched = [...after].filter(([path, hash]) => before.get(path) !== hash).map(([p]) => p)
   return [...touched, ...[...before.keys()].filter((p) => !after.has(p))]
@@ -1518,7 +1614,7 @@ function touchedSince(before: Map<string, string>, after: Map<string, string>): 
 
 /**
  * Call the repair once, then reject it if it broke the {@link Repair} contract
- * or left conflict markers or `git diff --check` errors behind.
+ * or left a submodule at another commit, conflict markers or `git diff --check` errors behind.
  */
 async function tryRepair(
   git: AsyncGit,
@@ -1530,6 +1626,7 @@ async function tryRepair(
   const headBefore = await git.resolveRef('HEAD')
   const refsBefore = await refNames(git)
   const dirtyBefore = await dirtyFiles(git, req.worktree)
+  const submodulesBefore = await submoduleCommits(git, req.worktree)
   // What a rejected repair's own git commands recorded in a clone's cache is cleared with the
   // PR's failure (`RerereCache.clear`).
   let res: RepairResult
@@ -1552,6 +1649,10 @@ async function tryRepair(
   const created = [...(await refNames(git))].filter((r) => !refsBefore.has(r))
   if (created.length > 0) return rejected(`created refs: ${created.join(', ')}`)
   if (!res.ok) return rejected('gave up')
+  const moved = touchedSince(submodulesBefore, await submoduleCommits(git, req.worktree))
+  if (moved.length > 0) {
+    return rejected(`changed the submodule ${moved.join(', ')}, which has to be settled by hand`)
+  }
   // Only what the repair wrote. Output from a rebuild that ran earlier is not its fault.
   const touched = [
     ...new Set([...req.paths, ...touchedSince(dirtyBefore, await dirtyFiles(git, req.worktree))]),
@@ -1668,7 +1769,7 @@ async function commitRepair(
   note: string,
   env: Record<string, string>,
 ): Promise<void> {
-  await git.add(['.'])
+  await stageAll(git)
   // A repair that changed nothing (for a flaky check, say) still gets its re-run.
   if ((await git.diffNameOnly({ cached: true })).length === 0) return
   await git.commit({

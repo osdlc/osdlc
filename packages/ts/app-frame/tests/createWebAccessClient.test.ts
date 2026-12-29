@@ -17,6 +17,7 @@ describe('createWebAccessClient over IPC', () => {
     await client.status()
     await client.interfaces()
     await client.set({ enabled: true, listen: 'allInterfaces', port: 20026, admin: true })
+    await client.set({ enabled: true, listen: 'loopback', port: 1, admin: true, adminLink: true })
     await client.rotateToken('read')
     await client.rotateToken('admin')
     expect(calls).toEqual([
@@ -25,6 +26,12 @@ describe('createWebAccessClient over IPC', () => {
       [
         'web_access_set',
         { config: { enabled: true, listen: 'allInterfaces', port: 20026, admin: true } },
+      ],
+      [
+        'web_access_set',
+        {
+          config: { enabled: true, listen: 'loopback', port: 1, admin: true, adminLink: true },
+        },
       ],
       ['web_access_rotate_token', { grant: 'read' }],
       ['web_access_rotate_token', { grant: 'admin' }],

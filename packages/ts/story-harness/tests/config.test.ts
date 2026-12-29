@@ -1,12 +1,25 @@
+import { execSync } from 'node:child_process'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineStoryConfig } from '../src/playwright/config.ts'
+import { defineStoryConfig, shellArgument } from '../src/playwright/config.ts'
+
+describe('shellArgument', () => {
+  it.skipIf(process.platform === 'win32')('gives sh the text as it is', () => {
+    for (const text of ['a b', '$HOME', '`id`', "it's", '"x"', 'a\\b', '$(id)']) {
+      expect(execSync(`printf %s ${shellArgument(text)}`, { encoding: 'utf8' })).toBe(text)
+    }
+  })
+
+  it('uses double quotes on Windows', () => {
+    expect(shellArgument('C:/a b', 'win32')).toBe('"C:/a b"')
+  })
+})
 
 describe('defineStoryConfig', () => {
   it('serves the static build on the given port', () => {
     const config = defineStoryConfig({ port: 14745, mode: 'e2e' })
     const server = config.webServer as { command: string; url: string }
-    expect(server.command).toMatch(/runner\/serve-static\.ts" "storybook-static" 14745$/)
+    expect(server.command).toMatch(/runner\/serve-static\.ts' 'storybook-static' 14745$/)
     expect(server.url).toBe('http://127.0.0.1:14745/index.json')
     expect(config.use?.baseURL).toBe('http://127.0.0.1:14745')
   })
@@ -19,7 +32,7 @@ describe('defineStoryConfig', () => {
     expect(perf.testMatch).toBe('**/*.perf.ts')
     expect(perf.workers).toBe(1)
     expect(perf.retries).toBe(0)
-    expect((perf.webServer as { command: string }).command).toContain('"out"')
+    expect((perf.webServer as { command: string }).command).toContain("'out'")
   })
 
   describe('STORY_PERF_FILE', () => {

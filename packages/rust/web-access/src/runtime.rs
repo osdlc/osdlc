@@ -1,6 +1,6 @@
 //! The sharing runtime an app embeds: load the stored config, start, stop or
 //! rebind the server to match it, hold its tokens (read, full, and admin while
-//! the config's `admin` is on), close the connections of a token it withdraws,
+//! the config's `admin` and `admin_link` are on), pair devices, close the connections of a token it withdraws,
 //! and report a status for the settings UI. The app supplies where the config lives
 //! ([`ConfigStore`]) and its router; nothing here knows Tauri. The host's
 //! interfaces, for a listen picker, are [`crate::interfaces`].
@@ -8,8 +8,9 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
 use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use serde::Serialize;
@@ -18,9 +19,10 @@ use tokio::sync::Mutex;
 
 use crate::config::{Listen, WebAccessConfig};
 use crate::context::Grant;
-use crate::devices::{Device, Devices, DevicesError};
+use crate::devices::{Device, Devices, DevicesError, unix_now};
 use crate::guard::{Tokens, TokensError};
-use crate::serve::{ServeError, ServeOptions, ServerHandle, serve_opts};
+use crate::pairing::{self, Pairing, PairingCode, PairingDesk};
+use crate::serve::{ServeError, ServeOptions, ServerHandle, serve_with_pairing};
 use crate::token::{self, Token, TokenError};
 
 /// Where an app keeps its [`WebAccessConfig`].
@@ -60,9 +62,19 @@ pub enum RuntimeError {
     /// The full token comes from an override, so it cannot be rotated.
     #[error("the full token is set by the environment and cannot be rotated")]
     TokenPinned,
-    /// Admin access is off, so there is no admin token.
-    #[error("admin access is off, so there is no admin token to rotate")]
+    /// Admin access is off, so there is no admin token and no admin device.
+    #[error("admin access is off")]
     AdminOff,
+    /// [`WebAccessConfig::admin_link`] is off, so there is no admin token to
+    /// rotate.
+    #[error("the admin link is off, so there is no admin token to rotate")]
+    AdminLinkOff,
+    /// The server is not running, so no device can reach the pairing page.
+    #[error("web access is not running, so no device can be paired by code")]
+    NotRunning,
+    /// The operating system's random source failed, so no code was made.
+    #[error("making a pairing code: {0}")]
+    Code(std::io::Error),
     /// The overriding full token is shorter than
     /// [`SharingRuntime::with_min_override_len`] allows beyond loopback.
     #[error(
@@ -90,7 +102,8 @@ pub struct ShareUrls {
     pub read: Vec<String>,
     /// Links with the full token, one per reachable address.
     pub full: Vec<String>,
-    /// Empty while [`WebAccessConfig::admin`] is off. Under
+    /// Empty unless [`WebAccessConfig::admin`] and
+    /// [`WebAccessConfig::admin_link`] are both on. Under
     /// [`ServeOptions::admin_public_only`], one `https://` link per public
     /// name instead of one per reachable address.
     pub admin: Vec<String>,
@@ -112,6 +125,8 @@ pub struct WebAccessStatus {
     /// The stored `admin` switch, so the settings UI can show it while the
     /// server is off (the admin links exist only while it is running).
     pub admin: bool,
+    /// The stored `admin_link` switch.
+    pub admin_link: bool,
     /// Whether the server is running.
     pub running: bool,
     /// The share links of the running server; empty while it is not running.
@@ -143,6 +158,7 @@ impl std::fmt::Debug for WebAccessStatus {
             .field("listen", &self.listen)
             .field("port", &self.port)
             .field("admin", &self.admin)
+            .field("admin_link", &self.admin_link)
             .field("running", &self.running)
             .field("share_urls", &self.share_urls)
             .field("error", &self.error)
@@ -160,6 +176,7 @@ impl WebAccessStatus {
             listen: cfg.listen.clone(),
             port: cfg.port,
             admin: cfg.admin,
+            admin_link: cfg.admin_link,
             running: false,
             share_urls: ShareUrls::default(),
             error: None,
@@ -169,7 +186,7 @@ impl WebAccessStatus {
     /// This status with the token removed from every link, for a surface a
     /// remote peer can read: `read` and `full` hold the same plain links. A
     /// remote peer cannot manage sharing, so it is not told whether admin
-    /// access is on (`admin` false, no admin links).
+    /// access is on (`admin` and `admin_link` false, no admin links).
     pub fn without_tokens(&self) -> Self {
         let plain: Vec<String> = self
             .share_urls
@@ -179,6 +196,7 @@ impl WebAccessStatus {
             .collect();
         Self {
             admin: false,
+            admin_link: false,
             share_urls: ShareUrls {
                 read: plain.clone(),
                 full: plain,
@@ -201,8 +219,12 @@ struct Running {
     cfg: WebAccessConfig,
 }
 
-/// The tokens a config calls for; `admin` only while the config's `admin` is
-/// on.
+/// How long a device that typed the right code waits for a change in flight.
+/// Shorter than the grace period of [`ServerHandle::stop`].
+const PAIR_WAIT: Duration = Duration::from_secs(1);
+
+/// The tokens a config calls for; `admin` only while the config's `admin` and
+/// `admin_link` are on.
 struct ConfigTokens {
     full: Token,
     read: Token,
@@ -229,7 +251,8 @@ struct Snapshot {
 pub struct SharingRuntime {
     store: Arc<dyn ConfigStore>,
     /// Holds the full token file (`web-access-token` unless renamed),
-    /// `web-access-read-token` and, while admin is on, `web-access-admin-token`.
+    /// `web-access-read-token` and, while the admin link is on,
+    /// `web-access-admin-token`.
     token_dir: PathBuf,
     full_token_file: String,
     /// A full token set outside the files; wins over the file and is not rotatable.
@@ -241,6 +264,8 @@ pub struct SharingRuntime {
     options: ServeOptions,
     /// Read from `token_dir` when first needed.
     devices: Arc<OnceLock<Devices>>,
+    /// The open pairing code.
+    desk: Arc<PairingDesk>,
     live: Arc<Mutex<Live>>,
     snapshot: Arc<RwLock<Snapshot>>,
 }
@@ -263,6 +288,7 @@ impl SharingRuntime {
             build_router: Arc::new(build_router),
             options: ServeOptions::default(),
             devices: Arc::default(),
+            desk: Arc::default(),
             live: Arc::default(),
             snapshot: Arc::default(),
         }
@@ -333,7 +359,7 @@ impl SharingRuntime {
     /// Persist `cfg`, then make the server match it. A changed listen setting
     /// or port restarts the server. Otherwise it keeps running and takes the
     /// tokens `cfg` calls for in place: turning admin off closes the
-    /// connections opened with the admin token at once and leaves the others
+    /// connections opened with the admin grant at once and leaves the others
     /// open. Turning sharing off closes every connection opened with a token at
     /// once, then stops the server. A failed start leaves the setting saved and
     /// nothing running, with the reason in `error`.
@@ -357,12 +383,14 @@ impl SharingRuntime {
     /// token's links and cookies stop working, and the connections opened with
     /// it close at once; the other grants' keep working, and so do their open
     /// connections. A no-op while web access is disabled. [`Grant::Admin`] works
-    /// only while the config's `admin` is on, else [`RuntimeError::AdminOff`].
+    /// only while the config's `admin` and `admin_link` are on, else
+    /// [`RuntimeError::AdminOff`] or [`RuntimeError::AdminLinkOff`].
     ///
     /// # Errors
     ///
     /// [`RuntimeError::TokenPinned`] for the full token while an override is set,
-    /// [`RuntimeError::AdminOff`] for the admin token while admin is off,
+    /// [`RuntimeError::AdminOff`] or [`RuntimeError::AdminLinkOff`] for the
+    /// admin token while there is none,
     /// [`RuntimeError::Config`] when the stored config cannot be read, and
     /// [`RuntimeError::Token`] when the new token cannot be written.
     pub async fn rotate(&self, grant: Grant) -> Result<WebAccessStatus, RuntimeError> {
@@ -376,6 +404,9 @@ impl SharingRuntime {
             if grant == Grant::Admin && !cfg.admin {
                 return Err(RuntimeError::AdminOff);
             }
+            if grant == Grant::Admin && !cfg.admin_link {
+                return Err(RuntimeError::AdminLinkOff);
+            }
             if cfg.enabled {
                 match grant {
                     Grant::Full => token::rotate_named(&this.token_dir, &this.full_token_file)?,
@@ -387,6 +418,85 @@ impl SharingRuntime {
             Ok(this.status_of(&cfg))
         })
         .await
+    }
+
+    /// Open a one-time code that pairs a device with `grant`, in place of a code
+    /// opened before. The person types it at one of [`PairingCode::urls`], or on
+    /// the page any address of the server shows a browser that is not signed
+    /// in. The device then gets a token of its own in a cookie, as with
+    /// [`Self::pair_device`], and is in [`Self::devices`].
+    ///
+    /// The code works once, for five minutes. Five wrong codes, from all
+    /// addresses together, cancel it, and so does stopping or restarting the
+    /// server. Turning admin off cancels a code for [`Grant::Admin`]. To see
+    /// that a code was used, watch [`Self::pairing`] and [`Self::devices`].
+    ///
+    /// Show the code only to someone who may have `grant`, and never send it to
+    /// a remote peer.
+    ///
+    /// **Experimental.**
+    ///
+    /// # Errors
+    ///
+    /// [`RuntimeError::AdminOff`] for [`Grant::Admin`] while admin is off,
+    /// [`RuntimeError::NotRunning`] while the server is not running,
+    /// [`RuntimeError::Config`] when the stored config cannot be read, and
+    /// [`RuntimeError::Code`] when the system's random source fails.
+    pub async fn open_pairing(&self, grant: Grant) -> Result<PairingCode, RuntimeError> {
+        let live = self.live.lock().await;
+        if grant == Grant::Admin && !self.load()?.admin {
+            return Err(RuntimeError::AdminOff);
+        }
+        let Some(running) = &live.server else {
+            return Err(RuntimeError::NotRunning);
+        };
+        let public_only = grant == Grant::Admin && self.options.admin_public_only;
+        let code = PairingCode {
+            code: pairing::mint_code().map_err(RuntimeError::Code)?,
+            grant,
+            expires_at: unix_now() + pairing::LIFETIME.as_secs(),
+            urls: running.handle.pair_urls(public_only),
+        };
+        self.desk.open(code.clone(), Instant::now());
+        Ok(code)
+    }
+
+    /// The code that can be used now. `None` once it was used, cancelled or
+    /// ran out. Never waits for an apply in flight.
+    ///
+    /// **Experimental.**
+    pub fn pairing(&self) -> Option<PairingCode> {
+        self.desk.current(Instant::now())
+    }
+
+    /// Cancel the open code, if there is one.
+    ///
+    /// **Experimental.**
+    pub fn close_pairing(&self) {
+        self.desk.close();
+    }
+
+    /// What the guard calls to pair the device that typed the right code. It
+    /// holds the server weakly: the server holds it, and would never end.
+    fn pairing_for_guard(&self) -> Pairing {
+        let live: Weak<Mutex<Live>> = Arc::downgrade(&self.live);
+        let parts = Self {
+            live: Arc::default(),
+            ..self.share()
+        };
+        Pairing {
+            desk: self.desk.clone(),
+            pair: Arc::new(move |name, grant| {
+                let runtime = live.upgrade().map(|live| Self {
+                    live,
+                    ..parts.share()
+                });
+                Box::pin(async move {
+                    let paired = runtime?.pair_running(name, grant).await;
+                    paired.ok().map(|(_, token)| token)
+                })
+            }),
+        }
     }
 
     /// Pair a device: mint a token of its own with `grant`, and have the
@@ -415,15 +525,44 @@ impl SharingRuntime {
         let name = name.to_owned();
         to_the_end(async move {
             let mut live = this.live.lock().await;
-            let cfg = this.load()?;
-            if grant == Grant::Admin && !cfg.admin {
-                return Err(RuntimeError::AdminOff);
-            }
-            let paired = this.paired()?.pair(&name, grant)?;
-            this.apply(&mut live, &cfg).await;
-            Ok(paired)
+            this.pair_locked(&mut live, &name, grant).await
         })
         .await
+    }
+
+    /// [`Self::pair_device`] for a request the server is answering, so only
+    /// while it runs: a code typed just before sharing went off must not leave
+    /// a new device behind. It gives up on a change that takes long, because
+    /// stopping the server waits for this request in turn.
+    async fn pair_running(
+        &self,
+        name: String,
+        grant: Grant,
+    ) -> Result<(Device, Token), RuntimeError> {
+        let this = self.share();
+        let lock = self.live.clone().lock_owned();
+        let Ok(mut live) = tokio::time::timeout(PAIR_WAIT, lock).await else {
+            return Err(RuntimeError::NotRunning);
+        };
+        if live.server.is_none() {
+            return Err(RuntimeError::NotRunning);
+        }
+        to_the_end(async move { this.pair_locked(&mut live, &name, grant).await }).await
+    }
+
+    async fn pair_locked(
+        &self,
+        live: &mut Live,
+        name: &str,
+        grant: Grant,
+    ) -> Result<(Device, Token), RuntimeError> {
+        let cfg = self.load()?;
+        if grant == Grant::Admin && !cfg.admin {
+            return Err(RuntimeError::AdminOff);
+        }
+        let paired = self.paired()?.pair(name, grant)?;
+        self.apply(live, &cfg).await;
+        Ok(paired)
     }
 
     /// Forget the device `id`. Its next request gets 401 and its open
@@ -496,6 +635,7 @@ impl SharingRuntime {
             build_router: self.build_router.clone(),
             options: self.options.clone(),
             devices: self.devices.clone(),
+            desk: self.desk.clone(),
             live: self.live.clone(),
             snapshot: self.snapshot.clone(),
         }
@@ -535,6 +675,9 @@ impl SharingRuntime {
         live: &mut Live,
         cfg: &WebAccessConfig,
     ) -> Result<Option<ShareUrls>, String> {
+        if !cfg.admin {
+            self.desk.close_admin();
+        }
         let tokens = self.tokens_for(cfg);
         if let Some(running) = live.server.take() {
             match &tokens {
@@ -545,6 +688,8 @@ impl SharingRuntime {
                 // Cutting first closes every connection at once, rather than
                 // after the stop's grace period.
                 _ => {
+                    // Its code names addresses that end here.
+                    self.desk.close();
                     running.handle.cut_all();
                     running.handle.stop().await;
                 }
@@ -557,7 +702,9 @@ impl SharingRuntime {
             Some(running) => running,
             None => {
                 let router = (self.build_router)();
-                let handle = serve_opts(router, cfg, tokens.set.clone(), self.options.clone())
+                let options = self.options.clone();
+                let pairing = Some(self.pairing_for_guard());
+                let handle = serve_with_pairing(router, cfg, tokens.set.clone(), options, pairing)
                     .await
                     .map_err(|e| RuntimeError::from(e).to_string())?;
                 Running {
@@ -592,14 +739,17 @@ impl SharingRuntime {
 
     /// Load (or mint) the tokens `cfg` calls for; `None` while sharing is off.
     ///
-    /// Admin off forgets the admin token first, whether or not sharing runs,
-    /// so turning admin on again (now or after sharing restarts) mints a fresh
-    /// one rather than reviving links an earlier session handed out. The admin
-    /// devices go with it, for the same reason. A device revoked while its file
-    /// could not be written is taken out of the file here.
+    /// Admin off, or its link off, forgets the admin token first, whether or not
+    /// sharing runs, so turning the link on again (now or after sharing
+    /// restarts) mints a fresh one rather than reviving links an earlier session
+    /// handed out. With admin off the admin devices go too, for the same reason.
+    /// A device revoked while its file could not be written is taken out of the
+    /// file here.
     fn tokens_for(&self, cfg: &WebAccessConfig) -> Result<Option<ConfigTokens>, String> {
-        if !cfg.admin {
+        if !(cfg.admin && cfg.admin_link) {
             token::forget_admin(&self.token_dir).map_err(|e| e.to_string())?;
+        }
+        if !cfg.admin {
             self.paired()
                 .and_then(Devices::forget_admin)
                 .map_err(|e| e.to_string())?;
@@ -629,9 +779,9 @@ impl SharingRuntime {
             self.full_token_override.clone(),
         )?;
         let read = token::load_or_mint_read(&self.token_dir)?;
-        // Loaded only while admin is on: off, the guard never holds it, so
+        // Loaded only while the admin link is on: off, the guard never holds it, so
         // presenting it grants nothing (`tokens_for` has removed the file).
-        let admin = if cfg.admin {
+        let admin = if cfg.admin && cfg.admin_link {
             Some(token::load_or_mint_admin(&self.token_dir)?)
         } else {
             None
@@ -721,8 +871,6 @@ mod tests {
     use std::sync::Arc;
     use std::sync::Mutex as StdMutex;
 
-    use std::time::Duration;
-
     use tokio::net::TcpStream;
 
     use super::*;
@@ -749,12 +897,14 @@ mod tests {
             listen: Listen::Loopback,
             port: 0,
             admin: false,
+            admin_link: false,
         }
     }
 
     fn cfg_admin() -> WebAccessConfig {
         WebAccessConfig {
             admin: true,
+            admin_link: true,
             ..cfg(true)
         }
     }
@@ -932,6 +1082,34 @@ mod tests {
             assert_eq!(left.len(), 1);
             assert_eq!(left[0].name, "Kept");
         }
+    }
+
+    /// A right code whose pairing meets a settings change leaves no device.
+    #[tokio::test]
+    async fn a_redeemed_code_pairs_nothing_once_its_access_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir, MemStore::default());
+        rt.set(cfg_admin()).await.unwrap();
+        let pair = rt.pairing_for_guard().pair;
+        let try_pair = |grant| pair("iPad".to_owned(), grant);
+        assert!(try_pair(Grant::Admin).await.is_some());
+
+        rt.set(cfg(true)).await.unwrap();
+        assert!(try_pair(Grant::Admin).await.is_none(), "admin is off");
+        assert!(rt.devices().unwrap().is_empty());
+
+        // Stopping the server waits for the request, so the request gives up.
+        let change = rt.live.lock().await;
+        let waited = tokio::time::timeout(PAIR_WAIT * 3, try_pair(Grant::Full)).await;
+        assert!(waited.expect("it gave up").is_none());
+        drop(change);
+        assert!(try_pair(Grant::Full).await.is_some());
+
+        rt.set(cfg(false)).await.unwrap();
+        assert!(try_pair(Grant::Full).await.is_none(), "sharing is off");
+        assert_eq!(rt.devices().unwrap().len(), 1);
+        drop(rt);
+        assert!(try_pair(Grant::Full).await.is_none(), "the runtime is gone");
     }
 
     /// While the file may still list a forgotten admin device, nothing runs.
