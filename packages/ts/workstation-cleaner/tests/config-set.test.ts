@@ -218,7 +218,8 @@ describe('a plugin loaded from a package', () => {
     const m = withPackage(`globalThis.${mark} = true\n${FIXTURE_PLUGIN}`)
     for (const argv of [
       ['set', 'plugins.fixture.enabled', 'false'],
-      ['unset', 'plugins.fixture.enabled'],
+      ['set', 'plugins.fixture.enabled', 'off'],
+      ['set', 'plugins.fixture.', '1'],
       ['set', 'plugins.fixture.package', 'other'],
       ['unset', 'plugins.fixture'],
       ['set', 'idleHours', '3'],
@@ -232,6 +233,22 @@ describe('a plugin loaded from a package', () => {
     expect(loaded[mark]).toBe(true)
   })
 
+  // A run skips the entry of a plugin that is off, and stops for a bad one that is on.
+  test('one whose entry does not fit is not switched on: exit 2', async () => {
+    const m = withPackage()
+    const saved = { plugins: { fixture: { package: FIXTURE, enabled: false, keep: 3 } } }
+    writeFileSync(m.file, JSON.stringify(saved))
+    for (const r of [
+      await m.set('plugins.fixture.enabled', 'true'),
+      await m.unset('plugins.fixture.enabled'),
+    ]) {
+      expect(r.code).toBe(2)
+      expect(r.err).toContain('plugins.fixture.keep: ')
+    }
+    expect(m.saved()).toEqual(saved)
+    expect((await m.set('plugins.fixture.', '1')).err).toContain('is not one setting; name it')
+  })
+
   test('one that cannot be loaded can only be switched off and on', async () => {
     const m = machine({ plugins: { fixture: { package: FIXTURE } } })
     const r = await m.set('plugins.fixture.keep', '["kept"]')
@@ -241,6 +258,7 @@ describe('a plugin loaded from a package', () => {
     expect((await m.set('plugins.fixture.enabled', 'off')).code).toBe(2)
     expect((await m.set('plugins.fixture.enabled', 'false')).code).toBe(0)
     expect(m.saved()).toEqual({ plugins: { fixture: { package: FIXTURE, enabled: false } } })
+    expect((await m.set('plugins.fixture.enabled', 'true')).code).toBe(0)
     expect((await m.unset('plugins.fixture.enabled')).code).toBe(0)
   })
 })

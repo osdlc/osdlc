@@ -1542,12 +1542,14 @@ function openForChange(
 }
 
 /**
- * The plugins `run` has, for naming a setting of `key`. A package is loaded
- * only when `key` names a setting its own schema holds, so one that breaks on
- * loading can be switched off without running it. Why it did not load is said.
+ * The plugins `run` has, for a change of `key` to `value`, undefined to remove
+ * it. A package is loaded only when the change needs its schema: for a setting
+ * of its own, and to switch it on, since every run then checks its whole entry.
+ * So one that breaks on loading can be switched off without running it. Why it
+ * did not load is said.
  */
 async function installFor(
-  key: string,
+  { key, value }: { key: string; value?: unknown },
   command: string,
   run: Found,
   ctx: CliContext,
@@ -1556,7 +1558,9 @@ async function installFor(
   const [first, name, ...rest] = key.split('.')
   const setting = rest.join('.')
   const ofPackage = first === 'plugins' && run.entries.some((e) => e.name === name)
-  if (!ofPackage || ['', 'enabled', 'package'].includes(setting)) {
+  const switchesOn = value === true || value === undefined
+  const needsNone = setting === 'enabled' ? !switchesOn : ['', 'package'].includes(setting)
+  if (!ofPackage || needsNone) {
     return {
       definitions: run.found.definitions,
       unusable: [...run.found.problems, ...run.entries].map((p) => p.name),
@@ -1589,8 +1593,9 @@ async function runConfigSet(
       creates: true,
     })
     writeWarnings(ctx, name, warnings)
-    const install = await installFor(key, name, run, ctx, deps)
-    const change = { path: settingPath(key, install), value: parseConfigValue(typed) }
+    const value = parseConfigValue(typed)
+    const install = await installFor({ key, value }, name, run, ctx, deps)
+    const change = { path: settingPath(key, install), value }
     checkChange(file.raw, change, install, { expand: targetHome(ctx) })
     const wrote = writeOrExplain(file, [change], install.definitions)
     ctx.io.stdout(
@@ -1622,7 +1627,7 @@ async function runConfigUnset(
       creates: false,
     })
     writeWarnings(ctx, name, warnings)
-    const install = await installFor(key, name, run, ctx, deps)
+    const install = await installFor({ key }, name, run, ctx, deps)
     const change = { path: unsetPath(key, install, file.raw) }
     if (!getIn(file.raw, change.path).found) {
       throw new Error(`${key} is not set in ${file.path}`)

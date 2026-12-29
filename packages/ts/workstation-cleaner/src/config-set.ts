@@ -46,10 +46,10 @@ export function settingPath(key: string, { definitions, unusable }: Install): st
     if (!TOP_LEVEL.includes(key)) unknownName(key, [...TOP_LEVEL, 'plugins'], 'a setting')
     return [key]
   }
-  if (name === undefined || rest.length === 0) {
+  const setting = rest.join('.')
+  if (name === undefined || setting === '') {
     throw new ConfigUsageError(`${key} is not one setting; name it plugins.<name>.<setting>`)
   }
-  const setting = rest.join('.')
   if (setting === 'package') {
     throw new ConfigUsageError(
       `${key} decides which code runs, so it is changed only in the config file itself`,
