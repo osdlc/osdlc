@@ -1241,7 +1241,7 @@ function renderCandidates(
 
 /** That a run with no targets, typed or set, looked in the folder it started in, and how to set them. */
 const noTargetsLine = (ctx: CliContext, config: string | undefined): string =>
-  `no targets are set, so this run used the folder you are in, ${ctx.cwd}; to choose them, run ${NAME} setup${config === undefined ? '' : ` --config ${shellQuote(config)}`}`
+  `no targets are set, so this run used the folder you are in, ${ctx.cwd}; to choose them, run ${NAME} setup${configFlag(config)}`
 
 async function runStatus(
   argv: readonly string[],
