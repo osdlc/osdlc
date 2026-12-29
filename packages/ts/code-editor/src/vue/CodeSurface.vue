@@ -37,6 +37,7 @@ import {
   codeSaveKeymap,
 } from '../editing.ts'
 import { fileTextField, fileTextOf, openFileText } from '../fileText.ts'
+import { codeHiddenCharacters } from '../hiddenCharacters.ts'
 import { codeLanguageForPath, loadCodeLanguage, type CodeLanguageId } from '../languages.ts'
 import { codeSurfaceTheme } from '../theme.ts'
 import { codeVimExtension } from '../vim.ts'
@@ -172,6 +173,7 @@ onMounted(() => {
         readOnlySlot.of(codeReadOnlyExtension(props.readOnly)),
         labelSlot.of(codeLabelExtension(props.label)),
         props.gutter ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : [],
+        codeHiddenCharacters(),
         historySlot.of(history()),
         drawSelection(),
         rectangularSelection(),

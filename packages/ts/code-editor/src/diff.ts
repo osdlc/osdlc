@@ -139,6 +139,38 @@ export function codeDiffDocument(
   return { text: texts.join('\n'), rows, digits: String(max).length }
 }
 
+/**
+ * Lay hunks out for a person who does not read git: no hunk headers and no end-of-file notes. Each
+ * stretch that is left out, before the first hunk and between hunks, is a `note` row that says how
+ * many lines did not change. Lines left out after the last hunk have no row, since hunks do not say
+ * where the file ends.
+ *
+ * @experimental
+ */
+export function codeDiffPlainDocument(hunks: readonly CodeDiffHunk[]): CodeDiffDocument {
+  const texts: string[] = []
+  const rows: CodeDiffRow[] = []
+  let max = 1
+  let skippedFrom = 1
+  for (const hunk of hunks) {
+    // A hunk that only deletes has no new lines; git numbers it from the line before.
+    const first = hunk.newLines === 0 ? hunk.newStart + 1 : hunk.newStart
+    const skipped = first - skippedFrom
+    if (skipped > 0) {
+      const lines = skipped === 1 ? 'line' : 'lines'
+      texts.push(`${skipped.toLocaleString('en-US')} unchanged ${lines}`)
+      rows.push({ kind: 'note', oldNo: null, newNo: null })
+    }
+    skippedFrom = first + hunk.newLines
+    for (const line of hunk.lines) {
+      max = Math.max(max, line.oldNo ?? 0, line.newNo ?? 0)
+      texts.push(oneLine(line.text))
+      rows.push({ kind: line.kind, oldNo: line.oldNo, newNo: line.newNo })
+    }
+  }
+  return { text: texts.join('\n'), rows, digits: String(max).length }
+}
+
 class DiffLabel extends WidgetType {
   constructor(readonly text: string) {
     super()
