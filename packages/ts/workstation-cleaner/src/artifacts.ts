@@ -11,9 +11,11 @@
  * again at the re-check instead, where one that is no longer idle is gone.
  */
 
+import { relative, sep } from 'node:path'
+
 import type { CommandRunner } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { checkoutAt, checkoutsOf, type Checkout } from './checkouts.ts'
+import { checkoutAt, checkoutsOf, gitAt, gitCall, type Checkout } from './checkouts.ts'
 import {
   fromLegend,
   shellQuote,
@@ -117,6 +119,12 @@ export interface ArtifactFacts {
  */
 export const FOLDER_UNREADABLE = 'folder-unreadable'
 
+/** The refusal of a folder that holds files git tracks: they are the repository's, not only output. */
+const TRACKED_FILES = 'tracked-files'
+
+/** The refusal of a folder that git could not be asked about. */
+const GIT_UNKNOWN = 'git-unknown'
+
 const legends = new Map<string, Legend>()
 
 /**
@@ -144,6 +152,21 @@ export function artifactLegend(plugin: string): Legend {
       means:
         'A folder in it cannot be read, so when it last changed is not known: it may hide recent work. It is not deleted.',
       todo: [{ text: 'Fix the owner or permissions of the folder named, then sweep again' }],
+    },
+    [TRACKED_FILES]: {
+      title: 'Holds files git tracks',
+      means:
+        'The repository tracks files in this folder, so it holds more than what a build or an install puts there, and changes to them may not be committed. It is not deleted.',
+      todo: [
+        { text: 'Move the tracked files out of it, or remove them from the repository' },
+        SWEEP_AGAIN,
+      ],
+    },
+    [GIT_UNKNOWN]: {
+      title: 'Git could not say what is in it',
+      means:
+        'Git could not say whether the repository tracks files in this folder, so it may hold some. It is not deleted.',
+      todo: [{ text: 'Check that git status works in the checkout' }, SWEEP_AGAIN],
     },
     'outside-checkout': {
       title: 'Leads outside its checkout',
@@ -193,6 +216,36 @@ export function liveBlockers(held: Running): Array<{ code: string; reason: strin
           { code: 'process-table-unreadable', reason: `process table unreadable: ${held.unknown}` },
         ]),
   ]
+}
+
+/** A git call about what is in `path`, a folder of `checkout`. */
+export const aboutIt = (env: Env, { path, checkout }: { path: string; checkout: string }) => ({
+  ...gitCall(env.ctx),
+  // Whatever the case: on a disk that ignores it, a tracked `Target/` is this folder.
+  paths: [`:(literal,icase)${relative(checkout, path).split(sep).join('/')}`],
+})
+
+/**
+ * Why git keeps the folder `at` from being deleted: files it tracks in it, such
+ * as a test fixture or a committed `node_modules`, may hold changes nothing
+ * brings back, and git that does not answer cannot say.
+ */
+export async function gitRefusals(
+  env: Env,
+  at: { path: string; checkout: string },
+): Promise<Row['blockers']> {
+  const refuse = (code: string, reason: string): Row['blockers'] => [
+    { code, reason, explain: tell(env.kit, code, reason) },
+  ]
+  try {
+    const [tracked] = await gitAt(env, at.checkout).lsFiles({ ...aboutIt(env, at), cached: true })
+    return tracked === undefined
+      ? []
+      : refuse(TRACKED_FILES, `git tracks files in it, such as ${tracked}`)
+  } catch (err) {
+    env.ctx.signal.throwIfAborted()
+    return refuse(GIT_UNKNOWN, `git could not be asked: ${errorText(err)}`)
+  }
 }
 
 /**

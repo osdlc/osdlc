@@ -921,16 +921,19 @@ their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
 - `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. The `target/` at the top of a checkout,
   and beside each `Cargo.toml` in it such as `packages/rust/target`, with a
-  `CACHEDIR.TAG` and whose newest fingerprint is at least `idleHours` old. Cargo writes those at a
-  build, in `target/*/.fingerprint/` and since 1.100 in `target/*/build/*/*/fingerprint/`; both are read. One with no
+  `CACHEDIR.TAG` and whose last build is at least `idleHours` ago: the newest of cargo's fingerprints,
+  in `target/*/.fingerprint/` and since 1.100 in `target/*/build/*/*/fingerprint/`, and of the results
+  directly in `target/*/` and in its `examples/`. One with no
   `CACHEDIR.TAG` is judged [by what else is in it](#a-target-cargo-did-not-mark). Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
-  held for review while it is not idle. A `target/` with a file git tracks in it, such as a test
-  fixture, is refused `tracked-files`, and one git cannot be asked about `git-unknown`.
+  held for review while it is not idle.
 - `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
-  checkout is never proposed. A `.pnpm` tree frees less than it measures.
+  checkout is never proposed. A `.pnpm` tree frees less than it measures. Only the `node_modules` at the
+  top of the worktree goes: the package store, workspace packages and other worktrees it links to stay. A
+  workspace package's own `node_modules` stays too, with links that may be broken until the next install. A
+  link into the deleted folder from somewhere else is not noticed, and breaks the same way.
 
 ### Folders of checkouts
 
@@ -983,7 +986,8 @@ put there. So one without it needs a `Cargo.toml` beside it and more proof:
 
 "Something else" is anything at its top, or beside the profiles of a platform
 such as `target/x86_64-unknown-linux-gnu/`, that is not a file cargo puts there,
-a profile with fingerprints, or an empty folder. A name proves nothing:
+a profile with fingerprints and cargo's `.cargo-lock`, or a folder with nothing in
+it but cargo's locks. A platform's folder needs the `CACHEDIR.TAG` cargo puts in it. A name proves nothing:
 `doc/`, `package/` and `tmp/` with anything in them hold the row, since cargo and
 a person both use those names. What sits inside a profile is not looked at.
 
@@ -991,6 +995,10 @@ Its idle time is that of everything in it, not of its fingerprints alone, and
 its `incremental/` folders are not listed on their own.
 
 ### What both check
+
+A folder with a file git tracks in it, such as a test fixture's `target/` or a
+committed `node_modules`, is refused `tracked-files`, since changes to that file may
+not be committed. One git cannot be asked about is refused `git-unknown`.
 
 A folder whose idle time cannot be measured in the kit's budget is proposed
 `unmeasured` and not sized. Its evidence leaves out the newest modification

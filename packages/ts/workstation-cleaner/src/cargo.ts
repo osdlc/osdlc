@@ -6,22 +6,24 @@
  * Detected when `cargo` is on PATH, a swept checkout has a `Cargo.toml`, or a
  * target is in no repository. It looks at the `target/` at the top of each
  * checkout and beside each `Cargo.toml` in it. One with a `CACHEDIR.TAG`, the
- * marker cargo writes in a `target/` it makes, is dated by the newest file in its
- * fingerprints (see {@link fingerprintsOf}). Cargo leaves the marker out of a folder that was
+ * marker cargo writes in a `target/` it makes, is dated by the newest of its
+ * fingerprints and results (see {@link buildTraces}). Cargo leaves the marker out of a folder that was
  * there before its first build, so one without it is judged by what else shows
  * that cargo filled it (see {@link unmarkedRows}).
  * Settings: `plugins.cargo.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
  */
 
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 import { z } from 'zod'
 
 import {
+  aboutIt,
   artifactLegend,
   artifactPlugin,
   artifactRow,
+  gitRefusals,
   inside,
   refusedRow,
   unreadableRow,
@@ -29,39 +31,18 @@ import {
   type Env,
   type Row,
 } from './artifacts.ts'
-import { anyCheckout, gitAt, gitCall, someOf, type Checkout } from './checkouts.ts'
-import { fromLegend, shellQuote, SWEEP_AGAIN, type Legend } from './explain.ts'
-import { errorText, hoursText, yieldToLimit } from './helpers.ts'
+import { anyCheckout, gitAt, someOf, type Checkout } from './checkouts.ts'
+import { fromLegend, shellQuote, type Legend } from './explain.ts'
+import { hoursText, yieldToLimit } from './helpers.ts'
 import { idleHoursSetting, present, type Kit, type Running } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 
 /** The plugin's name: its candidates' `owner` and its entry under the config's `plugins`. */
 export const CARGO_PLUGIN = 'cargo'
 
-/** The refusal of a `target/` that holds files git tracks. */
-const TRACKED_FILES = 'tracked-files'
-
-/** The refusal of a `target/` that git could not be asked about. */
-const GIT_UNKNOWN = 'git-unknown'
-
 /** What the `cargo` plugin's refusals and holds mean, for a person. */
 export const CARGO_LEGEND: Legend = {
   ...artifactLegend(CARGO_PLUGIN),
-  [TRACKED_FILES]: {
-    title: 'Holds files git tracks',
-    means:
-      'The repository tracks files in this target folder, so it is not only build output. It is not deleted.',
-    todo: [
-      { text: 'Move the tracked files out of it, or remove them from the repository' },
-      SWEEP_AGAIN,
-    ],
-  },
-  [GIT_UNKNOWN]: {
-    title: 'Git could not say what is in it',
-    means:
-      'Git could not say whether the repository tracks files in this target folder, so it may not be only build output. It is not deleted.',
-    todo: [{ text: 'Check that git status works in the checkout' }, SWEEP_AGAIN],
-  },
   'held:unmarked': {
     title: 'May not be only build output',
     means:
@@ -132,6 +113,24 @@ function profileDirs(target: string): string[] {
   return subdirs(target).flatMap((d) => (built(d) ? [d] : subdirs(d).filter(built)))
 }
 
+/**
+ * What tells when `target` was last built into: the fingerprints in its
+ * `profiles`, and the results cargo puts at the top of each profile and in its
+ * `examples/`. With `build.build-dir` set, cargo writes only the results here.
+ * Empty when no profile has fingerprints, since then nothing dates it.
+ */
+function buildTraces(target: string, profiles: readonly string[]): string[] {
+  if (profiles.length === 0) return []
+  const results = subdirs(target)
+    .flatMap((d) => (isFile(join(d, 'CACHEDIR.TAG')) ? subdirs(d) : [d]))
+    .flatMap((d) =>
+      readdirSync(d, { withFileTypes: true })
+        .filter((e) => e.isFile() || (e.isDirectory() && e.name === 'examples'))
+        .map((e) => join(d, e.name)),
+    )
+  return [...profiles.flatMap(fingerprintsOf), ...results]
+}
+
 /** Whether `path` is a file, a link to one included. */
 const isFile = (path: string): boolean => present(path) && !lstatSync(path).isDirectory()
 
@@ -146,19 +145,43 @@ const CARGO_FILES: ReadonlySet<string> = new Set([
   '.DS_Store',
 ])
 
+/** The files cargo locks a profile's folder with. */
+const LOCKS: ReadonlySet<string> = new Set([
+  '.cargo-artifact-lock',
+  '.cargo-build-lock',
+  '.cargo-lock',
+])
+
 /**
- * What is in `target` besides cargo's own files, the `profiles` cargo built and
- * empty folders. A folder counts by its fingerprints, never by its name: cargo
- * writes `release`, `doc`, `package` and `tmp`, but so may a person.
+ * Whether `dir` holds nothing but cargo's locks and empty folders, as the
+ * `debug/` cargo makes for the host when it builds only for another platform.
  */
-function strangers(target: string, profiles: readonly string[]): string[] {
+const isBare = (dir: string): boolean =>
+  readdirSync(dir, { withFileTypes: true }).every((e) =>
+    e.isDirectory() ? readdirSync(join(dir, e.name)).length === 0 : LOCKS.has(e.name),
+  )
+
+/**
+ * What is in `target` besides cargo's own files, the profiles cargo built among
+ * `built` and folders with nothing in them ({@link isBare}). A folder counts by
+ * what cargo leaves in it, never by its name: cargo writes `release`, `doc`,
+ * `package` and `tmp`, but so may a person. Fingerprints alone may be a copy in
+ * someone's own folder, so a profile needs cargo's lock too, and a platform's
+ * folder the marker cargo puts in it.
+ */
+function strangers(target: string, built: readonly string[]): string[] {
+  const profiles = built.filter(
+    (dir) =>
+      isFile(join(dir, '.cargo-lock')) &&
+      (dirname(dir) === target || isFile(join(dirname(dir), 'CACHEDIR.TAG'))),
+  )
   const platforms = new Set(profiles.map(dirname).filter((dir) => dir !== target))
   const look = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const path = join(dir, e.name)
       if (platforms.has(path)) return look(path)
       const known = e.isDirectory()
-        ? profiles.includes(path) || readdirSync(path).length === 0
+        ? profiles.includes(path) || isBare(path)
         : CARGO_FILES.has(e.name)
       return known ? [] : [relative(target, path)]
     })
@@ -172,37 +195,11 @@ interface Target {
   held: Running
 }
 
-/**
- * Why git keeps `t` from being deleted: files it tracks in it, such as a test
- * fixture, are not build output, and git that does not answer cannot say.
- */
-async function gitRefusals(env: Env, t: Target): Promise<Row['blockers']> {
-  const refuse = (code: string, reason: string): Row['blockers'] => [
-    { code, reason, explain: fromLegend(CARGO_LEGEND, code, reason) },
-  ]
-  try {
-    const [tracked] = await gitAt(env, t.checkout).lsFiles({ ...inTarget(env, t), cached: true })
-    return tracked === undefined
-      ? []
-      : refuse(TRACKED_FILES, `git tracks files in it, such as ${tracked}`)
-  } catch (err) {
-    env.ctx.signal.throwIfAborted()
-    return refuse(GIT_UNKNOWN, `git could not be asked: ${errorText(err)}`)
-  }
-}
-
-/** A git call about what is in `t`. */
-const inTarget = (env: Env, t: Target) => ({
-  ...gitCall(env.ctx),
-  // Whatever the case: on a disk that ignores it, a tracked `Target/` is this folder.
-  paths: [`:(literal,icase)${relative(t.checkout, t.path).split(sep).join('/')}`],
-})
-
 /** Whether git ignores all of `t`; false when it cannot be asked, which {@link gitRefusals} refuses. */
 async function ignoredByGit(env: Env, t: Target): Promise<boolean> {
   try {
     const loose = await gitAt(env, t.checkout).lsFiles({
-      ...inTarget(env, t),
+      ...aboutIt(env, t),
       others: true,
       excludeStandard: true,
       directory: true,
@@ -285,10 +282,10 @@ async function markedRows(env: Env, project: string, t: Target): Promise<Row[]> 
   const profiles = profileDirs(target)
   let last
   try {
-    last = kit.idle(profiles.flatMap(fingerprintsOf))
+    last = kit.idle(buildTraces(target, profiles))
   } catch (err) {
-    const fingerprints = `a fingerprint folder in ${target}`
-    return [unreadableRow(kit, 'cargo-target', target, checkout, fingerprints, err)]
+    const traces = `a folder cargo builds into in ${target}`
+    return [unreadableRow(kit, 'cargo-target', target, checkout, traces, err)]
   }
   const facts = { kind: 'cargo-target' as const, path: target, checkout, held }
   if (last.unmeasured) {

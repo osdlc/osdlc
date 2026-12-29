@@ -4,9 +4,13 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
   chmodSync,
   existsSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -14,7 +18,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { asAsync, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
@@ -96,6 +100,7 @@ function put(path: string, hoursOld: number, body = 'x'.repeat(100)): void {
 function target(checkout: string, hoursOld: number, tag = true): string {
   const dir = join(checkout, 'target')
   if (tag) put(join(dir, 'CACHEDIR.TAG'), hoursOld, 'Signature: 8a477f597d28d172789f06886806bc55')
+  put(join(dir, 'debug', '.cargo-lock'), hoursOld, '')
   put(join(dir, 'debug', '.fingerprint', 'a', 'lib-a'), hoursOld)
   put(join(dir, 'debug', 'deps', 'liba.rlib'), hoursOld, 'y'.repeat(900))
   return dir
@@ -412,6 +417,156 @@ describe('node plugin', () => {
     expect(receipt.steps[0]!.delete).toMatch(/^removed .*node_modules; freed \d+ bytes$/)
     expect(existsSync(join(wt, 'node_modules'))).toBe(false)
     expect(existsSync(join(wt, 'package.json'))).toBe(true)
+  })
+})
+
+describe('a node_modules and git', () => {
+  function installed(): { root: string; wt: string; modules: string } {
+    const root = repo()
+    const wt = linked(root)
+    put(join(wt, 'package.json'), 72, '{}')
+    put(join(wt, 'node_modules', 'dep', 'index.js'), 72)
+    return { root, wt, modules: join(wt, 'node_modules') }
+  }
+
+  test('one the repository tracks files in is refused, so an edit to them that is not committed stays', async () => {
+    const { root, wt, modules } = installed()
+    sh(wt, ['add', '-f', 'node_modules'])
+    sh(wt, ['commit', '-q', '-m', 'dependencies'])
+    put(join(modules, 'dep', 'index.js'), 72, 'my edit')
+    const plugin = nodePlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    expect(s.objections).toEqual([
+      expect.objectContaining({
+        candidate: `artifact:${modules}`,
+        level: 'refuse',
+        code: 'tracked-files',
+        reason: 'git tracks files in it, such as node_modules/dep/index.js',
+        explain: expect.objectContaining({ title: NODE_LEGEND['tracked-files']!.title }),
+      }),
+    ])
+    const receipt = await clean(plan(s, { pick: [s.candidates[0]!.id] }), [plugin], ctxOf(root))
+    expect(receipt.steps).toEqual([])
+    expect(readFileSync(join(modules, 'dep', 'index.js'), 'utf-8')).toBe('my edit')
+  })
+
+  test('one git cannot be asked about is refused', async () => {
+    const { root } = installed()
+    const git = gitFailing((argv) => argv.includes('ls-files'))
+    expect((await node(root, { git })).refused).toEqual([
+      expect.objectContaining({ code: 'git-unknown' }),
+    ])
+  })
+
+  test('delete keeps one git has started to track since the survey', async () => {
+    const { root, wt, modules } = installed()
+    const plugin = nodePlugin(options())
+    const s = await survey([plugin], ctxOf(root))
+    expect(s.objections).toEqual([])
+    sh(wt, ['add', '-f', 'node_modules'])
+    await expect(plugin.delete!(s.candidates[0]!, ctxOf(root))).rejects.toThrow(
+      /git tracks files in it/,
+    )
+    expect(existsSync(modules)).toBe(true)
+  })
+})
+
+describe('what a deleted node_modules is linked to', () => {
+  /** Everything below `root` but `without`: each folder, each link's text, and each file's mode, time and content. */
+  const contents = (root: string, without: string): string[] =>
+    readdirSync(root)
+      .map((name) => join(root, name))
+      .filter((path) => path !== without)
+      .flatMap((path) => {
+        const stat = lstatSync(path)
+        if (stat.isSymbolicLink()) return [`${path} -> ${readlinkSync(path)}`]
+        if (stat.isDirectory()) return [`${path}/ ${stat.mode}`, ...contents(path, without)]
+        return [`${path} ${stat.mode} ${stat.mtimeMs} ${readFileSync(path, 'latin1')}`]
+      })
+
+  /** What `clean` with the node plugin alone does to `wt`. */
+  const cleaned = async (wt: string) => {
+    const plugin = nodePlugin(options())
+    const s = await survey([plugin], ctxOf(wt))
+    return { s, receipt: await clean(plan(s), [plugin], ctxOf(wt)) }
+  }
+
+  const link = (to: string, at: string): void => {
+    mkdirSync(dirname(at), { recursive: true })
+    symlinkSync(relative(dirname(at), to), at)
+  }
+
+  test('stays as it was: the pnpm store, workspace packages and another worktree', async () => {
+    const all = tmp('workstation-cleaner-pnpm-')
+    const app = repoAt(join(all, 'app'))
+    const wt = join(all, 'wt')
+    sh(app, ['worktree', 'add', '-q', wt, '-b', 'wt'])
+    const store = join(all, 'store', 'files', 'ab')
+    put(store, 72, 'dependency')
+    // As pnpm lays a workspace out: files hard-linked from the store, packages symlinked.
+    for (const dir of [app, wt]) {
+      put(join(dir, 'package.json'), 72, '{}')
+      put(join(dir, 'packages', 'a', 'index.js'), 72, 'source')
+      const dep = join(dir, 'node_modules', '.pnpm', 'dep@1.0.0', 'node_modules', 'dep')
+      mkdirSync(dep, { recursive: true })
+      linkSync(store, join(dep, 'index.js'))
+      link(dep, join(dir, 'node_modules', 'dep'))
+      link(join(dir, 'packages', 'a'), join(dir, 'node_modules', 'a'))
+      link(dep, join(dir, 'packages', 'a', 'node_modules', 'dep'))
+    }
+    const modules = join(wt, 'node_modules')
+    const nested = join(wt, 'packages', 'a', 'node_modules', 'dep')
+    // Another project that links into it. The plugin does not look for such links.
+    const into = join(all, 'other', 'node_modules', 'dep')
+    link(join(modules, 'dep'), into)
+    expect(lstatSync(store).nlink).toBe(3)
+    const before = contents(all, modules)
+
+    const { s, receipt } = await cleaned(wt)
+    expect(paths(s)).toEqual([modules])
+    expect(s.objections).toEqual([])
+    expect(receipt.status).toBe('complete')
+    expect(existsSync(modules)).toBe(false)
+    // Git's own files of the worktree are left out: asking git can refresh its index.
+    const own = (lines: string[]) => lines.filter((line) => !line.includes('/.git/'))
+    expect(own(contents(all, modules))).toEqual(own(before))
+    expect(lstatSync(store).nlink).toBe(2)
+    // The links to it are left, broken until the next install.
+    for (const left of [nested, into]) {
+      expect(lstatSync(left).isSymbolicLink()).toBe(true)
+      expect(existsSync(left)).toBe(false)
+    }
+  })
+
+  test('a node_modules that is a link out of the worktree is refused, and what it leads to stays', async () => {
+    const root = repo()
+    const wt = linked(root)
+    put(join(wt, 'package.json'), 72, '{}')
+    put(join(root, 'node_modules', 'a', 'index.js'), 72)
+    for (const to of [join(root, 'node_modules'), join(root, 'gone')]) {
+      symlinkSync(to, join(wt, 'node_modules'))
+      const { s, receipt } = await cleaned(wt)
+      expect(s.objections.map((o) => [o.level, o.code])).toContainEqual([
+        'refuse',
+        'outside-checkout',
+      ])
+      expect(receipt.steps).toEqual([])
+      expect(readlinkSync(join(wt, 'node_modules'))).toBe(to)
+      rmSync(join(wt, 'node_modules'))
+    }
+    expect(existsSync(join(root, 'node_modules', 'a', 'index.js'))).toBe(true)
+  })
+
+  test('of a node_modules that is a link to a folder of the worktree, only the link goes', async () => {
+    const root = repo()
+    const wt = linked(root)
+    put(join(wt, 'package.json'), 72, '{}')
+    put(join(wt, 'src', 'work.js'), 72)
+    symlinkSync('src', join(wt, 'node_modules'))
+    const { receipt } = await cleaned(wt)
+    expect(receipt.status).toBe('complete')
+    expect(lstatSync(join(wt, 'node_modules'), { throwIfNoEntry: false })).toBeUndefined()
+    expect(existsSync(join(wt, 'src', 'work.js'))).toBe(true)
   })
 })
 
@@ -881,6 +1036,7 @@ describe('a target/ cargo did not mark', () => {
     put(join(dir, '.rustc_info.json'), hoursOld, '{}')
     // A build for a named platform, whose folder cargo makes and so marks, and an empty tmp/.
     put(join(dir, 'x86_64-unknown-linux-gnu', 'CACHEDIR.TAG'), hoursOld)
+    put(join(dir, 'x86_64-unknown-linux-gnu', 'release', '.cargo-lock'), hoursOld, '')
     put(join(dir, 'x86_64-unknown-linux-gnu', 'release', '.fingerprint', 'a', 'lib-a'), hoursOld)
     mkdirSync(join(dir, 'tmp'))
     return { root, dir }
@@ -939,6 +1095,19 @@ describe('a target/ cargo did not mark', () => {
       },
       /it holds mine, which may not be cargo's/,
     ],
+    // A copy of cargo's fingerprints does not make someone's own folder cargo's.
+    ...[
+      ['release', join('v1', '.fingerprint', 'x')],
+      ['mine', join('build', 'a', 'b', 'fingerprint', 'x')],
+      ['backup', join('2024', 'build', 'a', 'b', 'fingerprint', 'x')],
+    ].map(([name, copy]): [string, (at: { root: string; dir: string }) => void, RegExp] => [
+      `fingerprints in ${name}/, which cargo did not lock or mark`,
+      ({ dir }) => {
+        put(join(dir, name!, copy!), 72)
+        put(join(dir, name!, 'thesis.tex'), 72)
+      },
+      new RegExp(`it holds ${name}, which may not be cargo's`),
+    ]),
     [
       'a file beside a platform’s profiles',
       ({ dir }) => put(join(dir, 'x86_64-unknown-linux-gnu', 'mine.txt'), 72),
@@ -973,6 +1142,23 @@ describe('a target/ cargo did not mark', () => {
     const picked = await clean(plan(s, { pick: [row!.id], allow }), [plugin], allowed)
     expect(picked.status).toBe('complete')
     expect(existsSync(at.dir)).toBe(false)
+  })
+
+  test('is one built only for another platform too, whose debug/ holds only locks and empty folders', async () => {
+    const { root, dir } = unmarked()
+    const debug = join(dir, 'debug')
+    rmSync(debug, { recursive: true })
+    for (const lock of ['.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock']) {
+      put(join(debug, lock), 72, '')
+    }
+    for (const name of ['.fingerprint', 'build', 'deps', 'examples', 'incremental']) {
+      mkdirSync(join(debug, name))
+    }
+    const [row] = (await cargo(root)).candidates
+    expect(row).toMatchObject({ path: dir, costDescription: 'rebuild' })
+    expect(row!.held).toBeUndefined()
+    put(join(debug, 'deps', 'mine.txt'), 72)
+    expect((await cargo(root)).candidates[0]).toMatchObject({ held: true, costDescription: 'lost' })
   })
 
   test('files git tracks as Target/ are in it too, on a disk that ignores case', async () => {
@@ -1062,6 +1248,7 @@ describe('the fingerprints of cargo 1.100 and later', () => {
     const dir = join(root, 'target')
     put(join(dir, 'CACHEDIR.TAG'), 72)
     put(join(dir, '.rustc_info.json'), 72, '{}')
+    put(join(dir, 'debug', '.cargo-lock'), 72, '')
     put(join(dir, unit, 'fingerprint', 'lib-a'), 72)
     put(join(dir, unit, 'out', 'liba.rlib'), 72)
     expect((await cargo(root)).candidates).toEqual([
@@ -1078,6 +1265,22 @@ describe('the fingerprints of cargo 1.100 and later', () => {
     const dir = crate(root, 120)
     expect(paths(await cargo(root))).toEqual([dir])
     put(join(dir, unit, 'fingerprint', 'lib-a'), 1)
+    expect((await cargo(root)).candidates).toEqual([])
+  })
+})
+
+describe('a build whose fingerprints are elsewhere (build.build-dir)', () => {
+  test.each([
+    join('debug', 'liba.rlib'),
+    join('debug', 'examples', 'demo'),
+    join('release', 'liba.rlib'),
+    join('x86_64-unknown-linux-gnu', 'release', 'app'),
+  ])('its result %s keeps the target/ from being idle', async (result) => {
+    const root = repo()
+    const dir = crate(root, 120)
+    put(join(dir, 'x86_64-unknown-linux-gnu', 'CACHEDIR.TAG'), 120)
+    expect(paths(await cargo(root))).toEqual([dir])
+    put(join(dir, result), 1)
     expect((await cargo(root)).candidates).toEqual([])
   })
 })
@@ -1110,13 +1313,10 @@ describe('a target/ cargo marked, and git', () => {
       expect(paths(s)).toEqual([dir, join(wt, 'node_modules')].sort())
       expect(s.objections).toEqual([])
       broken = true
-      const row = (owner: string) => s.candidates.find((c) => c.owner === owner)!
-      await expect(made[0]!.delete!(row('cargo'), ctxOf(root))).rejects.toThrow(/git could not/)
-      expect(existsSync(dir)).toBe(true)
-      // node asks only which checkout is the primary one.
-      if (command === 'worktree') {
-        await expect(made[1]!.delete!(row('node'), ctxOf(root))).rejects.toThrow(/git could not/)
-        expect(existsSync(join(wt, 'node_modules'))).toBe(true)
+      for (const plugin of made) {
+        const row = s.candidates.find((c) => c.owner === plugin.name)!
+        await expect(plugin.delete!(row, ctxOf(root))).rejects.toThrow(/git could not/)
+        expect(existsSync(row.path!)).toBe(true)
       }
     },
   )
@@ -1317,6 +1517,8 @@ describe('explanations', () => {
       'live-process',
       'process-table-unreadable',
       FOLDER_UNREADABLE,
+      'tracked-files',
+      'git-unknown',
       'outside-checkout',
       'held:not-idle',
       'held:unreadable',

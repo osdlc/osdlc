@@ -18,6 +18,7 @@ import {
   artifactLegend,
   artifactPlugin,
   artifactRow,
+  gitRefusals,
   inside,
   refusedRow,
   unreadableRow,
@@ -44,7 +45,7 @@ const PNPM_NOTE =
 
 const SKIPPED = new Set(['node_modules', '.git', 'target'])
 
-function rowOrThrow(env: Env, checkout: Checkout): Row[] {
+async function rowOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
   const { kit, idleHours: threshold } = env
   if (checkout.primary || !existsSync(join(checkout.path, NODE_PROJECT.marker))) return []
   const modules = join(checkout.path, NODE_PROJECT.dir)
@@ -60,20 +61,20 @@ function rowOrThrow(env: Env, checkout: Checkout): Row[] {
   }
   if (!since.unmeasured && (since.hours === null || since.hours < threshold)) return []
 
-  return [
-    artifactRow(env, {
-      kind: 'node-modules',
-      path: safe,
-      checkout: checkout.path,
-      held: kit.running({ in: checkout.path }, env.ctx),
-      idle: !since.unmeasured,
-      ...(since.unmeasured ? { unmeasured: true } : {}),
-      why: since.unmeasured
-        ? 'when the worktree last changed could not be measured in the time budget'
-        : `nothing changed in the worktree for ${hoursText(since.hours!)} hours (threshold ${threshold})`,
-      notes: present(join(safe, '.pnpm')) ? [PNPM_NOTE] : [],
-    }),
-  ]
+  const row = artifactRow(env, {
+    kind: 'node-modules',
+    path: safe,
+    checkout: checkout.path,
+    held: kit.running({ in: checkout.path }, env.ctx),
+    idle: !since.unmeasured,
+    ...(since.unmeasured ? { unmeasured: true } : {}),
+    why: since.unmeasured
+      ? 'when the worktree last changed could not be measured in the time budget'
+      : `nothing changed in the worktree for ${hoursText(since.hours!)} hours (threshold ${threshold})`,
+    notes: present(join(safe, '.pnpm')) ? [PNPM_NOTE] : [],
+  })
+  row.blockers.push(...(await gitRefusals(env, { path: safe, checkout: checkout.path })))
+  return [row]
 }
 
 /** The `node` plugin on `kit`, or on a kit built from `opts`: `node_modules` of idle linked worktrees. Settings: `idleHours`. */
