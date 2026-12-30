@@ -87,6 +87,25 @@ assert_eq!(index.resolve("Plan"), Some("Projects/Plan.md"));
 assert_eq!(body_links(note)[1].kind, LinkKind::Embed);
 ```
 
+### The part of a note a link names
+
+`select` reads a link's fragment as Obsidian does and returns that part of the
+note, as text or as a byte range. `select::heading` takes a `#Heading` or a
+`#Parent#Child` path, `select::block` a `^block` id, and `select::fragment`
+either one, or nothing for the whole body. A heading inside fenced code is not
+a heading.
+
+```rust
+use markdown_link::select;
+
+let note = "# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n";
+assert_eq!(
+    select::heading(note, "Guide#Setup").as_deref(),
+    Some("## Setup\n\nInstall it. ^install")
+);
+assert_eq!(select::block(note, "install").as_deref(), Some("Install it."));
+```
+
 ### Options for a stricter reader
 
 The defaults above are the long-standing behaviour. A tool that renders or
@@ -163,7 +182,8 @@ Short notes on settled design choices are in [decisions/](decisions/).
 is the TypeScript twin of the crate's parsing half: the code lexer, the link
 scanner (with `ScanOptions`), display text and typed references. It does
 not resolve or write links yet: `LinkIndex`, `relative_link` and the URI
-encoders are Rust only. It
+encoders are Rust only. So is `select`: in TypeScript it is in
+`@osdlc/markdown-contract`, whose suite holds both to the same answers. It
 sits beside the crate, in
 [`packages/ts/markdown-link`](https://github.com/osdlc/osdlc/tree/main/packages/ts/markdown-link).
 Both run the family's conformance suite,
