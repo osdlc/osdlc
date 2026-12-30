@@ -799,6 +799,22 @@ export function codeRanges(text: string, rules: CodeRules): TextRange[] {
     .map(({ start, end }) => ({ start, end }))
 }
 
+/**
+ * The ranges of `text` that are HTML comments, as the module doc describes,
+ * `<!--` and `-->` included. UTF-16 offsets, where the Rust crate's
+ * `comment_ranges` returns byte offsets.
+ *
+ * They come from the pass that finds `codeRanges`, so a `<!--` in code under
+ * `rules` opens no comment, and one that nothing closes in its block is text
+ * unless it starts a line. The ranges are in order and do not overlap. Two
+ * comments that touch, or that only a line break separates, are one range.
+ */
+export function commentRanges(text: string, rules: CodeRules): TextRange[] {
+  return regions(text, rules)
+    .filter((region) => region.kind === 'comment')
+    .map(({ start, end }) => ({ start, end }))
+}
+
 /** A range of `regions`: code, or an HTML comment, as the module doc describes. */
 export interface Region extends TextRange {
   kind: 'code' | 'comment'

@@ -1,8 +1,8 @@
 # markdown-link
 
 Find the links in a markdown note: wikilinks, embeds and relative markdown
-links, with their spans, outside code. The family also holds the code lexer
-that decides what is code, its fence scan (`Fences`, which says which lines
+links, with their spans, outside code, and link reference definitions. The family also holds the code lexer
+that decides what is code and what is an HTML comment, its fence scan (`Fences`, which says which lines
 are fenced code), the parsers for one link, `display_text` and
 `parse_typed_ref`.
 
@@ -25,7 +25,7 @@ to write its `expect`. Never write that by hand.
 A `fences` case splits `source` at `\n` and gives each line's kind under
 both rule sets, and its content start under the CommonMark rules.
 
-A body case may set `options`: `code_rules` (`commonmark`, `skill-export` or
+A body or definitions case may set `options`: `code_rules` (`commonmark`, `skill-export` or
 `none`), `skip_html_comments`, `self_links` and `all_markdown_links`. A key a
 link does not have (`heading`, `title`, `block`, `size`) is left out of its
 `expect`.

@@ -44,7 +44,7 @@ Any CLI tool gets its own store by name.
 
 ## The store
 
-`trustStore({ tool, app?, vendorDirs?, dirs?, env?, home?, dir? })` returns:
+`trustStore({ tool, app?, vendorDirs?, dirs?, env?, home?, dir?, shareWorktrees? })` returns:
 
 | Member | Does |
 |---|---|
@@ -142,6 +142,38 @@ release before this one used: `$XDG_STATE_HOME/<tool>/trusted/`, or
 platform. A relative `XDG_STATE_HOME` is ignored, as the XDG spec says, so
 the store never lands inside the directory a tool runs in. No tool changes
 place until it opts in.
+
+### Where a store may not be
+
+A store inside the repository it is asked about grants it nothing. Whoever can write in the repository
+could write a marker there, and so trust themselves. This happens when `XDG_STATE_HOME`, or a tool's own
+variable, names a folder in the checkout. The path to the store is checked with its links resolved, and
+so is each folder on the way, since a link in the repository is the repository's to change.
+
+`trust` rejects with a `TrustStoreInRepositoryError`, which names both folders. `isTrusted` is `false` and
+the gate says `untrusted`, whatever the store holds. A per-run flag still answers, and `untrust`,
+`untrustAll` and the lists still work, to clean up. A repository key, `{ repo }`, has no folder, so the rule does not apply to it: a tool that asks about one must keep its store out of every checkout itself.
+
+A home folder that is itself a repository holds the store at its usual place, so it cannot be trusted
+there. Use the per-run flag, or keep the store somewhere else.
+
+### Linked worktrees
+
+Each folder has its own grant, and a linked worktree (`git worktree add`) is a folder of its own. A
+tool can choose to let worktrees share the grant of their main checkout:
+
+```ts
+const trust = trustStore({ tool: 'tooly', shareWorktrees: true })
+```
+
+- The main checkout must have the worktree registered in its own `.git`. A folder with a `.git` file
+  that only claims to be a worktree shares nothing, and neither does a submodule.
+- `trust` in a worktree records the grant for the main checkout, and `untrust` removes it, for all of its
+  worktrees. A policy's `paths` still match the worktree's own path.
+- A grant made for the worktree's own folder still counts.
+- One grant then covers every branch checked out in a worktree, someone else's pull request included.
+
+The check reads git's files and runs no program.
 
 ### Opting in reads only the new place
 
@@ -433,7 +465,7 @@ The experimental exports of `@osdlc/trust-repo`:
 `ExecGate`, `ExpandTrustPathOptions`, `PolicyBy`, `PolicyDecision`, `PolicyDecisionOptions`,
 `PolicyExecGate`, `ResolveExecGateArgs`, `TRUST_MARKER_DIR`, `TrustBy`, `TrustDecision`,
 `TrustGrant`, `TrustKey`, `TrustKeyKind`, `TrustPlatform`, `TrustPolicy`, `TrustRepoKey`, `TrustResult`,
-`TrustRules`, `TrustStore`, `TrustStoreOptions`, `TrustVendorDirs`, `WHOLE_REPO_SCOPE`, `expandTilde`,
+`TrustRules`, `TrustStore`, `TrustStoreInRepositoryError`, `TrustStoreOptions`, `TrustVendorDirs`, `WHOLE_REPO_SCOPE`, `expandTilde`,
 `expandTrustPath`, `homeDir`, `normalizeTrustPath`, `parseTrustRepo`, `parseTrustScope`, `pathGlobToRegExp`, `policyDecision`, `policyExecGate`, `resolveExecGate`, `resolveTrustRoot`,
 `trustDecision`, `trustStore`, `trustStoreDir`, `withheldHint`, `xdgHome`
 

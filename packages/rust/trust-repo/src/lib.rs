@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+mod placement;
+
 /// The folder under `<state home>/<tool>/` that holds the marker files.
 pub const TRUST_MARKER_DIR: &str = "trusted";
 
@@ -50,6 +52,18 @@ pub enum TrustError {
         path: PathBuf,
         /// The underlying failure.
         source: io::Error,
+    },
+    /// The store is the repository it is asked about, or is inside it. Whoever can write in that
+    /// repository could write its grant.
+    #[error(
+        "the trust store {store} is inside the repository {root}, which could grant itself trust; \
+         keep the store outside it"
+    )]
+    StoreInRepository {
+        /// The store's folder, as given.
+        store: PathBuf,
+        /// The resolved root of the repository that holds it.
+        root: PathBuf,
     },
 }
 
@@ -89,6 +103,16 @@ fn expand_tilde(raw: &str, home: &Path) -> PathBuf {
     } else {
         PathBuf::from(raw)
     }
+}
+
+/// `path` resolved as [`TrustStore::resolve_root`] says.
+fn real_path(path: &Path) -> Result<PathBuf, TrustError> {
+    path_guard::Guard::std()
+        .real_path(path)
+        .map_err(|source| TrustError::Resolve {
+            path: path.to_path_buf(),
+            source,
+        })
 }
 
 /// A name safe on every file system: each character outside `A-Za-z0-9._-` becomes `-`, one per
@@ -182,13 +206,31 @@ pub struct TrustResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrustStore {
     dir: PathBuf,
+    share_worktrees: bool,
 }
 
 impl TrustStore {
     /// The store whose markers are in `dir` (for a tool, [`trust_store_dir`]).
     #[must_use]
     pub fn at(dir: PathBuf) -> TrustStore {
-        TrustStore { dir }
+        TrustStore {
+            dir,
+            share_worktrees: false,
+        }
+    }
+
+    /// This store, with a linked worktree sharing the grant of its main checkout. Off unless this
+    /// is called, since it widens what a grant covers.
+    ///
+    /// A folder is a worktree of a main checkout only when that checkout's own `.git` has it
+    /// registered, as `git worktree add` does. Then [`TrustStore::is_trusted`] also takes the main
+    /// checkout's grant, [`TrustStore::trust`] records the grant for the main checkout, so it
+    /// covers every worktree, and [`TrustStore::untrust`] removes both. The worktree can hold any
+    /// branch, so one grant covers the code of every branch checked out in one.
+    #[must_use]
+    pub fn share_with_worktrees(mut self) -> TrustStore {
+        self.share_worktrees = true;
+        self
     }
 
     /// The folder of marker files.
@@ -206,30 +248,54 @@ impl TrustStore {
     /// [`TrustError::Resolve`] when `root` is relative or empty, or when it is or leads to a path
     /// that is too long for the operating system.
     pub fn resolve_root(&self, root: &Path) -> Result<PathBuf, TrustError> {
-        path_guard::Guard::std()
-            .real_path(root)
-            .map_err(|source| TrustError::Resolve {
-                path: root.to_path_buf(),
-                source,
-            })
+        real_path(root)
     }
 
-    /// The marker file of `root`'s grant, whether it exists or not.
+    /// The resolved roots whose grants cover `resolved`: first the one [`TrustStore::trust`] writes
+    /// a grant for, and after it the folder itself, when it is a worktree that shares.
+    fn covering(&self, resolved: PathBuf) -> Vec<PathBuf> {
+        let main = self
+            .share_worktrees
+            .then(|| placement::main_checkout_of(&resolved))
+            .flatten();
+        main.into_iter().chain([resolved]).collect()
+    }
+
+    /// [`TrustStore::covering`], refused when the store is inside any of them.
+    fn covering_outside(&self, root: &Path) -> Result<Vec<PathBuf>, TrustError> {
+        let roots = self.covering(self.resolve_root(root)?);
+        for root in &roots {
+            placement::require_store_outside(&self.dir, root)?;
+        }
+        Ok(roots)
+    }
+
+    /// The marker file [`TrustStore::trust`] writes for `root`, whether it exists or not.
     ///
     /// # Errors
     /// As [`TrustStore::resolve_root`].
     pub fn marker_path(&self, root: &Path) -> Result<PathBuf, TrustError> {
-        Ok(self.dir.join(marker_name(&self.resolve_root(root)?)))
+        let roots = self.covering(self.resolve_root(root)?);
+        Ok(self.dir.join(marker_name(&roots[0])))
     }
 
     /// Whether `root` has a grant: its marker exists and holds the resolved root. A blank or
-    /// damaged marker is no grant, and [`TrustStore::list`] leaves it out too.
+    /// damaged marker is no grant, and [`TrustStore::list`] leaves it out too. Nothing in a store
+    /// that is inside `root` is a grant for it, since the repository could have written it.
     ///
     /// # Errors
     /// As [`TrustStore::resolve_root`]; [`TrustError::Io`] when the marker cannot be read.
     pub fn is_trusted(&self, root: &Path) -> Result<bool, TrustError> {
-        let resolved = self.resolve_root(root)?;
-        has_grant(&self.dir.join(marker_name(&resolved)), &resolved)
+        let roots = match self.covering_outside(root) {
+            Err(TrustError::StoreInRepository { .. }) => return Ok(false),
+            roots => roots?,
+        };
+        for root in roots {
+            if has_grant(&self.dir.join(marker_name(&root)), &root)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Records a grant for `root`, or writes nothing when it has one. The marker is written to a
@@ -237,9 +303,10 @@ impl TrustStore {
     /// the folder and of markers are tightened to 0700 and 0600; no other file is touched.
     ///
     /// # Errors
-    /// As [`TrustStore::is_trusted`]; [`TrustError::Io`] when the folder or marker is unwritable.
+    /// As [`TrustStore::is_trusted`]; [`TrustError::StoreInRepository`] when the store is inside
+    /// `root`; [`TrustError::Io`] when the folder or marker is unwritable.
     pub fn trust(&self, root: &Path) -> Result<TrustResult, TrustError> {
-        let resolved = self.resolve_root(root)?;
+        let resolved = self.covering_outside(root)?.swap_remove(0);
         let marker = self.dir.join(marker_name(&resolved));
         let already_trusted = has_grant(&marker, &resolved)?;
         if !already_trusted {
@@ -262,21 +329,26 @@ impl TrustStore {
         })
     }
 
-    /// Removes `root`'s grant. `false` when there was none.
+    /// Removes `root`'s grant. `false` when there was none. It works for a store inside `root` too,
+    /// so a grant there can be cleaned up.
     ///
     /// # Errors
-    /// As [`TrustStore::is_trusted`]; [`TrustError::Io`] when the marker cannot be removed.
+    /// As [`TrustStore::resolve_root`]; [`TrustError::Io`] when a marker cannot be read or removed.
     pub fn untrust(&self, root: &Path) -> Result<bool, TrustError> {
-        let resolved = self.resolve_root(root)?;
-        let marker = self.dir.join(marker_name(&resolved));
-        if !has_grant(&marker, &resolved)? {
-            return Ok(false);
+        let mut removed = false;
+        for root in self.covering(self.resolve_root(root)?) {
+            let marker = self.dir.join(marker_name(&root));
+            if !has_grant(&marker, &root)? {
+                continue;
+            }
+            match std::fs::remove_file(&marker) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(TrustError::io(&marker, error));
+                }
+                _ => removed = true,
+            }
         }
-        match std::fs::remove_file(&marker) {
-            Ok(()) => Ok(true),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-            Err(error) => Err(TrustError::io(&marker, error)),
-        }
+        Ok(removed)
     }
 
     /// Every root with a grant, sorted; empty when the folder is missing. Files and folders not
