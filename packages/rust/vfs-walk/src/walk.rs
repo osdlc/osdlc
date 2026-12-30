@@ -216,12 +216,13 @@ pub fn walk_subtree(
 /// the two together say what a tree holds. A folder is empty when the host
 /// lists nothing in it: one that holds only names `opts` leaves out is not
 /// empty. `sub` itself is reported when it is empty, but not `root`, which has
-/// no name relative to itself. A symlinked folder is never entered, so it is
-/// never reported.
+/// no name relative to itself. A symlinked folder below `sub` is never entered,
+/// so it is never reported.
 ///
 /// No file is statted, so [`WalkOptions::symlinks`] has no effect.
 /// [`WalkOptions::errors`] applies to a folder that cannot be listed:
-/// [`Errors::Propagate`] fails with it, and the other two leave the folder out.
+/// [`Errors::Propagate`] fails with it, and the other two leave the folder out
+/// and do not say so.
 ///
 /// # Examples
 ///
@@ -591,6 +592,12 @@ mod tests {
             ["b/a", "b/c"]
         );
         assert_eq!(found("b/c", &WalkOptions::default()).unwrap(), ["b/c"]);
+        // One that cannot be listed is not known to be empty.
+        assert!(
+            found("missing", &WalkOptions::default())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
