@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-30
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/trust-repo@0.7.0
+
 ## [0.22.1] - 2026-12-29
 
 ### Changed
