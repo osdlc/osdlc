@@ -32,9 +32,11 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 pub mod code;
+mod definitions;
 mod href;
 mod spanned;
 pub use code::strip_code;
+pub use definitions::{LinkDefinition, link_definitions};
 pub use href::{encode_uri_component, encode_uri_fragment, escape_label, relative_link};
 pub use spanned::*;
 

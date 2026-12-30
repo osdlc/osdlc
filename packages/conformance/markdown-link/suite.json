@@ -2099,6 +2099,332 @@
         }
       ]
     },
+    "comments": {
+      "description": "Find the HTML comments in `source` (`comment_ranges` / `commentRanges`). `expect.commonmark` and `expect.skill_export` list them under each rule set, in order, each with `at` (characters before it) and `text` (the source it covers). A `<!--` in code opens none. One that starts a line runs to the next `-->` or the end; one later in a line stays in its block, and is text when it does not close there. Comments that touch, or that only a line break separates, are one range.",
+      "cases": [
+        {
+          "name": "a comment in a line",
+          "input": {
+            "source": "a <!-- b --> c"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "no comment",
+          "input": {
+            "source": "a < b, a <! b, <!- c -->"
+          },
+          "expect": {
+            "commonmark": [],
+            "skill_export": []
+          }
+        },
+        {
+          "name": "one that starts a line runs past blank lines",
+          "input": {
+            "source": "<!-- a\n\nb --> c"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 0,
+                "text": "<!-- a\n\nb -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- a\n\nb -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "one that starts a line and never closes runs to the end",
+          "input": {
+            "source": "é\n<!-- a\n\nb"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 2,
+                "text": "<!-- a\n\nb"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 2,
+                "text": "<!-- a\n\nb"
+              }
+            ]
+          }
+        },
+        {
+          "name": "one later in a line stays in its block",
+          "input": {
+            "source": "a <!-- b\n\nc -->"
+          },
+          "expect": {
+            "commonmark": [],
+            "skill_export": []
+          }
+        },
+        {
+          "name": "one later in a line may cross a line break",
+          "input": {
+            "source": "a <!-- b\nc --> d"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 2,
+                "text": "<!-- b\nc -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 2,
+                "text": "<!-- b\nc -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an unclosed one does not hide a later one",
+          "input": {
+            "source": "a <!-- b\n\nc <!-- d -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 12,
+                "text": "<!-- d -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 12,
+                "text": "<!-- d -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an opener in a code span is code",
+          "input": {
+            "source": "`<!--` a <!-- b -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 9,
+                "text": "<!-- b -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 9,
+                "text": "<!-- b -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an opener in a fence is code",
+          "input": {
+            "source": "```\n<!-- a -->\n```\n<!-- b -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 19,
+                "text": "<!-- b -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 19,
+                "text": "<!-- b -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an opener in indented code is code",
+          "input": {
+            "source": "a\n\n    <!-- b -->\n"
+          },
+          "expect": {
+            "commonmark": [],
+            "skill_export": []
+          }
+        },
+        {
+          "name": "code in a comment is in the comment",
+          "input": {
+            "source": "<!-- `a` -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 0,
+                "text": "<!-- `a` -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- `a` -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "comments that touch are one range",
+          "input": {
+            "source": "<!-- a --><!-- b -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 0,
+                "text": "<!-- a --><!-- b -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- a --><!-- b -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "comments a line break apart are one range",
+          "input": {
+            "source": "<!-- a -->\n<!-- b -->\nc <!-- d -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 0,
+                "text": "<!-- a -->\n<!-- b -->"
+              },
+              {
+                "at": 24,
+                "text": "<!-- d -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- a -->\n<!-- b -->"
+              },
+              {
+                "at": 24,
+                "text": "<!-- d -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a space keeps comments apart",
+          "input": {
+            "source": "a <!-- b --> <!-- c -->"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              },
+              {
+                "at": 13,
+                "text": "<!-- c -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              },
+              {
+                "at": 13,
+                "text": "<!-- c -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "the dashes of an opener do not close it",
+          "input": {
+            "source": "a <!--> b --> c"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 2,
+                "text": "<!--> b -->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 2,
+                "text": "<!--> b -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a fence in a comment is in the comment",
+          "input": {
+            "source": "<!--\n```\n-->\n[[a]]"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 0,
+                "text": "<!--\n```\n-->"
+              }
+            ],
+            "skill_export": [
+              {
+                "at": 0,
+                "text": "<!--\n```\n-->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an info string with a backtick",
+          "input": {
+            "source": "``` a`b\n<!-- c -->\n```\n"
+          },
+          "expect": {
+            "commonmark": [
+              {
+                "at": 8,
+                "text": "<!-- c -->"
+              }
+            ],
+            "skill_export": []
+          }
+        }
+      ]
+    },
     "fences": {
       "description": "Classify each line of `source`, split at `\\n`, with one `Fences` scan per rule set (`Fences::line` / `Fences.line`). `expect.commonmark` gives each line's `marker`, `inside` or `outside` and its content start in characters (`content_start` / `contentStart`), under the CommonMark rules. `expect.skill_export` gives each line's kind under the skill-export rules, whose content start is always 0.",
       "cases": [
@@ -6082,6 +6408,750 @@
             ],
             "abandoned": []
           }
+        }
+      ]
+    },
+    "definitions": {
+      "description": "Find the link reference definitions in `body` (`link_definitions` / `linkDefinitions`), with `options` as in `body`; `self_links` and `all_markdown_links` have no effect. `expect` lists them in order, each with `label`, `raw` (the URL as written, without `<` and `>`), `at` (characters before the `[`), `text` (the source it covers), `url_at` (characters before `raw`) and, when set, `title`. A definition stays on one line and may follow indentation, `>` and list markers.",
+      "cases": [
+        {
+          "name": "a path",
+          "input": {
+            "body": "[a]: b.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md",
+              "url_at": 5
+            }
+          ]
+        },
+        {
+          "name": "a definition at the end of the body",
+          "input": {
+            "body": "x\n\n[a]: b.md"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 3,
+              "text": "[a]: b.md",
+              "url_at": 8
+            }
+          ]
+        },
+        {
+          "name": "each kind of title",
+          "input": {
+            "body": "[a]: b.md \"T\"\n[b]: b.md 'T'\n[c]: b.md (T)\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md \"T\"",
+              "url_at": 5,
+              "title": "T"
+            },
+            {
+              "label": "b",
+              "raw": "b.md",
+              "at": 14,
+              "text": "[b]: b.md 'T'",
+              "url_at": 19,
+              "title": "T"
+            },
+            {
+              "label": "c",
+              "raw": "b.md",
+              "at": 28,
+              "text": "[c]: b.md (T)",
+              "url_at": 33,
+              "title": "T"
+            }
+          ]
+        },
+        {
+          "name": "an empty title",
+          "input": {
+            "body": "[a]: b.md \"\"\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md \"\"",
+              "url_at": 5,
+              "title": ""
+            }
+          ]
+        },
+        {
+          "name": "a bracketed URL with spaces",
+          "input": {
+            "body": "[a]: <b c.md> \"T\"\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b c.md",
+              "at": 0,
+              "text": "[a]: <b c.md> \"T\"",
+              "url_at": 6,
+              "title": "T"
+            }
+          ]
+        },
+        {
+          "name": "a bracketed URL that is an autolink",
+          "input": {
+            "body": "[a]: <https://x.io/a.md>\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "https://x.io/a.md",
+              "at": 0,
+              "text": "[a]: <https://x.io/a.md>",
+              "url_at": 6
+            }
+          ]
+        },
+        {
+          "name": "an external URL",
+          "input": {
+            "body": "[a]: https://x.io/b_(c).md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "https://x.io/b_(c).md",
+              "at": 0,
+              "text": "[a]: https://x.io/b_(c).md",
+              "url_at": 5
+            }
+          ]
+        },
+        {
+          "name": "a fragment",
+          "input": {
+            "body": "[a]: #intro\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "#intro",
+              "at": 0,
+              "text": "[a]: #intro",
+              "url_at": 5
+            }
+          ]
+        },
+        {
+          "name": "no space after the colon",
+          "input": {
+            "body": "[a]:b.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]:b.md",
+              "url_at": 4
+            }
+          ]
+        },
+        {
+          "name": "tabs between the parts",
+          "input": {
+            "body": "[a]:\tb.md\t\"T\"\t\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]:\tb.md\t\"T\"",
+              "url_at": 5,
+              "title": "T"
+            }
+          ]
+        },
+        {
+          "name": "CRLF line breaks",
+          "input": {
+            "body": "[a]: b.md\r\n[b]: c.md \"T\"\r\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md",
+              "url_at": 5
+            },
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 11,
+              "text": "[b]: c.md \"T\"",
+              "url_at": 16,
+              "title": "T"
+            }
+          ]
+        },
+        {
+          "name": "a character outside ASCII",
+          "input": {
+            "body": "é 😀\n\n[é😀]: ñ.md \"ü\"\n"
+          },
+          "expect": [
+            {
+              "label": "é😀",
+              "raw": "ñ.md",
+              "at": 5,
+              "text": "[é😀]: ñ.md \"ü\"",
+              "url_at": 11,
+              "title": "ü"
+            }
+          ]
+        },
+        {
+          "name": "up to three spaces of indentation",
+          "input": {
+            "body": "   [a]: b.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 3,
+              "text": "[a]: b.md",
+              "url_at": 8
+            }
+          ]
+        },
+        {
+          "name": "four spaces are code",
+          "input": {
+            "body": "x\n\n    [a]: b.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "in a list item's paragraph",
+          "input": {
+            "body": "1.  x\n\n    [a]: b.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 11,
+              "text": "[a]: b.md",
+              "url_at": 16
+            }
+          ]
+        },
+        {
+          "name": "in a block quote",
+          "input": {
+            "body": "> [a]: b.md\n> > [b]: c.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 2,
+              "text": "[a]: b.md",
+              "url_at": 7
+            },
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 16,
+              "text": "[b]: c.md",
+              "url_at": 21
+            }
+          ]
+        },
+        {
+          "name": "after list markers",
+          "input": {
+            "body": "- [a]: b.md\n1. [b]: c.md\n12) - [c]: d.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 2,
+              "text": "[a]: b.md",
+              "url_at": 7
+            },
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 15,
+              "text": "[b]: c.md",
+              "url_at": 20
+            },
+            {
+              "label": "c",
+              "raw": "d.md",
+              "at": 31,
+              "text": "[c]: d.md",
+              "url_at": 36
+            }
+          ]
+        },
+        {
+          "name": "a marker needs a space after it",
+          "input": {
+            "body": "-[a]: b.md\n1.[b]: c.md\n1234567890. [c]: d.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "right after a paragraph line",
+          "input": {
+            "body": "x\n[a]: b.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 2,
+              "text": "[a]: b.md",
+              "url_at": 7
+            }
+          ]
+        },
+        {
+          "name": "in the middle of a line",
+          "input": {
+            "body": "x [a]: b.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "in a code fence",
+          "input": {
+            "body": "```\n[a]: b.md\n```\n[b]: c.md\n"
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 18,
+              "text": "[b]: c.md",
+              "url_at": 23
+            }
+          ]
+        },
+        {
+          "name": "in a code span over lines",
+          "input": {
+            "body": "`x\n[a]: b.md\ny`\n[b]: c.md\n"
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 16,
+              "text": "[b]: c.md",
+              "url_at": 21
+            }
+          ]
+        },
+        {
+          "name": "code in the label and the title",
+          "input": {
+            "body": "[`a`]: b.md \"`T`\"\n"
+          },
+          "expect": [
+            {
+              "label": "`a`",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[`a`]: b.md \"`T`\"",
+              "url_at": 7,
+              "title": "`T`"
+            }
+          ]
+        },
+        {
+          "name": "math in the URL",
+          "input": {
+            "body": "[a]: b/$x$.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b/$x$.md",
+              "at": 0,
+              "text": "[a]: b/$x$.md",
+              "url_at": 5
+            }
+          ]
+        },
+        {
+          "name": "in a comment, read by default",
+          "input": {
+            "body": "<!--\n[a]: b.md\n-->\n[b]: c.md\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 5,
+              "text": "[a]: b.md",
+              "url_at": 10
+            },
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 19,
+              "text": "[b]: c.md",
+              "url_at": 24
+            }
+          ]
+        },
+        {
+          "name": "in a comment, skipped",
+          "input": {
+            "body": "<!--\n[a]: b.md\n-->\n[b]: c.md\n",
+            "options": {
+              "skip_html_comments": true
+            }
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 19,
+              "text": "[b]: c.md",
+              "url_at": 24
+            }
+          ]
+        },
+        {
+          "name": "a comment in the title, skipped",
+          "input": {
+            "body": "[a]: b.md \"<!-- c -->\"\n",
+            "options": {
+              "skip_html_comments": true
+            }
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md \"<!-- c -->\"",
+              "url_at": 5,
+              "title": "<!-- c -->"
+            }
+          ]
+        },
+        {
+          "name": "no code rules",
+          "input": {
+            "body": "```\n[a]: b.md\n```\n",
+            "options": {
+              "code_rules": "none"
+            }
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 4,
+              "text": "[a]: b.md",
+              "url_at": 9
+            }
+          ]
+        },
+        {
+          "name": "skill-export rules",
+          "input": {
+            "body": "``` a`b\n[a]: b.md\n```\n[b]: c.md\n",
+            "options": {
+              "code_rules": "skill-export"
+            }
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 22,
+              "text": "[b]: c.md",
+              "url_at": 27
+            }
+          ]
+        },
+        {
+          "name": "a wikilink before a colon",
+          "input": {
+            "body": "[[a]]: read this.\n[[a]]: b\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "words after the URL",
+          "input": {
+            "body": "[Note]: keep this short.\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "one word reads as a URL",
+          "input": {
+            "body": "[Note]: short\n"
+          },
+          "expect": [
+            {
+              "label": "Note",
+              "raw": "short",
+              "at": 0,
+              "text": "[Note]: short",
+              "url_at": 8
+            }
+          ]
+        },
+        {
+          "name": "a footnote",
+          "input": {
+            "body": "[^1]: b.md\n[^1]: A note.\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "a label of only whitespace",
+          "input": {
+            "body": "[]: b.md\n[  ]: b.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "escaped brackets in the label",
+          "input": {
+            "body": "[a\\]b]: c.md\n[a\\[b]: d.md\n[a\\\\]: e.md\n"
+          },
+          "expect": [
+            {
+              "label": "a\\]b",
+              "raw": "c.md",
+              "at": 0,
+              "text": "[a\\]b]: c.md",
+              "url_at": 8
+            },
+            {
+              "label": "a\\[b",
+              "raw": "d.md",
+              "at": 13,
+              "text": "[a\\[b]: d.md",
+              "url_at": 21
+            },
+            {
+              "label": "a\\\\",
+              "raw": "e.md",
+              "at": 26,
+              "text": "[a\\\\]: e.md",
+              "url_at": 33
+            }
+          ]
+        },
+        {
+          "name": "brackets in the label",
+          "input": {
+            "body": "[a[b]]: c.md\n[a[b]: c.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "an escaped opening bracket",
+          "input": {
+            "body": "\\[a]: b.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "a label with no end",
+          "input": {
+            "body": "[a\n[b: c.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "no URL",
+          "input": {
+            "body": "[a]:\n[b]: \n[c]: <>\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "the URL on the next line",
+          "input": {
+            "body": "[a]:\nb.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "the title on the next line",
+          "input": {
+            "body": "[a]: b.md\n\"T\"\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md",
+              "url_at": 5
+            }
+          ]
+        },
+        {
+          "name": "an unclosed title",
+          "input": {
+            "body": "[a]: b.md \"T\n[b]: c.md (T\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "text after the title",
+          "input": {
+            "body": "[a]: b.md \"T\" x\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "a title right after the URL",
+          "input": {
+            "body": "[a]: <b.md>\"T\"\n[b]: c.md\"T\"\n"
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md\"T\"",
+              "at": 15,
+              "text": "[b]: c.md\"T\"",
+              "url_at": 20
+            }
+          ]
+        },
+        {
+          "name": "an escaped quote in the title",
+          "input": {
+            "body": "[a]: b.md \"T \\\" U\"\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md",
+              "at": 0,
+              "text": "[a]: b.md \"T \\\" U\"",
+              "url_at": 5,
+              "title": "T \\\" U"
+            }
+          ]
+        },
+        {
+          "name": "nested parentheses in a title",
+          "input": {
+            "body": "[a]: b.md (T (U))\n[b]: c.md (T \\(U\\))\n"
+          },
+          "expect": [
+            {
+              "label": "b",
+              "raw": "c.md",
+              "at": 18,
+              "text": "[b]: c.md (T \\(U\\))",
+              "url_at": 23,
+              "title": "T \\(U\\)"
+            }
+          ]
+        },
+        {
+          "name": "parentheses that do not balance",
+          "input": {
+            "body": "[a]: b(c.md\n[b]: b)c.md\n[c]: b\\(c.md\n[d]: b\\\\(c.md\n"
+          },
+          "expect": [
+            {
+              "label": "c",
+              "raw": "b\\(c.md",
+              "at": 24,
+              "text": "[c]: b\\(c.md",
+              "url_at": 29
+            }
+          ]
+        },
+        {
+          "name": "a bracketed URL that is not closed",
+          "input": {
+            "body": "[a]: <b.md\n[b]: <b<c.md>\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "an escape in a bracketed URL",
+          "input": {
+            "body": "[a]: <b\\>c.md>\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b\\>c.md",
+              "at": 0,
+              "text": "[a]: <b\\>c.md>",
+              "url_at": 6
+            }
+          ]
+        },
+        {
+          "name": "whitespace outside ASCII ends a URL",
+          "input": {
+            "body": "[a]: b.md \"T\"\n[b]: b c.md\n"
+          },
+          "expect": []
+        },
+        {
+          "name": "a backslash at the end of a URL",
+          "input": {
+            "body": "[a]: b.md\\\n[b]: c\\ \"T\"\n"
+          },
+          "expect": [
+            {
+              "label": "a",
+              "raw": "b.md\\",
+              "at": 0,
+              "text": "[a]: b.md\\",
+              "url_at": 5
+            },
+            {
+              "label": "b",
+              "raw": "c\\",
+              "at": 11,
+              "text": "[b]: c\\ \"T\"",
+              "url_at": 16,
+              "title": "T"
+            }
+          ]
+        },
+        {
+          "name": "a blank after a backslash ends a URL",
+          "input": {
+            "body": "[a]: b\\ c.md\n"
+          },
+          "expect": []
         }
       ]
     },
