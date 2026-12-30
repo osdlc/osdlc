@@ -242,7 +242,9 @@ an H1 included; a section runs to the next heading of the same or a
 shallower level; a heading inside fenced code is not a heading; and a path
 (`Parent#Child`) needs its leading segments to be the nearest headings above
 the last one. Each function returns the selection trimmed, as text or as a
-byte range in the body.
+byte range in the body. The module is
+[`markdown-link`](https://crates.io/crates/markdown-link)'s, re-exported: a
+program that needs nothing else from this crate can depend on that one.
 
 ```rust
 use markdown_contract::{parse_document, select};
