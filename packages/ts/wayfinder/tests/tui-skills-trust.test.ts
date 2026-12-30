@@ -306,7 +306,7 @@ describe('per-tool trust on the settings screen', () => {
     toTool(tui, 'mise')
     tui.handle('t')
     expect(tui.state.confirmingTrust).toBe(true)
-    expect(screen(tui)[2]).toContain('trust mise here? y/n')
+    expect(screen(tui)[2]).toContain('trust mise in this repository and its worktrees? y/n')
     tui.handle('y')
     await tui.idle()
     expect(tui.session.settings().trustedTools).toEqual(['mise'])
