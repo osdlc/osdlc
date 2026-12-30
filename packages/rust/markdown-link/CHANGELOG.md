@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `select`: the part of a note that a link's `#Heading`, `#Parent#Child` or
   `#^block` names, as text or as a byte range. It is the module
   `markdown-contract` had, moved here unchanged.
+- `link_definitions`: every link reference definition (`[label]: url "title"`)
+  in a note body, with its bytes, its URL's bytes, its label and its title.
+- `code::comment_ranges`: the byte range of every HTML comment that is not in
+  code.
 
 ## [0.12.4](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.3...markdown-link/v0.12.4) - 2026-12-28
 
