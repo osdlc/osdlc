@@ -25,6 +25,7 @@ import {
   trustDecision,
   trustStore,
   trustStoreDir,
+  TrustStoreInRepositoryError,
   TRUST_MARKER_DIR,
   WHOLE_REPO_SCOPE,
   withheldHint,
@@ -212,6 +213,14 @@ test('per-tool rules in the policy', async () => {
     scope: 'just',
   })
   expect((await policyDecision(repo, policy, { scope: 'mise' })).trusted).toBe(false)
+})
+
+test('share a grant with worktrees, and keep the store outside the repository', async () => {
+  const shared = trustStore({ ...options, shareWorktrees: true })
+  expect(await shared.isTrusted(repo)).toBe(false)
+
+  const inside = trustStore({ tool: 'tooly', dir: join(repo, '.trust') })
+  await expect(inside.trust(repo)).rejects.toThrow(TrustStoreInRepositoryError)
 })
 
 test('expand a paths glob, and match on Windows', async () => {

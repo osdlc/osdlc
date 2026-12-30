@@ -16,7 +16,7 @@ import { withheldLabel } from '../src/vocabulary.ts'
 import { captureIo } from '@osdlc/cli-tool'
 
 import { main } from '../src/cli.ts'
-import { fixtureRoot, removeRoot } from './support.ts'
+import { fixtureRoot, homeBeside, removeRoot } from './support.ts'
 
 const roots: string[] = []
 afterAll(async () => {
@@ -39,7 +39,11 @@ function withheld(catalog: Catalog): string[] {
   return catalog.reports.filter((r) => r.skippedForExec).map((r) => r.runner)
 }
 
-async function open(dir: string, home = dir, env: Record<string, string> = {}): Promise<Session> {
+async function open(
+  dir: string,
+  home = homeBeside(dir),
+  env: Record<string, string> = {},
+): Promise<Session> {
   return createSession({ dir, cwd: dir, env, home })
 }
 
@@ -178,7 +182,7 @@ describe('per-tool trust', () => {
     // The grant probes and stores mise, so the cached reads below have an entry to find.
     await (await open(dir)).catalog()
     for (const flags of [{ exclude: ['mise'] }, { only: ['moon'] }]) {
-      const session = await createSession({ dir, cwd: dir, env: {}, home: dir, flags })
+      const session = await createSession({ dir, cwd: dir, env: {}, home: homeBeside(dir), flags })
       const fresh = await session.catalog()
       expect(fresh.catalog.reports.map((r) => r.runner)).not.toContain('mise')
       expect(withheld(fresh.catalog)).toEqual(['moon'])
@@ -214,7 +218,7 @@ describe('per-tool trust', () => {
     const dir = await root(MISE_AND_MOON)
     const way = async (argv: string[]) => {
       const io = captureIo()
-      const code = await main(argv, {}, dir, io)
+      const code = await main(argv, {}, homeBeside(dir), io)
       return { code, out: io.out, err: io.err }
     }
     expect((await way(['trust', '--scope', 'mise', '-C', dir])).code).toBe(0)
