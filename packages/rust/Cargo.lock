@@ -2641,7 +2641,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "comrak",
  "globset",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.12.4"
+version = "0.12.5"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -5116,7 +5116,7 @@ version = "0.4.2"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "etag-write",
  "path-guard",

@@ -8,11 +8,13 @@
 //! Offsets in the suite count characters, so neither twin's own unit (bytes
 //! here, UTF-16 code units in TypeScript) leaks into it.
 
-use markdown_link::code::{CodeRules, FenceLine, Fences, code_ranges, strip_code_with};
+use markdown_link::code::{
+    CodeRules, FenceLine, Fences, code_ranges, comment_ranges, strip_code_with,
+};
 use markdown_link::{
     AbandonReason, BodyLinkKind, LinkKind, ScanOptions, Size, body_links, body_links_spanned,
-    body_links_spanned_with, display_text, is_vault_link_url, md_link_target, parse_inner,
-    parse_typed_ref, scan_body_with, target_range,
+    body_links_spanned_with, display_text, is_vault_link_url, link_definitions, md_link_target,
+    parse_inner, parse_typed_ref, scan_body_with, target_range,
 };
 use serde_json::{Map, Value, json};
 
@@ -20,12 +22,14 @@ use serde_json::{Map, Value, json};
 pub const SUITE_PATH: &str = "../../conformance/markdown-link/suite.json";
 
 /// The sections this crate runs. A section not listed here fails the runner.
-pub const SECTIONS: [&str; 7] = [
+pub const SECTIONS: [&str; 9] = [
     "code",
+    "comments",
     "fences",
     "inner",
     "url",
     "body",
+    "definitions",
     "display",
     "typed_ref",
 ];
@@ -57,6 +61,23 @@ pub fn run(section: &str, input: &Value) -> Result<Value, String> {
                 })
                 .collect();
             Ok(json!({ "commonmark": commonmark, "skill_export": skill_export, "ranges": ranges }))
+        }
+        "comments" => {
+            let i = fields(input, &["source"], &[])?;
+            let source = text(i, "source")?;
+            let spell = |rules| -> Vec<Value> {
+                comment_ranges(source, rules)
+                    .into_iter()
+                    .map(|range| {
+                        json!({ "at": chars_before(source, range.start), "text": &source[range] })
+                    })
+                    .collect()
+            };
+            Ok(json!({
+                "commonmark": spell(CodeRules::CommonMark),
+                "skill_export": spell(CodeRules::SkillExport),
+                "none": spell(CodeRules::None),
+            }))
         }
         "fences" => {
             let i = fields(input, &["source"], &[])?;
@@ -107,6 +128,11 @@ pub fn run(section: &str, input: &Value) -> Result<Value, String> {
         "body" => {
             let i = fields(input, &["body"], &["options"])?;
             body(text(i, "body")?, scan_options(i)?)
+        }
+        "definitions" => {
+            let i = fields(input, &["body"], &["options"])?;
+            let body = text(i, "body")?;
+            definitions(body, &scan_options(i)?.unwrap_or_default())
         }
         "display" => {
             let i = fields(input, &["text"], &[])?;
@@ -204,6 +230,27 @@ fn body(body: &str, options: Option<ScanOptions>) -> Result<Value, String> {
         }
     }
     Ok(json!({ "links": links, "abandoned": abandoned }))
+}
+
+fn definitions(body: &str, options: &ScanOptions) -> Result<Value, String> {
+    let mut out = Vec::new();
+    for found in link_definitions(body, options) {
+        if body[found.url.clone()] != found.raw {
+            return Err("a definition's url range is not its raw URL".into());
+        }
+        let mut spelled = json!({
+            "label": found.label,
+            "raw": found.raw,
+            "at": chars_before(body, found.byte_start),
+            "text": &body[found.byte_start..found.byte_end],
+            "url_at": chars_before(body, found.url.start),
+        });
+        if found.title.is_some() {
+            spelled["title"] = json!(found.title);
+        }
+        out.push(spelled);
+    }
+    Ok(Value::Array(out))
 }
 
 fn scan_options(input: &Map<String, Value>) -> Result<Option<ScanOptions>, String> {
