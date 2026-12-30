@@ -654,7 +654,7 @@ describe('trust', () => {
   test('^s asks, and y grants, re-probes and clears the note', async () => {
     const { tui, home, root } = await showing(withheldCatalog())
     tui.handle('\x13')
-    expect(lineOf(tui, 2)).toContain('trust this repository? y/n')
+    expect(lineOf(tui, 2)).toContain('trust this repository and its worktrees? y/n')
     tui.handle('y')
     await tui.idle()
     expect(tui.session.gate.trusted).toBe(true)
