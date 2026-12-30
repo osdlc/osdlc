@@ -46,7 +46,10 @@ onMounted(async () => {
 ```
 
 Draw kinds of your own, and show an opened node yourself. A slot is a colour and a shape, so kinds
-differ without colour too, and the legend draws both. A caption is what the canvas writes under a
+differ without colour too, and the legend draws both. The built-in kinds (`package`, `library`,
+`tool`, `capability`, `repo`, `task`) keep looks of their own, some of which differ by colour alone
+and match a slot's, so give every kind in the graph a slot. Two names are special until you give
+them one: `repo` is drawn large, and `more` is a "+N more" node that cannot be opened. A caption is what the canvas writes under a
 node whose label is long; the tip and the list keep the label.
 
 ```vue
@@ -64,6 +67,9 @@ node whose label is long; the tip and the list keep the label.
 A neighbourhood is drawn in layers, left to right, unless its links go round in a circle. Then it is
 drawn around its focus. In a graph of more than 12 nodes, the 12 most linked are labelled at any
 zoom, and the others when zoomed in or hovered.
+
+The view is framed again when `graph` changes, until a person moves or zooms it. From then on it is
+theirs, until the graph has other nodes or another focus.
 
 The canvas takes no keyboard focus. **List**, in the corner of the graph, opens a list of its nodes,
 where each node that can be opened is a button or a link.
@@ -127,7 +133,7 @@ The code in `examples/` runs as part of the tests.
 ### `@osdlc/system-model-views-vue`
 
 - `ModelGraph`: draws a `GraphView`. Props: `graph`, `links` (element id to URL, opened by a click),
-  `kindSlots` (your kinds, each with a slot counted from 0; the first 40 all look different),
+  `kindSlots` (your kinds, each with a slot counted from 0; the first 40 all differ from each other),
   `crossLabel` (what the legend calls an edge with `crossRepo`; `crosses repos` when unset),
   `captions` (element id to the text the canvas writes in place of the label), `height` and
   `theme`. Emits `open` with a node's id. With a listener for it, `links` is not

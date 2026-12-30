@@ -73,6 +73,18 @@ describe('kindSlots', () => {
       'circle',
     ])
   })
+
+  it('draws a host kind named `repo` or `more` as any other', () => {
+    const kinds = ['repo', 'more', 'note']
+    const { w, styles } = draw({
+      graph: { nodes: kinds.map((k) => node(k, k)), edges: [] },
+      kindSlots: { repo: 0, more: 1, note: 2 },
+      onOpen: vi.fn(),
+    })
+    expect(kinds.map((k) => styles.get(k)!.shape)).toEqual(['circle', 'square', 'triangle'])
+    expect(new Set(kinds.map((k) => styles.get(k)!.size)).size).toBe(1)
+    expect(w.findAll('.sm-graph-list button')).toHaveLength(3)
+  })
 })
 
 describe('open', () => {
@@ -168,6 +180,19 @@ describe('layout', () => {
     await w.get('.sm-graph-canvas').trigger('wheel')
     vi.advanceTimersByTime(9000)
     expect(zoomToFit).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+  it('keeps the view of a person for the same nodes, and frames other ones', async () => {
+    vi.useFakeTimers()
+    zoomToFit.mockClear()
+    const { w } = draw()
+    await w.get('.sm-graph-canvas').trigger('wheel')
+    await w.setProps({ graph: { ...graph, nodes: [...graph.nodes].reverse(), edges: [] } })
+    vi.advanceTimersByTime(9000)
+    expect(zoomToFit).not.toHaveBeenCalled()
+    await w.setProps({ graph: { ...graph, nodes: [...graph.nodes, node('n', 'note')] } })
+    vi.advanceTimersByTime(9000)
+    expect(zoomToFit).toHaveBeenCalledTimes(3)
     vi.useRealTimers()
   })
 })

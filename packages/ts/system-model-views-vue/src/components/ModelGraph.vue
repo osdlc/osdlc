@@ -37,8 +37,9 @@ const props = withDefaults(
     /** Which nodes `open` does something for; every one when unset. The others are not offered. */
     canOpen?: (id: string) => boolean
     /**
-     * Slots for the host's own kinds, added to the built-in ones. A slot, counted from 0, is a
-     * colour and a shape; the first 40 all differ. A kind with no slot is neutral.
+     * Slots for the host's own kinds. A slot, counted from 0, is a colour and a shape; the first 40
+     * all differ from each other. A built-in kind keeps its own look, which can match a slot's,
+     * unless it has a slot here: then it is drawn as any other kind. A kind with no look is neutral.
      */
     kindSlots?: Record<string, number>
     /**
@@ -75,9 +76,12 @@ type Shape = ResolvedNodeStyle['shape']
 const BUILT_IN_SHAPES: Record<string, Shape> = { library: 'diamond', tool: 'square' }
 /** A slot's shape. Five shapes against eight colours, so 40 slots pass before a pair repeats. */
 const SHAPES: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'star']
+/** Whether the kind has a special drawing: `repo` or `more`, unless the host gave it a slot. */
+const isRepo = (kind: string) => kind === 'repo' && props.kindSlots.repo === undefined
+const isMore = (kind: string) => kind === 'more' && props.kindSlots.more === undefined
 const slotOf = (kind: string) => props.kindSlots[kind] ?? BUILT_IN_SLOTS[kind]
 function lookOf(kind: string): { color: string; shape: Shape } {
-  if (kind === 'more') return { color: neutral(props.theme), shape: 'ring' }
+  if (isMore(kind)) return { color: neutral(props.theme), shape: 'ring' }
   const slot = slotOf(kind)
   if (slot === undefined) return { color: neutral(props.theme), shape: 'circle' }
   const colors = categorical(props.theme)
@@ -97,7 +101,7 @@ const nodes = computed<CanvasNode[]>(() =>
     // The tip's second line. Its first is what the canvas writes.
     path: props.captions[n.id] === undefined ? n.id : `${n.label} · ${n.kind}`,
     title: n.label,
-    type: n.kind === 'more' ? 'ghost' : n.kind,
+    type: isMore(n.kind) ? 'ghost' : n.kind,
   })),
 )
 const edges = computed(() => props.graph.edges.map((e) => ({ ...e })))
@@ -130,10 +134,10 @@ const nodeStyles = computed(() => {
     const focus = n.id === props.graph.focus
     m.set(n.id, {
       ...lookOf(n.kind),
-      size: focus ? 9 : n.kind === 'repo' ? 7 : sizeOf(n.id),
+      size: focus ? 9 : isRepo(n.kind) ? 7 : sizeOf(n.id),
       icon: null,
-      label: props.captions[n.id] ?? (n.kind === 'more' ? n.label : `${n.label} · ${n.kind}`),
-      labels: focus || n.kind === 'repo' || labelled.value.has(n.id) ? 'always' : 'auto',
+      label: props.captions[n.id] ?? (isMore(n.kind) ? n.label : `${n.label} · ${n.kind}`),
+      labels: focus || isRepo(n.kind) || labelled.value.has(n.id) ? 'always' : 'auto',
       opacity: 1,
       glow: focus,
     })
@@ -195,28 +199,41 @@ const present = computed(() =>
 const crosses = computed(() => props.graph.edges.some((e) => e.crossRepo))
 
 // Frame the graph while it spreads, and once it has settled: `alphaDecay` 0.03 takes about 230
-// frames, close to 4 seconds. Once a person moves or zooms the graph, the view is theirs. The
-// renderer loads on demand: with none there yet (`zoomLevel()` is null), start counting again.
+// frames, close to 4 seconds. The renderer loads on demand: with none there yet (`zoomLevel()` is
+// null), start counting again.
 const canvas: Ref<GraphCanvasHandle | null> = ref(null)
 const timers: ReturnType<typeof setTimeout>[] = []
-const leave = () => timers.splice(0).forEach(clearTimeout)
+const stop = () => timers.splice(0).forEach(clearTimeout)
 function frame() {
-  leave()
+  stop()
   for (const ms of [800, 2500, 5000]) timers.push(setTimeout(fit, ms))
 }
 function fit() {
   if (canvas.value?.zoomLevel() === null) frame()
   else canvas.value?.zoomToFit()
 }
+/** Whether a person has moved or zoomed the graph: then the view is theirs. */
+let theirs = false
+function take() {
+  theirs = true
+  stop()
+}
+/** Which nodes are drawn, and around which. Other ones are a new graph, with a view of its own. */
+const shown = computed(() =>
+  JSON.stringify([props.graph.focus, ...props.graph.nodes.map((n) => n.id).sort()]),
+)
 onMounted(frame)
-watch(() => props.graph, frame)
-onBeforeUnmount(leave)
+watch([() => props.graph, shown], ([, now], [, before]) => {
+  if (now !== before) theirs = false
+  if (!theirs) frame()
+})
+onBeforeUnmount(stop)
 
 const hovered = ref<string | null>(null)
 const hrefOf = (id: string) => safeHref(props.links[id])
 /** Whether opening the node does something. One that stands for several never does. */
 const opens = (n: GraphNode) =>
-  n.kind !== 'more' && (props.onOpen ? (props.canOpen?.(n.id) ?? true) : !!hrefOf(n.id))
+  !isMore(n.kind) && (props.onOpen ? (props.canOpen?.(n.id) ?? true) : !!hrefOf(n.id))
 function open(n: GraphNode) {
   if (!opens(n)) return
   if (props.onOpen) return props.onOpen(n.id)
@@ -251,8 +268,8 @@ const listed = computed(() =>
       class="sm-graph-canvas"
       role="img"
       :aria-label="name"
-      @pointerdown.capture="leave"
-      @wheel.capture.passive="leave"
+      @pointerdown.capture="take"
+      @wheel.capture.passive="take"
     >
       <GraphCanvas
         ref="canvas"
@@ -288,7 +305,7 @@ const listed = computed(() =>
           <button v-if="opens(n) && onOpen" type="button" @click="open(n)">{{ n.label }}</button>
           <a v-else-if="opens(n)" :href="hrefOf(n.id)">{{ n.label }}</a>
           <span v-else>{{ n.label }}</span>
-          <span v-if="n.kind !== 'more'" class="kind">{{ n.kind }}</span>
+          <span v-if="!isMore(n.kind)" class="kind">{{ n.kind }}</span>
         </li>
       </ul>
     </details>
