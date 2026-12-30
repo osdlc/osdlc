@@ -24,7 +24,9 @@ import {
   parseTrustScope,
   policyExecGate,
   type PolicyExecGate,
+  type TrustGrant,
   type TrustPolicy,
+  type TrustStore,
 } from '@osdlc/trust-repo'
 
 import { APP, BIN, PROJECT_CONFIG_FILENAME } from './app.ts'
@@ -52,6 +54,27 @@ function entryOf(gate: PolicyExecGate, scope: string | undefined): TrustEntry {
     ...(gate.trusted && gate.rule !== undefined ? { rule: gate.rule } : {}),
     ...scopeField(scope),
   }
+}
+
+/**
+ * Runs `remove` for the resolved `root`, and returns its answer with the grants
+ * it removed. In a linked worktree they are mostly the main checkout's. A grant
+ * of another repository that some other process removes meanwhile is left out.
+ */
+async function removing<T>(
+  store: TrustStore,
+  root: string,
+  remove: () => Promise<T>,
+): Promise<{ answer: T; gone: TrustGrant[] }> {
+  const covering: TrustGrant[] = []
+  for (const grant of await store.listGrants()) {
+    if (grant.root === root || grant.marker === (await store.markerPath(root, grant.scope))) {
+      covering.push(grant)
+    }
+  }
+  const answer = await remove()
+  const left = new Set((await store.listGrants()).map((g) => g.marker))
+  return { answer, gone: covering.filter((g) => !left.has(g.marker)) }
 }
 
 /** wayfinder's {@link TrustService}. */
@@ -143,12 +166,22 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
       const resolved = await store.resolveRoot(root)
       // Removed before any config is read: the repository can break its own
       // file, and that must not keep it trusted.
-      const removed = await store.untrust(resolved, req.scope)
+      const { answer: removed, gone } = await removing(store, resolved, () =>
+        store.untrust(resolved, req.scope),
+      )
       if (missing !== undefined && !removed) throw missing
       // The root may still be trusted by policy once its marker is gone.
       const policy = await userPolicy(ctx, resolved, home)
       const gate = await decide(store, policy, resolved, home, req.scope)
-      return { ...entryOf(gate, req.scope), root: resolved, changed: removed }
+      // Named only when this folder is no longer trusted: otherwise the answer
+      // is what still trusts this folder. A rule can still trust the main
+      // checkout, so it is decided for itself.
+      const main = gate.trusted ? undefined : gone.find((g) => g.root !== resolved)?.root
+      if (main === undefined) {
+        return { ...entryOf(gate, req.scope), root: resolved, changed: removed }
+      }
+      const mainGate = await decide(store, policy, main, home, req.scope)
+      return { ...entryOf(mainGate, req.scope), root: main, changed: removed }
     },
 
     async show(ctx, req: TrustRequest) {
@@ -170,22 +203,22 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
     async untrustAll(ctx) {
       const { root, store, missing } = await removal(ctx)
       const resolved = await store.resolveRoot(root)
-      const scopes = await store.untrustAll(resolved)
-      if (scopes.length === 0 && missing !== undefined) throw missing
+      const { gone } = await removing(store, resolved, () => store.untrustAll(resolved))
+      if (gone.length === 0 && missing !== undefined) throw missing
       return {
         root: resolved,
-        removed: scopes.map((scope) => ({
-          root: resolved,
+        removed: gone.map((g) => ({
+          root: g.root,
           trusted: false,
           by: null,
-          ...scopeField(scope),
+          ...scopeField(g.scope),
         })),
       }
     },
   }
 }
 
-const DESCRIPTION = `Some runners can only be read by running them: reading moon's task graph evaluates the repository's toolchain configuration. Trust is that consent, kept per repository outside it, keyed on the resolved path, so you are asked once.
+const DESCRIPTION = `Some runners can only be read by running them: reading moon's task graph evaluates the repository's toolchain configuration. Trust is that consent, kept per repository outside it, keyed on the resolved path, so you are asked once. A linked git worktree shares it with its main checkout, whichever branch is in it.
 
 Trust is one of two conditions: execution must also be allowed. ${APP} allows it by default, so trust is enough unless a config file sets allowExec: false. A repository cannot trust itself: allowExec and trust in ${PROJECT_CONFIG_FILENAME} cannot raise the gate. Pass --exec to allow one run without recording anything.
 

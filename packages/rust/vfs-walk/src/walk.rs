@@ -203,20 +203,50 @@ pub fn walk_subtree(
     sub: &str,
     opts: &WalkOptions<'_>,
 ) -> Result<WalkOutcome, WalkError> {
-    let mut walker = Walker {
-        vfs,
-        opts,
-        root,
-        real_root: OnceCell::new(),
-        out: WalkOutcome::default(),
-    };
-    let rel: String = sub
-        .split('/')
-        .filter(|seg| !seg.is_empty() && *seg != ".")
-        .collect::<Vec<_>>()
-        .join("/");
-    walker.run(join_rel(root, &rel), rel)?;
+    let mut walker = Walker::new(vfs, root, opts, Find::Files);
+    walker.start(sub)?;
     Ok(walker.out)
+}
+
+/// Every empty folder under the folder `sub` (relative to `root`,
+/// `/`-separated; empty for `root` itself), each named relative to `root`, in
+/// walk order.
+///
+/// It enters the folders [`walk_subtree`] enters with the same arguments, so
+/// the two together say what a tree holds. A folder is empty when the host
+/// lists nothing in it: one that holds only names `opts` leaves out is not
+/// empty. `sub` itself is reported when it is empty, but not `root`, which has
+/// no name relative to itself. A symlinked folder below `sub` is never entered,
+/// so it is never reported.
+///
+/// No file is statted, so [`WalkOptions::symlinks`] has no effect.
+/// [`WalkOptions::errors`] applies to a folder that cannot be listed:
+/// [`Errors::Propagate`] fails with it, and the other two leave the folder out
+/// and do not say so.
+///
+/// # Examples
+///
+/// ```
+/// use std::path::Path;
+/// use vfs_seam::{MemVfs, Vfs};
+/// use vfs_walk::{WalkOptions, empty_dirs};
+///
+/// let fs = MemVfs::new();
+/// fs.insert("/out/a/note.md", "x").unwrap();
+/// fs.create_dir_all(Path::new("/out/b/c")).unwrap();
+///
+/// let found = empty_dirs(&fs, Path::new("/out"), "", &WalkOptions::default()).unwrap();
+/// assert_eq!(found, ["b/c"]);
+/// ```
+pub fn empty_dirs(
+    vfs: &dyn Vfs,
+    root: &Path,
+    sub: &str,
+    opts: &WalkOptions<'_>,
+) -> Result<Vec<String>, WalkError> {
+    let mut walker = Walker::new(vfs, root, opts, Find::EmptyDirs);
+    walker.start(sub)?;
+    Ok(walker.empty_dirs)
 }
 
 /// The file the symlink at `link` leads to, through every link on the way.
@@ -258,6 +288,15 @@ fn target_under(vfs: &dyn Vfs, real_root: &Path, link: &Path) -> Option<Target> 
     })
 }
 
+/// What a [`Walker`] collects.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Find {
+    /// The files, in [`Walker::out`].
+    Files,
+    /// The empty folders, in [`Walker::empty_dirs`]. Files are not statted.
+    EmptyDirs,
+}
+
 /// One walk's state.
 struct Walker<'a, 'f> {
     vfs: &'a dyn Vfs,
@@ -265,7 +304,9 @@ struct Walker<'a, 'f> {
     root: &'a Path,
     /// [`real_root`] of `root`, asked at the first symlink.
     real_root: OnceCell<Option<PathBuf>>,
+    find: Find,
     out: WalkOutcome,
+    empty_dirs: Vec<String>,
 }
 
 /// A folder the walk is in, with its entries still to visit.
@@ -276,7 +317,29 @@ struct Folder {
     entries: std::vec::IntoIter<DirEntry>,
 }
 
-impl Walker<'_, '_> {
+impl<'a, 'f> Walker<'a, 'f> {
+    fn new(vfs: &'a dyn Vfs, root: &'a Path, opts: &'a WalkOptions<'f>, find: Find) -> Self {
+        Walker {
+            vfs,
+            opts,
+            root,
+            real_root: OnceCell::new(),
+            find,
+            out: WalkOutcome::default(),
+            empty_dirs: Vec::new(),
+        }
+    }
+
+    /// Walks the folder `sub`, as [`walk_subtree`] reads it.
+    fn start(&mut self, sub: &str) -> Result<(), WalkError> {
+        let rel: String = sub
+            .split('/')
+            .filter(|seg| !seg.is_empty() && *seg != ".")
+            .collect::<Vec<_>>()
+            .join("/");
+        self.run(join_rel(self.root, &rel), rel)
+    }
+
     /// Walks the folder `path` (relative `rel`, empty for the root), depth
     /// first and in name order.
     ///
@@ -316,7 +379,7 @@ impl Walker<'_, '_> {
             let path = folder.path.join(&name);
             if entry.is_dir {
                 open.extend(self.list(path, child_rel)?);
-            } else {
+            } else if self.find == Find::Files {
                 self.file(path, child_rel)?;
             }
         }
@@ -330,6 +393,9 @@ impl Walker<'_, '_> {
             Ok(entries) => entries,
             Err(e) => return self.error(e).map(|()| None),
         };
+        if entries.is_empty() && self.find == Find::EmptyDirs && !rel.is_empty() {
+            self.empty_dirs.push(rel.clone());
+        }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(Some(Folder {
             path,
@@ -499,6 +565,55 @@ mod tests {
         assert!(dot.entries.is_empty(), "the filter refuses the folder `a`");
     }
 
+    #[test]
+    fn empty_dirs_are_the_folders_that_hold_nothing() {
+        let d = tree(&["a/x.md", "ds/.DS_Store", "node_modules/p/x.js"]);
+        for rel in ["b/c", "b/a", "z", "node_modules/q", "no/deep"] {
+            d.create_dir_all(&Path::new(R).join(rel)).unwrap();
+        }
+        let found = |sub: &str, opts: &WalkOptions<'_>| empty_dirs(&d, Path::new(R), sub, opts);
+        assert_eq!(
+            found("", &WalkOptions::default()).unwrap(),
+            ["b/a", "b/c", "no/deep", "node_modules/q", "z"]
+        );
+        // `ds` holds a name the options leave out, so it is not empty. A
+        // folder the walk does not enter is not looked at.
+        let filter = |c: &Candidate<'_>| c.rel != "no";
+        let opts = WalkOptions {
+            skip_names: vec![".DS_Store".into()],
+            prune_dirs: vec!["node_modules".into()],
+            filter: Some(&filter),
+            ..Default::default()
+        };
+        assert_eq!(found("", &opts).unwrap(), ["b/a", "b/c", "z"]);
+        // Named from the root, the start included.
+        assert_eq!(
+            found("./b/", &WalkOptions::default()).unwrap(),
+            ["b/a", "b/c"]
+        );
+        assert_eq!(found("b/c", &WalkOptions::default()).unwrap(), ["b/c"]);
+        // One that cannot be listed is not known to be empty.
+        assert!(
+            found("missing", &WalkOptions::default())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn an_empty_root_is_not_named_and_a_missing_one_follows_the_error_policy() {
+        let d = MemVfs::new();
+        let strict = WalkOptions {
+            errors: Errors::Propagate,
+            ..Default::default()
+        };
+        let found = |opts: &WalkOptions<'_>| empty_dirs(&d, Path::new(R), "", opts);
+        assert!(found(&WalkOptions::default()).unwrap().is_empty());
+        assert!(matches!(found(&strict), Err(WalkError::Io(e)) if e.is_not_found()));
+        d.create_dir_all(Path::new(R)).unwrap();
+        assert!(found(&strict).unwrap().is_empty());
+    }
+
     /// A tree of `levels` nested folders named `a`, each with a file `z`
     /// after it. `MemVfs` takes too long to build one this deep.
     #[derive(Debug)]
@@ -665,6 +780,26 @@ mod tests {
             let out = walk_subtree(&NativeVfs, d.path(), "dirlink", &opts).unwrap();
             assert_eq!(rels(out.entries), vec!["dirlink/inner.md"], "{opts:?}");
         }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn empty_dirs_enters_no_symlink_and_minds_none() {
+        use vfs_seam::NativeVfs;
+
+        let d = tempfile::tempdir().unwrap();
+        for rel in ["empty", "links"] {
+            std::fs::create_dir(d.path().join(rel)).unwrap();
+        }
+        symlink("../empty", d.path().join("links/to-empty")).unwrap();
+        // `Refuse` fails a walk of files at the link. This one stats no file.
+        let opts = WalkOptions {
+            symlinks: Symlinks::Refuse,
+            errors: Errors::Propagate,
+            ..Default::default()
+        };
+        let found = empty_dirs(&NativeVfs, d.path(), "", &opts).unwrap();
+        assert_eq!(found, ["empty"]);
     }
 
     /// A symlink at `link` to `target`. On Windows it is a directory link when

@@ -45,6 +45,8 @@ export type {
 export { expandTilde, expandTrustPath, normalizeTrustPath, resolveTrustRoot } from './paths.ts'
 export type { ExpandTrustPathOptions, TrustPlatform } from './paths.ts'
 
+export { TrustStoreInRepositoryError } from './placement.ts'
+
 export { xdgHome } from './xdg.ts'
 // So a tool builds `TrustVendorDirs` without importing `@osdlc/tiered-dirs` itself.
 export { envVars } from '@osdlc/tiered-dirs'

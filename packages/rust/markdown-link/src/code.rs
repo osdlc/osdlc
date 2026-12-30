@@ -981,12 +981,38 @@ pub fn code_ranges(text: &str, rules: CodeRules) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// The byte ranges of `text` that are HTML comments, as the module doc
+/// describes, `<!--` and `-->` included.
+///
+/// They come from the pass that finds [`code_ranges`], so a `<!--` in code
+/// under `rules` opens no comment, and one that nothing closes in its block is
+/// text unless it starts a line. The ranges are in order and do not overlap.
+/// Two comments that touch, or that only a line break separates, are one
+/// range.
+///
+/// # Examples
+///
+/// ```
+/// use markdown_link::code::{CodeRules, comment_ranges};
+///
+/// let text = "a <!-- b --> `<!-- c -->`\n\n<!-- d";
+/// let ranges = comment_ranges(text, CodeRules::CommonMark);
+/// assert_eq!(ranges, [2..12, 27..33]);
+/// assert_eq!(&text[ranges[0].clone()], "<!-- b -->");
+/// ```
+pub fn comment_ranges(text: &str, rules: CodeRules) -> Vec<Range<usize>> {
+    regions(text, rules)
+        .into_iter()
+        .filter_map(|(range, region)| (region == Region::Comment).then_some(range))
+        .collect()
+}
+
 /// What a range of [`regions`] holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Region {
     /// Code: what [`code_ranges`] returns.
     Code,
-    /// An HTML comment, as the module doc describes.
+    /// An HTML comment: what [`comment_ranges`] returns.
     Comment,
 }
 

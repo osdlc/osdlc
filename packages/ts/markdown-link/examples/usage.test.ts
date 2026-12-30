@@ -11,10 +11,12 @@ import {
   bodyLinksSpanned,
   bodyLinksSpannedWith,
   codeRanges,
+  commentRanges,
   displayText,
   Fences,
   isSizeSpec,
   isVaultLinkUrl,
+  linkDefinitions,
   mdLinkTarget,
   parseInner,
   parseInnerSelf,
@@ -33,6 +35,7 @@ import {
   type BodyScan,
   type CodeRules,
   type FenceLine,
+  type LinkDefinition,
   type LinkKind,
   type RawLink,
   type ScanOptions,
@@ -96,6 +99,12 @@ describe('code', () => {
     const text = 'a `x` b'
     const ranges: TextRange[] = codeRanges(text, 'commonmark')
     expect(ranges.map(({ start, end }) => text.slice(start, end))).toEqual(['`x`'])
+  })
+
+  test('commentRanges says where the HTML comments are', () => {
+    const text = 'a <!-- x --> `<!-- y -->`'
+    const ranges: TextRange[] = commentRanges(text, 'commonmark')
+    expect(ranges.map(({ start, end }) => text.slice(start, end))).toEqual(['<!-- x -->'])
   })
 })
 
@@ -173,6 +182,26 @@ describe('a body', () => {
     expect(scan.links.map((l) => l.target)).toEqual(['Note'])
     expect(reason).toBe('empty-target')
     expect(body.slice(abandoned?.start, abandoned?.end)).toBe('[[ |no target]]')
+  })
+})
+
+describe('link reference definitions', () => {
+  test('linkDefinitions finds each one, and where its URL is', () => {
+    const note = 'See [the plan][1].\n\n[1]: <Old plan.md> "Q3"\n'
+    const found: LinkDefinition[] = linkDefinitions(note)
+    expect(found).toEqual([
+      {
+        label: '1',
+        raw: 'Old plan.md',
+        title: 'Q3',
+        url: { start: 26, end: 37 },
+        start: 20,
+        end: 43,
+      },
+    ])
+    const { url } = found[0]!
+    const moved = `${note.slice(0, url.start)}New plan.md${note.slice(url.end)}`
+    expect(moved).toBe('See [the plan][1].\n\n[1]: <New plan.md> "Q3"\n')
   })
 })
 
