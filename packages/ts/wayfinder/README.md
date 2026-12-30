@@ -284,6 +284,13 @@ as `withheld: mise is not trusted`. Detection itself never runs a tool under a
 tool grant. In the web view, a grant is sent only after you confirm it on the
 page.
 
+A linked git worktree (`git worktree add`) shares the trust of its main
+checkout, so you do not trust each new worktree again. `way trust` in a worktree
+trusts the main checkout and all its worktrees, and `--untrust` there ends that
+for all of them. Trust then covers every branch you check out in a worktree,
+someone else's pull request included: use `--no-exec` to look at one without
+running its code. A folder that only claims to be a worktree shares nothing.
+
 `-C` applies here too. Trust, with execution allowed, also lets the project
 file load tool modules; see
 [Adding your own tools](#adding-your-own-tools).

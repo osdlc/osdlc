@@ -24,7 +24,9 @@ import {
   parseTrustScope,
   policyExecGate,
   type PolicyExecGate,
+  type TrustGrant,
   type TrustPolicy,
+  type TrustStore,
 } from '@osdlc/trust-repo'
 
 import { APP, BIN, PROJECT_CONFIG_FILENAME } from './app.ts'
@@ -52,6 +54,21 @@ function entryOf(gate: PolicyExecGate, scope: string | undefined): TrustEntry {
     ...(gate.trusted && gate.rule !== undefined ? { rule: gate.rule } : {}),
     ...scopeField(scope),
   }
+}
+
+/**
+ * Runs `remove` and returns its answer with the grants that are gone after it.
+ * In a linked worktree they are mostly the main checkout's, and the answer
+ * names the folder that is no longer trusted.
+ */
+async function removing<T>(
+  store: TrustStore,
+  remove: () => Promise<T>,
+): Promise<{ answer: T; gone: TrustGrant[] }> {
+  const before = await store.listGrants()
+  const answer = await remove()
+  const left = new Set((await store.listGrants()).map((g) => g.marker))
+  return { answer, gone: before.filter((g) => !left.has(g.marker)) }
 }
 
 /** wayfinder's {@link TrustService}. */
@@ -143,12 +160,16 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
       const resolved = await store.resolveRoot(root)
       // Removed before any config is read: the repository can break its own
       // file, and that must not keep it trusted.
-      const removed = await store.untrust(resolved, req.scope)
+      const { answer: removed, gone } = await removing(store, () =>
+        store.untrust(resolved, req.scope),
+      )
       if (missing !== undefined && !removed) throw missing
       // The root may still be trusted by policy once its marker is gone.
       const policy = await userPolicy(ctx, resolved, home)
       const gate = await decide(store, policy, resolved, home, req.scope)
-      return { ...entryOf(gate, req.scope), root: resolved, changed: removed }
+      // A rule that still trusts the root trusts this folder, not the main checkout.
+      const shared = gate.trusted ? undefined : gone.find((g) => g.root !== resolved)
+      return { ...entryOf(gate, req.scope), root: shared?.root ?? resolved, changed: removed }
     },
 
     async show(ctx, req: TrustRequest) {
@@ -170,15 +191,15 @@ function trustService(opts: CommandEnvOptions = {}): TrustService {
     async untrustAll(ctx) {
       const { root, store, missing } = await removal(ctx)
       const resolved = await store.resolveRoot(root)
-      const scopes = await store.untrustAll(resolved)
-      if (scopes.length === 0 && missing !== undefined) throw missing
+      const { gone } = await removing(store, () => store.untrustAll(resolved))
+      if (gone.length === 0 && missing !== undefined) throw missing
       return {
         root: resolved,
-        removed: scopes.map((scope) => ({
-          root: resolved,
+        removed: gone.map((g) => ({
+          root: g.root,
           trusted: false,
           by: null,
-          ...scopeField(scope),
+          ...scopeField(g.scope),
         })),
       }
     },

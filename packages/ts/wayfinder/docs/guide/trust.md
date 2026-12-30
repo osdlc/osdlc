@@ -68,6 +68,25 @@ trusted exits 1. `--show` exits 0 either way.
 The web view shows and lists trust too, and its server makes a grant only once
 you have confirmed it on the page.
 
+### Worktrees
+
+A linked git worktree, made with `git worktree add`, shares the trust of its
+main checkout, for the whole repository and for one tool alike. Trust the
+repository once, and each new worktree is trusted too.
+
+- `way trust` in a worktree trusts the main checkout and all its worktrees.
+  `--untrust` in a worktree removes that trust for all of them. Both name the
+  main checkout in their answer.
+- The main checkout's own `.git` must have the worktree registered. A folder
+  that only claims to be a worktree shares nothing, and neither does a
+  submodule.
+- `trust.paths` in [the policy](#the-policy) still match the worktree's own
+  path.
+
+One grant covers every branch you check out in a worktree, someone else's pull
+request included. To look at such a branch without running its code, use
+`--no-exec`.
+
 ### One tool's trust
 
 A run needs every tool it runs trusted. A mise task needs mise trusted, for
