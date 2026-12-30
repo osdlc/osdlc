@@ -89,6 +89,30 @@ Under `'commonmark'` it follows block quotes and list items, as `stripCode`
 does. `'skill-export'` reads one line at a time and knows no containers, and
 `'none'` finds no fence.
 
+## Link reference definitions
+
+`[label]: path "Title"` is not a link in the text, so the body scans do not
+report it, but a rename or a link checker has to see its path.
+`linkDefinitions(body, options)` finds each one as a `LinkDefinition`: its
+`label`, URL (`raw`) and `title` as written, its `start` and `end`, and where
+the URL is (`url`), for a caller that rewrites it.
+
+```ts
+import { linkDefinitions } from '@osdlc/markdown-link'
+
+const note = 'See [the plan][1].\n\n[1]: <Old plan.md> "Q3"\n'
+const [found] = linkDefinitions(note)
+// { label: '1', raw: 'Old plan.md', title: 'Q3', url: { start: 26, end: 37 },
+//   start: 20, end: 43 }
+note.slice(0, found!.url.start) + 'New plan.md' + note.slice(found!.url.end)
+// 'See [the plan][1].\n\n[1]: <New plan.md> "Q3"\n'
+```
+
+It reads a definition much as CommonMark does, but only on one line, and also
+right after a line of a paragraph, and a no-break space ends a URL. External URLs are reported too, and a
+footnote, `[^1]: …`, is not one. It does not resolve `[text][label]`. Of the
+options, `codeRules` and `skipHtmlComments` apply.
+
 ## Exports
 
 - Code: `stripCode` blanks code to spaces, keeping every `\n` and the code
@@ -108,7 +132,9 @@ does. `'skill-export'` reads one line at a time and knows no containers, and
   and returns the text unchanged: use it to scan a run of text that a
   markdown parser, such as remark, has already taken the code out of.
   `codeRanges(text, rules)` returns where the code is, as `TextRange`s, for a
-  caller that must know without scanning again. `Fences` is the fence scan
+  caller that must know without scanning again. `commentRanges(text, rules)`
+  returns where the HTML comments are, by the same pass, so a `<!--` in code
+  opens none. `Fences` is the fence scan
   alone, one line at a time; each line gives a `FenceLine`.
 - One link: `parseInner` splits a wikilink body into target, heading, block
   (`#^id`), alias and, for an embed, size; `targetRange` is where the target
@@ -145,6 +171,7 @@ does. `'skill-export'` reads one line at a time and knows no containers, and
   `\` is escaped: `\![[Note]]` is a `'wikilink'` whose span starts at the `[[`,
   so a renderer shows a literal `!` and a normal link. `\\![[Note]]` is still
   an embed.
+- Definitions: `linkDefinitions` finds every `[label]: url "Title"`, as above.
 - Display text: `displayText` replaces each wikilink and embed with what a
   reader sees, its alias or else its target. An embed's `|300` or `|300x200`
   is a size, not text, so `![[img.png|300]]` shows `img.png`.

@@ -126,6 +126,8 @@ publishes notes can ask for more:
 - `code::code_ranges(text, rules)` returns the byte ranges that are code, and
   `split_alias(inner)` splits a wikilink body into the destination as written
   and the alias, for a caller that must know without scanning again.
+- `code::comment_ranges(text, rules)` returns the byte ranges that are HTML
+  comments, by the same pass, so a `<!--` in code opens none.
 - Each parsed link carries its `heading`, its `block` (`#^id`) and an embed's
   `size` (`|300` or `|300x200`).
 - `LinkIndex::resolve_strict` refuses a name several files answer to,
@@ -153,6 +155,27 @@ let index = LinkIndex::build(&["a/Plan.md".to_string(), "b/Plan.md".to_string()]
 assert!(matches!(index.resolve_strict("Plan", "x.md"), Err(ResolveError::Ambiguous(_))));
 assert_eq!(relative_link("a/x.md", "a/Plan.md", Some("Step 2")), "Plan.md#Step%202");
 ```
+
+### Link reference definitions
+
+`[label]: path "Title"` is not a link in the text, so the scans above do not
+report it, but a rename or a link checker has to see its path.
+`link_definitions(body, &options)` finds each one, with its label, URL and
+title as written, and the byte range of the URL, for a caller that rewrites it.
+
+```rust
+use markdown_link::{ScanOptions, link_definitions, md_link_target};
+
+let mut note = "See [the plan][1].\n\n[1]: <Old plan.md> \"Q3\"\n".to_string();
+let found = link_definitions(&note, &ScanOptions::default());
+assert_eq!(md_link_target(&found[0].raw), "Old plan");
+note.replace_range(found[0].url.clone(), "New plan.md");
+assert!(note.ends_with("[1]: <New plan.md> \"Q3\"\n"));
+```
+
+It reads a definition much as CommonMark does, but only on one line, and also
+right after a line of a paragraph, and a no-break space ends a URL. External URLs are reported too, and a
+footnote, `[^1]: …`, is not one. It does not resolve `[text][label]`.
 
 The public items are documented on [docs.rs](https://docs.rs/markdown-link).
 
