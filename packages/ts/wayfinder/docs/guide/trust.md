@@ -80,6 +80,9 @@ repository once, and each new worktree is trusted too.
 - The main checkout's own `.git` must have the worktree registered. A folder
   that only claims to be a worktree shares nothing, and neither does a
   submodule.
+- Only the worktree's top folder shares. A project nested in the repository that
+  `way` treats as a root of its own, such as a moon workspace in a subfolder, is
+  trusted by itself in each worktree.
 - `trust.paths` in [the policy](#the-policy) still match the worktree's own
   path.
 
