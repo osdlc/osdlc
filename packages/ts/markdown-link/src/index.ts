@@ -13,6 +13,7 @@ export {
   type FenceLine,
   Fences,
   codeRanges,
+  commentRanges,
   stripCode,
   stripCodeWith,
 } from './code.ts'
@@ -31,6 +32,7 @@ export {
   splitAlias,
   targetRange,
 } from './parse.ts'
+export { type LinkDefinition, linkDefinitions } from './definitions.ts'
 export { type TypedRef, displayText, parseTypedRef } from './display.ts'
 export {
   type AbandonReason,
