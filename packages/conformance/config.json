@@ -7,8 +7,7 @@
     "markdown-corpus": "the TypeScript package is at 0.3 and the Rust crate at 0.8; their next minor releases level them and remove the recorded differences",
     "file-lock": "the TypeScript package is at 0.5 for sameProcess's toleranceMs (osdlc#1180); the Rust crate (0.4.2) has no sameProcess, and its next minor release levels them",
     "markdown-link": "the TypeScript package goes to 0.13 for exporting Fences and FenceLine, which the Rust crate (0.12.3) already has as code::Fences; the crate's next minor release levels them",
-    "intersect": "the TypeScript package goes to 0.4 because contains is a new required member of its Matcher type; glob-intersect (0.3.3) gains the same as an addition, and its next minor release levels them",
-    "markdown-contract": "the TypeScript package goes to 0.12 for scaffold; the Rust crate has it in 0.11.0, and its next minor release levels them"
+    "intersect": "the TypeScript package goes to 0.4 because contains is a new required member of its Matcher type; glob-intersect (0.3.3) gains the same as an addition, and its next minor release levels them"
   },
   "unmigrated": [],
   "skipScan": {
