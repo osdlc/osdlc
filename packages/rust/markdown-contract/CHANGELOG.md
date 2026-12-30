@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+Nothing to change in a caller. The minor version is level with the TypeScript
+package's, which moved to 0.12 for `scaffold`.
+
+### Changed
+
+- `select` is `markdown_link::select`, re-exported, with the same functions. A
+  program that uses nothing else from this crate can depend on `markdown-link`
+  0.12.5 alone.
+
 ## [0.11.0] - 2026-12-25
 
 ### Added

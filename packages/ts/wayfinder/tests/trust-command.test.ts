@@ -5,10 +5,10 @@
  */
 
 import { afterAll, describe, expect, test } from 'vitest'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { resolveTrustRoot } from '@osdlc/trust-repo'
+import { resolveTrustRoot, trustStore } from '@osdlc/trust-repo'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { appTrustStore } from '../src/trust-store.ts'
@@ -290,6 +290,115 @@ describe('way trust --list and --untrust-all', () => {
   test('two modes together are a usage error', async () => {
     const s = await setup()
     expect((await s.run(['trust', '--show', '--list'])).exit).toBe(2)
+  })
+})
+
+describe('way trust in a linked worktree', () => {
+  async function worktrees() {
+    const base = await root()
+    const home = await root()
+    const repo = makeGitFixture({ dir: join(base, 'main') })
+    repo.commit('first', { 'a.txt': 'a' })
+    const worktree = join(base, 'wt')
+    repo.git.worktreeAdd(worktree, { branch: 'other' })
+    return {
+      base,
+      worktree,
+      main: await resolveTrustRoot(repo.dir),
+      key: await resolveTrustRoot(worktree),
+      home,
+      store: appTrustStore({ env: {}, home }),
+      run: (argv: string[], at: string) => runWay(argv, { cwd: at, home }),
+    }
+  }
+
+  test('shares the trust of its main checkout', async () => {
+    const s = await worktrees()
+    expect((await s.run(['trust', '--show'], s.worktree)).out).toBe(`not trusted ${s.key}\n`)
+    await s.run(['trust'], s.main)
+    expect((await s.run(['trust', '--show'], s.worktree)).out).toContain(`trusted ${s.key}`)
+    expect((await s.run(['trust'], s.worktree)).out).toBe(`already trusted ${s.main}\n`)
+  })
+
+  test('a grant and its removal there are the main checkout’s, and name it', async () => {
+    const s = await worktrees()
+    expect((await s.run(['trust'], s.worktree)).out).toBe(`trusted ${s.main}\n`)
+    expect(await s.store.list()).toEqual([s.main])
+    expect((await s.run(['trust', '--untrust'], s.worktree)).out).toBe(`untrusted ${s.main}\n`)
+    expect((await s.run(['trust', '--show'], s.main)).out).toBe(`not trusted ${s.main}\n`)
+    expect(await s.run(['trust', '--untrust'], s.worktree)).toMatchObject({ exit: 1 })
+  })
+
+  test('--untrust names the worktree when a rule still trusts it', async () => {
+    const s = await worktrees()
+    await userTrust(s.home, { paths: [s.key] })
+    await s.store.trust(s.main)
+    const ran = await s.run(['trust', '--untrust'], s.worktree)
+    expect(ran.exit).toBe(0)
+    expect(ran.err).toContain(`${s.key} is still trusted by path`)
+  })
+
+  test('--untrust says so when a rule still trusts the main checkout', async () => {
+    const s = await worktrees()
+    await userTrust(s.home, { paths: [s.main] })
+    await s.store.trust(s.main)
+    const ran = await s.run(['trust', '--untrust', '--json'], s.worktree)
+    expect(ran.json()).toMatchObject({
+      changed: true,
+      roots: [{ root: s.main, trusted: true, by: 'path', rule: s.main }],
+    })
+    expect(ran.err).toContain(`${s.main} is still trusted by path`)
+  })
+
+  test('--untrust --scope ends one tool’s trust in the main checkout', async () => {
+    const s = await worktrees()
+    await s.store.trust(s.main, 'just')
+    const untrust = ['trust', '--untrust', '--scope', 'just']
+    expect((await s.run(untrust, s.worktree)).out).toBe(`untrusted ${s.main} (just)\n`)
+    expect(await s.store.listGrants()).toEqual([])
+    await s.store.trust(s.main)
+    await s.store.trust(s.main, 'just')
+    expect((await s.run(untrust, s.worktree)).err).toContain('the whole repository is trusted')
+    expect(await s.store.isTrusted(s.main)).toBe(true)
+  })
+
+  test('a grant from before sharing stays until it is removed in that worktree', async () => {
+    const s = await worktrees()
+    const { dir } = s.store
+    await trustStore({ tool: 'wayfinder', dir: dir() }).trust(s.worktree)
+    await s.store.trust(s.main)
+    await s.run(['trust', '--untrust'], s.main)
+    expect(await s.store.list()).toEqual([s.key])
+    await s.store.trust(s.main)
+    expect((await s.run(['trust', '--untrust'], s.worktree)).exit).toBe(0)
+    expect(await s.store.list()).toEqual([])
+  })
+
+  test('--untrust-all leaves another repository’s grant', async () => {
+    const s = await worktrees()
+    await s.store.trust(s.main)
+    await s.store.trust(s.base)
+    const ran = await s.run(['trust', '--untrust-all'], s.worktree)
+    expect(ran.out).toBe(`untrusted ${s.main}\n`)
+    expect(await s.store.list()).toEqual([await resolveTrustRoot(s.base)])
+  })
+
+  test('--untrust-all names the folder each grant was for', async () => {
+    const s = await worktrees()
+    await s.store.trust(s.main)
+    await s.store.trust(s.main, 'just')
+    const ran = await s.run(['trust', '--untrust-all'], s.worktree)
+    expect(ran.out).toBe(`untrusted ${s.main}\nuntrusted ${s.main} (just)\n`)
+    expect(await s.store.listGrants()).toEqual([])
+  })
+
+  test('a folder that only claims to be a worktree is not trusted', async () => {
+    const s = await worktrees()
+    await s.store.trust(s.main)
+    const folder = join(s.base, 'claims')
+    await mkdir(folder)
+    await writeFile(join(folder, '.git'), await readFile(join(s.worktree, '.git'), 'utf-8'))
+    expect((await s.run(['trust', '--show', '-C', folder], s.base)).out).toMatch(/^not trusted /)
   })
 })
 

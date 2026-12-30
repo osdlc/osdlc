@@ -5,7 +5,7 @@
  * of the cost, not a slowdown.
  */
 import { expect, test } from 'vitest'
-import { bodyLinksSpanned, parseInner, stripCodeWith } from '../src/index.ts'
+import { bodyLinksSpanned, linkDefinitions, parseInner, stripCodeWith } from '../src/index.ts'
 
 const SIZES = [25_000, 50_000, 100_000]
 const BOUND_MS = 10_000
@@ -22,6 +22,22 @@ test('parseInner is linear in whitespace runs', () => {
     const inner = `${spaces}a${spaces}a${spaces}#h${spaces}h|b${spaces}b${spaces}`
     const elapsed = timed(() => expect(parseInner(inner, false)?.target).toBe(`a${spaces}a`))
     expect(elapsed).toBeLessThan(BOUND_MS)
+  }
+}, 120_000)
+
+test('linkDefinitions is linear in lines, markers and hidden ranges', () => {
+  for (const n of SIZES) {
+    for (const [body, found] of [
+      ['[a]: b.md\n'.repeat(n), n],
+      ['`c`\n[a]: b.md\n'.repeat(n), n],
+      [`${'- '.repeat(n)}[a]: b.md`, 1],
+      [`${'1. '.repeat(n)}[a]: b.md`, 1],
+      ['[a'.repeat(n) + ']:', 0],
+      [`[a]: ${'('.repeat(n)}`, 0],
+    ] as const) {
+      const elapsed = timed(() => expect(linkDefinitions(body)).toHaveLength(found))
+      expect(elapsed).toBeLessThan(BOUND_MS)
+    }
   }
 }, 120_000)
 

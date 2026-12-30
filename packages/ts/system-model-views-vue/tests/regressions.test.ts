@@ -217,8 +217,8 @@ describe('ModelGraph', () => {
     vi.advanceTimersByTime(10_000)
     expect(canvas.zoomToFit).not.toHaveBeenCalled()
     canvas.zoom = 1
-    vi.advanceTimersByTime(5000)
-    expect(canvas.zoomToFit).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(8000)
+    expect(canvas.zoomToFit).toHaveBeenCalledTimes(3)
     w.unmount()
   })
 
