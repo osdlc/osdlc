@@ -33,7 +33,7 @@ import {
   staleLabel,
   withheldLabel,
 } from '../src/vocabulary.ts'
-import { USER_CONFIG, fixtureRoot, removeRoot } from './support.ts'
+import { USER_CONFIG, fixtureRoot, homeBeside, removeRoot } from './support.ts'
 
 const roots: string[] = []
 afterAll(async () => {
@@ -458,7 +458,7 @@ describe('createSession', () => {
 
   test('grantTrust allows execution for the rest of the session; revokeTrust removes the grant', async () => {
     const dir = await root({ 'mise.toml': '[tasks.hello]\nrun = "echo hi"\n' })
-    const session = await createSession({ dir, cwd: dir, env: {}, home: dir })
+    const session = await createSession({ dir, cwd: dir, env: {}, home: homeBeside(dir) })
     expect(session.trustable()).toBe(true)
     expect(session.withheldReason()).toBe('untrusted')
     const withheld = await session.catalog()
@@ -649,7 +649,7 @@ describe('createSession', () => {
   test('a trust revoke, a tool revoke or --no-exec does not draw the view saved under trust', async () => {
     const dir = await root({ 'mise.toml': '[tasks.hello]\nrun = "echo hi"\n' })
     const open = (flags?: { allowExec?: boolean }) =>
-      createSession({ dir, cwd: dir, env: {}, home: dir, ...(flags ? { flags } : {}) })
+      createSession({ dir, cwd: dir, env: {}, home: homeBeside(dir), ...(flags ? { flags } : {}) })
 
     const granted = await open()
     await granted.grantTrust()
@@ -672,7 +672,7 @@ describe('createSession', () => {
       'package.json': '{"name":"p","scripts":{"b":"x"}}',
       'mise.toml': '[tasks.hello]\nrun = "echo hi"\n',
     })
-    const granted = await createSession({ dir, cwd: dir, env: {}, home: dir })
+    const granted = await createSession({ dir, cwd: dir, env: {}, home: homeBeside(dir) })
     await granted.grantTrust()
     await granted.catalog()
     await flushWrites()
@@ -681,7 +681,7 @@ describe('createSession', () => {
       dir,
       cwd: dir,
       env: {},
-      home: dir,
+      home: homeBeside(dir),
       flags: { allowExec: false },
     })
     // The store drops the node-scripts report taken with exec allowed.
