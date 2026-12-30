@@ -476,7 +476,7 @@ describe('the list', () => {
     Object.assign(tui.session, { trustable: () => true })
     tui.state.message = { text: `saved to /home/${'x'.repeat(80)}`, tone: 'note' }
     tui.feed('\x13')
-    expect(screen(tui, 80)[2]).toBe('trust this repository? y/n')
+    expect(screen(tui, 80)[2]).toBe('trust this repository and its worktrees? y/n')
   })
 
   test('a shorter list or a taller window leaves no blank lines under hidden rows', async () => {

@@ -14,6 +14,9 @@
 //! assert_eq!(index.resolve("Target"), Some("notes/Target.md"));
 //! ```
 //!
+//! [`select`] picks what a link's `#Heading` or `#^block` names out of the note
+//! it leads to.
+//!
 //! Two details that look arbitrary and are not:
 //!
 //! - **Code is stripped before matching.** A fenced block full of
@@ -32,9 +35,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 pub mod code;
+mod definitions;
 mod href;
+pub mod select;
 mod spanned;
 pub use code::strip_code;
+pub use definitions::{LinkDefinition, link_definitions};
 pub use href::{encode_uri_component, encode_uri_fragment, escape_label, relative_link};
 pub use spanned::*;
 

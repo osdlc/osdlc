@@ -17,10 +17,20 @@ export async function fixtureRoot(files: Record<string, string>): Promise<string
   return root
 }
 
+/**
+ * A home folder beside `root`, for a test that trusts `root`: a trust store
+ * inside the repository it is asked about grants it nothing. The folder is made
+ * when something is written there, and {@link removeRoot} removes it.
+ */
+export function homeBeside(root: string): string {
+  return `${root}-home`
+}
+
 export async function removeRoot(root: string): Promise<void> {
   // A write still in flight would land after the directory is gone.
   await flushWrites()
   await rm(root, { recursive: true, force: true })
+  await rm(homeBeside(root), { recursive: true, force: true })
 }
 
 const WINDOWS = process.platform === 'win32'
