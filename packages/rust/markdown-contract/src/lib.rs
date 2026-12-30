@@ -70,7 +70,6 @@ mod registry;
 mod runner;
 mod scaffold;
 mod schema;
-pub mod select;
 mod slots;
 mod structure;
 mod table_source;
@@ -97,6 +96,30 @@ pub use finding_view::{
     ContractError, FindingFilter, FindingStyle, LevelCounts, LocationOpts, count_by_level,
     filter_findings, has_errors,
 };
+/// Selecting part of a note the way an Obsidian link fragment does:
+/// `#Heading`, `#Parent#Child` and `#^block-id`. This is
+/// [`markdown_link::select`], re-exported.
+///
+/// It reads the body as lines, not through the [`DocTree`], which makes the
+/// first H1 the document title. The same rules back
+/// [`DocTree::section_by_heading_path`], [`DocTree::section_by_selector`] and
+/// [`DocTree::block_range_by_id`].
+///
+/// ```
+/// use markdown_contract::{parse_document, select};
+///
+/// let note = "---\ntitle: x\n---\n# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n";
+/// let tree = parse_document(note);
+///
+/// let range = tree.section_by_heading_path(&["Guide", "Setup"]).unwrap();
+/// assert_eq!(&tree.body[range], "## Setup\n\nInstall it. ^install");
+/// assert_eq!(select::block(&tree.body, "install").as_deref(), Some("Install it."));
+/// assert_eq!(
+///     tree.block_by_id("install").unwrap().range(),
+///     tree.root.sections[0].blocks[0].range()
+/// );
+/// ```
+pub use markdown_link::select;
 pub use navigate::{FindSectionOpts, SectionSpan};
 pub use parse::{FrontmatterSplit, parse_document, split_frontmatter};
 pub use presets::{

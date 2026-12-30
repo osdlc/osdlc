@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-30
+
+### Added
+
+- `select`: the part of a note that a link's `#Heading`, `#Parent#Child` or
+  `#^block` names, as text or as a byte range. It is the module
+  `markdown-contract` had, moved here unchanged.
+
 ## [0.12.4](https://github.com/osdlc/osdlc/compare/markdown-link/v0.12.3...markdown-link/v0.12.4) - 2026-12-28
 
 ### Added
