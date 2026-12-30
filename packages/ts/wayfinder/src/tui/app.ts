@@ -640,7 +640,10 @@ export function createTui({ session, host, styles: s }: CreateTuiOptions): Tui {
   function statusLine(width: number): string {
     // Alone, so nothing can push it out of sight while the next key answers it.
     if (state.confirmingTrust) {
-      const what = state.trustScope === null ? 'this repository' : `${state.trustScope} here`
+      const what =
+        state.trustScope === null
+          ? 'this repository and its worktrees'
+          : `${state.trustScope} in this repository and its worktrees`
       return line([{ text: `trust ${what}? y/n`, paint: s.warning }], width)
     }
     const shown = state.rows.length + state.skillRows.length
