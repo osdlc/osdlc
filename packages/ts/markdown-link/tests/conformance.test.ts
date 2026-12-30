@@ -184,7 +184,11 @@ function run(section: string, input: unknown): unknown {
           at: pointsBefore(source, start),
           text: source.slice(start, end),
         }))
-      return { commonmark: spell('commonmark'), skill_export: spell('skill-export') }
+      return {
+        commonmark: spell('commonmark'),
+        skill_export: spell('skill-export'),
+        none: spell('none'),
+      }
     }
     case 'fences': {
       const source = text(fields(input, ['source']), 'source')

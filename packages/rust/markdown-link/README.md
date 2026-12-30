@@ -155,7 +155,7 @@ assert!(note.ends_with("[1]: <New plan.md> \"Q3\"\n"));
 ```
 
 It reads a definition much as CommonMark does, but only on one line, and also
-right after a line of a paragraph. External URLs are reported too, and a
+right after a line of a paragraph, and a no-break space ends a URL. External URLs are reported too, and a
 footnote, `[^1]: …`, is not one. It does not resolve `[text][label]`.
 
 The public items are documented on [docs.rs](https://docs.rs/markdown-link).

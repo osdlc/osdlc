@@ -50,7 +50,9 @@ export interface LinkDefinition {
  *
  * Unlike CommonMark, a definition stays on one line, so one whose URL is on
  * the next line is not found, nor a title there. And one right after a line of
- * a paragraph is read, where CommonMark goes on with the paragraph.
+ * a paragraph is read, where CommonMark goes on with the paragraph. Any Unicode
+ * whitespace ends a URL without `<` and `>`, as in a body scan, where CommonMark
+ * lets one hold a no-break space.
  *
  * `codeRules` says what is code, and `skipHtmlComments` whether a definition
  * in an HTML comment is left out. Only the `[` has to be outside them. The

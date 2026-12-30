@@ -2100,7 +2100,7 @@
       ]
     },
     "comments": {
-      "description": "Find the HTML comments in `source` (`comment_ranges` / `commentRanges`). `expect.commonmark` and `expect.skill_export` list them under each rule set, in order, each with `at` (characters before it) and `text` (the source it covers). A `<!--` in code opens none. One that starts a line runs to the next `-->` or the end; one later in a line stays in its block, and is text when it does not close there. Comments that touch, or that only a line break separates, are one range.",
+      "description": "Find the HTML comments in `source` (`comment_ranges` / `commentRanges`). `expect.commonmark`, `expect.skill_export` and `expect.none` list them under each rule set, in order, each with `at` (characters before it) and `text` (the source it covers). A `<!--` in code opens none. One that starts a line runs to the next `-->` or the end; one later in a line stays in its block, and is text when it does not close there. Comments that touch, or that only a line break separates, are one range.",
       "cases": [
         {
           "name": "a comment in a line",
@@ -2119,6 +2119,12 @@
                 "at": 2,
                 "text": "<!-- b -->"
               }
+            ],
+            "none": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              }
             ]
           }
         },
@@ -2129,7 +2135,8 @@
           },
           "expect": {
             "commonmark": [],
-            "skill_export": []
+            "skill_export": [],
+            "none": []
           }
         },
         {
@@ -2145,6 +2152,12 @@
               }
             ],
             "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- a\n\nb -->"
+              }
+            ],
+            "none": [
               {
                 "at": 0,
                 "text": "<!-- a\n\nb -->"
@@ -2169,6 +2182,12 @@
                 "at": 2,
                 "text": "<!-- a\n\nb"
               }
+            ],
+            "none": [
+              {
+                "at": 2,
+                "text": "<!-- a\n\nb"
+              }
             ]
           }
         },
@@ -2179,7 +2198,8 @@
           },
           "expect": {
             "commonmark": [],
-            "skill_export": []
+            "skill_export": [],
+            "none": []
           }
         },
         {
@@ -2195,6 +2215,12 @@
               }
             ],
             "skill_export": [
+              {
+                "at": 2,
+                "text": "<!-- b\nc -->"
+              }
+            ],
+            "none": [
               {
                 "at": 2,
                 "text": "<!-- b\nc -->"
@@ -2219,6 +2245,12 @@
                 "at": 12,
                 "text": "<!-- d -->"
               }
+            ],
+            "none": [
+              {
+                "at": 12,
+                "text": "<!-- d -->"
+              }
             ]
           }
         },
@@ -2238,6 +2270,12 @@
               {
                 "at": 9,
                 "text": "<!-- b -->"
+              }
+            ],
+            "none": [
+              {
+                "at": 1,
+                "text": "<!--` a <!-- b -->"
               }
             ]
           }
@@ -2259,6 +2297,16 @@
                 "at": 19,
                 "text": "<!-- b -->"
               }
+            ],
+            "none": [
+              {
+                "at": 4,
+                "text": "<!-- a -->"
+              },
+              {
+                "at": 19,
+                "text": "<!-- b -->"
+              }
             ]
           }
         },
@@ -2269,7 +2317,13 @@
           },
           "expect": {
             "commonmark": [],
-            "skill_export": []
+            "skill_export": [],
+            "none": [
+              {
+                "at": 7,
+                "text": "<!-- b -->"
+              }
+            ]
           }
         },
         {
@@ -2285,6 +2339,12 @@
               }
             ],
             "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- `a` -->"
+              }
+            ],
+            "none": [
               {
                 "at": 0,
                 "text": "<!-- `a` -->"
@@ -2309,6 +2369,12 @@
                 "at": 0,
                 "text": "<!-- a --><!-- b -->"
               }
+            ],
+            "none": [
+              {
+                "at": 0,
+                "text": "<!-- a --><!-- b -->"
+              }
             ]
           }
         },
@@ -2329,6 +2395,16 @@
               }
             ],
             "skill_export": [
+              {
+                "at": 0,
+                "text": "<!-- a -->\n<!-- b -->"
+              },
+              {
+                "at": 24,
+                "text": "<!-- d -->"
+              }
+            ],
+            "none": [
               {
                 "at": 0,
                 "text": "<!-- a -->\n<!-- b -->"
@@ -2365,6 +2441,16 @@
                 "at": 13,
                 "text": "<!-- c -->"
               }
+            ],
+            "none": [
+              {
+                "at": 2,
+                "text": "<!-- b -->"
+              },
+              {
+                "at": 13,
+                "text": "<!-- c -->"
+              }
             ]
           }
         },
@@ -2381,6 +2467,12 @@
               }
             ],
             "skill_export": [
+              {
+                "at": 2,
+                "text": "<!--> b -->"
+              }
+            ],
+            "none": [
               {
                 "at": 2,
                 "text": "<!--> b -->"
@@ -2405,6 +2497,12 @@
                 "at": 0,
                 "text": "<!--\n```\n-->"
               }
+            ],
+            "none": [
+              {
+                "at": 0,
+                "text": "<!--\n```\n-->"
+              }
             ]
           }
         },
@@ -2420,7 +2518,29 @@
                 "text": "<!-- c -->"
               }
             ],
-            "skill_export": []
+            "skill_export": [],
+            "none": [
+              {
+                "at": 8,
+                "text": "<!-- c -->"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an indented opener is code but under the none rules",
+          "input": {
+            "source": " \t<!-- a\n\nb"
+          },
+          "expect": {
+            "commonmark": [],
+            "skill_export": [],
+            "none": [
+              {
+                "at": 2,
+                "text": "<!-- a\n\nb"
+              }
+            ]
           }
         }
       ]

@@ -46,7 +46,9 @@ pub struct LinkDefinition {
 ///
 /// Unlike CommonMark, a definition stays on one line, so one whose URL is on
 /// the next line is not found, nor a title there. And one right after a line
-/// of a paragraph is read, where CommonMark goes on with the paragraph.
+/// of a paragraph is read, where CommonMark goes on with the paragraph. Any
+/// Unicode whitespace ends a URL without `<` and `>`, as in a body scan, where
+/// CommonMark lets one hold a no-break space.
 ///
 /// [`ScanOptions::code_rules`] says what is code, and
 /// [`ScanOptions::skip_html_comments`] whether a definition in an HTML comment
@@ -218,4 +220,29 @@ fn bare_url_end(line: &str, from: usize) -> Option<usize> {
         escaped = !escaped && c == '\\';
     }
     (depth == 0).then_some(line.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quadratic scan of these takes minutes, a linear one well under a
+    /// second. The bound catches the shape of the cost, not a slowdown.
+    #[test]
+    fn link_definitions_is_linear_in_lines_markers_and_hidden_ranges() {
+        let n = 200_000;
+        for (body, found) in [
+            ("[a]: b.md\n".repeat(n), n),
+            ("`c`\n[a]: b.md\n".repeat(n), n),
+            (format!("{}[a]: b.md", "- ".repeat(n)), 1),
+            (format!("{}[a]: b.md", "1. ".repeat(n)), 1),
+            (format!("{}]:", "[a".repeat(n)), 0),
+            (format!("[a]: {}", "(".repeat(n)), 0),
+        ] {
+            let started = std::time::Instant::now();
+            let definitions = link_definitions(&body, &ScanOptions::default());
+            assert_eq!(definitions.len(), found);
+            assert!(started.elapsed().as_secs() < 20, "{}", &body[..12]);
+        }
+    }
 }

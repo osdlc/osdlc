@@ -76,6 +76,7 @@ pub fn run(section: &str, input: &Value) -> Result<Value, String> {
             Ok(json!({
                 "commonmark": spell(CodeRules::CommonMark),
                 "skill_export": spell(CodeRules::SkillExport),
+                "none": spell(CodeRules::None),
             }))
         }
         "fences" => {
