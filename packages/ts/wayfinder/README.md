@@ -176,9 +176,9 @@ The footer shows as many of these as fit, and always `? help` and `esc quit`.
 one table, `KEY_TABLE` in `src/keys.ts`, which the web view's key help reads
 too.
 
-`^s` asks first. The status line becomes `trust this repository? y/n`, and
-only `y` records a grant. A single key press should not decide whether this
-repository's code may run.
+`^s` asks first. The status line becomes `trust this repository and its
+worktrees? y/n`, and only `y` records a grant. A single key press should not
+decide whether this repository's code may run.
 
 A recipe that takes arguments asks for them first. Enter on
 `just deploy <env>` turns the key line into a command line, with the command
@@ -289,7 +289,10 @@ checkout, so you do not trust each new worktree again. `way trust` in a worktree
 trusts the main checkout and all its worktrees, and `--untrust` there ends that
 for all of them. Trust then covers every branch you check out in a worktree,
 someone else's pull request included: use `--no-exec` to look at one without
-running its code. A folder that only claims to be a worktree shares nothing.
+running its code. A folder whose main checkout does not have it registered
+shares nothing; remove a worktree with `git worktree remove`, because a folder
+put where a deleted one was registered is trusted. [The trust
+guide](docs/guide/trust.md#worktrees) has the details.
 
 `-C` applies here too. Trust, with execution allowed, also lets the project
 file load tool modules; see

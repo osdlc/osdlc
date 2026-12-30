@@ -164,9 +164,9 @@ run's execution setting; the next `way` withholds what needs trust.
 
 When runners are withheld for want of trust, a TOOL TRUST section lists each
 tool they need (`way trust --scope <tool>`), and each tool trusted on its own.
-`t` on a tool asks `trust mise here? y/n` and grants that tool only; a runner
-runs once it and each tool manager that wraps it are trusted. `u` on a trusted
-tool removes its grant, and the list is probed again.
+`t` on a tool asks `trust mise here and in its worktrees? y/n` and grants that
+tool only; a runner runs once it and each tool manager that wraps it are
+trusted. `u` on a trusted tool removes its grant, and the list is probed again.
 
 ## Skills
 
@@ -248,9 +248,9 @@ rows does not move the cursor to a different task.
 When runners were withheld because the repository is not trusted, the status
 line says `2 runners withheld: this repository is not trusted (^s to trust)`.
 Under `--no-exec` it says `withheld: --no-exec was given`, and trust is not
-offered, since it would change nothing. `Ctrl+S` then asks
-`trust this repository? y/n`. Only `y` records a grant. The question exists
-because `Ctrl+S` is flow control on many terminals and can arrive by
+offered, since it would change nothing. `Ctrl+S` then asks `trust this
+repository and its worktrees? y/n`. Only `y` records a grant. The question
+exists because `Ctrl+S` is flow control on many terminals and can arrive by
 accident.
 
 A `y` writes the same grant as `way trust`, then re-probes so the withheld

@@ -75,11 +75,17 @@ main checkout, for the whole repository and for one tool alike. Trust the
 repository once, and each new worktree is trusted too.
 
 - `way trust` in a worktree trusts the main checkout and all its worktrees.
-  `--untrust` in a worktree removes that trust for all of them. Both name the
-  main checkout in their answer.
+  `--untrust` in a worktree removes that trust for all of them. The answer names
+  the main checkout, unless something still trusts the worktree: then it names
+  the worktree and says what does.
+- A worktree you trusted by itself in an earlier release keeps its own grant.
+  `--untrust` in the main checkout leaves it, and `--untrust` in that worktree
+  removes both. `way trust --list` shows it.
 - The main checkout's own `.git` must have the worktree registered. A folder
-  that only claims to be a worktree shares nothing, and neither does a
-  submodule.
+  it has not registered shares nothing, and neither does a submodule.
+- Remove a worktree with `git worktree remove`. One deleted by hand stays
+  registered until `git worktree prune`, and until then a folder put at the same
+  path with the same `.git` file in it is trusted.
 - Only the worktree's top folder shares. A project nested in the repository that
   `way` treats as a root of its own, such as a moon workspace in a subfolder, is
   trusted by itself in each worktree.
