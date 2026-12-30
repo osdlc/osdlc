@@ -80,6 +80,8 @@ describe('per-tool trust', () => {
     expect(await runnersWithheld()).toEqual(['mise', 'moon'])
     await (await open(repo.dir, home)).grantTrust('mise')
     expect(await runnersWithheld()).toEqual(['moon'])
+    expect(await (await open(worktree, home)).revokeTrust('mise')).toEqual({ changed: true })
+    expect(await runnersWithheld()).toEqual(['mise', 'moon'])
     await (await open(repo.dir, home)).grantTrust()
     expect(await runnersWithheld()).toEqual([])
     expect(await (await open(worktree, home)).revokeTrust()).toEqual({ changed: true })

@@ -164,9 +164,10 @@ run's execution setting; the next `way` withholds what needs trust.
 
 When runners are withheld for want of trust, a TOOL TRUST section lists each
 tool they need (`way trust --scope <tool>`), and each tool trusted on its own.
-`t` on a tool asks `trust mise here and in its worktrees? y/n` and grants that
-tool only; a runner runs once it and each tool manager that wraps it are
-trusted. `u` on a trusted tool removes its grant, and the list is probed again.
+`t` on a tool asks `trust mise in this repository and its worktrees? y/n` and
+grants that tool only; a runner runs once it and each tool manager that wraps it
+are trusted. `u` on a trusted tool removes its grant, and the list is probed
+again.
 
 ## Skills
 

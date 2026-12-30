@@ -374,7 +374,7 @@ describe('way trust in a linked worktree', () => {
     expect(await s.store.list()).toEqual([])
   })
 
-  test('--untrust-all leaves and does not report another repository', async () => {
+  test('--untrust-all leaves another repository’s grant', async () => {
     const s = await worktrees()
     await s.store.trust(s.main)
     await s.store.trust(s.base)
