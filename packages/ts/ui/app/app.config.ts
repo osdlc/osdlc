@@ -47,7 +47,10 @@ const overlayFill = { slots: { content: 'bg-elevated', arrow: 'fill-[var(--ui-bg
 // further out, on `bg-accented` (→ `--ds-bg-hover`), the rung `DsMenu`
 // already uses for its own row highlight.
 const overlayFillWithItemHighlight = {
-  slots: { ...overlayFill.slots, item: 'data-highlighted:not-data-disabled:before:bg-accented' },
+  slots: {
+    ...overlayFill.slots,
+    item: 'data-highlighted:not-data-disabled:before:bg-accented pointer-coarse:min-h-11 pointer-coarse:items-center',
+  },
 }
 const dropdownMenuHighlight = {
   variants: {

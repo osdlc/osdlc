@@ -451,7 +451,8 @@ defineExpose({ focusFind })
 
 @media (pointer: coarse) {
   .terminal-panel__tab button,
-  .terminal-panel__actions button {
+  .terminal-panel__actions button,
+  .terminal-panel__empty button {
     min-width: 32px;
     min-height: 44px;
   }
