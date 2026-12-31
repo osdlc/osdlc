@@ -176,6 +176,12 @@ function isElsewhere(node: EventTarget | null): boolean {
   return node instanceof Node && node !== document.body && !appRoot()?.contains(node)
 }
 
+/** Whether a node opened a list or menu and kept focus, as a combobox does. The key closes that. */
+function hasOpenPopup(node: EventTarget | null): boolean {
+  if (!(node instanceof Element)) return false
+  return !!node.closest(':is([role="combobox"], [aria-haspopup])[aria-expanded="true"]')
+}
+
 function onWindowClick(event: MouseEvent) {
   const target = event.target as Node
   if (rootRef.value?.contains(target) || isElsewhere(target)) return
@@ -191,7 +197,7 @@ function onWindowKeydown(event: KeyboardEvent) {
   if (!drawerOpen.value || event.key !== 'Escape') return
   if (event.defaultPrevented || event.isComposing) return
   // The key is for the dialog that holds focus, which may listen after this does.
-  if (isElsewhere(event.target)) return
+  if (isElsewhere(event.target) || hasOpenPopup(event.target)) return
   event.preventDefault()
   ctl.setPeeking(null)
 }

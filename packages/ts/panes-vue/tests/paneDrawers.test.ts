@@ -200,6 +200,22 @@ describe('the component', () => {
     expect(ctl.peeking.value).toBe('list')
   })
 
+  test('Escape in an open combobox in the drawer is for its list', async () => {
+    const { at, click, ctl } = await mount()
+    await click(at(STRIP))
+    const press = () =>
+      at('.row').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    at('.row').setAttribute('role', 'combobox')
+    at('.row').setAttribute('aria-expanded', 'true')
+    press()
+    expect(ctl.peeking.value).toBe('list')
+    at('.row').setAttribute('aria-expanded', 'false')
+    press()
+    expect(ctl.peeking.value).toBeNull()
+  })
+
   test('focus goes back to the strip from anything in the drawer', async () => {
     const { at, click, ctl } = await mount()
     await click(at(STRIP))
