@@ -1,7 +1,7 @@
 # tiered-dirs
 
-Machine-local directories for every product a vendor ships, on Linux, macOS
-and Windows.
+Machine-local directories for every product a vendor ships, on Linux, macOS,
+Windows and iOS.
 
 A program that keeps state on disk needs a directory for it, and the right
 one differs by operating system and by kind of state. A vendor that ships
@@ -99,7 +99,7 @@ only. Both are a plain prefix test.
 
 ## Homes
 
-| home | Linux (both) | macOS, Native | macOS, Xdg | Windows (both) |
+| home | Linux (both) | macOS, Native; iOS (both) | macOS, Xdg | Windows (both) |
 |---|---|---|---|---|
 | durable | `~/.local/share` | `~/Library/Application Support` | `~/.local/share` | `%APPDATA%` |
 | config | `~/.config` | `~/Library/Application Support` | `~/.config` | `%APPDATA%` |
@@ -113,7 +113,7 @@ The XDG paths are defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME`,
 `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` move them. This crate
 reads those variables itself, through the same environment as the override
 variables. A relative value is ignored, as the XDG spec says, and `~` is not
-expanded. On Windows, `Xdg` means `Native`. `~` is `home_dir()`, and the
+expanded. On Windows and iOS, `Xdg` means `Native`. `~` is `home_dir()`, and the
 Windows cells come from the `dirs` crate. These rules of this crate apply to
 every cell:
 
@@ -129,9 +129,9 @@ every cell:
 - Under XDG, logs and state share one directory. Keep their file names apart.
 - A missing base directory is `Error::MissingBaseDir`, never a panic.
   Headless CI and sandboxes do not always have a home directory. With `HOME`
-  unset or empty, the OS account's home is used on Linux and macOS. A relative
-  `HOME` gives no home, so no path lands in the working directory. The
-  TypeScript package uses the account's home there too.
+  unset or empty, the OS account's home is used on Linux and macOS, and there
+  is none on iOS. A relative `HOME` gives no home, so no path lands in the
+  working directory. The TypeScript package uses the account's home there too.
   `home_dir()` is that home on its own, `None` when there is none: the
   counterpart of the TypeScript `homeDir()`, for a caller that needs the home
   folder itself.
@@ -232,9 +232,15 @@ a pidfile, a socket, a lock.
 
 ## Platforms
 
-Linux, macOS and Windows. The tests run on all three. Other Unix systems
-follow the Linux (XDG) rules. They are not tested. On a target with no home
-directory at all, such as `wasm32-unknown-unknown`, the OS defaults are
+Linux, macOS and Windows. The tests run on all three.
+
+iOS and iPadOS use the macOS Native folders, under both conventions. `~` is
+the app's own container there, and an app cannot write to `~/.local/share` or
+`~/.config` in it. So two apps of one vendor do not share a vendor or suite
+folder. The paths are tested on the other systems, not on a device.
+
+Other Unix systems follow the Linux (XDG) rules. They are not tested. On a
+target with no home directory at all, such as `wasm32-unknown-unknown`, the OS defaults are
 `Error::MissingBaseDir` and only the override variables or
 `BaseDirs::rooted` give directories.
 
@@ -284,6 +290,7 @@ cases run with stubbed base directories (`BaseDirs::rooted("/stub")` here).
 | Override order, and runtime follows durable | `every_case_in_the_suite_conforms`, `a_home_var_beats_the_root_var_for_its_own_home_only`, `runtime_follows_an_overridden_durable` |
 | The XDG table, and a relative `XDG_*` value is ignored | `every_case_in_the_suite_conforms`, `the_xdg_layout_reads_its_variables_and_ignores_relative_ones` |
 | `<P>_CONVENTION` beats the caller; Xdg is Native on Windows; Linux is the same under both | `every_case_in_the_suite_conforms`, `the_convention_var_beats_the_callers_convention`, `the_xdg_convention_is_the_xdg_table_off_windows` |
+| iOS uses Apple's folders under both conventions | `ios_uses_apples_places_under_both_conventions` |
 | An unknown convention is refused | `every_case_in_the_suite_conforms`, `an_unknown_convention_is_refused` |
 | A relative override is refused; on Windows `\state` is relative and a UNC path is absolute | `a_relative_override_is_refused`, `a_path_with_no_drive_is_relative_on_windows`, `a_unc_path_is_absolute_on_windows` |
 | Runtime, logs and state never sit under cache | `runtime_is_not_cache`, `from_env_resolves_or_errors_without_panicking` |
