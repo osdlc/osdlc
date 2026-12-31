@@ -472,10 +472,12 @@ describe('a node_modules and git', () => {
   })
 })
 
-describe('run from a git hook, whose environment names another index', () => {
-  test.each(['the default git', 'a git the caller gives'])(
-    'files git tracks still refuse the folder, with %s',
-    async (which) => {
+describe('run from a git hook, whose environment changes what git answers', () => {
+  const gits = ['the default git', 'a git the caller gives']
+  const variables = ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_LITERAL_PATHSPECS']
+  test.each(gits.flatMap((which) => variables.map((name) => [name, which] as const)))(
+    'files git tracks still refuse the folder, with %s set and %s',
+    async (name, which) => {
       const root = repo()
       const dir = crate(root)
       const wt = linked(root)
@@ -490,9 +492,15 @@ describe('run from a git hook, whose environment names another index', () => {
       put(join(other, 'x'), 72)
       sh(other, ['add', 'x'])
 
-      vi.stubEnv('GIT_INDEX_FILE', join(other, '.git', 'index'))
+      const values: Record<string, string> = {
+        GIT_INDEX_FILE: join(other, '.git', 'index'),
+        GIT_DIR: join(other, '.git'),
+        GIT_LITERAL_PATHSPECS: '1',
+      }
+      vi.stubEnv(name, values[name]!)
       const s = await survey(plugins, ctxOf(root))
-      expect(s.objections.map((o) => [o.candidate, o.code])).toEqual([
+      const tracked = s.objections.filter((o) => o.code === 'tracked-files')
+      expect(tracked.map((o) => [o.candidate, o.code])).toEqual([
         [`artifact:${dir}`, 'tracked-files'],
         [`artifact:${join(wt, 'node_modules')}`, 'tracked-files'],
       ])

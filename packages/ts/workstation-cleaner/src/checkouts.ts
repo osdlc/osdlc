@@ -54,12 +54,23 @@ const MANIFEST = 'Cargo.toml'
 /** How many folders a walk reads at once: twice as fast as one by one, and few enough to stop soon after a limit. */
 const READ_AT_ONCE = 64
 
+/** What changes how git reads a pathspec. `git --literal-pathspecs commit` hands the first to its hooks. */
+const PATHSPEC_VARS = [
+  'GIT_LITERAL_PATHSPECS',
+  'GIT_GLOB_PATHSPECS',
+  'GIT_NOGLOB_PATHSPECS',
+  'GIT_ICASE_PATHSPECS',
+]
+
 /**
  * Unsets what makes git act on another repository or index than the folder it
- * runs in, such as the `GIT_INDEX_FILE` a hook hands on: with it, git would say
- * that nothing in a folder is tracked.
+ * runs in, such as the `GIT_INDEX_FILE` a hook hands on, or read the pathspec
+ * `:(literal,icase)target` as a file name: with either, git would say that
+ * nothing in a folder is tracked.
  */
-const OWN_REPOSITORY = Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined]))
+const OWN_REPOSITORY = Object.fromEntries(
+  [...REPOSITORY_VARS, ...PATHSPEC_VARS].map((name) => [name, undefined]),
+)
 
 // One client per runner, since each asks git its version once.
 const clients = new WeakMap<CommandRunner, AsyncGit>()

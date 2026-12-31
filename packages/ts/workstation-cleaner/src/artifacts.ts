@@ -66,7 +66,11 @@ export const ARTIFACT_COSTS: Readonly<Record<ArtifactKind, CostDescription>> = {
 export interface ArtifactOptions extends KitOptions {
   /** Idle hours before an artifact is a candidate (default {@link DEFAULT_IDLE_HOURS}); 0 makes every artifact a candidate. */
   idleHours?: number | undefined
-  /** The git runner worktrees are listed with. */
+  /**
+   * The git runner worktrees are listed and tracked files looked up with. It must
+   * apply the `env` of each call, where `undefined` unsets a variable: that keeps
+   * a hook's environment from hiding the files git tracks.
+   */
   git?: CommandRunner | undefined
 }
 
