@@ -45,7 +45,7 @@ function toggle() {
       <button
         type="button"
         :class="[
-          'ml-auto flex size-6 shrink-0 items-center justify-center rounded-(--ds-radius-xs) text-(--ds-text-secondary) hover:bg-(--ds-bg-hover)',
+          'touch-target ml-auto flex size-6 shrink-0 items-center justify-center rounded-(--ds-radius-xs) text-(--ds-text-secondary) hover:bg-(--ds-bg-hover)',
           focusRingCompact,
         ]"
         :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"

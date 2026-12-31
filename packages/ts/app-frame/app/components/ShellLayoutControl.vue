@@ -104,7 +104,7 @@ onUnmounted(() => {
   <div ref="root" class="shell-layout" data-shell-layout-control>
     <button
       type="button"
-      class="shell-layout__button"
+      class="shell-layout__button touch-target"
       :class="{ 'shell-layout__button--on': open }"
       :aria-expanded="open"
       aria-haspopup="menu"
@@ -349,5 +349,12 @@ onUnmounted(() => {
 
 .shell-layout__settings:hover {
   background: var(--ds-bg-control-hover);
+}
+
+@media (pointer: coarse) {
+  .shell-layout__seg,
+  .shell-layout__settings {
+    min-height: 44px;
+  }
 }
 </style>

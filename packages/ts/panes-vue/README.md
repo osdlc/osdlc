@@ -308,6 +308,10 @@ panes into rounded corners; unset, panes keep square corners.
 indicator and focus-ring fades. The `collapsed`-slot expand button's fade and
 the divider line's hover transition are not covered.
 
+### Touch
+
+On a touch screen (`@media (pointer: coarse)`) the collapse button and the rows of the indicator menu are 44 px high, and so is the expand button above a `collapsed` slot: `--pane-expand-size` is 44 px there. The indicator strips keep their width.
+
 ## Stability
 
 The package is 0.x, so any minor release may break the API. Within that, each export is stable or

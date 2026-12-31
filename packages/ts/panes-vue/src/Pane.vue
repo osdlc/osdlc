@@ -598,6 +598,21 @@ function onBodyLeave() {
   font-size: 0.85rem;
   line-height: 1;
 }
+/* A finger needs 44px. The header grows to hold it, and so does the expand
+   button of a pane with its own collapsed content. */
+@media (pointer: coarse) {
+  .pane {
+    --pane-expand-size: 44px;
+  }
+  .pane__header {
+    padding-block: 0;
+  }
+  .pane__collapse {
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -0.75rem;
+  }
+}
 .pane__content {
   flex: 1;
   overflow: auto;
