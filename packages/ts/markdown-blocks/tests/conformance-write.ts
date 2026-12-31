@@ -23,6 +23,11 @@ const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json')
 
 const files = readSuiteFiles()
 
+/** The spec examples as they are now, whose skips, platforms and hand-written values are kept. */
+const written = new Map(
+  files.get(SECTION_FILES.commonmark)?.sections.commonmark?.cases.map((c) => [c.name, c]),
+)
+
 const commonmark: SuiteFile = {
   family: 'markdown-blocks',
   reference: 'ts',
@@ -32,10 +37,11 @@ const commonmark: SuiteFile = {
       description: `Each example of the CommonMark ${specVersion()} spec's block-structure sections (Tabs, Precedence, the leaf blocks, the container blocks), with GFM tables and frontmatter off. \`expect\` holds one entry for each line: its kind, its containers outermost first, \`content_start\` (an offset into the line, in ASCII characters) and \`lazy\`.`,
       cases: specExamples()
         .filter((e) => BLOCK_SECTIONS.includes(e.section))
-        .map((e) => ({
-          name: `example ${e.number} (${e.section})`,
-          input: { source: e.markdown, tables: false, frontmatter: false },
-        })),
+        .map((e): SuiteCase => {
+          const name = `example ${e.number} (${e.section})`
+          const input = { source: e.markdown, tables: false, frontmatter: false }
+          return { ...written.get(name), name, input }
+        }),
     },
   },
 }
