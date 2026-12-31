@@ -76,6 +76,7 @@ The built-in themes are `default`, `graphite`, `contrast`, `flat` and `mono`.
 Every app that extends the layer gets these from `app/assets/css/main.css` and `app/app.config.ts`:
 
 - Safe-area utilities: `top-safe-N`, `right-safe-N`, `bottom-safe-N` and `left-safe-N`, and the `pt-`, `pr-`, `pb-` and `pl-` forms. The insets are non-zero only where the app head sets `viewport-fit=cover`.
+- `DsAppShell` is as high as the visible part of the screen, ends above the on-screen keyboard and pads by the safe areas.
 - On a touch screen (`@media (pointer: coarse)`), field text is at least 16 px. `--ds-control-h-xs` and `--ds-control-h-sm` are 36 px, and `--ds-control-h-md` is 44 px.
 - Overscroll is opt-in. A desktop window sets `data-ds-overscroll="none"` on `<html>` so it does not rubber-band. A web app leaves it off and keeps pull-to-refresh.
 - On a touch screen, tabs, menu rows, select options and disclosure rows are at least 44 px high, and a tab always shows its close button.

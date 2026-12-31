@@ -67,7 +67,10 @@ function onPointerDown(event: MouseEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (props.modelValue && event.key === 'Escape') close()
+  if (!props.modelValue || event.key !== 'Escape') return
+  // One press closes one thing: what lies under the menu leaves the key alone.
+  event.preventDefault()
+  close()
 }
 
 onMounted(() => {
