@@ -325,4 +325,10 @@ function onEnter(event: KeyboardEvent) {
   font-size: 10.5px;
   color: var(--ds-text-dim);
 }
+
+@media (pointer: coarse) {
+  .shell-search__recent-row {
+    min-height: 44px;
+  }
+}
 </style>

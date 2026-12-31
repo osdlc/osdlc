@@ -35,6 +35,7 @@ function fire(type: string, id = '#in', init: Record<string, unknown> = {}) {
     cancelable: true,
     clientX: 40,
     clientY: 50,
+    detail: 1,
     ...init,
   })
   const { pointerType = 'touch', isPrimary = true, pointerId = 1 } = init
@@ -63,6 +64,14 @@ describe('a press that is held', () => {
 
     fire('click')
     expect(clicks, 'the next click is an ordinary one').toBe(1)
+  })
+
+  test('a click by the keyboard or a script goes through at once', () => {
+    fire('pointerdown')
+    vi.advanceTimersByTime(600)
+    fire('pointerup')
+    row.click()
+    expect(clicks).toBe(1)
   })
 
   test('the next tap works at once, even right after the lift', () => {
@@ -106,6 +115,13 @@ describe('no menu', () => {
     expect(menus).toEqual([])
   })
 
+  test('a scroll elsewhere leaves the press alone', () => {
+    fire('pointerdown')
+    document.querySelector('#text')!.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(500)
+    expect(menus).toHaveLength(1)
+  })
+
   test('for a mouse, whose right-click still works', () => {
     fire('pointerdown', '#in', { pointerType: 'mouse' })
     vi.advanceTimersByTime(1000)
@@ -120,4 +136,15 @@ describe('no menu', () => {
     vi.advanceTimersByTime(500)
     expect(menus).toHaveLength(1)
   })
+})
+
+test('the plugin installs it', async () => {
+  stop()
+  vi.stubGlobal('defineNuxtPlugin', (setup: () => void) => setup)
+  const plugin = await import('../app/plugins/long-press.client')
+  ;(plugin.default as unknown as () => void)()
+  vi.unstubAllGlobals()
+  fire('pointerdown')
+  vi.advanceTimersByTime(500)
+  expect(menus).toHaveLength(1)
 })

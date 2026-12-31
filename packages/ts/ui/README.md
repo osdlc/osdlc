@@ -79,7 +79,7 @@ Every app that extends the layer gets these from `app/assets/css/main.css` and `
 - On a touch screen (`@media (pointer: coarse)`), field text is at least 16 px. `--ds-control-h-xs` and `--ds-control-h-sm` are 36 px, and `--ds-control-h-md` is 44 px. Tabs, menu rows and disclosure rows are at least 44 px high, and a tab always shows its close button.
 - Overscroll is opt-in. A desktop window sets `data-ds-overscroll="none"` on `<html>` so it does not rubber-band. A web app leaves it off and keeps pull-to-refresh.
 - Android's back button closes `DsDialogBlur`, `DsConfirmDialog`, `DsConflictDialog` and `DsCommandPalette`, newest first. `useCloseWatcher` does this, and a menu or drawer can use it too.
-- `touch-target` on a small control makes the area that takes a tap 44 px high and leaves its look alone. Every `UButton`, `DsButton` and `DsIconButton` has it. It draws on `::after`, so it does nothing on a control that uses that itself or clips its overflow.
+- `touch-target` on a small control makes the area that takes a tap 44 px high and leaves its look alone. Every `UButton`, `DsButton` and `DsIconButton` has it. It draws on `::after`, so it does nothing on a control that uses that itself or clips its overflow, and a scroll container cuts it off at its edge. It also lies over what comes right below, so give stacked rows a `min-height` instead.
 - `touch-menu` on a row with a context menu keeps text selection, Safari's link preview and dragging away from a long press. A row that can be dragged with a mouse then needs another way to do the same on a touch screen, such as an entry in that menu. `@osdlc/app-frame` opens the menu.
 
 ### Loading data

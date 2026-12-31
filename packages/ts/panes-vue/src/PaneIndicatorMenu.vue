@@ -170,4 +170,11 @@ const style = computed(() => ({
   margin: 4px 6px;
   background: var(--pane-border, #e5e7eb);
 }
+
+@media (pointer: coarse) {
+  .pane-menu__item {
+    align-items: center;
+    min-height: 44px;
+  }
+}
 </style>

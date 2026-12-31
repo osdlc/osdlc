@@ -55,6 +55,7 @@ html[data-d-overscroll='none'] body {
 /*
  * `touch-target` gives a control a touch area at least 44px high, and as wide as it is drawn, without
  * changing how it looks. Not for an element with its own `::after`, or one that clips what overflows.
+ * It lies over what comes right below, so give stacked rows a `min-height` instead.
  * `touch-menu` is for a row whose context menu opens on a long press: the browser's own answers to
  * that press, a text selection, Safari's link preview and the start of a drag, stay away.
  */
@@ -80,6 +81,7 @@ html[data-d-overscroll='none'] body {
   @media (pointer: coarse) {
     -webkit-touch-callout: none;
     -webkit-user-drag: none;
+    -webkit-user-select: none;
     user-select: none;
   }
 }

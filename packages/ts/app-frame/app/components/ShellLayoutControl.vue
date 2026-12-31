@@ -305,12 +305,6 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-@media (pointer: coarse) {
-  .shell-layout__seg {
-    height: 44px;
-  }
-}
-
 .shell-layout__seg:hover {
   color: var(--ds-text-primary);
 }
@@ -348,5 +342,12 @@ onUnmounted(() => {
 
 .shell-layout__settings:hover {
   background: var(--ds-bg-control-hover);
+}
+
+@media (pointer: coarse) {
+  .shell-layout__seg,
+  .shell-layout__settings {
+    min-height: 44px;
+  }
 }
 </style>

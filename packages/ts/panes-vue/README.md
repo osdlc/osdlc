@@ -286,7 +286,7 @@ the divider line's hover transition are not covered.
 
 ### Touch
 
-On a touch screen (`@media (pointer: coarse)`) the collapse button and the default collapsed strip are 44 px, so `--pane-expand-size` is 44 px there.
+On a touch screen (`@media (pointer: coarse)`) the collapse button and the rows of the indicator menu are 44 px high, and so is the expand button above a `collapsed` slot: `--pane-expand-size` is 44 px there. The indicator strips keep their width.
 
 ## Stability
 

@@ -120,6 +120,10 @@ export default {
     slideover: overlayFill,
     drawer: overlayFill,
     tooltip: overlayFill,
-    dropdownMenu: { ...overlayFill, ...dropdownMenuHighlight },
+    dropdownMenu: {
+      ...overlayFill,
+      ...dropdownMenuHighlight,
+      slots: { ...overlayFill.slots, item: 'pointer-coarse:min-h-11 pointer-coarse:items-center' },
+    },
   },
 }

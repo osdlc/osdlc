@@ -24,7 +24,7 @@ const AFTER_MS = 500
  */
 export function installLongPress(target: Window = window): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let press: { id: number; x: number; y: number } | null = null
+  let press: { el: Element; id: number; x: number; y: number } | null = null
   /** The menu is open and the finger is still down, or has just lifted. */
   let taken = false
   let release: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +46,7 @@ export function installLongPress(target: Window = window): () => void {
     if (event.pointerType === 'mouse' || !event.isPrimary) return
     const el = event.target
     if (!(el instanceof Element) || isEditable(el)) return
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    press = { el, id: event.pointerId, x: event.clientX, y: event.clientY }
     timer = setTimeout(() => {
       press = null
       if (!el.isConnected) return
@@ -77,10 +77,16 @@ export function installLongPress(target: Window = window): () => void {
 
   /** The mouse events a browser makes up from the tap would close the menu or open the row. */
   function swallow(event: Event) {
-    if (!taken) return
+    // `detail` is 0 for a click by the keyboard or a script.
+    if (!taken || (event.type === 'click' && (event as MouseEvent).detail === 0)) return
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.type === 'click') letGo()
+  }
+
+  /** Only what moves the pressed element counts, not a log that scrolls by itself elsewhere. */
+  function onScroll(event: Event) {
+    if (press && event.target instanceof Node && event.target.contains(press.el)) cancel()
   }
 
   /** Android does send `contextmenu` for a long press. One of the two is enough. */
@@ -95,7 +101,7 @@ export function installLongPress(target: Window = window): () => void {
     ['pointermove', onMove, { capture: true, passive: true }],
     ['pointerup', onUp, { capture: true, passive: true }],
     ['pointercancel', onUp, { capture: true, passive: true }],
-    ['scroll', cancel, { capture: true, passive: true }],
+    ['scroll', onScroll, { capture: true, passive: true }],
     ['touchend', swallow, { capture: true, passive: false }],
     ['mousedown', swallow, { capture: true }],
     ['mouseup', swallow, { capture: true }],

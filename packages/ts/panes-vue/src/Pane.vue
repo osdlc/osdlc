@@ -560,8 +560,8 @@ function onBodyLeave() {
   font-size: 0.85rem;
   line-height: 1;
 }
-/* A finger needs 44px. The header grows to hold it, and so does the strip of a
-   pane with its own collapsed content. */
+/* A finger needs 44px. The header grows to hold it, and so does the expand
+   button of a pane with its own collapsed content. */
 @media (pointer: coarse) {
   .pane {
     --pane-expand-size: 44px;

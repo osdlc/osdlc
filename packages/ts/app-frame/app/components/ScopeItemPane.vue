@@ -397,6 +397,10 @@ const hasMetaRow = computed(
   visibility: visible;
 }
 @media (pointer: coarse) {
+  /* As high as the buttons' touch areas, so that they cover nothing below. */
+  .scope-card__name-row {
+    min-height: 44px;
+  }
   .scope-card__focus,
   .scope-card__toggle {
     min-width: 32px;

@@ -93,7 +93,7 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
       v-for="entry in entries"
       :key="entry.to"
       :to="entry.to"
-      class="shell-strip__tab touch-target"
+      class="shell-strip__tab touch-target touch-menu"
       :class="{ 'shell-strip__tab--on': isOn(entry) }"
       :data-shell-experience="entry.moduleId"
       :data-shell-experience-active="isOn(entry) ? 'true' : 'false'"

@@ -749,7 +749,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
     <component
       :is="collapsible ? 'button' : 'div'"
       :type="collapsible ? 'button' : undefined"
-      class="ds-pe-head touch-target"
+      class="ds-pe-head"
       :aria-expanded="collapsible ? !folded : undefined"
       data-property-fold
       @click="collapsible ? (folded = !folded) : undefined"
@@ -1480,6 +1480,9 @@ button.ds-pe-head:hover {
 
 /* A finger cannot hover, and needs 44px. */
 @media (pointer: coarse) {
+  .ds-pe-head {
+    height: 44px;
+  }
   .ds-pe-row__grid {
     min-height: 44px;
   }
