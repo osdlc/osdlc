@@ -183,8 +183,7 @@ const listEl = ref<HTMLElement | null>(null)
 const cursor = ref<string | null>(null)
 
 /** Before measuring: a node row is 22 px, a header or `more` row about 30 with its margins. */
-const coarse =
-  typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 const ESTIMATE: Record<TreeRow<ScopeTarget>['role'], number> = {
   node: coarse ? 44 : 22,
   section: 30,
@@ -838,6 +837,7 @@ function onKeydown(event: KeyboardEvent): void {
   .node-tree__row {
     min-height: 44px;
     -webkit-touch-callout: none;
+    -webkit-user-drag: none;
     -webkit-user-select: none;
     user-select: none;
   }

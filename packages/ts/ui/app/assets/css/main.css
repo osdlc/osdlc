@@ -56,7 +56,7 @@ html[data-d-overscroll='none'] body {
  * `touch-target` gives a control a touch area at least 44px high, and as wide as it is drawn, without
  * changing how it looks. Not for an element with its own `::after`, or one that clips what overflows.
  * `touch-menu` is for a row whose context menu opens on a long press: the browser's own answers to
- * that press, a text selection and Safari's link preview, stay away.
+ * that press, a text selection, Safari's link preview and the start of a drag, stay away.
  */
 /* In the base layer, so that an element placed `absolute` or `fixed` stays so. */
 @layer base {
@@ -79,6 +79,7 @@ html[data-d-overscroll='none'] body {
 @utility touch-menu {
   @media (pointer: coarse) {
     -webkit-touch-callout: none;
+    -webkit-user-drag: none;
     user-select: none;
   }
 }
