@@ -38,6 +38,9 @@
      sits above both, and above the pane's own content, so it stays visible. */
   --pane-indicator-z: 70;
   --pane-peek-z: 80;
+  /* The dimmed page behind a drawer, under the folded strips. */
+  --pane-scrim: rgba(0, 0, 0, 0.24);
+  --pane-scrim-z: 69;
   --pane-focus-ring-z: 90;
 
   /* Motion. A host bridges these onto its own motion tokens
@@ -68,6 +71,7 @@
     --pane-indicator-grip: #4a4b54;
     --pane-peek-shadow: 16px 0 38px rgba(0, 0, 0, 0.38);
     --pane-peek-shadow-end: -16px 0 38px rgba(0, 0, 0, 0.38);
+    --pane-scrim: rgba(0, 0, 0, 0.48);
     --pane-menu-hover-bg: rgba(255, 255, 255, 0.08);
   }
 }

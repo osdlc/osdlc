@@ -49,7 +49,10 @@ function clamp() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
+  if (e.key !== 'Escape') return
+  // The press is spent: it does not also close a drawer under the menu.
+  e.preventDefault()
+  emit('close')
 }
 
 onMounted(() => {
