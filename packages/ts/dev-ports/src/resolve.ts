@@ -138,11 +138,21 @@ function leasePath(port: number): string {
   return join(leaseDir(), `${port}.lease`)
 }
 
-let own: ReturnType<typeof identify> | undefined
+/** How often this process's identity is read before going on without a start time. */
+const MAX_IDENTITY_READS = 3
 
-/** This process, read once: off Linux it takes a run of `ps`. A read that failed is tried again. */
+let own: ReturnType<typeof identify> | undefined
+let ownReads = 0
+
+/**
+ * This process, read once: off Linux it takes a run of `ps`. A read that failed is tried again, up
+ * to {@link MAX_IDENTITY_READS} in all, since a resolve asks for each candidate port.
+ */
 function ownIdentity(): ReturnType<typeof identify> {
-  if (own?.startedAt === undefined) own = identify(process.pid)
+  if (own === undefined || (own.startedAt === undefined && ownReads < MAX_IDENTITY_READS)) {
+    own = identify(process.pid)
+    ownReads += 1
+  }
   return own
 }
 
