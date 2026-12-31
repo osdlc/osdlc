@@ -338,7 +338,6 @@ usePaneCommands(controller)
 //
 // A navigation closes the drawer: what the user picked in it is now on the
 // page. By path only, because a filter in a drawer may write to the query.
-const narrow = useNarrowWindow()
 watch(
   () => route.path,
   () => closePaneDrawer(),
@@ -363,9 +362,21 @@ const panelRegion = usePanelRegion(panelController, {
 })
 // A page's `hidePanels` claim hides all three regions. `heldHidden` keeps a
 // `hideScope`/`hideAux` claim that starts while a side region is maximized.
+//
+// A region nothing fills is hidden by CSS alone in a wide window. In a narrow
+// one it would still open, as a drawer with nothing in it, so there it is
+// hidden through the controller as well.
+const narrow = useNarrowWindow()
+const secondaryHidden = computed(
+  () => narrow.value && (!hasSecondary.value || Boolean(chromeOverride.value.hideBrowse)),
+)
+const auxHidden = computed(
+  () => Boolean(chromeOverride.value.hideAux) || (narrow.value && !hasAux.value),
+)
 const heldHidden = () => [
   ...(chromeOverride.value.hideScope ? ['scope'] : []),
-  ...(chromeOverride.value.hideAux ? ['aux'] : []),
+  ...(secondaryHidden.value ? ['secondary'] : []),
+  ...(auxHidden.value ? ['aux'] : []),
 ]
 const leftPanelRegion = usePanelRegion(controller, {
   location: 'left',
@@ -405,16 +416,26 @@ if (hasScope) {
   )
 }
 
-// A page's `hideAux` claim, the same way: the column and its width go.
-watch(
-  [controller, () => chromeOverride.value.hideAux],
-  ([ctl, hide]) => {
-    if (!ctl) return
-    if (hide) ctl.hide('aux')
-    else ctl.show('aux')
-  },
-  { immediate: true },
+// A page's `hideAux` claim, the same way: the column and its width go. So does
+// a region with nothing in it while the window is narrow. A region that fills up
+// while a side panel is maximized waits for the restore.
+const sideMaximized = computed(
+  () => leftPanelRegion.maximized.value || rightPanelRegion.maximized.value,
 )
+for (const [id, hidden] of [
+  ['secondary', secondaryHidden],
+  ['aux', auxHidden],
+] as const) {
+  watch(
+    [controller, hidden, sideMaximized],
+    ([ctl, hide, maximized]) => {
+      if (!ctl) return
+      if (hide) ctl.hide(id)
+      else if (!maximized) ctl.show(id)
+    },
+    { immediate: true },
+  )
+}
 
 // ── The collapsed-panel USER layer.
 //

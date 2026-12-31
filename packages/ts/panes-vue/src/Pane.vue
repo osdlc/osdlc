@@ -158,7 +158,11 @@ watch(drawer, async (open) => {
   const inside = !!bodyEl.value?.contains?.(document.activeElement)
   await nextTick()
   if (open) bodyEl.value?.focus?.({ preventScroll: true })
-  else if (inside && document.activeElement === document.body) {
+  // The browser may not have taken focus out of the now inert body yet.
+  else if (
+    inside &&
+    (document.activeElement === document.body || bodyEl.value?.contains(document.activeElement))
+  ) {
     rootEl.value
       ?.querySelector<HTMLElement>(':scope > .pane-indicator, :scope > .pane__expand')
       ?.focus({ preventScroll: true })
@@ -321,6 +325,7 @@ function onBodyLeave() {
           data-pane-expand
           :disabled="!collapsed"
           :aria-hidden="collapsed ? undefined : 'true'"
+          :aria-expanded="peeking"
           :aria-label="`Expand ${label}`"
           :title="`Expand ${label}`"
           @click.stop="onIndicatorExpand"

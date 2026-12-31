@@ -171,9 +171,14 @@ function appRoot(): Element | null {
   return el
 }
 
+/** Whether a node is in a menu or dialog teleported out of the app. */
+function isElsewhere(node: EventTarget | null): boolean {
+  return node instanceof Node && node !== document.body && !appRoot()?.contains(node)
+}
+
 function onWindowClick(event: MouseEvent) {
   const target = event.target as Node
-  if (rootRef.value?.contains(target) || !appRoot()?.contains(target)) return
+  if (rootRef.value?.contains(target) || isElsewhere(target)) return
   // After the click's own handlers: one of them may be the host's toggle for
   // this drawer, or for another, and then there is nothing left to close.
   const open = ctl.peeking.value
@@ -185,6 +190,8 @@ function onWindowClick(event: MouseEvent) {
 function onWindowKeydown(event: KeyboardEvent) {
   if (!drawerOpen.value || event.key !== 'Escape') return
   if (event.defaultPrevented || event.isComposing) return
+  // The key is for the dialog that holds focus, which may listen after this does.
+  if (isElsewhere(event.target)) return
   event.preventDefault()
   ctl.setPeeking(null)
 }
@@ -256,7 +263,14 @@ defineExpose({ controller: ctl })
 </script>
 
 <template>
-  <div ref="rootRef" class="pane-group" :class="{ 'pane-group--column': ctl.axis === 'column' }">
+  <div
+    ref="rootRef"
+    class="pane-group"
+    :class="{
+      'pane-group--column': ctl.axis === 'column',
+      'pane-group--drawer': drawerOpen,
+    }"
+  >
     <template v-for="(id, i) in ctl.order" :key="id">
       <!-- A hidden pane is withheld entirely: no <Pane>, no collapsed slot, no
            divider beside it — as if it were not in `order` at all (see
@@ -313,6 +327,11 @@ defineExpose({ controller: ctl })
   overflow: hidden;
   background: var(--pane-bg, #f9fafb);
   color: var(--pane-fg, #111827);
+}
+/* What a pane stacks inside itself, e.g. the strips of a nested group, stays
+   under the scrim too. */
+.pane-group--drawer > .pane:not(.pane--collapsed) {
+  isolation: isolate;
 }
 /* Under the folded strips, so one tap goes from one drawer to the next. */
 .pane-scrim {

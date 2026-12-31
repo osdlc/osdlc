@@ -186,6 +186,30 @@ describe('the component', () => {
     expect(press().defaultPrevented, 'a closed drawer leaves the key alone').toBe(false)
   })
 
+  test('Escape in a dialog teleported out of the drawer is for the dialog', async () => {
+    const { at, click, ctl, elsewhere } = await mount()
+    await click(at(STRIP))
+    let seen: boolean | null = null
+    const layer = (event: Event) => (seen = event.defaultPrevented)
+    window.addEventListener('keydown', layer)
+    elsewhere.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+    window.removeEventListener('keydown', layer)
+    expect(seen).toBe(false)
+    expect(ctl.peeking.value).toBe('list')
+  })
+
+  test('focus goes back to the strip from anything in the drawer', async () => {
+    const { at, click, ctl } = await mount()
+    await click(at(STRIP))
+    at('.row').focus()
+    ctl.setPeeking(null)
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(at(STRIP))
+  })
+
   test('a tap on the app around the group closes it, a tap in a teleported menu does not', async () => {
     const { at, click, ctl, elsewhere } = await mount()
     await click(at(STRIP))

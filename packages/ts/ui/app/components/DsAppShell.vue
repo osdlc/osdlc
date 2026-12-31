@@ -29,7 +29,11 @@ const viewport = useVisualViewport(() => true)
 <template>
   <div
     class="flex h-dvh w-screen flex-col overflow-hidden bg-(--ds-bg-base) pt-safe-0 pr-safe-0 pb-safe-0 pl-safe-0"
-    :style="viewport.lift > 0 ? { height: `calc(100dvh - ${viewport.lift}px)` } : undefined"
+    :style="
+      viewport.lift > 0
+        ? { height: `calc(100dvh - ${viewport.lift}px)`, paddingBottom: '0px' }
+        : undefined
+    "
   >
     <slot name="titlebar" />
     <div class="flex flex-1 overflow-hidden">
