@@ -61,6 +61,11 @@ const props = withDefaults(
      * `'none'` renders nothing and leaves it to the `indicator-menu` event.
      */
     indicatorMenu?: 'builtin' | 'none'
+    /**
+     * Drawer mode, for a narrow container: collapsible panes are drawn folded
+     * and open over the page. See {@link PaneGroupController.drawers}. Live.
+     */
+    drawers?: boolean
   }>(),
   {
     axis: 'row',
@@ -69,6 +74,7 @@ const props = withDefaults(
     replaceBuiltInIndicators: false,
     indicatorDefault: null,
     indicatorMenu: 'builtin',
+    drawers: false,
   },
 )
 
@@ -98,6 +104,12 @@ const ctl = providePaneGroup(props.panes, {
     ? { indicatorPreference: props.indicatorPreference }
     : {}),
 })
+ctl.drawers.value = props.drawers
+watch(
+  () => props.drawers,
+  (on) => (ctl.drawers.value = on),
+)
+
 const rootRef = ref<HTMLElement | null>(null)
 let ro: ResizeObserver | null = null
 
@@ -144,8 +156,47 @@ function dividerRightOf(i: number): string | null {
   const b = ctl.order.slice(i + 1).find((id) => !ctl.state[id]!.hidden)
   if (!b) return null
   if (ctl.state[a]!.collapsed || ctl.state[b]!.collapsed) return null
+  if (ctl.isFolded(a) || ctl.isFolded(b)) return null
   return ctl.isResizable(a) || ctl.isResizable(b) ? b : null
 }
+
+// ── Closing a drawer. The scrim takes a tap on the page, so the tap does not
+// also reach what is under it. The two listeners cover the rest of the window.
+const drawerOpen = computed(() => ctl.drawers.value && ctl.peeking.value !== null)
+
+/** The child of <body> this group is in. A menu or dialog teleported out of a drawer is in another. */
+function appRoot(): Element | null {
+  let el: Element | null = rootRef.value
+  while (el?.parentElement && el.parentElement !== document.body) el = el.parentElement
+  return el
+}
+
+function onWindowClick(event: MouseEvent) {
+  const target = event.target as Node
+  if (rootRef.value?.contains(target) || !appRoot()?.contains(target)) return
+  // After the click's own handlers: one of them may be the host's toggle for
+  // this drawer, or for another, and then there is nothing left to close.
+  const open = ctl.peeking.value
+  setTimeout(() => {
+    if (ctl.peeking.value === open) ctl.setPeeking(null)
+  })
+}
+
+function onWindowKeydown(event: KeyboardEvent) {
+  if (!drawerOpen.value || event.key !== 'Escape') return
+  if (event.defaultPrevented || event.isComposing) return
+  event.preventDefault()
+  ctl.setPeeking(null)
+}
+
+function listen(on: boolean) {
+  if (typeof window === 'undefined') return
+  const verb = on ? 'addEventListener' : 'removeEventListener'
+  window[verb]('click', onWindowClick as EventListener, true)
+  window[verb]('keydown', onWindowKeydown as EventListener)
+}
+watch(drawerOpen, listen)
+onBeforeUnmount(() => listen(false))
 
 // ── Indicator override menu.
 const menu = ref<{ paneId: string; label: string; x: number; y: number } | null>(null)
@@ -234,6 +285,8 @@ defineExpose({ controller: ctl })
       <PaneDivider v-if="dividerRightOf(i)" :left="id" :right="dividerRightOf(i)!" />
     </template>
 
+    <div v-if="drawerOpen" class="pane-scrim" data-pane-scrim @click="ctl.setPeeking(null)" />
+
     <PaneIndicatorMenu
       v-if="menu"
       :pane-id="menu.paneId"
@@ -253,12 +306,20 @@ defineExpose({ controller: ctl })
 
 <style scoped>
 .pane-group {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--pane-bg, #f9fafb);
   color: var(--pane-fg, #111827);
+}
+/* Under the folded strips, so one tap goes from one drawer to the next. */
+.pane-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: var(--pane-scrim-z, 69);
+  background: var(--pane-scrim, rgba(0, 0, 0, 0.24));
 }
 .pane-group--column {
   flex-direction: column;

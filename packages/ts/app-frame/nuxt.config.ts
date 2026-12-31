@@ -37,6 +37,8 @@ export default defineNuxtConfig({
     head: {
       // Desktop window; see the overscroll opt-in in the @osdlc/ui layer.
       htmlAttrs: { 'data-ds-overscroll': 'none' },
+      // `viewport-fit=cover` is what makes the safe-area insets non-zero. The chrome pads by them.
+      viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
       meta: [{ name: 'color-scheme', content: 'dark light' }],
       link: [
         {

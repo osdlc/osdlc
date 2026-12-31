@@ -11,6 +11,7 @@ import { useShellChrome, useShellRegions, useWindowActive } from '../composables
 import { useShellChromeOverride } from '../composables/useShellChromeOverride'
 import { PANEL_SIDE_PANES, usePanelCommands, usePanelRegion } from '../composables/usePanelRegion'
 import { PANEL_TAB_TARGET, useViewCommands, useViewDetachKey } from '../composables/useViewCommands'
+import { useNarrowWindow } from '../composables/useNarrowWindow'
 import { useWindowOverlayTitlebar } from '../composables/useWindowOverlayTitlebar'
 
 // Read ONCE, on purpose: which regions this host claims is a property of the
@@ -327,6 +328,21 @@ const chromeTint = useChromeTint()
 const paneGroupRef = ref<InstanceType<typeof PaneGroup> | null>(null)
 const controller = computed(() => paneGroupRef.value?.controller ?? null)
 usePaneCommands(controller)
+
+// ── A narrow window has no room for the side panes beside the page.
+//
+// Below `NARROW_WINDOW_WIDTH` the group is in drawer mode: every side pane is
+// drawn folded and opens over the page. The mode is the group's own, so the
+// panes' `collapsed` state and widths, which are what `usePanePersistence`
+// saves, stay as the user left them, and a wide window shows them again.
+//
+// A navigation closes the drawer: what the user picked in it is now on the
+// page. By path only, because a filter in a drawer may write to the query.
+const narrow = useNarrowWindow()
+watch(
+  () => route.path,
+  () => closePaneDrawer(),
+)
 
 // ── The panel regions. Three, one per `PanelLocation`.
 //
@@ -646,7 +662,12 @@ if (secondaryIndex !== -1) {
         :data-shell-chrome-aux-hidden="chromeOverride.hideAux ? '' : undefined"
         :data-shell-window-inactive="sourceList && !windowActive ? '' : undefined"
       >
-        <PaneGroup ref="paneGroupRef" :panes="panes" :indicator-preference="indicatorPreference">
+        <PaneGroup
+          ref="paneGroupRef"
+          :panes="panes"
+          :indicator-preference="indicatorPreference"
+          :drawers="narrow"
+        >
           <template v-if="hasScope" #scope>
             <slot name="scope" />
           </template>
@@ -828,7 +849,9 @@ if (secondaryIndex !== -1) {
 .surface-window {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   min-height: 0;
   background: var(--ds-bg-base);
   color: var(--ds-text-primary);

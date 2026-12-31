@@ -16,11 +16,21 @@
  *
  * Consumes: `--ds-bg-base` token (design-system.md §2). No SurfaceTier —
  * this is structure, not a surface.
+ *
+ * It is as high as the visible part of the screen (`dvh`), and stops above the
+ * on-screen keyboard, which iOS lays over the page. Its regions keep clear of
+ * the safe areas; those insets are 0 unless the head sets `viewport-fit=cover`.
  */
+import { useVisualViewport } from '../composables/useVisualViewport'
+
+const viewport = useVisualViewport(() => true)
 </script>
 
 <template>
-  <div class="flex h-screen w-screen flex-col overflow-hidden bg-(--ds-bg-base)">
+  <div
+    class="flex h-dvh w-screen flex-col overflow-hidden bg-(--ds-bg-base) pt-safe-0 pr-safe-0 pb-safe-0 pl-safe-0"
+    :style="viewport.lift > 0 ? { height: `calc(100dvh - ${viewport.lift}px)` } : undefined"
+  >
     <slot name="titlebar" />
     <div class="flex flex-1 overflow-hidden">
       <slot name="sidebar" />
