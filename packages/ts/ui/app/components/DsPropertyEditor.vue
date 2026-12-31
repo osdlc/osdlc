@@ -1480,7 +1480,7 @@ button.ds-pe-head:hover {
 
 /* A finger cannot hover, and needs 44px. */
 @media (pointer: coarse) {
-  .ds-pe-row {
+  .ds-pe-row__grid {
     min-height: 44px;
   }
   .ds-pe-row__tools {
