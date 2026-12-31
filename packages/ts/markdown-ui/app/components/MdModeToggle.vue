@@ -41,7 +41,7 @@ function select(mode: MdMode) {
       v-for="mode in modes"
       :key="mode"
       type="button"
-      class="flex items-center gap-1 rounded-(--ds-radius-xs) px-1.5 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
+      class="touch-target flex items-center gap-1 rounded-(--ds-radius-xs) px-1.5 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
       :class="
         modelValue === mode
           ? 'bg-(--ds-accent)/12 text-(--ds-text-primary)'

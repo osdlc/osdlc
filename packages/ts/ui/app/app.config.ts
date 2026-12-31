@@ -67,7 +67,9 @@ const dropdownMenuHighlight = {
 const touchFloor = { slots: { base: 'pointer-coarse:min-h-9' } }
 const touchFloorButton = {
   slots: { base: 'pointer-coarse:min-h-9 touch-target' },
-  compoundVariants: [{ square: true, class: 'pointer-coarse:min-w-9' }],
+  compoundVariants: [
+    { square: true, class: 'pointer-coarse:min-w-9 pointer-coarse:justify-center' },
+  ],
 }
 
 // A plain object in plain JavaScript: no `defineAppConfig`, no type syntax.
