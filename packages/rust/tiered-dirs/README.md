@@ -237,7 +237,7 @@ Linux, macOS and Windows. The tests run on all three.
 iOS and iPadOS use the macOS Native folders, under both conventions. `~` is
 the app's own container there, and an app cannot write to `~/.local/share` or
 `~/.config` in it. So two apps of one vendor do not share a vendor or suite
-folder. The paths are tested on the other systems, not on a device.
+folder. The paths are tested on Linux and macOS, not on a device.
 
 Other Unix systems follow the Linux (XDG) rules. They are not tested. On a
 target with no home directory at all, such as `wasm32-unknown-unknown`, the OS defaults are
