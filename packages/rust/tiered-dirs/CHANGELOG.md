@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On iOS and iPadOS the folders are Apple's, in `Library`, as on macOS. They
+  were the XDG ones, such as `~/.local/share`, which an app there cannot write
+  to. `Convention::Xdg` means `Native` there.
+
 ## [0.3.11](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.10...tiered-dirs/v0.3.11) - 2026-12-25
 
 ### Other
