@@ -468,6 +468,24 @@ describe('package history: awkward names and clones', () => {
     expect(history(ax, { packageDir: 'p' }).units.map((u) => u.onDefault)).toEqual([true, false])
   })
 
+  test('a tag named like a branch of another remote is not taken for it', () => {
+    ax.commit('one', { 'p/a.txt': 'a\n' })
+    ax.git.rawChecked(['update-ref', 'refs/remotes/upstream/main', 'HEAD'])
+    ax.commit('two', { 'p/a.txt': 'b\n' })
+    ax.git.rawChecked(['tag', 'upstream/main'])
+    const { units } = history(ax, { packageDir: 'p', defaultBranch: 'upstream/main' })
+    expect(units.map((u) => u.onDefault)).toEqual([true, false])
+  })
+
+  test('a ref right under refs/remotes is not taken for the branch of its name', () => {
+    ax.commit('one', { 'p/a.txt': 'a\n' })
+    ax.git.rawChecked(['update-ref', 'refs/remotes/trunk', 'HEAD'])
+    ax.commit('two', { 'p/a.txt': 'b\n' })
+    ax.git.rawChecked(['branch', '--force', 'trunk', 'HEAD'])
+    const { units } = history(ax, { packageDir: 'p', defaultBranch: 'trunk' })
+    expect(units.map((u) => u.onDefault)).toEqual([true, true])
+  })
+
   test('a directory with the default branch\u2019s name does not confuse git', () => {
     ax.commit('seed (#1)', { 'main/a.txt': 'a\n' })
     expect(history(ax, { packageDir: 'main' }).units).toHaveLength(1)

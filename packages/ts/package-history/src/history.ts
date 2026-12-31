@@ -596,10 +596,10 @@ export function packageHistory(client: Git, opts: PackageHistoryOptions): Packag
   const refSha = commitOf(git, ref)
   const defaultRef = defaultBranchRef(git, opts.defaultBranch)
   const defaultSha =
-    // The full name first: a tag may be called `origin/main` too.
-    (defaultRef.startsWith('origin/')
-      ? git.resolveRef(`refs/remotes/${defaultRef}^{commit}`)
-      : null) ?? commitOf(git, defaultRef, 'default branch')
+    // The full name first: a tag may be called `origin/main` or `upstream/main` too. Not for a name
+    // with no remote in it, which is a branch even where `refs/remotes/<name>` exists.
+    (defaultRef.includes('/') ? git.resolveRef(`refs/remotes/${defaultRef}^{commit}`) : null) ??
+    commitOf(git, defaultRef, 'default branch')
   const inPackage = (path: string): string | null =>
     pkg === '' ? path : path.startsWith(`${pkg}/`) ? path.slice(pkg.length + 1) : null
 
@@ -832,6 +832,7 @@ function inferHomes(
     let { oldDir, newDir } = group
     let rels = group.members.map((m) => m.rel)
     for (;;) {
+      // `./` keeps git from reading a name that starts with `:` as a pattern.
       if (tracked(newDir) && git.lsTree(sha, { paths: [`./${oldDir}`] }).length === 0) {
         dirs.push({ path: oldDir, newDir })
         break
