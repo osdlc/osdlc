@@ -74,11 +74,14 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  // A finger may send no `mousedown`: not on plain text in Safari, and not after a long press.
+  window.addEventListener('pointerdown', onPointerDown, true)
   window.addEventListener('mousedown', onPointerDown, true)
   window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onPointerDown, true)
   window.removeEventListener('mousedown', onPointerDown, true)
   window.removeEventListener('keydown', onKeydown)
 })
