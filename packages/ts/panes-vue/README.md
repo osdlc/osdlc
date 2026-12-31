@@ -242,6 +242,30 @@ Give that pane a `collapsedWidth` — the app owns what the strip contains, so i
 owns how wide it must be. Clicking the slot only focuses the pane, so the
 package draws its own expand button (`data-pane-expand`) beside it.
 
+### Drawers in a narrow container
+
+Set the `drawers` prop when the container has no room for the side panes beside the page:
+
+```vue
+<PaneGroup :panes="panes" :drawers="windowIsNarrow" />
+```
+
+Every collapsible pane is then drawn folded, as its indicator strip or its `collapsed` slot. A click
+or tap on the strip lays the pane over its neighbours as a drawer, and the page behind it is dimmed.
+One drawer is open at a time. It closes on a tap outside, on Escape, on its own chevron, and when
+the host calls `controller.setPeeking(null)`, e.g. after a navigation. A tap in a menu or dialog
+teleported to `<body>` does not close it, and Escape does not when something inside has called
+`preventDefault()`. Hovering a `peek` strip opens nothing in this mode.
+
+The prop is live, and the mode changes nothing that a host saves. `state[id].collapsed` and the
+widths stay as the user left them, so the layout is back when the prop goes false. Read
+`controller.isFolded(id)` for how a pane is drawn. `controller.toggle(id)` opens and closes the
+drawer, while `collapse(id)` and `expand(id)` still set the user's own state. A pane that is alone
+in the group, because the host hid the rest to maximize it, is not folded.
+
+A drawer is as wide as the pane, less where the container is too small for that, so 44px of the page
+always stays free. `--pane-scrim` is the colour of the dimming and `--pane-scrim-z` (69) its layer.
+
 ### Theming
 
 Set the `--pane-*` variables anywhere above the group. Importing

@@ -33,7 +33,7 @@
  *     be relied on to offer the way back, and a collapsed pane with no visible
  *     way back reads as a broken one.
  */
-import { computed, onBeforeUnmount, onUnmounted, ref, useSlots, watch } from 'vue'
+import { computed, onBeforeUnmount, nextTick, onUnmounted, ref, useSlots, watch } from 'vue'
 import { DEFAULT_FIXED_WIDTH, usePaneGroup } from './usePaneGroup.ts'
 import PaneIndicator from './PaneIndicator.vue'
 
@@ -69,7 +69,9 @@ const collapsible = computed(() => !!cfg.value.collapsible)
  * Collapsed as rendered: a pane that is not `collapsible` renders open even
  * with the flag set (which still drops the dividers beside it).
  */
-const collapsed = computed(() => collapsible.value && st.value.collapsed)
+const collapsed = computed(() => ctl.isFolded(props.paneId))
+/** What the `collapsed` slot is given: folded as drawn, also when drawer mode did it. */
+const slotState = computed(() => ({ ...st.value, collapsed: collapsed.value }))
 /** Only reachable for a `keepMounted` pane: <PaneGroup> withholds any other hidden pane. */
 const hidden = computed(() => st.value.hidden)
 const showHeader = computed(() => collapsible.value && cfg.value.header !== false)
@@ -100,6 +102,8 @@ watch(
 // ── Peek. The pane stays at its indicator width in flow and the body is
 // absolutely positioned over the neighbour, so the group's geometry never moves.
 const peeking = computed(() => ctl.peeking.value === props.paneId)
+/** The overlay is a drawer: opened by a tap, and closed by <PaneGroup>. */
+const drawer = computed(() => peeking.value && ctl.drawers.value)
 let peekTimer: ReturnType<typeof setTimeout> | null = null
 
 // Watches the resolved slot rather than the two call sites, so a handover done
@@ -123,6 +127,7 @@ function clearPeekTimer() {
 }
 function openPeek() {
   clearPeekTimer()
+  if (ctl.drawers.value) return
   if (ctl.peeking.value === props.paneId) return
   ctl.setPeeking(props.paneId)
 }
@@ -134,6 +139,7 @@ function closePeek() {
 /** Leaving the strip does not close immediately — the pointer is on its way in. */
 function schedulePeekClose() {
   clearPeekTimer()
+  if (ctl.drawers.value) return
   peekTimer = setTimeout(closePeek, props.peekCloseDelay)
 }
 
@@ -143,6 +149,24 @@ onBeforeUnmount(() => reportPeek(false))
 onUnmounted(() => {
   if (animTimer) clearTimeout(animTimer)
   clearPeekTimer()
+})
+
+// ── Keyboard focus goes into a drawer with it, and back to its strip after it.
+const rootEl = ref<HTMLElement | null>(null)
+const bodyEl = ref<HTMLElement | null>(null)
+watch(drawer, async (open) => {
+  const inside = !!bodyEl.value?.contains?.(document.activeElement)
+  await nextTick()
+  if (open) bodyEl.value?.focus?.({ preventScroll: true })
+  // The browser may not have taken focus out of the now inert body yet.
+  else if (
+    inside &&
+    (document.activeElement === document.body || bodyEl.value?.contains(document.activeElement))
+  ) {
+    rootEl.value
+      ?.querySelector<HTMLElement>(':scope > .pane-indicator, :scope > .pane__expand')
+      ?.focus({ preventScroll: true })
+  }
 })
 
 /** The border on one edge of the pane, in px. The body is laid out inside it. */
@@ -206,7 +230,9 @@ const paneStyle = computed(() => {
  */
 const bodyStyle = computed(() => {
   if (peeking.value) {
-    const w = indicator.value.peekWidth ?? ctl.expandedWidthOf(props.paneId)
+    const w = drawer.value
+      ? ctl.drawerWidthOf(props.paneId)
+      : (indicator.value.peekWidth ?? ctl.expandedWidthOf(props.paneId))
     return column.value
       ? { height: `${w}px`, minHeight: `${w}px` }
       : { width: `${w}px`, minWidth: `${w}px` }
@@ -243,9 +269,13 @@ function onClick() {
   emit('focus')
 }
 function onIndicatorExpand() {
-  closePeek()
-  ctl.expand(props.paneId)
-  ctl.focus(props.paneId)
+  if (ctl.drawers.value) {
+    ctl.toggle(props.paneId)
+  } else {
+    closePeek()
+    ctl.expand(props.paneId)
+    ctl.focus(props.paneId)
+  }
   emit('toggle')
 }
 /** Entering the overlay cancels the pending close; leaving it closes at once. */
@@ -253,12 +283,14 @@ function onBodyEnter() {
   if (peeking.value) clearPeekTimer()
 }
 function onBodyLeave() {
-  if (peeking.value) closePeek()
+  // A finger that lifts also leaves. A drawer waits for a tap outside.
+  if (peeking.value && !ctl.drawers.value) closePeek()
 }
 </script>
 
 <template>
   <div
+    ref="rootEl"
     class="pane"
     :class="{
       'pane--collapsed': collapsed,
@@ -266,6 +298,7 @@ function onBodyLeave() {
       'pane--ringless': cfg.focusRing === false,
       'pane--dragging': ctl.isDragging.value,
       'pane--peeking': peeking,
+      'pane--drawer': drawer,
       'pane--end': side === 'end',
       'pane--column': column,
     }"
@@ -280,7 +313,7 @@ function onBodyLeave() {
     <template v-if="collapsible">
       <template v-if="hasCollapsedSlot">
         <div class="pane__collapsed" :inert="!collapsed || undefined" @click.stop="onClick">
-          <slot name="collapsed" :pane="st" :controller="ctl" :expand="onIndicatorExpand" />
+          <slot name="collapsed" :pane="slotState" :controller="ctl" :expand="onIndicatorExpand" />
         </div>
         <!-- The way back (part 3 of the header). Always rendered so it
              cross-fades with the collapsed chrome; `disabled` and `aria-hidden`
@@ -292,6 +325,7 @@ function onBodyLeave() {
           data-pane-expand
           :disabled="!collapsed"
           :aria-hidden="collapsed ? undefined : 'true'"
+          :aria-expanded="peeking"
           :aria-label="`Expand ${label}`"
           :title="`Expand ${label}`"
           @click.stop="onIndicatorExpand"
@@ -319,7 +353,11 @@ function onBodyLeave() {
          fade rather than vanish; `inert` keeps it out of tab order + a11y tree
          while it is hidden. -->
     <div
+      ref="bodyEl"
       class="pane__body"
+      :role="drawer ? 'dialog' : undefined"
+      :aria-label="drawer ? label : undefined"
+      :tabindex="drawer ? -1 : undefined"
       :style="bodyStyle"
       :inert="(collapsed && !peeking) || undefined"
       @pointerenter="onBodyEnter"
