@@ -749,7 +749,7 @@ const status = computed(() => (props.saving ? 'Saving…' : ''))
     <component
       :is="collapsible ? 'button' : 'div'"
       :type="collapsible ? 'button' : undefined"
-      class="ds-pe-head"
+      class="ds-pe-head touch-target"
       :aria-expanded="collapsible ? !folded : undefined"
       data-property-fold
       @click="collapsible ? (folded = !folded) : undefined"

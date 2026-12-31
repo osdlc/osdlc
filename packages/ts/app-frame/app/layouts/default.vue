@@ -606,7 +606,7 @@ if (secondaryIndex !== -1) {
           <NuxtLink
             to="/settings"
             :class="[
-              'flex items-center rounded-(--ds-radius-sm) text-sm text-(--ds-text-secondary) hover:bg-(--ds-bg-hover)',
+              'touch-target flex items-center rounded-(--ds-radius-sm) text-sm text-(--ds-text-secondary) hover:bg-(--ds-bg-hover)',
               sidebarCollapsed ? 'size-8 justify-center' : 'gap-2 px-2 py-1.5',
               isActive('/settings') ? 'bg-(--ds-bg-hover) text-(--ds-accent-text)' : '',
               focusRingCompact,
@@ -780,7 +780,7 @@ if (secondaryIndex !== -1) {
             <NuxtLink
               to="/settings"
               :class="[
-                'flex items-center rounded-(--ds-radius-xs) p-1 hover:bg-(--ds-bg-hover)',
+                'touch-target flex items-center rounded-(--ds-radius-xs) p-1 hover:bg-(--ds-bg-hover)',
                 isActive('/settings') ? 'shell-statusbar-settings--on' : '',
                 focusRingCompact,
               ]"

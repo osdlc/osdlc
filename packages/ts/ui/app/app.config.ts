@@ -59,10 +59,11 @@ const dropdownMenuHighlight = {
 }
 
 // Nuxt UI sizes these from padding, not `--ds-control-h-*`, so on touch (`pointer-coarse`) they
-// stay around 24-28px. `min-h-9` is 36px.
+// stay around 24-28px. `min-h-9` is 36px. On a button, `touch-target` (see `assets/css/main.css`) makes
+// the area that takes a tap 44px high.
 const touchFloor = { slots: { base: 'pointer-coarse:min-h-9' } }
 const touchFloorButton = {
-  slots: { base: 'pointer-coarse:min-h-9' },
+  slots: { base: 'pointer-coarse:min-h-9 touch-target' },
   compoundVariants: [{ square: true, class: 'pointer-coarse:min-w-9' }],
 }
 

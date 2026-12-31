@@ -97,7 +97,7 @@ onUnmounted(() => {
   <div ref="root" class="shell-layout" data-shell-layout-control>
     <button
       type="button"
-      class="shell-layout__button"
+      class="shell-layout__button touch-target"
       :class="{ 'shell-layout__button--on': open }"
       :aria-expanded="open"
       aria-haspopup="menu"
@@ -303,6 +303,12 @@ onUnmounted(() => {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .shell-layout__seg {
+    height: 44px;
+  }
 }
 
 .shell-layout__seg:hover {

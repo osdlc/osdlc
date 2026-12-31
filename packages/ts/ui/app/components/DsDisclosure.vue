@@ -103,7 +103,7 @@ function toggle() {
 <template>
   <section class="ds-disclosure">
     <div class="ds-disclosure__head">
-      <button type="button" class="ds-disclosure__row" :aria-expanded="open" @click="toggle">
+      <button type="button" class="ds-disclosure__row pointer-coarse:min-h-11" :aria-expanded="open" @click="toggle">
         <UIcon
           :name="open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
           class="size-3.5 shrink-0 text-(--ds-text-secondary)"

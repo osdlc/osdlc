@@ -53,7 +53,7 @@ const toneClasses = computed(() => {
   <button
     type="button"
     :disabled="disabled"
-    class="flex w-full items-center justify-between rounded-(--ds-radius-sm) text-left transition-colors disabled:pointer-events-none disabled:opacity-40"
+    class="flex w-full items-center justify-between rounded-(--ds-radius-sm) text-left transition-colors pointer-coarse:min-h-11 disabled:pointer-events-none disabled:opacity-40"
     :class="[sizeClasses, toneClasses, focusRingCompact]"
     @click="$emit('click', $event)"
   >

@@ -242,6 +242,10 @@ Give that pane a `collapsedWidth` — the app owns what the strip contains, so i
 owns how wide it must be. Clicking the slot only focuses the pane, so the
 package draws its own expand button (`data-pane-expand`) beside it.
 
+### Touch
+
+On a touch screen (`@media (pointer: coarse)`) the collapse button and the default collapsed strip are 44 px, so `--pane-expand-size` is 44 px there.
+
 ### Theming
 
 Set the `--pane-*` variables anywhere above the group. Importing

@@ -93,7 +93,7 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
       v-for="entry in entries"
       :key="entry.to"
       :to="entry.to"
-      class="shell-strip__tab"
+      class="shell-strip__tab touch-target"
       :class="{ 'shell-strip__tab--on': isOn(entry) }"
       :data-shell-experience="entry.moduleId"
       :data-shell-experience-active="isOn(entry) ? 'true' : 'false'"
@@ -186,6 +186,13 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
   max-width: 96px;
   margin-left: 5px;
   opacity: 1;
+}
+
+/* The strip scrolls sideways, so it clips what its tabs reach above and below. */
+@media (pointer: coarse) {
+  .shell-strip {
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

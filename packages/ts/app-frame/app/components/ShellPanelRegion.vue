@@ -75,7 +75,7 @@ function onTabKey(event: KeyboardEvent, index: number): void {
           :key="panel.id"
           type="button"
           role="tab"
-          class="panel-region__tab"
+          class="panel-region__tab touch-menu"
           :class="{ 'panel-region__tab--active': panel.id === activeId }"
           :aria-selected="panel.id === activeId"
           :aria-controls="bodyId(panel.id)"
@@ -230,6 +230,16 @@ function onTabKey(event: KeyboardEvent, index: number): void {
   background: transparent;
   color: var(--pane-header-fg, #6b7280);
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .panel-region__bar {
+    min-height: 44px;
+  }
+  .panel-region__action {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .panel-region__action:hover {

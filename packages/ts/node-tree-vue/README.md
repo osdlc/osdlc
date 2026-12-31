@@ -128,6 +128,10 @@ The tests in `tests/budget.test.ts` check two budgets:
 
 The test allows three times each budget, for slow CI machines.
 
+### Touch
+
+On a touch screen (`@media (pointer: coarse)`) every row is at least 44 px high, and a long press selects no text. WebKit on an iPad sends no `contextmenu` event for a long press. `@osdlc/app-frame` sends one; without it, your app must.
+
 ### Theming
 
 The components read `--ds-*` CSS variables. Each read has a built-in fallback, so the pane renders without a themed shell. To theme the pane, set the variables on an element above it. The variables are:

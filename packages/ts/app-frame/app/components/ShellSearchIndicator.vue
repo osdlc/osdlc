@@ -122,7 +122,7 @@ function onEnter(event: KeyboardEvent) {
   <div class="shell-search" data-shell-search>
     <button
       type="button"
-      class="shell-search__ghost"
+      class="shell-search__ghost touch-target"
       data-shell-search-trigger
       :title="
         shownHint ? `Search — hover to expand · ${shownHint} commands` : 'Search — hover to expand'

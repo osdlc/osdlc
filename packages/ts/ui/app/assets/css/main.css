@@ -53,6 +53,37 @@ html[data-d-overscroll='none'] body {
 }
 
 /*
+ * `touch-target` gives a control a touch area at least 44px high, and as wide as it is drawn, without
+ * changing how it looks. Not for an element with its own `::after`, or one that clips what overflows.
+ * `touch-menu` is for a row whose context menu opens on a long press: the browser's own answers to
+ * that press, a text selection and Safari's link preview, stay away.
+ */
+/* In the base layer, so that an element placed `absolute` or `fixed` stays so. */
+@layer base {
+  .touch-target {
+    position: relative;
+  }
+}
+@utility touch-target {
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 44px);
+      transform: translateY(-50%);
+    }
+  }
+}
+@utility touch-menu {
+  @media (pointer: coarse) {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/*
  * Touch screens only (`pointer: coarse`). iOS zooms in on a focused field under 16px and does not
  * zoom back out: max() raises the field's size and the redefined --text-xs/--text-sm make the
  * text-xs/text-sm utilities resolve to 16px.

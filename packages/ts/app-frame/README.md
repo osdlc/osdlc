@@ -71,6 +71,7 @@ Runnable versions of these snippets are in [`examples/`](./examples/). The test 
 - **Commands and keybindings.** A command has a `keybinding` and a `when` clause over context keys such as `activeModule == 'notes'`. The frame picks one command per key press. A command can have several chords, a person can change them in Settings, and `findChordConflicts` finds chords two commands claim. See [docs/guide/keybindings.md](./docs/guide/keybindings.md).
 - **Panes and panels.** A panel goes in the left, right or bottom region. The user can move it, resize it and detach it into its own window. See [docs/guide/panels.md](./docs/guide/panels.md).
 - **Settings, context menus and deep links.** A module declares each. The frame draws the settings page and the menus and routes the links.
+- **Touch.** Holding a finger still for half a second opens the context menu that a right-click does. Your `@contextmenu` handler needs no change, but it must call `preventDefault()`: that is how the frame knows the press is taken. Give the row the class `touch-menu`, from `@osdlc/ui`, so that Safari does not select its text. A press in a field or an editor stays the browser's.
 - **Chrome.** A title bar, document tabs, a status strip, notifications, a help page and a shortcut sheet.
 - **Capture.** `ShellCapture` is a dialog with `DsCaptureBar` from `@osdlc/ui`. A module supplies the component that reads the sentence. See [docs/guide/shell-capture.md](./docs/guide/shell-capture.md).
 
