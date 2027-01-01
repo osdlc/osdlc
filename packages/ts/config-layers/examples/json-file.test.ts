@@ -24,7 +24,7 @@ writeFileSync(file, before)
 // #region machine-json
 const machine = machineConfigFile({ tool: 'tooly', schema, vendorDirs, path: file })
 const seen = machine.read()
-const text = setPath(seen?.text ?? '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
+const text = setPath(seen?.text || '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
 machine.write(text, { etag: seen?.etag ?? null })
 // #endregion machine-json
 
