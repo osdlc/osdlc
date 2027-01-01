@@ -591,6 +591,21 @@ describe('a JSON file at a path of its own', () => {
   })
 })
 
+test('migrate leaves a file that is not UTF-8 as it is, and says why', () => {
+  const file = join(sb.root, 'old.json')
+  const bytes = Buffer.from('{"dirs": ["/caf\xe9"]}', 'latin1')
+  writeFileSync(file, bytes)
+  const machine = machineConfigFile({
+    tool: 'tooly',
+    schema: MachineSchema.extend({ version: z.number().optional() }),
+    vendorDirs: VENDOR_DIRS,
+    path: file,
+    migrations: defineMigrations([{ to: 2, moves: [['dirs', 'repos']] }]),
+  })
+  expect(() => machine.migrate()).toThrow('it is not UTF-8 text')
+  expect(readFileSync(file)).toEqual(bytes)
+})
+
 describe('check', () => {
   test("does not change the caller's object", () => {
     loadText('repos: [/one]\n')
