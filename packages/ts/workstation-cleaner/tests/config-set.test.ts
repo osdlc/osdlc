@@ -14,13 +14,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { main, type MainDeps } from '../src/cli.ts'
 import { FIXTURE, FIXTURE_PLUGIN, nodeModules } from './fixtures/packages.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
+  vi.unstubAllEnvs()
   while (cleanups.length > 0) cleanups.pop()!()
 })
 
@@ -92,6 +93,28 @@ describe('config set', () => {
     expect((await m.set('idleHours', '4')).code).toBe(0)
     expect(readFileSync(m.file, 'utf8')).toBe(old.replace('3', '4'))
     expect(readFileSync(`${m.file}.bak`, 'utf8')).toBe(old)
+  })
+
+  // Only `process.env` falls back on the OS account's home; the saved file is in the throwaway one.
+  test('with an empty or relative HOME, `~` is refused in targets only, as in a run', async () => {
+    const m = machine()
+    vi.stubEnv('XDG_CONFIG_HOME', join(m.home, '.config'))
+    vi.stubEnv('XDG_STATE_HOME', join(m.home, '.state'))
+    const file = join(m.home, 'mine.json')
+    for (const value of ['', 'rel']) {
+      vi.stubEnv('HOME', value)
+      vi.stubEnv('USERPROFILE', value)
+      const set = async (key: string) => {
+        const ctx = captureContext({ cwd: m.home, env: process.env as Record<string, string> })
+        const argv = ['config', 'set', key, '["~/x"]', '--config', file]
+        return { code: await main(argv, ctx, { packageRoots: [] }), err: ctx.io.err }
+      }
+      expect(await set('ignore')).toEqual({ code: 0, err: '' })
+      const refused = await set('targets')
+      expect(refused.code).toBe(1)
+      expect(refused.err).toContain('cannot expand `~` in a target')
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ignore: ['~/x'] })
+    }
   })
 
   test('targets takes several folders, and the list replaces the one set', async () => {
