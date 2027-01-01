@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
+### Added
+
+- 1b9760a: in a window narrower than 900 pixels, such as half of an iPad, the side panes fold and open over the page as drawers. They close on a tap outside, on Escape and after a navigation. When the window is wide again the panes are as the user left them. `useNarrowWindow` and `closePaneDrawer` let a page take part. The layout also keeps clear of the safe areas, and the layer sets `viewport-fit=cover`.
+- c9e2b72: a long press by finger or pen opens the context menu that a right-click opens, for every element with a `contextmenu` handler that calls `preventDefault()`. A press that moves opens none, and a press in a field or an editor stays the browser's. On a touch screen the frame's own controls take a tap over 44 pixels, and the focus button of a scope card always shows.
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/panes-vue@0.5.0
+  - @osdlc/ui@0.19.0
+  - @osdlc/node-tree-vue@0.4.2
+
 ## [0.13.1] - 2026-12-29
 
 ### Changed

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/osdlc/osdlc/compare/note-merge/v0.1.1...note-merge/v0.1.2) - 2026-12-31
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.1.1](https://github.com/osdlc/osdlc/compare/note-merge/v0.1.0...note-merge/v0.1.1) - 2026-12-28
 
 ### Other

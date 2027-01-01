@@ -18,8 +18,9 @@
 //!
 //! **Convention — which per-OS table the homes come from:**
 //! [`Convention::Native`] (the default) or [`Convention::Xdg`]. They differ on
-//! macOS only. CLI and developer tools use Xdg. GUI apps use Native. A caller
-//! picks one through [`ResolveOptions`]. See [`Convention`].
+//! macOS only. iOS has the macOS Native table under both. CLI and developer
+//! tools use Xdg. GUI apps use Native. A caller picks one through
+//! [`ResolveOptions`]. See [`Convention`].
 //!
 //! [`TieredDirs::scratch`] is on neither axis. See "`scratch` is not a
 //! home".
@@ -546,8 +547,10 @@ impl Home {
 /// | runtime | `~/Library/Application Support/run`  | `$XDG_RUNTIME_DIR`, else `<durable>/run`  |
 ///
 /// Linux uses the XDG table under both. Windows uses its Known Folders under
-/// both, so Xdg means Native there. A CLI or developer tool uses `Xdg`, where
-/// its users look for dotfiles. A GUI app uses `Native`.
+/// both, so Xdg means Native there. iOS and iPadOS use the Native (macOS)
+/// column under both, because an app there cannot write to the XDG folders. A
+/// CLI or developer tool uses `Xdg`, where its users look for dotfiles. A GUI
+/// app uses `Native`.
 ///
 /// [`EnvVars::convention`] picks one over the caller's choice, which is
 /// [`ResolveOptions::convention`].
@@ -559,7 +562,8 @@ pub enum Convention {
     /// The platform's own locations. The default.
     #[default]
     Native,
-    /// The XDG Base Directory rules, on macOS as on Linux.
+    /// The XDG Base Directory rules, on macOS as on Linux. The same as Native
+    /// on Windows and iOS.
     Xdg,
 }
 
@@ -689,7 +693,7 @@ impl BaseDirs {
     /// 3. The OS default for the convention. [`EnvVars::convention`] picks
     ///    it when set, else [`ResolveOptions::convention`].
     ///
-    /// | home    | Linux, and macOS under Xdg | macOS under Native | Windows |
+    /// | home    | Linux, and macOS under Xdg | macOS under Native, and iOS | Windows |
     /// |---------|----------------------------|--------------------|---------|
     /// | durable | `$XDG_DATA_HOME`, else `~/.local/share` | `~/Library/Application Support` | `%APPDATA%` |
     /// | config  | `$XDG_CONFIG_HOME`, else `~/.config` | `~/Library/Application Support` | `%APPDATA%` |
@@ -1038,15 +1042,11 @@ fn absolute_home(home: Option<PathBuf>) -> Option<PathBuf> {
     home.filter(|home| home.is_absolute())
 }
 
-/// The XDG table under the platform's home directory. With no home, only the
-/// `XDG_*` variables that hold absolute paths give directories.
+/// The XDG table under `home`. With no home, only the `XDG_*` variables that
+/// hold absolute paths give directories.
 #[cfg(not(windows))]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "this is the one place that resolves platform base directories"
-)]
-fn xdg_defaults(var: impl Fn(&str) -> Option<OsString>) -> OsDefaults {
-    if let Some(home) = home_dir() {
+fn xdg_defaults(home: Option<PathBuf>, var: impl Fn(&str) -> Option<OsString>) -> OsDefaults {
+    if let Some(home) = home {
         return BaseDirs::xdg(home, var).into();
     }
     let state = xdg_var(&var, "XDG_STATE_HOME");
@@ -1060,31 +1060,46 @@ fn xdg_defaults(var: impl Fn(&str) -> Option<OsString>) -> OsDefaults {
     }
 }
 
-/// macOS: Native is Apple's locations, with logs in `~/Library/Logs`, which
-/// `dirs` has no accessor for (problem 1 in the crate docs). Xdg is the XDG
-/// table.
-#[cfg(target_os = "macos")]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "this is the one place that resolves platform base directories"
-)]
+/// Every system but Windows: [`unix_defaults`] for this OS and its home.
+#[cfg(not(windows))]
 fn os_defaults(convention: Convention, var: impl Fn(&str) -> Option<OsString>) -> OsDefaults {
-    match convention {
-        Convention::Native => {
-            // `dirs` builds these from `HOME`, so they come from the checked
-            // home here, as `dirs` would build them.
-            let library = home_dir().map(|home| home.join("Library"));
-            let in_library = |name: &str| library.as_ref().map(|library| library.join(name));
-            OsDefaults {
-                durable: in_library("Application Support"),
-                config: in_library("Application Support"),
-                cache: in_library("Caches"),
-                state: in_library("Application Support"),
-                logs: in_library("Logs"),
-                runtime: None,
-            }
-        }
-        Convention::Xdg => xdg_defaults(var),
+    unix_defaults(std::env::consts::OS, home_dir(), convention, var)
+}
+
+/// The table for `os`, a [`std::env::consts::OS`] name. A parameter, not a
+/// `cfg`, so a test on any Unix host can ask for the iOS table.
+///
+/// - `macos`: Apple's locations under Native, the XDG table under Xdg.
+/// - `ios`, which is iPadOS too: Apple's locations under both. The home is the
+///   app's container, where an app cannot write to the XDG folders.
+/// - Linux and any other: the XDG table under both.
+#[cfg(not(windows))]
+fn unix_defaults(
+    os: &str,
+    home: Option<PathBuf>,
+    convention: Convention,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> OsDefaults {
+    match (os, convention) {
+        ("ios", _) | ("macos", Convention::Native) => apple_defaults(home),
+        _ => xdg_defaults(home, var),
+    }
+}
+
+/// Apple's locations under `home`, with logs in `~/Library/Logs`, which `dirs`
+/// has no accessor for (problem 1 in the crate docs). `dirs` builds the rest
+/// from `HOME` in the same way, so they come from the checked home here.
+#[cfg(not(windows))]
+fn apple_defaults(home: Option<PathBuf>) -> OsDefaults {
+    let library = home.map(|home| home.join("Library"));
+    let in_library = |name: &str| library.as_ref().map(|library| library.join(name));
+    OsDefaults {
+        durable: in_library("Application Support"),
+        config: in_library("Application Support"),
+        cache: in_library("Caches"),
+        state: in_library("Application Support"),
+        logs: in_library("Logs"),
+        runtime: None,
     }
 }
 
@@ -1111,12 +1126,6 @@ fn os_defaults(_convention: Convention, _var: impl Fn(&str) -> Option<OsString>)
         logs: dirs::data_dir().map(|data| data.join("logs")),
         runtime: None,
     }
-}
-
-/// Linux and other Unix systems: the XDG table under both conventions.
-#[cfg(not(any(windows, target_os = "macos")))]
-fn os_defaults(_convention: Convention, var: impl Fn(&str) -> Option<OsString>) -> OsDefaults {
-    xdg_defaults(var)
 }
 
 /// `<temp>/tiered-dirs-test-<pid>-<start nanos>` when this process is a test
@@ -2103,6 +2112,53 @@ mod tests {
         assert_eq!(base.get(Home::Runtime), support.join("run"));
     }
 
+    /// The table [`unix_defaults`] gives for `os` under `/h`, with XDG
+    /// variables set, so a table that reads them shows it.
+    #[cfg(not(windows))]
+    fn table_for(os: &str, convention: Convention) -> [Option<PathBuf>; 6] {
+        let table = unix_defaults(os, Some(PathBuf::from("/h")), convention, |name| {
+            name.starts_with("XDG_").then(|| OsString::from("/xdg"))
+        });
+        [
+            table.durable,
+            table.config,
+            table.cache,
+            table.state,
+            table.logs,
+            table.runtime,
+        ]
+    }
+
+    /// iOS cannot be a test host here, so this asks for its table by name.
+    #[cfg(not(windows))]
+    #[test]
+    fn ios_uses_apples_places_under_both_conventions() {
+        let support = Some(PathBuf::from("/h/Library/Application Support"));
+        let apple = [
+            support.clone(),
+            support.clone(),
+            Some(PathBuf::from("/h/Library/Caches")),
+            support,
+            Some(PathBuf::from("/h/Library/Logs")),
+            None, // `<durable>/run`
+        ];
+        for convention in Convention::ALL {
+            assert_eq!(table_for("ios", *convention), apple, "{convention:?}");
+        }
+        assert_eq!(table_for("macos", Convention::Native), apple);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn only_apple_systems_leave_the_xdg_table() {
+        let xdg = ["/xdg"; 6].map(|path| Some(PathBuf::from(path)));
+        assert_eq!(table_for("macos", Convention::Xdg), xdg);
+        for convention in Convention::ALL {
+            assert_eq!(table_for("linux", *convention), xdg, "{convention:?}");
+            assert_eq!(table_for("freebsd", *convention), xdg, "{convention:?}");
+        }
+    }
+
     /// `from_env_with` over a fixed map, under one convention.
     fn from_vars_in(convention: Convention, vars: &[(&str, &str)]) -> Result<BaseDirs, Error> {
         let opts = ResolveOptions::new().with_convention(convention);
@@ -2113,8 +2169,8 @@ mod tests {
         })
     }
 
-    /// Off Windows, Xdg is the XDG table under the home directory. On
-    /// Windows it is the Native table. On Linux the two are the same.
+    /// Xdg is the XDG table under the home directory. On Windows and iOS it is
+    /// the Native table. On Linux the two are the same.
     #[test]
     #[allow(
         clippy::disallowed_methods,
@@ -2125,7 +2181,7 @@ mod tests {
             return;
         };
         let xdg = from_vars_in(Convention::Xdg, &[]).unwrap();
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "ios")) {
             assert_eq!(xdg, native);
         } else {
             assert_eq!(xdg, BaseDirs::xdg(&home, |_| None));
