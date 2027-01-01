@@ -5,6 +5,8 @@
  * nothing runs; `skippedForExec` says what the gate decided.
  */
 
+import { join } from 'node:path'
+
 import { afterAll, describe, expect, test } from 'vitest'
 
 import type { Catalog } from '@osdlc/system-model/detect'
@@ -14,9 +16,10 @@ import { mergeCatalogs } from '../src/catalog.ts'
 import { createSession, type Session } from '../src/core/session.ts'
 import { withheldLabel } from '../src/vocabulary.ts'
 import { captureIo } from '@osdlc/cli-tool'
+import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { main } from '../src/cli.ts'
-import { fixtureRoot, removeRoot } from './support.ts'
+import { fixtureRoot, homeBeside, removeRoot } from './support.ts'
 
 const roots: string[] = []
 afterAll(async () => {
@@ -39,7 +42,11 @@ function withheld(catalog: Catalog): string[] {
   return catalog.reports.filter((r) => r.skippedForExec).map((r) => r.runner)
 }
 
-async function open(dir: string, home = dir, env: Record<string, string> = {}): Promise<Session> {
+async function open(
+  dir: string,
+  home = homeBeside(dir),
+  env: Record<string, string> = {},
+): Promise<Session> {
   return createSession({ dir, cwd: dir, env, home })
 }
 
@@ -58,6 +65,27 @@ describe('per-tool trust', () => {
       label: withheldLabel('untrusted'),
     })
     expect(session.settings().trustedTools).toEqual([])
+  })
+
+  test('a grant in the main checkout lets runners run in its worktree, until it is removed there', async () => {
+    const base = await root({})
+    const repo = makeGitFixture({ dir: join(base, 'main') })
+    repo.commit('first', MISE_AND_MOON)
+    const worktree = join(base, 'wt')
+    repo.git.worktreeAdd(worktree, { branch: 'other' })
+    const home = homeBeside(base)
+    const runnersWithheld = async () =>
+      withheld((await (await open(worktree, home)).catalog()).catalog).sort()
+
+    expect(await runnersWithheld()).toEqual(['mise', 'moon'])
+    await (await open(repo.dir, home)).grantTrust('mise')
+    expect(await runnersWithheld()).toEqual(['moon'])
+    expect(await (await open(worktree, home)).revokeTrust('mise')).toEqual({ changed: true })
+    expect(await runnersWithheld()).toEqual(['mise', 'moon'])
+    await (await open(repo.dir, home)).grantTrust()
+    expect(await runnersWithheld()).toEqual([])
+    expect(await (await open(worktree, home)).revokeTrust()).toEqual({ changed: true })
+    expect((await open(repo.dir, home)).gate.trusted).toBe(false)
   })
 
   test('a repository-wide grant lets every runner run', async () => {
@@ -178,7 +206,7 @@ describe('per-tool trust', () => {
     // The grant probes and stores mise, so the cached reads below have an entry to find.
     await (await open(dir)).catalog()
     for (const flags of [{ exclude: ['mise'] }, { only: ['moon'] }]) {
-      const session = await createSession({ dir, cwd: dir, env: {}, home: dir, flags })
+      const session = await createSession({ dir, cwd: dir, env: {}, home: homeBeside(dir), flags })
       const fresh = await session.catalog()
       expect(fresh.catalog.reports.map((r) => r.runner)).not.toContain('mise')
       expect(withheld(fresh.catalog)).toEqual(['moon'])
@@ -214,7 +242,7 @@ describe('per-tool trust', () => {
     const dir = await root(MISE_AND_MOON)
     const way = async (argv: string[]) => {
       const io = captureIo()
-      const code = await main(argv, {}, dir, io)
+      const code = await main(argv, {}, homeBeside(dir), io)
       return { code, out: io.out, err: io.err }
     }
     expect((await way(['trust', '--scope', 'mise', '-C', dir])).code).toBe(0)

@@ -4,6 +4,13 @@ All notable changes to this package are recorded here. The format follows Keep a
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.6](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.5...command-seam/v0.16.6) - 2026-12-29
+
+### Added
+
+- *(command-seam)* run a command as a future, stopped when it is dropped
+
+### Other
+
+- Merge main, with the command-seam additions under Unreleased
+
 ### Added
 
 - `run_in_background` and `run_in_background_observed`: a run as a future, for

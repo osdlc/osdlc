@@ -21,6 +21,9 @@
 //! from the one stat the walk makes. [`stat`] has the time helpers, including Node's
 //! `statSync()` millisecond floats for native callers.
 //!
+//! A walk lists files. [`empty_dirs`] lists the folders that hold nothing, which
+//! a walk of files leaves no trace of.
+//!
 //! # Order
 //!
 //! Depth first, and by name within each folder as a `String` (byte order).
@@ -39,5 +42,5 @@ pub use stat::{created_ms, modified_ms, modified_ns, ms_since_epoch, mtime_ms};
 pub use vfs_seam;
 pub use walk::{
     Candidate, Entry, Errors, Filter, Symlinks, Target, WalkError, WalkOptions, WalkOutcome,
-    link_target, walk, walk_subtree,
+    empty_dirs, link_target, walk, walk_subtree,
 };

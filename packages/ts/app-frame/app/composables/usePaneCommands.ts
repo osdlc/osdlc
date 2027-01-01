@@ -48,6 +48,19 @@ export function useActivePaneController() {
   return activeController
 }
 
+/**
+ * Close the side pane that is open as a drawer, if one is. The layout opens side
+ * panes as drawers in a narrow window (`useNarrowWindow`) and closes them after
+ * a navigation. Call this where the user picks something in a side pane and no
+ * navigation follows, e.g. the note that is already open.
+ *
+ * @experimental
+ */
+export function closePaneDrawer(): void {
+  const controller = activeController.value
+  if (controller?.drawers?.value) controller.setPeeking(null)
+}
+
 interface PaneCommandSpec {
   id: string
   title: string

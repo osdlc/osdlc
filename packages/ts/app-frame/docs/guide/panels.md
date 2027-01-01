@@ -125,3 +125,27 @@ after a close, and the bounded reopen stack.
 - [`shell:capture`](./shell-capture.md) — the extension point a module
   contributes its ⌘K capture surface into, and the contract the frame calls it
   through.
+
+## Narrow windows
+
+In a window narrower than 900 pixels (`NARROW_WINDOW_WIDTH`), such as half of an iPad, the side panes
+do not fit beside the page. The layout draws them folded, and each opens over the page as a drawer:
+Scope, Navigation, Details and the left and right panel regions. A drawer closes on a tap outside,
+on Escape and after a navigation to another path. The pane commands and the ◫ layout menu open and
+close it too.
+
+Nothing about it is saved. When the window is wide again, the panes are as the user left them.
+
+A page or side pane can take part in it:
+
+- `useNarrowWindow()` says whether the window is narrow now.
+- `closePaneDrawer()` closes the open drawer. Call it where the user picks something in a side pane
+  and no navigation follows, such as the note that is already open.
+- The `#scope-collapsed` slot gets `pane.collapsed` as the pane is drawn, so a mini-rail shows in a
+  narrow window as well.
+
+The title bar leaves out the context path at these widths.
+
+The layout is as high as the visible part of the screen, ends above an on-screen keyboard and keeps
+clear of the safe areas. The layer sets `viewport-fit=cover` for this. A host that sets its own
+`app.head.viewport` keeps that part.

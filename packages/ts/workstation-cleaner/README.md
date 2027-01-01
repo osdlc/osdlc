@@ -1754,8 +1754,8 @@ echo '{"targets": ["~/dev", "~/src"]}' | workstation-cleaner setup --answers -
   file with `--config` does not get past this.
 
 `setup` changes only the keys it asked about. It checks the whole config before
-it writes, keeps every other setting, the indent and the file's mode, and
-writes through a symlink. The text it replaced stays beside the config as
+it writes, keeps the rest of the file as you wrote it, spacing and file mode
+included, and writes through a symlink. The text it replaced stays beside the config as
 `config.json.bak`. A config it cannot read (exit 2), or one that something else
 changed while it ran (exit 1), is left as it is.
 

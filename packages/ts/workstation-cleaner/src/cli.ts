@@ -60,13 +60,7 @@ import {
   type Config,
   type HostDirs,
 } from './config.ts'
-import {
-  checkWritable,
-  openConfig,
-  writeConfig,
-  type ConfigChange,
-  type ConfigFile,
-} from './config-write.ts'
+import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-file.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,
@@ -1515,8 +1509,6 @@ function askAnswers(
       none: `Nothing left to ask; ${NAME} setup --all${configFlag(v.config)} asks again`,
     }
   }
-  // Before the first question, so nobody answers for a file that cannot be written.
-  checkWritable(file)
   const say = (line: string): void => ctx.io.stderr(block([line]))
   const answers = keys.flatMap((key) => {
     const current = open.includes(key) ? undefined : config[key]

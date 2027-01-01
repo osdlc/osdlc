@@ -489,13 +489,16 @@ function loadedText(cat: CatalogDocument): string {
 
 // ---------------------------------------------------------------- trust
 
+/** How far a grant reaches, for the questions below. */
+const TRUST_REACH =
+  'This covers every git worktree of the repository too, whichever branch is in it.'
+
 /** What the person is asked before a grant is sent. */
-const TRUST_QUESTION =
-  'Trust this repository? Its runners will be read by running them, now and on every later visit, until you untrust it.'
+const TRUST_QUESTION = `Trust this repository? Its runners will be read by running them, now and on every later visit, until you untrust it. ${TRUST_REACH}`
 
 /** What the person is asked before one tool's grant is sent. */
 export function toolTrustQuestion(tool: string): string {
-  return `Trust ${tool} in this repository? Runners that run it will be read by running it, now and on every later visit, until you untrust it.`
+  return `Trust ${tool} in this repository? Runners that run it will be read by running it, now and on every later visit, until you untrust it. ${TRUST_REACH}`
 }
 
 /**
