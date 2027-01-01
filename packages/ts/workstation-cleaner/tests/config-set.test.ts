@@ -84,6 +84,16 @@ describe('config set', () => {
     })
   })
 
+  test('the rest of the file stays as it was written, and the old text is kept', async () => {
+    const m = machine()
+    const old = '{\n    "ignore":  ["~/keep"],\n    "idleHours": 3\n}\n'
+    mkdirSync(dirname(m.file), { recursive: true })
+    writeFileSync(m.file, old)
+    expect((await m.set('idleHours', '4')).code).toBe(0)
+    expect(readFileSync(m.file, 'utf8')).toBe(old.replace('3', '4'))
+    expect(readFileSync(`${m.file}.bak`, 'utf8')).toBe(old)
+  })
+
   test('targets takes several folders, and the list replaces the one set', async () => {
     const m = machine({ targets: ['~/old'] })
     mkdirSync(join(m.home, 'src'))
@@ -121,9 +131,9 @@ describe('config set', () => {
     [
       'plugins.cargo.idelHours',
       '1',
-      'plugins.cargo.idelHours is not a setting; did you mean: idleHours?',
+      'plugins.cargo.idelHours is not a setting; did you mean: plugins.cargo.idleHours?',
     ],
-    ['plugins.go.vars', '{}', 'plugins.go.vars is not a setting; '],
+    ['plugins.go.vars', '{}', 'plugins.go.vars is not a setting; did you mean: plugins.go.'],
     ['plugins.cargo.package', 'evil', 'decides which code runs'],
     ['plugins.new.package', 'evil', 'decides which code runs'],
     ['idleHours', '-1', 'idleHours: '],
@@ -255,12 +265,25 @@ describe('a plugin loaded from a package', () => {
     expect(r.code).toBe(2)
     expect(r.err).toContain('only plugins.fixture.enabled can be changed')
     expect(r.err).toContain(`plugins.fixture.package: ${FIXTURE}`)
+    expect((await m.unset('plugins.fixture.keep')).code).toBe(2)
     expect((await m.set('plugins.fixture.enabled', 'off')).code).toBe(2)
     expect((await m.set('plugins.fixture.enabled', 'false')).code).toBe(0)
     expect(m.saved()).toEqual({ plugins: { fixture: { package: FIXTURE, enabled: false } } })
     expect((await m.set('plugins.fixture.enabled', 'true')).code).toBe(0)
     expect((await m.unset('plugins.fixture.enabled')).code).toBe(0)
   })
+})
+
+test('a descriptor that cannot be used can only be switched off and on', async () => {
+  const m = machine()
+  const folder = join(dirname(m.file), 'descriptors')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'broken.yaml'), 'nope: 1\n')
+  const r = await m.set('plugins.broken.idleHours', '3')
+  expect(r.code).toBe(2)
+  expect(r.err).toContain('only plugins.broken.enabled can be changed')
+  expect((await m.set('plugins.broken.enabled', 'false')).code).toBe(0)
+  expect(m.saved()).toEqual({ plugins: { broken: { enabled: false } } })
 })
 
 test('--help answers for each', async () => {

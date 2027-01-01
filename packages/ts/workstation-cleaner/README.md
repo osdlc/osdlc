@@ -1928,7 +1928,8 @@ workstation-cleaner config unset plugins.cargo.idleHours
   it: edit the file. To change a setting such a plugin defines, they load its
   package, as `config` does, and to switch it on too, since a run then checks
   its whole entry. Switching it off does not, so one that breaks can always be
-  switched off.
+  switched off. An entry with a dot in its name is changed in the file, since
+  the key is split at each dot.
 - `config unset plugins.<name>` removes the whole entry, also one that names no
   plugin.
 - `config unset` exits 1 when the file does not have the setting.

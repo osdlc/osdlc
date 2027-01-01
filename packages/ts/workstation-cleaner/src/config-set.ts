@@ -6,7 +6,7 @@
  */
 
 import { ConfigUsageError } from '@osdlc/cli-tool/config-command'
-import { didYouMean } from '@osdlc/config-layers'
+import { closestMatches, getIn } from '@osdlc/config-layers'
 
 import { changedText, type ConfigChange, type ConfigFile } from './config-file.ts'
 import { ConfigSchema } from './config.ts'
@@ -23,13 +23,13 @@ export interface Install {
 
 const TOP_LEVEL = Object.keys(ConfigSchema.shape).filter((key) => key !== 'plugins')
 
-const quoted = (names: readonly string[]): string => names.join(', ')
-
 /** Refuses `typed`, naming the `known` name closest to it, or all of them; `prefix` is what stands before each. */
 function unknownName(typed: string, known: readonly string[], what: string, prefix = ''): never {
-  const close = didYouMean(typed, known)
+  // Matched without the prefix: the longer the name, the more typos would pass for it.
+  const close = closestMatches(typed, known)
+  const names = (close.length > 0 ? close : known).map((name) => prefix + name).join(', ')
   throw new ConfigUsageError(
-    `${prefix}${typed} is not ${what}; ${close ?? `have ${quoted(known)}`}`,
+    `${prefix}${typed} is not ${what}; ${close.length > 0 ? `did you mean: ${names}?` : `have ${names}`}`,
   )
 }
 
@@ -79,12 +79,10 @@ export function settingPath(key: string, { definitions, unusable }: Install): st
  *
  * @throws ConfigUsageError as {@link settingPath} does, and for an entry with a `package`
  */
-export function unsetPath(key: string, install: Install, raw: ConfigFile['raw']): string[] {
+export function removablePath(key: string, install: Install, raw: ConfigFile['raw']): string[] {
   const path = key.split('.')
   if (path.length !== 2 || path[0] !== 'plugins') return settingPath(key, install)
-  const { plugins } = ConfigSchema.parse(raw)
-  const entry = Object.hasOwn(plugins, path[1]!) ? plugins[path[1]!] : undefined
-  if (entry?.package !== undefined) {
+  if (getIn(raw, [...path, 'package']).found) {
     throw new ConfigUsageError(
       `${key} names a package, which decides which code runs, so it is removed only in the config file itself`,
     )

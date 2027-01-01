@@ -63,7 +63,7 @@ import {
   type HostDirs,
 } from './config.ts'
 import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-file.ts'
-import { checkChange, settingPath, unsetPath, type Install } from './config-set.ts'
+import { checkChange, removablePath, settingPath, type Install } from './config-set.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,
@@ -1581,6 +1581,10 @@ async function installFor(
   return { definitions: loaded.definitions, unusable: failed.map((f) => f.name) }
 }
 
+/** The home `~` stands for in the folders of the setting `key`, as a run reads them. */
+const settingHome = (key: string, ctx: CliContext) =>
+  key === 'targets' ? targetHome(ctx) : tildeHome(ctx)
+
 async function runConfigSet(
   argv: readonly string[],
   ctx: CliContext,
@@ -1602,7 +1606,7 @@ async function runConfigSet(
     const value = parseConfigValue(typed)
     const install = await installFor({ key, value }, name, run, ctx, deps)
     const change = { path: settingPath(key, install), value }
-    checkChange(file, change, install, { expand: targetHome(ctx) })
+    checkChange(file, change, install, { expand: settingHome(key, ctx) })
     const wrote = writeOrExplain(file, [change], install.definitions)
     ctx.io.stdout(
       block([
@@ -1634,11 +1638,11 @@ async function runConfigUnset(
     })
     writeWarnings(ctx, name, warnings)
     const install = await installFor({ key }, name, run, ctx, deps)
-    const change = { path: unsetPath(key, install, file.raw) }
+    const change = { path: removablePath(key, install, file.raw) }
     if (!getIn(file.raw, change.path).found) {
       throw new Error(`${key} is not set in ${file.path}`)
     }
-    checkChange(file, change, install, { expand: targetHome(ctx) })
+    checkChange(file, change, install, { expand: settingHome(key, ctx) })
     writeOrExplain(file, [change], install.definitions)
     ctx.io.stdout(block([`Removed ${key} from ${file.path}`]))
   } catch (err) {
