@@ -1,11 +1,12 @@
 //! Selecting part of a note the way an Obsidian link fragment does:
 //! `[[Note#Heading]]`, `[[Note#Parent#Child]]` and `[[Note#^block-id]]`.
 //!
-//! This reads the body as lines, not through the [`crate::DocTree`]
-//! projection, because the two answer different questions. The tree makes
-//! the first H1 the document title, while a link fragment treats every
-//! heading the same: `#Title` selects the H1 section like any other heading.
-//! The rules are Obsidian's:
+//! [`crate::BodyLink::heading`] and [`crate::BodyLink::block`] are the two halves
+//! of such a fragment: [`heading`] takes the first and [`block`] the second.
+//!
+//! This reads the body as lines, not as a document tree. A link fragment
+//! treats every heading the same: `#Title` selects the section of an H1 like
+//! any other heading. The rules are Obsidian's:
 //!
 //! - **A heading** is an ATX heading (`#` to `######`, then whitespace, then
 //!   text), up to three spaces in. A closing `#` run counts only after a
@@ -34,30 +35,29 @@
 //! functions give the selection's bytes in the body; the others give the text,
 //! which is the same bytes with each `\r\n` read as `\n`.
 //!
-//! The same rules back [`crate::DocTree::section_by_heading_path`],
-//! [`crate::DocTree::section_by_selector`] and
-//! [`crate::DocTree::block_range_by_id`]. The TypeScript package has these
-//! functions as `selectHeading`, `selectHeadingPath`, `selectBlock`,
-//! `selectFragment`, their `*Range` forms (UTF-16 offsets) and `atxHeading`.
+//! The `markdown-contract` crate re-exports this module, and its `DocTree` has
+//! the same selection as methods. In TypeScript these functions are in
+//! `@osdlc/markdown-contract`, as `selectHeading`, `selectHeadingPath`,
+//! `selectBlock`, `selectFragment`, their `*Range` forms (UTF-16 offsets) and
+//! `atxHeading`.
 //!
 //! ```
-//! use markdown_contract::{parse_document, select};
+//! use markdown_link::{body_links_spanned, select};
 //!
-//! let note = "---\ntitle: x\n---\n# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n";
-//! let tree = parse_document(note);
-//!
-//! let range = tree.section_by_heading_path(&["Guide", "Setup"]).unwrap();
-//! assert_eq!(&tree.body[range], "## Setup\n\nInstall it. ^install");
-//! assert_eq!(select::block(&tree.body, "install").as_deref(), Some("Install it."));
+//! let note = "# Guide\n\n## Setup\n\nInstall it. ^install\n\n## Use\n";
 //! assert_eq!(
-//!     tree.block_by_id("install").unwrap().range(),
-//!     tree.root.sections[0].blocks[0].range()
+//!     select::heading(note, "Guide#Setup").as_deref(),
+//!     Some("## Setup\n\nInstall it. ^install")
 //! );
+//!
+//! let link = &body_links_spanned("See [[Guide#^install]].")[0];
+//! let id = link.block.as_deref().unwrap();
+//! assert_eq!(select::block(note, id).as_deref(), Some("Install it."));
 //! ```
 
 use std::ops::Range;
 
-use markdown_link::code::{CodeRules, FenceLine, Fences};
+use crate::code::{CodeRules, FenceLine, Fences};
 
 /// One body line: its text (terminator and a trailing `\r` stripped) and
 /// where it starts.

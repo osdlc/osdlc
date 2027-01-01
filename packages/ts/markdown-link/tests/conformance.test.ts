@@ -20,9 +20,11 @@ import {
   bodyLinksSpanned,
   bodyLinksSpannedWith,
   codeRanges,
+  commentRanges,
   displayText,
   Fences,
   isVaultLinkUrl,
+  linkDefinitions,
   mdLinkTarget,
   parseInner,
   parseTypedRef,
@@ -49,7 +51,17 @@ const suite = JSON.parse(
 ) as Suite
 
 /** The sections this package runs. A missing or extra one fails the suite. */
-const SECTIONS = ['code', 'fences', 'inner', 'url', 'body', 'display', 'typed_ref']
+const SECTIONS = [
+  'code',
+  'comments',
+  'fences',
+  'inner',
+  'url',
+  'body',
+  'definitions',
+  'display',
+  'typed_ref',
+]
 
 /** The keys a case may have. */
 const CASE_KEYS = ['name', 'input', 'expect']
@@ -165,6 +177,19 @@ function run(section: string, input: unknown): unknown {
       ])
       return { commonmark, skill_export: skillExport, ranges }
     }
+    case 'comments': {
+      const source = text(fields(input, ['source']), 'source')
+      const spell = (rules: CodeRules): unknown[] =>
+        commentRanges(source, rules).map(({ start, end }) => ({
+          at: pointsBefore(source, start),
+          text: source.slice(start, end),
+        }))
+      return {
+        commonmark: spell('commonmark'),
+        skill_export: spell('skill-export'),
+        none: spell('none'),
+      }
+    }
     case 'fences': {
       const source = text(fields(input, ['source']), 'source')
       const commonmark = new Fences('commonmark')
@@ -202,6 +227,22 @@ function run(section: string, input: unknown): unknown {
     case 'body': {
       const i = fields(input, ['body'], ['options'])
       return body(text(i, 'body'), scanOptions(i))
+    }
+    case 'definitions': {
+      const i = fields(input, ['body'], ['options'])
+      const source = text(i, 'body')
+      return linkDefinitions(source, scanOptions(i)).map((found) => {
+        expect(source.slice(found.url.start, found.url.end)).toBe(found.raw)
+        const out: Record<string, unknown> = {
+          label: found.label,
+          raw: found.raw,
+          at: pointsBefore(source, found.start),
+          text: source.slice(found.start, found.end),
+          url_at: pointsBefore(source, found.url.start),
+        }
+        setUnlessNull(out, 'title', found.title)
+        return out
+      })
     }
     case 'display':
       return { display: displayText(text(fields(input, ['text']), 'text')) }

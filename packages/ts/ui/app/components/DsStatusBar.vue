@@ -17,7 +17,7 @@
 
 <template>
   <footer
-    class="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-(--ds-border) bg-(--ds-bg-elevated) px-3 text-xs text-(--ds-text-secondary)"
+    class="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-(--ds-border) bg-(--ds-bg-elevated) px-3 text-xs text-(--ds-text-secondary) pointer-coarse:h-11"
   >
     <div class="flex min-w-0 items-center gap-3">
       <slot name="start" />

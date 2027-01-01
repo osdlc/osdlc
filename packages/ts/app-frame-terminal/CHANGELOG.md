@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
+### Changed
+
+- aeb2eed: on a touch screen the tabs and buttons of the terminal panel are 44 pixels high, every tab shows its close button, and a long press on a tab opens its menu.
+- Updated dependencies:
+  - @osdlc/app-frame@0.14.0
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

@@ -144,4 +144,10 @@ function onTabClick(event: MouseEvent, fn: SubFunctionDecl) {
   height: 13px;
   flex: 0 0 auto;
 }
+
+@media (pointer: coarse) {
+  .shell-fns__tab {
+    min-height: 44px;
+  }
+}
 </style>

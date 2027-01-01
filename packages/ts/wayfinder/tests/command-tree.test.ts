@@ -13,7 +13,7 @@ import { captureIo } from '@osdlc/cli-tool'
 
 import { main } from '../src/cli.ts'
 import { documentZod, type DocumentKind } from '../src/schema.ts'
-import { fixtureRoot, removeRoot } from './support.ts'
+import { fixtureRoot, homeBeside, removeRoot } from './support.ts'
 
 // Each data command probes or reads the fixture repository.
 vi.setConfig({ testTimeout: 60_000 })
@@ -33,10 +33,10 @@ const FILES = {
   'package.json': JSON.stringify({ name: 'p', scripts: { build: 'echo b' } }),
 }
 
-/** A temporary repository that is also the home directory, so nothing real is read or written. */
+/** A temporary repository, with a home folder beside it, so nothing real is read or written. */
 async function way(argv: string[], dir: string, env: Record<string, string> = {}) {
   const io = captureIo()
-  const code = await main(['-C', dir, ...argv], env, dir, io)
+  const code = await main(['-C', dir, ...argv], env, homeBeside(dir), io)
   return { code, out: io.out, err: io.err }
 }
 

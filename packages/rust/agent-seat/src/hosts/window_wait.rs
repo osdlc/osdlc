@@ -524,7 +524,14 @@ mod tests {
     #[test]
     fn a_command_is_stopped_after_its_folder_has_gone() {
         let dir = WaitDir::make().expect("a folder");
-        started(&dir, "sleep 5");
+        let begun = dir.path().join("begun");
+        let quoted = shell_quote(&begun.to_string_lossy());
+        started(&dir, &format!("sh -c \"echo x > {quoted}; sleep 5\""));
+        // `pid` is there before the shell looks for it. A folder that goes in
+        // between keeps the command from starting, which is not this case.
+        while !begun.exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let shell = dir.number("pid").expect("the shell");
         let path = dir.path().to_path_buf();
         let clock = WaitClock {
