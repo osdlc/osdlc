@@ -120,13 +120,13 @@ own `env`, such as `PR_UPDATE_MACHINE_CONFIG`.
 
 | Member | Does |
 |---|---|
-| `path()` | the file's path. `<STEM>_MACHINE_CONFIG` (`TOOLY_MACHINE_CONFIG`), or the `env` option, overrides it |
+| `path()` | the file's path. `<STEM>_MACHINE_CONFIG` (`TOOLY_MACHINE_CONFIG`), or the `env` option, overrides it. The `path` option fixes it, whatever the variable says |
 | `load()` | the file parsed through `schema`, all defaults filled. Never throws |
 | `loadWithIssues()` | `{ value, issues }`: `load()`'s value plus one issue per thing it dropped |
 | `clearCache()` | drop the memoised value (tests) |
 | `check(raw)` | the load issues `raw` would have that the file on disk does not |
 | `read()` | `{ text, etag }` of the file, or `null` when there is none |
-| `write(text, { etag? })` | replace the file atomically, keep the old one as `<file>.bak` and return the new etag. Throws, writing nothing, if `text` is not a mapping or `check` finds a new issue. Given the `etag` that `read()` returned (or `null` for no file), the write is a compare-and-swap: a file changed since throws `WriteConflictError` from `@osdlc/etag-write` and is left as it is, `.bak` included, because the `.bak` is written from the replaced bytes only once the swap went through. When the path is a symlink, as a dotfile manager leaves it, the write and the `.bak` go to the file the link points to, and the link stays |
+| `write(text, { etag? })` | replace the file atomically, keep the old one as `<file>.bak` and return the new etag. Throws, writing nothing, if `text` is not a mapping or `check` finds a new issue. Given the `etag` that `read()` returned (or `null` for no file), the write is a compare-and-swap: a file changed since throws `WriteConflictError` from `@osdlc/etag-write` and is left as it is, `.bak` included, because the `.bak` is written from the replaced bytes only once the swap went through. If that fails, the error says that the file was saved. A file that is not UTF-8 is left as it is, with an error, when `text` holds the mark (`U+FFFD`) that `read()` gives for what it cannot read. When the path is a symlink, as a dotfile manager leaves it, the write and the `.bak` go to the file the link points to, and the link stays |
 | `migrate({ dryRun? })` | run the migrations on the file and return `{ path, from, to, applied, warnings, written, rewrite, text }`. Writes only when a step applied |
 | `currentVersion` | the last migration's `to`, or 1 |
 | `env` | the override variable's name |
@@ -140,7 +140,9 @@ a `code` and a `message`. The code is `unknown_key`, `invalid`, `unreadable`, `y
 `invalid` issue. An unknown key is found only when every object in the schema is
 `.strict()`; a plain `z.object` drops it silently, with no issue. The loader never prints issues. The tool decides how to show
 them. Options `app`, `env`, `fileName` and `dirs` change the directory under the tool's, the
-variable, the file name and how the directories are resolved (a test passes a rooted one).
+variable, the file name and how the directories are resolved (a test passes a rooted one). Option
+`path` names the file itself, for a tool that has its path already, such as from `--config <file>`.
+Those four then do not change where it is.
 
 Option `migrations` is an ordered `ConfigMigration[]` (`{ from, to, run(raw, warn) }`), usually
 built by `defineMigrations` (see [Migrations](#migrations)). The schema should declare an optional
@@ -162,6 +164,17 @@ A `config set` on the machine file reads, edits and writes back with the etag:
 const seen = machine.read()
 const text = setPath(seen?.text ?? '', ['repos'], ['~/dev'])
 machine.write(text, { etag: seen?.etag ?? null }) // WriteConflictError if it changed since
+```
+
+The same calls work on a JSON file. A new one starts from `'{}\n'`, since empty text is YAML:
+
+<!-- snippet: machine-json -->
+
+```ts
+const machine = machineConfigFile({ tool: 'tooly', schema, vendorDirs, path: file })
+const seen = machine.read()
+const text = setPath(seen?.text ?? '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
+machine.write(text, { etag: seen?.etag ?? null })
 ```
 
 The library ships no machine schema. `pathsSchema` and `substitutePathNames` (`paths.ts`) handle
@@ -524,7 +537,7 @@ The functions a `config` command is built from. None of them names a tool.
 | `meta.ts`, `vocabulary.ts`, `meta-kit.ts` | the meta structure, `defineConfigVocabulary`, and `checkConfigMeta`/`readConfigMeta`. Also the test helpers a tool's meta test calls (`consumerProblems`, `enforcementProblems`, `machineLayerKeys`, `applierAndReservedProblems`), each returning its problems |
 | `provenance.ts` | `resolveLayeredSteps`/`resolveLayeredValue`: resolve a setting through the env (steps only), local, project and default layers, and record which layer each part came from as `{layer, mode}` (`ValueLayer`, `StepProvenance`) |
 | `explain.ts` | `resolveKeyPath`, `splitKeyPath`, `describeShape`, `defaultOf`, `nestedFields`, `jsonSchemaOf`, `omitPath` over a schema shape |
-| `edit.ts` | `setPath`/`unsetPath`: dotted-path edits that keep every byte outside the edited value, built on `@osdlc/yaml-splice`. `reconcileYaml`: the edits that turn a file into a target document |
+| `edit.ts` | `setPath`/`unsetPath`: dotted-path edits that keep every byte outside the edited value, in YAML (built on `@osdlc/yaml-splice`) and in text that is a JSON object, which stays JSON. JSON with comments is not read. `reconcileYaml`: the edits that turn a file into a target document |
 | `scaffold.ts` | `scaffoldYaml`, `scaffoldLocalYaml`, `starterYaml`: an annotated file derived from the schema (the starter groups keys in the caller's category order). Option `version` writes a live `version: <n>` line under the header |
 | `reference.ts` | `renderReference`: a markdown reference page from the schema and its meta, grouped in the caller's category order |
 | `merge.ts` | `deepMergeConfig`: mappings merge per key, arrays and scalars replace. The exception is a top-level `schedules:` list, which merges by entry `name` |
@@ -582,6 +595,7 @@ is left out of the suite and listed in this table.
 | `!!binary aGk=` | reads as bytes, a `Buffer` | reads as the decoded string `hi` |
 | Dotted `paths:` resolution in a map | not provided | `resolve_paths_at` |
 | Invalid config | `ConfigInvalidError`, exit code 14 | `FileProblem` |
+| A new or nested key in a file that is a JSON object | `setPath` and `unsetPath` edit it, and it stays JSON | `set` and `remove` give `FileProblem::Malformed` |
 | Versioned files and migrations | `version`, `defineMigrations`, `migrateConfigRaw`, `migrate()` on both files | not provided |
 | Platforms | Linux and macOS | Linux, macOS and Windows |
 

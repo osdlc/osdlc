@@ -1,6 +1,6 @@
 [package]
 name = "markdown-contract"
-version = "0.11.0"
+version = "0.12.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Contracts for markdown documents: declare the frontmatter, headings, tables and lists a document must have, and get findings with line numbers. The Rust twin of @osdlc/markdown-contract."
@@ -29,7 +29,7 @@ native = []
 [dependencies]
 comrak = { workspace = true }
 globset = { workspace = true }
-# The fence lexer behind `select`: a heading inside fenced code is not one.
+# `select`, which this crate re-exports and `DocTree` selects with.
 markdown-link = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }

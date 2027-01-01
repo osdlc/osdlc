@@ -157,7 +157,7 @@ const hasMetaRow = computed(
       <div
         v-for="item in items"
         :key="item.id"
-        class="scope-card"
+        class="scope-card touch-menu"
         :class="{
           'scope-card--in-scope': inScope(item),
           'scope-card--focused': isFocused(item),
@@ -196,7 +196,7 @@ const hasMetaRow = computed(
               <button
                 v-if="focusable && mayFocus(item)"
                 type="button"
-                class="scope-card__focus"
+                class="scope-card__focus touch-target"
                 :aria-pressed="isFocused(item)"
                 :aria-label="`Focus ${item.label}`"
                 data-scope-focus
@@ -209,7 +209,7 @@ const hasMetaRow = computed(
               <button
                 v-if="toggleable"
                 type="button"
-                class="scope-card__toggle"
+                class="scope-card__toggle touch-target"
                 :aria-pressed="inScope(item)"
                 :aria-label="`${inScope(item) ? 'Remove' : 'Add'} ${item.label} ${inScope(item) ? 'from' : 'to'} scope`"
                 :disabled="!mayScope(item)"
@@ -395,6 +395,21 @@ const hasMetaRow = computed(
 .scope-card:hover .scope-card__focus,
 .scope-card__focus:focus-visible {
   visibility: visible;
+}
+@media (pointer: coarse) {
+  /* As high as the buttons' touch areas, so that they cover nothing below. */
+  .scope-card__name-row {
+    min-height: 44px;
+  }
+  .scope-card__focus,
+  .scope-card__toggle {
+    min-width: 32px;
+  }
+}
+@media (hover: none) {
+  .scope-card__focus {
+    visibility: visible;
+  }
 }
 .scope-card__focus:hover {
   background: var(--ds-bg-hover);

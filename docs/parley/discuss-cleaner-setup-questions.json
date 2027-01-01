@@ -13,7 +13,7 @@
       "id": "decided",
       "type": "prose",
       "title": "Decided",
-      "text": "On 2026-12-28 the owner answered the first question: \"Setup command, then config set\", with no plugin contract change yet.\n\nThe owner has not answered the other questions. The build follows their recommended answers, so they stay open below and can still change. Step 4 (suggested folders) waits for the cargo-targets branch (#1746)."
+      "text": "On 2026-12-28 the owner answered the first question: \"Setup command, then config set\", with no plugin contract change yet.\n\nThe owner has not answered the other questions. The build follows their recommended answers, so they stay open below and can still change. Step 4 (suggested folders) waits for the cargo-targets branch (#1746).\n\nOn 2027-01-01 the owner chose to put the editing of the config file in `@osdlc/config-layers` (#1803), in place of the separate writer that step 1 proposed. `setPath` and `unsetPath` now edit JSON too, and `machineConfigFile` does the write. workstation-cleaner keeps only its settings, its checks and its commands."
     },
     {
       "id": "short",
@@ -447,7 +447,7 @@
       "id": "write-steps",
       "type": "prose",
       "title": "Steps, in order",
-      "text": "1. **Refuse when only an old-name config exists,** as `clean` does. This matters: that refusal applies only while there is no new `config.json`. If `setup` created one, `clean` would go on without the old `ignore` list.\n2. **Read the file and its etag.** If it is not valid JSON, or has an unknown key or a wrong type, stop with exit 2 and leave it alone. An entry for a plugin that is not installed is kept, with a warning.\n3. **Change only the answered keys,** in the file as read, not in the version with defaults filled in.\n4. **Check the whole result** against the config and plugin schemas. One bad answer saves nothing. A target must also be an existing folder, given in full or from `~`: a relative one means a different folder in each place you run from. `setup` also refuses `/`, the home folder and personal folders such as `~/Documents`, typed or sent. `config set` allows them, as the file does today.\n5. **Write atomically with `writeCas`** from `@osdlc/etag-write`, already a dependency. If the user saved an edit meanwhile, the write is refused and their edit stays. The old text is kept as `config.json.bak`.\n\nTwo things I found by trying them:\n\n- **Formatting.** `setPath` from `@osdlc/config-layers` edits YAML, and failed on all three edits I tried on a JSON config. So the file is written again with its own indent. Values, unknown plugin entries and key order stay. Hand-made spacing does not. JSON has no comments to lose.\n- **Symlinks.** The atomic write replaces a symlink with a plain file. People who keep dotfiles in a repository would lose the link, so the writer must resolve it first and write the real file. The machine-file writer in `@osdlc/config-layers` already follows links and keeps a `.bak`, but for YAML. This one copies its rules.",
+      "text": "1. **Refuse when only an old-name config exists,** as `clean` does. This matters: that refusal applies only while there is no new `config.json`. If `setup` created one, `clean` would go on without the old `ignore` list.\n2. **Read the file and its etag.** If it is not valid JSON, or has an unknown key or a wrong type, stop with exit 2 and leave it alone. An entry for a plugin that is not installed is kept, with a warning.\n3. **Change only the answered keys,** in the file as read, not in the version with defaults filled in.\n4. **Check the whole result** against the config and plugin schemas. One bad answer saves nothing. A target must also be an existing folder, given in full or from `~`: a relative one means a different folder in each place you run from. `setup` also refuses `/`, the home folder and personal folders such as `~/Documents`, typed or sent. `config set` allows them, as the file does today.\n5. **Write with `machineConfigFile`** from `@osdlc/config-layers`, already a dependency. The write is atomic. If the user saved an edit meanwhile, the write is refused and their edit stays. The old text is kept as `config.json.bak`.\n\nTwo things I found by trying them, and what came of them:\n\n- **Formatting.** `setPath` from `@osdlc/config-layers` edited only YAML, and failed on all three edits I tried on a JSON config. So this page first proposed a writer that renders the whole file again. The owner chose to teach `setPath` JSON instead. It changes only the value named, so hand-made spacing stays too.\n- **Symlinks.** An atomic write replaces a symlink with a plain file. People who keep dotfiles in a repository would lose the link. `machineConfigFile` already follows links, and keeps the old text as `.bak`, for JSON as for YAML.",
       "source": [
         {
           "uri": "packages/ts/workstation-cleaner/src/cli.ts"
@@ -503,8 +503,8 @@
           "id": "p1",
           "cells": {
             "step": "1",
-            "what": "The config writer, used by nothing yet.",
-            "tests": "New file, existing file, bad JSON, unknown key, unknown plugin kept, indent and key order kept, symlink, file mode, `.bak`, edit made meanwhile."
+            "what": "JSON editing in `@osdlc/config-layers`, in place of a config writer here.",
+            "tests": "New file, existing file, each kind of edit to the exact text, indent, line ends and key order kept, what cannot be edited."
           }
         },
         {

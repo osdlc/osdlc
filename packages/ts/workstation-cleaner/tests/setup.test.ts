@@ -3,6 +3,7 @@
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -255,25 +256,6 @@ describe('setup on a terminal', () => {
       err: 'targets: Which folders hold your code?\nPlugins such as git, cargo and node look in these.\ntargets will be:\n  ~/dev\n  ~/src\n',
     })
     expect(m.saved()).toEqual({ idleHours: 3, targets: ['~/dev', '~/src'] })
-  })
-
-  test.each([
-    [
-      'holds a number a write would change',
-      '{"plugins": {"ghost": {"n": 1e400}}}',
-      'at plugins.ghost.n',
-    ],
-    ['is a link that leads nowhere', null, 'a link to a file that does not exist'],
-  ])('a config that %s is refused before the first question: exit 2', async (_what, text, said) => {
-    const m = machine(text ?? undefined)
-    if (text === null) {
-      mkdirSync(dirname(m.file), { recursive: true })
-      symlinkSync('gone.json', m.file)
-    }
-    const p = person('~/dev', '', true)
-    const r = await m.run(['setup'], p)
-    expect([r.code, p.asked]).toEqual([2, []])
-    expect(r.err).toContain(said)
   })
 
   test('--all with a `~` target and no home to stand for it fails before a folder is typed', async () => {
@@ -563,12 +545,14 @@ describe('what setup refuses', () => {
     expect(r.err).toContain('refusing to run as root')
   })
 
-  test('a config that leads nowhere through a link: exit 2', async () => {
+  test('a config that is a link to a file not made yet: the file is made, and the link stays', async () => {
     const m = machine()
     mkdirSync(dirname(m.file), { recursive: true })
-    symlinkSync('gone.json', m.file)
-    const r = await m.answer({ targets: ['~/dev'] })
-    expect(r.code).toBe(2)
-    expect(r.err).toContain('a link to a file that does not exist')
+    symlinkSync('dotfiles.json', m.file)
+    expect((await m.answer({ targets: ['~/dev'] })).code).toBe(0)
+    expect(lstatSync(m.file).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(join(dirname(m.file), 'dotfiles.json'), 'utf8'))).toEqual({
+      targets: ['~/dev'],
+    })
   })
 })

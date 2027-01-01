@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-29
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.0
+
 ## [0.12.0] - 2026-12-28
 
 ### Changed
