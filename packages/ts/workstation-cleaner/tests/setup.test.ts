@@ -614,6 +614,15 @@ describe('what status says of an unanswered question', () => {
     expect(await sweep(m, 'status', '~/dev')).toMatchObject({ code: 10, err: '' })
   })
 
+  test('with no home and a config named, it names setup with that config', async () => {
+    const m = machine()
+    const file = join(m.home, 'mine.json')
+    m.write(file, {})
+    delete m.env.HOME
+    const r = await sweep(m, 'status', '--config', file)
+    expect(r.err).toContain(line(m.home, ` --config ${file}`))
+  })
+
   test('with something to sweep: the same line, and exit 0', async () => {
     const m = machine()
     const found: Candidate = {
