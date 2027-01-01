@@ -5,6 +5,7 @@
  */
 
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +13,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -57,11 +59,13 @@ describe('what a write keeps', () => {
     const old =
       '{\n    "plugins": {\n        "ghost": { "size":  12345678901234567890 },\n        "cargo": { "idleHours": 48 }\n    },\n    "ignore": []\n}\n'
     const { file } = folder(old)
+    chmodSync(file, 0o600)
     change(file, targets('~/dev'), { path: ['plugins', 'cargo', 'idleHours'], value: 24 })
     expect(readFileSync(file, 'utf8')).toBe(
       old.replace('48', '24').replace('[]\n', '[],\n    "targets": [\n        "~/dev"\n    ]\n'),
     )
     expect(readFileSync(`${file}.bak`, 'utf8')).toBe(old)
+    expect([file, `${file}.bak`].map((f) => statSync(f).mode & 0o777)).toEqual([0o600, 0o600])
   })
 
   test('changes are made in order, and a key removed takes the parent it leaves empty', () => {
@@ -90,8 +94,18 @@ describe('what is not written', () => {
     const { file } = folder()
     const bytes = Buffer.from('{ "targets": ["/data/caf\xe9"] }', 'latin1')
     writeFileSync(file, bytes)
-    expect(() => change(file, { path: ['idleHours'], value: 4 })).toThrow('it is not UTF-8 text')
-    expect(readFileSync(file)).toEqual(bytes)
+    expect(() => openConfig(file)).toThrow(ConfigError)
+    expect(() => openConfig(file)).toThrow('it is not UTF-8 text')
+  })
+
+  test('a file that cannot be changed is refused when it is opened', () => {
+    const { dir, file } = folder('{ "ignore": [], "ignore": [] }')
+    expect(() => openConfig(file)).toThrow(ConfigError)
+    expect(() => openConfig(file)).toThrow('Map keys must be unique')
+    const link = join(dir, 'link.json')
+    symlinkSync('gone.json', link)
+    expect(() => openConfig(link)).toThrow(ConfigError)
+    expect(() => openConfig(link)).toThrow('a link to a file that does not exist')
   })
 
   test('a folder, or links that lead in a circle, in place of the file: a ConfigError naming it', () => {
@@ -120,13 +134,15 @@ describe('what is not written', () => {
   })
 
   test.each([
-    ['edited since it was read', '{}'],
-    ['made since there was none', undefined],
-  ])('a file %s is refused', (_what, text) => {
+    ['edited since it was read', '{}', '{ "idleHours": 9 }'],
+    ['removed since it was read', '{}', null],
+    ['made since there was none', undefined, '{ "idleHours": 9 }'],
+  ])('a file %s is refused', (_what, text, now) => {
     const { file } = folder(text)
     const open = openConfig(file)
-    writeFileSync(file, '{ "idleHours": 9 }')
+    if (now === null) rmSync(file)
+    else writeFileSync(file, now)
     expect(() => writeConfig(open, [targets('~/dev')], [])).toThrow(WriteConflictError)
-    expect(readFileSync(file, 'utf8')).toBe('{ "idleHours": 9 }')
+    expect(existsSync(file) ? readFileSync(file, 'utf8') : null).toBe(now)
   })
 })

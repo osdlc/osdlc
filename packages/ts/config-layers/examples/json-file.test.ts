@@ -18,13 +18,14 @@ const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'config-layers-json-
 const file = join(root, 'config.json')
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-const before = '{\n    "repos": ["~/dev"]\n}\n'
-writeFileSync(file, before)
+const old = '{\n    "repos": ["~/dev"]\n}\n'
+writeFileSync(file, old)
 
 // #region machine-json
 const machine = machineConfigFile({ tool: 'tooly', schema, vendorDirs, path: file })
 const seen = machine.read()
-const text = setPath(seen?.text || '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
+const before = seen?.text.trim() ? seen.text : '{}\n'
+const text = setPath(before, ['checkout', 'layout'], '{dev}/{repo}')
 machine.write(text, { etag: seen?.etag ?? null })
 // #endregion machine-json
 
@@ -32,5 +33,5 @@ test('the file keeps its own layout, and the edit can be taken back', () => {
   expect(readFileSync(file, 'utf8')).toBe(
     '{\n    "repos": ["~/dev"],\n    "checkout": {\n        "layout": "{dev}/{repo}"\n    }\n}\n',
   )
-  expect(unsetPath(text, ['checkout', 'layout'])).toBe(before)
+  expect(unsetPath(text, ['checkout', 'layout'])).toBe(old)
 })
