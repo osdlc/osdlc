@@ -3,7 +3,6 @@
 import {
   closeSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -545,14 +544,30 @@ describe('what setup refuses', () => {
     expect(r.err).toContain('refusing to run as root')
   })
 
-  test('a config that is a link to a file not made yet: the file is made, and the link stays', async () => {
+  test.each([
+    ['a link that leads nowhere', null, 'a link to a file that does not exist'],
+    ['not UTF-8', Buffer.from('{ "ignore": ["/caf\xe9"] }', 'latin1'), 'it is not UTF-8 text'],
+    ['of a key written twice', '{ "ignore": [], "ignore": [] }', 'Map keys must be unique'],
+  ])('a config that is %s: exit 2, for the questions too', async (_what, text, said) => {
     const m = machine()
     mkdirSync(dirname(m.file), { recursive: true })
-    symlinkSync('dotfiles.json', m.file)
-    expect((await m.answer({ targets: ['~/dev'] })).code).toBe(0)
-    expect(lstatSync(m.file).isSymbolicLink()).toBe(true)
-    expect(JSON.parse(readFileSync(join(dirname(m.file), 'dotfiles.json'), 'utf8'))).toEqual({
-      targets: ['~/dev'],
-    })
+    if (text === null) symlinkSync('gone.json', m.file)
+    else writeFileSync(m.file, text)
+    for (const r of [
+      await m.answer({ targets: ['~/dev'] }),
+      await m.run(['setup', '--format', 'json']),
+    ]) {
+      expect(r.code).toBe(2)
+      expect(r.err).toContain(said)
+    }
+  })
+
+  test('a link to the default config does not get past the one under the old name', async () => {
+    const m = machine()
+    m.write(join(m.home, '.config', 'host-cleaner', 'config.json'), {})
+    symlinkSync(m.file, join(m.home, 'link.json'))
+    const r = await m.answer({ targets: ['~/dev'] }, '--config', join(m.home, 'link.json'))
+    expect(r.code).toBe(2)
+    expect(existsSync(m.file)).toBe(false)
   })
 })

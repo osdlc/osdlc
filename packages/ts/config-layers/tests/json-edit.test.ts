@@ -159,6 +159,13 @@ test('a byte order mark stays, and the text after it is JSON', () => {
   expect(unsetPath('\uFEFF{"a": 1}', ['a'])).toBe('\uFEFF{}')
 })
 
+test('a migration edits JSON that starts with a byte order mark', () => {
+  expect(rewriteMigrated('\uFEFF{"dirs": ["/a"]}', { repos: ['/a'] })).toEqual({
+    text: '\uFEFF{"repos": ["/a"]}',
+    rewrite: 'edited',
+  })
+})
+
 test('JSON that cannot be edited into a migration target is rendered again as JSON', () => {
   // An empty key is one no edit can name.
   for (const mark of ['', '\uFEFF']) {
