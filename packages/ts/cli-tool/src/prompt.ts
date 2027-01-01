@@ -17,6 +17,11 @@ export function isYes(answer: string): boolean {
   return /^y(es)?$/i.test(answer.trim())
 }
 
+/** Only `n` or `no`, in any case, means no. */
+function isNo(answer: string): boolean {
+  return /^no?$/i.test(answer)
+}
+
 const PAUSE = new Int32Array(new SharedArrayBuffer(4))
 
 /**
@@ -371,17 +376,28 @@ function readAnswer(asking: Asking): string | null {
 }
 
 /**
- * Write `question` with a `[y/N]` or `[Y/n]` hint and read one line. An empty
- * answer, or end of input, takes `defaultYes`. Otherwise only `y`/`yes` is yes.
+ * Write `question` with a `[y/N]` or `[Y/n]` hint and read one line. `y` or
+ * `yes` is yes and `n` or `no` is no, in any case. An empty answer, or end of
+ * input, takes `defaultYes`.
+ *
+ * On a terminal, any other answer is asked again. Otherwise it is no,
+ * whatever `defaultYes` is, and nothing more is read. An echoed answer is
+ * printed on one line with terminal controls escaped or removed.
  *
  * @throws {@link NotInteractiveError} when `required` is set and nobody can answer.
  */
 export function askYesNo(question: string, opts: AskYesNoOptions = {}): boolean {
   const defaultYes = opts.defaultYes ?? false
   const asking = startAsking(opts)
-  asking.write(`${question} ${defaultYes ? '[Y/n]' : '[y/N]'} `)
-  const answer = readAnswer(asking)
-  return answer === null || answer === '' ? defaultYes : isYes(answer)
+  const line = `${question} ${defaultYes ? '[Y/n]' : '[y/N]'} `
+  asking.write(line)
+  for (;;) {
+    const answer = readAnswer(asking)
+    if (answer === null || answer === '') return defaultYes
+    if (isYes(answer)) return true
+    if (isNo(answer) || !asking.terminal) return false
+    asking.write(`'${safeLine(answer)}' is not yes or no. Type y or n.\n${line}`)
+  }
 }
 
 /**

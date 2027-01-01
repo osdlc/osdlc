@@ -13,7 +13,12 @@
  * `authChecksFor` to run the chosen backend's auth checks.
  */
 
-import { Git, type RemoteCoordinate } from '@osdlc/typed-git'
+import {
+  Git,
+  readRemote as readRemoteRepo,
+  type RemoteCoordinate,
+  type SshAliasResolver,
+} from '@osdlc/typed-git'
 
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { err, ok, type Result } from '@osdlc/result'
@@ -52,6 +57,33 @@ export function codeHostNameForRemote(
  */
 function forgejoHost(ref: RemoteCoordinate): string {
   return ref.port !== null ? `${ref.host}:${ref.port}` : ref.host
+}
+
+/**
+ * The GitHub adapter for the checkout at `cwd`, acting on the repository that
+ * `url`, its `origin` remote, names. An SSH config alias is read as the host
+ * behind it, and `ssh.github.com` as `github.com`. gh picks the repository
+ * from the clone, as without `repo`, when there is no remote, when it names no
+ * repository, or when typed-gh does not take the name or the host.
+ */
+function githubCodeHost(
+  cwd: string,
+  runner: CommandRunner,
+  url: string | null,
+  resolveAlias: SshAliasResolver | undefined,
+): GithubCodeHost {
+  // `readRemote` refuses a URL that could put part of a credential in the name.
+  const ref = url === null ? null : readRemote(url)
+  const at = url === null || ref === null ? null : readRemoteRepo(url.trim(), resolveAlias)
+  if (ref !== null && at !== null) {
+    const hostname = ref.port === null ? at.host : `${at.host}:${ref.port}`
+    try {
+      return new GithubCodeHost(cwd, { runner, repo: `${at.owner}/${at.repo}`, hostname })
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e
+    }
+  }
+  return new GithubCodeHost(cwd, { runner })
 }
 
 /**
@@ -126,7 +158,9 @@ export function badRemoteFailure(host: CodeHostName, remote: string, url: string
  *
  * Each runner is bound to one binary (`spawnRunner('git')`,
  * `spawnRunner('gh')`, ...), so there is one option per binary. `opts.git`
- * reads the `origin` remote. `opts.gh` becomes `GithubCodeHost`'s runner.
+ * reads the `origin` remote. `opts.gh` becomes `GithubCodeHost`'s runner, and
+ * the adapter acts on the repository `origin` names, whatever other remotes
+ * the clone has.
  * `opts.curl` becomes `ForgejoCodeHost`'s runner. It is optional, and a real
  * `curl` runner, found on an absolute `PATH` entry only, is used when it is
  * omitted. A test passes a fake to run without a subprocess.
@@ -140,10 +174,18 @@ export function selectCodeHost(
     override?: CodeHostName | null
     /** Env var the Forgejo token is read from; `FORGEJO_TOKEN` when omitted. */
     forgejoTokenEnv?: string
+    /**
+     * Looks up the host an SSH config alias in `origin` stands for, for the
+     * GitHub adapter. Defaults to typed-git's, which runs `ssh -G`, and only
+     * for an SSH remote that is not on github.com.
+     */
+    resolveAlias?: SshAliasResolver
   },
 ): Result<CodeHost, CodeHostFailure> {
   const { name, remoteUrl } = resolveCodeHost(cwd, opts.git, opts.override ?? null)
-  if (name === 'github') return ok(new GithubCodeHost(cwd, { runner: opts.gh }))
+  if (name === 'github') {
+    return ok(githubCodeHost(cwd, opts.gh, remoteUrl, opts.resolveAlias))
+  }
 
   if (remoteUrl === null) {
     return err({

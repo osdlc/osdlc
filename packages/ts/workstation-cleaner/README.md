@@ -1246,8 +1246,8 @@ your real home the plugin does not run, unless you name it with
   followed. A target with folders deeper than 8 refuses every candidate, since
   a checkout may sit there, and so does one that is missing or not a folder
   that can be read.
-- Not searched: folders whose names start with a dot, and folders a checkout's
-  git ignores. Every candidate carries an `unsearched-folders` note that says
+- Not searched: folders whose names start with a dot, unless one is itself a
+  checkout, and folders a checkout's git ignores. Every candidate carries an `unsearched-folders` note that says
   so. When a repository a target sits in is the home folder, or holds it, its
   own files are read, and what it does not track only in the targets.
 - A folder whose `.git` is broken (a pruned worktree's, an empty one) has no

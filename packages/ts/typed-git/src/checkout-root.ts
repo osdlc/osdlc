@@ -92,8 +92,10 @@ export interface CheckoutScan {
  * answers itself alone.
  *
  * Two limits keep a bad search root from turning into a walk of the whole
- * disk: children whose names start with a dot are skipped, and nothing
- * deeper than `maxDepth` is entered. The depth limit matters most, since a
+ * disk: a child whose name starts with a dot is not entered, and nothing
+ * deeper than `maxDepth` is. Such a child is still an answer when it is a
+ * checkout itself, such as a clone of an owner's `.github` repository. The
+ * depth limit matters most, since a
  * directory of ordinary files, such as a documents folder or a media
  * library, has no checkout to stop the walk. `warnAfter` is a third check,
  * and the only one a person sees: past that many directories the walk warns
@@ -142,13 +144,15 @@ export function scanForCheckouts(dir: string, opts: DiscoverCheckoutsOptions = {
       )
     }
     for (const entry of entries) {
-      if (entry.startsWith('.')) continue
       const candidate = resolve(at, entry)
-      if (!isDir(candidate)) continue
+      const hidden = entry.startsWith('.')
+      // A hidden child costs the one `.git` test, which a file fails too.
+      if (!hidden && !isDir(candidate)) continue
       if (existsSync(resolve(candidate, '.git'))) {
         checkouts.push(candidate)
         continue
       }
+      if (hidden) continue
       visit(candidate, depth + 1)
     }
   }

@@ -636,8 +636,10 @@ assert_eq!(scan.checkouts, [dir.path().join("org/app")]);
 assert_eq!(checkout_root(dir.path().join("org/app/src/main.rs")), Some(dir.path().join("org/app")));
 ```
 
-The walk stops at a checkout, skips dot directories, stops at `max_depth`
-(3 by default) and warns once on stderr past 10,000 directories.
+The walk stops at a checkout, stops at `max_depth` (3 by default) and warns
+once on stderr past 10,000 directories. It does not enter a directory whose
+name starts with a dot, but returns one that is itself a checkout, such as a
+clone of an owner's `.github` repository.
 
 `resolve_git_dirs(dir, &opts)` reads a checkout's git directory and common
 directory from files, as git's `setup.c` does: whether `.git` is a folder or

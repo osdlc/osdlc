@@ -247,7 +247,24 @@ function writeFailure(argv: string[], res: CommandResult): CodeHostFailure {
   return fromGhFailure(classifyGhFailure(new CommandFailed(argv, res, 'gh')))
 }
 
-/** The clone's repository: its REST path, and a `gh` that sends every call to its host. */
+/** Options for {@link GithubCodeHost}. */
+export interface GithubCodeHostOptions {
+  /** Runs `gh`. */
+  runner: CommandRunner
+  /**
+   * The repository every call acts on, as `owner/name`. Without it, each call
+   * acts on the one `gh repo view` names for the clone, which in a clone with
+   * a remote named `upstream` is that remote's, not `origin`'s.
+   */
+  repo?: string | undefined
+  /**
+   * The host `repo` is on: `github.com` or a GitHub Enterprise host, with an
+   * optional port. Without it, gh's default host. Only used with `repo`.
+   */
+  hostname?: string | undefined
+}
+
+/** The repository the comment calls act on: its REST path, and a `gh` that sends every call to its host. */
 interface Clone {
   gh: Gh
   path: string
@@ -258,18 +275,32 @@ export class GithubCodeHost implements CodeHost {
   // Queries return a `Result`, so they call `gh.try.*`. Mutations throw, so
   // they call the throwing `gh` methods.
   private readonly gh: Gh
-  /** What {@link clone} found, kept so only the first comment call looks it up. */
+  /** What {@link clone} found, or the repository given, so at most one comment call looks it up. */
   private found: Clone | undefined
 
+  /** Throws `RangeError` for a `repo` that is not `owner/name`, or a `hostname` that is not a bare host. */
   constructor(
     private readonly cwd: string,
-    private readonly opts: { runner: CommandRunner },
+    private readonly opts: GithubCodeHostOptions,
   ) {
-    this.gh = new Gh(cwd, { runner: opts.runner })
+    const { runner, repo, hostname } = opts
+    if (repo === undefined) {
+      this.gh = new Gh(cwd, { runner })
+      return
+    }
+    this.gh = new Gh(cwd, { runner, repo, hostname })
+    this.found = { gh: this.on(hostname), path: `repos/${this.gh.repo}` }
+  }
+
+  /** A `gh` whose every call, `raw` ones too, goes to `host`; gh's default host for none. */
+  private on(host: string | undefined): Gh {
+    if (host === undefined || host === '') return new Gh(this.cwd, { runner: this.opts.runner })
+    const env = { GH_HOST: host }
+    return new Gh(this.cwd, { runner: withDefaults(this.opts.runner, { env }) })
   }
 
   /**
-   * The clone's repository, for a `gh api` call through `raw`. gh would fill
+   * The repository given, else the clone's, for a `gh api` call through `raw`. gh would fill
    * `{owner}/{repo}` from the clone itself, but send the call to its default
    * host, the wrong one in a GitHub Enterprise clone.
    */
@@ -292,9 +323,7 @@ export class GithubCodeHost implements CodeHost {
         host: 'github',
       })
     }
-    const env = { GH_HOST: new URL(url).host }
-    const gh = new Gh(this.cwd, { runner: withDefaults(this.opts.runner, { env }) })
-    this.found = { gh, path: `repos/${nameWithOwner}` }
+    this.found = { gh: this.on(new URL(url).host), path: `repos/${nameWithOwner}` }
     return ok(this.found)
   }
 

@@ -47,6 +47,11 @@ created: 2026-11-05
   default throws `end-of-input` even when not required: there is nothing to
   return. An empty list, a choice listed twice, or a default that is not a
   choice throws a plain `Error` before anything is written.
+- **`askYesNo` asks again on a terminal only.** An answer that is not yes, no
+  or an empty line says to type y or n and asks again, so a slip at a `[Y/n]`
+  prompt is not taken as no. When the input is not a terminal, such an answer is
+  no and is read once. It does not throw as `askChoice` does: `askYesNo` is
+  stable, and a throw would break scripts that pipe an answer.
 - **Data is printed safe, the question as given.** Choices, a default and an
   answer echoed back have terminal controls removed and stay on one line: a
   line feed or tab shows as `\n` or `\t`, so a choice cannot add a fake

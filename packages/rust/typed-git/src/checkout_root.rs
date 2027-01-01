@@ -153,15 +153,17 @@ impl Walk<'_, '_> {
             }
         }
         for entry in entries.flatten() {
-            if entry.file_name().as_encoded_bytes().starts_with(b".") {
-                continue;
-            }
             let candidate = entry.path();
-            if !candidate.is_dir() {
+            let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+            // A hidden child costs the one `.git` test, which a file fails too.
+            if !hidden && !candidate.is_dir() {
                 continue;
             }
             if candidate.join(".git").exists() {
                 self.scan.checkouts.push(candidate);
+                continue;
+            }
+            if hidden {
                 continue;
             }
             self.visit(&candidate, depth + 1);
@@ -177,9 +179,10 @@ impl Walk<'_, '_> {
 /// `node_modules`, `vendor` and nested worktrees are then never entered. A
 /// search root that is a checkout answers itself alone.
 ///
-/// Children whose names start with a dot are skipped, and nothing deeper
-/// than the depth limit is entered, so a bad search root does not become a
-/// walk of the whole disk. Past the warning threshold the walk says so and
+/// A child whose name starts with a dot is not entered, and nothing deeper
+/// than the depth limit is, so a bad search root does not become a walk of
+/// the whole disk. Such a child is still an answer when it is a checkout
+/// itself, such as a clone of an owner's `.github` repository. Past the warning threshold the walk says so and
 /// keeps going, since the usual cause is a search root pointed at the wrong
 /// place.
 ///
@@ -265,12 +268,13 @@ mod tests {
     }
 
     #[test]
-    fn scan_stops_at_checkouts_skips_dots_and_counts_the_depth_limit() {
+    fn scan_stops_at_checkouts_enters_no_dot_folder_and_counts_the_depth_limit() {
         let dir = tree(&[
             "org/b/.git",
             "org/a/.git",
             "org/a/nested/.git",
             "solo/.git",
+            "org/.github/.git",
             ".hidden/x/.git",
             "w.git-file",
             "deep/1/2/3/.git",
@@ -285,9 +289,9 @@ mod tests {
         let root = dir.path();
         assert_eq!(
             scan.checkouts,
-            ["org/a", "org/b", "solo", "w"].map(|p| root.join(p))
+            ["org/.github", "org/a", "org/b", "solo", "w"].map(|p| root.join(p))
         );
-        // root, org, deep, deep/1; deep/1/2 is beyond depth 3.
+        // root, org, deep, deep/1; deep/1/2 is beyond depth 3, and .hidden is not entered.
         assert_eq!(scan.directories_scanned, 4);
         assert_eq!(scan.depth_limited, 1);
         assert_eq!(warnings.len(), 1);
