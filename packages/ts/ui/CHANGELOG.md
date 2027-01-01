@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-31
+
+### Added
+
+- c9e2b72: the `touch-target` and `touch-menu` classes. On a touch screen a button takes a tap over 44 pixels at its drawn size, menu rows, disclosure rows and the status bar are 44 pixels high, and every tab shows its close button. Nothing changes for a mouse.
+
+  Fixed: `DsContextMenu` closes on a tap outside it that sends no mouse event.
+
+### Changed
+
+- 1b9760a: `DsAppShell` is as high as the visible part of the screen, ends above the on-screen keyboard and pads by the safe areas. Escape in `DsContextMenu` is marked as handled, so it closes only the menu.
+
 ## [0.18.0] - 2026-12-28
 
 ### Added

@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-31
+
+### Changed
+
+- c9e2b72: on a touch screen every row is at least 44 pixels high, and a long press on one selects no text.
+
 ## [0.4.1] - 2026-12-23
 
 ### Changed

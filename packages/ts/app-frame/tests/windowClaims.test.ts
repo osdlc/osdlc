@@ -40,8 +40,18 @@ describe('window claims in the layout', () => {
 
   test('hideAux goes through the pane controller, as hideScope does', () => {
     expect(layout).toMatch(
-      /\[controller, \(\) => chromeOverride\.value\.hideAux\],[\s\S]*?ctl\.hide\('aux'\)[\s\S]*?ctl\.show\('aux'\)/,
+      /auxHidden = computed\(\s*\(\) => Boolean\(chromeOverride\.value\.hideAux\) \|\|/,
     )
+    expect(layout).toMatch(
+      /\['aux', auxHidden\],[\s\S]*?\[controller, hidden, sideMaximized\],[\s\S]*?ctl\.hide\(id\)[\s\S]*?ctl\.show\(id\)/,
+    )
+  })
+
+  test('a region with nothing in it is hidden the same way while the window is narrow', () => {
+    expect(layout).toMatch(
+      /secondaryHidden = computed\(\s*\(\) => narrow\.value && \(!hasSecondary\.value/,
+    )
+    expect(layout).toMatch(/\(narrow\.value && !hasAux\.value\)/)
   })
 
   test('hideAux also drops the main pane border at the window edge', () => {

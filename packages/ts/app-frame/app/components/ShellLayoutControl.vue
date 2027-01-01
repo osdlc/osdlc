@@ -19,6 +19,8 @@
  * to close) rather than hover-open, and no pin button. A hover-opened menu
  * closes on the way to any control inside it that is not perfectly contiguous.
  */
+import type { PaneGroupController } from '@osdlc/panes-vue'
+
 const paneController = useActivePaneController()
 const strip = useExperienceStrip()
 const appearance = useAppearance()
@@ -41,9 +43,14 @@ const panes = computed(() => {
       id,
       title: controller.configs[id]?.title ?? id,
       side: controller.configs[id]?.side ?? 'start',
-      collapsed: Boolean(controller.state[id]?.collapsed),
+      // As a narrow window draws it: a drawer is on while it is open.
+      collapsed: controller.isFolded(id) && !isOpenDrawer(controller, id),
     }))
 })
+
+function isOpenDrawer(controller: PaneGroupController, id: string) {
+  return controller.drawers.value && controller.peeking.value === id
+}
 
 function paneIcon(side: string) {
   return side === 'end' ? 'i-lucide-panel-right' : 'i-lucide-panel-left'
@@ -97,7 +104,7 @@ onUnmounted(() => {
   <div ref="root" class="shell-layout" data-shell-layout-control>
     <button
       type="button"
-      class="shell-layout__button"
+      class="shell-layout__button touch-target"
       :class="{ 'shell-layout__button--on': open }"
       :aria-expanded="open"
       aria-haspopup="menu"
@@ -342,5 +349,12 @@ onUnmounted(() => {
 
 .shell-layout__settings:hover {
   background: var(--ds-bg-control-hover);
+}
+
+@media (pointer: coarse) {
+  .shell-layout__seg,
+  .shell-layout__settings {
+    min-height: 44px;
+  }
 }
 </style>

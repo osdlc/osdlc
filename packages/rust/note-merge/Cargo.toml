@@ -1,6 +1,6 @@
 [package]
 name = "note-merge"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 description = "Three-way merge for two edits to one Markdown note: front matter by key, text by lines and then words. A clash comes back with both versions and the base, never a guess. Also a Git merge driver."

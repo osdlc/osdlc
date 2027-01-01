@@ -65,7 +65,7 @@ function onPointerLeave() {
     :disabled="!collapsed"
     :aria-hidden="collapsed ? undefined : 'true'"
     :aria-label="`Expand ${label}`"
-    aria-expanded="false"
+    :aria-expanded="peeking"
     :title="label"
     @click="emit('expand')"
     @contextmenu.prevent.stop="emit('menu', $event)"

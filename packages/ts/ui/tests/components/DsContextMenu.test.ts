@@ -127,4 +127,21 @@ describe('DsContextMenu', () => {
 
     mounted.unmount()
   })
+
+  test('a finger outside closes it with no mouse event, a finger on it does not', () => {
+    const closed: boolean[] = []
+    const mounted = mountComponent(DsContextMenu, {
+      modelValue: true,
+      x: 1,
+      y: 1,
+      groups: [{ items: [{ key: 'a', label: 'A' }] }],
+      'onUpdate:modelValue': (open: boolean) => closed.push(open),
+    })
+    const press = (el: Element) => el.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    press(document.body.querySelector('[role="menu"] button')!)
+    expect(closed).toEqual([])
+    press(document.body)
+    expect(closed).toEqual([false])
+    mounted.unmount()
+  })
 })

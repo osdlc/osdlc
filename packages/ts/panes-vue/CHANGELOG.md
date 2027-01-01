@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+### Added
+
+- 1b9760a: the `drawers` prop of `PaneGroup`, for a container too narrow to seat every pane. While it is set, each collapsible pane is drawn folded and opens over the page on a tap. The drawer closes on a tap outside and on Escape. The user's own collapsed state and the widths do not change. The controller has `drawers`, `isFolded(id)` and `drawerWidthOf(id)`.
+
+### Changed
+
+- c9e2b72: on a touch screen the collapse button, the expand button above a `collapsed` slot and the rows of the indicator menu are 44 pixels, so a finger can hit them.
+
 ## [0.4.1] - 2026-12-23
 
 ### Changed
