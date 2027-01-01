@@ -332,6 +332,33 @@ describe('the region over a column pane group', () => {
     expect(panelState(controller).width).toBe(260)
   })
 
+  test('in a narrow window the region is a drawer, and maximize takes it out of it', async () => {
+    const { region, controller, writes } = harness({
+      seed: { [PANEL_PANE]: { width: 300, collapsed: true } },
+    })
+    const c = controller.value
+    c.drawers.value = true
+    expect(region.visible.value).toBe(false)
+    region.reveal()
+    expect(region.visible.value).toBe(true)
+    expect(panelState(controller).collapsed, 'the saved choice stays').toBe(true)
+
+    region.toggleMaximize()
+    await nextTick()
+    expect(region.maximized.value).toBe(true)
+    expect(c.isFolded(PANEL_PANE)).toBe(false)
+    expect(c.peeking.value).toBeNull()
+    expect(panelState(controller).width).toBe(600)
+
+    region.toggle()
+    await nextTick()
+    expect(region.maximized.value).toBe(false)
+    expect(region.visible.value, 'toggle puts it away').toBe(false)
+    expect(panelState(controller).collapsed).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(writes).toEqual([])
+  })
+
   test('maximize follows the container, and is inert while the region is collapsed', async () => {
     const { region, controller } = harness()
     region.toggle()

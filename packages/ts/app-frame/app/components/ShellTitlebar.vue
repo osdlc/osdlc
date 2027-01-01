@@ -138,7 +138,7 @@ const windowTinted = computed(() => chromeTintReachesWindow(chromeTint.value))
     </slot>
 
     <slot name="path">
-      <ShellContextPath v-if="regions.path && path.length" />
+      <ShellContextPath v-if="regions.path && path.length" class="shell-titlebar__path" />
     </slot>
 
     <slot name="search">
@@ -259,6 +259,14 @@ const windowTinted = computed(() => chromeTintReachesWindow(chromeTint.value))
     var(--ds-vault-color) var(--ds-vault-wash-strength),
     var(--ds-bg-panel)
   );
+}
+
+/* A narrow window (`NARROW_WINDOW_WIDTH`) has room for the vault, search and the experiences, not for the
+   path as well. The leading region and the strip already name both its ends. */
+@media not all and (min-width: 900px) {
+  .shell-titlebar__path {
+    display: none;
+  }
 }
 
 .shell-titlebar__spacer {
