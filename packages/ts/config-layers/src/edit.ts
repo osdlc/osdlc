@@ -151,8 +151,9 @@ export function reconcileYaml(text: string, target: Record<string, unknown>): st
 
 /**
  * The text a migration writes: `text` edited into `target` by
- * {@link reconcileYaml}, or, when that fails, `target` rendered again, as JSON
- * when `text` is JSON and else as YAML, which drops the comments. Internal, not in the package index.
+ * {@link reconcileYaml}, or, when that fails, `target` rendered again. As
+ * YAML that drops the comments; as JSON, when `text` is JSON, its indent, line
+ * ends and byte order mark. Internal, not in the package index.
  */
 export function rewriteMigrated(
   text: string,

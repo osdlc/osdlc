@@ -3,7 +3,6 @@
 import {
   closeSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -237,7 +236,7 @@ function person(...typed: Array<string | boolean | number[] | (() => string | bo
     yesNo: (q) => z.boolean().parse(next(q)),
     keep: (q, items) => z.array(z.number()).parse(next(`${q} ${items.join(' ')}`)),
   }
-  return { asked, prompts, left: typed }
+  return { asked, prompts }
 }
 
 describe('setup on a terminal', () => {
@@ -258,6 +257,21 @@ describe('setup on a terminal', () => {
       err: 'targets: Which folders hold your code?\nPlugins such as git, cargo and node look in these.\ntargets will be:\n  ~/dev\n  ~/src\n',
     })
     expect(m.saved()).toEqual({ idleHours: 3, targets: ['~/dev', '~/src'] })
+  })
+
+  test.each([
+    ['is a link that leads nowhere', null, 'a link to a file that does not exist'],
+    ['has a key written twice', '{ "ignore": [], "ignore": [] }', 'Map keys must be unique'],
+    ['is not UTF-8', Buffer.from('{ "ignore": ["/caf\xe9"] }', 'latin1'), 'it is not UTF-8 text'],
+  ])('a config that %s is refused before the first question: exit 2', async (_what, text, said) => {
+    const m = machine()
+    mkdirSync(dirname(m.file), { recursive: true })
+    if (text === null) symlinkSync('gone.json', m.file)
+    else writeFileSync(m.file, text)
+    const p = person('~/dev', '', true)
+    const r = await m.run(['setup'], p)
+    expect([r.code, p.asked]).toEqual([2, []])
+    expect(r.err).toContain(said)
   })
 
   test('--all with a `~` target and no home to stand for it fails before a folder is typed', async () => {
@@ -359,9 +373,18 @@ describe('setup on a terminal', () => {
 
     test('a folder the config names twice is no reason to ask for a save', async () => {
       const m = machine({ targets: ['~/dev', '~/dev/'] })
-      const p = person([0, 1], '')
+      const p = person([0], '')
       expect((await m.run(['setup', '--all'], p)).out).toBe('Nothing saved\n')
-      expect(p.asked).toHaveLength(2)
+      expect(p.asked).toEqual([
+        'Set now. Untick a folder to remove it. ~/dev',
+        'Another folder (Enter for none):',
+      ])
+    })
+
+    test('a folder the config names twice goes when it is unticked', async () => {
+      const m = machine({ targets: ['~/dev', '~/dev/', '~/gone'] })
+      expect((await m.run(['setup', '--all'], person([1], '', true))).code).toBe(0)
+      expect(m.saved()).toEqual({ targets: ['~/gone'] })
     })
 
     test('a typed folder is added after the ones set', async () => {
@@ -395,16 +418,20 @@ describe('setup on a terminal', () => {
     })
   })
 
-  test('an edit saved while it asks: exit 1, and the edit stays', async () => {
+  test.each([
+    ['edited', { idleHours: 4 }],
+    ['removed', null],
+  ])('a config %s while it asks: exit 1, and it stays so', async (_what, now) => {
     const m = machine({ idleHours: 3 })
     const edit = () => {
-      m.write(m.file, { idleHours: 4 })
+      if (now === null) rmSync(m.file)
+      else m.write(m.file, now)
       return true
     }
     const r = await m.run(['setup'], person('~/dev', '', edit))
     expect(r.code).toBe(1)
     expect(r.err).toContain('changed while this ran, so nothing was saved; run it again')
-    expect(m.saved()).toEqual({ idleHours: 4 })
+    expect(m.saved()).toEqual(now)
   })
 
   test('--all with a flag that does not ask: exit 2', async () => {
@@ -547,15 +574,31 @@ describe('what setup refuses', () => {
     expect(r.err).toContain('refusing to run as root')
   })
 
-  test('a config that is a link to a file not made yet: the file is made, and the link stays', async () => {
+  test.each([
+    ['a link that leads nowhere', null, 'a link to a file that does not exist'],
+    ['not UTF-8', Buffer.from('{ "ignore": ["/caf\xe9"] }', 'latin1'), 'it is not UTF-8 text'],
+    ['of a key written twice', '{ "ignore": [], "ignore": [] }', 'Map keys must be unique'],
+  ])('a config that is %s: exit 2, for the questions too', async (_what, text, said) => {
     const m = machine()
     mkdirSync(dirname(m.file), { recursive: true })
-    symlinkSync('dotfiles.json', m.file)
-    expect((await m.answer({ targets: ['~/dev'] })).code).toBe(0)
-    expect(lstatSync(m.file).isSymbolicLink()).toBe(true)
-    expect(JSON.parse(readFileSync(join(dirname(m.file), 'dotfiles.json'), 'utf8'))).toEqual({
-      targets: ['~/dev'],
-    })
+    if (text === null) symlinkSync('gone.json', m.file)
+    else writeFileSync(m.file, text)
+    for (const r of [
+      await m.answer({ targets: ['~/dev'] }),
+      await m.run(['setup', '--format', 'json']),
+    ]) {
+      expect(r.code).toBe(2)
+      expect(r.err).toContain(said)
+    }
+  })
+
+  test('a link to the default config does not get past the one under the old name', async () => {
+    const m = machine()
+    m.write(join(m.home, '.config', 'host-cleaner', 'config.json'), {})
+    symlinkSync(m.file, join(m.home, 'link.json'))
+    const r = await m.answer({ targets: ['~/dev'] }, '--config', join(m.home, 'link.json'))
+    expect(r.code).toBe(2)
+    expect(existsSync(m.file)).toBe(false)
   })
 })
 
@@ -569,6 +612,15 @@ describe('what status says of an unanswered question', () => {
     const m = machine({ idleHours: 3 })
     expect(await sweep(m, 'status')).toMatchObject({ code: 10, err: line(m.home) })
     expect(await sweep(m, 'status', '~/dev')).toMatchObject({ code: 10, err: '' })
+  })
+
+  test('with no home and a config named, it names setup with that config', async () => {
+    const m = machine()
+    const file = join(m.home, 'mine.json')
+    m.write(file, {})
+    delete m.env.HOME
+    const r = await sweep(m, 'status', '--config', file)
+    expect(r.err).toContain(line(m.home, ` --config ${file}`))
   })
 
   test('with something to sweep: the same line, and exit 0', async () => {
