@@ -41,10 +41,15 @@ On GitHub, every call acts on the repository that `origin` names, whatever
 other remotes the clone has. In a fork's clone that is the fork, even where
 `gh repo set-default` names the upstream. An SSH config alias in `origin` is
 read as the host behind it, with `ssh -G` (`resolveAlias` replaces that
-lookup). With no `origin`, or one that names no repository, gh picks the
-repository.
+lookup). Pass `remote: 'upstream'` to act on another remote's repository; the
+adapter is still chosen from `origin`. gh picks the repository when the remote
+is missing, names no repository, could hold a credential in its name, or has a
+name or host `@osdlc/typed-gh` refuses.
 
-To act on another repository, build the adapter yourself and name it:
+With `code_host.override: github` and an `origin` that is not on GitHub, such
+as a mirror, name the GitHub remote with `remote`. gh no longer looks for one.
+
+To act on a repository no remote names, build the adapter yourself and name it:
 
 ```ts
 const upstream = new GithubCodeHost(process.cwd(), {

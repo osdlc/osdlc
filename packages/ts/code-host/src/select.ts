@@ -60,8 +60,17 @@ function forgejoHost(ref: RemoteCoordinate): string {
 }
 
 /**
+ * The web port of an `http(s)` remote read as `ref`, as `:port`, or nothing for
+ * none or the scheme's own. gh knows `github.com:443` as no host it is signed in to.
+ */
+function webPort(url: string, ref: RemoteCoordinate): string {
+  const own = /^http:/i.test(url.trim()) ? 80 : 443
+  return ref.port === null || ref.port === own ? '' : `:${ref.port}`
+}
+
+/**
  * The GitHub adapter for the checkout at `cwd`, acting on the repository that
- * `url`, its `origin` remote, names. An SSH config alias is read as the host
+ * `url`, one of its remotes, names. An SSH config alias is read as the host
  * behind it, and `ssh.github.com` as `github.com`. gh picks the repository
  * from the clone, as without `repo`, when there is no remote, when it names no
  * repository, or when typed-gh does not take the name or the host.
@@ -76,7 +85,7 @@ function githubCodeHost(
   const ref = url === null ? null : readRemote(url)
   const at = url === null || ref === null ? null : readRemoteRepo(url.trim(), resolveAlias)
   if (ref !== null && at !== null) {
-    const hostname = ref.port === null ? at.host : `${at.host}:${ref.port}`
+    const hostname = `${at.host}${webPort(url!, ref)}`
     try {
       return new GithubCodeHost(cwd, { runner, repo: `${at.owner}/${at.repo}`, hostname })
     } catch (e) {
@@ -84,6 +93,15 @@ function githubCodeHost(
     }
   }
   return new GithubCodeHost(cwd, { runner })
+}
+
+/**
+ * The URL of `remote` in the checkout at `cwd`, or null. A checkout outside a
+ * repository, or any other git failure reading it, means no remote, not an error.
+ */
+function remoteUrlOf(cwd: string, gitRunner: CommandRunner, remote: string): string | null {
+  const url = new Git(cwd, { runner: gitRunner }).try.remoteGetUrl(remote)
+  return url.ok ? url.value : null
 }
 
 /**
@@ -96,10 +114,7 @@ export function resolveCodeHost(
   gitRunner: CommandRunner,
   override: CodeHostName | null,
 ): { name: CodeHostName; remoteUrl: string | null } {
-  // `.try`: a checkout outside a repository, or any other git failure reading
-  // `origin`, means no remote, not an error.
-  const remoteOutcome = new Git(cwd, { runner: gitRunner }).try.remoteGetUrl('origin')
-  const remoteUrl = remoteOutcome.ok ? remoteOutcome.value : null
+  const remoteUrl = remoteUrlOf(cwd, gitRunner, 'origin')
   return { name: codeHostNameForRemote(remoteUrl, override), remoteUrl }
 }
 
@@ -159,8 +174,8 @@ export function badRemoteFailure(host: CodeHostName, remote: string, url: string
  * Each runner is bound to one binary (`spawnRunner('git')`,
  * `spawnRunner('gh')`, ...), so there is one option per binary. `opts.git`
  * reads the `origin` remote. `opts.gh` becomes `GithubCodeHost`'s runner, and
- * the adapter acts on the repository `origin` names, whatever other remotes
- * the clone has.
+ * the adapter acts on the repository `opts.remote` (`origin`) names, whatever
+ * other remotes the clone has.
  * `opts.curl` becomes `ForgejoCodeHost`'s runner. It is optional, and a real
  * `curl` runner, found on an absolute `PATH` entry only, is used when it is
  * omitted. A test passes a fake to run without a subprocess.
@@ -175,7 +190,13 @@ export function selectCodeHost(
     /** Env var the Forgejo token is read from; `FORGEJO_TOKEN` when omitted. */
     forgejoTokenEnv?: string
     /**
-     * Looks up the host an SSH config alias in `origin` stands for, for the
+     * The remote whose repository the GitHub adapter acts on. Default
+     * `origin`. The code host itself is always picked from `origin`, and the
+     * Forgejo adapter always acts on `origin`.
+     */
+    remote?: string
+    /**
+     * Looks up the host an SSH config alias in that remote stands for, for the
      * GitHub adapter. Defaults to typed-git's, which runs `ssh -G`, and only
      * for an SSH remote that is not on github.com.
      */
@@ -184,7 +205,9 @@ export function selectCodeHost(
 ): Result<CodeHost, CodeHostFailure> {
   const { name, remoteUrl } = resolveCodeHost(cwd, opts.git, opts.override ?? null)
   if (name === 'github') {
-    return ok(githubCodeHost(cwd, opts.gh, remoteUrl, opts.resolveAlias))
+    const remote = opts.remote ?? 'origin'
+    const url = remote === 'origin' ? remoteUrl : remoteUrlOf(cwd, opts.git, remote)
+    return ok(githubCodeHost(cwd, opts.gh, url, opts.resolveAlias))
   }
 
   if (remoteUrl === null) {

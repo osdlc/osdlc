@@ -182,9 +182,9 @@ impl Walk<'_, '_> {
 /// A child whose name starts with a dot is not entered, and nothing deeper
 /// than the depth limit is, so a bad search root does not become a walk of
 /// the whole disk. Such a child is still an answer when it is a checkout
-/// itself, such as a clone of an owner's `.github` repository. Past the warning threshold the walk says so and
-/// keeps going, since the usual cause is a search root pointed at the wrong
-/// place.
+/// itself, such as a clone of an owner's `.github` repository. Past the
+/// warning threshold the walk says so and keeps going, since the usual cause
+/// is a search root pointed at the wrong place.
 ///
 /// It reads the filesystem only: a directory read per directory entered and
 /// a metadata read per child. A linked worktree answers as a checkout here,
@@ -279,6 +279,7 @@ mod tests {
             "w.git-file",
             "deep/1/2/3/.git",
         ]);
+        fs::write(dir.path().join(".profile"), "").unwrap();
         let mut warnings = Vec::new();
         let scan = scan_for_checkouts(
             dir.path(),

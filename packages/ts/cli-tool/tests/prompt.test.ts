@@ -114,6 +114,19 @@ describe('askYesNo', () => {
     expect(written.join('')).not.toContain('\x1b')
   })
 
+  test('an answer of only terminal controls is not quoted', () => {
+    const written: string[] = []
+    withInput('\x1b[A\nn\n', (fd) => askYesNo('Go?', onTerminal(fd, written)))
+    expect(written).toEqual(['Go? [y/N] ', 'Type y or n.\nGo? [y/N] '])
+  })
+
+  test('with required, input that ends after another answer throws', () => {
+    const e = withInput('sure\n', (fd) =>
+      thrown(() => askYesNo('Go?', { ...onTerminal(fd, []), required: true, defaultYes: true })),
+    )
+    expect(e).toMatchObject({ name: 'NotInteractiveError', reason: 'end-of-input' })
+  })
+
   test('off a terminal, another answer is no and the next line is left alone', () => {
     withInput('sure\ny\n', (fd) => {
       expect(askYesNo('Go?', { fd, defaultYes: true, write: () => {} })).toBe(false)

@@ -376,7 +376,7 @@ function readAnswer(asking: Asking): string | null {
 }
 
 /**
- * Write `question` with a `[y/N]` or `[Y/n]` hint and read one line. `y` or
+ * Write `question` with a `[y/N]` or `[Y/n]` hint and read a line. `y` or
  * `yes` is yes and `n` or `no` is no, in any case. An empty answer, or end of
  * input, takes `defaultYes`.
  *
@@ -396,7 +396,9 @@ export function askYesNo(question: string, opts: AskYesNoOptions = {}): boolean 
     if (answer === null || answer === '') return defaultYes
     if (isYes(answer)) return true
     if (isNo(answer) || !asking.terminal) return false
-    asking.write(`'${safeLine(answer)}' is not yes or no. Type y or n.\n${line}`)
+    const shown = safeLine(answer)
+    const said = shown === '' ? '' : `'${shown}' is not yes or no. `
+    asking.write(`${said}Type y or n.\n${line}`)
   }
 }
 

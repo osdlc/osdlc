@@ -116,6 +116,8 @@ describe('selectCodeHost', () => {
 
   test.each([
     ['https://github.acme.com:8443/me/r.git', 'github.acme.com:8443'],
+    ['https://github.com:443/me/r.git', 'github.com'],
+    ['http://github.acme.com:80/me/r.git', 'github.acme.com'],
     ['git@work:me/r.git', 'github.acme.com'],
     ['ssh://git@ssh.github.com:443/me/r.git', 'github.com'],
   ])('the GitHub adapter for origin %s calls %s', (url, hostname) => {
@@ -130,6 +132,19 @@ describe('selectCodeHost', () => {
     )
     expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
     expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([hostname])
+  })
+
+  test('remote names the remote whose repository the GitHub adapter acts on', () => {
+    const { gh, github, calls } = forkClone('up/r')
+    const urls: Record<string, string> = {
+      origin: 'https://github.com/me/r.git',
+      upstream: 'https://github.com/up/r.git',
+    }
+    const git: CommandRunner = { run: (argv) => ok(urls[argv.at(-1)!] ?? '') }
+    const codeHost = unwrap(selectCodeHost('/repo', { git, gh, remote: 'upstream' }))
+    expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
+    expect(calls.every((c) => c[0] === 'api')).toBe(true)
+    expect(github.calls[0]?.variables).toMatchObject({ owner: 'up', name: 'r' })
   })
 
   test.each([null, '/srv/git/r', 'https://github.com/me/-r.git', 'git@my_work:me/r.git'])(

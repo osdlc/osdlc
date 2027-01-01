@@ -87,6 +87,21 @@ function git(dir: string, ...argv: string[]): string {
   return res.stdout.trim()
 }
 
+describe("the project root's listing", () => {
+  test.each([
+    ['origin', 'me/r', 'github.com'],
+    ['upstream', 'up/r', 'ghe.acme.com'],
+  ])('with --remote %s asks for %s on %s', async (remote, repo, host) => {
+    git(project, 'remote', 'set-url', 'origin', 'https://github.com/me/r.git')
+    git(project, 'remote', 'set-url', 'upstream', 'https://ghe.acme.com/up/r.git')
+    const r = await run('survey', '--remote', remote, '--no-fetch', '--json')
+    expect(r.code).toBe(EXIT.ok)
+    expect(JSON.parse(r.out).repos[0].repo).toBe(repo)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.every((c) => c.repo === repo && c.host === host)).toBe(true)
+  })
+})
+
 describe('a located checkout', () => {
   test('survey measures it there, through origin, and reports where', async () => {
     // `--remote upstream` names a remote of the project root; the checkout is read through origin.
