@@ -173,7 +173,8 @@ The same calls work on a JSON file. A new or empty one starts from `'{}\n'`, sin
 ```ts
 const machine = machineConfigFile({ tool: 'tooly', schema, vendorDirs, path: file })
 const seen = machine.read()
-const text = setPath(seen?.text || '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
+const before = seen?.text.trim() ? seen.text : '{}\n'
+const text = setPath(before, ['checkout', 'layout'], '{dev}/{repo}')
 machine.write(text, { etag: seen?.etag ?? null })
 ```
 
