@@ -224,7 +224,7 @@ export interface MachineConfigFile<S extends StandardSchemaV1> {
    * keeps the comments. The write is a compare-and-swap against the text the
    * migration read: an edit saved in between makes it throw
    * `WriteConflictError` and write nothing. Throws when the file cannot be
-   * read or parsed.
+   * read or parsed, and as {@link write} does when it is not UTF-8.
    */
   migrate(opts?: { dryRun?: boolean }): MachineMigrateResult
 }

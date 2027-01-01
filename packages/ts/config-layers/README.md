@@ -166,14 +166,14 @@ const text = setPath(seen?.text ?? '', ['repos'], ['~/dev'])
 machine.write(text, { etag: seen?.etag ?? null }) // WriteConflictError if it changed since
 ```
 
-The same calls work on a JSON file. A new one starts from `'{}\n'`, since empty text is YAML:
+The same calls work on a JSON file. A new or empty one starts from `'{}\n'`, since empty text is YAML:
 
 <!-- snippet: machine-json -->
 
 ```ts
 const machine = machineConfigFile({ tool: 'tooly', schema, vendorDirs, path: file })
 const seen = machine.read()
-const text = setPath(seen?.text ?? '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
+const text = setPath(seen?.text || '{}\n', ['checkout', 'layout'], '{dev}/{repo}')
 machine.write(text, { etag: seen?.etag ?? null })
 ```
 
@@ -595,7 +595,7 @@ is left out of the suite and listed in this table.
 | `!!binary aGk=` | reads as bytes, a `Buffer` | reads as the decoded string `hi` |
 | Dotted `paths:` resolution in a map | not provided | `resolve_paths_at` |
 | Invalid config | `ConfigInvalidError`, exit code 14 | `FileProblem` |
-| A new or nested key in a file that is a JSON object | `setPath` and `unsetPath` edit it, and it stays JSON | `set` and `remove` give `FileProblem::Malformed` |
+| Adding or removing a key, or any nested key, in a file that is a JSON object | `setPath` and `unsetPath` edit it, and it stays JSON | `set` and `remove` give `FileProblem::Malformed` |
 | Versioned files and migrations | `version`, `defineMigrations`, `migrateConfigRaw`, `migrate()` on both files | not provided |
 | Platforms | Linux and macOS | Linux, macOS and Windows |
 
