@@ -27,3 +27,8 @@ there.
   test rule, so a test that wants the OS defaults can ask for them.
 - `assert_vendor_bundle_id` is a debug-only assert. TypeScript has no debug
   build, so it has only `isVendorBundleId`.
+- iOS has a path table here and not in the TypeScript package, because Node
+  does not run there. This is an exception to
+  [D-06](../../../../ts/tiered-dirs/docs/planning/decisions/D-06-platforms-runtimes-and-package-contents.md),
+  which claims a platform only once a test runs on it: tests on Linux and
+  macOS ask for the iOS table by name, and nothing runs on a device.

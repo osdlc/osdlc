@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/osdlc/osdlc/compare/vfs-walk/v0.4.0...vfs-walk/v0.4.1) - 2026-12-31
+
+### Other
+
+- Say what empty_dirs does with a linked start, and test a folder it cannot list
+- list empty folders
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

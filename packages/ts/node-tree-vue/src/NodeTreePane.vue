@@ -183,10 +183,11 @@ const listEl = ref<HTMLElement | null>(null)
 const cursor = ref<string | null>(null)
 
 /** Before measuring: a node row is 22 px, a header or `more` row about 30 with its margins. */
+const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 const ESTIMATE: Record<TreeRow<ScopeTarget>['role'], number> = {
-  node: 22,
+  node: coarse ? 44 : 22,
   section: 30,
-  more: 31,
+  more: coarse ? 50 : 31,
   error: 22,
   empty: 21,
 }
@@ -828,6 +829,28 @@ function onKeydown(event: KeyboardEvent): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
+}
+
+/* A finger needs rows 44px high. Its long press asks for the row's menu, so the
+   browser's own answers to it stay away. */
+@media (pointer: coarse) {
+  .node-tree__row {
+    min-height: 44px;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .node-tree__twist {
+    width: 28px;
+    height: 44px;
+  }
+  .node-tree__body {
+    min-height: 44px;
+  }
+  .node-tree__more {
+    min-height: 44px;
+  }
 }
 
 .node-tree__error {
