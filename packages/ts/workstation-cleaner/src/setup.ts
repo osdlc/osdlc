@@ -1,6 +1,7 @@
 /**
- * What `workstation-cleaner setup` asks, as data, and the check of an answer.
- * The core asks for its own settings only: a plugin cannot add a question.
+ * What `workstation-cleaner setup` asks, as data, the check of an answer, and
+ * how a person is asked on a terminal. The core asks for its own settings only:
+ * a plugin cannot add a question.
  *
  * The config file is the record. A question is answered once its key is in the
  * file, and writing its default there declines it.
@@ -218,9 +219,9 @@ export function askFolders(
   // Its own duplicates dropped, or keeping it would ask to save that. Before the first question, since it can throw.
   const before = current && [...byPath(current, places).values()]
   const kept =
-    current === undefined || current.length === 0
+    before === undefined || before.length === 0
       ? []
-      : prompts.keep('Set now. Untick a folder to remove it.', current).map((i) => current[i]!)
+      : prompts.keep('Set now. Untick a folder to remove it.', before).map((i) => before[i]!)
   const folders = byPath(kept, places)
   for (let more = false; ; more = true) {
     const typed = prompts.text(

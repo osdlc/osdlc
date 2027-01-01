@@ -234,7 +234,7 @@ function person(...typed: Array<string | boolean | number[] | (() => string | bo
     yesNo: (q) => z.boolean().parse(next(q)),
     keep: (q, items) => z.array(z.number()).parse(next(`${q} ${items.join(' ')}`)),
   }
-  return { asked, prompts, left: typed }
+  return { asked, prompts }
 }
 
 describe('setup on a terminal', () => {
@@ -255,6 +255,21 @@ describe('setup on a terminal', () => {
       err: 'targets: Which folders hold your code?\nPlugins such as git, cargo and node look in these.\ntargets will be:\n  ~/dev\n  ~/src\n',
     })
     expect(m.saved()).toEqual({ idleHours: 3, targets: ['~/dev', '~/src'] })
+  })
+
+  test.each([
+    ['is a link that leads nowhere', null, 'a link to a file that does not exist'],
+    ['has a key written twice', '{ "ignore": [], "ignore": [] }', 'Map keys must be unique'],
+    ['is not UTF-8', Buffer.from('{ "ignore": ["/caf\xe9"] }', 'latin1'), 'it is not UTF-8 text'],
+  ])('a config that %s is refused before the first question: exit 2', async (_what, text, said) => {
+    const m = machine()
+    mkdirSync(dirname(m.file), { recursive: true })
+    if (text === null) symlinkSync('gone.json', m.file)
+    else writeFileSync(m.file, text)
+    const p = person('~/dev', '', true)
+    const r = await m.run(['setup'], p)
+    expect([r.code, p.asked]).toEqual([2, []])
+    expect(r.err).toContain(said)
   })
 
   test('--all with a `~` target and no home to stand for it fails before a folder is typed', async () => {
@@ -356,9 +371,18 @@ describe('setup on a terminal', () => {
 
     test('a folder the config names twice is no reason to ask for a save', async () => {
       const m = machine({ targets: ['~/dev', '~/dev/'] })
-      const p = person([0, 1], '')
+      const p = person([0], '')
       expect((await m.run(['setup', '--all'], p)).out).toBe('Nothing saved\n')
-      expect(p.asked).toHaveLength(2)
+      expect(p.asked).toEqual([
+        'Set now. Untick a folder to remove it. ~/dev',
+        'Another folder (Enter for none):',
+      ])
+    })
+
+    test('a folder the config names twice goes when it is unticked', async () => {
+      const m = machine({ targets: ['~/dev', '~/dev/', '~/gone'] })
+      expect((await m.run(['setup', '--all'], person([1], '', true))).code).toBe(0)
+      expect(m.saved()).toEqual({ targets: ['~/gone'] })
     })
 
     test('a typed folder is added after the ones set', async () => {
@@ -392,16 +416,20 @@ describe('setup on a terminal', () => {
     })
   })
 
-  test('an edit saved while it asks: exit 1, and the edit stays', async () => {
+  test.each([
+    ['edited', { idleHours: 4 }],
+    ['removed', null],
+  ])('a config %s while it asks: exit 1, and it stays so', async (_what, now) => {
     const m = machine({ idleHours: 3 })
     const edit = () => {
-      m.write(m.file, { idleHours: 4 })
+      if (now === null) rmSync(m.file)
+      else m.write(m.file, now)
       return true
     }
     const r = await m.run(['setup'], person('~/dev', '', edit))
     expect(r.code).toBe(1)
     expect(r.err).toContain('changed while this ran, so nothing was saved; run it again')
-    expect(m.saved()).toEqual({ idleHours: 4 })
+    expect(m.saved()).toEqual(now)
   })
 
   test('--all with a flag that does not ask: exit 2', async () => {
