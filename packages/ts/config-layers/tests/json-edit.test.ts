@@ -106,7 +106,9 @@ describe('setPath on JSON', () => {
 
   test('a key written twice throws, as in YAML', () => {
     expect(() => setPath('{"a": 1, "a": 2}', ['a'], 3)).toThrow('Map keys must be unique')
-    expect(() => unsetPath('{"a": 1, "a": 2}', ['a'])).toThrow('Map keys must be unique')
+    expect(() => unsetPath('{"a": 1, "a": 2}', ['a'])).toThrow(
+      /^Map keys must be unique at line 1, column 10$/,
+    )
   })
 
   test('an empty path and an empty segment throw', () => {
