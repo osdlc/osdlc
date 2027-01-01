@@ -8,6 +8,11 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** `['a', 'b']`, v → `{ a: { b: v } }`. Internal, not in the package index. */
+export function nest(path: readonly string[], value: unknown): unknown {
+  return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value)
+}
+
 /**
  * Read a dotted path out of a plain value: each segment is an own key of a
  * plain mapping. A list is not walked into and an inherited name
