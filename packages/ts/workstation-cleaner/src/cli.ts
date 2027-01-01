@@ -62,14 +62,8 @@ import {
   type Config,
   type HostDirs,
 } from './config.ts'
+import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-file.ts'
 import { checkChange, settingPath, unsetPath, type Install } from './config-set.ts'
-import {
-  checkWritable,
-  openConfig,
-  writeConfig,
-  type ConfigChange,
-  type ConfigFile,
-} from './config-write.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,
@@ -1608,7 +1602,7 @@ async function runConfigSet(
     const value = parseConfigValue(typed)
     const install = await installFor({ key, value }, name, run, ctx, deps)
     const change = { path: settingPath(key, install), value }
-    checkChange(file.raw, change, install, { expand: targetHome(ctx) })
+    checkChange(file, change, install, { expand: targetHome(ctx) })
     const wrote = writeOrExplain(file, [change], install.definitions)
     ctx.io.stdout(
       block([
@@ -1644,7 +1638,7 @@ async function runConfigUnset(
     if (!getIn(file.raw, change.path).found) {
       throw new Error(`${key} is not set in ${file.path}`)
     }
-    checkChange(file.raw, change, install, { expand: targetHome(ctx) })
+    checkChange(file, change, install, { expand: targetHome(ctx) })
     writeOrExplain(file, [change], install.definitions)
     ctx.io.stdout(block([`Removed ${key} from ${file.path}`]))
   } catch (err) {
@@ -1699,8 +1693,6 @@ function askAnswers(
       none: `Nothing left to ask; ${NAME} setup --all${configFlag(v.config)} asks again`,
     }
   }
-  // Before the first question, so nobody answers for a file that cannot be written.
-  checkWritable(file)
   const say = (line: string): void => ctx.io.stderr(block([line]))
   const answers = keys.flatMap((key) => {
     const current = open.includes(key) ? undefined : config[key]

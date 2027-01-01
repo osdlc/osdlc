@@ -8,8 +8,8 @@
 import { ConfigUsageError } from '@osdlc/cli-tool/config-command'
 import { didYouMean } from '@osdlc/config-layers'
 
+import { changedText, type ConfigChange, type ConfigFile } from './config-file.ts'
 import { ConfigSchema } from './config.ts'
-import { changed, type ConfigChange, type ConfigFile } from './config-write.ts'
 import { settingPaths, settingsIssues } from './settings.ts'
 import { pathProblem, targetProblem, type Places } from './setup.ts'
 import type { PluginDefinition } from './types.ts'
@@ -93,19 +93,20 @@ export function unsetPath(key: string, install: Install, raw: ConfigFile['raw'])
 }
 
 /**
- * Refuses `change` when the config it makes of `raw` is not valid, or when it
+ * Refuses `change` when the config it makes of `file` is not valid, or when it
  * sets a folder that is not given in full.
  *
  * @throws ConfigUsageError naming the setting and what is wrong with it
+ * @throws ConfigError when the change cannot be made in the file
  */
 export function checkChange(
-  raw: ConfigFile['raw'],
+  file: ConfigFile,
   change: ConfigChange,
   { definitions, unusable }: Install,
   places: Pick<Places, 'expand'>,
 ): void {
   const [first, name] = change.path
-  const parsed = ConfigSchema.safeParse(changed(raw, [change]))
+  const parsed = ConfigSchema.safeParse(JSON.parse(changedText(file, [change])))
   const issues = parsed.success
     ? []
     : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)

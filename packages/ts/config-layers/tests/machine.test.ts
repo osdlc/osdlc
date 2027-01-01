@@ -17,6 +17,7 @@ import { TieredDirsError } from '@osdlc/tiered-dirs'
 import { z } from 'zod'
 
 import { envStem } from '../src/dirs.ts'
+import { setPath } from '../src/edit.ts'
 import { machineConfigFile } from '../src/machine.ts'
 import {
   currentMachineVersion,
@@ -480,6 +481,37 @@ describe('read, and write with an etag', () => {
     expect(readFileSync(sb.machine.path(), 'utf-8')).toBe('repos: [/two]\n')
   })
 
+  test('bytes that are not UTF-8 are not replaced by the mark they were read as', () => {
+    loadText('repos: [/one]\n')
+    const bytes = Buffer.from('# caf\xe9\nrepos: [/one]\n', 'latin1')
+    writeFileSync(sb.machine.path(), bytes)
+    const seen = sb.machine.read()!
+    const edited = setPath(seen.text, ['repos'], ['/two'])
+    for (const options of [{ etag: seen.etag }, {}]) {
+      expect(() => sb.machine.write(edited, options)).toThrow('it is not UTF-8 text')
+    }
+    expect(readFileSync(sb.machine.path())).toEqual(bytes)
+    expect(existsSync(`${sb.machine.path()}.bak`)).toBe(false)
+  })
+
+  test('a file that holds U+FFFD itself can be edited', () => {
+    loadText('# \uFFFD\nrepos: [/one]\n')
+    const seen = sb.machine.read()!
+    sb.machine.write(setPath(seen.text, ['repos'], []), { etag: seen.etag })
+    expect(readFileSync(sb.machine.path(), 'utf-8')).toBe('# \uFFFD\nrepos: []\n')
+  })
+
+  test('a .bak that cannot be written says that the file was saved', () => {
+    loadText('repos: [/one]\n')
+    const p = sb.machine.path()
+    mkdirSync(join(`${p}.bak`, 'in-the-way'), { recursive: true })
+    const { etag: seen } = sb.machine.read()!
+    expect(() => sb.machine.write('repos: [/two]\n', { etag: seen })).toThrow(
+      `${p} was saved, but its old text could not be kept in ${p}.bak: `,
+    )
+    expect(readFileSync(p, 'utf-8')).toBe('repos: [/two]\n')
+  })
+
   test('an edit saved since the read is not overwritten, and the .bak is left alone', () => {
     loadText('repos: [/one]\n')
     const p = sb.machine.path()
@@ -520,6 +552,42 @@ describe('read, and write with an etag', () => {
     rmSync(sb.machine.path())
     sb.machine.write('repos: [/two]\n', { etag: seen.etag })
     expect(readFileSync(sb.machine.path(), 'utf-8')).toBe('repos: [/two]\n')
+  })
+})
+
+describe('a JSON file at a path of its own', () => {
+  const at = (path: string, more: object = {}) =>
+    machineConfigFile({
+      tool: 'tooly',
+      schema: MachineSchema,
+      vendorDirs: VENDOR_DIRS,
+      path,
+      ...more,
+    })
+
+  test('the path option wins over the env variable', () => {
+    loadText('repos: [/env]\n')
+    const file = join(sb.root, 'mine.json')
+    const machine = at(file)
+    expect(machine.path()).toBe(file)
+    expect(machine.read()).toBeNull()
+    machine.write(setPath('{}\n', ['repos'], ['/mine']), { etag: null })
+    expect(machine.load().repos).toEqual(['/mine'])
+    expect(sb.machine.load().repos).toEqual(['/env'])
+    expect(JSON.parse(readFileSync(file, 'utf-8'))).toEqual({ repos: ['/mine'] })
+  })
+
+  test('migrate keeps it JSON, laid out as it was', () => {
+    const file = join(sb.root, 'old.json')
+    writeFileSync(file, '{\n\t"dirs":   ["/a"],\n\t"trust": { "owners": ["me"] }\n}\n')
+    const machine = at(file, {
+      schema: MachineSchema.extend({ version: z.number().optional() }),
+      migrations: defineMigrations([{ to: 2, moves: [['dirs', 'repos']] }]),
+    })
+    expect(machine.migrate()).toMatchObject({ written: true, rewrite: 'edited' })
+    expect(readFileSync(file, 'utf-8')).toBe(
+      '{\n\t"trust": { "owners": ["me"] },\n\t"repos": [\n\t\t"/a"\n\t],\n\t"version": 2\n}\n',
+    )
   })
 })
 

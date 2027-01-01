@@ -85,6 +85,25 @@ and `Entry::target` says where each listed link leads. `link_target` answers the
 same for one path. The answer holds for the moment of the walk: a link changed
 before the read is not seen.
 
+## Empty folders
+
+A walk lists files, so a folder with nothing in it does not show. `empty_dirs`
+lists those, by the same options and in the same order. A folder that holds only
+names the options leave out is not empty, and the root itself is not listed.
+
+```rust
+use std::path::Path;
+use vfs_walk::vfs_seam::{MemVfs, Vfs};
+use vfs_walk::{WalkOptions, empty_dirs};
+
+let vfs = MemVfs::new();
+vfs.insert("/out/a/note.md", "")?;
+vfs.create_dir_all(Path::new("/out/b/c"))?;
+let found = empty_dirs(&vfs, Path::new("/out"), "", &WalkOptions::default())?;
+assert_eq!(found, ["b/c"]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Stability
 
 This is a 0.x crate. Breaking changes are possible between minor versions and

@@ -46,7 +46,8 @@ const sizeClass = computed(() => {
     sm: 'px-2.5 py-1 text-xs',
     md: 'px-3 py-1.5 text-sm',
   }[props.size]
-  if (props.variant === 'filled') return padding
+  // Grown on a touch screen, where chips wrap into rows that a taller touch area would overlap.
+  if (props.variant === 'filled') return `${padding} pointer-coarse:min-h-9`
   const height = {
     xs: 'h-(--ds-control-h-xs)',
     sm: 'h-(--ds-control-h-sm)',

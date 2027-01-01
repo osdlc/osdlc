@@ -120,7 +120,7 @@ function onTileDblclick(item: ScopeItem) {
       v-for="item in items"
       :key="item.id"
       type="button"
-      class="scope-tile"
+      class="scope-tile touch-target touch-menu"
       :class="{
         'scope-tile--in-scope': inScope(item),
         'scope-tile--focused': isFocused(item),

@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "command-seam"
-version = "0.16.5"
+version = "0.16.6"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "etag-write",
  "serde",
@@ -2641,7 +2641,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "comrak",
  "globset",
@@ -2655,7 +2655,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.12.4"
+version = "0.12.5"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -2704,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-vault-fs"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "path-guard",
  "regex",
@@ -2855,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "note-merge"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "diffy",
  "frontmatter-lossless",
@@ -3073,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-cli-tool"
-version = "0.27.2"
+version = "0.27.3"
 dependencies = [
  "clap",
  "jsonschema",
@@ -4781,7 +4781,7 @@ dependencies = [
 
 [[package]]
 name = "tiered-dirs"
-version = "0.3.11"
+version = "0.3.12"
 dependencies = [
  "dirs",
  "serde",
@@ -5116,7 +5116,7 @@ version = "0.4.2"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "etag-write",
  "path-guard",
@@ -5165,7 +5165,7 @@ dependencies = [
 
 [[package]]
 name = "typed-git"
-version = "0.25.5"
+version = "0.25.6"
 dependencies = [
  "command-seam",
  "regex",
@@ -5362,7 +5362,7 @@ dependencies = [
 
 [[package]]
 name = "vfs-walk"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",

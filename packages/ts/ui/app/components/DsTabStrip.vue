@@ -44,7 +44,7 @@ export interface DsTabStripTab {
 //
 // The close button is a mouse-only affordance, hidden from the accessibility
 // tree with aria-hidden; keyboard and AT users close with Delete. It shows on
-// the active tab and on any tab that is hovered or holds focus.
+// the active tab and on any tab that is hovered or holds focus, and on every tab of a touch screen.
 //
 // Overflowing tabs scroll sideways, with a fade on each edge that has tabs past it.
 // The active tab scrolls into view when it changes.
@@ -313,7 +313,7 @@ function chipClass(tab: DsTabStripTab, index: number) {
   return [
     'group relative flex shrink-0 items-center gap-1.5 border-r border-(--ds-border-subtle)',
     'text-xs whitespace-nowrap transition-colors',
-    'h-(--ds-control-h-md) cursor-pointer select-none',
+    'h-(--ds-control-h-md) cursor-pointer touch-menu select-none',
     isActive
       ? 'bg-(--ds-bg-surface) text-(--ds-text-primary)'
       : 'bg-(--ds-bg-base) text-(--ds-text-secondary) hover:bg-(--ds-bg-hover)',
@@ -413,7 +413,7 @@ function tabClass(tab: DsTabStripTab) {
           type="button"
           tabindex="-1"
           aria-hidden="true"
-          class="flex h-4 w-6 shrink-0 items-center justify-center rounded-(--ds-radius-xs) pr-2 text-(--ds-text-muted) opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-(--ds-bg-hover)"
+          class="flex h-4 w-6 shrink-0 items-center justify-center rounded-(--ds-radius-xs) pr-2 text-(--ds-text-muted) opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:h-full pointer-coarse:w-9 pointer-coarse:opacity-100 hover:bg-(--ds-bg-hover)"
           :class="[
             tab.key === active ? 'opacity-100' : '',
             focusRingCompact,

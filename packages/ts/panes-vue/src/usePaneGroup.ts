@@ -183,6 +183,14 @@ export interface PaneGroupController {
   isDragging: Ref<boolean>
   /** Pane id currently shown as a peek overlay, or null. */
   peeking: Ref<string | null>
+  /**
+   * Drawer mode, for a container too narrow to seat every pane. While it is on,
+   * each collapsible pane is drawn folded and opens as an overlay over its
+   * neighbours. `state[id].collapsed` and the widths are left alone, so turning
+   * it off gives the layout back as it was. `<PaneGroup>`'s `drawers` prop
+   * writes it.
+   */
+  drawers: Ref<boolean>
 
   /** Registered collapsed-pane indicator styles. */
   indicators: PaneIndicatorRegistry
@@ -215,6 +223,17 @@ export interface PaneGroupController {
    */
   maxWidthOf(id: string): number
   isResizable(id: string): boolean
+  /**
+   * Whether a pane is drawn folded: the user collapsed it, or {@link drawers}
+   * folds it. True while its overlay is open. A pane with no other pane left on
+   * screen to lay it over is not folded by drawer mode, e.g. a maximized one.
+   */
+  isFolded(id: string): boolean
+  /**
+   * Size of a pane's drawer: its expanded size, less where the container is too
+   * small for that. A strip of the page always stays free to tap on.
+   */
+  drawerWidthOf(id: string): number
 
   /** Register an indicator style (delegates to `indicators.register`). */
   registerIndicator(definition: PaneIndicatorDefinition): () => void
@@ -236,7 +255,10 @@ export interface PaneGroupController {
    */
   setPeeking(id: string | null): void
 
-  /** Collapse or expand a pane and focus it. No-op for a hidden pane. */
+  /**
+   * Collapse or expand a pane and focus it. No-op for a hidden pane. In drawer
+   * mode it opens or closes the pane's overlay and leaves `collapsed` alone.
+   */
   toggle(id: string): void
   collapse(id: string): void
   expand(id: string): void
@@ -268,6 +290,8 @@ export interface PaneGroupController {
 const DEFAULT_RAIL = 44
 const DEFAULT_MIN = 120
 const DIVIDER_W = 5
+/** What a drawer leaves of the page, at least. The size of a touch target. */
+const DRAWER_GAP = 44
 
 /**
  * Width a `fixed` pane occupies when its config declares no `width`. The
@@ -339,6 +363,7 @@ export function createPaneGroup(
   const containerWidth = ref(0)
   const isDragging = ref(false)
   const peeking = ref<string | null>(null)
+  const drawers = ref(false)
 
   const indicators = createPaneIndicatorRegistry(
     options.replaceBuiltInIndicators ? (options.indicators ?? []) : undefined,
@@ -354,11 +379,20 @@ export function createPaneGroup(
   const minWidthOf = (id: string) => configs[id]?.minWidth ?? DEFAULT_MIN
   const isResizable = (id: string) => configs[id]?.mode === 'resizable'
   /**
+   * Drawer mode folds this pane. It needs another pane on screen to be laid
+   * over: while a host maximizes one, by hiding the rest, that pane is the page.
+   */
+  const isDrawer = (id: string) =>
+    drawers.value &&
+    !!configs[id]?.collapsible &&
+    order.some((k) => !configs[k]!.collapsible && !state[k]!.hidden)
+  /**
    * Collapsed *as rendered*. <Pane>'s style only swaps in the collapsed width
    * for a `collapsible` pane, so a config setting `collapsed` without it still
    * paints at its mode width — the width the engine must therefore reserve.
    */
-  const isCollapsed = (id: string) => !!configs[id]?.collapsible && !!state[id]?.collapsed
+  const isCollapsed = (id: string) =>
+    !!configs[id]?.collapsible && (!!state[id]?.collapsed || isDrawer(id))
 
   function resolveFor(id: string, withOverride: boolean): PaneIndicatorId {
     return resolvePaneIndicatorStyle(
@@ -389,6 +423,16 @@ export function createPaneGroup(
     if (id !== null && (!isCollapsed(id) || state[id]!.hidden)) return
     peeking.value = id
   }
+
+  // A drawer has no meaning outside its mode, nor a hover peek inside it.
+  watch(
+    drawers,
+    () => {
+      setPeeking(null)
+      enforceConstraints()
+    },
+    { flush: 'sync' },
+  )
 
   function setIndicatorDefault(style: PaneIndicatorId | null) {
     indicatorPreference.default = style
@@ -428,6 +472,15 @@ export function createPaneGroup(
     if (cfg.mode === 'fixed') return cfg.width ?? DEFAULT_FIXED_WIDTH
     if (cfg.mode === 'resizable') return Math.max(s.preferredWidth, minWidthOf(id))
     return Math.max(s.width, minWidthOf(id))
+  }
+
+  function drawerWidthOf(id: string): number {
+    const wanted = expandedWidthOf(id)
+    if (!containerWidth.value) return wanted
+    const folded = order
+      .filter((k) => isCollapsed(k) && !state[k]!.hidden)
+      .reduce((sum, k) => sum + collapsedWidthOf(k), 0)
+    return Math.max(0, Math.min(wanted, containerWidth.value - folded - DRAWER_GAP))
   }
 
   function focus(id: string) {
@@ -477,14 +530,15 @@ export function createPaneGroup(
   function toggle(id: string) {
     // A hidden pane keeps exactly what hide() left, so show() can restore it.
     if (state[id]?.hidden) return
-    if (state[id]?.collapsed) expand(id)
+    if (isDrawer(id)) setPeeking(peeking.value === id ? null : id)
+    else if (state[id]?.collapsed) expand(id)
     else collapse(id)
     focus(id)
   }
 
   /**
    * Count dividers that will actually render (mirrors <PaneGroup>'s rule).
-   * That rule is the raw `collapsed` flag, not `isCollapsed` — <PaneGroup>
+   * That rule is the raw `collapsed` flag as well as `isCollapsed`: <PaneGroup>
    * drops the divider beside any pane flagged collapsed, collapsible or not.
    * A hidden pane is skipped outright: it is not in the row at all, so the
    * panes either side of it are adjacent and pair with each other.
@@ -496,6 +550,7 @@ export function createPaneGroup(
       const a = visible[i]!
       const b = visible[i + 1]!
       if (state[a]!.collapsed || state[b]!.collapsed) continue
+      if (isCollapsed(a) || isCollapsed(b)) continue
       if (isResizable(a) || isResizable(b)) n++
     }
     return n
@@ -600,6 +655,7 @@ export function createPaneGroup(
     containerWidth,
     isDragging,
     peeking,
+    drawers,
     indicators,
     indicatorPreference,
     appIndicatorDefault,
@@ -608,6 +664,8 @@ export function createPaneGroup(
     minWidthOf,
     maxWidthOf,
     isResizable,
+    isFolded: isCollapsed,
+    drawerWidthOf,
     registerIndicator: (definition) => indicators.register(definition),
     indicatorStyleOf,
     inheritedIndicatorStyleOf,

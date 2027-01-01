@@ -38,7 +38,9 @@ const emit = defineEmits<{ dock: [] }>()
 .detached-view {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   background: var(--pane-surface, #fff);
   color: var(--pane-fg, #111827);
 }

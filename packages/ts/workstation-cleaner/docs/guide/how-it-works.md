@@ -55,7 +55,7 @@ It runs only when a person runs it.
 | `src/descriptor/` | Descriptors: the schema, where they are found, their variables, and the engine that makes each a plugin. |
 | `src/settings.ts` | Each plugin's settings schema made strict, with the core's `enabled`; `idleHours` inheritance. |
 | `src/config.ts` | The config file and the three folders (see [Files](#files)). |
-| `src/config-write.ts` | Changes to the config file: only the keys named, the whole result checked, one atomic write that keeps a symlink and leaves the old text as `.bak`. It refuses a file changed since it was read, and one it could not write back as it was. |
+| `src/config-file.ts` | Changes to the config file: the whole result checked with the plugins' settings, then written. `@osdlc/config-layers` does the edit and the write (`setPath`, `unsetPath`, `machineConfigFile`): only the keys named change, a symlink stays, the old text is left as `.bak`, and a file changed since it was read is refused. |
 | `src/ignore.ts` | The machine-wide `ignore` list. |
 | `src/git.ts` | The `git` plugin over repo-cleaner's `candidatesOf` and `removeCandidate`. |
 | `src/artifacts.ts`, `src/cargo.ts`, `src/node.ts` | Build caches: `cargo` and `node` over the shared walk in `artifacts.ts`. |
@@ -277,7 +277,7 @@ one line, or as `unanswered` in its JSON.
 
 `config set` and `config unset` change one setting, by the names the plugins'
 schemas give them. They never change `plugins.<name>.package`, which decides
-which code runs. Like `setup`, they write through `src/config-write.ts`.
+which code runs. Like `setup`, they write through `src/config-file.ts`.
 
 `plugins` runs `detect`, `scope` and `roots` and nothing else (`inspect` in
 `src/run.ts`), with the same limits and the same root checks as the survey.

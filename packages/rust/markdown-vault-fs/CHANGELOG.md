@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.10.0...markdown-vault-fs/v0.10.1) - 2026-12-31
+
+### Other
+
+- updated the following local packages: vfs-walk
+
 ## [0.10.0] - 2026-12-27
 
 ### Added
