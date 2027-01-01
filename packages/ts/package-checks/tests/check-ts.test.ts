@@ -38,6 +38,16 @@ test('checkTsPackages checks a Nuxt layer against the layer shape', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     try {
       assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages' }), 0)
+      // Its guide pages are read from disk, and one without a title fails it.
+      const page = join(dir, 'docs', 'guide', 'start.md')
+      mkdirSync(join(dir, 'docs', 'guide'), { recursive: true })
+      writeFileSync(page, '# Start\n')
+      const noTitle = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages' }), 1)
+      assert.match(String(noTitle.mock.calls[0]?.[0]), /docs\/guide\/start\.md has no title/)
+      writeFileSync(page, '---\ntitle: Start\n---\n')
+      assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages' }), 0)
+      noTitle.mockRestore()
       // The same folder as a library fails: no dist, no src, no smoke.mjs.
       const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
       assert.equal(checkTsPackages(root, [], { ...settings, tsDir: 'packages', nuxtLayers: [] }), 1)

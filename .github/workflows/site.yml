@@ -19,6 +19,9 @@ on:
       - 'packages/rust/*/README.md'
       - 'packages/rust/*/docs/guide/**'
       - '.github/workflows/site.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
   push:
     branches: [main]
     paths:
@@ -32,6 +35,9 @@ on:
       - 'packages/ts/*/package.json'
       - 'packages/rust/*/Cargo.toml'
       - '.github/workflows/site.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
   workflow_dispatch:
 
 permissions:
@@ -79,6 +85,17 @@ jobs:
       - run: pnpm run api
       - run: pnpm run build
 
+      # Once the site has a domain, the old address sends its readers there. A
+      # pull request makes those pages too, so that the one that sets the domain
+      # tests them.
+      - name: Find the domain
+        id: address
+        run: |
+          domain=$(node -e "import('./scripts/address.mjs').then((m) => console.log(m.domain ?? ''))")
+          echo "domain=$domain" >> "$GITHUB_OUTPUT"
+      - if: steps.address.outputs.domain != ''
+        run: pnpm run redirects
+
       # Secrets do not reach a pull request from a fork or from Dependabot, so
       # those only build.
       - name: Preview
@@ -94,15 +111,8 @@ jobs:
           PREVIEW: pr-${{ github.event.pull_request.number }}
         run: |
           pnpm exec wrangler preview --name "$PREVIEW"
-          url=$(jq -r 'select(.type == "preview") | .preview_urls[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH")
           echo "url=$url" >> "$GITHUB_OUTPUT"
-
-      - name: Find the domain
-        id: address
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: |
-          domain=$(node -p "require('./wrangler.json').routes.find((r) => r.custom_domain)?.pattern ?? ''")
-          echo "domain=$domain" >> "$GITHUB_OUTPUT"
 
       - name: Deploy
         id: deploy
@@ -117,22 +127,19 @@ jobs:
           if [ -n "$DOMAIN" ]; then
             url="https://$DOMAIN"
           else
-            url=$(jq -r 'select(.type == "deploy") | .targets[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+            url=$(jq -er 'select(.type == "deploy") | .targets[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH")
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      # Once the site has a domain, the old address sends its readers there.
-      - if: steps.address.outputs.domain != ''
-        run: pnpm run redirects
-      - if: steps.address.outputs.domain != ''
+      - if: steps.address.outputs.domain != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/redirects
 
-  # https://osdlc.github.io/osdlc/, the site's address until 2026-12-22.
+  # https://osdlc.github.io/osdlc/, the site's address before it had a domain.
   redirects:
     needs: publish
-    if: needs.publish.outputs.domain != ''
+    if: needs.publish.outputs.domain != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

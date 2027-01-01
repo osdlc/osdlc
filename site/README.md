@@ -28,8 +28,8 @@ pnpm run preview   # dist/ as Cloudflare serves it, after build
   the pull request's "View deployment" button. Cloudflare keeps the newest 100.
   A pull request from a fork or from Dependabot only builds.
 - **Limits.** Cloudflare's free plan takes 20,000 files for each deploy, and
-  100,000 on the paid plan. The site had 12,995 on 2027-01-01, of which
-  12,472 are the API reference.
+  100,000 on the paid plan. The site had about 13,000 in January 2027, nearly
+  all of them the API reference. Count them with `find dist -type f | wc -l`.
 
 `wrangler.json` configures it: one Worker, `osdlc-site`, with no code.
 
@@ -43,6 +43,9 @@ The workflow reads two
   [This link](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&name=osdlc-site)
   opens the form with those filled in.
 - `CLOUDFLARE_ACCOUNT_ID`: shown on the account's Workers & Pages page.
+
+The account also needs its `workers.dev` subdomain, which the Workers & Pages
+page offers to set up the first time. wrangler does not create one in CI.
 
 ### The domain
 

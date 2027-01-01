@@ -10,4 +10,5 @@ public/wayfinder/
 public/guides/
 # Generated from dist/ by scripts/build-redirects.mjs.
 redirects/
+# wrangler dev's state.
 .wrangler/
