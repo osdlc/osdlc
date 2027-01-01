@@ -12,7 +12,7 @@ import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
 
 import { ConfigSchema } from './config.ts'
-import type { ConfigFile } from './config-write.ts'
+import type { ConfigFile } from './config-file.ts'
 import { errorText, homeFrom, realOr } from './helpers.ts'
 import { expandHome } from './ignore.ts'
 import { scopeProblem } from './roots.ts'
@@ -54,7 +54,7 @@ export function questionsDocument(file: ConfigFile, warnings: readonly string[])
   return {
     version: 1,
     file: file.path,
-    fileExists: file.text !== null,
+    fileExists: file.etag !== null,
     questions: QUESTION_KEYS.map((key) => {
       const answered = Object.hasOwn(file.raw, key)
       return {

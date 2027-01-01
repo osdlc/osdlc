@@ -60,7 +60,7 @@ import {
   type Config,
   type HostDirs,
 } from './config.ts'
-import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-write.ts'
+import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-file.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,

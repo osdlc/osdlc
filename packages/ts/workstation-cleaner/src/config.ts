@@ -28,7 +28,7 @@ import { OLD_DIRS } from './old-name.ts'
 import { settingsIssues } from './settings.ts'
 import type { PluginDefinition } from './types.ts'
 
-const VENDOR_DIRS: VendorDirs = {
+export const VENDOR_DIRS: VendorDirs = {
   vendor: 'workstation-cleaner',
   envVars: envVars('WORKSTATION_CLEANER'),
 }

@@ -2,6 +2,7 @@
 
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -284,12 +285,14 @@ describe('what setup refuses', () => {
     expect(r.err).toContain('refusing to run as root')
   })
 
-  test('a config that leads nowhere through a link: exit 2', async () => {
+  test('a config that is a link to a file not made yet: the file is made, and the link stays', async () => {
     const m = machine()
     mkdirSync(dirname(m.file), { recursive: true })
-    symlinkSync('gone.json', m.file)
-    const r = await m.answer({ targets: ['~/dev'] })
-    expect(r.code).toBe(2)
-    expect(r.err).toContain('a link to a file that does not exist')
+    symlinkSync('dotfiles.json', m.file)
+    expect((await m.answer({ targets: ['~/dev'] })).code).toBe(0)
+    expect(lstatSync(m.file).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(join(dirname(m.file), 'dotfiles.json'), 'utf8'))).toEqual({
+      targets: ['~/dev'],
+    })
   })
 })
