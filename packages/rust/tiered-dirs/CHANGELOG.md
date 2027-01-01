@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.12](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.11...tiered-dirs/v0.3.12) - 2026-12-31
+
+### Other
+
+- record that iOS is claimed on host tests
+- use Apple's folders on iOS
+
 ### Fixed
 
 - On iOS and iPadOS the folders are Apple's, in `Library`, as on macOS. They

@@ -9,6 +9,14 @@ The versions before 0.6.0 were never published; their entries are rebuilt from t
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-31
+
+### Changed
+
+- ac42b18: on a touch screen the view mode switch, the outline's rows and the frontmatter heading take a tap over 44 pixels.
+- Updated dependencies:
+  - @osdlc/ui@0.19.0
+
 ## [0.7.3] - 2026-12-28
 
 ### Changed
