@@ -1723,7 +1723,7 @@ Save targets to /Users/me/.config/workstation-cleaner/config.json? [y/N] y
 While the config does not answer it, `status` with no target typed says on
 stderr that it looked in the folder you are in, and names `setup`. Its exit
 code stays the same. It does not say so while your only config is one that is
-not read, since `setup` refuses then too. `status --format json` lists the open
+not read, since `setup` refuses then. `status --format json` lists the open
 questions in `unanswered` (`["targets"]`, else `[]`) and prints no such line.
 `plan` and `clean` never mention it, and none of the three ever asks.
 
