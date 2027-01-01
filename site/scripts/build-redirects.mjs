@@ -22,6 +22,8 @@ const pages = files.filter(
   (file) => /(^|\/)index\.html$/.test(file) && !file.startsWith('api/'),
 )
 
+if (feeds.length === 0) throw new Error('dist/ has no blog feed to copy to the old address')
+
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 for (const page of pages) {
@@ -31,7 +33,7 @@ for (const page of pages) {
 for (const feed of feeds) await cp(join(dist, feed), join(out, feed))
 await writeFile(join(out, '404.html'), stub(`${origin}/`, { refresh: false }))
 
-console.log(`wrote ${pages.length} redirects to ${origin} into ${out}`)
+console.log(`wrote ${pages.length} redirects and ${feeds.length} feeds to ${origin} into ${out}`)
 
 // The script keeps the query and the #heading, which a meta refresh drops. The
 // refresh is for a reader without JavaScript. The 404 page has none: it cannot
