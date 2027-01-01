@@ -381,8 +381,8 @@ function readAnswer(asking: Asking): string | null {
  * input, takes `defaultYes`.
  *
  * On a terminal, any other answer is asked again. Otherwise it is no,
- * whatever `defaultYes` is, and nothing more is read. An echoed answer is
- * printed on one line with terminal controls escaped or removed.
+ * whatever `defaultYes` is, and nothing more is read. An answer that
+ * holds terminal controls is not echoed.
  *
  * @throws {@link NotInteractiveError} when `required` is set and nobody can answer.
  */
@@ -396,8 +396,9 @@ export function askYesNo(question: string, opts: AskYesNoOptions = {}): boolean 
     if (answer === null || answer === '') return defaultYes
     if (isYes(answer)) return true
     if (isNo(answer) || !asking.terminal) return false
+    // Quoted only as typed: an arrow key before `y` would read as `'y' is not yes or no`.
     const shown = safeLine(answer)
-    const said = shown === '' ? '' : `'${shown}' is not yes or no. `
+    const said = shown !== answer ? '' : `'${shown}' is not yes or no. `
     asking.write(`${said}Type y or n.\n${line}`)
   }
 }

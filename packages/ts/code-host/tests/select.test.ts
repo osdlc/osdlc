@@ -147,6 +147,21 @@ describe('selectCodeHost', () => {
     expect(github.calls[0]?.variables).toMatchObject({ owner: 'up', name: 'r' })
   })
 
+  test.each([
+    [null, 'no-remote'],
+    ['/srv/git/r', 'bad-remote'],
+    ['https://github.com/up/r.git?x=1', 'bad-remote'],
+  ])('a named remote that is %s is a %s failure, not a repository gh picks', (url, kind) => {
+    const git: CommandRunner = {
+      run: (argv) => {
+        if (argv.at(-1) === 'origin') return ok('https://github.com/me/r.git')
+        return url === null ? fail() : ok(url)
+      },
+    }
+    const result = selectCodeHost('/repo', { git, gh: noopRunner, remote: 'upstream' })
+    expect(result).toMatchObject({ ok: false, error: { kind, host: 'github' } })
+  })
+
   test.each([null, '/srv/git/r', 'https://github.com/me/-r.git', 'git@my_work:me/r.git'])(
     'gh picks the repository when origin is %s',
     (url) => {

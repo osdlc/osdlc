@@ -42,9 +42,10 @@ other remotes the clone has. In a fork's clone that is the fork, even where
 `gh repo set-default` names the upstream. An SSH config alias in `origin` is
 read as the host behind it, with `ssh -G` (`resolveAlias` replaces that
 lookup). Pass `remote: 'upstream'` to act on another remote's repository; the
-adapter is still chosen from `origin`. gh picks the repository when the remote
+adapter is still chosen from `origin`. gh picks the repository when `origin`
 is missing, names no repository, could hold a credential in its name, or has a
-name or host `@osdlc/typed-gh` refuses.
+name or host `@osdlc/typed-gh` refuses. Any other `remote` like that is a
+`no-remote` or `bad-remote` failure.
 
 With `code_host.override: github` and an `origin` that is not on GitHub, such
 as a mirror, name the GitHub remote with `remote`. gh no longer looks for one.
@@ -117,7 +118,7 @@ of `listPrDetails`' `reviewCount`.
 | `http` | any other HTTP error status; the status is in `status` and `detail`. Forgejo's `mergePr` refusals are 405 and 409 | |
 | `unreadable` | the host answered, but the answer could not be read | |
 | `unsupported` | the host has no such feature (`reviewThreads` on Forgejo) | |
-| `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter | |
+| `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter, or a GitHub one for the `remote` you named | |
 | `not-executable`, `bad-cwd`, `output-cap`, `signal`, `aborted`, `spawn`, `exit` | the subprocess layer's own kinds, passed through | |
 
 On GitHub the failure's `cause` is `@osdlc/typed-gh`'s `GhFailure`. On Forgejo

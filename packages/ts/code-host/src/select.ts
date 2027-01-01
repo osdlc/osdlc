@@ -71,28 +71,26 @@ function webPort(url: string, ref: RemoteCoordinate): string {
 /**
  * The GitHub adapter for the checkout at `cwd`, acting on the repository that
  * `url`, one of its remotes, names. An SSH config alias is read as the host
- * behind it, and `ssh.github.com` as `github.com`. gh picks the repository
- * from the clone, as without `repo`, when there is no remote, when it names no
- * repository, or when typed-gh does not take the name or the host.
+ * behind it, and `ssh.github.com` as `github.com`. Null when it names no
+ * repository, or typed-gh does not take the name or the host.
  */
 function githubCodeHost(
   cwd: string,
   runner: CommandRunner,
-  url: string | null,
+  url: string,
   resolveAlias: SshAliasResolver | undefined,
-): GithubCodeHost {
+): GithubCodeHost | null {
   // `readRemote` refuses a URL that could put part of a credential in the name.
-  const ref = url === null ? null : readRemote(url)
-  const at = url === null || ref === null ? null : readRemoteRepo(url.trim(), resolveAlias)
-  if (ref !== null && at !== null) {
-    const hostname = `${at.host}${webPort(url!, ref)}`
-    try {
-      return new GithubCodeHost(cwd, { runner, repo: `${at.owner}/${at.repo}`, hostname })
-    } catch (e) {
-      if (!(e instanceof RangeError)) throw e
-    }
+  const ref = readRemote(url)
+  const at = ref === null ? null : readRemoteRepo(url.trim(), resolveAlias)
+  if (ref === null || at === null) return null
+  const hostname = `${at.host}${webPort(url, ref)}`
+  try {
+    return new GithubCodeHost(cwd, { runner, repo: `${at.owner}/${at.repo}`, hostname })
+  } catch (e) {
+    if (e instanceof RangeError) return null
+    throw e
   }
-  return new GithubCodeHost(cwd, { runner })
 }
 
 /**
@@ -164,10 +162,11 @@ export function badRemoteFailure(host: CodeHostName, remote: string, url: string
 }
 
 /**
- * Builds the `CodeHost` for the repository at `cwd`. A Forgejo adapter that
- * cannot be built is a failure, not a throw: `no-remote` (no `origin`),
+ * Builds the `CodeHost` for the repository at `cwd`. An adapter that cannot be
+ * built is a failure, not a throw. For Forgejo: `no-remote` (no `origin`),
  * `bad-remote` (a remote that names no host, owner and repo) or
- * `missing-token`. Building is a query about the checkout and the
+ * `missing-token`. For GitHub, only with an `opts.remote` other than `origin`:
+ * `no-remote` or `bad-remote`. Building is a query about the checkout and the
  * environment, so it returns a `Result<CodeHost, CodeHostFailure>` like the
  * port's queries.
  *
@@ -207,7 +206,17 @@ export function selectCodeHost(
   if (name === 'github') {
     const remote = opts.remote ?? 'origin'
     const url = remote === 'origin' ? remoteUrl : remoteUrlOf(cwd, opts.git, remote)
-    return ok(githubCodeHost(cwd, opts.gh, url, opts.resolveAlias))
+    const host = url === null ? null : githubCodeHost(cwd, opts.gh, url, opts.resolveAlias)
+    if (host !== null) return ok(host)
+    // gh picks the repository from the clone, but never in place of a remote the caller named.
+    if (remote === 'origin') return ok(new GithubCodeHost(cwd, { runner: opts.gh }))
+    if (url !== null) return err(badRemoteFailure('github', remote, url))
+    return err({
+      kind: 'no-remote',
+      message: `There is no \`${remote}\` remote to read the GitHub repository from.`,
+      hint: 'Name a remote of this clone.',
+      host: 'github',
+    })
   }
 
   if (remoteUrl === null) {

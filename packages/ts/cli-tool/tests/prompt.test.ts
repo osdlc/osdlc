@@ -108,17 +108,14 @@ describe('askYesNo', () => {
     expect(written).toEqual(['Go? [Y/n] '])
   })
 
-  test('an echoed answer carries no terminal controls', () => {
-    const written: string[] = []
-    withInput('\x1b[2Jsure\nn\n', (fd) => askYesNo('Go?', onTerminal(fd, written)))
-    expect(written.join('')).not.toContain('\x1b')
-  })
-
-  test('an answer of only terminal controls is not quoted', () => {
-    const written: string[] = []
-    withInput('\x1b[A\nn\n', (fd) => askYesNo('Go?', onTerminal(fd, written)))
-    expect(written).toEqual(['Go? [y/N] ', 'Type y or n.\nGo? [y/N] '])
-  })
+  test.each(['\x1b[A', '\x1b[Ay', '\x1b[2Jsure'])(
+    '%j, with terminal controls, is not echoed',
+    (a) => {
+      const written: string[] = []
+      withInput(`${a}\nn\n`, (fd) => askYesNo('Go?', onTerminal(fd, written)))
+      expect(written).toEqual(['Go? [y/N] ', 'Type y or n.\nGo? [y/N] '])
+    },
+  )
 
   test('with required, input that ends after another answer throws', () => {
     const e = withInput('sure\n', (fd) =>

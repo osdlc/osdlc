@@ -571,6 +571,16 @@ describe("the project root's host", () => {
     }
   })
 
+  test("in the project root's origin is resolved by the run's own ssh, once", async () => {
+    git(project, 'remote', 'set-url', 'origin', 'git@github-work:me/r.git')
+    writeFileSync(join(project, 'pr-update.yaml'), 'code_host:\n  override: github\n')
+    const { ssh, asked: aliases } = sshWith({ 'github-work': 'ghe.acme.com' })
+    const r = await runWith({ ssh }, 'survey', '--no-fetch', '--json')
+    expect(r.code).toBe(EXIT.ok)
+    expect(aliases).toEqual(['github-work'])
+    expect(asked.map((c) => [c.repo, c.host])).toEqual([['me/r', 'ghe.acme.com']])
+  })
+
   test('behind an SSH config alias is the host ssh resolves it to', async () => {
     git(project, 'remote', 'set-url', 'origin', 'git@github-work:o/r.git')
     writeFileSync(join(project, 'pr-update.yaml'), 'code_host:\n  override: github\n')

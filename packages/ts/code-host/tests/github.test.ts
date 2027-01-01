@@ -670,10 +670,30 @@ describe('GithubCodeHost with a repo', () => {
 
   test('with no hostname, the host is left to gh', () => {
     const { runner, github } = fakeGh({ repo: repoRow({ nameWithOwner: target.repo }) })
-    const host = new GithubCodeHost('/repo', { runner, repo: target.repo })
-    unwrap(host.listPrs({}))
-    unwrap(host.listComments(42))
-    expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([undefined, undefined])
+    unwrap(new GithubCodeHost('/repo', { runner, repo: target.repo }).listPrs({}))
+    expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([undefined])
+  })
+
+  test('after a rename, a search and a comment use the new name, looked up once', () => {
+    const renamed = { nameWithOwner: 'acme/new', url: 'https://github.com/acme/new' }
+    const { runner, calls, github } = fakeGh({
+      repo: repoRow(renamed),
+      prs: [BASE_PR],
+      instead: { RepositoryInfo: ok(JSON.stringify({ data: { repository: renamed } })) },
+    })
+    const host = new GithubCodeHost('/repo', { runner, repo: 'acme/old', hostname: 'github.com' })
+    expect(unwrap(host.listPrDetails({ author: 'author-one' })).map((p) => p.number)).toEqual([42])
+    expect(unwrap(host.listPrs({ author: 'author-one' })).map((p) => p.number)).toEqual([42])
+    host.postComment(42, 'hello')
+    expect(github.calls.filter((c) => c.operation === 'RepositoryInfo')).toHaveLength(1)
+    expect(calls.at(-1)).toContain('repos/acme/new/issues/42/comments')
+    expect(calls.every((c) => c[0] === 'api')).toBe(true)
+  })
+
+  test('a repo GitHub does not show is a failure of an author listing, not an empty list', () => {
+    const { runner } = fakeGh({})
+    const host = new GithubCodeHost('/repo', { runner, repo: 'acme/gone' })
+    expect(host.listPrs({ author: 'x' })).toMatchObject({ ok: false, error: { kind: 'not-found' } })
   })
 
   test('a repo that is not owner/name is refused', () => {

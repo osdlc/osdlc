@@ -1503,9 +1503,10 @@ in `FORGEJO_TOKEN`. `code_host.override: github` or `forgejo` in the config
 forces the choice, for example for a GitHub Enterprise host. The token's
 variable name is not configurable here. It is always `FORGEJO_TOKEN`.
 
-`--remote` (default `origin`) names the remote whose URL gives the repository
-whose PRs are listed, the one fetched, the one whose remote-tracking refs (`<remote>/<branch>`) drift
-and conflicts are measured against, and, for `update`, the one pushed to. It
+`--remote` (default `origin`) names the remote whose URL gives the repository,
+the one fetched, the one whose remote-tracking refs (`<remote>/<branch>`) drift
+and conflicts are measured against, and, for `update`, the one pushed to. On
+GitHub, its repository's PRs are the ones listed; on Forgejo, `origin`'s are. It
 does not change which code host is chosen: that always reads `origin`. A
 `--repo` target is listed by its host instead (see
 [Other repositories](#other-repositories---repo)).
