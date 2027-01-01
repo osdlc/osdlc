@@ -1477,4 +1477,24 @@ button.ds-pe-head:hover {
     grid-template-columns: 104px minmax(0, 1fr) auto;
   }
 }
+
+/* A finger cannot hover, and needs 44px. */
+@media (pointer: coarse) {
+  .ds-pe-head {
+    height: 44px;
+  }
+  .ds-pe-row__grid {
+    min-height: 44px;
+  }
+  .ds-pe-row__tools {
+    opacity: 1;
+  }
+  .ds-pe-tool {
+    width: 36px;
+    height: 44px;
+  }
+  .ds-pe-btn {
+    min-height: 44px;
+  }
+}
 </style>

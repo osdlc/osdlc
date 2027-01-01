@@ -168,7 +168,7 @@ defineExpose({ focusFind })
         <div
           v-for="(entry, index) in tabs"
           :key="entry.tab.id"
-          class="terminal-panel__tab"
+          class="terminal-panel__tab touch-menu"
           :class="{
             'terminal-panel__tab--active': entry.tab.id === shownTab,
             'terminal-panel__tab--over': dragOver === index && dragFrom !== index,
@@ -447,5 +447,17 @@ defineExpose({ focusFind })
   margin: 0;
   padding: 12px;
   color: var(--pane-header-fg, var(--ds-text-muted, inherit));
+}
+
+@media (pointer: coarse) {
+  .terminal-panel__tab button,
+  .terminal-panel__actions button,
+  .terminal-panel__empty button {
+    min-width: 32px;
+    min-height: 44px;
+  }
+  .terminal-panel__tab .terminal-panel__tab-close {
+    opacity: 1;
+  }
 }
 </style>

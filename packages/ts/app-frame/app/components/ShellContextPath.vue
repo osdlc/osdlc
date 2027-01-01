@@ -65,7 +65,7 @@ function isLast(index: number) {
       <component
         :is="segment.onSelect ? 'button' : 'span'"
         :type="segment.onSelect ? 'button' : undefined"
-        class="shell-path__seg"
+        class="shell-path__seg touch-target"
         :class="{
           'shell-path__seg--app': segment.kind === 'app',
           'shell-path__seg--last': isLast(index),

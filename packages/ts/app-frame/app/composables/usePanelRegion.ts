@@ -368,8 +368,14 @@ export function usePanelRegion(
   )
   const available = computed(() => panels.value.length > 0 && !toValue(options.hidden))
   const maximized = ref(false)
+  /** The user's own choice, which is saved. */
   const collapsed = computed(() => ctl()?.state[geo.pane]?.collapsed ?? false)
-  const visible = computed(() => available.value && !collapsed.value)
+  /** On screen or not: in a narrow window the region shows while its drawer is open. */
+  const folded = computed(() => {
+    const c = ctl()
+    return !!c?.isFolded(geo.pane) && !(c.drawers.value && c.peeking.value === geo.pane)
+  })
+  const visible = computed(() => available.value && !folded.value)
 
   // The pane exists in the group always; it is absent from layout (not merely
   // empty) when nothing can be shown in it.
@@ -390,6 +396,8 @@ export function usePanelRegion(
   // the bottom region, a width for a side one).
   let restoreSize = 0
   let hiddenByMaximize: string[] = []
+  // A region the user collapsed can still be open, as a drawer.
+  let restoreCollapsed = false
   // The region's snapshot just before maximizing; the write-back compares the
   // first snapshot after the restore against it (see the watcher below).
   let preMaximize: string | null = null
@@ -409,6 +417,9 @@ export function usePanelRegion(
       // Every sibling that is showing goes too, or the row would overflow.
       hiddenByMaximize = c.order.filter((id) => id !== geo.pane && !c.state[id]!.hidden)
       for (const id of hiddenByMaximize) c.hide(id)
+      restoreCollapsed = collapsed.value
+      // Takes it out of its drawer. A region beside the page is expanded already.
+      c.expand(geo.pane)
       c.resize(geo.pane, c.containerWidth.value)
     } else {
       // A pane another owner hid during the maximize stays hidden: that owner's
@@ -420,6 +431,8 @@ export function usePanelRegion(
       for (const id of hiddenByMaximize) if (!held.has(id)) c.show(id)
       hiddenByMaximize = []
       c.resize(geo.pane, restoreSize)
+      if (restoreCollapsed) c.collapse(geo.pane)
+      restoreCollapsed = false
     }
   }
 
@@ -519,7 +532,11 @@ export function usePanelRegion(
     toggle() {
       const c = ctl()
       if (!c || !available.value) return
-      if (maximized.value) setMaximized(false)
+      if (maximized.value) {
+        setMaximized(false)
+        // In a narrow window the restore has already put the region away.
+        if (folded.value) return
+      }
       c.toggle(geo.pane)
     },
     toggleMaximize() {
@@ -527,7 +544,9 @@ export function usePanelRegion(
     },
     reveal() {
       const c = ctl()
-      if (c && available.value && collapsed.value) c.expand(geo.pane)
+      if (!c || !available.value || !folded.value) return
+      if (c.drawers.value) c.setPeeking(geo.pane)
+      else c.expand(geo.pane)
     },
     hydrate() {
       const base = location === 'bottom' ? [...PANEL_REGION_PANES] : [geo.baseConfig]

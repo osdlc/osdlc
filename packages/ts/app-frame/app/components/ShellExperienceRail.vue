@@ -79,7 +79,7 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
       v-for="entry in entries"
       :key="entry.to"
       :to="entry.to"
-      class="shell-rail__tab"
+      class="shell-rail__tab touch-menu"
       :class="{ 'shell-rail__tab--on': isOn(entry) }"
       :data-shell-experience="entry.moduleId"
       :data-shell-experience-active="isOn(entry) ? 'true' : 'false'"
@@ -101,7 +101,7 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
 
     <NuxtLink
       to="/settings"
-      class="shell-rail__tab"
+      class="shell-rail__tab touch-menu"
       :class="{ 'shell-rail__tab--on': samePath(route.path, '/settings') }"
       title="Settings"
       aria-label="Settings"
@@ -190,5 +190,12 @@ function onClick(entry: ExperienceStripEntry, event: MouseEvent): void {
   margin: 0;
   color: var(--ds-text-muted);
   font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .shell-rail__tab {
+    width: 44px;
+    height: 44px;
+  }
 }
 </style>
