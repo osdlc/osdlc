@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { reconcileYaml, setPath, unsetPath } from '../src/edit.ts'
+import { reconcileYaml, rewriteMigrated, setPath, unsetPath } from '../src/edit.ts'
 
 /** Hand-spaced on purpose: none of it may move. */
 const FIXTURE = `{
@@ -152,6 +152,21 @@ describe('unsetPath on JSON', () => {
     }
     expect(unsetPath('{"a": {}}', ['a', 'b'])).toBe('{"a": {}}')
   })
+})
+
+test('a byte order mark stays, and the text after it is JSON', () => {
+  expect(setPath('\uFEFF{"a": 1}', ['b'], 2)).toBe('\uFEFF{"a": 1, "b": 2}')
+  expect(unsetPath('\uFEFF{"a": 1}', ['a'])).toBe('\uFEFF{}')
+})
+
+test('JSON that cannot be edited into a migration target is rendered again as JSON', () => {
+  // An empty key is one no edit can name.
+  for (const mark of ['', '\uFEFF']) {
+    expect(rewriteMigrated(`${mark}{"a": 1}`, { '': 1 })).toEqual({
+      text: '{\n  "": 1\n}\n',
+      rewrite: 'reserialized',
+    })
+  }
 })
 
 test('reconcileYaml edits JSON into JSON', () => {
