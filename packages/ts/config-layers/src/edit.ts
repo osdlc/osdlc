@@ -98,7 +98,7 @@ export function setPath(text: string, path: readonly string[], value: unknown): 
  * unchanged. That covers an absent key, and a middle segment that is not a
  * mapping (a scalar, a sequence). A parent mapping left with no keys is
  * removed too, so the result never has a bare `key:` (which reads back as
- * `null`). A JSON object left with no keys stays, as `{}`.
+ * `null`). The outermost object of JSON text stays, as `{}`.
  *
  * The edit ignores comments. A comment block just before the removed key (or
  * before the whole section, when the parent is removed too) is not part of the
@@ -151,8 +151,8 @@ export function reconcileYaml(text: string, target: Record<string, unknown>): st
 
 /**
  * The text a migration writes: `text` edited into `target` by
- * {@link reconcileYaml}, or, when that fails, `target` rendered again, which
- * drops the comments. Internal, not in the package index.
+ * {@link reconcileYaml}, or, when that fails, `target` rendered again, as JSON
+ * when `text` is JSON and else as YAML, which drops the comments. Internal, not in the package index.
  */
 export function rewriteMigrated(
   text: string,
@@ -163,7 +163,11 @@ export function rewriteMigrated(
   } catch (err) {
     // Anything else is a bug, here or in a migration step, not a document the edits cannot fit.
     if (!(err instanceof UneditableError || err instanceof EditError)) throw err
-    return { text: yamlStringify(target), rewrite: 'reserialized' }
+    const isJsonText = jsonObject(text.replace(/^\uFEFF/, '')) !== null
+    return {
+      text: isJsonText ? `${JSON.stringify(target, null, 2)}\n` : yamlStringify(target),
+      rewrite: 'reserialized',
+    }
   }
 }
 
@@ -209,8 +213,11 @@ function assertPath(path: readonly string[]): void {
 
 function editPath(text: string, path: readonly string[], op: Op): string {
   assertPath(path)
-  const json = jsonObject(text)
-  return json === null ? edit(text, path, op) : editJson(text, json, path, op)
+  // `JSON.parse` takes no byte order mark, which a file's text can start with.
+  const mark = text.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const body = text.slice(mark.length)
+  const json = jsonObject(body)
+  return json === null ? edit(text, path, op) : mark + editJson(body, json, path, op)
 }
 
 /** What `text` holds when it is a JSON object, else `null`. */
@@ -307,7 +314,7 @@ function edit(text: string, path: readonly string[], op: Op): string {
 
   // Fallback: re-render the whole top-level section from its merged value.
   const current = node === null || node === undefined ? undefined : resolvedValue(doc, head)
-  if (op.kind === 'unset' && !hasPath(current, rest)) {
+  if (op.kind === 'unset' && !getIn(current, rest).found) {
     // The nested path was never set. `applyPlain` would still drop `head` when
     // it ends up with no keys: `a: 1` or `a: {}` would lose `a` when unsetting
     // `a.x`. Return the text unchanged.
@@ -478,16 +485,6 @@ function resolvedValue(doc: Document, head: string): unknown {
 
 function findPair(map: YAMLMap, key: string): Pair | undefined {
   return map.items.find((p) => keyOf(p) === key) as Pair | undefined
-}
-
-/** Whether `path` names an own key, each segment before it a mapping. */
-function hasPath(value: unknown, path: readonly string[]): boolean {
-  let cur = value
-  for (const seg of path) {
-    if (!isPlainObject(cur) || !Object.hasOwn(cur, seg)) return false
-    cur = cur[seg]
-  }
-  return true
 }
 
 /** Set/unset `path` on a plain value; `undefined` when nothing is left. */
