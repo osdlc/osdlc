@@ -100,6 +100,14 @@ describe("the project root's listing", () => {
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.every((c) => c.repo === repo && c.host === host)).toBe(true)
   })
+
+  test('a --remote whose URL cannot be trusted fails, and gh is not asked', async () => {
+    git(project, 'remote', 'set-url', 'upstream', 'https://github.com/up/r.git?x=1')
+    const r = await run('survey', '--remote', 'upstream', '--no-fetch', '--json')
+    expect(r.code).not.toBe(EXIT.ok)
+    expect(r.err).toContain('cannot be read as a GitHub repository')
+    expect(asked).toEqual([])
+  })
 })
 
 describe('a located checkout', () => {

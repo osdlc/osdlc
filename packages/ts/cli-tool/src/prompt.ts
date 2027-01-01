@@ -397,8 +397,7 @@ export function askYesNo(question: string, opts: AskYesNoOptions = {}): boolean 
     if (isYes(answer)) return true
     if (isNo(answer) || !asking.terminal) return false
     // Quoted only as typed: an arrow key before `y` would read as `'y' is not yes or no`.
-    const shown = safeLine(answer)
-    const said = shown !== answer ? '' : `'${shown}' is not yes or no. `
+    const said = safeLine(answer) !== answer ? '' : `'${answer}' is not yes or no. `
     asking.write(`${said}Type y or n.\n${line}`)
   }
 }

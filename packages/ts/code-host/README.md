@@ -50,6 +50,12 @@ name or host `@osdlc/typed-gh` refuses. Any other `remote` like that is a
 With `code_host.override: github` and an `origin` that is not on GitHub, such
 as a mirror, name the GitHub remote with `remote`. gh no longer looks for one.
 
+GitHub search finds nothing under a repository's old name, so the adapter looks
+its repository up once before a listing by `author` and the comment calls, and
+uses the name GitHub gives. A repository GitHub does not show is then a
+`not-found` failure. `listPrDetails` takes a `repo` of its own as written, so
+give its present name.
+
 To act on a repository no remote names, build the adapter yourself and name it:
 
 ```ts

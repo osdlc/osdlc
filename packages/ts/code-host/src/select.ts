@@ -210,7 +210,14 @@ export function selectCodeHost(
     if (host !== null) return ok(host)
     // gh picks the repository from the clone, but never in place of a remote the caller named.
     if (remote === 'origin') return ok(new GithubCodeHost(cwd, { runner: opts.gh }))
-    if (url !== null) return err(badRemoteFailure('github', remote, url))
+    if (url !== null) {
+      return err({
+        kind: 'bad-remote',
+        message: `The \`${remote}\` remote (${redactRemoteUrl(url)}) cannot be read as a GitHub repository.`,
+        hint: 'Use a plain https or ssh URL of the repository, or name another remote.',
+        host: 'github',
+      })
+    }
     return err({
       kind: 'no-remote',
       message: `There is no \`${remote}\` remote to read the GitHub repository from.`,
