@@ -19,12 +19,12 @@ const { toggleTheme } = useDsTheme()
 </script>
 
 <template>
-  <button type="button" class="shell-status-action" @click="paletteOpen = true">
+  <button type="button" class="shell-status-action touch-target" @click="paletteOpen = true">
     {{ paletteHint ? `${paletteHint} commands` : 'Commands' }}
   </button>
   <button
     type="button"
-    class="shell-status-action"
+    class="shell-status-action touch-target"
     aria-label="Toggle theme"
     @click="toggleTheme()"
   >

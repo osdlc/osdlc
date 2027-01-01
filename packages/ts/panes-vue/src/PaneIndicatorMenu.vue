@@ -49,7 +49,10 @@ function clamp() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
+  if (e.key !== 'Escape') return
+  // The press is spent: it does not also close a drawer under the menu.
+  e.preventDefault()
+  emit('close')
 }
 
 onMounted(() => {
@@ -169,5 +172,12 @@ const style = computed(() => ({
   height: 1px;
   margin: 4px 6px;
   background: var(--pane-border, #e5e7eb);
+}
+
+@media (pointer: coarse) {
+  .pane-menu__item {
+    align-items: center;
+    min-height: 44px;
+  }
 }
 </style>
