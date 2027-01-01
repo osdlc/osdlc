@@ -236,7 +236,8 @@ function editJson(
   const doc = parseDocument(text, { logLevel: 'error' })
   const problem = doc.errors[0]
   // Text that `JSON.parse` takes and `yaml` does not: a key written twice.
-  if (problem) throw new UneditableError(`cannot edit the document: ${problem.message}`)
+  // The message goes on, below its first line, to quote the text.
+  if (problem) throw new UneditableError(problem.message.split(':\n')[0]!)
   const root = doc.contents as unknown as YAMLMap
 
   const old = getIn(before, path)
