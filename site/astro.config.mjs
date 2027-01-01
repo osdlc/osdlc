@@ -3,11 +3,11 @@ import starlight from '@astrojs/starlight'
 import vue from '@astrojs/vue'
 import { defineConfig } from 'astro/config'
 import starlightBlog from 'starlight-blog'
+import { origin } from './scripts/address.mjs'
 
-// Served from https://osdlc.github.io/osdlc/ until the site has its own domain.
 export default defineConfig({
-  site: 'https://osdlc.github.io',
-  base: '/osdlc',
+  // Undefined until wrangler.json names the site's domain.
+  site: origin,
   vite: {
     resolve: {
       // Guide components live in packages/, outside this folder. Resolve their

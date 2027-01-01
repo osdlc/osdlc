@@ -1,7 +1,7 @@
 {
   "name": "osdlc-site",
   "private": true,
-  "description": "The osdlc documentation site and blog, published to GitHub Pages.",
+  "description": "The osdlc documentation site and blog, published to Cloudflare Workers.",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "engines": {
@@ -12,7 +12,8 @@
     "api": "node scripts/build-api.mjs",
     "dev": "pnpm run sync && astro dev",
     "build": "pnpm run sync && astro build",
-    "preview": "astro preview",
+    "redirects": "node scripts/build-redirects.mjs",
+    "preview": "wrangler dev",
     "check": "pnpm run sync && astro check"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "vue": "3.5.43"
   },
   "devDependencies": {
-    "typedoc": "0.28.20"
+    "typedoc": "0.28.20",
+    "wrangler": "4.177.0"
   }
 }

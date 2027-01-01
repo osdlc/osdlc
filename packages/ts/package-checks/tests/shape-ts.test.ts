@@ -17,6 +17,8 @@ const {
   enginesProblems,
   entryPoints,
   gitignoreProblems,
+  guidePages,
+  guideProblems,
   layoutProblems,
   optionalPeers,
   packedManifestProblems,
@@ -295,6 +297,42 @@ test('P8: docs/ holds only planning/, with a README, and guide/', () => {
   assert.match(
     docsProblems(['docs/planning/decisions/D-01.md'])[0]!,
     /docs\/planning\/README\.md is missing/,
+  )
+})
+
+test('P8: each page in docs/guide/ has a title', () => {
+  const page = 'docs/guide/a.md'
+  const problems = (text: string): string[] => guideProblems({ [page]: text })
+  assert.deepEqual(problems('---\ntitle: A\n---\n\nText.\n'), [])
+  assert.deepEqual(problems('---\r\ndescription: x\r\ntitle: "A: b"\r\n---\r\n'), [])
+  for (const text of [
+    '# A\n',
+    '',
+    '---\n---\n',
+    '---\ndescription: x\n---\n',
+    '---\ntitle:\n---\n',
+    '---\ntitle: 2026\n---\n',
+    '# A\n\n---\ntitle: not frontmatter\n---\n',
+  ])
+    assert.match(problems(text).join(), /docs\/guide\/a\.md has no title/, JSON.stringify(text))
+  assert.match(problems('---\ntitle: a: b\n---\n').join(), /a\.md has frontmatter that is not YAML/)
+  // Removing the title fails the package as a whole.
+  assert.deepEqual(conventionProblems({ ...code, guide: { [page]: '---\ntitle: A\n---\n' } }), [])
+  assert.equal(conventionProblems({ ...code, guide: { [page]: '# A\n' } }).length, 1)
+})
+
+test('the guide pages are the markdown the site publishes', () => {
+  assert.deepEqual(
+    guidePages([
+      'README.md',
+      'docs/planning/README.md',
+      'docs/guide/a.md',
+      'docs/guide/b/c.mdx',
+      'docs/guide/_part.md',
+      'docs/guide/images/a.png',
+      'docs/guide/Demo.vue',
+    ]),
+    ['docs/guide/a.md', 'docs/guide/b/c.mdx'],
   )
 })
 

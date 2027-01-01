@@ -18,7 +18,6 @@ const packages = join(siteRoot, '..', 'packages')
 const docs = join(siteRoot, 'src', 'content', 'docs')
 const target = join(docs, 'libraries')
 const guideImages = join(siteRoot, 'public', 'guides')
-const base = '/osdlc'
 const repo = 'https://github.com/osdlc/osdlc'
 
 // A pair that shares a name but is not two implementations: the TypeScript
@@ -92,13 +91,13 @@ async function readRust() {
 }
 
 function pageUrl(lib) {
-  return `${base}/libraries/${lib.lang}/${lib.name}/`
+  return `/libraries/${lib.lang}/${lib.name}/`
 }
 
 function apiUrl(lib) {
   return lib.lang === 'ts'
-    ? `${base}/api/ts/${lib.name}/`
-    : `${base}/api/rust/${lib.id.replace(/-/g, '_')}/`
+    ? `/api/ts/${lib.name}/`
+    : `/api/rust/${lib.id.replace(/-/g, '_')}/`
 }
 
 function relation(name) {
@@ -191,7 +190,7 @@ async function copyGuidePage(lib, page, outDir, url) {
             const resolved = posix.normalize(posix.join(pageDir, file))
             if (resolved.startsWith('..')) throw new Error(`${lib.dir}/docs/guide/${page}: image ${href} is outside docs/guide`)
             images.add(resolved)
-            return `![${alt}](${base}/guides/${lib.dir}/${resolved}${suffix})`
+            return `![${alt}](/guides/${lib.dir}/${resolved}${suffix})`
           }),
     )
     .join('')
@@ -223,7 +222,7 @@ function isApp(lib) {
 }
 
 function appUrl(lib) {
-  return `${base}/${lib.name}/`
+  return `/${lib.name}/`
 }
 
 // The app's section: its guide pages, its screenshots, and a landing page made
@@ -273,8 +272,8 @@ async function writeApp(lib) {
     '',
     prose,
     '',
-    `<img class="dark:sl-hidden" src="${base}/${lib.name}/list-light.png" alt="The ${lib.name} web view: the task list grouped by runner" />`,
-    `<img class="light:sl-hidden" src="${base}/${lib.name}/list-dark.png" alt="The ${lib.name} web view in dark mode" />`,
+    `<img class="dark:sl-hidden" src="/${lib.name}/list-light.png" alt="The ${lib.name} web view: the task list grouped by runner" />`,
+    `<img class="light:sl-hidden" src="/${lib.name}/list-dark.png" alt="The ${lib.name} web view in dark mode" />`,
     '',
     '## Install',
     '',

@@ -1,4 +1,7 @@
-# The time grid
+---
+title: The time grid
+description: Draw a day, or a week of days, with hours down the side.
+---
 
 How to draw a day, or a week of days, with hours down the side. Start from the
 [README](../../README.md)'s quick start.

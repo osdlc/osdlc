@@ -12,14 +12,14 @@ project has to be read before anyone, or any agent, can work on it.
 
 Open SDLC writes down defaults for those answers. The first drafts cover:
 
-- **[Verbs](/osdlc/standards/verbs/):** one set of task names (`setup`,
+- **[Verbs](/standards/verbs/):** one set of task names (`setup`,
   `fmt`, `lint`, `test`, `build`, `deploy` and a few more) that mean the same
   thing in every project and every language.
-- **[sdlc.yaml](/osdlc/standards/sdlc-yaml/):** a structured README. The
+- **[sdlc.yaml](/standards/sdlc-yaml/):** a structured README. The
   facts a README states in prose, as data a tool can act on.
-- **[Documentation locations](/osdlc/standards/doc-locations/):** one
+- **[Documentation locations](/standards/doc-locations/):** one
   standard place for each kind of document.
-- **[Review](/osdlc/standards/review/):** how deeply to review a change,
+- **[Review](/standards/review/):** how deeply to review a change,
   scaled by its risk.
 
 They are drafts. Each one ends with the decisions it made, so they can be

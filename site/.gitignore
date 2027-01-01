@@ -8,3 +8,6 @@ src/content/docs/wayfinder/
 public/api/
 public/wayfinder/
 public/guides/
+# Generated from dist/ by scripts/build-redirects.mjs.
+redirects/
+.wrangler/

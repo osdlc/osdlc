@@ -30,7 +30,8 @@
  *     `examples/` holds at least one `*.test.ts`. tsconfig.build.json emits
  *     `src` with `rootDir: "src"`, so `dist/` mirrors `src/`.
  *   - `docs/` holds only `planning/` and `guide/`. `planning/` has a README
- *     index.
+ *     index. Each page in `guide/` has a `title` in its frontmatter, which the
+ *     site that publishes it requires.
  *   - CHANGELOG.md starts `# <package name>`. README.md has `## Install` and
  *     `## Licence` sections. `.gitignore` lists node_modules/, dist/, coverage/.
  *   - A third-party dependency listed in pnpm-workspace.yaml's `catalog:` is
@@ -50,6 +51,7 @@
 import { posix } from 'node:path'
 
 import semver from 'semver'
+import { parse as parseYaml } from 'yaml'
 
 import { OSDLC } from './config.ts'
 import { linesOf, section, showsInstall } from './markdown.ts'
@@ -414,6 +416,39 @@ export function docsProblems(files: string[]): string[] {
   return problems
 }
 
+/** The guide pages among a package's `files`: the ones the site publishes, so not `_partial.md`. */
+export function guidePages(files: string[]): string[] {
+  return files.filter((f) => /^docs\/guide\/(.+\/)?[^/_][^/]*\.mdx?$/.test(f))
+}
+
+/**
+ * What is wrong with the pages of `docs/guide/`, as `{ path: text }`. Each
+ * needs a `title` in its YAML frontmatter: the site takes the page's heading
+ * from it, and its whole build fails on a page without one.
+ */
+export function guideProblems(pages: Record<string, string>): string[] {
+  const problems: string[] = []
+  for (const [file, text] of Object.entries(pages)) {
+    const yaml = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m.exec(text)
+    let title: unknown
+    try {
+      // `m` lets ^ match any line; frontmatter is only at the start of the file.
+      if (yaml?.index === 0) title = (parseYaml(yaml[1]!) as { title?: unknown } | null)?.title
+    } catch (err) {
+      problems.push(
+        `${file} has frontmatter that is not YAML: ${(err as Error).message.split('\n')[0]}`,
+      )
+      continue
+    }
+    if (typeof title !== 'string' || title.trim() === '') {
+      problems.push(
+        `${file} has no title; start it with frontmatter that has one: "---", "title: …", "---"`,
+      )
+    }
+  }
+  return problems
+}
+
 /** What is wrong with the first line of CHANGELOG.md. Nothing when there is no changelog. */
 export function changelogProblems(name: string, changelog: string | null): string[] {
   if (changelog === null) return []
@@ -645,6 +680,7 @@ export type ConventionSettings = Pick<
  * - `tsconfigs`: its parsed tsconfig files, by file name.
  * - `readme`, `changelog` (null when none) and `gitignore` (null when none):
  *   file texts.
+ * - `guide`: the text of each of its {@link guidePages}, by path.
  * - `catalog`: the pnpm catalog.
  * - `engines`: the `engines.node` of each workspace package, by name.
  * - `settings`: the repository's settings, osdlc's by default.
@@ -657,6 +693,7 @@ export function conventionProblems({
   readme,
   changelog,
   gitignore,
+  guide = {},
   catalog,
   engines,
   settings = OSDLC,
@@ -668,6 +705,7 @@ export function conventionProblems({
   readme: string
   changelog: string | null
   gitignore: string | null
+  guide?: Record<string, string>
   catalog: Record<string, string>
   engines: Record<string, string>
   settings?: ConventionSettings
@@ -677,6 +715,7 @@ export function conventionProblems({
   const problems: string[] = [
     ...authorProblems(pkg, settings.author),
     ...docsProblems(files),
+    ...guideProblems(guide),
     ...changelogProblems(pkg.name!, changelog),
     ...readmeProblems(pkg.name!, readme, settings.license, settings.licenseFiles),
     ...gitignoreProblems(gitignore),
