@@ -57,7 +57,7 @@ export function openConfig(path: string): ConfigFile {
   // Made through a link, the default config would pass the check for one under the old name only.
   if (seen === null && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
     throw new ConfigError(
-      `${path} is a link to a file that does not exist; make that file, or remove the link`,
+      `${path} is a link to a file that does not exist; write {} to that file, or remove the link`,
     )
   }
   // Bytes that are not UTF-8 are read as a mark, so the text has another etag than they have.

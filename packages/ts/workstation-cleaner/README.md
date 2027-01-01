@@ -1725,7 +1725,7 @@ Save targets to /Users/me/.config/workstation-cleaner/config.json? [y/N] y
 While the config does not answer it, `status` with no target typed says on
 stderr that it looked in the folder you are in, and names `setup`. Its exit
 code stays the same. It does not say so while your only config is one that is
-not read, since `setup` refuses then too. `status --format json` lists the open
+not read, since `setup` refuses then. `status --format json` lists the open
 questions in `unanswered` (`["targets"]`, else `[]`) and prints no such line.
 `plan` and `clean` never mention it, and none of the three ever asks.
 
@@ -1758,9 +1758,12 @@ echo '{"targets": ["~/dev", "~/src"]}' | workstation-cleaner setup --answers -
 
 `setup` changes only the keys it asked about. It checks the whole config before
 it writes, keeps the rest of the file as you wrote it, spacing and file mode
-included, and writes through a symlink. The text it replaced stays beside the config as
-`config.json.bak`. A config it cannot read (exit 2), or one that something else
-changed while it ran (exit 1), is left as it is.
+included, and writes through a symlink. The text it replaced stays beside the
+config as `config.json.bak`. A config it cannot read or change is refused with
+exit 2, before it asks anything: one that is not JSON or not UTF-8, has a key
+written twice, or is a link to a file that does not exist. One that something
+else changed or removed while it ran is refused with exit 1. Each is left as it
+is.
 
 ### Files and config
 
