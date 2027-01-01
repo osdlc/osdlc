@@ -358,6 +358,24 @@ function drop(event: DragEvent, at?: string): void {
   color: var(--ds-text-primary);
 }
 
+@media (pointer: coarse) {
+  .shell-docs__tab {
+    padding-block: 0;
+  }
+  .shell-docs__open {
+    min-height: 44px;
+  }
+  .shell-docs__openin,
+  .shell-docs__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 44px;
+    opacity: 1;
+  }
+}
+
 :focus-visible {
   outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring-color);
   outline-offset: 1px;

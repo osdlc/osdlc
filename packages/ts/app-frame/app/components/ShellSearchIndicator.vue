@@ -122,7 +122,7 @@ function onEnter(event: KeyboardEvent) {
   <div class="shell-search" data-shell-search>
     <button
       type="button"
-      class="shell-search__ghost"
+      class="shell-search__ghost touch-target"
       data-shell-search-trigger
       :title="
         shownHint ? `Search — hover to expand · ${shownHint} commands` : 'Search — hover to expand'
@@ -324,5 +324,11 @@ function onEnter(event: KeyboardEvent) {
   font-family: var(--ds-font-mono);
   font-size: 10.5px;
   color: var(--ds-text-dim);
+}
+
+@media (pointer: coarse) {
+  .shell-search__recent-row {
+    min-height: 44px;
+  }
 }
 </style>

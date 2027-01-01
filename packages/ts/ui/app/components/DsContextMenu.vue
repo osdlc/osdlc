@@ -67,15 +67,21 @@ function onPointerDown(event: MouseEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (props.modelValue && event.key === 'Escape') close()
+  if (!props.modelValue || event.key !== 'Escape') return
+  // One press closes one thing: what lies under the menu leaves the key alone.
+  event.preventDefault()
+  close()
 }
 
 onMounted(() => {
+  // A finger may send no `mousedown`: not on plain text in Safari, and not after a long press.
+  window.addEventListener('pointerdown', onPointerDown, true)
   window.addEventListener('mousedown', onPointerDown, true)
   window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onPointerDown, true)
   window.removeEventListener('mousedown', onPointerDown, true)
   window.removeEventListener('keydown', onKeydown)
 })

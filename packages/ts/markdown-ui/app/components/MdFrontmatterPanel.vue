@@ -32,7 +32,7 @@ function display(row: MdFrontmatterRow): string {
   <section class="text-xs" data-testid="md-frontmatter-panel">
     <button
       type="button"
-      class="flex items-center gap-1 text-(--ds-text-secondary) hover:text-(--ds-text-primary)"
+      class="flex items-center gap-1 text-(--ds-text-secondary) hover:text-(--ds-text-primary) pointer-coarse:min-h-11"
       :aria-expanded="open"
       @click="open = !open"
     >
