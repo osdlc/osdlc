@@ -19,7 +19,7 @@
  * worktree of any bare repository the walk reaches.
  */
 
-import { readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
@@ -350,11 +350,11 @@ function movedInFolder(
   return found.find((path) => isWorkTreeOf(path, common, runner)) ?? null
 }
 
-/** The folders directly in `dir`, without the ones the walk skips: a name that starts with a dot. */
+/** The folders directly in `dir` that the walk looks at: none whose name starts with a dot, unless it is a checkout. */
 function subfolders(dir: string): string[] {
   try {
     return readdirSync(dir)
-      .filter((name) => !name.startsWith('.'))
+      .filter((name) => !name.startsWith('.') || existsSync(join(dir, name, '.git')))
       .map((name) => join(dir, name))
       .filter(isDirectory)
   } catch {

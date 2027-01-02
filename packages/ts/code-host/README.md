@@ -37,6 +37,38 @@ else console.error(describe(pr.error)) // "gh is not signed in to GitHub. Run `g
 host.postComment(42, 'Rebased onto main.')
 ```
 
+On GitHub, every call acts on the repository that `origin` names, whatever
+other remotes the clone has. In a fork's clone that is the fork, even where
+`gh repo set-default` names the upstream. An SSH config alias in `origin` is
+read as the host behind it, with `ssh -G` (`resolveAlias` replaces that
+lookup). Pass `remote: 'upstream'` to act on another remote's repository; the
+adapter is still chosen from `origin`. gh picks the repository when `origin`
+is missing, names no repository, could hold a credential in its name, or has a
+name or host `@osdlc/typed-gh` refuses. Any other `remote` like that is a
+`no-remote` or `bad-remote` failure.
+
+With `code_host.override: github` and an `origin` that is not on GitHub, such
+as a mirror, name the GitHub remote with `remote`. gh no longer looks for one.
+
+GitHub search finds nothing under a repository's old name, so the adapter looks
+its repository up once before a listing by `author` and the comment calls, and
+uses the name GitHub gives. A repository GitHub does not show is then a
+`not-found` failure. `listPrDetails` takes a `repo` of its own as written, so
+give its present name.
+
+To act on a repository no remote names, build the adapter yourself and name it:
+
+```ts
+const upstream = new GithubCodeHost(process.cwd(), {
+  runner: spawnRunner('gh'),
+  repo: 'octo-org/hello-world',
+  hostname: 'github.com', // a GitHub Enterprise host works too; gh's default host when left out
+})
+```
+
+Without `repo`, `GithubCodeHost` acts on the repository `gh repo view` names
+for the clone. With a remote named `upstream`, gh prefers it over `origin`.
+
 Tests pass a fake `CommandRunner` instead, so nothing touches the network.
 For the GitHub adapter, `fakeGitHub` from `@osdlc/typed-gh/testing` answers
 the calls `gh` would make from pull request rows, and hands anything else
@@ -92,7 +124,7 @@ of `listPrDetails`' `reviewCount`.
 | `http` | any other HTTP error status; the status is in `status` and `detail`. Forgejo's `mergePr` refusals are 405 and 409 | |
 | `unreadable` | the host answered, but the answer could not be read | |
 | `unsupported` | the host has no such feature (`reviewThreads` on Forgejo) | |
-| `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter | |
+| `no-remote`, `bad-remote`, `missing-token` | `selectCodeHost` could not build a Forgejo adapter, or a GitHub one for the `remote` you named | |
 | `not-executable`, `bad-cwd`, `output-cap`, `signal`, `aborted`, `spawn`, `exit` | the subprocess layer's own kinds, passed through | |
 
 On GitHub the failure's `cause` is `@osdlc/typed-gh`'s `GhFailure`. On Forgejo
@@ -240,7 +272,7 @@ platforms.
 | `CodeHostFailure`, `CodeHostFailureKind` | The classified failure the queries report (see Failures) |
 | `CodeHostUnsupported`, `CommentNotFoundError` | The `Error`s a mutation throws for a verb the code host lacks, and for a deleted comment |
 | `CodeHostPr`, `PrFacts`, `Activity`, `PrInput`, ... | The normalized shapes the port speaks (`types.ts`) |
-| `GithubCodeHost`, `codeHostPrFrom` | GitHub adapter over `@osdlc/typed-gh` |
+| `GithubCodeHost`, `codeHostPrFrom` | GitHub adapter over `@osdlc/typed-gh`. `repo` and `hostname` name the repository it acts on |
 | `ForgejoCodeHost`, `forgejoPrFrom` | Forgejo adapter over `curl` and the Forgejo REST API. Reads its token from `FORGEJO_TOKEN` by default. `forgejoTokenEnv` names another variable |
 | `selectCodeHost`, `resolveCodeHost`, `codeHostNameForRemote` | Pick the adapter from the git remote. `selectCodeHost` returns a `Result` |
 | `githubAuthChecks`, `forgejoAuthChecks`, `authChecksFor` | The auth checks a doctor command runs |

@@ -247,10 +247,28 @@ function writeFailure(argv: string[], res: CommandResult): CodeHostFailure {
   return fromGhFailure(classifyGhFailure(new CommandFailed(argv, res, 'gh')))
 }
 
-/** The clone's repository: its REST path, and a `gh` that sends every call to its host. */
-interface Clone {
+/** Options for {@link GithubCodeHost}. */
+export interface GithubCodeHostOptions {
+  /** Runs `gh`. */
+  runner: CommandRunner
+  /**
+   * The repository every call acts on, as `owner/name`. Without it, each call
+   * acts on the one `gh repo view` names for the clone, which in a clone with
+   * a remote named `upstream` is that remote's, not `origin`'s.
+   */
+  repo?: string | undefined
+  /**
+   * The host `repo` is on: `github.com` or a GitHub Enterprise host, with an
+   * optional port. Without it, gh's default host. Only used with `repo`.
+   */
+  hostname?: string | undefined
+}
+
+/** A repository as GitHub names it now, and a `gh` that sends every call, `raw` ones too, to its host. */
+interface Found {
   gh: Gh
-  path: string
+  /** `owner/name`. */
+  repo: string
 }
 
 export class GithubCodeHost implements CodeHost {
@@ -258,29 +276,36 @@ export class GithubCodeHost implements CodeHost {
   // Queries return a `Result`, so they call `gh.try.*`. Mutations throw, so
   // they call the throwing `gh` methods.
   private readonly gh: Gh
-  /** What {@link clone} found, kept so only the first comment call looks it up. */
-  private found: Clone | undefined
+  /** What {@link repository} found, kept so only the first call that needs it looks it up. */
+  private found: Found | undefined
 
+  /** Throws `RangeError` for a `repo` that is not `owner/name`, or a `hostname` that is not a bare host. */
   constructor(
     private readonly cwd: string,
-    private readonly opts: { runner: CommandRunner },
+    private readonly opts: GithubCodeHostOptions,
   ) {
-    this.gh = new Gh(cwd, { runner: opts.runner })
+    const { runner, repo, hostname } = opts
+    this.gh = new Gh(cwd, repo === undefined ? { runner } : { runner, repo, hostname })
   }
 
   /**
-   * The clone's repository, for a `gh api` call through `raw`. gh would fill
+   * The repository given, else the clone's, as GitHub names it now: a remote
+   * keeps the old name after a rename, which a write or a search may not
+   * follow. Also for a `gh api` call through `raw`: gh would fill
    * `{owner}/{repo}` from the clone itself, but send the call to its default
    * host, the wrong one in a GitHub Enterprise clone.
    */
-  private clone(): Result<Clone, CodeHostFailure> {
+  private repository(): Result<Found, CodeHostFailure> {
     if (this.found !== undefined) return ok(this.found)
     const viewed = tried(this.gh.try.repoView(undefined, { fields: ['nameWithOwner', 'url'] }))
     if (!viewed.ok) return viewed
     if (viewed.value === null) {
       return err({
         kind: 'not-found',
-        message: "GitHub has no repository for this clone, or you can't see it.",
+        message:
+          this.gh.repo === undefined
+            ? "GitHub has no repository for this clone, or you can't see it."
+            : `GitHub has no repository ${this.gh.repo}, or you can't see it.`,
         host: 'github',
       })
     }
@@ -292,17 +317,33 @@ export class GithubCodeHost implements CodeHost {
         host: 'github',
       })
     }
-    const env = { GH_HOST: new URL(url).host }
+    const env = { GH_HOST: this.gh.hostname || new URL(url).host }
     const gh = new Gh(this.cwd, { runner: withDefaults(this.opts.runner, { env }) })
-    this.found = { gh, path: `repos/${nameWithOwner}` }
+    this.found = { gh, repo: nameWithOwner }
     return ok(this.found)
   }
 
-  /** {@link clone} for a mutation, which throws its failure. */
-  private cloneOrThrow(): Clone {
-    const clone = this.clone()
-    if (!clone.ok) throw new FailureError(clone.error)
-    return clone.value
+  /** {@link repository} for a mutation, which throws its failure. */
+  private repositoryOrThrow(): Found {
+    const found = this.repository()
+    if (!found.ok) throw new FailureError(found.error)
+    return found.value
+  }
+
+  /**
+   * The `repo` a listing names. An `author` goes through GitHub search, which
+   * finds nothing under a repository's old name, so the one this adapter was
+   * given is looked up first. Without one, typed-gh asks gh, which knows the new name.
+   */
+  private listedRepo(q: {
+    author?: string
+    repo?: string
+  }): Result<string | undefined, CodeHostFailure> {
+    if (q.repo !== undefined || q.author === undefined || this.gh.repo === undefined) {
+      return ok(q.repo)
+    }
+    const found = this.repository()
+    return found.ok ? ok(found.value.repo) : found
   }
 
   listPrs(q: {
@@ -310,10 +351,13 @@ export class GithubCodeHost implements CodeHost {
     author?: string
     limit?: number
   }): Result<CodeHostPrSummary[], CodeHostFailure> {
+    const repo = this.listedRepo(q)
+    if (!repo.ok) return repo
     const rows = tried(
       this.gh.try.prList({
         state: q.state,
         author: q.author,
+        repo: repo.value,
         limit: q.limit,
         // `PR_REF_FIELDS` plus only what `CodeHostPrSummary` reads. No `mergeable`/
         // `mergeStateStatus`: those make a listing expensive.
@@ -339,12 +383,14 @@ export class GithubCodeHost implements CodeHost {
     limit?: number
     repo?: string
   }): Result<CodeHostPrDetail[], CodeHostFailure> {
+    const repo = this.listedRepo(q)
+    if (!repo.ok) return repo
     const rows = tried(
       this.gh.try.prList({
         state: q.state,
         author: q.author,
+        repo: repo.value,
         limit: q.limit,
-        repo: q.repo,
         // `reviews` is not in the default listing, and `reviewCount` needs it.
         fields: [...PR_LIST_FIELDS, 'reviews'],
       }),
@@ -392,12 +438,12 @@ export class GithubCodeHost implements CodeHost {
   postComment(number: number, body: string): { id: string; createdAt: string } {
     // POST through the REST API (not `gh pr comment`, which prints only a URL) so the new comment's
     // id and created_at come straight off the response: no re-listing, so no page limit to miss.
-    const { gh, path } = this.cloneOrThrow()
+    const { gh, repo } = this.repositoryOrThrow()
     const res = gh.raw([
       'api',
       '-X',
       'POST',
-      `${path}/issues/${number}/comments`,
+      `repos/${repo}/issues/${number}/comments`,
       '-f',
       `body=${body}`,
     ])
@@ -420,12 +466,12 @@ export class GithubCodeHost implements CodeHost {
   updateComment(_number: number, commentId: string, body: string): void {
     // Issue-comment ids are repo-wide, so the PR number is not part of the call. typed-gh classifies
     // the failure from gh's output, never from the argv (which holds the body).
-    const { gh, path } = this.cloneOrThrow()
+    const { gh, repo } = this.repositoryOrThrow()
     const res = gh.raw([
       'api',
       '-X',
       'PATCH',
-      `${path}/issues/comments/${commentId}`,
+      `repos/${repo}/issues/comments/${commentId}`,
       '-f',
       `body=${body}`,
     ])
@@ -438,10 +484,10 @@ export class GithubCodeHost implements CodeHost {
   listComments(
     number: number,
   ): Result<{ id: string; createdAt: string; body: string }[], CodeHostFailure> {
-    const clone = this.clone()
-    if (!clone.ok) return clone
-    const { gh, path } = clone.value
-    const argv = ['api', '--paginate', `${path}/issues/${number}/comments?per_page=100`]
+    const found = this.repository()
+    if (!found.ok) return found
+    const { gh, repo } = found.value
+    const argv = ['api', '--paginate', `repos/${repo}/issues/${number}/comments?per_page=100`]
     const res = gh.raw(argv)
     // `gh api` through `raw`, not `gh.api`: the failure needs the whole run to be classified.
     // gh prints the pages one after another (`parseJsonPages`), flattened below.

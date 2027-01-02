@@ -97,10 +97,9 @@ describe('discoverCheckouts', () => {
       for (const name of ['beta', 'alpha']) {
         mkdirSync(join(scratch, name, '.git'), { recursive: true })
       }
-      // A plain directory, a dotted one, and a checkout inside an
-      // organisational directory that is not itself a checkout.
+      // A plain directory, and a checkout inside an organisational directory
+      // that is not itself a checkout.
       mkdirSync(join(scratch, 'plain'), { recursive: true })
-      mkdirSync(join(scratch, '.hidden', '.git'), { recursive: true })
       mkdirSync(join(scratch, 'acme', 'inner', '.git'), { recursive: true })
 
       expect(discoverCheckouts(scratch)).toEqual([
@@ -108,6 +107,26 @@ describe('discoverCheckouts', () => {
         join(scratch, 'alpha'),
         join(scratch, 'beta'),
       ])
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  })
+
+  test('a dot-named checkout is found, and a dot-named folder is not entered', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'typedgit-discover-dot-'))
+    try {
+      mkdirSync(join(scratch, 'acme', 'app', '.git'), { recursive: true })
+      mkdirSync(join(scratch, 'acme', '.github', '.git'), { recursive: true })
+      mkdirSync(join(scratch, '.cache', 'x', '.git'), { recursive: true })
+      writeFileSync(join(scratch, '.profile'), '')
+
+      const scan = scanForCheckouts(scratch)
+      expect(scan.checkouts).toEqual([
+        join(scratch, 'acme', '.github'),
+        join(scratch, 'acme', 'app'),
+      ])
+      // The root and `acme`.
+      expect(scan.directoriesScanned).toBe(2)
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
