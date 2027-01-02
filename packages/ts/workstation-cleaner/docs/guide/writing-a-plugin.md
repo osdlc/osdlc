@@ -168,6 +168,8 @@ What it relies on:
   unset, or the root cannot be read; nor when the root is not a folder.
   `ctx.targetsGiven` says whether the person gave targets or the run fell
   back to the current folder.
+- **`ctx.warn?.(text)`**, in `discover`, adds a warning to the run for what the
+  list of candidates cannot say, such as a search that stopped early.
 - **`readsOutsideHome: true`** marks a plugin that reads or changes state
   outside the home folder that a throwaway `HOME` does not move, such as a
   daemon's or a running app's; set it on the definition too, which adds the

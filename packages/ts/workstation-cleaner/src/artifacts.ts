@@ -1,7 +1,7 @@
 /**
- * What the `cargo` and `node` plugins share: finding the checkouts a run
- * covers, containing a path inside its checkout, and removing one artifact
- * directory under the same checks that listed it. Idle time, processes, sizes
+ * What the `cargo` and `node` plugins share: containing a path inside its
+ * checkout, and removing one artifact directory under the same checks that
+ * listed it. The checkouts come from `./checkouts.ts`. Idle time, processes, sizes
  * and the removal itself go through the plugin kit, as a code plugin's would.
  *
  * A candidate is `artifact:<absolute path>`; its evidence is built in
@@ -11,10 +11,11 @@
  * again at the re-check instead, where one that is no longer idle is gone.
  */
 
+import { relative, sep } from 'node:path'
+
 import type { CommandRunner } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { Git } from '@osdlc/typed-git'
-
+import { checkoutAt, checkoutsOf, gitAt, gitCall, type Checkout } from './checkouts.ts'
 import {
   fromLegend,
   shellQuote,
@@ -34,7 +35,6 @@ import {
 } from './helpers.ts'
 import {
   attachKit,
-  coveredBy,
   idleHoursOr,
   pluginKit,
   present,
@@ -62,17 +62,15 @@ export const ARTIFACT_COSTS: Readonly<Record<ArtifactKind, CostDescription>> = {
   'node-modules': 're-download',
 }
 
-/** A checkout a run covers: a repository's primary checkout or one of its linked worktrees. */
-export interface Checkout {
-  path: string
-  primary: boolean
-}
-
 /** What an artifact plugin is built with beyond the kit's own options; every field has a default. */
 export interface ArtifactOptions extends KitOptions {
   /** Idle hours before an artifact is a candidate (default {@link DEFAULT_IDLE_HOURS}); 0 makes every artifact a candidate. */
   idleHours?: number | undefined
-  /** The git runner worktrees are listed with. */
+  /**
+   * The git runner worktrees are listed and tracked files looked up with. It must
+   * apply the `env` of each call, where `undefined` unsets a variable: that keeps
+   * a hook's environment from hiding the files git tracks.
+   */
   git?: CommandRunner | undefined
 }
 
@@ -89,30 +87,6 @@ export interface Env {
 /** The env of one hook call, with `idleHours` as {@link idleHoursOr} takes it. */
 export function envOf(kit: Kit, opts: Pick<ArtifactOptions, 'idleHours' | 'git'>, ctx: Ctx): Env {
   return { kit, git: opts.git, idleHours: idleHoursOr(opts.idleHours), ctx }
-}
-
-/**
- * The checkouts of every repository among the run's targets, primary first; a
- * target that is not a repository adds none. Bare, missing and ignored worktrees are left out.
- */
-export function checkoutsOf(env: Env): Checkout[] {
-  const seen = new Set<string>()
-  const out: Checkout[] = []
-  for (const target of env.ctx.targets) {
-    let trees
-    try {
-      trees = new Git(target, { runner: env.git }).worktrees()
-    } catch {
-      continue
-    }
-    for (const [i, tree] of trees.entries()) {
-      if (tree.bare || seen.has(tree.path) || !present(tree.path)) continue
-      if (coveredBy(tree.path, env.ctx.ignore ?? []) !== undefined) continue
-      seen.add(tree.path)
-      out.push({ path: tree.path, primary: i === 0 })
-    }
-  }
-  return out
 }
 
 /**
@@ -134,6 +108,10 @@ export interface ArtifactFacts {
   unmeasured?: boolean
   /** Hours since it last changed, null when it holds no file: said on a held row. */
   hours?: number | null
+  /** Why it is held for review although it is idle. */
+  hold?: Explanation | undefined
+  /** What deleting it costs, when that is not what its kind costs. */
+  cost?: CostDescription | undefined
   why: string
   notes?: string[]
 }
@@ -144,6 +122,12 @@ export interface ArtifactFacts {
  * `node` and descriptor plugins give it.
  */
 export const FOLDER_UNREADABLE = 'folder-unreadable'
+
+/** The refusal of a folder that holds files git tracks: they are the repository's, not only output. */
+const TRACKED_FILES = 'tracked-files'
+
+/** The refusal of a folder that git could not be asked about. */
+const GIT_UNKNOWN = 'git-unknown'
 
 const legends = new Map<string, Legend>()
 
@@ -172,6 +156,21 @@ export function artifactLegend(plugin: string): Legend {
       means:
         'A folder in it cannot be read, so when it last changed is not known: it may hide recent work. It is not deleted.',
       todo: [{ text: 'Fix the owner or permissions of the folder named, then sweep again' }],
+    },
+    [TRACKED_FILES]: {
+      title: 'Holds files git tracks',
+      means:
+        'The repository tracks files in this folder, so it holds more than what a build or an install puts there, and changes to them may not be committed. It is not deleted.',
+      todo: [
+        { text: 'Move the tracked files out of it, or remove them from the repository' },
+        SWEEP_AGAIN,
+      ],
+    },
+    [GIT_UNKNOWN]: {
+      title: 'Git could not say what is in it',
+      means:
+        'Git could not say whether the repository tracks files in this folder, so it may hold some. It is not deleted.',
+      todo: [{ text: 'Check that git status works in the checkout' }, SWEEP_AGAIN],
     },
     'outside-checkout': {
       title: 'Leads outside its checkout',
@@ -223,6 +222,36 @@ export function liveBlockers(held: Running): Array<{ code: string; reason: strin
   ]
 }
 
+/** A git call about what is in `path`, a folder of `checkout`. */
+export const aboutIt = (env: Env, { path, checkout }: { path: string; checkout: string }) => ({
+  ...gitCall(env.ctx),
+  // Whatever the case: on a disk that ignores it, a tracked `Target/` is this folder.
+  paths: [`:(literal,icase)${relative(checkout, path).split(sep).join('/')}`],
+})
+
+/**
+ * Why git keeps the folder `at` from being deleted: files it tracks in it, such
+ * as a test fixture or a committed `node_modules`, may hold changes nothing
+ * brings back, and git that does not answer cannot say.
+ */
+export async function gitRefusals(
+  env: Env,
+  at: { path: string; checkout: string },
+): Promise<Row['blockers']> {
+  const refuse = (code: string, reason: string): Row['blockers'] => [
+    { code, reason, explain: tell(env.kit, code, reason) },
+  ]
+  try {
+    const [tracked] = await gitAt(env, at.checkout).lsFiles({ ...aboutIt(env, at), cached: true })
+    return tracked === undefined
+      ? []
+      : refuse(TRACKED_FILES, `git tracks files in it, such as ${tracked}`)
+  } catch (err) {
+    env.ctx.signal.throwIfAborted()
+    return refuse(GIT_UNKNOWN, `git could not be asked: ${errorText(err)}`)
+  }
+}
+
 /**
  * The row for one artifact directory: a candidate, refused while a process
  * works in the checkout or the process table cannot be read. An unmeasured
@@ -238,12 +267,13 @@ export function artifactRow(
     explain: tell(kit, b.code, `${b.reason} (checkout ${f.checkout})`),
   }))
   const bytes = f.unmeasured === true || unsized === true ? null : kit.size(f.path)
-  const held = !f.idle && f.unmeasured !== true
+  const recent = !f.idle && f.unmeasured !== true
+  const held = recent || f.hold !== undefined
   const candidate = kit.candidate({
     kind: 'artifact',
     path: f.path,
     why: f.why,
-    costDescription: ARTIFACT_COSTS[f.kind],
+    costDescription: f.cost ?? ARTIFACT_COSTS[f.kind],
     ...(bytes === null ? {} : { bytes }),
     ...(held ? { held: true } : {}),
     ...(f.unmeasured === true ? { unmeasured: true } : {}),
@@ -254,7 +284,8 @@ export function artifactRow(
       notes: f.notes ?? [],
     },
   })
-  if (held) {
+  if (f.hold !== undefined) candidate.heldBecause = f.hold
+  else if (recent) {
     const since =
       f.hours === undefined
         ? ''
@@ -312,7 +343,7 @@ export function refusedRow(kit: Kit, kind: ArtifactKind, path: string, checkout:
 
 /**
  * Remove the directory `c` names, if its checkout's rows still hold it
- * unrefused: `rowsOf` is read again for that checkout alone, unsized, and the
+ * unrefused: `rowsOf` is read again for the project it is in alone, unsized, and the
  * kit reads the process table fresh for this call, so idle time and holders
  * are checked now ({@link checkAgain}); one the plan had as idle that is now
  * held or unmeasured is kept. `kit.remove` then checks containment again and that the directory is gone
@@ -327,7 +358,7 @@ export async function removeArtifact(
 ): Promise<DeleteResult> {
   const { path, checkout } = c.evidence as { path: string; checkout: string }
   if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
-  const where = checkoutsOf(env).find((x) => x.path === checkout)
+  const where = await checkoutAt(env, checkout, path)
   const rows = where === undefined ? [] : await rowsOf({ ...env, unsized: true }, where)
   checkAgain(
     c,
@@ -361,12 +392,12 @@ export function artifactPlugin(
   const plugin: Plugin = {
     name,
     legend: artifactLegend(name),
-    limits: { discover: DISCOVER_LIMIT_MS },
+    limits: { detect: DISCOVER_LIMIT_MS, discover: DISCOVER_LIMIT_MS },
     detect: (ctx) => detect(envOf(kit, opts, ctx)),
     async discover(ctx) {
       const env = envOf(kit, opts, ctx)
       const found: Row[] = []
-      for (const c of checkoutsOf(env)) {
+      for (const c of await checkoutsOf(env)) {
         await yieldToLimit(ctx)
         found.push(...(await rowsOf(env, c)))
       }
