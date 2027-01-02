@@ -39,6 +39,31 @@ describe('createWebAccessClient over IPC', () => {
   })
 })
 
+describe('pairing over IPC', () => {
+  it('is there only when the host has the commands', async () => {
+    const calls: Array<[string, unknown]> = []
+    const invoke = (async (command: string, args?: unknown) => {
+      calls.push([command, args])
+    }) as never
+    expect(createWebAccessClient({ invoke, fetch: never }).pairing).toBeUndefined()
+    expect(createWebAccessClient({ pairing: true, fetch: never }).pairing).toBeUndefined()
+
+    const { pairing } = createWebAccessClient({ invoke, pairing: true, fetch: never })
+    await pairing?.open('admin')
+    await pairing?.current()
+    await pairing?.devices()
+    await pairing?.revoke('p1')
+    await pairing?.close()
+    expect(calls).toEqual([
+      ['web_access_open_pairing', { grant: 'admin' }],
+      ['web_access_pairing', undefined],
+      ['web_access_devices', undefined],
+      ['web_access_revoke_device', { id: 'p1' }],
+      ['web_access_close_pairing', undefined],
+    ])
+  })
+})
+
 describe('createWebAccessClient over HTTP', () => {
   it('reads the tokenless routes and refuses to change anything', async () => {
     const paths: string[] = []
