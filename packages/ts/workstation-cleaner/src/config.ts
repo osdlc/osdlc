@@ -28,7 +28,7 @@ import { OLD_DIRS } from './old-name.ts'
 import { settingsIssues } from './settings.ts'
 import type { PluginDefinition } from './types.ts'
 
-const VENDOR_DIRS: VendorDirs = {
+export const VENDOR_DIRS: VendorDirs = {
   vendor: 'workstation-cleaner',
   envVars: envVars('WORKSTATION_CLEANER'),
 }
@@ -240,15 +240,43 @@ export function readConfig(
     if (opts.required) throw new ConfigError(`config ${path} does not exist`)
     return { fileExists: false, config: ConfigSchema.parse({}) }
   }
-  let raw: unknown
+  let text: string
   try {
-    raw = JSON.parse(readFileSync(path, 'utf-8'))
+    text = readFileSync(path, 'utf-8')
   } catch (err) {
     throw new ConfigError(`cannot read config ${path}: ${(err as Error).message}`)
   }
+  return { fileExists: true, config: checkConfig(parseConfigText(text, path), path, opts.plugins) }
+}
+
+/**
+ * The JSON `text` holds; `path` is the file it came from, for the error.
+ *
+ * @throws ConfigError when it is not JSON
+ */
+export function parseConfigText(text: string, path: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (err) {
+    throw new ConfigError(`cannot read config ${path}: ${(err as Error).message}`)
+  }
+}
+
+/**
+ * `raw`, a config file's JSON, as the config, its defaults filled in and its
+ * `plugins` checked by {@link checkPlugins}; `path` is the file it came from,
+ * for the error.
+ *
+ * @throws ConfigError for a key or a value that does not fit
+ */
+export function checkConfig(
+  raw: unknown,
+  path: string,
+  plugins?: readonly PluginDefinition[],
+): Config {
   const parsed = ConfigSchema.safeParse(raw)
   if (!parsed.success) throw new ConfigError(`bad config ${path}: ${parsed.error.message}`)
-  return { fileExists: true, config: checkPlugins(parsed.data, path, opts.plugins) }
+  return checkPlugins(parsed.data, path, plugins)
 }
 
 /**
