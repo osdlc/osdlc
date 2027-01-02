@@ -810,7 +810,15 @@ export async function survey(
   for (const p of plugins) {
     if (p.discover === undefined) continue
     const end = progress.step(p, 'discover')
-    const r = await tryHook<unknown>(p, 'discover', scoped, (x) => p.discover!(x))
+    const r = await tryHook<unknown>(p, 'discover', scoped, (x) =>
+      p.discover!({
+        ...x,
+        // One stopped by its limit may still be running: what it says then is not of this survey.
+        warn: (text) => {
+          if (!x.signal.aborted) warnings.push(`${p.name}: ${text}`)
+        },
+      }),
+    )
     if ('failed' in r) {
       warnings.push(`${p.name}: discover failed: ${r.failed}`)
       end({ state: 'failed', error: r.failed })

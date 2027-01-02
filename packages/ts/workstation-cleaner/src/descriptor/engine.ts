@@ -22,13 +22,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { globRegExp } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
-import {
-  FOLDER_UNREADABLE,
-  checkoutsOf,
-  hoursText,
-  liveBlockers,
-  type Checkout,
-} from '../artifacts.ts'
+import { FOLDER_UNREADABLE, hoursText, liveBlockers } from '../artifacts.ts'
+import { checkoutAt, checkoutsOf, walkedIn, type Checkout } from '../checkouts.ts'
 import { hostDirs } from '../config.ts'
 import {
   ExplainedError,
@@ -369,16 +364,6 @@ export function pathProblem(
   return null
 }
 
-/**
- * The folders of `checkout` that a `project` walk covers: all of a linked
- * worktree, but of a primary checkout only the targets inside it, since a
- * target inside a repository holds only what is inside the target.
- */
-function walkedIn(checkout: Checkout, targets: readonly string[]): string[] {
-  if (!checkout.primary || targets.some((t) => within(t, checkout.path))) return [checkout.path]
-  return targets.filter((t) => within(checkout.path, t))
-}
-
 /** A glob's parts, one per level, and whether a trailing `/` takes folders only. */
 interface GlobParts {
   parts: RegExp[]
@@ -550,10 +535,9 @@ const digestOf = (paths: readonly string[]): string =>
 const costliest = (costs: readonly CostDescription[]): CostDescription =>
   COST_DESCRIPTIONS[Math.max(...costs.map((c) => COST_DESCRIPTIONS.indexOf(c)))]!
 
-// What git says of the targets' checkouts, once per survey for every descriptor:
-// a survey's hooks share its targets, and each survey makes its own list.
+// The linked worktrees of the targets' repositories, once per survey for every
+// descriptor: a survey's hooks share its targets, and each survey makes its own list.
 const linkedOf = new WeakMap<readonly string[], string[]>()
-const checkoutsOfRun = new WeakMap<readonly string[], Checkout[]>()
 
 /** Why a folder whose idle time cannot be read is left alone. */
 const UNREADABLE = 'it cannot be read now'
@@ -840,14 +824,11 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     return out
   }
 
-  /** The checkouts of the targets' repositories, primary first, ignored ones left out. */
-  const checkoutsNow = (ctx: Ctx): Checkout[] => {
-    const all =
-      checkoutsOfRun.get(ctx.targets) ??
-      checkoutsOf({ kit, git: undefined, idleHours: at.idleHours, ctx })
-    checkoutsOfRun.set(ctx.targets, all)
-    return all.filter((c) => present(c.path))
-  }
+  /** What the checkouts are searched with. */
+  const searchEnv = (ctx: Ctx) => ({ kit, git: undefined, ctx })
+
+  /** The checkouts the last survey found, so git is not asked again for each delete. */
+  let checkouts: Checkout[] = []
 
   /**
    * How long `path` has sat unchanged: a folder by everything in it, a file (a
@@ -1122,7 +1103,8 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     if (projects.length > 0) {
       // By real path, each with its own walk: one inside another is walked once.
       const walks = new Map<string, { checkout: string; walk: string }>()
-      for (const checkout of checkoutsNow(ctx)) {
+      checkouts = await checkoutsOf(searchEnv(ctx))
+      for (const checkout of checkouts) {
         for (const walk of walkedIn(checkout, ctx.targets)) {
           const real = realOr(walk)
           if (!walks.has(real)) walks.set(real, { checkout: checkout.path, walk })
@@ -1333,7 +1315,11 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
    * `inUse`, or for a build folder in its checkout, may be running. The idle
    * check of a combined candidate is {@link removeRest}'s.
    */
-  const refusal = (c: Candidate, paths: readonly string[], ctx: Ctx): string | null => {
+  const refusal = async (
+    c: Candidate,
+    paths: readonly string[],
+    ctx: Ctx,
+  ): Promise<string | null> => {
     const ev = c.evidence as Evidence
     const live: Row['objections'] = []
     let idle: string | null = null
@@ -1343,7 +1329,9 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       const checkout = ev.checkout
       if (project === undefined || checkout === undefined) return 'no project entry gives it now'
       const { entry, marker } = project
-      const now = checkoutsNow(ctx).find((x) => x.path === checkout)
+      const now =
+        checkouts.find((x) => x.path === checkout && present(x.path)) ??
+        (await checkoutAt(searchEnv(ctx), checkout, path))
       if (now === undefined) return `${checkout} is not a checkout of the targets`
       if (containedIn(walkedIn(now, ctx.targets), path) === null) {
         return `it is not inside ${checkout} and the targets`
@@ -1418,7 +1406,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     if (link !== undefined) {
       throw failure('fail:symlink', `${link} is now a symlink; it is not followed`)
     }
-    const why = refusal(c, left, ctx)
+    const why = await refusal(c, left, ctx)
     if (why !== null) throw failure('fail:refused-now', `${c.id} was not deleted: ${why}`)
     const entry = d.candidates[ev.candidate!]!
     const threshold = thresholdOf(entry)
@@ -1566,7 +1554,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       if (isLink(path))
         throw failure('fail:symlink', `${path} is now a symlink; it is not followed`)
       if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
-      const why = refusal(c, [path], ctx)
+      const why = await refusal(c, [path], ctx)
       if (why !== null) throw failure('fail:refused-now', `${path} was not deleted: ${why}`)
       if (ev.action === 'command') {
         return runCommand(
