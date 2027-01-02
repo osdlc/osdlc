@@ -14,8 +14,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 
 import { readParsedFile, setPath } from '@osdlc/config-layers'
 
-import { CACHE_DIR, LOCAL_DIR, OSDLC_DIR, PROJECT_FILE } from './load.ts'
-import { NAME, isMapping, projectPathProblem } from './names.ts'
+import { CACHE_DIR, LOCAL_DIR, OSDLC_DIR } from './load.ts'
+import { NAME, PROJECT_FILE, isMapping, projectPathProblem } from './names.ts'
 import type { ConfigProblem } from './problems.ts'
 import { SPEC_VERSION, checkProject } from './project.ts'
 
@@ -296,6 +296,8 @@ export function planConversion(root: string, opts: ConvertOptions = {}): Convers
     blockers.push(`${records} holds the old file, so it cannot be moved whole`)
   } else if (existsSync(records) && inside(records, join(base, OSDLC_DIR))) {
     blockers.push(`${records} holds ${OSDLC_DIR}/, so it cannot be moved into it`)
+  } else if (existsSync(records) && records !== corpus && inside(records, corpus)) {
+    blockers.push(`${corpus} is inside ${records}, so the folder cannot be moved into itself`)
   } else if (existsSync(records) && records !== corpus) {
     if (existsSync(corpus)) blockers.push(`${corpus} exists already`)
     else move = { from: records, to: corpus }

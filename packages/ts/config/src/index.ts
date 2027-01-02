@@ -23,7 +23,18 @@
 export { PROBLEM_KINDS, ConfigProblemsError } from './problems.ts'
 export type { Checked, ConfigProblem, ProblemKind } from './problems.ts'
 
-export { NAME, RECORD_KIND, REPOSITORY, isRepository, projectPathProblem } from './names.ts'
+export {
+  ADDRESS_PATTERN,
+  COMMAND_PATTERN,
+  LOCAL_PROJECT_FILE,
+  NAME,
+  PROJECT_FILE,
+  RECORD_KIND,
+  REPOSITORY,
+  TEXT_PATTERN,
+  isRepository,
+  projectPathProblem,
+} from './names.ts'
 
 export { STANDARD_JOBS, WORKFLOW_ROLES } from './jobs.ts'
 export type { StandardJob } from './jobs.ts'
@@ -67,10 +78,8 @@ export type { Portfolio, PortfolioMember, PortfolioRepo } from './portfolio.ts'
 export {
   CACHE_DIR,
   LOCAL_DIR,
-  LOCAL_PROJECT_FILE,
   OSDLC_DIR,
   PORTFOLIO_FILE,
-  PROJECT_FILE,
   PROJECT_FILE_ENV,
   SCAN_FILE,
   findProjectRoot,

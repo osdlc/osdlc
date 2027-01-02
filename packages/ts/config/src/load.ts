@@ -14,7 +14,7 @@ import {
   type ConfigFileSpec,
 } from '@osdlc/config-layers'
 
-import { NAME, isMapping } from './names.ts'
+import { LOCAL_PROJECT_FILE, NAME, PROJECT_FILE, isMapping } from './names.ts'
 import { checkPortfolio, type Portfolio } from './portfolio.ts'
 import { ConfigProblemsError, type ConfigProblem } from './problems.ts'
 import { checkProjectWithPersonal, type CheckProjectOptions, type Project } from './project.ts'
@@ -24,16 +24,6 @@ import { checkProjectWithPersonal, type CheckProjectOptions, type Project } from
  * @experimental
  */
 export const OSDLC_DIR = 'osdlc'
-/**
- * The project file, from the project root.
- * @experimental
- */
-export const PROJECT_FILE = 'osdlc/project.yaml'
-/**
- * One person's settings for one project, from the project root. Not committed.
- * @experimental
- */
-export const LOCAL_PROJECT_FILE = 'osdlc/.local/project.yaml'
 /**
  * The portfolio file, from the root of the repository that manages others.
  * @experimental
@@ -188,7 +178,10 @@ export function loadProject(projectRoot: string, opts: LoadProjectOptions = {}):
     })
   } catch (e) {
     if (!(e instanceof ConfigInvalidError)) throw e
-    throw new ConfigProblemsError([], [{ kind: 'unreadable', path: '(root)', message: e.message }])
+    throw new ConfigProblemsError(
+      e.files,
+      e.issues.map((issue) => ({ kind: 'unreadable' as const, ...issue })),
+    )
   }
   const project = readLayer(root, files.project)
   const local = readLayer(root, files.local)

@@ -218,7 +218,8 @@ with. Point an editor at one for completion:
 ```
 
 A JSON Schema cannot state the checks between entries, such as a `run` step
-that names a missing workflow. The reader does.
+that names a missing workflow, or that an address parses as a URL. The reader
+checks both. The patterns are ECMAScript regular expressions in Unicode mode.
 
 ## The command
 

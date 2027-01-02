@@ -11,15 +11,14 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { z } from 'zod'
 
 import {
-  LOCAL_PROJECT_FILE,
   PORTFOLIO_FILE,
-  PROJECT_FILE,
   PROJECT_FILE_ENV,
   findProjectRoot,
   loadPortfolio,
   loadProject,
   resolveProjectPath,
 } from '../src/load.ts'
+import { LOCAL_PROJECT_FILE, PROJECT_FILE } from '../src/names.ts'
 import { ConfigProblemsError } from '../src/problems.ts'
 
 let dir: string
@@ -186,9 +185,30 @@ test('a project file that cannot be read is unreadable', () => {
 })
 
 test('the variable naming a file that is not there is a problem, not another error', () => {
-  expect(
-    problems(() => loadProject(dir, { env: { [PROJECT_FILE_ENV]: join(dir, 'nope.yaml') } })),
-  ).toEqual(['unreadable (root)'])
+  const missing = join(dir, 'nope.yaml')
+  let caught: unknown
+  try {
+    loadProject(dir, { env: { [PROJECT_FILE_ENV]: missing } })
+  } catch (e) {
+    caught = e
+  }
+  const error = caught as ConfigProblemsError
+  expect(error).toBeInstanceOf(ConfigProblemsError)
+  expect(error.files).toEqual([missing])
+  expect(error.problems.map((p) => `${p.kind} ${p.path}`)).toEqual(['unreadable (root)'])
+  expect(error.message.split('\n')).toHaveLength(2)
+})
+
+test('a key named __proto__ in the personal file cannot set what the project is', () => {
+  write(PROJECT_FILE, 'workflows: {}\n')
+  write(
+    LOCAL_PROJECT_FILE,
+    '__proto__:\n  slug: other\n  data:\n    corpus:\n      path: elsewhere\n',
+  )
+  const loaded = loadProject(dir, { env: {} })
+  expect(loaded.project.slug).not.toBe('other')
+  expect(loaded.corpusPath).toBe(join(dir, 'osdlc/corpus'))
+  expect(loaded.unknownKeys).toEqual(['__proto__'])
 })
 
 test('each file is named in a problem with the file as a whole', () => {

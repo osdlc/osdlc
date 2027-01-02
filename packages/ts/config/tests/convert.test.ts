@@ -236,3 +236,13 @@ test('a move that fails leaves the repository as it was, so the plan can run aga
   applyConversion(planConversion(dir))
   expect(existsSync(join(dir, 'osdlc/corpus/a.md'))).toBe(true)
 })
+
+test('a corpus folder inside the records folder blocks the plan', () => {
+  write('sdlc/sdlc.yaml', 'entities: docs\n')
+  write('docs/a.md', 'x\n')
+  const plan = planConversion(dir, { corpusPath: 'docs/corpus' })
+  expect(plan.move).toBeNull()
+  expect(plan.blockers).toEqual([
+    `${join(dir, 'docs/corpus')} is inside ${join(dir, 'docs')}, so the folder cannot be moved into itself`,
+  ])
+})

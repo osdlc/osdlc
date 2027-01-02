@@ -4,14 +4,24 @@
  * the JSON Schema is generated from them. A tool that keeps its own section in
  * the project file defines it the same way and passes it to the reader.
  *
- * The schemas hold no transform and trim nothing, so the JSON Schema states exactly what a
- * file may hold. `./project.ts` turns a checked file into one shape.
+ * The schemas hold no transform and trim nothing, so the JSON Schema states
+ * what a file may hold. Two rules are the reader's alone, since a JSON Schema
+ * cannot state them: an address must read as a URL, and the checks between
+ * entries. `./project.ts` turns a checked file into one shape.
  */
 
 import { defineConfigSection } from '@osdlc/config-layers'
 import { z } from 'zod'
 
-import { NAME, PROJECT_PATH_PATTERN, RECORD_KIND, projectPathProblem } from './names.ts'
+import {
+  ADDRESS_PATTERN,
+  COMMAND_PATTERN,
+  NAME,
+  PROJECT_PATH_PATTERN,
+  RECORD_KIND,
+  TEXT_PATTERN,
+  projectPathProblem,
+} from './names.ts'
 import type { ProblemKind } from './problems.ts'
 
 /** Mark an issue with the spec's problem kind, which `./project.ts` reads back. */
@@ -20,16 +30,30 @@ function refuse(ctx: z.RefinementCtx, kind: ProblemKind, message: string): void 
 }
 
 /** One line of text: not empty, no line break, and no whitespace at either end. */
-const text = z.string().regex(/^\S(.*\S)?$/, 'one line, with no space at either end')
+const text = z
+  .string()
+  .regex(new RegExp(TEXT_PATTERN, 'u'), 'one line, with no space at either end')
+  .meta({ pattern: TEXT_PATTERN })
 
 /** A command: any text that holds a character other than whitespace. It may span lines. */
-const command = z.string().regex(/\S/, 'a command cannot be empty')
+const command = z
+  .string()
+  .regex(new RegExp(COMMAND_PATTERN, 'u'), 'a command cannot be empty')
+  .meta({ pattern: COMMAND_PATTERN })
 
-/** An `http` or `https` address, with no whitespace. */
+/**
+ * An `http` or `https` address with no whitespace, which reads as a URL. The
+ * pattern is the part a JSON Schema can state; whether it reads as a URL is
+ * checked only here. One fault is reported, not one for each check.
+ */
 const link = z
   .string()
-  .regex(/^https?:\/\/\S+$/, 'an `http` or `https` address, with no space in it')
-  .refine((value) => URL.canParse(value), 'not an address')
+  .superRefine((value, ctx) => {
+    if (!new RegExp(ADDRESS_PATTERN, 'u').test(value) || !URL.canParse(value)) {
+      refuse(ctx, 'invalid', 'an `http` or `https` address, with no space in it')
+    }
+  })
+  .meta({ pattern: ADDRESS_PATTERN })
 
 /** A name: lowercase words joined by `-`. */
 const name = z

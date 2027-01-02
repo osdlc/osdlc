@@ -8,7 +8,7 @@ import { parseYamlText, type ConfigSection } from '@osdlc/config-layers'
 import type { z } from 'zod'
 
 import { problemsOf } from './issues.ts'
-import { isMapping } from './names.ts'
+import { LOCAL_PROJECT_FILE, PROJECT_FILE, isMapping } from './names.ts'
 import type { Checked, ConfigProblem } from './problems.ts'
 import { PROJECT_SECTIONS } from './sections.ts'
 
@@ -24,9 +24,6 @@ export const SPEC_VERSION = 1
  * @experimental
  */
 export const EXTENSION_PREFIX = 'x-'
-
-const PROJECT_FILE_NAME = 'osdlc/project.yaml'
-const PERSONAL_FILE_NAME = 'osdlc/.local/project.yaml'
 
 /**
  * One step of a workflow: a command, or another workflow to run.
@@ -237,7 +234,8 @@ export function checkProject(
   const values: Record<string, unknown> = {}
   for (const section of [...PROJECT_SECTIONS, ...extra]) {
     owned.add(section.key)
-    const result = section.schema.safeParse(raw[section.key])
+    const own = Object.hasOwn(raw, section.key) ? raw[section.key] : undefined
+    const result = section.schema.safeParse(own)
     if (result.success) values[section.key] = result.data
     else problems.push(...problemsOf([section.key], result.error.issues))
   }
@@ -273,8 +271,15 @@ function mergeOver(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base }
   for (const [key, value] of Object.entries(over)) {
-    const under = out[key]
-    out[key] = isMapping(under) && isMapping(value) ? mergeOver(under, value) : value
+    // Own keys only, and defined, not assigned: a key named `__proto__` is a
+    // key like any other, and must not become the mapping's prototype.
+    const under = Object.hasOwn(out, key) ? out[key] : undefined
+    Object.defineProperty(out, key, {
+      value: isMapping(under) && isMapping(value) ? mergeOver(under, value) : value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   return out
 }
@@ -297,7 +302,7 @@ export function checkProjectWithPersonal(
   opts: CheckProjectOptions & { names?: { project: string; personal: string } } = {},
 ): Checked<CheckedProject> {
   if (personal === null) return checkProject(project, opts)
-  const names = opts.names ?? { project: PROJECT_FILE_NAME, personal: PERSONAL_FILE_NAME }
+  const names = opts.names ?? { project: PROJECT_FILE, personal: LOCAL_PROJECT_FILE }
   const problems: ConfigProblem[] = []
   const version = checkVersion(personal)
   if (typeof version !== 'number') {

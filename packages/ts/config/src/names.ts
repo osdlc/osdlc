@@ -3,11 +3,43 @@
  */
 
 /**
+ * The project file, from the project root.
+ * @experimental
+ */
+export const PROJECT_FILE = 'osdlc/project.yaml'
+/**
+ * One person's settings for one project, from the project root. Not committed.
+ * @experimental
+ */
+export const LOCAL_PROJECT_FILE = 'osdlc/.local/project.yaml'
+/**
  * A name: lowercase words joined by `-`, starting with a letter. A slug, a
  * workflow, a profile and a job are each a name.
  * @experimental
  */
 export const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+
+/**
+ * Text: one line. Not empty, no line break (U+000A to U+000D, U+0085, U+2028
+ * and U+2029), and no whitespace (the Unicode `White_Space` characters) at
+ * either end. A pattern for a regular expression in Unicode mode.
+ * @experimental
+ */
+export const TEXT_PATTERN =
+  '^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$'
+
+/**
+ * A command: text that holds a character that is not whitespace. It may span
+ * lines.
+ * @experimental
+ */
+export const COMMAND_PATTERN = '\\P{White_Space}'
+
+/**
+ * An address: `http://` or `https://`, then characters with no whitespace.
+ * @experimental
+ */
+export const ADDRESS_PATTERN = '^https?://\\P{White_Space}+$'
 
 /**
  * A record kind, as a pack spells it: lowercase words joined by `_`.

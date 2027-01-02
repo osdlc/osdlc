@@ -1032,6 +1032,184 @@
           "error": {
             "kind": "invalid"
           }
+        },
+        {
+          "name": "a command with spaces at its ends is returned as written",
+          "input": {
+            "text": "workflows:\n  setup:\n    - '  bun test  '\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {
+                "setup": {
+                  "steps": [
+                    {
+                      "command": "  bun test  "
+                    }
+                  ]
+                }
+              },
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a tool command is one line, unlike a step",
+          "input": {
+            "text": "tools:\n  a:\n    use: x\n    command: |\n      x --serve\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "text with a carriage return in it",
+          "input": {
+            "text": "description: \"a\\rb\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "text that ends in a no-break space",
+          "input": {
+            "text": "description: \"a\\u00A0\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "text that ends in a next-line character",
+          "input": {
+            "text": "description: \"a\\u0085\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "text with a no-break space inside is one line",
+          "input": {
+            "text": "description: \"a\\u00A0b\"\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": "a b",
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a byte order mark is not whitespace",
+          "input": {
+            "text": "description: \"a\\uFEFF\"\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": "a﻿",
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a command of a no-break space only",
+          "input": {
+            "text": "workflows:\n  setup:\n    - \"\\u00A0\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "an address that does not read as a URL",
+          "input": {
+            "text": "links:\n  docs: 'http://['\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "an address with a no-break space in it",
+          "input": {
+            "text": "links:\n  docs: \"https://a\\u00A0b\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a system that holds a record kind is one line of text",
+          "input": {
+            "text": "data:\n  corpus:\n    elsewhere:\n      work_item: 'github '\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a key named __proto__ in the project file sets nothing",
+          "input": {
+            "text": "__proto__:\n  slug: other\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": [
+              "__proto__"
+            ]
+          }
         }
       ]
     },
@@ -2186,11 +2364,26 @@
               }
             ]
           }
+        },
+        {
+          "name": "an address with two things wrong is one problem",
+          "input": {
+            "file": "project",
+            "text": "links:\n  docs: 'https://'\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "links.docs"
+              }
+            ]
+          }
         }
       ]
     },
     "personal": {
-      "description": "A project file with one person's file merged over it. `input.project` and `input.personal` are the two files, each a mapping, and `input.reject` is as in `project`. `expect` is as in `project`, for the merged result. `error.kind` is the kind of the first problem.",
+      "description": "A project file with one person's file merged over it. `input.project` and `input.personal` are the two files, each a mapping, and `input.reject` is as in `project`. `expect` holds `project` and `unknownKeys` for the merged result, as in the `project` section, or `problems`, the kind and path of each problem in order, as in the `problems` section.",
       "cases": [
         {
           "name": "mappings merge key by key",
@@ -2401,8 +2594,13 @@
             "project": "slug: dev\n",
             "personal": "slug: mine\n"
           },
-          "error": {
-            "kind": "local_not_allowed"
+          "expect": {
+            "problems": [
+              {
+                "kind": "local_not_allowed",
+                "path": "slug"
+              }
+            ]
           }
         },
         {
@@ -2411,8 +2609,13 @@
             "project": "slug: dev\n",
             "personal": "data:\n  corpus:\n    path: elsewhere\n"
           },
-          "error": {
-            "kind": "local_not_allowed"
+          "expect": {
+            "problems": [
+              {
+                "kind": "local_not_allowed",
+                "path": "data"
+              }
+            ]
           }
         },
         {
@@ -2421,8 +2624,13 @@
             "project": "slug: dev\n",
             "personal": "links:\n  docs: https://a.example\n"
           },
-          "error": {
-            "kind": "local_not_allowed"
+          "expect": {
+            "problems": [
+              {
+                "kind": "local_not_allowed",
+                "path": "links"
+              }
+            ]
           }
         },
         {
@@ -2431,8 +2639,13 @@
             "project": "slug: dev\n",
             "personal": "description: mine\n"
           },
-          "error": {
-            "kind": "local_not_allowed"
+          "expect": {
+            "problems": [
+              {
+                "kind": "local_not_allowed",
+                "path": "description"
+              }
+            ]
           }
         },
         {
@@ -2441,8 +2654,13 @@
             "project": "slug: dev\n",
             "personal": "version: 9\n"
           },
-          "error": {
-            "kind": "unsupported_version"
+          "expect": {
+            "problems": [
+              {
+                "kind": "unsupported_version",
+                "path": "version"
+              }
+            ]
           }
         },
         {
@@ -2513,8 +2731,13 @@
             "personal": "pr-update:\n  a: 1\n",
             "reject": true
           },
-          "error": {
-            "kind": "unknown_key"
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_key",
+                "path": "pr-update"
+              }
+            ]
           }
         },
         {
@@ -2523,8 +2746,90 @@
             "project": "workflows:\n  setup:\n    - echo one\n",
             "personal": "workflows:\n  setup:\n    - run: missing\n"
           },
-          "error": {
-            "kind": "unknown_workflow"
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_workflow",
+                "path": "workflows.setup.0.run"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a key named __proto__ is a key like any other, and sets nothing",
+          "input": {
+            "project": "workflows: {}\n",
+            "personal": "__proto__:\n  slug: other\n  data:\n    corpus:\n      path: elsewhere\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": [
+              "__proto__"
+            ]
+          }
+        },
+        {
+          "name": "a host that refuses unknown keys refuses __proto__",
+          "input": {
+            "project": "workflows: {}\n",
+            "personal": "__proto__:\n  slug: other\n",
+            "reject": true
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_key",
+                "path": "__proto__"
+              }
+            ]
+          }
+        },
+        {
+          "name": "the personal file's version problem comes before its keys",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "slug: mine\nversion: 9\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unsupported_version",
+                "path": "version"
+              },
+              {
+                "kind": "local_not_allowed",
+                "path": "slug"
+              }
+            ]
+          }
+        },
+        {
+          "name": "the personal file's problems are reported before the merged result is checked",
+          "input": {
+            "project": "workflows:\n  setup:\n    - run: missing\n",
+            "personal": "slug: mine\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "local_not_allowed",
+                "path": "slug"
+              }
+            ]
           }
         }
       ]

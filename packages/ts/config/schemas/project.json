@@ -19,7 +19,7 @@
     "description": {
       "description": "One line that says what the project is. Write it only for a project with no package manifest; otherwise the manifest says it.",
       "type": "string",
-      "pattern": "^\\S(.*\\S)?$"
+      "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
     },
     "links": {
       "default": {},
@@ -30,7 +30,7 @@
       },
       "additionalProperties": {
         "type": "string",
-        "pattern": "^https?:\\/\\/\\S+$"
+        "pattern": "^https?://\\P{White_Space}+$"
       }
     },
     "data": {
@@ -58,7 +58,7 @@
               },
               "additionalProperties": {
                 "type": "string",
-                "pattern": "^\\S(.*\\S)?$"
+                "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
               }
             }
           },
@@ -82,7 +82,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "\\S",
+                  "pattern": "\\P{White_Space}",
                   "description": "A command, run with the project root as its working folder."
                 },
                 {
@@ -109,7 +109,7 @@
             "properties": {
               "task": {
                 "type": "string",
-                "pattern": "^\\S(.*\\S)?$",
+                "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$",
                 "description": "The task's name, as the project's task runner spells it."
               }
             },
@@ -134,7 +134,7 @@
         "type": "array",
         "items": {
           "type": "string",
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
         }
       }
     },
@@ -151,14 +151,14 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\S(.*\\S)?$"
+                "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
               },
               {
                 "minItems": 1,
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^\\S(.*\\S)?$"
+                  "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
                 }
               }
             ],
@@ -171,14 +171,14 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^\\S(.*\\S)?$"
+                    "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
                   },
                   {
                     "minItems": 1,
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^\\S(.*\\S)?$"
+                      "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
                     }
                   }
                 ],
@@ -187,17 +187,17 @@
               "docs": {
                 "description": "Where its documentation is.",
                 "type": "string",
-                "pattern": "^https?:\\/\\/\\S+$"
+                "pattern": "^https?://\\P{White_Space}+$"
               },
               "skill": {
                 "description": "The skill that teaches an agent to use it.",
                 "type": "string",
-                "pattern": "^\\S(.*\\S)?$"
+                "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
               },
               "command": {
                 "description": "How to start it, when that is not its name.",
                 "type": "string",
-                "pattern": "^\\S(.*\\S)?$"
+                "pattern": "^\\P{White_Space}([^\\n\\u000B\\f\\r\\u0085\\u2028\\u2029]*\\P{White_Space})?$"
               }
             },
             "required": [

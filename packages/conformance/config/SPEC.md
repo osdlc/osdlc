@@ -94,17 +94,32 @@ A record kind is spelled as its pack spells it, with `_`:
 
 ### Text
 
-Text is one line: it is not empty, holds no line break, and has no whitespace
-at either end (`^\S(.*\S)?$`, where `.` matches no line break). A description,
-a tool, a skill, an agent reference and a task name are each text. A reader
-does not trim: text with a space at an end is `invalid`.
+Text is one line. It is not empty, holds no line break, and has no whitespace
+at either end. A reader does not trim: text with a space at an end is
+`invalid`.
 
-A command is the one exception. It may span lines and end in a line break, as
-a YAML block (`- |`) does, and is returned as written. It must hold a
-character that is not whitespace.
+- Whitespace is the characters with the Unicode `White_Space` property. A
+  no-break space (U+00A0) is one. A byte order mark (U+FEFF) is not.
+- A line break is U+000A to U+000D, U+0085, U+2028 or U+2029.
 
-An address is `http://` or `https://` followed by characters with no
-whitespace, and must read as a URL.
+As a regular expression in Unicode mode, by ECMAScript's rules:
+
+```text
+^\P{White_Space}([^\n\u000B\f\r\u0085\u2028\u2029]*\P{White_Space})?$
+```
+
+These are text: `description`, a value under `data.corpus.elsewhere`, a task
+name, an agent reference in a profile, and a tool's name, `skill` and
+`command`.
+
+A step's command is the one exception. It may span lines and end in a line
+break, as a YAML block (`- |`) does, and is returned as written, spaces at
+its ends included. It must hold a character that is not whitespace.
+
+An address is `http://` or `https://` followed by one or more characters, none
+of them whitespace, and it must parse as a URL by the WHATWG URL Standard.
+`http://[` does not. An address that fails is one `invalid` problem, however
+many things are wrong with it.
 
 ### Paths
 
@@ -367,6 +382,10 @@ It carries its own `version`, checked like the project file's. The project's
 version is the project file's. A reader reports the personal file's own
 problems (`version`, `local_not_allowed`) first, and checks the merged result
 only when there are none.
+
+A key is a key whatever its name. A reader that builds mappings in a language
+where a name such as `__proto__` is special must treat it as an ordinary key,
+in both files and in the merge.
 
 ## The portfolio file
 

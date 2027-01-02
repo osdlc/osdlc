@@ -96,12 +96,13 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Outcome> = {
       if (!isMapping(value)) throw new Error('a personal case takes two files that are mappings')
       return value
     })
-    return outcome(
-      checkProjectWithPersonal(docs[0] ?? {}, docs[1] ?? {}, {
-        unknownTopLevel: input['reject'] === true ? 'reject' : 'report',
-      }),
-      (value) => ({ project: value.project, unknownKeys: value.unknownKeys }),
-    )
+    const checked = checkProjectWithPersonal(docs[0] ?? {}, docs[1] ?? {}, {
+      unknownTopLevel: input['reject'] === true ? 'reject' : 'report',
+    })
+    if (checked.ok) {
+      return { expect: { project: checked.value.project, unknownKeys: checked.value.unknownKeys } }
+    }
+    return { expect: { problems: checked.problems.map((p) => ({ kind: p.kind, path: p.path })) } }
   },
   project_path: (input) => ({
     expect: { ok: projectPathProblem(input['path'] as string) === null },
