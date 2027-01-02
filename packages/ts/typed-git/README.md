@@ -1512,7 +1512,8 @@ checkoutRoot("/tmp/not-a-repo");        // null
 
 `discoverCheckouts(dir, { maxDepth, warnAfter, onWarn })` walks the other way.
 It returns the sorted checkouts below `dir`. The walk stops at each checkout
-and skips directories whose names start with a dot.
+and does not enter directories whose names start with a dot. One that is itself
+a checkout, such as a clone of an owner's `.github` repository, is returned.
 
 - `maxDepth` counts levels below `dir`; the default is 3.
 - `warnAfter` is the number of directories read before one warning; the

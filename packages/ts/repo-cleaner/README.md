@@ -635,7 +635,7 @@ A target is what to sweep:
 | Target | Swept |
 | --- | --- |
 | a checkout | that repository; a linked worktree sweeps the repository it belongs to |
-| a directory | every checkout found under it, three levels deep at most; `--max-depth` changes that |
+| a directory | every checkout found under it, three levels deep at most; `--max-depth` changes that. A folder whose name starts with a dot is not searched, but counts when it is a checkout itself, such as `~/.oh-my-zsh` |
 | a remote URL (`https://`, `ssh://`, `file://`, `user@host:path`) | its remote branches only, through a clone kept in the cache directory (see [A remote with no checkout](#a-remote-with-no-checkout)) |
 
 No target is the same as naming the current directory: at a checkout's root

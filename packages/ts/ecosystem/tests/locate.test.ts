@@ -359,16 +359,20 @@ describe('locateCheckout', () => {
     ])
   })
 
-  test.each(['.bare', '.git'] as const)(
-    'a worktree renamed in the folder of its bare store %s stands for it when git lists no other',
-    (store) => {
+  test.each([
+    ['.bare', 'trunk'],
+    ['.git', 'trunk'],
+    ['.bare', '.trunk'],
+  ] as const)(
+    'a worktree renamed in the folder of its bare store %s to %s stands for it when git lists no other',
+    (store, name) => {
       const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'], {
         store,
       })
-      renameSync(join(dir, 'main'), join(dir, 'trunk'))
+      renameSync(join(dir, 'main'), join(dir, name))
       expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
         {
-          path: join(dir, 'trunk'),
+          path: join(dir, name),
           origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
         },
       ])

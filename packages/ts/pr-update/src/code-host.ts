@@ -9,6 +9,7 @@
 import { GithubCodeHost, selectCodeHost, type CodeHost, type CodeHostName } from '@osdlc/code-host'
 import type { CommandRunner } from '@osdlc/command-seam'
 import { FailureError } from '@osdlc/result'
+import type { SshAliasResolver } from '@osdlc/typed-git'
 
 /** What a `SurveyEnv.codeHost` factory is asked for: a repository, and the checkout to run from. */
 export interface CodeHostTarget {
@@ -16,6 +17,11 @@ export interface CodeHostTarget {
   cwd: string
   /** `owner/name`. */
   repo: string
+  /**
+   * For the project root: the remote that names `repo` (`--remote`). Unset for
+   * any other target.
+   */
+  remote?: string | undefined
   /**
    * The host of a target other than the project root, github.com included.
    * Unset for the project root, whose host is its remote's.
@@ -53,7 +59,8 @@ export function githubCodeHostFor(gh: CommandRunner): (target: CodeHostTarget) =
 /**
  * A `SurveyEnv.codeHost` factory. The project root's code host is GitHub or
  * Forgejo, picked from `projectRoot`'s `origin` remote (or `override`), as
- * `selectCodeHost` does. A target on the host of `origin` is listed
+ * `selectCodeHost` does. On GitHub it lists the repository the target's `remote`
+ * names. A target on the host of `origin` is listed
  * through that same code host. A target on any other host is listed through
  * GitHub on that host, whatever the project root is: a Forgejo target on
  * another host is not supported. The target's own checkout is never asked.
@@ -70,6 +77,8 @@ export function selectedCodeHostFor(deps: {
   gh: CommandRunner
   curl?: CommandRunner | undefined
   override: CodeHostName | null
+  /** Looks up the host behind an SSH config alias. Default typed-git's, which runs `ssh -G`. */
+  resolveAlias?: SshAliasResolver | undefined
 }): (target: CodeHostTarget) => CodeHost {
   return (target) => {
     if (target.host !== undefined && target.onRootHost !== true) {
@@ -80,6 +89,8 @@ export function selectedCodeHostFor(deps: {
       gh: ghOn(deps.gh, target.host),
       ...(deps.curl !== undefined ? { curl: deps.curl } : {}),
       override: deps.override,
+      ...(target.remote !== undefined ? { remote: target.remote } : {}),
+      ...(deps.resolveAlias !== undefined ? { resolveAlias: deps.resolveAlias } : {}),
     })
     if (!selected.ok) throw new FailureError(selected.error)
     return selected.value

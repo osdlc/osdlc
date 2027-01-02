@@ -564,7 +564,10 @@ stdin. On a terminal, keys typed before the question are thrown away first, so
 a key pressed while a long step ran cannot answer it.
 
 - `askYesNo(question, { defaultYes })` adds a `[y/N]` or `[Y/n]` hint. An
-  empty answer takes the default. Otherwise only `y` or `yes` is yes.
+  empty answer takes the default. `y` or `yes` is yes and `n` or `no` is no, in
+  any case. On a terminal, any other answer says to type y or n and asks again.
+  When stdin is not a terminal, any other answer is no, whatever the default
+  is, and the question is not asked again.
 - `askText(question, { default })` returns the line, trimmed. An empty answer
   gives the default, shown in brackets, or the empty string.
 - `askChoice(question, choices, { default })` prints the choices as a numbered

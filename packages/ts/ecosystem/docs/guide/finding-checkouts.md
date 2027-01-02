@@ -106,7 +106,7 @@ say it is the top of a working tree: git lists a worktree whose folder is gone
 until it is pruned, and lists one moved or renamed without `git worktree move`
 at its old path until `git worktree repair`. When it lists worktrees but none is
 on disk, the first one the walk reaches stands, and for this the walk goes on
-into `proj`, `maxDepth` levels below it, skipping names that start with a dot. A worktree of the store that the walk reaches on its own,
+into `proj`, `maxDepth` levels below it, entering no folder whose name starts with a dot. A worktree of the store that the walk reaches on its own,
 inside `proj`, under another root, or with the store outside every root,
 resolves to the same checkout. Each repository is resolved once, by its real
 common directory, so each store gives one row. A `.git` file pointing at a

@@ -84,6 +84,52 @@ describe('askYesNo', () => {
     expect(answer).toBe(expected)
     expect(written).toEqual([defaultYes ? 'Go? [Y/n] ' : 'Go? [y/N] '])
   })
+
+  test.each([
+    ['sure\ny\n', true],
+    ['sure\nn\n', false],
+    ['sure\n\n', true],
+    ['sure\n', true],
+  ])('on a terminal, %p asks again, and gives %p', (input, expected) => {
+    const written: string[] = []
+    const answer = withInput(input, (fd) =>
+      askYesNo('Go?', { ...onTerminal(fd, written), defaultYes: true }),
+    )
+    expect(answer).toBe(expected)
+    expect(written).toEqual(['Go? [Y/n] ', "'sure' is not yes or no. Type y or n.\nGo? [Y/n] "])
+  })
+
+  test.each(['n', 'no', 'N', 'NO', ' No '])('on a terminal, %p is no', (line) => {
+    const written: string[] = []
+    const answer = withInput(`${line}\ny\n`, (fd) =>
+      askYesNo('Go?', { ...onTerminal(fd, written), defaultYes: true }),
+    )
+    expect(answer).toBe(false)
+    expect(written).toEqual(['Go? [Y/n] '])
+  })
+
+  test.each(['\x1b[A', '\x1b[Ay', '\x1b[2Jsure'])(
+    '%j, with terminal controls, is not echoed',
+    (a) => {
+      const written: string[] = []
+      withInput(`${a}\nn\n`, (fd) => askYesNo('Go?', onTerminal(fd, written)))
+      expect(written).toEqual(['Go? [y/N] ', 'Type y or n.\nGo? [y/N] '])
+    },
+  )
+
+  test('with required, input that ends after another answer throws', () => {
+    const e = withInput('sure\n', (fd) =>
+      thrown(() => askYesNo('Go?', { ...onTerminal(fd, []), required: true, defaultYes: true })),
+    )
+    expect(e).toMatchObject({ name: 'NotInteractiveError', reason: 'end-of-input' })
+  })
+
+  test('off a terminal, another answer is no and the next line is left alone', () => {
+    withInput('sure\ny\n', (fd) => {
+      expect(askYesNo('Go?', { fd, defaultYes: true, write: () => {} })).toBe(false)
+      expect(readLine(fd)).toBe('y')
+    })
+  })
 })
 
 describe('discardTypeAhead', () => {
