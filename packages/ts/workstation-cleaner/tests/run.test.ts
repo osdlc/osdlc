@@ -138,6 +138,28 @@ describe('plugin order and duplicates', () => {
     ])
   })
 
+  test('discover adds warnings with ctx.warn, under its name, until its limit stops it', async () => {
+    const late: Array<() => void> = []
+    const s = await survey(
+      [
+        fake('git', [], [], {
+          discover: (c) => (c.warn?.('one target is empty'), []),
+          object: (_, c) => (expect(c.warn).toBeUndefined(), []),
+        }),
+        fake('node', [], [], {
+          limits: { discover: 20 },
+          discover: (c) => new Promise(() => late.push(() => c.warn?.('too late'))),
+        }),
+      ],
+      ctx,
+    )
+    for (const say of late) say()
+    expect(s.warnings).toEqual([
+      'git: one target is empty',
+      'node: discover failed: timed out after 20 ms',
+    ])
+  })
+
   test('a duplicate id keeps the first plugin in the list and warns, naming both', async () => {
     const log: string[] = []
     const s = await survey(
