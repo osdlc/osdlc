@@ -73,6 +73,7 @@ the shipped descriptors name folders for macOS and Linux only.
 ### Command line
 
 ```sh
+workstation-cleaner setup               # asks which folders hold your code, and saves them
 workstation-cleaner status              # every candidate, what deleting it costs, what objects to it
 workstation-cleaner plan -o plan.json   # the same, saved
 workstation-cleaner clean --plan plan.json   # checks again, shows the steps, asks, then deletes
@@ -1405,7 +1406,7 @@ a phase is named; the bare command explains them and exits 2.
 workstation-cleaner status [target...]   # every candidate, what deleting it costs, and what objects to it; deletes nothing
 workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
-workstation-cleaner setup [--answers <file|->] [--format json]   # saves the folders to sweep in the config; deletes nothing
+workstation-cleaner setup [--all] [--answers <file|->] [--format json]   # asks which folders to sweep, and saves them in the config; deletes nothing
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
 workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
@@ -1749,7 +1750,54 @@ its version and folder.
 
 `git`, `cargo`, `node` and other plugins look in the config's `targets`, the
 folders that hold your code. With none set, a run looks in the directory you
-are in. `setup` saves them, so a program or a script can set a machine up:
+are in. `setup` asks for them and saves them:
+
+```text
+$ workstation-cleaner setup
+targets: Which folders hold your code?
+Plugins such as git, cargo and node look in these.
+A folder (Enter for none): ~/dev
+Another folder (Enter for none): ~/src
+Another folder (Enter for none):
+targets will be:
+  ~/dev
+  ~/src
+Save targets to /Users/me/.config/workstation-cleaner/config.json? [y/N] y
+Saved targets = ["~/dev","~/src"] to /Users/me/.config/workstation-cleaner/config.json
+Next: workstation-cleaner status
+```
+
+Type as many folders as you like. One it cannot take is refused with the
+reason, and the others stay. It writes only once you say yes. With no folder
+typed it asks whether to keep `targets` empty and stop asking: yes, and yes
+again to the save, writes `[]`; no saves nothing and leaves the question for
+another time. Input that ends early exits 1 with nothing saved. With no
+terminal to ask on it exits 2.
+
+`setup` asks only what the config does not answer. To add a folder or remove
+one later, run `setup --all`. It lists the folders set now: Enter keeps them
+all, and a number unticks one to remove it. Then you can type more:
+
+```text
+$ workstation-cleaner setup --all
+targets: Which folders hold your code?
+Plugins such as git, cargo and node look in these.
+Set now. Untick a folder to remove it.
+  1 [x] ~/dev
+  2 [x] ~/src
+Toggle numbers (1 3-5), or Enter to accept: 2
+  1 [x] ~/dev
+  2 [ ] ~/src
+Toggle numbers (1 3-5), or Enter to accept:
+Another folder (Enter for none): ~/work
+Another folder (Enter for none):
+targets will be:
+  ~/dev
+  ~/work
+Save targets to /Users/me/.config/workstation-cleaner/config.json? [y/N] y
+```
+
+A program or a script uses these flags instead:
 
 ```sh
 workstation-cleaner setup --format json      # the questions, and what is set now

@@ -1,6 +1,7 @@
 /**
- * What `workstation-cleaner setup` asks, as data, and the check of an answer.
- * The core asks for its own settings only: a plugin cannot add a question.
+ * What `workstation-cleaner setup` asks, as data, the check of an answer, and
+ * how a person is asked on a terminal. The core asks for its own settings only:
+ * a plugin cannot add a question.
  *
  * The config file is the record. A question is answered once its key is in the
  * file, and writing its default there declines it.
@@ -8,7 +9,9 @@
 
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
+import { askChecklist, askText, askYesNo, type PromptOptions } from '@osdlc/cli-tool'
 import { z } from 'zod'
 
 import { ConfigSchema } from './config.ts'
@@ -161,6 +164,90 @@ export function checkAnswers(answers: Record<string, unknown>, places: Places): 
     }
     return { key, value: [...byPath(parsed.data, places).values()] }
   })
+}
+
+/** How `setup` asks the person at the terminal. Each call shows its question and waits. */
+export interface Prompts {
+  /**
+   * One line of text, '' for a bare Enter. `more` says that the question
+   * follows its own last answer, so lines pasted together each count.
+   */
+  text: (question: string, more: boolean) => string
+  /** Yes or no; a bare Enter is no. */
+  yesNo: (question: string) => boolean
+  /** The indexes of `items` left ticked; all start ticked, and a bare Enter keeps them so. */
+  keep: (question: string, items: readonly string[]) => number[]
+}
+
+/**
+ * {@link Prompts} on the terminal, each failing when nobody can answer.
+ *
+ * @param opts - What every question takes, such as the flag that answers instead.
+ */
+export function terminalPrompts(opts: PromptOptions): Prompts {
+  const required = { ...opts, required: true }
+  return {
+    text: (question, more) => askText(question, { ...required, discardTypeAhead: !more }),
+    yesNo: (question) => askYesNo(question, required),
+    keep: (question, items) =>
+      askChecklist(
+        question,
+        items.map((label) => ({ label, checked: true })),
+        required,
+      ),
+  }
+}
+
+/**
+ * Asks which of `current` to keep, then for more folders of `key`, one a line
+ * until a bare Enter. One that cannot be saved is asked for again, and the
+ * others stay. With no folder left it asks whether to save the default, which
+ * declines the question. Undefined when there is nothing to save.
+ *
+ * @param say - Prints one line for the person, between the questions
+ */
+export function askFolders(
+  key: QuestionKey,
+  current: readonly string[] | undefined,
+  prompts: Prompts,
+  places: Places,
+  say: (line: string) => void,
+): string[] | undefined {
+  const { ask, why } = QUESTIONS[key]
+  say(`${key}: ${ask}`)
+  say(why)
+  // Its own duplicates dropped, or keeping it would ask to save that. Before the first question, since it can throw.
+  const before = current && [...byPath(current, places).values()]
+  const kept =
+    before === undefined || before.length === 0
+      ? []
+      : prompts.keep('Set now. Untick a folder to remove it.', before).map((i) => before[i]!)
+  const folders = byPath(kept, places)
+  for (let more = false; ; more = true) {
+    const typed = prompts.text(
+      `${folders.size > 0 ? 'Another folder' : 'A folder'} (Enter for none):`,
+      more,
+    )
+    if (typed === '') break
+    let problem: string | null
+    try {
+      problem = setupTargetProblem(typed, places)
+    } catch (err) {
+      // Such as a `~` with no home to stand for: the folders typed before it must not be lost.
+      problem = errorText(err)
+    }
+    if (problem !== null) {
+      say(`${typed} not added: ${problem}`)
+      continue
+    }
+    const path = placeOf(typed, places)
+    if (folders.has(path)) say(`${typed} not added: it is in the list already`)
+    else folders.set(path, typed)
+  }
+  const chosen = [...folders.values()]
+  if (isDeepStrictEqual(chosen, before)) return undefined
+  if (chosen.length > 0) return chosen
+  return prompts.yesNo(`Keep ${key} empty and stop asking?`) ? defaultOf(key) : undefined
 }
 
 /** What `setup` and `config set` say once `value` is saved at `key` in `file`. */

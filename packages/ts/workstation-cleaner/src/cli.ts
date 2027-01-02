@@ -112,7 +112,19 @@ import {
   resolveSettings,
   type SettingRow,
 } from './settings.ts'
-import { BadAnswer, checkAnswers, questionsDocument, savedLine } from './setup.ts'
+import {
+  askFolders,
+  BadAnswer,
+  checkAnswers,
+  QUESTION_KEYS,
+  questionsDocument,
+  savedLine,
+  terminalPrompts,
+  unanswered,
+  type Answer,
+  type Places,
+  type Prompts,
+} from './setup.ts'
 import {
   SelectionError,
   StalePlan,
@@ -318,9 +330,14 @@ const setupCli = () =>
         default: 'text',
         help: 'json prints the questions, or with --answers what was saved',
       },
+      all: {
+        kind: 'boolean',
+        help: 'on a terminal, ask again what the config answers already, to add or remove folders',
+      },
       ...HELP_FLAGS,
     },
-    epilogue: `A key left out of the answers stays unanswered. Its default, such as
+    epilogue: `With no flag it asks on the terminal, and shows the change before it saves.
+A key left out of the answers stays unanswered. Its default, such as
 {"targets": []}, is an answer too: it keeps the default.`,
   })
 
@@ -515,7 +532,9 @@ export interface MainDeps {
   confirm?: Confirm
   /** Answers `clean -i`. Defaults to a checklist on the terminal. */
   checklist?: Checklist
-  /** Reads `--plan -`. Defaults to stdin. */
+  /** Answers `setup`. Defaults to questions on the terminal. */
+  prompts?: Prompts
+  /** Reads `--plan -` and `setup --answers -`. Defaults to stdin. */
   readStdin?: () => string
   /** The user id the command runs as; 0, root, is refused. Defaults to this process's. */
   uid?: number | undefined
@@ -1400,8 +1419,13 @@ async function runConfig(
   return EXIT.ok
 }
 
-const NO_WAY_TO_ASK =
-  'setup needs a flag: --format json prints the questions, and --answers <file> saves the answers'
+const ANSWERS_FLAG = '--answers <file>'
+
+/** ` --config <file>` for a command the person is told to run next, when they named one. */
+const configFlag = (config: string | undefined): string =>
+  config === undefined ? '' : ` --config ${shellQuote(config)}`
+
+const NO_TERMINAL_FOR_SETUP = `there is no terminal to ask on: --format json prints the questions, and ${ANSWERS_FLAG} saves the answers`
 
 /** {@link writeConfig}'s conflict, told for the person who ran the command. */
 function writeOrExplain(
@@ -1436,12 +1460,62 @@ function readAnswers(named: string, ctx: CliContext, deps: MainDeps): Record<str
   return answers
 }
 
+/** The answers `--answers` gave, with what `setup` says when none of them is new. */
+const givenAnswers = (
+  answers: Answer[],
+  file: ConfigFile,
+): { answers: Answer[]; none: string } => ({
+  answers,
+  none:
+    answers.length === 0
+      ? 'No answers given, so nothing was saved'
+      : `Nothing to save: ${file.path} has these answers already`,
+})
+
+/** The answers the person gives and says yes to saving; none when they do not, with what `setup` then says. */
+function askAnswers(
+  file: ConfigFile,
+  config: Config,
+  v: { all?: boolean | undefined; config?: string | undefined },
+  places: Places,
+  ctx: CliContext,
+  prompts: Prompts,
+): { answers: Answer[]; none: string } {
+  const open = unanswered(file.raw)
+  const keys = v.all ? QUESTION_KEYS : open
+  if (keys.length === 0) {
+    return {
+      answers: [],
+      none: `Nothing left to ask; ${NAME} setup --all${configFlag(v.config)} asks again`,
+    }
+  }
+  const say = (line: string): void => ctx.io.stderr(block([line]))
+  const answers = keys.flatMap((key) => {
+    const current = open.includes(key) ? undefined : config[key]
+    const value = askFolders(key, current, prompts, places, say)
+    return value === undefined ? [] : [{ key, value }]
+  })
+  for (const { key, value } of answers) {
+    say(`${key} will be:${value.length === 0 ? ' none' : ''}`)
+    for (const folder of value) say(`  ${folder}`)
+  }
+  const names = answers.map((a) => a.key).join(' and ')
+  const save = answers.length > 0 && prompts.yesNo(`Save ${names} to ${file.path}?`)
+  return { answers: save ? answers : [], none: 'Nothing saved' }
+}
+
 async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
   const name = `${NAME} setup`
   const parsed = parseWith(setupCli(), name, argv, ctx)
   if (parsed.status === 'done') return parsed.code
   const v = parsed.values
-  if (v.answers === undefined && v.format !== 'json') return usageError(ctx, name, NO_WAY_TO_ASK)
+  const asks = v.answers === undefined && v.format !== 'json'
+  if (v.all && !asks) {
+    return usageError(ctx, name, '--all is for the terminal; drop it, or --format and --answers')
+  }
+  if (asks && deps.prompts === undefined && !canPrompt()) {
+    return usageError(ctx, name, NO_TERMINAL_FOR_SETUP)
+  }
   try {
     const dirs = resolveDirs(ctx)
     // Once there is a config here, `clean` no longer stops for the one that is not read.
@@ -1454,15 +1528,23 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
       ...run.found.problems.map((p) => p.error.message),
       ...(run.unknown.length > 0 ? [unknownMessage(run.unknown)] : []),
     ]
-    if (v.answers === undefined) {
+    if (v.answers === undefined && !asks) {
       ctx.io.stdout(`${JSON.stringify(questionsDocument(file, warnings), null, 2)}\n`)
       return EXIT.ok
     }
     writeWarnings(ctx, name, warnings)
-    const answers = checkAnswers(readAnswers(v.answers, ctx, deps), {
-      expand: targetHome(ctx),
-      home: homeOf(ctx),
-    })
+    const places: Places = { expand: targetHome(ctx), home: homeOf(ctx) }
+    const { answers, none } =
+      v.answers === undefined
+        ? askAnswers(
+            file,
+            run.config,
+            v,
+            places,
+            ctx,
+            deps.prompts ?? terminalPrompts({ flag: ANSWERS_FLAG }),
+          )
+        : givenAnswers(checkAnswers(readAnswers(v.answers, ctx, deps), places), file)
     const changed = answers.filter((a) => !isDeepStrictEqual(file.raw[a.key], a.value))
     writeOrExplain(
       file,
@@ -1480,12 +1562,11 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
     ctx.io.stdout(
       block(
         changed.length === 0
-          ? [
-              answers.length === 0
-                ? 'No answers given, so nothing was saved'
-                : `Nothing to save: ${file.path} has these answers already`,
-            ]
-          : changed.map((a) => savedLine(a, file.path)),
+          ? [none]
+          : [
+              ...changed.map((a) => savedLine(a, file.path)),
+              ...(asks ? [`Next: ${NAME} status${configFlag(v.config)}`] : []),
+            ],
       ),
     )
   } catch (err) {
