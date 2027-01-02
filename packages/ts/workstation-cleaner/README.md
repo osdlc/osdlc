@@ -326,6 +326,11 @@ source of each, as a descriptor's plugin does; `inspect` returns them and
 drops `vars` that are not that shape with a warning and keeps the plugin. An
 answer of any other shape leaves the plugin out with a warning.
 
+`discover` can say what its answer cannot, such as a target that leads to
+nothing or a search that stopped early: `ctx.warn?.(text)` adds a line to the
+survey's `warnings`, after the plugin's name. It is set only in `discover`, and
+only when the core calls it.
+
 Every hook's `ctx` carries `targetsGiven`: true when a person named the
 targets, in the config or on the command line, and false when the command line
 fell back to the directory it runs in (and when a `RunCtx` leaves it unset). A
@@ -914,14 +919,86 @@ Build caches fill agent machines, so two plugins list them. Both are built
 on the plugin kit alone and propose `artifact:<absolute path>` candidates with
 their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
-- `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. A `target/` with a `CACHEDIR.TAG` whose newest file under
-  `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
+- `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. The `target/` at the top of a checkout,
+  and beside each `Cargo.toml` in it such as `packages/rust/target`, with a
+  `CACHEDIR.TAG` and whose last build is at least `idleHours` ago: the newest of cargo's fingerprints,
+  in `target/*/.fingerprint/` and since 1.100 in `target/*/build/*/*/fingerprint/`, and of the results
+  directly in `target/*/` and in its `examples/`. One with no
+  `CACHEDIR.TAG` is judged [by what else is in it](#a-target-cargo-did-not-mark). Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
   held for review while it is not idle.
 - `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
-  checkout is never proposed. A `.pnpm` tree frees less than it measures.
+  checkout is never proposed. A `.pnpm` tree frees less than it measures. Only the `node_modules` at the
+  top of the worktree goes: the package store, workspace packages and other worktrees it links to stay. A
+  workspace package's own `node_modules` stays too, with links that may be broken until the next install. A
+  link into the deleted folder from somewhere else is not noticed, and breaks the same way.
+
+### Folders of checkouts
+
+A target may be a checkout, a folder in one, or a folder of checkouts, so one
+entry in the [config](#files-and-config) covers every repository below it:
+
+```json
+{ "targets": ["~/dev/repos"] }
+```
+
+`cargo`, `node` and a descriptor's `project` entries share one search a run:
+
+- A folder that is in no repository is searched three levels down, so
+  `<owner>/<repo>` is found, as deep as `git` looks. Folders whose name starts
+  with a dot, `node_modules` and links are not entered.
+- Each repository found gives every worktree git lists for it, wherever it is.
+- Each checkout is then read for the folders that hold a `Cargo.toml` and for
+  other checkouts nested in it, such as a clone inside a clone, which are swept
+  as their own. It does not enter `node_modules`, `.git`, `target`, a folder
+  whose name starts with a dot, or a link. In a repository's primary checkout
+  it reads only what is inside the target.
+- Folders in `ignore` are not entered.
+
+What the search could not cover is a warning, so nothing to sweep is never the
+only answer: a target that is not a folder or leads to no checkout, folders
+below the depth limit (named, so you can make one a target or ignore it), a
+folder that cannot be read, a search that ran out of its 10 seconds for one
+checkout, and a repository whose worktrees git could not list within 10
+seconds. That repository's own checkout still counts, as a primary one, which
+`node` leaves alone; `cargo` refuses a `target/` git cannot be asked about, and
+neither deletes in a checkout git does not answer for. With no targets
+given, a current folder that holds no checkout is not warned of.
+
+The rules for a row do not depend on how its checkout was found. A target such
+as `~/dev` therefore gives `node` every idle linked worktree under it;
+`plugins.node.enabled: false` leaves them out, and `ignore` and `agentFolders`
+keep a folder.
+
+### A `target/` cargo did not mark
+
+Cargo writes `CACHEDIR.TAG` only in a `target/` it makes itself. A folder that
+was there before the first build never gets one, and may hold what someone else
+put there. So one without it needs a `Cargo.toml` beside it and more proof:
+
+| What is found | What happens |
+| --- | --- |
+| Neither `.rustc_info.json` nor a profile with cargo's fingerprints | Not listed: it is only a folder of that name. |
+| Both, nothing else in it, and git ignores all of it | A candidate, like a marked one. |
+| Only one of the two, or something else in it, or git does not ignore all of it | Held for review; the row says which. A build may not bring all of it back, so its cost is `lost`: it runs only when picked and allowed with `--allow discard-user-data`. |
+
+"Something else" is anything at its top, or beside the profiles of a platform
+such as `target/x86_64-unknown-linux-gnu/`, that is not a file cargo puts there,
+a profile with fingerprints and cargo's `.cargo-lock`, or a folder that holds only
+cargo's locks and empty folders. A platform's folder needs the `CACHEDIR.TAG` cargo puts in it. A name proves nothing:
+`doc/`, `package/` and `tmp/` with a file in them hold the row, since cargo and
+a person both use those names. What sits inside a profile is not looked at.
+
+Its idle time is that of everything in it, not of its fingerprints alone, and
+its `incremental/` folders are not listed on their own.
+
+### What both check
+
+A folder with a file git tracks in it, such as a test fixture's `target/` or a
+committed `node_modules`, is refused `tracked-files`, since changes to that file may
+not be committed. One git cannot be asked about is refused `git-unknown`.
 
 A folder whose idle time cannot be measured in the kit's budget is proposed
 `unmeasured` and not sized. Its evidence leaves out the newest modification
@@ -930,12 +1007,12 @@ longer idle is `gone`. Since `discover` walks every checkout, both plugins
 give it a 10 minute limit instead of the default 30 seconds, and let that limit
 fire between two checkouts.
 
-A `cargo` or `rustc` process in the checkout (any busy process for `node`), or
-a process table that cannot be read, is a `refuse`. So is an artifact whose
-idle time cannot be read (a folder in the worktree, or in `target/*/.fingerprint`,
+Any busy process working in the checkout, not only `cargo` or `rustc` (an idle
+shell is not busy), or a process table that cannot be read, is a `refuse`. So is an artifact whose
+idle time cannot be read (a folder in the worktree, or among cargo's fingerprints,
 gives `EACCES`, say): `folder-unreadable`, not sized. A path that leads outside
 its checkout (checked with `@osdlc/path-guard`) is a `refuse` and is never
-measured; it says no cost, since what it leads to is not known. `delete` reads the checkout's candidates again over a fresh process
+measured; it says no cost, since what it leads to is not known. `delete` reads the candidate's checkout and project again over a fresh process
 table, then removes the directory with `kit.remove`; a directory that is already
 gone (its worktree went first) is not a failure.
 
@@ -1783,7 +1860,8 @@ Old receipts and logs stay where they were written, under
 
 <!-- /rename:keep -->
 
-The config file holds the targets and each plugin's settings:
+The config file holds the targets, each a checkout or a
+[folder of checkouts](#folders-of-checkouts), and each plugin's settings:
 
 ```json
 { "targets": ["~/dev"], "plugins": { "cargo": { "idleHours": 48 }, "node": { "enabled": false } } }
