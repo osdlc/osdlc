@@ -1,7 +1,8 @@
 /**
  * The `node` plugin: `node_modules` in linked worktrees nobody is working in.
  *
- * Detected when a swept checkout has a `package.json`. A linked worktree's
+ * Detected when a swept checkout has a `package.json`, or a target is in
+ * no repository. A linked worktree's
  * `node_modules` is a candidate when no process works in the worktree and its
  * newest file outside `node_modules`, `.git` and `target` is older than the
  * threshold. The primary checkout's `node_modules` is never a row.
@@ -17,15 +18,15 @@ import {
   artifactLegend,
   artifactPlugin,
   artifactRow,
-  checkoutsOf,
+  gitRefusals,
   inside,
   refusedRow,
   unreadableRow,
   type ArtifactOptions,
-  type Checkout,
   type Env,
   type Row,
 } from './artifacts.ts'
+import { anyCheckout, type Checkout } from './checkouts.ts'
 import { hoursText } from './helpers.ts'
 import { idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
@@ -44,7 +45,7 @@ const PNPM_NOTE =
 
 const SKIPPED = new Set(['node_modules', '.git', 'target'])
 
-function rowOrThrow(env: Env, checkout: Checkout): Row[] {
+async function rowOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
   const { kit, idleHours: threshold } = env
   if (checkout.primary || !existsSync(join(checkout.path, NODE_PROJECT.marker))) return []
   const modules = join(checkout.path, NODE_PROJECT.dir)
@@ -60,20 +61,20 @@ function rowOrThrow(env: Env, checkout: Checkout): Row[] {
   }
   if (!since.unmeasured && (since.hours === null || since.hours < threshold)) return []
 
-  return [
-    artifactRow(env, {
-      kind: 'node-modules',
-      path: safe,
-      checkout: checkout.path,
-      held: kit.running({ in: checkout.path }, env.ctx),
-      idle: !since.unmeasured,
-      ...(since.unmeasured ? { unmeasured: true } : {}),
-      why: since.unmeasured
-        ? 'when the worktree last changed could not be measured in the time budget'
-        : `nothing changed in the worktree for ${hoursText(since.hours!)} hours (threshold ${threshold})`,
-      notes: present(join(safe, '.pnpm')) ? [PNPM_NOTE] : [],
-    }),
-  ]
+  const row = artifactRow(env, {
+    kind: 'node-modules',
+    path: safe,
+    checkout: checkout.path,
+    held: kit.running({ in: checkout.path }, env.ctx),
+    idle: !since.unmeasured,
+    ...(since.unmeasured ? { unmeasured: true } : {}),
+    why: since.unmeasured
+      ? 'when the worktree last changed could not be measured in the time budget'
+      : `nothing changed in the worktree for ${hoursText(since.hours!)} hours (threshold ${threshold})`,
+    notes: present(join(safe, '.pnpm')) ? [PNPM_NOTE] : [],
+  })
+  row.blockers.push(...(await gitRefusals(env, { path: safe, checkout: checkout.path })))
+  return [row]
 }
 
 /** The `node` plugin on `kit`, or on a kit built from `opts`: `node_modules` of idle linked worktrees. Settings: `idleHours`. */
@@ -82,7 +83,7 @@ export function nodePlugin(opts: ArtifactOptions = {}, kit?: Kit): Plugin {
     artifactPlugin(
       NODE_PLUGIN,
       opts,
-      (env) => checkoutsOf(env).some((c) => existsSync(join(c.path, NODE_PROJECT.marker))),
+      (env) => anyCheckout(env, (c) => existsSync(join(c.path, NODE_PROJECT.marker))),
       rowOrThrow,
       kit,
     ),
