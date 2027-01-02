@@ -1,5 +1,6 @@
 # The `test` check that the "Protect main" ruleset requires on every pull
-# request. The other required checks are in packages-ci.yml and rust-ci.yml.
+# request and every merge queue group. The other required checks are in
+# packages-ci.yml and rust-ci.yml.
 #
 # This repository is not a plugin marketplace. osdlc/marketplace is, under the
 # same name, `osdlc`, and Claude Code keeps one marketplace per name: a second
@@ -8,6 +9,7 @@ name: test
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
