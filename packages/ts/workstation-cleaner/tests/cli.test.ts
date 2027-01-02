@@ -29,6 +29,7 @@ import { configFile, hostDirs, unreadConfigs } from '../src/config.ts'
 import { PLAN_VERSION, parsePlan } from '../src/plan.ts'
 import {
   BUILT_IN_PLUGINS,
+  cargoPlugin,
   descriptorPlugin,
   orcaPlugin,
   parseDescriptor,
@@ -279,6 +280,35 @@ describe('phases', () => {
 })
 
 describe('status', () => {
+  test("the config's targets may be one folder of checkouts, and an empty one is said to be", async () => {
+    const { env, home } = setup()
+    const app = join(home, 'dev', 'owner', 'app')
+    mkdirSync(app, { recursive: true })
+    makeGitFixture({ dir: app, initialBranch: 'main' })
+    const target = join(app, 'packages', 'rust', 'target')
+    mkdirSync(join(target, 'debug', '.fingerprint'), { recursive: true })
+    writeFileSync(join(app, 'packages', 'rust', 'Cargo.toml'), '[package]\n')
+    for (const file of ['CACHEDIR.TAG', 'debug/.fingerprint/a']) {
+      writeFileSync(join(target, file), '')
+    }
+    mkdirSync(join(home, 'empty'))
+    const file = join(home, 'config.json')
+    const status = (targets: string[]) => {
+      writeFileSync(file, JSON.stringify({ targets }))
+      const plugins = [cargoPlugin({ idleHours: 0, which: () => undefined })]
+      return run(['status', '--config', file], home, env, { plugins })
+    }
+    const found = await status(['~/dev'])
+    expect(found.code).toBe(0)
+    expect(found.out).toContain('artifact:~/dev/owner/app/packages/rust/target')
+    expect(found.err).toBe('')
+    const none = await status(['~/empty'])
+    expect(none.code).toBe(10)
+    expect(none.err).toContain(
+      `cargo: no git checkout was found under the target ${join(home, 'empty')}`,
+    )
+  })
+
   test('the real git plugin lists the merged branch as delete and the unmerged one as review', async () => {
     const { env } = setup()
     const r = await run(['status'], repo(), env)
