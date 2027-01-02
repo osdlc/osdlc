@@ -1,0 +1,2521 @@
+{
+  "family": "markdown-blocks",
+  "reference": "ts",
+  "referenceVersion": "0.1.0",
+  "sections": {
+    "classify": {
+      "description": "classifyLines on hand-written inputs: the differences issue #1671 names, each leaf and container block, GFM tables, frontmatter, line endings and the `skill-export` rules. `expect` holds one entry for each line: its kind, its containers outermost first, `content_start` (an offset into the line, in ASCII characters) and `lazy`. Options left out take their defaults: `rules` `commonmark`, `tables` and `frontmatter` on.",
+      "cases": [
+        {
+          "name": "`* * *` is a thematic break, not a list item",
+          "input": {
+            "source": "a\n* * *\n- b\n* * *\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an ordered item may start at 2 after indented code",
+          "input": {
+            "source": "    code\n2. item\n"
+          },
+          "expect": [
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 1,
+                  "marker": ".",
+                  "start": 2,
+                  "content_column": 3
+                }
+              ],
+              "content_start": 3,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an ordered item starting at 2 cannot interrupt a paragraph",
+          "input": {
+            "source": "text\n2. not an item\n1. an item\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": ".",
+                  "start": 1,
+                  "content_column": 3
+                }
+              ],
+              "content_start": 3,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "lazy continuation lines in a block quote and a list item",
+          "input": {
+            "source": "> quoted\nlazy\n- item\nlazy too\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            }
+          ]
+        },
+        {
+          "name": "a fence inside an HTML block is HTML",
+          "input": {
+            "source": "<div>\n```\nnot code\n</div>\n\n```\ncode\n```\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a fence inside a list item",
+          "input": {
+            "source": "- a\n\n  ```\n  - not a list\n  ```\n- b\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 5,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a fence in a block quote ends with the quote",
+          "input": {
+            "source": "> ```\n> code\nafter\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a shorter fence does not close a longer one",
+          "input": {
+            "source": "````\n```\n````\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a closing fence may not have text after it",
+          "input": {
+            "source": "~~~\n~~~ x\n~~~\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a backtick fence's info string may not hold a backtick",
+          "input": {
+            "source": "``` a`b\n``` ok\nx\n```\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a fence indented four columns is indented code",
+          "input": {
+            "source": "    ```\n    x\n"
+          },
+          "expect": [
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an unclosed fence runs to the end",
+          "input": {
+            "source": "```\na\n\nb\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "blank lines inside indented code are code, after it are blank",
+          "input": {
+            "source": "    a\n\n    b\n\n\nc\n"
+          },
+          "expect": [
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "indented text continues a paragraph",
+          "input": {
+            "source": "a\n    b\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "setext headings over several lines",
+          "input": {
+            "source": "a\nb\n===\n\nc\n---\n"
+          },
+          "expect": [
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-underline",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-underline",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "link reference definitions before a setext heading",
+          "input": {
+            "source": "[a]: /u\nb\n---\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-underline",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lazy line cannot be a setext underline",
+          "input": {
+            "source": "> a\n---\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "ATX headings, with and without text",
+          "input": {
+            "source": "# a\n#\n####### not\n#no\n"
+          },
+          "expect": [
+            {
+              "kind": "atx-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "atx-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "HTML kind 1 runs to its closing tag, over blank lines",
+          "input": {
+            "source": "<script>\n\nx\n</script>\nafter\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "HTML kinds 2 to 5 run to their end strings",
+          "input": {
+            "source": "<!--\n\n-->\n<?\n?>\n<!X\n>\n<![CDATA[\n]]>\nend\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "HTML kind 6 ends at a blank line",
+          "input": {
+            "source": "<div>\n*a*\n\nb\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "HTML kind 7 cannot interrupt a paragraph",
+          "input": {
+            "source": "a\n<x-y>\n\n<x-y>\nb\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "HTML kind 7 cannot start a lazy line",
+          "input": {
+            "source": "> a\n<x-y>\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            }
+          ]
+        },
+        {
+          "name": "a definition over three lines",
+          "input": {
+            "source": "[a]:\n/url\n'title'\nafter\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a title that is not alone on its line goes back to the paragraph",
+          "input": {
+            "source": "[a]: /u\n\"t\" x\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a definition cannot interrupt a paragraph",
+          "input": {
+            "source": "text\n[a]: /u\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a definition with nothing after the colon is text",
+          "input": {
+            "source": "[a]:\n\n[b]: <>\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "nested containers and where each line's text starts",
+          "input": {
+            "source": "> - > a\n>   > b\n> - c\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                },
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                },
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 6,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                },
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                },
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 6,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                },
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 4,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a block quote marker takes one space or part of a tab",
+          "input": {
+            "source": ">\tcode\n>  text\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 1,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a list item's content column follows the spaces after its marker",
+          "input": {
+            "source": "-   a\n\n    b\n10.  c\n-\tx\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 4,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 4,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 3,
+                  "marker": ".",
+                  "start": 10,
+                  "content_column": 5
+                }
+              ],
+              "content_start": 5,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 4,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "five spaces after a marker start indented code in the item",
+          "input": {
+            "source": "-     code\n"
+          },
+          "expect": [
+            {
+              "kind": "indented-code",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an empty list item ends at a blank line",
+          "input": {
+            "source": "-\n\n  not in it\n"
+          },
+          "expect": [
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 1,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an empty item cannot interrupt a paragraph",
+          "input": {
+            "source": "a\n*\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an item holding only an empty item may interrupt a paragraph",
+          "input": {
+            "source": "a\n* +\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 1,
+                  "marker": "*",
+                  "start": null,
+                  "content_column": 2
+                },
+                {
+                  "kind": "list-item",
+                  "line": 1,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 4
+                }
+              ],
+              "content_start": 3,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a blank line continues a list item and ends a block quote",
+          "input": {
+            "source": "- a\n\n  b\n> c\n\n> d\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 3
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 5
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "list markers of another kind start a new list",
+          "input": {
+            "source": "- a\n+ b\n1. c\n1) d\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 1,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": ".",
+                  "start": 1,
+                  "content_column": 3
+                }
+              ],
+              "content_start": 3,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 3,
+                  "marker": ")",
+                  "start": 1,
+                  "content_column": 3
+                }
+              ],
+              "content_start": 3,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a table",
+          "input": {
+            "source": "| a | b |\n| - | :-: |\n| 1 | 2 |\nno pipe\n\nafter\n"
+          },
+          "expect": [
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-row",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-row",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "the last line of a paragraph is the header",
+          "input": {
+            "source": "text\na | b\n-|-\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "the header and the delimiter row must have as many cells",
+          "input": {
+            "source": "a | b\n-|-|-\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a paragraph that missed once is not tried again",
+          "input": {
+            "source": "a\n-|-\nb\n|-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a pipe after a backslash is text",
+          "input": {
+            "source": "a \\| b\n-|-\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lone pipe has no cells and ends a table",
+          "input": {
+            "source": "|a|\n|-|\n|\n"
+          },
+          "expect": [
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a table ends at a block start",
+          "input": {
+            "source": "a|b\n-|-\n> q\n"
+          },
+          "expect": [
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an indented line after a table is indented code",
+          "input": {
+            "source": "a|b\n-|-\n    code\n"
+          },
+          "expect": [
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "indented-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a table in a block quote",
+          "input": {
+            "source": "> a|b\n> -|-\n> c\nd\n"
+          },
+          "expect": [
+            {
+              "kind": "table-header",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "table-row",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a delimiter row needs dashes",
+          "input": {
+            "source": "a|b\n:|:\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "tables off",
+          "input": {
+            "source": "a | b\n-|-\n",
+            "tables": false
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "frontmatter",
+          "input": {
+            "source": "---\ntitle: x\n---\n# h\n"
+          },
+          "expect": [
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "atx-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "frontmatter lines may end with spaces",
+          "input": {
+            "source": "--- \na: 1\n---\t\nb\n"
+          },
+          "expect": [
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "frontmatter without a closing line is not frontmatter",
+          "input": {
+            "source": "---\na\n"
+          },
+          "expect": [
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "frontmatter only on the first line",
+          "input": {
+            "source": "\n---\na\n---\n"
+          },
+          "expect": [
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-underline",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "frontmatter off",
+          "input": {
+            "source": "---\na\n---\n",
+            "frontmatter": false
+          },
+          "expect": [
+            {
+              "kind": "thematic-break",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "setext-underline",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an empty frontmatter block",
+          "input": {
+            "source": "---\n---\nx\n"
+          },
+          "expect": [
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "CRLF and lone CR end lines",
+          "input": {
+            "source": "# a\r\nb\r\n\r\n```\rc\r```\r\n"
+          },
+          "expect": [
+            {
+              "kind": "atx-heading",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "no line ending at the end",
+          "input": {
+            "source": "a\n\n- b"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 2,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "an empty source has no lines",
+          "input": {
+            "source": ""
+          },
+          "expect": []
+        },
+        {
+          "name": "a lone line ending is one blank line",
+          "input": {
+            "source": "\n"
+          },
+          "expect": [
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a byte order mark is not part of the first line",
+          "input": {
+            "source": "﻿---\na: 1\n---\n- b\n"
+          },
+          "expect": [
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 3,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "non-ASCII text after container markers",
+          "input": {
+            "source": "> é\n- 東京\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 1,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "skill-export reads fences one line at a time",
+          "input": {
+            "source": "- ```\nx\n```\n",
+            "rules": "skill-export"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "skill-export closes a fence whatever follows the run",
+          "input": {
+            "source": "```\na\n``` trailing\nb\n",
+            "rules": "skill-export"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "skill-export allows a backtick in a fence's info string",
+          "input": {
+            "source": "``` a`b\n# not a heading\n```\n",
+            "rules": "skill-export"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "skill-export finds no containers",
+          "input": {
+            "source": "> # h\n\n    code\n",
+            "rules": "skill-export"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "skill-export reads frontmatter first",
+          "input": {
+            "source": "---\n```\n---\n```\n",
+            "rules": "skill-export"
+          },
+          "expect": [
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "frontmatter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "code-fence",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a list item of definitions only continues past two blank lines",
+          "input": {
+            "source": "- [a]: /u\n\n\n  x\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "blank",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "-",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lazy table header with spaces before its pipe has an empty cell first",
+          "input": {
+            "source": "> x\n | a |\n> |-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            },
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a lazy table header with a tab before its pipe matches one more delimiter cell",
+          "input": {
+            "source": "> x\n\t| b |\n> -|-\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "table-header",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 0,
+              "lazy": true
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [
+                {
+                  "kind": "block-quote",
+                  "line": 0
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "definitions in the paragraph above a table header are definitions",
+          "input": {
+            "source": "[a]: /u\n| a |\n|-|\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-header",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "table-delimiter",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "U+0000 may be in a link destination",
+          "input": {
+            "source": "[a]: /u\u0000x\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a self-closing pre tag starts an HTML block",
+          "input": {
+            "source": "<pre/>\nx\n"
+          },
+          "expect": [
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "html",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a blank line in a fence that ends with its list item is fenced code",
+          "input": {
+            "source": "+ ```\n\nx\n"
+          },
+          "expect": [
+            {
+              "kind": "code-fence",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 2,
+              "lazy": false
+            },
+            {
+              "kind": "fenced-code",
+              "containers": [
+                {
+                  "kind": "list-item",
+                  "line": 0,
+                  "marker": "+",
+                  "start": null,
+                  "content_column": 2
+                }
+              ],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a vertical tab in a delimiter row is not whitespace",
+          "input": {
+            "source": "| a | b |\n|-|\u000b-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a form feed in a delimiter row is not whitespace",
+          "input": {
+            "source": "| a | b |\n|-|\f-|\n"
+          },
+          "expect": [
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            },
+            {
+              "kind": "paragraph",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        },
+        {
+          "name": "a tab after a definition's destination",
+          "input": {
+            "source": "[c]: /u\t\n"
+          },
+          "expect": [
+            {
+              "kind": "link-reference-definition",
+              "containers": [],
+              "content_start": 0,
+              "lazy": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

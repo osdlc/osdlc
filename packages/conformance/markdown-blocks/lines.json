@@ -1,0 +1,214 @@
+{
+  "family": "markdown-blocks",
+  "reference": "ts",
+  "referenceVersion": "0.1.0",
+  "sections": {
+    "lines": {
+      "description": "The lines generator: each line it yields, in order, as its index, kind, text without the line ending, and `start` and `end`, the UTF-8 byte offsets of the text in the source. `skip` lists the kinds left out.",
+      "cases": [
+        {
+          "name": "every line, with no kind skipped",
+          "input": {
+            "source": "# a\n\ntext\n"
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "atx-heading",
+              "text": "# a",
+              "start": 0,
+              "end": 3
+            },
+            {
+              "index": 1,
+              "kind": "blank",
+              "text": "",
+              "start": 4,
+              "end": 4
+            },
+            {
+              "index": 2,
+              "kind": "paragraph",
+              "text": "text",
+              "start": 5,
+              "end": 9
+            }
+          ]
+        },
+        {
+          "name": "skip fenced code and its fences",
+          "input": {
+            "source": "a\n```\nb\n```\nc\n",
+            "skip": [
+              "code-fence",
+              "fenced-code"
+            ]
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "paragraph",
+              "text": "a",
+              "start": 0,
+              "end": 1
+            },
+            {
+              "index": 4,
+              "kind": "paragraph",
+              "text": "c",
+              "start": 12,
+              "end": 13
+            }
+          ]
+        },
+        {
+          "name": "skip frontmatter and HTML",
+          "input": {
+            "source": "---\nt: 1\n---\n<div>\nx\n</div>\n\ny\n",
+            "skip": [
+              "frontmatter",
+              "html",
+              "blank"
+            ]
+          },
+          "expect": [
+            {
+              "index": 7,
+              "kind": "paragraph",
+              "text": "y",
+              "start": 29,
+              "end": 30
+            }
+          ]
+        },
+        {
+          "name": "offsets with CRLF line endings",
+          "input": {
+            "source": "a\r\nb\r\n\r\nc",
+            "skip": [
+              "blank"
+            ]
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "paragraph",
+              "text": "a",
+              "start": 0,
+              "end": 1
+            },
+            {
+              "index": 1,
+              "kind": "paragraph",
+              "text": "b",
+              "start": 3,
+              "end": 4
+            },
+            {
+              "index": 3,
+              "kind": "paragraph",
+              "text": "c",
+              "start": 8,
+              "end": 9
+            }
+          ]
+        },
+        {
+          "name": "offsets past non-ASCII text, in UTF-8 bytes",
+          "input": {
+            "source": "é\n- 東京\n😀 x\n"
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "paragraph",
+              "text": "é",
+              "start": 0,
+              "end": 2
+            },
+            {
+              "index": 1,
+              "kind": "paragraph",
+              "text": "- 東京",
+              "start": 3,
+              "end": 11
+            },
+            {
+              "index": 2,
+              "kind": "paragraph",
+              "text": "😀 x",
+              "start": 12,
+              "end": 18
+            }
+          ]
+        },
+        {
+          "name": "offsets after a byte order mark",
+          "input": {
+            "source": "﻿a\nb\n"
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "paragraph",
+              "text": "a",
+              "start": 3,
+              "end": 4
+            },
+            {
+              "index": 1,
+              "kind": "paragraph",
+              "text": "b",
+              "start": 5,
+              "end": 6
+            }
+          ]
+        },
+        {
+          "name": "skip under skill-export",
+          "input": {
+            "source": "- ```\nx\n```\n",
+            "rules": "skill-export",
+            "skip": [
+              "fenced-code"
+            ]
+          },
+          "expect": [
+            {
+              "index": 0,
+              "kind": "paragraph",
+              "text": "- ```",
+              "start": 0,
+              "end": 5
+            },
+            {
+              "index": 1,
+              "kind": "paragraph",
+              "text": "x",
+              "start": 6,
+              "end": 7
+            },
+            {
+              "index": 2,
+              "kind": "code-fence",
+              "text": "```",
+              "start": 8,
+              "end": 11
+            }
+          ]
+        },
+        {
+          "name": "skip with tables off",
+          "input": {
+            "source": "a|b\n-|-\n",
+            "tables": false,
+            "skip": [
+              "paragraph"
+            ]
+          },
+          "expect": []
+        }
+      ]
+    }
+  }
+}
