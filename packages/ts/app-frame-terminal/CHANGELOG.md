@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-02
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/app-frame@0.15.0
+
 ## [0.2.1] - 2026-12-31
 
 ### Changed
