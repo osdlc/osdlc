@@ -1408,6 +1408,8 @@ workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
 workstation-cleaner setup [--all] [--answers <file|->] [--format json]   # asks which folders to sweep, and saves them in the config; deletes nothing
 workstation-cleaner config [--format json]   # every plugin's effective settings
+workstation-cleaner config set <key> <value>   # saves one setting in the config
+workstation-cleaner config unset <key>   # removes it, so its default applies again
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
 workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
 workstation-cleaner serve [target...] [--port N] [--no-open]   # a local web view; cleans only the rows you tick, once you confirm
@@ -1512,7 +1514,7 @@ repositories, worktrees, build folders and editor state to try it on.
 
 The text output writes the home folder in an id as `~`
 (`worktree:~/dev/wt`, `branch:~/dev/repo:main`), and `--pick` and `--spare`
-take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean`, `setup`, `plugins` and `serve` refuse to run as root (exit 1); `config` and `report` still answer. `status`,
+take that form, also when `HOME` goes through a symlink. `status`, `plan`, `clean`, `setup`, `plugins` and `serve` refuse to run as root (exit 1), and so do `config set` and `config unset`; plain `config` and `report` still answer. `status`,
 `plan` and `clean` print each plugin's `detect` note as a warning line naming
 the plugin, with the survey's warnings. A plan's `warnings`, which its receipt
 copies, hold what the setup warned of too: a descriptor the run leaves out, a
@@ -1979,6 +1981,43 @@ setting overrides, such as every entry under a `plugins.<name>.idleHours`, is
 not printed: it takes the setting.
 `--format json` prints the values, with `file` and `fileExists`, and those
 thresholds under `partIdleHours`.
+
+#### Changing a setting
+
+`config set` saves one setting, and `config unset` removes one, so its default
+applies again:
+
+```sh
+workstation-cleaner config set plugins.cargo.idleHours 48
+workstation-cleaner config set plugins.node.enabled false
+workstation-cleaner config set targets '["~/dev", "~/src"]'
+workstation-cleaner config set ignore '["~/dev/dashboard"]'
+workstation-cleaner config unset plugins.cargo.idleHours
+```
+
+- The key is `targets`, `ignore`, `agentFolders`, `idleHours`, or
+  `plugins.<name>.<setting>` for a setting `workstation-cleaner config` lists.
+  A name that is none is refused with exit 2, naming the closest one.
+- The value is read as JSON when it parses, else as text. Give a list, such as
+  several folders, as JSON in single quotes. It replaces the whole list; to add
+  or remove one target, use [`setup --all`](#setup). A value that starts with
+  `-` goes after `--`: `config set -- <key> <value>`.
+- A target must be an existing folder. Targets, `ignore` and `agentFolders`
+  must be written in full or from `~/`. Unlike `setup`, `config set` takes a
+  wide target such as `~`.
+- `plugins.<name>.package` decides which code runs, so neither command changes
+  it: edit the file. To change a setting such a plugin defines, they load its
+  package, as `config` does, and to switch it on too, since a run then checks
+  its whole entry. Switching it off does not, so one that breaks can always be
+  switched off. An entry with a dot in its name is changed in the file, since
+  the key is split at each dot.
+- `config unset plugins.<name>` removes the whole entry, also one that names no
+  plugin.
+- `config unset` exits 1 when the file does not have the setting.
+
+They write the file as [`setup`](#setup) does: the other settings stay, the old
+text is kept as `config.json.bak`, and a config that is not valid is left for
+you to fix by hand. They take `--config <file>` too.
 
 ### Which plugins run here
 

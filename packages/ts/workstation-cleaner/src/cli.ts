@@ -36,6 +36,8 @@ import {
   type FlagSpec,
   type FlagValues,
 } from '@osdlc/cli-tool'
+import { ConfigUsageError, parseConfigValue } from '@osdlc/cli-tool/config-command'
+import { getIn } from '@osdlc/config-layers'
 import { WriteConflictError } from '@osdlc/etag-write'
 import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-cleaner'
 import { stripControls } from '@osdlc/ux'
@@ -61,6 +63,7 @@ import {
   type HostDirs,
 } from './config.ts'
 import { openConfig, writeConfig, type ConfigChange, type ConfigFile } from './config-file.ts'
+import { checkChange, removablePath, settingPath, type Install } from './config-set.ts'
 import {
   DescriptorLoadError,
   sameDescriptor,
@@ -227,7 +230,7 @@ const PHASES = `phases:
   ${NAME} clean    check again, show the steps, ask, delete
 
   ${NAME} setup    choose the folders to sweep, and save them in the config
-  ${NAME} config   print the effective settings of every plugin
+  ${NAME} config   print the effective settings of every plugin; config set changes one
   ${NAME} plugins  list every plugin: where it came from, detected or why not, its roots
   ${NAME} report   a saved plan or receipt as one HTML file
   ${NAME} serve    a local web view: plugins, the survey, the receipts; tick rows to clean`
@@ -249,6 +252,7 @@ It works in phases, as repo-cleaner does. Nothing is deleted until clean.
 
 \`${NAME} setup\` saves the folders to sweep in the config.
 \`${NAME} config\` prints each plugin's settings and where each value came from.
+\`${NAME} config set idleHours 48\` saves one setting, and \`config unset\` removes it.
 \`${NAME} plugins\` lists each plugin, whether it applies here and why not, and its roots.
 \`${NAME} report plan.json -o plan.html\` writes a plan or a receipt as a web page.
 \`${NAME} serve\` opens a web view of all of it, where ticked rows can be cleaned.
@@ -287,6 +291,12 @@ const statusCli = () =>
 To try a descriptor you are writing: ${NAME} status --descriptor <file> --plugin <name>`,
   })
 
+/** `--config` for a command that writes the file. */
+const WRITTEN_CONFIG = {
+  ...SWEEP_FLAGS.config,
+  help: 'write this config file instead of the one in the config directory; made when there is none',
+} as const
+
 const configCli = () =>
   defineCli({
     name: `${NAME} config`,
@@ -305,6 +315,53 @@ const configCli = () =>
       },
       ...HELP_FLAGS,
     },
+    epilogue: `To change the file:
+  ${NAME} config set <key> <value>
+  ${NAME} config unset <key>`,
+  })
+
+const CONFIG_KEY = {
+  name: 'key',
+  help: 'a setting, such as idleHours or plugins.cargo.idleHours',
+} as const
+
+const configSetCli = () =>
+  defineCli({
+    name: `${NAME} config set`,
+    summary: 'Save one setting in the config file. Deletes nothing.',
+    autoHelp: false,
+    positionals: [
+      CONFIG_KEY,
+      {
+        name: 'value',
+        help: `JSON when it parses, else text: 48, false, ~/go, or a list, which replaces the one set`,
+      },
+    ] as const,
+    flags: { config: WRITTEN_CONFIG, ...HELP_FLAGS },
+    epilogue: `Several folders go in one quoted list:
+  ${NAME} config set targets '["~/dev", "~/src"]'
+A value that starts with - goes after --:
+  ${NAME} config set -- <key> <value>
+
+${NAME} config lists every setting. plugins.<name>.package is changed only in the file.`,
+  })
+
+const configUnsetCli = () =>
+  defineCli({
+    name: `${NAME} config unset`,
+    summary:
+      'Remove one setting from the config file, so its default applies again. Deletes nothing else.',
+    autoHelp: false,
+    positionals: [
+      { ...CONFIG_KEY, help: `${CONFIG_KEY.help}, or plugins.<name> for its whole entry` },
+    ] as const,
+    flags: {
+      config: {
+        ...SWEEP_FLAGS.config,
+        help: 'change this config file instead of the one in the config directory',
+      },
+      ...HELP_FLAGS,
+    },
   })
 
 const setupCli = () =>
@@ -315,10 +372,7 @@ const setupCli = () =>
       'Deletes nothing.',
     autoHelp: false,
     flags: {
-      config: {
-        ...SWEEP_FLAGS.config,
-        help: 'write this config file instead of the one in the config directory; made when there is none',
-      },
+      config: WRITTEN_CONFIG,
       answers: {
         kind: 'string',
         valueName: 'file',
@@ -586,6 +640,7 @@ function refusal(ctx: CliContext, name: string, err: unknown): number {
     err instanceof BadInput ||
     err instanceof SelectionError ||
     err instanceof BadAnswer ||
+    err instanceof ConfigUsageError ||
     err instanceof StalePlan
   ) {
     return usageError(ctx, name, err.message)
@@ -1395,6 +1450,8 @@ async function runConfig(
   ctx: CliContext,
   deps: MainDeps,
 ): Promise<number> {
+  if (argv[0] === 'set') return runConfigSet(argv.slice(1), ctx, deps)
+  if (argv[0] === 'unset') return runConfigUnset(argv.slice(1), ctx, deps)
   const name = `${NAME} config`
   const parsed = parseWith(configCli(), name, argv, ctx)
   if (parsed.status === 'done') return parsed.code
@@ -1461,6 +1518,137 @@ function writeOrExplain(
       cause: err,
     })
   }
+}
+
+/**
+ * The config file a command is about to change, with the config and plugins
+ * found, and what to warn of.
+ *
+ * @throws ConfigError while the only config is one that is not read: once
+ *   there is one here, `clean` no longer stops for the other
+ */
+function openForChange(
+  v: { config?: string | undefined },
+  ctx: CliContext,
+  deps: MainDeps,
+  opts: { command: string; creates: boolean },
+): { run: Found; file: ConfigFile; warnings: string[] } {
+  const dirs = resolveDirs(ctx)
+  const unread = dirs === undefined ? undefined : onlyUnread(v, ctx, dirs)
+  if (unread !== undefined) {
+    throw new ConfigError(`${unread}; ${opts.command} saves nothing until then`)
+  }
+  const run = findRun({ ...v, descriptor: [] }, ctx, deps, dirs, opts)
+  const warnings = [
+    ...run.warnings,
+    ...run.found.problems.map((p) => p.error.message),
+    ...(run.unknown.length > 0 ? [unknownMessage(run.unknown)] : []),
+  ]
+  return { run, file: openConfig(run.path), warnings }
+}
+
+/**
+ * The plugins `run` has, for a change of `key` to `value`, undefined to remove
+ * it. A package is loaded only when the change needs its schema: for a setting
+ * of its own, and to switch it on, since every run then checks its whole entry.
+ * So one that breaks on loading can be switched off without running it. Why it
+ * did not load is said.
+ */
+async function installFor(
+  { key, value }: { key: string; value?: unknown },
+  command: string,
+  run: Found,
+  ctx: CliContext,
+  deps: MainDeps,
+): Promise<Install> {
+  const [first, name, ...rest] = key.split('.')
+  const setting = rest.join('.')
+  const ofPackage = first === 'plugins' && run.entries.some((e) => e.name === name)
+  const switchesOn = value === true || value === undefined
+  const needsNone = setting === 'enabled' ? !switchesOn : ['', 'package'].includes(setting)
+  if (!ofPackage || needsNone) {
+    return {
+      definitions: run.found.definitions,
+      unusable: [...run.found.problems, ...run.entries].map((p) => p.name),
+    }
+  }
+  const { loaded, failed } = await loadRun(run, { want: [name!] }, ctx, deps)
+  writeWarnings(
+    ctx,
+    command,
+    failed.map((f) => f.reason),
+  )
+  return { definitions: loaded.definitions, unusable: failed.map((f) => f.name) }
+}
+
+/** The home `~` stands for in the folders of the setting `key`, as a run reads them. */
+const settingHome = (key: string, ctx: CliContext) =>
+  key === 'targets' ? targetHome(ctx) : tildeHome(ctx)
+
+async function runConfigSet(
+  argv: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps,
+): Promise<number> {
+  const name = `${NAME} config set`
+  const parsed = parseWith(configSetCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const [key, typed] = parsed.positionals
+  if (key === undefined || typed === undefined) {
+    return usageError(ctx, name, 'name one setting and its value, such as idleHours 48')
+  }
+  try {
+    const { run, file, warnings } = openForChange(parsed.values, ctx, deps, {
+      command: 'config set',
+      creates: true,
+    })
+    writeWarnings(ctx, name, warnings)
+    const value = parseConfigValue(typed)
+    const install = await installFor({ key, value }, name, run, ctx, deps)
+    const change = { path: settingPath(key, install), value }
+    checkChange(file, change, install, { expand: settingHome(key, ctx) })
+    const wrote = writeOrExplain(file, [change], install.definitions)
+    ctx.io.stdout(
+      block([
+        wrote
+          ? savedLine({ key, value: change.value }, file.path)
+          : `Nothing to save: ${file.path} has ${key} = ${JSON.stringify(change.value)} already`,
+      ]),
+    )
+  } catch (err) {
+    return refusal(ctx, name, err)
+  }
+  return EXIT.ok
+}
+
+async function runConfigUnset(
+  argv: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps,
+): Promise<number> {
+  const name = `${NAME} config unset`
+  const parsed = parseWith(configUnsetCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const [key] = parsed.positionals
+  if (key === undefined) return usageError(ctx, name, 'name one setting, such as idleHours')
+  try {
+    const { run, file, warnings } = openForChange(parsed.values, ctx, deps, {
+      command: 'config unset',
+      creates: false,
+    })
+    writeWarnings(ctx, name, warnings)
+    const install = await installFor({ key }, name, run, ctx, deps)
+    const change = { path: removablePath(key, install, file.raw) }
+    if (!getIn(file.raw, change.path).found) {
+      throw new Error(`${key} is not set in ${file.path}`)
+    }
+    checkChange(file, change, install, { expand: settingHome(key, ctx) })
+    writeOrExplain(file, [change], install.definitions)
+    ctx.io.stdout(block([`Removed ${key} from ${file.path}`]))
+  } catch (err) {
+    return refusal(ctx, name, err)
+  }
+  return EXIT.ok
 }
 
 /** The JSON object `--answers` names, `-` for stdin. */
@@ -1537,17 +1725,7 @@ async function runSetup(argv: readonly string[], ctx: CliContext, deps: MainDeps
     return usageError(ctx, name, NO_TERMINAL_FOR_SETUP)
   }
   try {
-    const dirs = resolveDirs(ctx)
-    // Once there is a config here, `clean` no longer stops for the one that is not read.
-    const unread = dirs === undefined ? undefined : onlyUnread(v, ctx, dirs)
-    if (unread !== undefined) throw new ConfigError(`${unread}; setup saves nothing until then`)
-    const run = findRun({ ...v, descriptor: [] }, ctx, deps, dirs, { creates: true })
-    const file = openConfig(run.path)
-    const warnings = [
-      ...run.warnings,
-      ...run.found.problems.map((p) => p.error.message),
-      ...(run.unknown.length > 0 ? [unknownMessage(run.unknown)] : []),
-    ]
+    const { run, file, warnings } = openForChange(v, ctx, deps, { command: 'setup', creates: true })
     if (v.answers === undefined && !asks) {
       ctx.io.stdout(`${JSON.stringify(questionsDocument(file, warnings), null, 2)}\n`)
       return EXIT.ok
@@ -3079,8 +3257,10 @@ export async function main(
     sub !== undefined && Object.hasOwn(RUNS, sub) ? RUNS[sub as Phase] : undefined
   if (run !== undefined) {
     // It cleans one person's files; as root, a target or a root could reach everyone's.
-    // `config` only reads the settings, and `report` one file, so they still answer.
-    if (sub !== 'config' && sub !== 'report' && (deps.uid ?? process.getuid?.()) === 0) {
+    // `config` alone only reads the settings, and `report` one file, so they still answer.
+    const changes = rest[0] === 'set' || rest[0] === 'unset'
+    const reads = sub === 'report' || (sub === 'config' && !changes)
+    if (!reads && (deps.uid ?? process.getuid?.()) === 0) {
       ctx.io.stderr(
         renderError('refusing to run as root; run it as the user whose files it cleans', NAME),
       )
