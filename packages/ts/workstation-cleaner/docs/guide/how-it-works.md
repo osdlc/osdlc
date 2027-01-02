@@ -273,7 +273,8 @@ the README's [command line](../../README.md#command-line).
 `setup` asks only for settings of the core, from the list in `src/setup.ts`; a
 plugin cannot add a question. It loads no plugin package, runs no hook, and
 `serve` has no route to it. The config file is the only record: a question is
-answered when its key is in the file.
+answered when its key is in the file. Only `status` mentions an open one, in
+one line, or as `unanswered` in its JSON.
 
 `plugins` runs `detect`, `scope` and `roots` and nothing else (`inspect` in
 `src/run.ts`), with the same limits and the same root checks as the survey.
