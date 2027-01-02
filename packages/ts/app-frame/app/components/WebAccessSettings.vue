@@ -9,14 +9,17 @@
  *
  * The view-only link leads. The full-access link (shown only with
  * `manageSharing`) sits behind a button, since whoever holds it can edit. The
- * form is likewise `manageSharing` only. Admin access (a link that lets its
- * holder run commands on the host) is a separate switch, off by default; only
- * while it is on does the admin link appear, under a warning, behind its own
- * reveal button so a screen share or screenshot does not show it.
+ * form is likewise `manageSharing` only. Admin access (running commands on the
+ * host) is a separate switch, off by default. A device gets it by pairing
+ * ({@link PairedDevices}). The admin link is a second switch, for a host whose
+ * status has `adminLink`, and turning it on takes a confirmation. The link
+ * appears under a warning, behind its own reveal button so a screen share or
+ * screenshot does not show it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { useAccess } from '../composables/useAccess'
+import PairedDevices from './PairedDevices.vue'
 import ShareLinkList from './ShareLinkList.vue'
 import type { Grant } from '../utils/access'
 import type {
@@ -48,6 +51,9 @@ const busy = ref(false)
 
 const enabled = ref(false)
 const admin = ref(false)
+const adminLink = ref(false)
+// Whether the warning that comes before turning the admin link on is showing.
+const confirmLink = ref(false)
 const mode = ref<ListenMode>('loopback')
 const selected = ref<string[]>([])
 const port = ref('')
@@ -117,6 +123,9 @@ function adopt(next: WebAccessStatus): void {
   status.value = next
   enabled.value = next.enabled
   admin.value = next.admin
+  // While admin access is off a stored `adminLink` has no effect, so it does not count as on.
+  adminLink.value = next.admin && next.adminLink === true
+  if (!next.admin || next.adminLink !== false) confirmLink.value = false
   port.value = String(next.port)
   if (typeof next.listen === 'object') {
     mode.value = 'specific'
@@ -134,6 +143,14 @@ function changes(): Partial<WebAccessConfig> {
   const out: Partial<WebAccessConfig> = {}
   if (enabled.value !== s.enabled) out.enabled = enabled.value
   if (admin.value !== s.admin) out.admin = admin.value
+  if (s.adminLink !== undefined) {
+    // The link goes with admin access. Turning access on sends the link as off even when the host
+    // stored it as on, so that it does not come back without its warning.
+    const link = adminLink.value && admin.value
+    if (link !== (s.admin && s.adminLink) || (out.admin && link !== s.adminLink)) {
+      out.adminLink = link
+    }
+  }
   if (String(port.value) !== String(s.port)) out.port = Number(port.value)
   if (!sameListen(listen.value, s.listen)) out.listen = listen.value
   return out
@@ -246,11 +263,12 @@ async function run(action: (sending: () => void) => Promise<WebAccessStatus>): P
   }
 }
 
-/** The part of `change` that turns sharing or admin access off. */
+/** The part of `change` that turns sharing, admin access or the admin link off. */
 function offOnly(change: Partial<WebAccessConfig>): Partial<WebAccessConfig> {
   return {
     ...(change.enabled === false && { enabled: false }),
     ...(change.admin === false && { admin: false }),
+    ...(change.adminLink === false && { adminLink: false }),
   }
 }
 
@@ -314,13 +332,10 @@ async function apply(): Promise<void> {
   const n = Number(port.value)
   const portValid = Number.isInteger(n) && n >= 1 && n <= 65535
   const change = changes()
-  // Turning sharing or admin access off needs no valid port or interface list,
+  // Turning something off needs no valid port or interface list,
   // so an invalid draft must not block it: send that alone.
   // The rest of the draft is dropped, so say so.
-  if (
-    (!portValid || needsInterface.value) &&
-    (change.enabled === false || change.admin === false)
-  ) {
+  if ((!portValid || needsInterface.value) && Object.keys(offOnly(change)).length > 0) {
     const reason = portValid
       ? 'choose at least one interface.'
       : 'port must be a whole number from 1 to 65535.'
@@ -349,6 +364,22 @@ function setEnabled(value: boolean): void {
 function setAdmin(value: boolean): void {
   if (refused(value)) return
   admin.value = value
+  void apply()
+}
+
+/** Turning the admin link on only asks; {@link turnLinkOn} does it. */
+function setAdminLink(value: boolean): void {
+  if (refused(value)) return
+  confirmLink.value = value
+  if (value) return
+  adminLink.value = false
+  void apply()
+}
+
+function turnLinkOn(): void {
+  if (refused(true)) return
+  confirmLink.value = false
+  adminLink.value = true
   void apply()
 }
 
@@ -498,7 +529,11 @@ onBeforeUnmount(() => window.removeEventListener('focus', refresh))
 
         <DsSettingRow
           label="Admin access from other devices"
-          description="Let a link run commands on this computer. Off unless you need it."
+          :description="
+            status?.adminLink === undefined
+              ? 'Let a link run commands on this computer. Off unless you need it.'
+              : 'Let a device you choose run commands on this computer. Off unless you need it.'
+          "
         >
           <USwitch
             :model-value="admin"
@@ -507,6 +542,45 @@ onBeforeUnmount(() => window.removeEventListener('focus', refresh))
             @update:model-value="setAdmin"
           />
         </DsSettingRow>
+
+        <template v-if="admin && status?.adminLink !== undefined">
+          <DsSettingRow
+            label="Admin link"
+            description="One link that always gives admin access. Pairing a device is safer."
+          >
+            <USwitch
+              :model-value="adminLink || confirmLink"
+              :disabled="busy"
+              data-testid="wa-admin-link-toggle"
+              @update:model-value="setAdminLink"
+            />
+          </DsSettingRow>
+          <div
+            v-if="confirmLink"
+            class="px-4 py-3 text-xs text-(--ds-status-warning-ink)"
+            role="alert"
+            data-testid="wa-admin-link-confirm"
+          >
+            <p>
+              Anyone who sees this link can run any command on this computer as you. A link can leak
+              through a chat, the browser history or a photo. It works until you regenerate it or
+              turn it off, and you cannot cut off one device alone.
+            </p>
+            <div class="flex gap-2 pt-2">
+              <DsButton
+                size="xs"
+                :disabled="busy"
+                data-testid="wa-admin-link-on"
+                @click="turnLinkOn"
+              >
+                Turn on the admin link
+              </DsButton>
+              <DsButton size="xs" data-testid="wa-admin-link-cancel" @click="confirmLink = false">
+                Keep it off
+              </DsButton>
+            </div>
+          </div>
+        </template>
 
         <div
           v-if="showWarning"
@@ -526,6 +600,13 @@ onBeforeUnmount(() => window.removeEventListener('focus', refresh))
           {{ statusLine }}
         </span>
       </div>
+
+      <PairedDevices
+        v-if="canManage && status && client.pairing"
+        :pairing="client.pairing"
+        :running="status.running"
+        :admin="status.admin"
+      />
 
       <div v-if="status && status.shareUrls.read.length > 0" data-wa-links="read">
         <div class="px-4 pt-3 text-xs font-medium text-(--ds-text-primary)">View-only link</div>
@@ -580,7 +661,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', refresh))
         </template>
       </div>
 
-      <div v-if="canManage && status && status.admin" data-wa-links="admin">
+      <div v-if="canManage && status?.admin && status.adminLink !== false" data-wa-links="admin">
         <p
           class="px-4 py-3 text-xs text-(--ds-status-warning-ink)"
           role="alert"
