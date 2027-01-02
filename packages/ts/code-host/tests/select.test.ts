@@ -12,6 +12,7 @@ import { authChecksFor, codeHostNameForRemote, selectCodeHost } from '../src/sel
 import { GithubCodeHost } from '../src/github.ts'
 import { ForgejoCodeHost } from '../src/forgejo.ts'
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
 
 function ok(stdout: string): CommandResult {
   return { exitCode: 0, stdout, stderr: '' }
@@ -83,6 +84,100 @@ describe('selectCodeHost', () => {
     expect(codeHost).toBeInstanceOf(GithubCodeHost)
     expect(codeHost.name).toBe('github')
   })
+
+  /** A GitHub holding `repo` with one PR, and a `gh` that takes the clone for its upstream's. */
+  function forkClone(repo: string, url = `https://github.com/${repo}`) {
+    const github = fakeGitHub({
+      repo: repoRow({ nameWithOwner: repo, url }),
+      prs: [prRow({ number: 7, headRefName: 'task/x' })],
+    })
+    const calls: string[][] = []
+    const gh: CommandRunner = {
+      run(argv, opts) {
+        calls.push([...argv])
+        if (argv[0] !== 'repo') return github.runner.run(argv, opts)
+        const upstream = { nameWithOwner: 'up/r', url: 'https://github.com/up/r' }
+        return ok(JSON.stringify(upstream))
+      },
+    }
+    return { gh, github, calls }
+  }
+
+  test('in a clone with origin and upstream, PRs are opened and found on origin', () => {
+    const { gh, github, calls } = forkClone('me/r')
+    const git = fakeGitRunner('git@github.com:me/r.git')
+    const codeHost = unwrap(selectCodeHost('/repo', { git, gh }))
+    expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
+    codeHost.createPr({ head: 'task/y', base: 'main', title: 't', body: '' })
+    expect(github.prs()).toHaveLength(2)
+    expect(calls.every((c) => c[0] === 'api')).toBe(true)
+    expect(github.calls.every((c) => c.env?.['GH_HOST'] === 'github.com')).toBe(true)
+  })
+
+  test.each([
+    ['https://github.acme.com:8443/me/r.git', 'github.acme.com:8443'],
+    ['https://github.com:443/me/r.git', 'github.com'],
+    ['http://github.acme.com:80/me/r.git', 'github.acme.com'],
+    ['git@work:me/r.git', 'github.acme.com'],
+    ['ssh://git@ssh.github.com:443/me/r.git', 'github.com'],
+  ])('the GitHub adapter for origin %s calls %s', (url, hostname) => {
+    const { gh, github } = forkClone('me/r')
+    const codeHost = unwrap(
+      selectCodeHost('/repo', {
+        git: fakeGitRunner(url),
+        gh,
+        override: 'github',
+        resolveAlias: (alias) => (alias === 'work' ? 'github.acme.com' : null),
+      }),
+    )
+    expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
+    expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([hostname])
+  })
+
+  test('remote names the remote whose repository the GitHub adapter acts on', () => {
+    const { gh, github, calls } = forkClone('up/r')
+    const urls: Record<string, string> = {
+      origin: 'https://github.com/me/r.git',
+      upstream: 'https://github.com/up/r.git',
+    }
+    const git: CommandRunner = { run: (argv) => ok(urls[argv.at(-1)!] ?? '') }
+    const codeHost = unwrap(selectCodeHost('/repo', { git, gh, remote: 'upstream' }))
+    expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
+    expect(calls.every((c) => c[0] === 'api')).toBe(true)
+    expect(github.calls[0]?.variables).toMatchObject({ owner: 'up', name: 'r' })
+  })
+
+  test.each([
+    [null, 'no-remote'],
+    ['/srv/git/r', 'bad-remote'],
+    ['https://github.com/up/r.git?x=1', 'bad-remote'],
+  ])('a named remote that is %s is a %s failure, not a repository gh picks', (url, kind) => {
+    const git: CommandRunner = {
+      run: (argv) => {
+        if (argv.at(-1) === 'origin') return ok('https://github.com/me/r.git')
+        return url === null ? fail() : ok(url)
+      },
+    }
+    const result = selectCodeHost('/repo', { git, gh: noopRunner, remote: 'upstream' })
+    expect(result).toMatchObject({ ok: false, error: { kind, host: 'github' } })
+  })
+
+  test.each([null, '/srv/git/r', 'https://github.com/me/-r.git', 'git@my_work:me/r.git'])(
+    'gh picks the repository when origin is %s',
+    (url) => {
+      const { gh, calls } = forkClone('up/r')
+      const codeHost = unwrap(
+        selectCodeHost('/repo', {
+          git: fakeGitRunner(url),
+          gh,
+          override: 'github',
+          resolveAlias: () => null,
+        }),
+      )
+      expect(unwrap(codeHost.prForBranch('task/x'))).toBe(7)
+      expect(calls[0]).toEqual(['repo', 'view', '--json', 'nameWithOwner,url'])
+    },
+  )
 
   test('no origin remote falls back to GithubCodeHost', () => {
     const codeHost = unwrap(selectCodeHost('/repo', { git: fakeGitRunner(null), gh: noopRunner }))

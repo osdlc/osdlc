@@ -1012,8 +1012,8 @@ export interface ResolvedTargets {
  * `code_host.override: github`), and github.com otherwise.
  *
  * With `--repo`, an SSH config alias in either remote is resolved to its
- * host through `env.resolveAlias`; a run without one compares no hosts and
- * asks ssh nothing.
+ * host through `env.resolveAlias`; a run without one compares no hosts, and
+ * this asks ssh nothing.
  */
 export function surveyTargets(
   args: Pick<SurveyArgs, 'remote' | 'repo'>,
@@ -1168,7 +1168,7 @@ export function surveyWithTargets(
     const codeHost = codeHostFor({
       cwd: target.path ?? env.projectRoot,
       repo: target.repo,
-      ...(isLocal ? {} : { host, onRootHost }),
+      ...(isLocal ? { remote: args.remote } : { host, onRootHost }),
     })
     const listed = codeHost.listPrDetails({
       limit: args.limit,

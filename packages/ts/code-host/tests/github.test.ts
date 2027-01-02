@@ -632,6 +632,76 @@ describe('GithubCodeHost.parsePrUrl / prForBranch', () => {
   })
 })
 
+describe('GithubCodeHost with a repo', () => {
+  const target = { repo: 'acme/widgets', hostname: 'ghe.acme.com:8443' }
+
+  /** Every call the port makes to GitHub, on PR 42. */
+  const CALLS: [string, (host: GithubCodeHost) => unknown][] = [
+    ['listPrs', (host) => unwrap(host.listPrs({}))],
+    ['listPrDetails', (host) => unwrap(host.listPrDetails({}))],
+    ['getPr', (host) => unwrap(host.getPr(42, { since: null }))],
+    ['prForBranch', (host) => unwrap(host.prForBranch('task/x'))],
+    ['listComments', (host) => unwrap(host.listComments(42))],
+    ['postComment', (host) => host.postComment(42, 'hello')],
+    ['updateComment', (host) => host.updateComment(42, '777', 'hello')],
+    ['reviewThreads', (host) => unwrap(host.reviewThreads(42))],
+    ['setDraft', (host) => host.setDraft(42, true)],
+    ['updateBranch', (host) => host.updateBranch(42, 'merge')],
+    ['mergePr', (host) => host.mergePr(42, { headSha: 'sha1', method: 'squash' })],
+    ['createPr', (host) => host.createPr({ head: 'a', base: 'main', title: 't', body: '' })],
+  ]
+
+  test.each(CALLS)('%s goes to it, and never asks gh which repository the clone is', (_n, call) => {
+    const url = 'https://ghe.acme.com:8443/acme/widgets'
+    const { runner, calls, github } = fakeGh({
+      repo: repoRow({ nameWithOwner: target.repo, url }),
+      prs: [{ ...BASE_PR, url: `${url}/pull/42` }],
+    })
+    call(new GithubCodeHost('/repo', { runner, ...target }))
+    expect(calls.length).toBeGreaterThan(0)
+    for (const { argv, variables, env } of github.calls) {
+      expect(argv[0]).toBe('api')
+      expect(env?.['GH_HOST']).toBe(target.hostname)
+      if (argv[1] !== 'graphql') expect(argv.join(' ')).toContain('repos/acme/widgets/')
+      else if ('name' in variables)
+        expect(variables).toMatchObject({ owner: 'acme', name: 'widgets' })
+    }
+  })
+
+  test('with no hostname, the host is left to gh', () => {
+    const { runner, github } = fakeGh({ repo: repoRow({ nameWithOwner: target.repo }) })
+    unwrap(new GithubCodeHost('/repo', { runner, repo: target.repo }).listPrs({}))
+    expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([undefined])
+  })
+
+  test('after a rename, a search and a comment use the new name, looked up once', () => {
+    const renamed = { nameWithOwner: 'acme/new', url: 'https://github.com/acme/new' }
+    const { runner, calls, github } = fakeGh({
+      repo: repoRow(renamed),
+      prs: [BASE_PR],
+      instead: { RepositoryInfo: ok(JSON.stringify({ data: { repository: renamed } })) },
+    })
+    const host = new GithubCodeHost('/repo', { runner, repo: 'acme/old', hostname: 'github.com' })
+    expect(unwrap(host.listPrDetails({ author: 'author-one' })).map((p) => p.number)).toEqual([42])
+    expect(unwrap(host.listPrs({ author: 'author-one' })).map((p) => p.number)).toEqual([42])
+    host.postComment(42, 'hello')
+    expect(github.calls.filter((c) => c.operation === 'RepositoryInfo')).toHaveLength(1)
+    expect(calls.at(-1)).toContain('repos/acme/new/issues/42/comments')
+    expect(calls.every((c) => c[0] === 'api')).toBe(true)
+  })
+
+  test('a repo GitHub does not show is a failure of an author listing, not an empty list', () => {
+    const { runner } = fakeGh({})
+    const host = new GithubCodeHost('/repo', { runner, repo: 'acme/gone' })
+    expect(host.listPrs({ author: 'x' })).toMatchObject({ ok: false, error: { kind: 'not-found' } })
+  })
+
+  test('a repo that is not owner/name is refused', () => {
+    const { runner } = fakeGh({})
+    expect(() => new GithubCodeHost('/repo', { runner, repo: 'widgets' })).toThrow(RangeError)
+  })
+})
+
 /** A minimal parsed `PullRequest`, the `@osdlc/typed-gh` shape `codeHostPrFrom` takes. `BASE_PR` above is a row the `fakeGh` tests' fake GitHub answers from instead. */
 const PARSED_PR: PullRequest = {
   number: 42,

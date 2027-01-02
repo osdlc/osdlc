@@ -371,6 +371,7 @@ function runEnv(
       gh,
       curl: seams.curl,
       override: layers.merged.code_host.override,
+      resolveAlias,
     }),
     codeHostOverride: layers.merged.code_host.override,
     resolveAlias,

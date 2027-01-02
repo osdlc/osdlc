@@ -13,7 +13,12 @@
  * `authChecksFor` to run the chosen backend's auth checks.
  */
 
-import { Git, type RemoteCoordinate } from '@osdlc/typed-git'
+import {
+  Git,
+  readRemote as readRemoteRepo,
+  type RemoteCoordinate,
+  type SshAliasResolver,
+} from '@osdlc/typed-git'
 
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { err, ok, type Result } from '@osdlc/result'
@@ -55,6 +60,49 @@ function forgejoHost(ref: RemoteCoordinate): string {
 }
 
 /**
+ * The web port of an `http(s)` remote read as `ref`, as `:port`, or nothing for
+ * none or the scheme's own. gh knows `github.com:443` as no host it is signed in to.
+ */
+function webPort(url: string, ref: RemoteCoordinate): string {
+  const own = /^http:/i.test(url.trim()) ? 80 : 443
+  return ref.port === null || ref.port === own ? '' : `:${ref.port}`
+}
+
+/**
+ * The GitHub adapter for the checkout at `cwd`, acting on the repository that
+ * `url`, one of its remotes, names. An SSH config alias is read as the host
+ * behind it, and `ssh.github.com` as `github.com`. Null when it names no
+ * repository, or typed-gh does not take the name or the host.
+ */
+function githubCodeHost(
+  cwd: string,
+  runner: CommandRunner,
+  url: string,
+  resolveAlias: SshAliasResolver | undefined,
+): GithubCodeHost | null {
+  // `readRemote` refuses a URL that could put part of a credential in the name.
+  const ref = readRemote(url)
+  const at = ref === null ? null : readRemoteRepo(url.trim(), resolveAlias)
+  if (ref === null || at === null) return null
+  const hostname = `${at.host}${webPort(url, ref)}`
+  try {
+    return new GithubCodeHost(cwd, { runner, repo: `${at.owner}/${at.repo}`, hostname })
+  } catch (e) {
+    if (e instanceof RangeError) return null
+    throw e
+  }
+}
+
+/**
+ * The URL of `remote` in the checkout at `cwd`, or null. A checkout outside a
+ * repository, or any other git failure reading it, means no remote, not an error.
+ */
+function remoteUrlOf(cwd: string, gitRunner: CommandRunner, remote: string): string | null {
+  const url = new Git(cwd, { runner: gitRunner }).try.remoteGetUrl(remote)
+  return url.ok ? url.value : null
+}
+
+/**
  * The backend name for the repository at `cwd`, and the `origin` URL it was
  * read from. The URL is as git gave it and can hold a credential, so don't
  * print it. The failures and checks here show it with the credential hidden.
@@ -64,10 +112,7 @@ export function resolveCodeHost(
   gitRunner: CommandRunner,
   override: CodeHostName | null,
 ): { name: CodeHostName; remoteUrl: string | null } {
-  // `.try`: a checkout outside a repository, or any other git failure reading
-  // `origin`, means no remote, not an error.
-  const remoteOutcome = new Git(cwd, { runner: gitRunner }).try.remoteGetUrl('origin')
-  const remoteUrl = remoteOutcome.ok ? remoteOutcome.value : null
+  const remoteUrl = remoteUrlOf(cwd, gitRunner, 'origin')
   return { name: codeHostNameForRemote(remoteUrl, override), remoteUrl }
 }
 
@@ -117,16 +162,19 @@ export function badRemoteFailure(host: CodeHostName, remote: string, url: string
 }
 
 /**
- * Builds the `CodeHost` for the repository at `cwd`. A Forgejo adapter that
- * cannot be built is a failure, not a throw: `no-remote` (no `origin`),
+ * Builds the `CodeHost` for the repository at `cwd`. An adapter that cannot be
+ * built is a failure, not a throw. For Forgejo: `no-remote` (no `origin`),
  * `bad-remote` (a remote that names no host, owner and repo) or
- * `missing-token`. Building is a query about the checkout and the
+ * `missing-token`. For GitHub, only with an `opts.remote` other than `origin`:
+ * `no-remote` or `bad-remote`. Building is a query about the checkout and the
  * environment, so it returns a `Result<CodeHost, CodeHostFailure>` like the
  * port's queries.
  *
  * Each runner is bound to one binary (`spawnRunner('git')`,
  * `spawnRunner('gh')`, ...), so there is one option per binary. `opts.git`
- * reads the `origin` remote. `opts.gh` becomes `GithubCodeHost`'s runner.
+ * reads the `origin` remote. `opts.gh` becomes `GithubCodeHost`'s runner, and
+ * the adapter acts on the repository `opts.remote` (`origin`) names, whatever
+ * other remotes the clone has.
  * `opts.curl` becomes `ForgejoCodeHost`'s runner. It is optional, and a real
  * `curl` runner, found on an absolute `PATH` entry only, is used when it is
  * omitted. A test passes a fake to run without a subprocess.
@@ -140,10 +188,43 @@ export function selectCodeHost(
     override?: CodeHostName | null
     /** Env var the Forgejo token is read from; `FORGEJO_TOKEN` when omitted. */
     forgejoTokenEnv?: string
+    /**
+     * The remote whose repository the GitHub adapter acts on. Default
+     * `origin`. The code host itself is always picked from `origin`, and the
+     * Forgejo adapter always acts on `origin`.
+     */
+    remote?: string
+    /**
+     * Looks up the host an SSH config alias in that remote stands for, for the
+     * GitHub adapter. Defaults to typed-git's, which runs `ssh -G`, and only
+     * for an SSH remote that is not on github.com.
+     */
+    resolveAlias?: SshAliasResolver
   },
 ): Result<CodeHost, CodeHostFailure> {
   const { name, remoteUrl } = resolveCodeHost(cwd, opts.git, opts.override ?? null)
-  if (name === 'github') return ok(new GithubCodeHost(cwd, { runner: opts.gh }))
+  if (name === 'github') {
+    const remote = opts.remote ?? 'origin'
+    const url = remote === 'origin' ? remoteUrl : remoteUrlOf(cwd, opts.git, remote)
+    const host = url === null ? null : githubCodeHost(cwd, opts.gh, url, opts.resolveAlias)
+    if (host !== null) return ok(host)
+    // gh picks the repository from the clone, but never in place of a remote the caller named.
+    if (remote === 'origin') return ok(new GithubCodeHost(cwd, { runner: opts.gh }))
+    if (url !== null) {
+      return err({
+        kind: 'bad-remote',
+        message: `The \`${remote}\` remote (${redactRemoteUrl(url)}) cannot be read as a GitHub repository.`,
+        hint: 'Use a plain https or ssh URL of the repository, or name another remote.',
+        host: 'github',
+      })
+    }
+    return err({
+      kind: 'no-remote',
+      message: `There is no \`${remote}\` remote to read the GitHub repository from.`,
+      hint: 'Name a remote of this clone.',
+      host: 'github',
+    })
+  }
 
   if (remoteUrl === null) {
     return err({
