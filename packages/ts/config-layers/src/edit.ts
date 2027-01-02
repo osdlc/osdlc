@@ -1,7 +1,9 @@
 /**
- * Edits a dotted key path in a config YAML document (shaped like
- * `tooly.yaml`) and keeps every byte outside the edited value. A tool's
- * `config set|unset` writes through this module.
+ * Edits a dotted key path in a config document, YAML (shaped like
+ * `tooly.yaml`) or JSON, and keeps every byte outside the edited value. A
+ * tool's `config set|unset` writes through this module. Text that is a JSON
+ * object is edited as JSON (`json-edit.ts`). The rest of this comment is about
+ * YAML.
  *
  * `@osdlc/yaml-splice` edits top-level fields only, and keeps every byte
  * outside the edited span. A nested path (`server.limits.timeout`) is reduced
@@ -42,8 +44,9 @@ import {
   type YAMLMap,
 } from 'yaml'
 
+import { setInJson, unsetInJson } from './json-edit.ts'
 import { parseYamlText } from './loader.ts'
-import { isPlainObject } from './value.ts'
+import { getIn, isPlainObject, nest } from './value.ts'
 
 /**
  * An edit this module cannot make while keeping the bytes around it: a nested
@@ -77,13 +80,17 @@ type Op = { kind: 'set'; value: unknown } | { kind: 'unset' }
  * the edited value, stay where they were. `@osdlc/yaml-splice` defines this
  * placement.
  *
+ * When `text` is a JSON object, the result is JSON, with the indent and line
+ * ends `text` has. Start a new JSON file from `'{}\n'`: empty text is YAML.
+ * JSON with comments or trailing commas is not JSON here.
+ *
  * Throws when the edit cannot be made without changing another value, such as
- * one that removes an anchor an alias elsewhere uses.
+ * one that removes an anchor an alias elsewhere uses, when a key is in `text`
+ * twice, and when `value` is not JSON-shaped.
  * @experimental
  */
 export function setPath(text: string, path: readonly string[], value: unknown): string {
-  assertPath(path)
-  return edit(text, path, { kind: 'set', value })
+  return editPath(text, path, { kind: 'set', value })
 }
 
 /**
@@ -91,7 +98,7 @@ export function setPath(text: string, path: readonly string[], value: unknown): 
  * unchanged. That covers an absent key, and a middle segment that is not a
  * mapping (a scalar, a sequence). A parent mapping left with no keys is
  * removed too, so the result never has a bare `key:` (which reads back as
- * `null`).
+ * `null`). The outermost object of JSON text stays, as `{}`.
  *
  * The edit ignores comments. A comment block just before the removed key (or
  * before the whole section, when the parent is removed too) is not part of the
@@ -102,8 +109,7 @@ export function setPath(text: string, path: readonly string[], value: unknown): 
  * @experimental
  */
 export function unsetPath(text: string, path: readonly string[]): string {
-  assertPath(path)
-  return edit(text, path, { kind: 'unset' })
+  return editPath(text, path, { kind: 'unset' })
 }
 
 /**
@@ -145,8 +151,9 @@ export function reconcileYaml(text: string, target: Record<string, unknown>): st
 
 /**
  * The text a migration writes: `text` edited into `target` by
- * {@link reconcileYaml}, or, when that fails, `target` rendered again, which
- * drops the comments. Internal, not in the package index.
+ * {@link reconcileYaml}, or, when that fails, `target` rendered again. As
+ * YAML that drops the comments; as JSON, when `text` is JSON, its indent, line
+ * ends and byte order mark. Internal, not in the package index.
  */
 export function rewriteMigrated(
   text: string,
@@ -157,7 +164,11 @@ export function rewriteMigrated(
   } catch (err) {
     // Anything else is a bug, here or in a migration step, not a document the edits cannot fit.
     if (!(err instanceof UneditableError || err instanceof EditError)) throw err
-    return { text: yamlStringify(target), rewrite: 'reserialized' }
+    const isJsonText = jsonObject(text.replace(/^\uFEFF/, '')) !== null
+    return {
+      text: isJsonText ? `${JSON.stringify(target, null, 2)}\n` : yamlStringify(target),
+      rewrite: 'reserialized',
+    }
   }
 }
 
@@ -199,6 +210,67 @@ function assertPath(path: readonly string[]): void {
   if (path.length === 0 || path.some((s) => s === '')) {
     throw new UneditableError(`invalid key path: '${path.join('.')}'`)
   }
+}
+
+function editPath(text: string, path: readonly string[], op: Op): string {
+  assertPath(path)
+  // `JSON.parse` takes no byte order mark, which a file's text can start with.
+  const mark = text.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const body = text.slice(mark.length)
+  const json = jsonObject(body)
+  return json === null ? edit(text, path, op) : mark + editJson(body, json, path, op)
+}
+
+/** What `text` holds when it is a JSON object, else `null`. */
+function jsonObject(text: string): Record<string, unknown> | null {
+  if (!/^\s*\{/.test(text)) return null
+  try {
+    return JSON.parse(text) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+/** {@link edit} for `text` that is the JSON object `before`. */
+function editJson(
+  text: string,
+  before: Record<string, unknown>,
+  path: readonly string[],
+  op: Op,
+): string {
+  if (op.kind === 'set' && !isJson(op.value)) {
+    throw new UneditableError(`cannot set '${path.join('.')}': JSON has no such value`)
+  }
+  const doc = parseDocument(text, { logLevel: 'error' })
+  const problem = doc.errors[0]
+  // Text that `JSON.parse` takes and `yaml` does not: a key written twice.
+  // The message goes on, below its first line, to quote the text.
+  if (problem) throw new UneditableError(problem.message.split(':\n')[0]!)
+  const root = doc.contents as unknown as YAMLMap
+
+  const old = getIn(before, path)
+  if (op.kind === 'set' ? old.found && isDeepStrictEqual(old.value, op.value) : !old.found) {
+    return text
+  }
+  const after =
+    op.kind === 'set' ? setInJson(text, root, path, op.value) : unsetInJson(text, root, path)
+  const want = jsonOf(applyPlain(before, path, op) ?? {})
+  if (!isDeepStrictEqual(jsonOf(jsonObject(after)), want)) {
+    throw new UneditableError(`the edit of '${path.join('.')}' does not read back as given`)
+  }
+  return after
+}
+
+/** Whether JSON holds `value` as it is: no `undefined`, `NaN`, bigint, `Date` or `Map` in it. */
+function isJson(value: unknown): boolean {
+  if (Array.isArray(value)) return value.every(isJson)
+  if (isPlainObject(value)) {
+    return (
+      Object.prototype.toString.call(value) === '[object Object]' &&
+      Object.values(value).every(isJson)
+    )
+  }
+  return value === null || ['string', 'boolean'].includes(typeof value) || Number.isFinite(value)
 }
 
 function edit(text: string, path: readonly string[], op: Op): string {
@@ -243,7 +315,7 @@ function edit(text: string, path: readonly string[], op: Op): string {
 
   // Fallback: re-render the whole top-level section from its merged value.
   const current = node === null || node === undefined ? undefined : resolvedValue(doc, head)
-  if (op.kind === 'unset' && !hasPath(current, rest)) {
+  if (op.kind === 'unset' && !getIn(current, rest).found) {
     // The nested path was never set. `applyPlain` would still drop `head` when
     // it ends up with no keys: `a: 1` or `a: {}` would lose `a` when unsetting
     // `a.x`. Return the text unchanged.
@@ -414,21 +486,6 @@ function resolvedValue(doc: Document, head: string): unknown {
 
 function findPair(map: YAMLMap, key: string): Pair | undefined {
   return map.items.find((p) => keyOf(p) === key) as Pair | undefined
-}
-
-/** `['a','b']`, v → `{ a: { b: v } }`. */
-function nest(path: readonly string[], value: unknown): unknown {
-  return path.reduceRight<unknown>((acc, seg) => ({ [seg]: acc }), value)
-}
-
-/** Whether `path` names an own key, each segment before it a mapping. */
-function hasPath(value: unknown, path: readonly string[]): boolean {
-  let cur = value
-  for (const seg of path) {
-    if (!isPlainObject(cur) || !Object.hasOwn(cur, seg)) return false
-    cur = cur[seg]
-  }
-  return true
 }
 
 /** Set/unset `path` on a plain value; `undefined` when nothing is left. */

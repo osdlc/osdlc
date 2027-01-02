@@ -18,6 +18,7 @@
  * the same way.
  */
 
+import { isUtf8 } from 'node:buffer'
 import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -70,6 +71,12 @@ export interface MachineConfigFileOptions<S extends StandardSchemaV1> {
   env?: string
   /** The file's name inside the tool's config dir, or the app's. Default `config.yaml`. */
   fileName?: string
+  /**
+   * The file itself, for a tool that has its path already, such as from
+   * `--config <file>`. {@link app}, {@link env}, {@link fileName},
+   * {@link vendorDirs} and {@link dirs} then have no say in where it is.
+   */
+  path?: string
   /** Whose config home the file lives in: the vendor and its override variables. */
   vendorDirs: VendorDirs
   /** Resolve the directories per call instead: tests inject a rooted one. */
@@ -167,7 +174,7 @@ export interface MachineConfigFile<S extends StandardSchemaV1> {
   /**
    * `<config-home>/<tool>/<fileName>` (default `config.yaml`), or
    * `<config-home>/<tool>/<app>/<fileName>` given an `app`, unless {@link env}
-   * says otherwise.
+   * says otherwise. The `path` option, when given, whatever {@link env} says.
    */
   path(): string
   /**
@@ -202,7 +209,11 @@ export interface MachineConfigFile<S extends StandardSchemaV1> {
    * When {@link path} is a symlink, the write and the `.bak` go to the file
    * it points to, and the link is left in place.
    * Given `etag`, the copy is made only once the swap went through, so a
-   * conflict leaves the old `.bak` as it was.
+   * conflict leaves the old `.bak` as it was. When that copy then fails, the
+   * error says that the file was saved.
+   * Also throws, writing nothing, when `text` has the mark U+FFFD and the
+   * file's bytes are not UTF-8: {@link read} puts that mark in the place of
+   * what it cannot read, and the write would make it permanent.
    */
   write(text: string, opts?: MachineWriteOptions): string
   /**
@@ -213,7 +224,7 @@ export interface MachineConfigFile<S extends StandardSchemaV1> {
    * keeps the comments. The write is a compare-and-swap against the text the
    * migration read: an edit saved in between makes it throw
    * `WriteConflictError` and write nothing. Throws when the file cannot be
-   * read or parsed.
+   * read or parsed, and as {@link write} does when it is not UTF-8.
    */
   migrate(opts?: { dryRun?: boolean }): MachineMigrateResult
 }
@@ -235,6 +246,7 @@ export function machineConfigFile<S extends StandardSchemaV1>(
     null
 
   const path = (): string => {
+    if (opts.path !== undefined) return opts.path
     const override = process.env[env]
     if (override !== undefined && override.trim() !== '') return override
     const config = dirs().standalone(tool).config()
@@ -333,6 +345,7 @@ export function machineConfigFile<S extends StandardSchemaV1>(
     // A rename would replace a symlink with a regular file, so write to the file it points to.
     const target = followLinks(file)
     if (o.etag === undefined) {
+      assertKeepsBytes(file, readOrNull(target), text)
       if (existsSync(target)) copyFileSync(target, `${target}.bak`)
       cache = null
       atomicWrite(target, text)
@@ -345,10 +358,19 @@ export function machineConfigFile<S extends StandardSchemaV1>(
     if (before !== null && etag(before) !== o.etag) {
       throw new WriteConflictError(file, o.etag === null ? 'exists-without-etag' : 'changed')
     }
+    assertKeepsBytes(file, before, text)
     cache = null
     const next = writeCas(target, text, o.etag)
     if (before !== null) {
-      atomicWrite(`${target}.bak`, before, { mode: statSync(target).mode & 0o777 })
+      try {
+        atomicWrite(`${target}.bak`, before, { mode: statSync(target).mode & 0o777 })
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        throw new Error(
+          `${file} was saved, but its old text could not be kept in ${target}.bak: ${reason}`,
+          { cause: err },
+        )
+      }
     }
     return next
   }
@@ -409,6 +431,19 @@ function readOrNull(file: string): Buffer | null {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw err
   }
+}
+
+/**
+ * Throw when `text` would save U+FFFD over bytes of `before` that are not
+ * UTF-8. {@link MachineConfigFile.read} gives that mark for such bytes, so an
+ * edit of the text it gave would lose them. Text without the mark replaces the
+ * file.
+ */
+function assertKeepsBytes(file: string, before: Buffer | null, text: string): void {
+  if (before === null || isUtf8(before) || !text.includes('\uFFFD')) return
+  throw new Error(
+    `refusing to write ${file}: it is not UTF-8 text, and saving it would lose the characters that could not be read`,
+  )
 }
 
 /** The schema's defaults: what it makes of `{}`. Throws when the schema rejects `{}`, which a machine schema must accept. */
