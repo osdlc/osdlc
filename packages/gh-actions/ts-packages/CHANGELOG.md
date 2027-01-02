@@ -34,6 +34,12 @@
   under `## 1.2.3`.
 - `test.sh` also checks the publish plan step, the tag step, the pull
   request body step and the CHANGELOG entry reader.
+- `ts-packages-ci.yml` takes `exclude` (default `[]`), a JSON array of `os`
+  and `node` pairs to leave out of the `verify` matrix. It fails when
+  `exclude` removes the `main-node` leg on the first OS.
+- `ts-packages-ci.yml` picks packages from the diff on a merge queue group
+  (`merge_group`) too, against the group's base. Before, it checked every
+  package.
 - `ts-packages-release.yml` takes `test-os` (default empty), `test-node` and
   `tooling-build`. With `test-os` set, a publish waits for `ts-packages-ci.yml`
   to pass on those runners, on the commit being released. A push with nothing

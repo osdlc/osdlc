@@ -24,7 +24,7 @@ export type WebAccessListen = 'loopback' | 'allInterfaces' | { interfaces: strin
 export interface WebAccessShareUrls {
   read: string[]
   full: string[]
-  /** Empty while admin access is off. */
+  /** Empty while admin access or the admin link is off. */
   admin: string[]
 }
 
@@ -88,6 +88,54 @@ export interface WebAccessConfig {
 }
 
 /**
+ * A paired device. It has a token of its own, so it can be cut off alone.
+ *
+ * @experimental
+ */
+export interface WebAccessDevice {
+  id: string
+  /** What the device called itself: text from outside, so show it as text only. */
+  name: string
+  grant: Grant
+  /** In seconds since the Unix epoch, as is `lastSeen`. */
+  pairedAt: number
+  /** `null` when the device was not used yet. */
+  lastSeen: number | null
+}
+
+/**
+ * An open one-time code. The URLs do not hold it.
+ *
+ * @experimental
+ */
+export interface WebAccessPairingCode {
+  code: string
+  grant: Grant
+  /** In seconds since the Unix epoch. */
+  expiresAt: number
+  /** Where to type the code. */
+  urls: string[]
+}
+
+/**
+ * Pairing devices by a one-time code, as the `web-access` crate's
+ * `SharingRuntime` does from 0.8 on.
+ *
+ * @experimental
+ */
+export interface WebAccessPairing {
+  /** Open a code for a device with `grant`, in place of one opened before. */
+  open(grant: Grant): Promise<WebAccessPairingCode>
+  /** The open code; `null` once it was used, was cancelled or ran out. */
+  current(): Promise<WebAccessPairingCode | null>
+  /** Cancel the open code. */
+  close(): Promise<void>
+  devices(): Promise<WebAccessDevice[]>
+  /** Sign the device out for good. False when there is no such device. */
+  revoke(id: string): Promise<boolean>
+}
+
+/**
  * What the "Web access" settings section calls. {@link createWebAccessClient}
  * makes one over Tauri or HTTP; an app with another transport writes its own.
  *
@@ -102,6 +150,8 @@ export interface WebAccessClient {
   set(cfg: WebAccessConfig): Promise<WebAccessStatus>
   /** Invalidate the `grant` link's token and return the status with new URLs. */
   rotateToken(grant: Grant): Promise<WebAccessStatus>
+  /** Left out by a host that cannot pair devices; the section then shows nothing about them. */
+  pairing?: WebAccessPairing
 }
 
 /**
@@ -126,6 +176,12 @@ export type WebAccessFetch = (path: string) => Promise<Pick<Response, 'ok' | 'st
 export interface CreateWebAccessClientOptions {
   /** Present on the desktop: the client drives the `web_access_*` IPC commands. */
   invoke?: WebAccessInvoke
+  /**
+   * Whether the desktop host has the pairing commands: `web_access_open_pairing`,
+   * `web_access_pairing`, `web_access_close_pairing`, `web_access_devices` and
+   * `web_access_revoke_device`. Off by default. Without `invoke` it does nothing.
+   */
+  pairing?: boolean
   /** Used when `invoke` is absent: reads the tokenless `/api/web-access/*` routes. */
   fetch: WebAccessFetch
 }
@@ -162,6 +218,15 @@ export function createWebAccessClient(options: CreateWebAccessClientOptions): We
           },
         }),
       rotateToken: (grant) => invoke<WebAccessStatus>('web_access_rotate_token', { grant }),
+      ...(options.pairing && {
+        pairing: {
+          open: (grant) => invoke<WebAccessPairingCode>('web_access_open_pairing', { grant }),
+          current: () => invoke<WebAccessPairingCode | null>('web_access_pairing'),
+          close: () => invoke<void>('web_access_close_pairing'),
+          devices: () => invoke<WebAccessDevice[]>('web_access_devices'),
+          revoke: (id) => invoke<boolean>('web_access_revoke_device', { id }),
+        } satisfies WebAccessPairing,
+      }),
     }
   }
   const get = async <T>(path: string): Promise<T> => {
