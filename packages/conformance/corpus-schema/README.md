@@ -44,6 +44,10 @@ package under the case's own `node_modules/` for a package name. The root `.giti
 those `node_modules/` folders. The `_references/` copies were written with `corpus-schema sync`.
 `references-copy-stale` edits its copy by hand, on purpose.
 
+`corpora/in-place*` cover references in place. A case holds one corpus folder, so the other corpus is
+nested in it and names it back with `../`. A second case checks `corpora/in-place/item`, the nested
+corpus, by itself.
+
 `corpora/extends-flatten*` cover how `x-extends` merges a chain's fields before a closing keyword.
 `corpora/xref-*` cover `x-ref` lists of types and the `id` and `wikilink` forms of `x-ref-form`.
 `corpora/root-*` cover the root file's name, `corpora/types-root-only` a schema file below the

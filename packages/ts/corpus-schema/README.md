@@ -169,7 +169,8 @@ holds a corpus: an npm package, found as Node finds it from this folder, or a re
 - `extends` brings in types. A parent's types are named `<prefix>/<type>`, and a local type builds
   on one. Its records are not brought in. `extends` needs `level: 2`.
 - `references` brings in records to link to. `sync` copies each referenced corpus into
-  `_references/<prefix>/`, and links and `x-ref` fields may point at its records. Its types can be
+  `_references/<prefix>/`, unless the reference is [in place](#records-in-place), and links and
+  `x-ref` fields may point at its records. Its types can be
   named as `x-ref` targets, read-only. `references` works at any level.
 - `uses` lists parent types that local folders hold as they are, with no schema file.
 
@@ -243,6 +244,22 @@ corpus-schema sync
 is missing or differs, it says to run `corpus-schema sync`. A corpus needs the copy only when one
 of its files links into it, or a `wikilink` reference names one of its records. A reference by id
 needs no copy.
+
+### Records in place
+
+Corpora that sit side by side in one repository, such as one per work item, can link to each other
+with no copy. Flag the reference `in-place`:
+
+```yaml
+corpus-schema: 0
+references:
+  item-101: { source: ../item-101, in-place: true }
+```
+
+A link then goes straight to the other corpus's file, `[R-1](../../item-101/results/R-1.md)`, and is
+checked as a local link is, `x-ref` included. The two may name each other: a cycle is allowed when
+every reference in it is in place. `sync` writes nothing for one. The source must be a relative path.
+Each corpus is validated by itself, so the other corpus's own errors are not repeated here.
 
 ### Identity
 

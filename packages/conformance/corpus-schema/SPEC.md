@@ -390,6 +390,8 @@ the canonical form.
   same case. A validator MUST NOT fall back to matching by name, as Obsidian does: a broken path is
   always an error. A fragment (`#heading`) is not checked.
 - A path that starts with `/` is an error. Links in a corpus are relative.
+- A link into the folder of a corpus referenced in place is a link to that corpus's file (see In
+  place).
 - A link into `_references/<prefix>/` is a link to a file of a corpus the corpus references (see
   The copy). It stays in the corpus.
 - A link that leaves the corpus, above its root, into a nested corpus or into a path the corpus
@@ -549,7 +551,8 @@ has no root file, so it names no corpora, and no corpus can name it.
 #### Sources
 
 - `extends` and `references` MUST each be a mapping. Each key is a prefix: lowercase letters,
-  digits and `-`. Each value is a source, a string.
+  digits and `-`. Each value is a source, a string. In `references` a value MAY instead be a
+  mapping with the keys `source`, a source, and `in-place`, `true` or `false` (see In place).
 - A prefix MUST NOT appear in both keys. One corpus MAY sit under two prefixes, one in each key,
   to give both its types and its records. It is still one corpus.
 - A source that starts with `./` or `../` is a path from the corpus root. Any other source is a
@@ -564,12 +567,13 @@ has no root file, so it names no corpora, and no corpus can name it.
   folder with no root file, is an error.
 - Named corpora load transitively: each one's own `extends` and `references` resolve from its own
   folder. A cycle, where a corpus reaches itself through `extends` or `references` in any mix, is
-  an error. So two corpora cannot reference each other.
+  an error, unless every step of it is a reference in place. So two corpora can reference each
+  other only in place.
 - A folder reached twice, through two prefixes or two paths, is one corpus, with one set of types
   and records.
 - Each named corpus is validated by its own rules, as a corpus of its own. A named corpus with
   errors is an error of the corpus that names it, at its `extends.<prefix>` or
-  `references.<prefix>` field.
+  `references.<prefix>` field, except for a reference in place.
 - `extends` or `uses` in a corpus that does not state level 2 is an error, and the corpus has no parents and uses no types.
 
 #### Namespace
@@ -673,6 +677,34 @@ one entry or a list of entries. Each entry is `<prefix>/<type>`, naming one type
 - References carry through: a referenced corpus's own references are reachable by path, and their
   copies sit inside its copy (see The copy).
 
+#### In place
+
+Corpora that sit side by side in one tree, such as one per work item, can link to each other's
+files where they are, with no copy:
+
+```yaml
+corpus-schema: 0
+references:
+  item-101: { source: ../item-101, in-place: true }
+```
+
+- The source of a reference in place MUST start with `./` or `../`. A package name is an error, and
+  so is a corpus that names itself.
+- A link or a wikilink path that points into the folder of a corpus referenced in place, such as
+  `[the result](../../item-101/results/R-1.md)`, is a link to that corpus's file. It MUST resolve
+  there as a link within a corpus does, and an `x-ref` link MUST point at a matching record. A link
+  to a path that corpus does not hold as its own, such as its `_references/`, leaves the corpus.
+- A corpus referenced in place has no copy: `sync` writes none, `_references/<prefix>/` is an
+  error, and so is a link into it. In everything else it is a corpus the corpus references
+  directly: its types are named `<prefix>/<type>`, and references by id and by wikilink reach it.
+- A cycle whose every step is a reference in place is allowed, and each corpus in it is loaded
+  once. In a cycle with other steps, each step that is not in place is an error at the corpus that
+  takes it.
+- Errors of a corpus referenced in place are its own, not errors of the corpus that names it. A
+  root file that cannot be used, such as one of another version, is an error at the reference.
+- The copy of a corpus holds its files as they are. So a corpus that is copied or published SHOULD
+  NOT reference another in place, since its links into it do not work from the copy.
+
 #### Identity
 
 Every corpus, type and record has an identity, so that copies reached through two chains, and the
@@ -723,7 +755,7 @@ results of queries, builds and exports, can be told apart or merged. Identity us
 #### The copy
 
 - `_references/<prefix>/` at the corpus root holds a read-only copy of each corpus `references`
-  names. The `sync` verb writes it, and the corpus commits it, so relative links from local files
+  names, but for those referenced in place. The `sync` verb writes it, and the corpus commits it, so relative links from local files
   to a referenced corpus's records work in Obsidian and on GitHub. `extends` gets no copy.
 - The copy holds every file of the referenced corpus, byte for byte, and its own `_references/`,
   so transitive references sit nested: `_references/b/_references/c/`.
@@ -920,7 +952,8 @@ This section is guidance, not a rule. A corpus may sit anywhere; these are the r
   after it. This serves mini-apps: an app, such as an Obsidian plugin, a CLI or a small web app,
   keeps its database inside the user's vault, and the user still reads and edits it as notes.
 - **In a code repository**: `corpora/<name>/`.
-- **Keep corpora that link to each other side by side**, in one folder.
+- **Keep corpora that link to each other side by side**, in one folder, and reference them in
+  place.
 - **Don't nest** a corpus inside another corpus's type folder. The spec forbids it.
 
 ## Prior art
@@ -999,12 +1032,10 @@ item later keeps every valid corpus valid.
 - **A vault install tool.** `corpus-schema install` would fetch the corpora a root file names into
   a cache outside the vault, and pin their versions in a `corpus-schema.lock.yaml` beside the root
   file. Would let a vault use packaged corpora with no `package.json` or `node_modules/`.
-- **Links between corpora** other than into a referenced corpus's copy in `_references/`. Would let
+- **Links between corpora** other than to a corpus the corpus references. Would let
   a note link to a corpus it does not reference.
 - **Inclusion and transclusion** of another corpus's content. Would let a note show part of
   another corpus's note in place.
-- **Two corpora that reference each other.** Would let two corpora link to each other's records. A
-  cycle is an error in v0.
 - **A local record that refines or waives a referenced record** on purpose, such as a `refines`
   key. Would let a corpus adjust a record it does not own.
 - **A type that extends more than one type, and renaming an inherited type or prefix.** Would let a

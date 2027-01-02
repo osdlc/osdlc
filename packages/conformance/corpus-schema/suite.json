@@ -580,6 +580,54 @@
           }
         },
         {
+          "name": "two corpora that reference each other in place link to each other with no copy",
+          "input": {
+            "corpus": "corpora/in-place"
+          },
+          "expect": {
+            "errors": [
+              "findings/F-2.md: rests_on",
+              "findings/F-3.md: also",
+              "findings/F-3.md: body",
+              "findings/F-3.md: rests_on"
+            ],
+            "warnings": [
+              "findings/F-2.md: body"
+            ]
+          }
+        },
+        {
+          "name": "a corpus inside one it references in place keeps its own files, in a bare wikilink too",
+          "input": {
+            "corpus": "corpora/in-place/item"
+          },
+          "expect": {
+            "errors": [
+              "results/R-2.md: cited_by"
+            ],
+            "warnings": [
+              "results/R-2.md: body"
+            ]
+          }
+        },
+        {
+          "name": "a reference in place needs a path to another corpus, and a cycle needs every step in place",
+          "input": {
+            "corpus": "corpora/in-place-bad"
+          },
+          "expect": {
+            "errors": [
+              "in-place-bad.corpus-schema.yaml: references.copied",
+              "in-place-bad.corpus-schema.yaml: references.flag",
+              "in-place-bad.corpus-schema.yaml: references.key",
+              "in-place-bad.corpus-schema.yaml: references.none",
+              "in-place-bad.corpus-schema.yaml: references.package",
+              "in-place-bad.corpus-schema.yaml: references.self"
+            ],
+            "warnings": []
+          }
+        },
+        {
           "name": "uses makes a folder with no schema file hold records of a parent's type",
           "input": {
             "corpus": "corpora/uses"

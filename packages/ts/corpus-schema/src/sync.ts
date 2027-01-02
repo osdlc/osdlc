@@ -20,6 +20,7 @@ import {
   entries,
   REFERENCES,
   listFiles,
+  readSource,
   resolveSource,
   rootName,
   sameBytes,
@@ -84,7 +85,7 @@ function pruneEmpty(abs: string): void {
  * `_references/<prefix>/`: that corpus's files and its own `_references/`, byte for byte. Files
  * under `_references/` that no reference holds are removed. A second run changes nothing. Only
  * `_references/` is written: a symbolic link in it is an error, and is not followed. `extends`
- * gives types only, so its parents are not copied.
+ * gives types only, so its parents are not copied, and neither is a corpus referenced in place.
  *
  * Every problem is a line in the report's `errors`, never a throw. When the root file has an error,
  * or a corpus it names does not resolve or has errors of its own, nothing is written.
@@ -101,8 +102,10 @@ export function syncCorpus(root: string): SyncReport {
     return report
   }
   const wanted = new Map<string, string>()
-  for (const [prefix, ref] of c.references)
+  for (const [prefix, ref] of c.references) {
+    if (c.inPlace.has(prefix)) continue
     for (const f of copyFiles(ref)) wanted.set(`${prefix}/${f}`, join(ref.root, f))
+  }
 
   for (const f of listFiles(base)) {
     if (wanted.has(f)) continue
@@ -148,7 +151,8 @@ export function syncCorpus(root: string): SyncReport {
 
 /**
  * The real paths of the corpora the corpus at `root` names in `extends` or `references` that
- * resolve. Reads only the root file, to order a `sync` of several corpora: a parent is checked as
+ * resolve, those referenced in place left out.
+ * Reads only the root file, to order a `sync` of several corpora: a parent is checked as
  * the corpus loads, so its copy must be fresh too.
  */
 export function namedRoots(root: string): string[] {
@@ -167,7 +171,9 @@ export function namedRoots(root: string): string[] {
     const map = data[key]
     if (map === null || typeof map !== 'object') return []
     return Object.values(map).flatMap((source) => {
-      const r = typeof source === 'string' ? resolveSource(root, source) : undefined
+      // A corpus in place is not copied, so its order does not matter, and it may name this one.
+      const read = readSource(source, key)
+      const r = 'problem' in read || read.inPlace ? undefined : resolveSource(root, read.source)
       return r !== undefined && 'dir' in r ? [r.dir] : []
     })
   })

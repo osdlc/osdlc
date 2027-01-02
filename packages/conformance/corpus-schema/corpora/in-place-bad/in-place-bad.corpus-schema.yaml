@@ -1,0 +1,9 @@
+corpus-schema: 0
+level: 2
+references:
+  self: { source: ./, in-place: true }
+  package: { source: some-package, in-place: true }
+  flag: { source: ./item, in-place: "yes" }
+  key: { source: ./item, inplace: true }
+  none: { in-place: true }
+  copied: ./item
