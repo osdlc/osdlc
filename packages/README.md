@@ -283,6 +283,9 @@ Developed here, in this repository:
   compare-and-swap writes, shared by the agent that reviews and the one that
   answers, plus the `review-state` command that also posts reviews, replies
   and comments through `gh`)
+- `packages/ts/package-history` (`@osdlc/package-history`, not on npm yet: the
+  commits that shaped a package, followed across its moves and grouped into the
+  merges that landed them, with a hint of which touched the public API)
 - `packages/ts/process-table` (`@osdlc/process-table` on npm, reads the
   process table on macOS and Linux: every process with its parent and command
   line, and per process the terminal, start time, environment, working folder
