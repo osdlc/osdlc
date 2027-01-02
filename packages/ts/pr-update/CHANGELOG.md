@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.22.3] - 2027-01-02
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/cli-tool@0.29.1
+  - @osdlc/code-host@0.12.0
+  - @osdlc/typed-git@0.25.4
+  - @osdlc/ecosystem@0.2.4
+
+### Fixed
+
+- e8ba433: on GitHub, the project root's pull requests are listed from the repository `--remote` names. Before, gh chose between the clone's remotes, so with a remote named `upstream` and the default `--remote origin` the upstream's pull requests were listed as `origin`'s.
+
+  Added: `CodeHostTarget` has `remote`, set for the project root, and `selectedCodeHostFor` takes `resolveAlias`.
+
 ## [0.22.2] - 2026-12-30
 
 ### Changed

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.29.1] - 2027-01-02
+
+### Fixed
+
+- 21d1aef: on a terminal, `askYesNo` asks again when an answer is not yes, no or an empty line. Before, `sure` at a `[Y/n]` prompt was taken as no. When stdin is not a terminal, such an answer is still no.
+
 ## [0.29.0] - 2026-12-29
 
 ### Changed

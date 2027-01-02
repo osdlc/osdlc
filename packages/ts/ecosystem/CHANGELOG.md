@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-02
+
+### Changed
+
+- Updated dependencies:
+  - @osdlc/typed-git@0.25.4
+
+### Fixed
+
+- 21d1aef: `discoverCheckouts` and `scanForCheckouts` find a checkout whose folder name starts with a dot, such as a clone of an owner's `.github` repository. Dot-named folders that are not checkouts are still not entered. A scan of a home folder now also finds clones such as `~/.oh-my-zsh`. The locator in `@osdlc/ecosystem`, a directory target of `@osdlc/repo-cleaner` and the checkout search of `@osdlc/workstation-cleaner` find them too.
+
 ## [0.2.3] - 2026-12-28
 
 ### Changed
