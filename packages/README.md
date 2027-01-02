@@ -395,6 +395,9 @@ Developed here, in this repository:
   events sit in a calendar, as numbers: time-zone-aware day splitting, lanes for
   overlapping events with a "+N" fold, month and all-day bars, the current-time
   line and paging between views; no framework, no markup)
+- `packages/ts/cron-slots` (`@osdlc/cron-slots`, not on npm yet: the slots of a cron
+  expression in a time zone, whether a job is due or too late to run, and common
+  expressions in plain English; no clock, no timers)
 - `packages/ts/command-palette` (`@osdlc/command-palette` on npm: the
   behaviour of a command palette without its looks, with filtering, active-row
   movement, scope chips, async sources, page contributions and
