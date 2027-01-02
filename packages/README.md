@@ -117,7 +117,7 @@ the standard.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
   `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
-  `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
+  `agent-seat`, `config`, `config-layers`, `corpus-schema`, `detect-harness`,
   `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
   `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-corpus`,
   `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease`, `typed-gh`,
@@ -442,6 +442,10 @@ Developed here, in this repository:
 - `packages/ts/config-layers` (`@osdlc/config-layers` on npm, a CLI tool's
   project and machine config files and the check a command runs before it
   starts; the TypeScript implementation of the `config-layers` crate)
+- `packages/ts/config` (`@osdlc/config` on npm once published, the reader of
+  the osdlc config: finds and checks a project's `osdlc/project.yaml` and
+  `osdlc/portfolio.yaml` against the [spec](conformance/config/SPEC.md), and
+  converts an older `sdlc.yaml`)
 - `packages/ts/cli-tool` (`@osdlc/cli-tool` on npm, what a standalone CLI
   needs first: an output seam, exit codes, flags declared once, running an
   installed tool from a development checkout)

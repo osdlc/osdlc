@@ -47,6 +47,13 @@
       { "language": "rust", "dir": "packages/rust/osdlc-cli-tool", "name": "osdlc-cli-tool" }
     ]
   },
+  "config": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/config conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/config", "name": "@osdlc/config" }
+    ]
+  },
   "config-layers": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/config-layers conformance:write",

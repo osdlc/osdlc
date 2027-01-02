@@ -110,7 +110,9 @@ export type ParsedFileRead =
  * what the crate's `read_mapping` gives).
  *
  * The one YAML reader: the machine file (`./machine.ts`) reads through it too.
- * Internal, not in the package index.
+ * Exported for a caller that holds the text and not a file, such as a reader
+ * of a format with its own checks. Throws on text that is not YAML.
+ * @experimental
  */
 export function parseYamlText(text: string): unknown {
   const doc = parseDocument(text, { logLevel: 'error' })

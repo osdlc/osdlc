@@ -71,6 +71,27 @@ describe('resolveConfigFile', () => {
     })
   })
 
+  test('localName places the default overlay elsewhere under the root', () => {
+    const spec = {
+      name: 'tooly/app.yaml',
+      envVar: 'TOOLY_CONFIG',
+      localName: 'tooly/.local/app.yaml',
+    }
+    expect(resolveConfigFile(root, { ...spec, env: {} })).toEqual({
+      project: join(root, 'tooly', 'app.yaml'),
+      local: join(root, 'tooly', '.local', 'app.yaml'),
+      source: 'default',
+    })
+  })
+
+  test('a file named by the variable pairs with its own overlay, whatever localName says', () => {
+    const file = touch('tools/tooly.yaml')
+    const spec = { ...CONFIG_FILE, localName: '.local/tooly.yaml' }
+    expect(resolveConfigFile(root, { ...spec, env: { [CONFIG_FILE.envVar]: file } }).local).toBe(
+      join(root, 'tools', 'tooly.local.yaml'),
+    )
+  })
+
   test('cfg.yml pairs with cfg.local.yml', () => {
     const file = touch('cfg.yml')
     expect(

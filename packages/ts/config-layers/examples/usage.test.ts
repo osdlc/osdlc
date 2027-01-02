@@ -72,6 +72,7 @@ import {
   pathsSchema,
   pathNames,
   PLANNED_PREFIX,
+  parseYamlText,
   projectLayerIssues,
   readConfigMeta,
   readMappingFile,
@@ -515,6 +516,9 @@ test('read raw files without deciding what they must contain', () => {
     kind: 'ok',
     value: { authority: 'example' },
   })
+
+  expect(parseYamlText('authority: example\n')).toEqual({ authority: 'example' })
+  expect(() => parseYamlText('a: [unclosed\n')).toThrow()
 
   const layer: RawLayer = readMappingFile(good)
   expect(layer).toEqual({ path: good, exists: true, data: { authority: 'example' }, problem: null })
