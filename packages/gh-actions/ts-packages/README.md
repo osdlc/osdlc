@@ -65,6 +65,7 @@ name: packages
 
 on:
   pull_request:
+  merge_group: # only with a merge queue
   workflow_call:
   workflow_dispatch:
 
@@ -90,15 +91,16 @@ On a pull request, the `main-node` leg on the first OS also runs
 breaks without a changeset that gives it the breaking bump and has a
 `**Breaking:**` line.
 
-| Input           | Default                             | Meaning                                                                                               |
-| --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                               |
-| `node`          | `["22", "24"]`                      | JSON array of Node versions for the `verify` matrix.                                                  |
-| `main-node`     | `24`                                | The Node that also runs the tarball checks, and on the first OS the conformance regeneration.         |
-| `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                          |
-| `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them. |
-| `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                          |
-| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks after 0.11.0).                          |
+| Input           | Default                             | Meaning                                                                                                  |
+| --------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `os`            | `["ubuntu-latest", "macos-latest"]` | JSON array of runner labels for the `verify` matrix. Steps run in bash.                                  |
+| `node`          | `["22", "24"]`                      | JSON array of Node versions for the `verify` matrix.                                                     |
+| `exclude`       | `[]`                                | JSON array of `os` and `node` pairs to leave out of the matrix. Not the `main-node` leg on the first OS. |
+| `main-node`     | `24`                                | The Node that also runs the tarball checks, and on the first OS the conformance regeneration.            |
+| `conformance`   | `true`                              | Check and regenerate the conformance suites.                                                             |
+| `tooling-build` | empty                               | Shell run before `package-checks` or `conformance-suites` is used, for a repository that builds them.    |
+| `repo-checks`   | empty                               | Shell run in `changes`, for checks of the repository itself.                                             |
+| `ts-api`        | `true`                              | Run `package-checks ts-api` on a pull request (package-checks after 0.11.0).                             |
 
 Outputs, for jobs of the caller's own that run on the picked packages:
 `packages` (JSON array of folders), `filter` and `build` (pnpm `--filter`
