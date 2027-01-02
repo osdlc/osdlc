@@ -176,6 +176,13 @@ export interface Ctx extends RunCtx {
   signal: AbortSignal
   /** {@link RunCtx.targetsGiven}, false when the run left it unset. */
   targetsGiven: boolean
+  /**
+   * In `discover`, adds `text` to the run's warnings, after the plugin's name:
+   * for what the answer cannot say, such as a target that leads to nothing or a
+   * search that stopped early. Unset elsewhere, and where a caller made the
+   * context itself, so call it as `ctx.warn?.(…)`.
+   */
+  warn?: ((text: string) => void) | undefined
 }
 
 /**
