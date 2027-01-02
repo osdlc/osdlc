@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { STANDARD_JOBS, WORKFLOW_ROLES } from '../src/jobs.ts'
 import { NAME } from '../src/names.ts'
 import { PROBLEM_KINDS } from '../src/problems.ts'
-import { checkProject, parseProject, toolFor } from '../src/project.ts'
+import { checkProject, parseProject, toolFor, workflowPlan } from '../src/project.ts'
 import { PROJECT_SECTIONS } from '../src/sections.ts'
 
 import { readSuite } from './conformance.ts'
@@ -91,4 +91,11 @@ test('toolFor gives the choice for a job, or null', () => {
   if (!checked.ok) throw new Error('expected a valid project')
   expect(toolFor(checked.value.project, 'code-search')?.use).toEqual(['dossier', 'ripgrep'])
   expect(toolFor(checked.value.project, 'tracker')).toBeNull()
+})
+
+test('toolFor and workflowPlan look up own names only', () => {
+  const parsed = parseProject('tools:\n  agent: claude\n')
+  if (!parsed.ok) throw new Error('expected a valid project')
+  expect(toolFor(parsed.value.project, 'constructor')).toBeNull()
+  expect(workflowPlan(parsed.value.project, 'constructor')).toBeNull()
 })

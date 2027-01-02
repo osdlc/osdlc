@@ -1273,6 +1273,16 @@
           "expect": {
             "plan": null
           }
+        },
+        {
+          "name": "a name that every object has gives no plan",
+          "input": {
+            "text": "workflows:\n  setup:\n    - echo one\n",
+            "workflow": "constructor"
+          },
+          "expect": {
+            "plan": null
+          }
         }
       ]
     },
@@ -2379,6 +2389,36 @@
               }
             ]
           }
+        },
+        {
+          "name": "a workflow named __proto__ is a key like any other, and not a name",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  __proto__:\n    - echo hi\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "workflows.__proto__"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a record kind named __proto__",
+          "input": {
+            "file": "project",
+            "text": "data:\n  corpus:\n    elsewhere:\n      __proto__: github\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "data.corpus.elsewhere.__proto__"
+              }
+            ]
+          }
         }
       ]
     },
@@ -2828,6 +2868,21 @@
               {
                 "kind": "local_not_allowed",
                 "path": "slug"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tool named __proto__ in the personal file",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "tools:\n  __proto__: x\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "tools.__proto__"
               }
             ]
           }

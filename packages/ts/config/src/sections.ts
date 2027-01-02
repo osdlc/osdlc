@@ -46,11 +46,12 @@ const command = z
  * pattern is the part a JSON Schema can state; whether it reads as a URL is
  * checked only here. One fault is reported, not one for each check.
  */
+const ADDRESS = new RegExp(ADDRESS_PATTERN, 'u')
 const link = z
   .string()
   .superRefine((value, ctx) => {
-    if (!new RegExp(ADDRESS_PATTERN, 'u').test(value) || !URL.canParse(value)) {
-      refuse(ctx, 'invalid', 'an `http` or `https` address, with no space in it')
+    if (!ADDRESS.test(value) || !URL.canParse(value)) {
+      refuse(ctx, 'invalid', 'not an `http` or `https` address that parses as a URL')
     }
   })
   .meta({ pattern: ADDRESS_PATTERN })

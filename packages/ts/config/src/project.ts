@@ -170,6 +170,32 @@ function workflowProblems(workflows: Record<string, Workflow>): ConfigProblem[] 
   return out
 }
 
+/** The maps of the project file whose keys are names, as paths from the top. */
+const NAMED_MAPS = ['links', 'workflows', 'profiles', 'tools', 'data.corpus.elsewhere']
+
+/**
+ * A key named `__proto__` in one of a section's maps of names. The schema
+ * library skips that key, so it is reported here: it is a key like any other,
+ * and it is not a name.
+ */
+function protoKeys(section: string, value: unknown): ConfigProblem[] {
+  const out: ConfigProblem[] = []
+  for (const path of NAMED_MAPS) {
+    const [top, ...rest] = path.split('.')
+    if (top !== section) continue
+    let at = value
+    for (const key of rest) at = isMapping(at) && Object.hasOwn(at, key) ? at[key] : undefined
+    if (isMapping(at) && Object.hasOwn(at, '__proto__')) {
+      out.push({
+        kind: 'invalid_name',
+        path: `${path}.__proto__`,
+        message: 'a name is lowercase words joined by `-`',
+      })
+    }
+  }
+  return out
+}
+
 type Parsed = {
   [S in (typeof PROJECT_SECTIONS)[number] as S['key']]: z.output<S['schema']>
 }
@@ -238,6 +264,7 @@ export function checkProject(
     const result = section.schema.safeParse(own)
     if (result.success) values[section.key] = result.data
     else problems.push(...problemsOf([section.key], result.error.issues))
+    problems.push(...protoKeys(section.key, own))
   }
 
   const unknownKeys: string[] = []
@@ -359,7 +386,7 @@ export function parseProject(
  * @experimental
  */
 export function toolFor(project: Project, job: string): ToolChoice | null {
-  return project.tools[job] ?? null
+  return Object.hasOwn(project.tools, job) ? (project.tools[job] ?? null) : null
 }
 
 /**
@@ -374,7 +401,7 @@ export type PlanStep = { command: string } | { task: string }
  * @experimental
  */
 export function workflowPlan(project: Project, name: string): PlanStep[] | null {
-  const workflow = project.workflows[name]
+  const workflow = Object.hasOwn(project.workflows, name) ? project.workflows[name] : undefined
   if (workflow === undefined) return null
   if ('task' in workflow) return [{ task: workflow.task }]
   return workflow.steps.flatMap((step) =>

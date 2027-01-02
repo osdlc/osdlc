@@ -70,15 +70,13 @@ export type Checked<T> = { ok: true; value: T } | { ok: false; problems: ConfigP
  * @experimental
  */
 export class ConfigProblemsError extends Error {
-  /** The file or files read, the project file first. Empty when none could be found. */
+  /** The file or files read, the project file first. */
   readonly files: string[]
   readonly problems: ConfigProblem[]
   readonly exitCode = 14
   constructor(files: string[], problems: ConfigProblem[]) {
     super(
-      (files.length === 0
-        ? 'the osdlc config cannot be read:\n'
-        : `${files.join(' + ')} ${files.length > 1 ? 'do' : 'does'} not follow the osdlc config spec:\n`) +
+      `${files.join(' + ')} ${files.length > 1 ? 'do' : 'does'} not follow the osdlc config spec:\n` +
         problems.map((p) => `  ${p.path}: ${p.message} (${p.kind})`).join('\n'),
     )
     this.name = 'ConfigProblemsError'

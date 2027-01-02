@@ -24,14 +24,11 @@ export { PROBLEM_KINDS, ConfigProblemsError } from './problems.ts'
 export type { Checked, ConfigProblem, ProblemKind } from './problems.ts'
 
 export {
-  ADDRESS_PATTERN,
-  COMMAND_PATTERN,
   LOCAL_PROJECT_FILE,
   NAME,
   PROJECT_FILE,
   RECORD_KIND,
   REPOSITORY,
-  TEXT_PATTERN,
   isRepository,
   projectPathProblem,
 } from './names.ts'

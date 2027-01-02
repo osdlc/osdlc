@@ -13,9 +13,9 @@ both files, version 1.
 ## The suite
 
 `suite.json` holds the cases. Each section's `description` says what a case
-takes and gives. A case that fails carries the kind of its first problem and
-holds one fault. The `problems` section is where the path of each problem and
-the order of several are pinned. Message text is not compared, because the
+takes and gives. In `project`, `portfolio` and `portfolio_resolve`, a case that fails carries
+the kind of its first problem and holds one fault. The `problems` section, and
+a failing `personal` case, give every problem with its path, in order. Message text is not compared, because the
 spec does not fix it.
 
 | Section             | Covers                                                           |

@@ -1,5 +1,6 @@
 /**
- * The spellings the spec fixes: names, record kinds, repositories and paths.
+ * The spellings the spec fixes: where the files are, names, text, record
+ * kinds, repositories and paths.
  */
 
 /**
