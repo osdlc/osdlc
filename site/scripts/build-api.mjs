@@ -1,5 +1,5 @@
 // Generates the API reference for every library into public/api, so the site
-// serves it under /osdlc/api/: rustdoc for the Rust crates at api/rust/<crate>/
+// serves it under /api/: rustdoc for the Rust crates at api/rust/<crate>/
 // and TypeDoc for the TypeScript packages at api/ts/<name>/. Needs cargo on the
 // PATH. Slow, so it is its own step rather than part of every sync.
 import { execFileSync } from 'node:child_process'

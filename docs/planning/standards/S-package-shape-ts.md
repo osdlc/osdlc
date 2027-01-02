@@ -40,7 +40,8 @@ each. This standard says what that shape is.
   `rootDir: "src"`, so `src/a/b.ts` becomes `dist/a/b.js`. `examples/` holds a
   `*.test.ts` that runs the README example through the package name. Docs live
   in `docs/planning/`, with a README index, and a user guide in `docs/guide/`,
-  which the site publishes under the library's page.
+  which the site publishes under the library's page. Each guide page has a
+  `title` in its frontmatter; without one the whole site fails to build.
 - **The same scripts and files.** `typecheck` checks the source and the build
   config: `tsc --noEmit && tsc -p tsconfig.build.json --noEmit`, with `vue-tsc`
   in place of `tsc` in a library that has a Vue single-file component under

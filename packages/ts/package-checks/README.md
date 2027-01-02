@@ -89,7 +89,8 @@ package-checks first-release --dry-run new-crate
 
 - `ts` checks the packages named, or all of them. It packs every package
   first, so a package's workspace dependencies install from local tarballs in
-  the clean consumer, not from npm.
+  the clean consumer, not from npm. Each page in a package's `docs/guide/`
+  must have a `title` in its frontmatter.
 - `layer-smoke` packs a Nuxt layer, installs the tarball in a scratch Nuxt app
   that `extends` it, and runs `nuxt build`. The layer's workspace dependencies,
   and theirs, install from local tarballs too, so build them first. A layer's

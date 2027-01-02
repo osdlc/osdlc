@@ -61,6 +61,7 @@ import {
   DECLARES_EXPORT,
   conventionProblems,
   entryPoints,
+  guidePages,
   layerShapeProblems,
   optionalPeers,
   packedManifestProblems,
@@ -391,6 +392,7 @@ function checkPacked(
       }
       console.log(`packed ${tarball}`)
       const files = packedFiles(tarball)
+      const sources = packageFiles(pkgDir)
       const layer = settings.nuxtLayers.includes(basename(pkgDir))
       const shape = [
         ...(layer ? layerShapeProblems : shapeProblems)({
@@ -401,11 +403,14 @@ function checkPacked(
         ...conventionProblems({
           dir: basename(pkgDir),
           pkg,
-          files: packageFiles(pkgDir),
+          files: sources,
           tsconfigs: tsconfigs(pkgDir),
           readme: textOrNull(join(pkgDir, 'README.md')) ?? '',
           changelog: textOrNull(join(pkgDir, 'CHANGELOG.md')),
           gitignore: textOrNull(join(pkgDir, '.gitignore')),
+          guide: Object.fromEntries(
+            guidePages(sources).map((f) => [f, readFileSync(join(pkgDir, f), 'utf8')]),
+          ),
           catalog,
           engines,
           settings,

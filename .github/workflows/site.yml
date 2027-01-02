@@ -1,31 +1,70 @@
 # Builds the Astro site in site/, with the libraries' API reference, and
-# publishes it to GitHub Pages. Pull requests build it to catch errors; only
-# main deploys.
+# publishes it to Cloudflare Workers. A merge to main deploys the site. A pull
+# request gets a preview, linked from its "View deployment" button.
+#
+# It runs when a page changes or a library is released, and not on every change
+# to a library's source: the API reference follows releases.
+#
+# Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# site/README.md says how to make them, and how to set the site's domain.
 name: site
 
 on:
   pull_request:
-    paths: ['site/**', 'standards/**', 'packages/**', '.github/workflows/site.yml', '.github/actions/mise-tools/**', 'mise.toml', 'mise.lock']
+    paths:
+      - 'site/**'
+      - 'standards/**'
+      - 'packages/ts/*/README.md'
+      - 'packages/ts/*/docs/guide/**'
+      - 'packages/rust/*/README.md'
+      - 'packages/rust/*/docs/guide/**'
+      - '.github/workflows/site.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
   push:
     branches: [main]
-    paths: ['site/**', 'standards/**', 'packages/**', '.github/workflows/site.yml', '.github/actions/mise-tools/**', 'mise.toml', 'mise.lock']
+    paths:
+      - 'site/**'
+      - 'standards/**'
+      - 'packages/ts/*/README.md'
+      - 'packages/ts/*/docs/guide/**'
+      - 'packages/rust/*/README.md'
+      - 'packages/rust/*/docs/guide/**'
+      # A release sets the version here.
+      - 'packages/ts/*/package.json'
+      - 'packages/rust/*/Cargo.toml'
+      - '.github/workflows/site.yml'
+      - '.github/actions/mise-tools/**'
+      - 'mise.toml'
+      - 'mise.lock'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push replaces a pull request's run. On main a deploy always finishes,
+# and the newest waiting run goes next.
 concurrency:
   group: site-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'site' || 'site-preview' }}
+      url: ${{ steps.deploy.outputs.url || steps.preview.outputs.url }}
+    outputs:
+      domain: ${{ steps.address.outputs.domain }}
     defaults:
       run:
         working-directory: site
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/mise-tools
         with:
@@ -46,14 +85,61 @@ jobs:
       - run: pnpm run api
       - run: pnpm run build
 
-      - if: github.event_name != 'pull_request'
+      # Once the site has a domain, the old address sends its readers there. A
+      # pull request makes those pages too, so that the one that sets the domain
+      # tests them.
+      - name: Find the domain
+        id: address
+        run: |
+          domain=$(node -e "import('./scripts/address.mjs').then((m) => console.log(m.domain ?? ''))")
+          echo "domain=$domain" >> "$GITHUB_OUTPUT"
+      - if: steps.address.outputs.domain != ''
+        run: pnpm run redirects
+
+      # Secrets do not reach a pull request from a fork or from Dependabot, so
+      # those only build.
+      - name: Preview
+        id: preview
+        if: >-
+          github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          PREVIEW: pr-${{ github.event.pull_request.number }}
+        run: |
+          pnpm exec wrangler preview --name "$PREVIEW"
+          url=$(jq -er 'select(.type == "preview") | .preview_urls[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        id: deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          DOMAIN: ${{ steps.address.outputs.domain }}
+        run: |
+          pnpm exec wrangler deploy
+          if [ -n "$DOMAIN" ]; then
+            url="https://$DOMAIN"
+          else
+            url=$(jq -er 'select(.type == "deploy") | .targets[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - if: steps.address.outputs.domain != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: site/dist
+          path: site/redirects
 
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
+  # https://osdlc.github.io/osdlc/, the site's address before it had a domain.
+  redirects:
+    needs: publish
+    if: needs.publish.outputs.domain != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

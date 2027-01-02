@@ -1,9 +1,8 @@
 # osdlc site
 
 The documentation site and blog, built with [Astro](https://astro.build) and
-[Starlight](https://starlight.astro.build), published to GitHub Pages at
-https://osdlc.github.io/osdlc/ by `.github/workflows/site.yml` on each push to
-`main`.
+[Starlight](https://starlight.astro.build), published to Cloudflare Workers by
+`.github/workflows/site.yml`.
 
 ## Run it
 
@@ -13,10 +12,58 @@ https://osdlc.github.io/osdlc/ by `.github/workflows/site.yml` on each push to
 pnpm install                       # the packages workspace, from the repo root
 cd site
 pnpm install --ignore-workspace
-pnpm run dev       # http://localhost:4321/osdlc/
+pnpm run dev       # http://localhost:4321/
 pnpm run build     # into dist/
 pnpm run api       # API reference into public/api (needs cargo); before build
+pnpm run preview   # dist/ as Cloudflare serves it, after build
 ```
+
+## Publishing
+
+- **A merge to `main`** deploys the site when a page changed or a library was
+  released. A change to a library's source alone does not start it, so the API
+  reference catches up at the next deploy. To deploy by hand, run the `site`
+  workflow on `main`.
+- **A pull request** that changes a page gets a preview of the whole site, at
+  the pull request's "View deployment" button. Cloudflare keeps the newest 100.
+  A pull request from a fork or from Dependabot only builds.
+- **Limits.** Cloudflare's free plan takes 20,000 files for each deploy, and
+  100,000 on the paid plan. The site had about 13,000 in January 2027, nearly
+  all of them the API reference. Count them with `find dist -type f | wc -l`.
+
+`wrangler.json` configures it: one Worker, `osdlc-site`, with no code.
+
+### The secrets
+
+The workflow reads two
+[repository secrets](https://github.com/osdlc/osdlc/settings/secrets/actions):
+
+- `CLOUDFLARE_API_TOKEN`: an account API token that may edit Workers Scripts
+  and Workers Routes and read Account Settings.
+  [This link](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&name=osdlc-site)
+  opens the form with those filled in.
+- `CLOUDFLARE_ACCOUNT_ID`: shown on the account's Workers & Pages page.
+
+The account also needs its `workers.dev` subdomain, which the Workers & Pages
+page offers to set up the first time. wrangler does not create one in CI.
+
+### The domain
+
+The site is at the Worker's `workers.dev` address until it has a domain. To
+set one, whose nameservers must be on Cloudflare, change one line in
+`wrangler.json`:
+
+```json
+"routes": [{ "pattern": "docs.example.com", "custom_domain": true }],
+```
+
+The next deploy creates the DNS record and the certificate. `scripts/address.mjs`
+reads the same line, so canonical links, the sitemap and the blog's feed use the
+domain. From then on `scripts/build-redirects.mjs` also publishes pages on
+GitHub Pages that send readers of the old address, `osdlc.github.io/osdlc/`, to
+the same page at the new one. Until then the old site stays there as it was.
+
+Links in the content start at the root: `/libraries/`.
 
 ## Where the content comes from
 

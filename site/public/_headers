@@ -1,0 +1,4 @@
+# Keeps the workers.dev addresses, the temporary one and each pull request's
+# preview, out of search results. The site's own domain does not match.
+https://:worker.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
