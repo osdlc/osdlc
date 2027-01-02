@@ -28,7 +28,7 @@
             "properties": {
               "repo": {
                 "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$",
+                "pattern": "^(?!.*\\.git$)[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/(?!\\.{1,2}(\\/|$))[A-Za-z0-9._-]+){2,}$",
                 "description": "A repository, written `host/owner/name`."
               },
               "exclude": {
@@ -51,7 +51,7 @@
             "properties": {
               "portfolio": {
                 "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$",
+                "pattern": "^(?!.*\\.git$)[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/(?!\\.{1,2}(\\/|$))[A-Za-z0-9._-]+){2,}$",
                 "description": "The repository that holds another portfolio file. Its members become members of this one."
               }
             },

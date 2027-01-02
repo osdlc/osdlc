@@ -24,12 +24,9 @@ test('the path pattern agrees with projectPathProblem on every suite path', () =
   }
 })
 
-test('the repository pattern agrees with isRepository, but for a .git ending', () => {
+test('the repository pattern agrees with isRepository', () => {
   for (const c of readSuite().sections['repository']!.cases) {
     const repo = c.input['repo'] as string
-    expect([repo, REPOSITORY.test(repo) && !repo.endsWith('.git')]).toEqual([
-      repo,
-      isRepository(repo),
-    ])
+    expect([repo, new RegExp(REPOSITORY.source).test(repo)]).toEqual([repo, isRepository(repo)])
   }
 })

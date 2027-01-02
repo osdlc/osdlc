@@ -41,7 +41,8 @@ npx osdlc-config check
 ```
 
 `--write` refuses when `osdlc/project.yaml` or `osdlc/corpus` already exists,
-and when the result would not be a valid project file. It says why and writes
+when the records folder the old file names is outside the repository or holds
+the old file, and when the result would not be a valid project file. It says why and writes
 nothing.
 
 It leaves `sdlc/sdlc.yaml` in place. The settings it did not carry still live

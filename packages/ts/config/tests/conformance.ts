@@ -10,10 +10,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { slugFromFolder } from '../src/load.ts'
-import { isRepository, projectPathProblem } from '../src/names.ts'
+import { isMapping, isRepository, projectPathProblem } from '../src/names.ts'
 import { parsePortfolio, resolvePortfolio } from '../src/portfolio.ts'
 import type { Checked } from '../src/problems.ts'
-import { parseProject, workflowPlan } from '../src/project.ts'
+import {
+  checkProjectWithPersonal,
+  parseConfigText,
+  parseProject,
+  workflowPlan,
+} from '../src/project.ts'
 
 /** The suite file, by its path in the repository. */
 export const SUITE_PATH = join(import.meta.dirname, '../../../conformance/config/suite.json')
@@ -72,6 +77,30 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Outcome> = {
     return outcome(
       resolvePortfolio(start.value, find, input['start'] as string | undefined),
       (repos) => ({ repos }),
+    )
+  },
+  problems: (input) => {
+    const text = input['text'] as string
+    const checked: Checked<unknown> =
+      input['file'] === 'portfolio'
+        ? parsePortfolio(text)
+        : parseProject(text, { unknownTopLevel: input['reject'] === true ? 'reject' : 'report' })
+    const problems = checked.ok ? [] : checked.problems
+    return { expect: { problems: problems.map((p) => ({ kind: p.kind, path: p.path })) } }
+  },
+  personal: (input) => {
+    const docs = [input['project'], input['personal']].map((text) => {
+      const doc = parseConfigText(text as string)
+      if (!doc.ok) throw new Error('a personal case takes two files that are YAML')
+      const value = doc.value ?? {}
+      if (!isMapping(value)) throw new Error('a personal case takes two files that are mappings')
+      return value
+    })
+    return outcome(
+      checkProjectWithPersonal(docs[0] ?? {}, docs[1] ?? {}, {
+        unknownTopLevel: input['reject'] === true ? 'reject' : 'report',
+      }),
+      (value) => ({ project: value.project, unknownKeys: value.unknownKeys }),
     )
   },
   project_path: (input) => ({

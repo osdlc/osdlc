@@ -6,7 +6,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { defineConfigSection } from '@osdlc/config-layers'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { z } from 'zod'
 
 import {
   LOCAL_PROJECT_FILE,
@@ -93,12 +95,100 @@ test('the personal file is merged over the project file, key by key', () => {
 
 test('the personal file cannot set what the project is', () => {
   write(PROJECT_FILE, 'slug: dev\n')
-  write(LOCAL_PROJECT_FILE, 'slug: mine\ndata:\n  corpus:\n    path: elsewhere\npr-update: {}\n')
+  write(LOCAL_PROJECT_FILE, 'slug: mine\ndata:\n  corpus:\n    path: elsewhere\n')
   expect(problems(() => loadProject(dir, { env: {} }))).toEqual([
     'local_not_allowed slug',
     'local_not_allowed data',
-    'local_not_allowed pr-update',
   ])
+})
+
+const reviewSection = (layers: ('project' | 'local')[]) =>
+  defineConfigSection({
+    key: 'review',
+    schema: z
+      .strictObject({ passes: z.number().int().default(3), watch: z.array(z.string()).default([]) })
+      .prefault({}),
+    meta: {
+      category: 'work',
+      consumers: ['src/review.ts#run'],
+      enforcement: 'read',
+      layers,
+      applies_via: 'read',
+      runs_in: ['cli'],
+    },
+  })
+
+test("a tool's section in the personal file is treated as in the project file when nothing mounts it", () => {
+  write(PROJECT_FILE, 'review:\n  passes: 2\n')
+  write(LOCAL_PROJECT_FILE, 'review:\n  passes: 1\nother: 1\n')
+  expect(loadProject(dir, { env: {} }).unknownKeys).toEqual(['review', 'other'])
+  expect(problems(() => loadProject(dir, { env: {}, unknownTopLevel: 'reject' }))).toEqual([
+    'unknown_key review',
+    'unknown_key other',
+  ])
+})
+
+test('a mounted section that allows the personal file merges, and a list is replaced whole', () => {
+  write(PROJECT_FILE, 'review:\n  passes: 2\n  watch: [a, b]\n')
+  write(LOCAL_PROJECT_FILE, 'review:\n  watch: [c]\n')
+  const loaded = loadProject(dir, { env: {}, sections: [reviewSection(['project', 'local'])] })
+  expect(loaded.sections['review']).toEqual({ passes: 2, watch: ['c'] })
+})
+
+test('a mounted section that does not allow the personal file is refused there', () => {
+  write(LOCAL_PROJECT_FILE, 'review:\n  passes: 1\n')
+  expect(
+    problems(() => loadProject(dir, { env: {}, sections: [reviewSection(['project'])] })),
+  ).toEqual(['local_not_allowed review'])
+})
+
+test('a mounted top-level list named schedules is replaced whole, like any list', () => {
+  const schedules = defineConfigSection({
+    key: 'schedules',
+    schema: z.array(z.strictObject({ name: z.string(), at: z.string() })).default([]),
+    meta: { ...reviewSection(['project', 'local']).meta, consumers: ['src/clock.ts#run'] },
+  })
+  write(PROJECT_FILE, 'schedules:\n  - { name: a, at: "1" }\n  - { name: b, at: "2" }\n')
+  write(LOCAL_PROJECT_FILE, 'schedules:\n  - { name: b, at: "3" }\n')
+  expect(loadProject(dir, { env: {}, sections: [schedules] }).sections['schedules']).toEqual([
+    { name: 'b', at: '3' },
+  ])
+})
+
+test('a fault in the personal file names that file, not the project file', () => {
+  const project = write(PROJECT_FILE, 'slug: dev\n')
+  const local = write(LOCAL_PROJECT_FILE, 'a: [unclosed\n')
+  let caught: unknown
+  try {
+    loadProject(dir, { env: {} })
+  } catch (e) {
+    caught = e
+  }
+  expect(caught).toBeInstanceOf(ConfigProblemsError)
+  const error = caught as ConfigProblemsError
+  expect(error.files).toEqual([project, local])
+  expect(error.problems[0]?.message).toMatch(/^osdlc\/\.local\/project\.yaml: /)
+
+  write(LOCAL_PROJECT_FILE, 'version: 9\n')
+  try {
+    loadProject(dir, { env: {} })
+  } catch (e) {
+    caught = e
+  }
+  expect((caught as ConfigProblemsError).problems[0]?.message).toMatch(
+    /^osdlc\/\.local\/project\.yaml: version 9/,
+  )
+})
+
+test('a project file that cannot be read is unreadable', () => {
+  mkdirSync(join(dir, PROJECT_FILE), { recursive: true })
+  expect(problems(() => loadProject(dir, { env: {} }))).toEqual(['unreadable (root)'])
+})
+
+test('the variable naming a file that is not there is a problem, not another error', () => {
+  expect(
+    problems(() => loadProject(dir, { env: { [PROJECT_FILE_ENV]: join(dir, 'nope.yaml') } })),
+  ).toEqual(['unreadable (root)'])
 })
 
 test('each file is named in a problem with the file as a whole', () => {
@@ -150,4 +240,8 @@ test('loadPortfolio reads the file, gives null for none, and throws on a fault',
   })
   write(PORTFOLIO_FILE, 'members:\n  - repo: osdlc\n')
   expect(problems(() => loadPortfolio(dir))).toEqual(['invalid_repo members.0.repo'])
+  write(PORTFOLIO_FILE, 'members: [unclosed\n')
+  expect(problems(() => loadPortfolio(dir))).toEqual(['yaml (root)'])
+  write(PORTFOLIO_FILE, '- a\n')
+  expect(problems(() => loadPortfolio(dir))).toEqual(['not_mapping (root)'])
 })

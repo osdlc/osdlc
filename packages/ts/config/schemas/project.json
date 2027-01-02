@@ -19,7 +19,6 @@
     "description": {
       "description": "One line that says what the project is. Write it only for a project with no package manifest; otherwise the manifest says it.",
       "type": "string",
-      "minLength": 1,
       "pattern": "^\\S(.*\\S)?$"
     },
     "links": {
@@ -31,7 +30,7 @@
       },
       "additionalProperties": {
         "type": "string",
-        "format": "uri"
+        "pattern": "^https?:\\/\\/\\S+$"
       }
     },
     "data": {
@@ -59,7 +58,6 @@
               },
               "additionalProperties": {
                 "type": "string",
-                "minLength": 1,
                 "pattern": "^\\S(.*\\S)?$"
               }
             }
@@ -84,8 +82,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "minLength": 1,
-                  "pattern": "^\\S(.*\\S)?$",
+                  "pattern": "\\S",
                   "description": "A command, run with the project root as its working folder."
                 },
                 {
@@ -112,7 +109,6 @@
             "properties": {
               "task": {
                 "type": "string",
-                "minLength": 1,
                 "pattern": "^\\S(.*\\S)?$",
                 "description": "The task's name, as the project's task runner spells it."
               }
@@ -138,7 +134,6 @@
         "type": "array",
         "items": {
           "type": "string",
-          "minLength": 1,
           "pattern": "^\\S(.*\\S)?$"
         }
       }
@@ -156,7 +151,6 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
                 "pattern": "^\\S(.*\\S)?$"
               },
               {
@@ -164,7 +158,6 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "minLength": 1,
                   "pattern": "^\\S(.*\\S)?$"
                 }
               }
@@ -178,7 +171,6 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
                     "pattern": "^\\S(.*\\S)?$"
                   },
                   {
@@ -186,7 +178,6 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "minLength": 1,
                       "pattern": "^\\S(.*\\S)?$"
                     }
                   }
@@ -196,18 +187,16 @@
               "docs": {
                 "description": "Where its documentation is.",
                 "type": "string",
-                "format": "uri"
+                "pattern": "^https?:\\/\\/\\S+$"
               },
               "skill": {
                 "description": "The skill that teaches an agent to use it.",
                 "type": "string",
-                "minLength": 1,
                 "pattern": "^\\S(.*\\S)?$"
               },
               "command": {
                 "description": "How to start it, when that is not its name.",
                 "type": "string",
-                "minLength": 1,
                 "pattern": "^\\S(.*\\S)?$"
               }
             },

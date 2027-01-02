@@ -1,7 +1,7 @@
 /**
  * The `osdlc-config` command, through `main`, with its output captured.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -62,7 +62,7 @@ test('convert prints the plan and writes only with --write', () => {
   expect(dry.out).toContain('slug: dev')
   expect(dry.out).toContain('notify: how this person is told (workstation)')
   expect(dry.out).toContain('nothing written')
-  expect(run('check', dir).out).toContain('slug')
+  expect(run('check', dir).out).toContain('not there')
 
   const wet = run('convert', dir, '--write')
   expect(wet.code).toBe(0)
@@ -87,4 +87,28 @@ test('check says so when the folder has no project file', () => {
   const { code, out } = run('check', dir)
   expect(code).toBe(0)
   expect(out).toContain('not there, so every default applies')
+})
+
+test('a second folder, or a flag on schema, is a usage error and nothing is written', () => {
+  write('sdlc/sdlc.yaml', 'slug: dev\n')
+  expect(run('convert', dir, join(dir, 'other'), '--write').code).toBe(2)
+  expect(existsSync(join(dir, 'osdlc'))).toBe(false)
+  expect(run('schema', 'project', '--bogus').code).toBe(2)
+  expect(run('check', dir, dir).code).toBe(2)
+})
+
+test('check exits 14 on a portfolio with problems', () => {
+  write('osdlc/project.yaml', 'slug: dev\n')
+  write('osdlc/portfolio.yaml', 'members:\n  - repo: nope\n')
+  const { code, err } = run('check', dir)
+  expect(code).toBe(14)
+  expect(err).toContain('members.0.repo')
+})
+
+test('convert names what blocks it on stderr and exits 1', () => {
+  write('sdlc/sdlc.yaml', 'entities: ../sibling\n')
+  const { code, err } = run('convert', dir, '--write')
+  expect(code).toBe(1)
+  expect(err).toContain('cannot convert: `entities: ../sibling` is not a folder of the project')
+  expect(existsSync(join(dir, 'osdlc'))).toBe(false)
 })

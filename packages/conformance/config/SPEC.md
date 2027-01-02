@@ -67,10 +67,11 @@ what a person decided.
   [`config-layers`](../config-layers/README.md): only `true` and `false` are
   booleans, a duplicate key is an error, and `<<` is an ordinary key.
 - Text that is not YAML is the problem `yaml`.
-- An empty file, or one of comments only, is an empty mapping. Any other
-  document that is not a mapping is `not_mapping`.
-- Every key is optional. An empty file is a valid project, and a valid
-  portfolio with no members.
+- An empty file, one of comments only, and one whose whole document is null
+  (`~` or `null`) are each an empty mapping: YAML reads all three as the same
+  value. Any other document that is not a mapping is `not_mapping`.
+- Every top-level key is optional. An empty file is a valid project, and a
+  valid portfolio with no members.
 
 ### Version
 
@@ -91,10 +92,25 @@ job are each a name. Any other spelling is `invalid_name`.
 A record kind is spelled as its pack spells it, with `_`:
 `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`.
 
+### Text
+
+Text is one line: it is not empty, holds no line break, and has no whitespace
+at either end (`^\S(.*\S)?$`, where `.` matches no line break). A description,
+a tool, a skill, an agent reference and a task name are each text. A reader
+does not trim: text with a space at an end is `invalid`.
+
+A command is the one exception. It may span lines and end in a line break, as
+a YAML block (`- |`) does, and is returned as written. It must hold a
+character that is not whitespace.
+
+An address is `http://` or `https://` followed by characters with no
+whitespace, and must read as a URL.
+
 ### Paths
 
-Every path in a file starts at the project root and stays inside it. It does
-not start at the config file. A path is refused, as `invalid_path`, when it is
+Every path in a file starts at a root and stays inside it: the project root in
+the project file, and the member repository's root for `exclude` in a
+portfolio. It does not start at the config file. A path is refused, as `invalid_path`, when it is
 empty, starts with `/` or `~`, names a drive (`C:`), holds a `..` segment, a
 backslash or a NUL character. A name that only contains dots, such as
 `a..b` or `..hidden`, is fine. Commands run with the project root as their
@@ -103,8 +119,15 @@ working folder.
 ### Repositories
 
 A repository is written `host/owner/name`: a host that is a domain name in
-lowercase, then two or more segments. It has no scheme, no port, no `.git`
-ending and no trailing slash. `github.com/osdlc/osdlc` and
+lowercase, then two or more segments. A segment is letters, digits, `.`, `_`
+and `-`, and is not `.` or `..`. It has no scheme, no port, no `.git` ending
+and no trailing slash:
+
+```text
+^(?!.*\.git$)[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+(/(?!\.{1,2}(/|$))[A-Za-z0-9._-]+){2,}$
+```
+
+`github.com/osdlc/osdlc`, `github.com/osdlc/.github` and
 `gitlab.com/group/sub/name` are repositories. Anything else is `invalid_repo`.
 
 ### Unknown keys
@@ -129,9 +152,14 @@ reports are that form's. A value of a type no form takes is `invalid`.
 
 ### Problems
 
-A reader reports every fault it finds, each with a kind, the dotted path of
-the key and a sentence for a person. The kinds are fixed, so every reader
-names the same fault the same way. The message is not fixed.
+A reader reports every fault it finds, each with a kind, a path and a sentence
+for a person. The kinds and paths are fixed, so every reader names the same
+fault the same way. The message is not fixed.
+
+A path is the keys from the top of the file joined by `.`, with an entry of a
+list as its index from 0: `workflows.setup.1.run`, `members.0.repo`. A fault
+in a key's name is at that key. A fault of the document as a whole is at
+`(root)`.
 
 | Kind                  | Fault                                                                 |
 | --------------------- | --------------------------------------------------------------------- |
@@ -151,10 +179,18 @@ names the same fault the same way. The message is not fixed.
 | `portfolio_not_found` | A portfolio names another that cannot be found                        |
 | `local_not_allowed`   | The personal file sets a key that only the project file may set       |
 
-The checks run in this order, and a later group runs only when the earlier
-ones found nothing: the document (`yaml`, `not_mapping`); then `version`,
-each section and the unknown keys; then the checks between entries
-(`unknown_workflow`, then `workflow_cycle`; `duplicate_member`).
+The checks run in groups, and a later group runs only when the earlier ones
+found nothing:
+
+1. The document: `yaml`, `not_mapping`.
+2. The contents, reported in this order: `version`; then each section in the
+   order of this document (`slug`, `description`, `links`, `data`,
+   `workflows`, `profiles`, `tools`, then a host's own sections); then, for a
+   host that refuses them, the unknown top-level keys in file order. The
+   order of the problems inside one section is not fixed.
+3. The checks between entries: every `unknown_workflow`, and only when there
+   is none, the first `workflow_cycle`; every `duplicate_member`, each at the
+   later entry.
 
 ## The project file
 
@@ -237,8 +273,11 @@ A workflow is written in one of two forms:
   named as the runner spells it, so the command is written once.
 
 A `run` step that names a workflow the file does not have is
-`unknown_workflow`. Workflows that run each other in a loop, a workflow that
-runs itself included, are `workflow_cycle`.
+`unknown_workflow`, at the step's `run` key. Workflows that run each other in
+a loop, a workflow that runs itself included, are `workflow_cycle`. A reader
+looks for a loop depth first, from each workflow in file order and through
+`run` steps in step order. It reports the first loop it finds, at the workflow
+of that loop it reached first.
 
 What a workflow runs is its plan: its commands in order, with each `run` step
 replaced by the plan of the workflow it names, and a `task` workflow as one
@@ -285,7 +324,7 @@ may be absent.
 
 | Key       | Value                                           |
 | --------- | ----------------------------------------------- |
-| `use`     | The tool, or a list in order of preference. Required |
+| `use`     | The tool, or a list in order of preference. Required in a mapping |
 | `docs`    | An `http` or `https` address of its documentation |
 | `skill`   | The skill that teaches an agent to use it       |
 | `command` | How to start it, when that is not its name      |
@@ -314,12 +353,20 @@ which then checks it beside the spec's own sections.
 `osdlc/.local/project.yaml` is one person's settings for one project. It is
 not committed. A reader merges it over the project file before it checks the
 result: where both hold a mapping the two merge key by key, and any other
-value in the personal file replaces the project's.
+value in the personal file replaces the project's. A list is replaced whole,
+under every key.
 
-The personal file may set `workflows`, `profiles`, `tools`, a tool's section
-that allows it, and `x-` keys. It cannot change what the project is: `slug`,
-`description`, `links` or `data` in it is `local_not_allowed`. It carries its
-own `version`.
+The personal file may set `workflows`, `profiles`, `tools` and `x-` keys. It
+cannot change what the project is: `slug`, `description`, `links` or `data` in
+it is `local_not_allowed`. A tool says whether its own section may be set
+there, and a section that may not is `local_not_allowed` too. A key that no
+section the reader knows owns is treated as it is in the project file:
+reported, or refused by a host that refuses unknown keys.
+
+It carries its own `version`, checked like the project file's. The project's
+version is the project file's. A reader reports the personal file's own
+problems (`version`, `local_not_allowed`) first, and checks the merged result
+only when there are none.
 
 ## The portfolio file
 

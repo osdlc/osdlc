@@ -4,7 +4,7 @@
   "referenceVersion": "0.1.0",
   "sections": {
     "project": {
-      "description": "Check the text of osdlc/project.yaml. `input.text` is the file. `input.reject`, when true, refuses a top-level key that no section owns, as a host that mounts every section does; otherwise such a key is listed in `unknownKeys`. `expect.project` is the project in one shape, with every default filled. `error.kind` is the kind of the first problem; each failing case holds one fault.",
+      "description": "Check the text of osdlc/project.yaml. `input.text` is the file. `input.reject`, when true, refuses a top-level key that no section owns, as a host that mounts every section does; otherwise such a key is listed in `unknownKeys`. `expect.project` is the project in one shape, with every default filled. `error.kind` is the kind of the first problem; each failing case holds one fault. The `problems` section pins every problem and its path.",
       "cases": [
         {
           "name": "an empty file is a valid project with every default",
@@ -922,6 +922,116 @@
           "error": {
             "kind": "invalid"
           }
+        },
+        {
+          "name": "a null document is an empty file",
+          "input": {
+            "text": "~\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a command written as a block, which ends in a line break",
+          "input": {
+            "text": "workflows:\n  setup:\n    - |\n      echo one\n      echo two\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {
+                "setup": {
+                  "steps": [
+                    {
+                      "command": "echo one\necho two\n"
+                    }
+                  ]
+                }
+              },
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a command of spaces only",
+          "input": {
+            "text": "workflows:\n  setup:\n    - '   '\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a description of two lines",
+          "input": {
+            "text": "description: \"a\\nb\"\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a description with a space at the end",
+          "input": {
+            "text": "description: 'a '\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a link with a space at the end",
+          "input": {
+            "text": "links:\n  docs: 'https://a.example '\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
+        },
+        {
+          "name": "a profile name with a capital letter",
+          "input": {
+            "text": "profiles:\n  Default: [claude/standard]\n"
+          },
+          "error": {
+            "kind": "invalid_name"
+          }
+        },
+        {
+          "name": "a tool map whose use is a number",
+          "input": {
+            "text": "tools:\n  code-graph:\n    use: 5\n"
+          },
+          "error": {
+            "kind": "invalid"
+          }
         }
       ]
     },
@@ -1189,6 +1299,73 @@
           },
           "error": {
             "kind": "invalid_name"
+          }
+        },
+        {
+          "name": "a null document is a portfolio with no members",
+          "input": {
+            "text": "~\n"
+          },
+          "expect": {
+            "portfolio": {
+              "version": 1,
+              "slug": null,
+              "members": []
+            }
+          }
+        },
+        {
+          "name": "the same portfolio listed twice",
+          "input": {
+            "text": "members:\n  - portfolio: github.com/osdlc/foundation\n  - portfolio: github.com/osdlc/foundation\n"
+          },
+          "error": {
+            "kind": "duplicate_member"
+          }
+        },
+        {
+          "name": "a portfolio member that is not a repository",
+          "input": {
+            "text": "members:\n  - portfolio: foundation\n"
+          },
+          "error": {
+            "kind": "invalid_repo"
+          }
+        },
+        {
+          "name": "a repository with a host and one segment",
+          "input": {
+            "text": "members:\n  - repo: github.com/osdlc\n"
+          },
+          "error": {
+            "kind": "invalid_repo"
+          }
+        },
+        {
+          "name": "an organisation's .github repository",
+          "input": {
+            "text": "members:\n  - repo: github.com/osdlc/.github\n"
+          },
+          "expect": {
+            "portfolio": {
+              "version": 1,
+              "slug": null,
+              "members": [
+                {
+                  "repo": "github.com/osdlc/.github",
+                  "exclude": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "an excluded folder with a NUL character",
+          "input": {
+            "text": "members:\n  - repo: github.com/osdlc/osdlc\n    exclude: [\"a\\0b\"]\n"
+          },
+          "error": {
+            "kind": "invalid_path"
           }
         }
       ]
@@ -1479,6 +1656,15 @@
           "expect": {
             "ok": true
           }
+        },
+        {
+          "name": "a NUL character",
+          "input": {
+            "path": "a\u0000b"
+          },
+          "expect": {
+            "ok": false
+          }
         }
       ]
     },
@@ -1592,6 +1778,42 @@
           "expect": {
             "ok": false
           }
+        },
+        {
+          "name": "a name that starts with a dot",
+          "input": {
+            "repo": "github.com/osdlc/.github"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "name": "a segment that is one dot",
+          "input": {
+            "repo": "github.com/./name"
+          },
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "name": "a segment that is two dots",
+          "input": {
+            "repo": "github.com/osdlc/.."
+          },
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "name": "a host and one segment",
+          "input": {
+            "repo": "github.com/osdlc"
+          },
+          "expect": {
+            "ok": false
+          }
         }
       ]
     },
@@ -1668,6 +1890,641 @@
           },
           "expect": {
             "slug": null
+          }
+        }
+      ]
+    },
+    "problems": {
+      "description": "Every problem of a file, in the order the spec gives. `input.file` is `project` or `portfolio`, `input.text` is the file, and `input.reject` is as in `project`. `expect.problems` lists the kind and the path of each problem, and is empty for a valid file. A path is the keys from the top of the file joined by `.`, with a list entry as its index from 0, and `(root)` for the document itself. The spec fixes the order between `version`, the sections and the unknown top-level keys, and not the order inside one section, so a case holds at most one fault in each section.",
+      "cases": [
+        {
+          "name": "a valid file has none",
+          "input": {
+            "file": "project",
+            "text": "slug: dev\n"
+          },
+          "expect": {
+            "problems": []
+          }
+        },
+        {
+          "name": "text that is not YAML is at the root",
+          "input": {
+            "file": "project",
+            "text": "a: [unclosed\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "yaml",
+                "path": "(root)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a list is at the root",
+          "input": {
+            "file": "project",
+            "text": "- a\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "not_mapping",
+                "path": "(root)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "an unknown key is at the key",
+          "input": {
+            "file": "project",
+            "text": "data:\n  corpus:\n    paht: x\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_key",
+                "path": "data.corpus.paht"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a name is at the entry it names",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  Bad_Name: []\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "workflows.Bad_Name"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a step is at its index",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  setup:\n    - echo one\n    - 5\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "workflows.setup.1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a run step that names no workflow is at its run key",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  setup:\n    - echo one\n    - run: missing\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_workflow",
+                "path": "workflows.setup.1.run"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a loop is at the workflow of it that a search from the top reaches first",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  x:\n    - run: a\n  b:\n    - run: a\n  a:\n    - run: b\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "workflow_cycle",
+                "path": "workflows.a"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tool map with no use is at use",
+          "input": {
+            "file": "project",
+            "text": "tools:\n  code-graph:\n    skill: dossier\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "tools.code-graph.use"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tool map whose use is a number is at use",
+          "input": {
+            "file": "project",
+            "text": "tools:\n  code-graph:\n    use: 5\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "tools.code-graph.use"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tool that is a number is at the tool",
+          "input": {
+            "file": "project",
+            "text": "tools:\n  code-graph: 5\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "tools.code-graph"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tool list with an entry that is not text is at the entry",
+          "input": {
+            "file": "project",
+            "text": "tools:\n  code-search: [dossier, 5]\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid",
+                "path": "tools.code-search.1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "every fault is reported: version first, then sections in the order slug, description, links, data, workflows, profiles, tools",
+          "input": {
+            "file": "project",
+            "text": "tools:\n  a_b: x\nslug: Bad\nversion: 9\ndata:\n  corpus:\n    path: /abs\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unsupported_version",
+                "path": "version"
+              },
+              {
+                "kind": "invalid_name",
+                "path": "slug"
+              },
+              {
+                "kind": "invalid_path",
+                "path": "data.corpus.path"
+              },
+              {
+                "kind": "invalid_name",
+                "path": "tools.a_b"
+              }
+            ]
+          }
+        },
+        {
+          "name": "checks between workflows wait until the sections pass",
+          "input": {
+            "file": "project",
+            "text": "slug: Bad\nworkflows:\n  setup:\n    - run: missing\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "slug"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a missing workflow is reported before a loop",
+          "input": {
+            "file": "project",
+            "text": "workflows:\n  a:\n    - run: a\n  b:\n    - run: missing\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unknown_workflow",
+                "path": "workflows.b.0.run"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a host that refuses unknown keys names each, after the sections",
+          "input": {
+            "file": "project",
+            "text": "zeta: 1\nslug: Bad\nalpha: 2\n",
+            "reject": true
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "invalid_name",
+                "path": "slug"
+              },
+              {
+                "kind": "unknown_key",
+                "path": "zeta"
+              },
+              {
+                "kind": "unknown_key",
+                "path": "alpha"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a portfolio: version first, then the keys",
+          "input": {
+            "file": "portfolio",
+            "text": "version: 9\nmembers:\n  - repo: nope\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "unsupported_version",
+                "path": "version"
+              },
+              {
+                "kind": "invalid_repo",
+                "path": "members.0.repo"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a duplicate member is at the second entry",
+          "input": {
+            "file": "portfolio",
+            "text": "members:\n  - repo: github.com/a/b\n  - repo: github.com/a/c\n  - repo: github.com/a/b\n"
+          },
+          "expect": {
+            "problems": [
+              {
+                "kind": "duplicate_member",
+                "path": "members.2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "personal": {
+      "description": "A project file with one person's file merged over it. `input.project` and `input.personal` are the two files, each a mapping, and `input.reject` is as in `project`. `expect` is as in `project`, for the merged result. `error.kind` is the kind of the first problem.",
+      "cases": [
+        {
+          "name": "mappings merge key by key",
+          "input": {
+            "project": "tools:\n  code-search: [dossier, ripgrep]\n  code-graph: dossier\n",
+            "personal": "tools:\n  code-search: ripgrep\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {
+                "code-search": {
+                  "use": [
+                    "ripgrep"
+                  ],
+                  "docs": null,
+                  "skill": null,
+                  "command": null
+                },
+                "code-graph": {
+                  "use": [
+                    "dossier"
+                  ],
+                  "docs": null,
+                  "skill": null,
+                  "command": null
+                }
+              }
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a list is replaced whole",
+          "input": {
+            "project": "workflows:\n  setup:\n    - echo one\n    - echo two\nprofiles:\n  default: [claude/standard, claude/sonnet]\n",
+            "personal": "workflows:\n  setup:\n    - echo mine\nprofiles:\n  default: [claude/sonnet]\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {
+                "setup": {
+                  "steps": [
+                    {
+                      "command": "echo mine"
+                    }
+                  ]
+                }
+              },
+              "profiles": {
+                "default": [
+                  "claude/sonnet"
+                ]
+              },
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a mapping replaces a value that is not one",
+          "input": {
+            "project": "tools:\n  code-graph: dossier\n",
+            "personal": "tools:\n  code-graph:\n    use: dossier\n    skill: dossier\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {
+                "code-graph": {
+                  "use": [
+                    "dossier"
+                  ],
+                  "docs": null,
+                  "skill": "dossier",
+                  "command": null
+                }
+              }
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a workflow can be added",
+          "input": {
+            "project": "workflows:\n  setup:\n    - echo one\n",
+            "personal": "workflows:\n  mine:\n    - run: setup\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": null,
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {
+                "setup": {
+                  "steps": [
+                    {
+                      "command": "echo one"
+                    }
+                  ]
+                },
+                "mine": {
+                  "steps": [
+                    {
+                      "run": "setup"
+                    }
+                  ]
+                }
+              },
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "an empty personal file changes nothing",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": ""
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": "dev",
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "an x- key is never read",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "x-note: mine\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": "dev",
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "the personal file cannot set the slug",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "slug: mine\n"
+          },
+          "error": {
+            "kind": "local_not_allowed"
+          }
+        },
+        {
+          "name": "the personal file cannot set data",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "data:\n  corpus:\n    path: elsewhere\n"
+          },
+          "error": {
+            "kind": "local_not_allowed"
+          }
+        },
+        {
+          "name": "the personal file cannot set links",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "links:\n  docs: https://a.example\n"
+          },
+          "error": {
+            "kind": "local_not_allowed"
+          }
+        },
+        {
+          "name": "the personal file cannot set the description",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "description: mine\n"
+          },
+          "error": {
+            "kind": "local_not_allowed"
+          }
+        },
+        {
+          "name": "the personal file carries its own version",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "version: 9\n"
+          },
+          "error": {
+            "kind": "unsupported_version"
+          }
+        },
+        {
+          "name": "the version of the personal file does not change the project's",
+          "input": {
+            "project": "version: 1\nslug: dev\n",
+            "personal": "version: 1\ntools:\n  agent: claude\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": "dev",
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {
+                "agent": {
+                  "use": [
+                    "claude"
+                  ],
+                  "docs": null,
+                  "skill": null,
+                  "command": null
+                }
+              }
+            },
+            "unknownKeys": []
+          }
+        },
+        {
+          "name": "a key no section owns is listed, as in the project file",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "pr-update:\n  a: 1\n"
+          },
+          "expect": {
+            "project": {
+              "version": 1,
+              "slug": "dev",
+              "description": null,
+              "links": {},
+              "data": {
+                "corpus": {
+                  "path": "osdlc/corpus",
+                  "elsewhere": {}
+                }
+              },
+              "workflows": {},
+              "profiles": {},
+              "tools": {}
+            },
+            "unknownKeys": [
+              "pr-update"
+            ]
+          }
+        },
+        {
+          "name": "a host that mounts every section refuses that key",
+          "input": {
+            "project": "slug: dev\n",
+            "personal": "pr-update:\n  a: 1\n",
+            "reject": true
+          },
+          "error": {
+            "kind": "unknown_key"
+          }
+        },
+        {
+          "name": "the merged result is checked",
+          "input": {
+            "project": "workflows:\n  setup:\n    - echo one\n",
+            "personal": "workflows:\n  setup:\n    - run: missing\n"
+          },
+          "error": {
+            "kind": "unknown_workflow"
           }
         }
       ]

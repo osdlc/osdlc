@@ -7,7 +7,8 @@ First release. The reader of the osdlc config, version 1 of
 
 - `loadProject` finds and checks `osdlc/project.yaml`, merges one person's
   `osdlc/.local/project.yaml` over it, and gives the project in one shape:
-  identity, `data.corpus`, workflows, profiles and tools. `findProjectRoot`
+  identity, `data.corpus`, workflows, profiles and tools.
+  `checkProjectWithPersonal` does the merge and the check for two parsed files. `findProjectRoot`
   finds the project a folder belongs to.
 - `workflowPlan` gives what a workflow runs, with `run` steps followed, and
   `toolFor` gives the tool a project uses for a job. `STANDARD_JOBS` and

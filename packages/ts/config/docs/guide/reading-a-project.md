@@ -23,7 +23,7 @@ try {
   if (e instanceof ConfigProblemsError) {
     console.error(e.message) // every problem, one per line
     process.exitCode = e.exitCode // 14
-  }
+  } else throw e
 }
 ```
 

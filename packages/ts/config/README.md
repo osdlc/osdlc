@@ -116,17 +116,21 @@ path)` turns one into a path on disk.
 ## One person's settings
 
 `osdlc/.local/project.yaml` is not committed. `loadProject` merges it over the
-project file before checking. It may set `workflows`, `profiles`, `tools` and
-`x-` keys, so a person can prefer another search tool. It cannot change what
-the project is: `slug`, `description`, `links` or `data` in it is refused.
+project file before checking: mappings merge key by key, and a list is
+replaced whole. It may set `workflows`, `profiles`, `tools` and `x-` keys, so a
+person can prefer another search tool. It cannot change what the project is:
+`slug`, `description`, `links` or `data` in it is refused, and so is a mounted
+section that does not list the `local` layer.
+`checkProjectWithPersonal(project, personal)` is the same merge and check for
+two parsed files.
 
 `OSDLC_PROJECT_FILE` names another project file to read in place of the pair.
 Pass `env: {}` to ignore it, as a test does.
 
 ## Problems
 
-A file that does not follow the spec makes `loadProject` and `loadPortfolio`
-throw `ConfigProblemsError`. It carries every problem found, each with a
+A file that does not follow the spec, or cannot be read, makes `loadProject`
+and `loadPortfolio` throw `ConfigProblemsError`. It carries every problem found, each with a
 `kind`, the dotted `path` of the key and a `message`, and `exitCode` 14.
 
 <!-- snippet: problems -->
@@ -239,7 +243,9 @@ converted once. `osdlc-config convert` prints what it would do, and with
 - adds `osdlc/.local/` and `osdlc/.cache/` to `.gitignore`;
 - lists every other setting with the tool or place that owns it now.
 
-It leaves the old file where it is, since those other settings still have to
+It refuses, and writes nothing, when the records folder is outside the
+repository or holds the old file, and when a target exists already. It leaves
+the old file where it is, since those other settings still have to
 move to their owners by hand. `convertLegacy`, `planConversion` and
 `applyConversion` are the same steps as functions. The
 [guide](docs/guide/converting.md) walks through one.

@@ -14,8 +14,9 @@ both files, version 1.
 
 `suite.json` holds the cases. Each section's `description` says what a case
 takes and gives. A case that fails carries the kind of its first problem and
-holds one fault, so the order in which a reader finds faults does not matter.
-Message text is not compared, because the spec does not fix it.
+holds one fault. The `problems` section is where the path of each problem and
+the order of several are pinned. Message text is not compared, because the
+spec does not fix it.
 
 | Section             | Covers                                                           |
 | ------------------- | ---------------------------------------------------------------- |
@@ -23,6 +24,8 @@ Message text is not compared, because the spec does not fix it.
 | `workflow_plan`     | What a workflow runs, with `run` steps followed                  |
 | `portfolio`         | The text of a portfolio file                                     |
 | `portfolio_resolve` | The repositories of a portfolio and of the portfolios it lists   |
+| `problems`          | Every problem of a file, with its path, in the spec's order      |
+| `personal`          | A project file with one person's file merged over it             |
 | `project_path`      | Whether a string is a path that stays inside the project         |
 | `repository`        | Whether a string names a repository                              |
 | `slug_from_folder`  | The slug of a project whose file sets none                       |
@@ -36,6 +39,5 @@ pnpm --filter @osdlc/config conformance:write
 to write its `expect` or `error`. Never write those by hand.
 
 Reading the files from disk is left out of the suite: finding the project
-root, and merging the personal file `osdlc/.local/project.yaml` over the
-project file. `@osdlc/config`'s own tests cover them, and SPEC.md states the
-rules.
+root and the two files. `@osdlc/config`'s own tests cover it, and SPEC.md
+states the rules. The `personal` section takes the two files as text.

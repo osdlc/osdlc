@@ -44,6 +44,7 @@ export {
   EXTENSION_PREFIX,
   SPEC_VERSION,
   checkProject,
+  checkProjectWithPersonal,
   checkVersion,
   parseConfigText,
   parseProject,

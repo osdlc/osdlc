@@ -11,6 +11,19 @@ import type { ConfigProblem, ProblemKind } from './problems.ts'
 type Issue = z.core.$ZodIssue
 
 /**
+ * Whether a form's issues say the value is not of that form's type: the value
+ * itself has the wrong type, or the form is itself several forms and the value
+ * has the type of none.
+ */
+function wrongType(option: readonly Issue[]): boolean {
+  return option.some(
+    (i) =>
+      i.path.length === 0 &&
+      (i.code === 'invalid_type' || (i.code === 'invalid_union' && i.errors.every(wrongType))),
+  )
+}
+
+/**
  * The problems of `issues`, with each path under `prefix`.
  *
  * - A key a mapping does not define is `unknown_key`, at the key.
@@ -36,9 +49,7 @@ export function problemsOf(prefix: readonly string[], issues: readonly Issue[]):
         })
       }
     } else if (issue.code === 'invalid_union') {
-      const form = issue.errors.find(
-        (option) => !option.some((i) => i.code === 'invalid_type' && i.path.length === 0),
-      )
+      const form = issue.errors.find((option) => !wrongType(option))
       if (form === undefined) {
         out.push({ kind: 'invalid', path: where, message: 'not a form this value can take' })
       } else out.push(...problemsOf(at, form))

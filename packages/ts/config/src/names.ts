@@ -16,13 +16,22 @@ export const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 export const RECORD_KIND = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
 
 /**
+ * Whether `value` is a mapping: an object that is not a list and not `null`.
+ */
+export function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
  * A repository: `host/owner/name`, with more owner segments where the host
- * has groups. The host is a domain name in lowercase, so it holds a dot. No
- * scheme, no `.git` and no trailing slash.
+ * has groups. The host is a domain name in lowercase, so it holds a dot. A
+ * segment is letters, digits, `.`, `_` and `-`, and is not `.` or `..`, so an
+ * organisation's `.github` repository is one. No scheme, no `.git` ending and
+ * no trailing slash.
  * @experimental
  */
 export const REPOSITORY =
-  /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+(\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$/
+  /^(?!.*\.git$)[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+(\/(?!\.{1,2}(\/|$))[A-Za-z0-9._-]+){2,}$/
 
 /**
  * A pattern, for a JSON Schema, that a project path matches and any other
@@ -51,10 +60,9 @@ export function projectPathProblem(path: string): string | null {
 }
 
 /**
- * Whether `repo` is written `host/owner/name` ({@link REPOSITORY}) and does
- * not end in `.git`.
+ * Whether `repo` is written `host/owner/name` ({@link REPOSITORY}).
  * @experimental
  */
 export function isRepository(repo: string): boolean {
-  return REPOSITORY.test(repo) && !repo.endsWith('.git')
+  return REPOSITORY.test(repo)
 }

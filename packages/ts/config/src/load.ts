@@ -5,27 +5,19 @@
  */
 
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 
 import {
-  deepMergeConfig,
+  ConfigInvalidError,
   readParsedFile,
   resolveConfigFile,
   type ConfigFileSpec,
-  type ConfigSection,
 } from '@osdlc/config-layers'
 
-import { NAME } from './names.ts'
+import { NAME, isMapping } from './names.ts'
 import { checkPortfolio, type Portfolio } from './portfolio.ts'
 import { ConfigProblemsError, type ConfigProblem } from './problems.ts'
-import {
-  EXTENSION_PREFIX,
-  checkProject,
-  checkVersion,
-  type CheckProjectOptions,
-  type Project,
-} from './project.ts'
-import { PROJECT_SECTIONS } from './sections.ts'
+import { checkProjectWithPersonal, type CheckProjectOptions, type Project } from './project.ts'
 
 /**
  * The folder, under a project root, that holds the osdlc files.
@@ -149,21 +141,25 @@ export interface LoadedProject {
 
 type Layer = { path: string; data: Record<string, unknown> | null; problems: ConfigProblem[] }
 
-function readLayer(path: string): Layer {
+/** `path` as a person reads it: from `root` when it is inside, else whole. */
+function shown(root: string, path: string): string {
+  const rel = relative(root, path)
+  return rel === '' || rel.startsWith(`..${sep}`) || rel === '..' ? path : rel.split(sep).join('/')
+}
+
+function readLayer(root: string, path: string): Layer {
   const read = readParsedFile(path)
   const fail = (kind: ConfigProblem['kind'], message: string): Layer => ({
     path,
     data: null,
-    problems: [{ kind, path: '(root)', message: `${basename(path)}: ${message}` }],
+    problems: [{ kind, path: '(root)', message: `${shown(root, path)}: ${message}` }],
   })
   if (read.kind === 'absent') return { path, data: null, problems: [] }
   if (read.kind === 'unreadable') return fail('unreadable', read.message)
   if (read.kind === 'unparsable') return fail('yaml', read.message)
   const value = read.value ?? {}
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    return fail('not_mapping', 'the file must be a mapping of keys')
-  }
-  return { path, data: value as Record<string, unknown>, problems: [] }
+  if (!isMapping(value)) return fail('not_mapping', 'the file must be a mapping of keys')
+  return { path, data: value, problems: [] }
 }
 
 /**
@@ -171,49 +167,40 @@ function readLayer(path: string): Layer {
  * file `osdlc/.local/project.yaml` merged over it, checked against the spec.
  * Neither file present is a valid project with every default.
  *
- * The personal file may set only the keys a person may change for
- * themselves: `workflows`, `profiles`, `tools`, a mounted section that allows
- * the `local` layer, and `x-` keys. Anything else in it is a
- * `local_not_allowed` problem, so it cannot change what the project is.
+ * The personal file cannot change what the project is: `slug`,
+ * `description`, `links`, `data`, or a mounted section that does not allow
+ * the `local` layer, is a `local_not_allowed` problem in it. A key no section
+ * here owns is treated as it is in the project file: listed in `unknownKeys`,
+ * or refused under `unknownTopLevel: 'reject'`.
  *
- * Throws {@link ConfigProblemsError} when a file has problems.
+ * Throws {@link ConfigProblemsError} when a file has problems, and when
+ * `OSDLC_PROJECT_FILE` names a file that is not there.
  * @experimental
  */
 export function loadProject(projectRoot: string, opts: LoadProjectOptions = {}): LoadedProject {
   const root = resolve(projectRoot)
-  const files = resolveConfigFile(root, {
-    ...FILE,
-    ...(opts.env === undefined ? {} : { env: opts.env }),
-    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
-  })
-  const project = readLayer(files.project)
-  const local = readLayer(files.local)
-  const problems = [...project.problems, ...local.problems]
-
-  if (local.data !== null) {
-    const version = checkVersion(local.data)
-    if (typeof version !== 'number') {
-      problems.push({ ...version, message: `${basename(files.local)}: ${version.message}` })
-    }
-    const sections: readonly ConfigSection[] = [...PROJECT_SECTIONS, ...(opts.sections ?? [])]
-    const allowed = new Set(
-      sections.filter((s) => s.meta.layers.includes('local')).map((s) => s.key),
-    )
-    for (const key of Object.keys(local.data)) {
-      if (key === 'version' || key.startsWith(EXTENSION_PREFIX) || allowed.has(key)) continue
-      problems.push({
-        kind: 'local_not_allowed',
-        path: key,
-        message: `${LOCAL_PROJECT_FILE} cannot set this key; set it in ${PROJECT_FILE}`,
-      })
-    }
+  let files: { project: string; local: string }
+  try {
+    files = resolveConfigFile(root, {
+      ...FILE,
+      ...(opts.env === undefined ? {} : { env: opts.env }),
+      ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+    })
+  } catch (e) {
+    if (!(e instanceof ConfigInvalidError)) throw e
+    throw new ConfigProblemsError([], [{ kind: 'unreadable', path: '(root)', message: e.message }])
   }
-  const used = [files.project, ...(local.data === null ? [] : [files.local])]
+  const project = readLayer(root, files.project)
+  const local = readLayer(root, files.local)
+  const problems = [...project.problems, ...local.problems]
+  const localUsed = local.data !== null || local.problems.length > 0
+  const used = [files.project, ...(localUsed ? [files.local] : [])]
   if (problems.length > 0) throw new ConfigProblemsError(used, problems)
 
-  const { version: _local, ...overlay } = local.data ?? {}
-  const merged = deepMergeConfig(project.data ?? {}, overlay)
-  const checked = checkProject(merged, opts)
+  const checked = checkProjectWithPersonal(project.data ?? {}, local.data, {
+    ...opts,
+    names: { project: shown(root, files.project), personal: shown(root, files.local) },
+  })
   if (!checked.ok) throw new ConfigProblemsError(used, checked.problems)
   const value = checked.value
   const slug = value.project.slug ?? slugFromFolder(basename(root))
@@ -233,7 +220,7 @@ export function loadProject(projectRoot: string, opts: LoadProjectOptions = {}):
  * @experimental
  */
 export function loadPortfolio(root: string): Portfolio | null {
-  const layer = readLayer(join(resolve(root), PORTFOLIO_FILE))
+  const layer = readLayer(resolve(root), join(resolve(root), PORTFOLIO_FILE))
   if (layer.problems.length > 0) throw new ConfigProblemsError([layer.path], layer.problems)
   if (layer.data === null) return null
   const checked = checkPortfolio(layer.data)

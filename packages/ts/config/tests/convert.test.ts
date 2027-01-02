@@ -161,3 +161,78 @@ test('records already in place are not moved', () => {
   expect(plan.blockers).toEqual([])
   expect(plan.move).toBeNull()
 })
+
+test('what is dropped from tracker, code_host and a workflow that is not steps is listed', () => {
+  const { notCarried, project } = convertLegacy({
+    tracker: { kind: 'github', repo: 'o/r' },
+    code_host: { override: 'forgejo', url: 'https://f.example' },
+    workflows: { check: 'bun test', lint: null, deep: { steps: 'oops' } },
+  })
+  expect(project['tools']).toEqual({ tracker: 'github', 'code-host': 'forgejo' })
+  expect(project['workflows']).toBeUndefined()
+  expect(notCarried.map((n) => n.key)).toEqual([
+    'tracker.repo',
+    'code_host.url',
+    'workflows.check',
+    'workflows.lint',
+    'workflows.deep',
+  ])
+})
+
+test('a command written as a block converts as it is', () => {
+  const converted = convertLegacy({ workflows: { setup: ['echo one\necho two\n'] } })
+  expect(converted.problems).toEqual([])
+  expect(parseProject(converted.text).ok).toBe(true)
+})
+
+test('a records folder outside the project, or one that holds the old file, blocks the plan', () => {
+  mkdirSync(join(dir, 'repo/sdlc'), { recursive: true })
+  mkdirSync(join(dir, 'sibling'), { recursive: true })
+  const root = join(dir, 'repo')
+  const plan = (entities: string) => {
+    writeFileSync(join(root, 'sdlc/sdlc.yaml'), `entities: ${JSON.stringify(entities)}\n`)
+    return planConversion(root)
+  }
+  for (const entities of ['../sibling', '/tmp', 'sdlc', '.', 'sdlc/..']) {
+    const made = plan(entities)
+    expect([entities, made.blockers.length, made.move]).toEqual([entities, 1, null])
+    expect(() => applyConversion(made)).toThrow('cannot be applied')
+  }
+  expect(existsSync(join(dir, 'sibling'))).toBe(true)
+  expect(existsSync(join(root, 'osdlc'))).toBe(false)
+})
+
+test('each thing that blocks a plan is named', () => {
+  write('sdlc/sdlc.yaml', 'a: [unclosed\n')
+  expect(planConversion(dir).blockers[0]).toContain('sdlc.yaml: ')
+  write('sdlc/sdlc.yaml', '- a\n')
+  expect(planConversion(dir).blockers).toEqual([`${join(dir, 'sdlc/sdlc.yaml')} is not a mapping`])
+  write('sdlc/sdlc.yaml', 'slug: Bad_Slug\n')
+  expect(planConversion(dir).blockers[0]).toContain('would not follow the spec: slug')
+  write('sdlc/sdlc.yaml', 'slug: dev\n')
+  write('sdlc/entities/a.md', 'x\n')
+  write('osdlc/corpus/b.md', 'x\n')
+  expect(planConversion(dir).blockers).toEqual([`${join(dir, 'osdlc/corpus')} exists already`])
+})
+
+test('the corpusPath option moves the records there and writes it in the file', () => {
+  write('sdlc/sdlc.yaml', 'slug: dev\n')
+  write('sdlc/entities/a.md', 'x\n')
+  const plan = planConversion(dir, { corpusPath: 'osdlc/model' })
+  expect(plan.move?.to).toBe(join(dir, 'osdlc/model'))
+  applyConversion(plan)
+  expect(loadProject(dir, { env: {} }).corpusPath).toBe(join(dir, 'osdlc/model'))
+  expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('osdlc/.local/\nosdlc/.cache/\n')
+})
+
+test('a move that fails leaves the repository as it was, so the plan can run again', () => {
+  write('sdlc/sdlc.yaml', 'slug: dev\n')
+  write('sdlc/entities/a.md', 'x\n')
+  const plan = planConversion(dir)
+  rmSync(join(dir, 'sdlc/entities'), { recursive: true })
+  expect(() => applyConversion(plan)).toThrow()
+  expect(existsSync(join(dir, 'osdlc/project.yaml'))).toBe(false)
+  write('sdlc/entities/a.md', 'x\n')
+  applyConversion(planConversion(dir))
+  expect(existsSync(join(dir, 'osdlc/corpus/a.md'))).toBe(true)
+})

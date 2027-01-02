@@ -11,10 +11,11 @@ import {
   NAME,
   PROJECT_PATH_PATTERN,
   REPOSITORY,
+  isMapping,
   isRepository,
   projectPathProblem,
 } from './names.ts'
-import { checkVersion, parseConfigText } from './project.ts'
+import { EXTENSION_PREFIX, checkVersion, parseConfigText } from './project.ts'
 import { problemsOf } from './issues.ts'
 import type { Checked, ConfigProblem } from './problems.ts'
 
@@ -108,10 +109,6 @@ export interface Portfolio {
   members: PortfolioMember[]
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * Check a parsed portfolio file. An empty file is a portfolio with no members.
  * @experimental
@@ -130,7 +127,7 @@ export function checkPortfolio(doc: unknown): Checked<Portfolio> {
   const version = checkVersion(raw)
   if (typeof version !== 'number') problems.push(version)
   const body = Object.fromEntries(
-    Object.entries(raw).filter(([key]) => key !== 'version' && !key.startsWith('x-')),
+    Object.entries(raw).filter(([key]) => key !== 'version' && !key.startsWith(EXTENSION_PREFIX)),
   )
   const result = PortfolioSchema.safeParse(body)
   if (!result.success) problems.push(...problemsOf([], result.error.issues))

@@ -30,8 +30,16 @@ export function main(
 ): number {
   const [command, ...rest] = argv
   const flags = rest.filter((a) => a.startsWith('--'))
-  const [first] = rest.filter((a) => !a.startsWith('--'))
-  if (command === 'schema' && (first === 'project' || first === 'portfolio')) {
+  const [first, ...more] = rest.filter((a) => !a.startsWith('--'))
+  if (more.length > 0) {
+    err(USAGE)
+    return 2
+  }
+  if (
+    command === 'schema' &&
+    flags.length === 0 &&
+    (first === 'project' || first === 'portfolio')
+  ) {
     const schema = first === 'project' ? projectJsonSchema() : portfolioJsonSchema()
     out(`${JSON.stringify(schema, null, 2)}\n`)
     return 0
@@ -63,7 +71,12 @@ export function main(
       return 1
     }
     if (flags.includes('--write')) {
-      applyConversion(plan)
+      try {
+        applyConversion(plan)
+      } catch (e) {
+        err(`cannot convert: ${(e as Error).message}\n`)
+        return 1
+      }
       out(`written. ${plan.from} is left in place until its other settings have moved.\n`)
     } else out('nothing written. Run again with --write to apply.\n')
     return 0

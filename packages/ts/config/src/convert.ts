@@ -10,12 +10,12 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 
 import { readParsedFile, setPath } from '@osdlc/config-layers'
 
-import { CACHE_DIR, LOCAL_DIR, PROJECT_FILE } from './load.ts'
-import { NAME } from './names.ts'
+import { CACHE_DIR, LOCAL_DIR, OSDLC_DIR, PROJECT_FILE } from './load.ts'
+import { NAME, isMapping, projectPathProblem } from './names.ts'
 import type { ConfigProblem } from './problems.ts'
 import { SPEC_VERSION, checkProject } from './project.ts'
 
@@ -112,9 +112,10 @@ export interface Converted {
   problems: ConfigProblem[]
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+const NOT_STEPS = {
+  home: 'workflow',
+  owner: 'not a list of steps; write it as a list of commands',
+} as const
 
 /** The steps of an old workflow that the new file can hold, and a note for each that it cannot. */
 function convertSteps(name: string, steps: unknown[], notCarried: NotCarried[]): unknown[] {
@@ -168,7 +169,7 @@ export function convertLegacy(old: Record<string, unknown>, opts: ConvertOptions
         } else if (isMapping(entry)) {
           if (Array.isArray(entry['steps'])) {
             workflows[name] = convertSteps(name, entry['steps'], notCarried)
-          }
+          } else notCarried.push({ key: `workflows.${name}`, ...NOT_STEPS })
           for (const inner of Object.keys(entry)) {
             if (inner === 'steps') continue
             notCarried.push({
@@ -180,7 +181,7 @@ export function convertLegacy(old: Record<string, unknown>, opts: ConvertOptions
                   : 'a setting of the tool that runs the workflow',
             })
           }
-        }
+        } else notCarried.push({ key: `workflows.${name}`, ...NOT_STEPS })
       }
     } else if (key === 'profiles' && isMapping(value)) {
       for (const [name, entry] of Object.entries(value)) {
@@ -204,10 +205,17 @@ export function convertLegacy(old: Record<string, unknown>, opts: ConvertOptions
           }
         }
       }
-    } else if (key === 'tracker' && isMapping(value) && typeof value['kind'] === 'string') {
-      tools['tracker'] = value['kind']
+    } else if (key === 'tracker' && isMapping(value)) {
+      for (const [inner, entry] of Object.entries(value)) {
+        if (inner === 'kind' && typeof entry === 'string') tools['tracker'] = entry
+        else notCarried.push({ key: `tracker.${inner}`, home: 'tool', owner: 'the tracker tool' })
+      }
     } else if (key === 'code_host' && isMapping(value)) {
-      if (typeof value['override'] === 'string') tools['code-host'] = value['override']
+      for (const [inner, entry] of Object.entries(value)) {
+        if (inner === 'override' && typeof entry === 'string') tools['code-host'] = entry
+        else if (inner === 'override' && entry === null) continue
+        else notCarried.push({ key: `code_host.${inner}`, home: 'tool', owner: 'code-host' })
+      }
     } else if (key === 'orchestrator' && isMapping(value)) {
       for (const inner of Object.keys(value)) {
         notCarried.push({ key: `orchestrator.${inner}`, ...(ORCHESTRATOR[inner] ?? LOOP) })
@@ -274,8 +282,21 @@ export function planConversion(root: string, opts: ConvertOptions = {}): Convers
   }
   const corpus = join(base, ...(opts.corpusPath ?? 'osdlc/corpus').split('/'))
   const records = join(base, ...converted.recordsFrom.split('/'))
+  const recordsProblem = projectPathProblem(converted.recordsFrom)
+  const inside = (folder: string, path: string): boolean => {
+    const rel = relative(folder, path)
+    return rel !== '..' && !rel.startsWith(`..${sep}`)
+  }
   let move: ConversionPlan['move'] = null
-  if (existsSync(records) && records !== corpus) {
+  if (recordsProblem !== null) {
+    blockers.push(
+      `\`entities: ${converted.recordsFrom}\` is not a folder of the project: ${recordsProblem}`,
+    )
+  } else if (existsSync(records) && inside(records, from)) {
+    blockers.push(`${records} holds the old file, so it cannot be moved whole`)
+  } else if (existsSync(records) && inside(records, join(base, OSDLC_DIR))) {
+    blockers.push(`${records} holds ${OSDLC_DIR}/, so it cannot be moved into it`)
+  } else if (existsSync(records) && records !== corpus) {
     if (existsSync(corpus)) blockers.push(`${corpus} exists already`)
     else move = { from: records, to: corpus }
   }
@@ -296,7 +317,7 @@ export function planConversion(root: string, opts: ConvertOptions = {}): Convers
 }
 
 /**
- * Carry out a plan: write the project file, move the records folder and add
+ * Carry out a plan: move the records folder, write the project file and add
  * the ignore lines. The old file is left where it is, since the settings in
  * `notCarried` still have to move to their owners by hand. Throws, writing
  * nothing, when the plan has blockers.
@@ -306,12 +327,14 @@ export function applyConversion(plan: ConversionPlan): void {
   if (plan.blockers.length > 0) {
     throw new Error(`the conversion cannot be applied:\n  ${plan.blockers.join('\n  ')}`)
   }
-  mkdirSync(dirname(plan.write.path), { recursive: true })
-  writeFileSync(plan.write.path, plan.write.text, { flag: 'wx' })
+  // The move can fail, and the file is what blocks a second run, so the move
+  // goes first: a failed move leaves the repository as it was.
   if (plan.move !== null) {
     mkdirSync(dirname(plan.move.to), { recursive: true })
     renameSync(plan.move.from, plan.move.to)
   }
+  mkdirSync(dirname(plan.write.path), { recursive: true })
+  writeFileSync(plan.write.path, plan.write.text, { flag: 'wx' })
   if (plan.ignore.length > 0) {
     const file = join(plan.root, '.gitignore')
     const before = existsSync(file) ? readFileSync(file, 'utf-8') : ''

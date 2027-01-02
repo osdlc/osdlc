@@ -37,6 +37,9 @@ We will credit you in the release notes if you want that.
 - The personal file cannot change what the project is (`slug`, `description`,
   `links`, `data`), and the project file cannot name a path on a person's disk.
 - `osdlc-config convert --write` writes `osdlc/project.yaml`, moves the records
-  folder and appends to `.gitignore`, all under the folder it is given. It
-  refuses to overwrite a project file or a corpus folder that exists. Without
+  folder and appends to `.gitignore`, all under the folder it is given. The
+  records folder is named by the old file, so it is checked like any path of a
+  project file, and the move is refused when it is outside the repository or
+  holds the old file. It refuses to overwrite a project file or a corpus
+  folder that exists. Without
   `--write` it writes nothing.

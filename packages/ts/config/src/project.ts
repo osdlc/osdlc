@@ -8,6 +8,7 @@ import { parseYamlText, type ConfigSection } from '@osdlc/config-layers'
 import type { z } from 'zod'
 
 import { problemsOf } from './issues.ts'
+import { isMapping } from './names.ts'
 import type { Checked, ConfigProblem } from './problems.ts'
 import { PROJECT_SECTIONS } from './sections.ts'
 
@@ -23,6 +24,9 @@ export const SPEC_VERSION = 1
  * @experimental
  */
 export const EXTENSION_PREFIX = 'x-'
+
+const PROJECT_FILE_NAME = 'osdlc/project.yaml'
+const PERSONAL_FILE_NAME = 'osdlc/.local/project.yaml'
 
 /**
  * One step of a workflow: a command, or another workflow to run.
@@ -93,10 +97,6 @@ export interface CheckProjectOptions {
   unknownTopLevel?: 'report' | 'reject'
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * The problem with a document's `version`, or the version it carries.
  * @experimental
@@ -141,8 +141,9 @@ function workflowProblems(workflows: Record<string, Workflow>): ConfigProblem[] 
     }
   }
   if (out.length > 0) return out
-  // Depth first from each workflow in file order. A loop is reported once, at
-  // the first workflow in file order that is part of it.
+  // Depth first from each workflow in file order, following `run` steps in
+  // step order. Only the first loop found is reported, at the workflow of the
+  // loop that the search reached first.
   const done = new Set<string>()
   for (const start of Object.keys(workflows)) {
     const trail: string[] = []
@@ -259,6 +260,65 @@ export function checkProject(
   if (between.length > 0) return { ok: false, problems: between }
   const sections = Object.fromEntries(extra.map((s) => [s.key, values[s.key]]))
   return { ok: true, value: { project, sections, unknownKeys } }
+}
+
+/**
+ * `over` merged onto `base`, by the spec's rule: where both hold a mapping
+ * the two merge key by key, and any other value of `over` replaces the
+ * base's. A list is replaced whole.
+ */
+function mergeOver(
+  base: Record<string, unknown>,
+  over: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(over)) {
+    const under = out[key]
+    out[key] = isMapping(under) && isMapping(value) ? mergeOver(under, value) : value
+  }
+  return out
+}
+
+/**
+ * Check a parsed project file with one person's file merged over it.
+ * `personal` is `null` when there is none.
+ *
+ * The personal file carries its own `version`. It cannot change what the
+ * project is: `slug`, `description`, `links`, `data`, or a mounted section
+ * that does not allow the `local` layer, is a `local_not_allowed` problem in
+ * it. A key no section here owns is treated as it is in the project file.
+ * The personal file's own problems are reported before the merged result is
+ * checked.
+ * @experimental
+ */
+export function checkProjectWithPersonal(
+  project: Record<string, unknown>,
+  personal: Record<string, unknown> | null,
+  opts: CheckProjectOptions & { names?: { project: string; personal: string } } = {},
+): Checked<CheckedProject> {
+  if (personal === null) return checkProject(project, opts)
+  const names = opts.names ?? { project: PROJECT_FILE_NAME, personal: PERSONAL_FILE_NAME }
+  const problems: ConfigProblem[] = []
+  const version = checkVersion(personal)
+  if (typeof version !== 'number') {
+    problems.push({ ...version, message: `${names.personal}: ${version.message}` })
+  }
+  const projectOnly = new Set(
+    [...PROJECT_SECTIONS, ...(opts.sections ?? [])]
+      .filter((s) => !s.meta.layers.includes('local'))
+      .map((s) => s.key),
+  )
+  for (const key of Object.keys(personal)) {
+    if (!projectOnly.has(key)) continue
+    problems.push({
+      kind: 'local_not_allowed',
+      path: key,
+      message: `${names.personal} cannot set this key; set it in ${names.project}`,
+    })
+  }
+  if (problems.length > 0) return { ok: false, problems }
+  const { version: _personal, ...overlay } = personal
+  return checkProject(mergeOver(project, overlay), opts)
 }
 
 /**

@@ -4,7 +4,7 @@
  * the JSON Schema is generated from them. A tool that keeps its own section in
  * the project file defines it the same way and passes it to the reader.
  *
- * The schemas hold no transform, so the JSON Schema states exactly what a
+ * The schemas hold no transform and trim nothing, so the JSON Schema states exactly what a
  * file may hold. `./project.ts` turns a checked file into one shape.
  */
 
@@ -19,11 +19,17 @@ function refuse(ctx: z.RefinementCtx, kind: ProblemKind, message: string): void 
   ctx.addIssue({ code: 'custom', message, params: { kind } })
 }
 
-/** A non-empty string with no space at either end. */
-const text = z
+/** One line of text: not empty, no line break, and no whitespace at either end. */
+const text = z.string().regex(/^\S(.*\S)?$/, 'one line, with no space at either end')
+
+/** A command: any text that holds a character other than whitespace. It may span lines. */
+const command = z.string().regex(/\S/, 'a command cannot be empty')
+
+/** An `http` or `https` address, with no whitespace. */
+const link = z
   .string()
-  .min(1)
-  .regex(/^\S(.*\S)?$/s, 'no space at either end')
+  .regex(/^https?:\/\/\S+$/, 'an `http` or `https` address, with no space in it')
+  .refine((value) => URL.canParse(value), 'not an address')
 
 /** A name: lowercase words joined by `-`. */
 const name = z
@@ -123,7 +129,7 @@ export const descriptionSection = defineConfigSection({
  */
 export const linksSection = defineConfigSection({
   key: 'links',
-  schema: namedMap(z.url({ protocol: /^https?$/ }))
+  schema: namedMap(link)
     .default({})
     .describe(
       "Where the project's pages are: each entry is a name and an `http` or `https` address, such as `docs`.",
@@ -192,7 +198,7 @@ export const dataSection = defineConfigSection({
 })
 
 const step = z.union([
-  text.describe('A command, run with the project root as its working folder.'),
+  command.describe('A command, run with the project root as its working folder.'),
   z
     .object({ run: name.describe('The workflow to run at this step.') })
     .strict()
@@ -258,10 +264,7 @@ const tool = z.union([
   z
     .object({
       use: toolNames.describe('The tool, or a list of tools in order of preference.'),
-      docs: z
-        .url({ protocol: /^https?$/ })
-        .optional()
-        .describe('Where its documentation is.'),
+      docs: link.optional().describe('Where its documentation is.'),
       skill: text.optional().describe('The skill that teaches an agent to use it.'),
       command: text.optional().describe('How to start it, when that is not its name.'),
     })
