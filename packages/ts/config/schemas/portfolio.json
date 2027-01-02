@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/osdlc/osdlc/main/packages/ts/config/schemas/portfolio.json",
+  "title": "osdlc portfolio file",
+  "description": "osdlc/portfolio.yaml: the repositories managed together.",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "The version of the osdlc config spec this file follows. A file with none is version 1."
+    },
+    "slug": {
+      "description": "The portfolio's short name: lowercase words joined by `-`.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "members": {
+      "default": [],
+      "description": "The repositories managed together, and the other portfolios whose members join them.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$",
+                "description": "A repository, written `host/owner/name`."
+              },
+              "exclude": {
+                "default": [],
+                "description": "Folders of that repository to leave out, as paths from its root, such as test fixtures that hold project files.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?![/~])(?![A-Za-z]:)(?!(.*/)?\\.\\.(/|$))[^\\\\\\x00]+$"
+                }
+              }
+            },
+            "required": [
+              "repo"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "portfolio": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+(\\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$",
+                "description": "The repository that holds another portfolio file. Its members become members of this one."
+              }
+            },
+            "required": [
+              "portfolio"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "patternProperties": {
+    "^x-": {}
+  }
+}

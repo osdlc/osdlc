@@ -12,7 +12,8 @@
  *     prints the absolute path.
  *   - The overlay is `<dir>/<basename without its last extension>.local.<ext>`.
  *     `tools/tooly.yaml` pairs with `tools/tooly.local.yaml`, `cfg.yml` with
- *     `cfg.local.yml`.
+ *     `cfg.local.yml`. A tool that keeps the default file's overlay somewhere
+ *     else under the root names it with `localName`.
  *   - A set variable that names a missing file is an error
  *     ({@link ConfigInvalidError}, exit 14). Someone set the variable on
  *     purpose, so a missing file is a mistake. An absent default file is not
@@ -42,6 +43,13 @@ export interface ConfigFileSpec {
   name: string
   /** The variable that replaces the root pair, e.g. `TOOLY_CONFIG`. */
   envVar: string
+  /**
+   * Where the default file's overlay is, under the project root, when it is
+   * not beside the file: `tooly/.local/app.yaml` for `tooly/app.yaml`. Leave
+   * it out for {@link overlayPath}. A file named by the variable always pairs
+   * with its {@link overlayPath}.
+   */
+  localName?: string
 }
 
 /**
@@ -102,7 +110,8 @@ export function resolveConfigFile(
   const pointed = opts.scope === 'subtree' ? undefined : (opts.env ?? process.env)[envVar]
   if (pointed === undefined || pointed === '') {
     const project = join(root, name)
-    return { project, local: overlayPath(project), source: 'default' }
+    const local = opts.localName === undefined ? overlayPath(project) : join(root, opts.localName)
+    return { project, local, source: 'default' }
   }
   const project = isAbsolute(pointed) ? pointed : resolve(opts.cwd ?? STARTUP_CWD, pointed)
   if (!existsSync(project) || !statSync(project).isFile()) {

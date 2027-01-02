@@ -487,6 +487,9 @@ In every mode, a mounted section that is present but invalid is a `ConfigInvalid
 the machine config's salvage uses it as well. A file that does not exist is not an error. With
 neither file present, the result is the all-defaults object.
 
+`parseYamlText(text)` parses text by the same rules and throws on text that is not YAML, for a caller
+that holds the text and not a file.
+
 `readParsedFile(path, 'yaml' | 'json')` reads one config file and returns absent, unreadable,
 unparsable or the parsed value. Every project file read goes through it, and the machine file is
 parsed by the same rules. `readMappingFile` is its mapping-only layer.
@@ -503,6 +506,9 @@ replaces that pair with the file it names and that file's overlay. Neither root 
   prints the absolute path.
 - The overlay is `<dir>/<basename without its last extension>.local.<ext>`. `tools/tooly.yaml`
   pairs with `tools/tooly.local.yaml`, `cfg.yml` with `cfg.local.yml`.
+- `localName` puts the default file's overlay somewhere else under the root: `{ name: 'tooly/app.yaml',
+  localName: 'tooly/.local/app.yaml' }` reads `<root>/tooly/.local/app.yaml`. A file named by the variable
+  still pairs with the overlay beside it.
 - A set variable that names a missing file is a `ConfigInvalidError`. An absent default file is not.
 - `scope: 'subtree'` resolves a directory beneath the root (a per-directory overlay file) to its own
   default pair, since the variable names the root file only.
@@ -645,7 +651,7 @@ The experimental exports:
 `describeShape`, `descriptionOf`, `didYouMean`, `enforcementProblems`, `envStem`, `getIn`,
 `isReserved`, `jsonSchemaOf`, `keyDescription`, `keyExists`, `leafSchema`, `machineConfigFile`,
 `machineLayerKeys`, `migrateConfigRaw`, `migrateMachineRaw`, `nestedFields`, `omitPath`,
-`overlayPath`, `pathMatcher`, `pathNames`, `pathsSchema`, `projectLayerIssues`, `readConfigMeta`,
+`overlayPath`, `parseYamlText`, `pathMatcher`, `pathNames`, `pathsSchema`, `projectLayerIssues`, `readConfigMeta`,
 `readMappingFile`, `readParsedFile`, `reconcileYaml`, `renderReference`, `resolveConfigFile`,
 `resolveConfigPath`, `resolveKeyPath`, `resolveLayeredSteps`, `resolveLayeredValue`,
 `scaffoldLocalYaml`, `scaffoldYaml`, `setPath`, `splitKeyPath`, `starterYaml`, `stripUnknownKeys`,

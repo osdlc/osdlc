@@ -55,6 +55,7 @@ export { deprecatedKeysSet, deprecationMessage } from './deprecation.ts'
 export type { DeprecatedKeyUse } from './deprecation.ts'
 export {
   assembleConfig,
+  parseYamlText,
   readMappingFile,
   readParsedFile,
   RELOADS_ON_CHANGE,

@@ -1,0 +1,60 @@
+/**
+ * The spellings the spec fixes: names, record kinds, repositories and paths.
+ */
+
+/**
+ * A name: lowercase words joined by `-`, starting with a letter. A slug, a
+ * workflow, a profile and a job are each a name.
+ * @experimental
+ */
+export const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+
+/**
+ * A record kind, as a pack spells it: lowercase words joined by `_`.
+ * @experimental
+ */
+export const RECORD_KIND = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
+
+/**
+ * A repository: `host/owner/name`, with more owner segments where the host
+ * has groups. The host is a domain name in lowercase, so it holds a dot. No
+ * scheme, no `.git` and no trailing slash.
+ * @experimental
+ */
+export const REPOSITORY =
+  /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+(\/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$/
+
+/**
+ * A pattern, for a JSON Schema, that a project path matches and any other
+ * string does not. {@link projectPathProblem} is the check the reader runs,
+ * and says why.
+ * @experimental
+ */
+export const PROJECT_PATH_PATTERN = '^(?![/~])(?![A-Za-z]:)(?!(.*/)?\\.\\.(/|$))[^\\\\\\x00]+$'
+
+/**
+ * Why `path` is not a project path, or `null` when it is one. A project path
+ * starts at the project root and stays inside it: not empty, not absolute, no
+ * `~`, no `..` segment and no backslash, so it reads the same on every
+ * machine.
+ * @experimental
+ */
+export function projectPathProblem(path: string): string | null {
+  if (path === '') return 'a path cannot be empty'
+  if (path.includes('\0')) return 'a path cannot hold a NUL character'
+  if (path.includes('\\')) return 'write a path with `/`, not a backslash'
+  if (path.startsWith('/')) return 'a path starts at the project root, so it has no leading `/`'
+  if (/^[A-Za-z]:/.test(path)) return 'a path starts at the project root, so it names no drive'
+  if (path.startsWith('~')) return 'a path starts at the project root, so it cannot start with `~`'
+  if (path.split('/').includes('..')) return 'a path stays inside the project, so it has no `..`'
+  return null
+}
+
+/**
+ * Whether `repo` is written `host/owner/name` ({@link REPOSITORY}) and does
+ * not end in `.git`.
+ * @experimental
+ */
+export function isRepository(repo: string): boolean {
+  return REPOSITORY.test(repo) && !repo.endsWith('.git')
+}
